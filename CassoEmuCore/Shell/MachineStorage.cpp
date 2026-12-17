@@ -1,0 +1,944 @@
+#include "Pch.h"
+
+#include "Shell/MachineStorage.h"
+#include "Core/MachineConfig.h"
+#include "Devices/BlockDevice/AppleScsiCard.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/ProFileCard.h"
+#include "Devices/BlockDevice/SiderCard.h"
+#include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Inspector/TrackCopy.h"
+#include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
+#include "Devices/Floppy35/Apple2cSmartPort.h"
+#include "Devices/Floppy35/Apple35ControllerCard.h"
+#include "Devices/Floppy35/LironCard.h"
+#include "Devices/Floppy35/SmartPortHost.h"
+#include "Devices/Floppy35/Sony35Drive.h"
+#include "Devices/Floppy35/UniDisk35Drive.h"
+#include "Devices/RomDevice.h"
+#include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
+#include "Seams/Win32DiskFileIo.h"
+#include "Shell/DiskManager.h"
+#include "Shell/MachineParts.h"
+#include "Shell/StorageCardWiring.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::MachineStorage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStorage::MachineStorage (MachineParts & parts, MachineConfig & config, DiskImageStore & diskStore) :
+    m_parts     (parts),
+    m_config    (config),
+    m_diskStore (diskStore)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::~MachineStorage
+//
+//  Out of line, where IDiskFileIo is complete.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineStorage::~MachineStorage()
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SetBlockMediaFileIo
+//
+//  Null restores the host's file system and its write-protect probe.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetBlockMediaFileIo (IDiskFileIo * fileIo, WriteProtectProbe probe)
+{
+    m_blockFileIo = fileIo;
+    m_blockProbe  = std::move (probe);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetBlockMediaFileIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDiskFileIo & MachineStorage::GetBlockMediaFileIo()
+{
+    if (m_blockFileIo != nullptr)
+    {
+        return *m_blockFileIo;
+    }
+
+    if (m_hostBlockFileIo == nullptr)
+    {
+        m_hostBlockFileIo = std::make_unique<Win32DiskFileIo>();
+    }
+
+    return *m_hostBlockFileIo;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ProbeBlockMedia
+//
+//  The host file's read-only attribute and write permission, for the host's
+//  file system; nothing for an in-memory one without a probe.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WriteProtectInfo MachineStorage::ProbeBlockMedia (const std::string & path) const
+{
+    WriteProtectInfo  info;
+
+
+
+    if (m_blockProbe)
+    {
+        return m_blockProbe (path);
+    }
+
+    if (m_blockFileIo == nullptr)
+    {
+        DiskManager::ProbeFileWritability (path, info.readOnlyFile, info.noPermission);
+    }
+
+    return info;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::FindFloppy35
+//
+//  The //c Plus's drive 0 is its internal drive, then its external drives,
+//  then the chain in order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive)
+{
+    MachineRefs  & refs     = m_parts.refs;
+    Sony35Drive  * found    = nullptr;
+    size_t         index    = (size_t) drive;
+    size_t         external = 0;
+
+
+
+    if (slot == 0 && refs.apple2cPlusDiskPort != nullptr)
+    {
+        Apple2cPlusDiskPort  & port = *refs.apple2cPlusDiskPort;
+
+
+
+        external = (size_t) port.GetExternalCount();
+
+        if (drive == 0)
+        {
+            found = &port.GetInternalDrive();
+        }
+        else if (index <= external)
+        {
+            found = &port.GetExternalDrive (drive - 1);
+        }
+        else if (index - 1 - external < port.GetPort().GetDriveCount())
+        {
+            found = &port.GetPort().GetDrive (index - 1 - external).GetMechanism();
+        }
+    }
+    else if (slot == 0 && refs.apple2cSmartPort != nullptr && index < refs.apple2cSmartPort->GetPort().GetDriveCount())
+    {
+        found = &refs.apple2cSmartPort->GetPort().GetDrive (index).GetMechanism();
+    }
+
+    for (LironCard * card : refs.lironCards)
+    {
+        if (card->GetSlot() == slot && index < card->GetDriveCount())
+        {
+            found = &card->GetDrive (index).GetMechanism();
+        }
+    }
+
+    for (Apple35ControllerCard * card : refs.apple35Cards)
+    {
+        if (card->GetSlot() == slot && (drive == 0 || drive == 1))
+        {
+            found = &card->GetCardMemory().GetDrive (drive);
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::InsertFloppy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::InsertFloppy (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    const std::string  & path,
+    MountDiagnosis     & outDiagnosis,
+    std::wstring       & outError)
+{
+    HRESULT        hr     = S_OK;
+    Sony35Drive  * target = nullptr;
+
+
+
+    if (medium == FloppyMedium::FiveQuarterInch)
+    {
+        hr = m_diskStore.Mount (slot, drive, path, outDiagnosis);
+        CHR (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    target = FindFloppy35 (slot, drive);
+    CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::InsertStartupFloppies
+//
+//  After every drive is registered, so each address resolves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::InsertStartupFloppies()
+{
+    for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)
+    {
+        MountDiagnosis  diagnosis;
+        std::wstring    error;
+        HRESULT         hr = InsertFloppy (FloppyMedium::ThreePointFiveInch, floppy.slot, floppy.drive, floppy.path, diagnosis, error);
+
+
+
+        if (FAILED (hr))
+        {
+            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::EjectFloppy35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::EjectFloppy35 (int slot, int drive)
+{
+    HRESULT        hr     = S_OK;
+    Sony35Drive  * target = FindFloppy35 (slot, drive);
+
+
+
+    CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = target->Eject();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::AttachHardDisk
+//
+//  The image before is attached again when the new one fails, so a failed
+//  change is no change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT                  hr         = S_OK;
+    HRESULT                  hrPrevious = S_OK;
+    BlockDeviceMedia       * media      = nullptr;
+    PortConfig             * port       = nullptr;
+    const BlockDriveSpec   * spec       = nullptr;
+    uint32_t                 maxBlocks  = 0;
+    bool                     isRetained = false;
+    SiderCard              * sider      = nullptr;
+    uint64_t                 imageBytes = 0;
+    std::string              device;
+    std::string              label      = "hard disk";
+    std::wstring             notice;
+    std::string              previous;
+    std::wstring             ignored;
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
+        {
+            media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+            sider = card;
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        {
+            media     = &card->GetDrive().GetMedia();
+            maxBlocks = card->GetDrive().GetCapacity();
+        }
+    }
+
+    for (SlotConfig & entry : m_config.slots)
+    {
+        if (entry.slot == slot && drive >= 0 && (size_t) drive < entry.ports.size())
+        {
+            port = &entry.ports[(size_t) drive];
+        }
+    }
+
+    CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    spec = BlockDeviceCatalog::FindDrive (port->device);
+
+    if (spec != nullptr)
+    {
+        label = spec->label;
+    }
+
+    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
+    CHR (hr);
+
+    if (sider != nullptr)
+    {
+        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
+        CHRF (hr, outError = L"The image can't be read.");
+
+        device = port->device;
+        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
+        CHR (hr);
+
+        spec      = BlockDeviceCatalog::FindDrive (device);
+        maxBlocks = spec->maxBlocks;
+    }
+
+    if (maxBlocks == 0)
+    {
+        spec = BlockDeviceCatalog::FindDrive (port->device);
+        CBREx (spec != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+        maxBlocks = spec->maxBlocks;
+    }
+
+    previous    = media->GetPath();
+    isRetained  = m_diskStore.IsRetainingMedia() && media->IsAttached();
+
+    if (!m_diskStore.IsRetainingMedia())
+    {
+        media->ReleaseRetained();
+    }
+
+    if (isRetained)
+    {
+        hr = media->Retain (m_diskStore.GetPosition());
+        CHR (hr);
+    }
+
+    hr = media->Attach (GetBlockMediaFileIo(), path, maxBlocks, ProbeBlockMedia (path), outError);
+
+    if (SUCCEEDED (hr) && StorageCardWiring::RejectFloppyImage (*media, outError))
+    {
+        hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
+    }
+
+    if (FAILED (hr) && isRetained)
+    {
+        hrPrevious = media->UndoRetain();
+        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+    else if (FAILED (hr) && !previous.empty())
+    {
+        hrPrevious = media->Attach (GetBlockMediaFileIo(), previous, maxBlocks, ProbeBlockMedia (previous), ignored);
+        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+
+    CHR (hr);
+
+    port->image = path;
+
+    if (sider != nullptr && !notice.empty())
+    {
+        port->device = device;
+        sider->SetDriveModel (device, (size_t) drive);
+        outError     = notice;
+    }
+
+    //  History takes a boundary keyframe after the change, as it does after
+    //  a floppy insert.
+    m_diskStore.NotifyMediaChanged();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ConnectDiskToController
+//
+//  A null image, on an eject, selects the drive's empty disk. Only slot 6
+//  has a controller in the machine's references.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ConnectDiskToController (int slot, int drive)
+{
+    Disk2Controller  * controller = m_parts.refs.diskController;
+
+
+
+    if (slot != kDiskControllerSlot || controller == nullptr)
+    {
+        return;
+    }
+
+    controller->SetExternalDisk (drive, m_diskStore.GetImage (slot, drive));
+
+    if (drive == 0)
+    {
+        MatchDisk2Rom();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::BindDiskDrives
+//
+//  Each drive of the Disk II the refs have reads the disk in its bay, or its
+//  empty disk when the bay is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::BindDiskDrives()
+{
+    int  drive = 0;
+
+
+
+    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+    {
+        ConnectDiskToController (kDiskControllerSlot, drive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::MatchHardDiskImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::MatchHardDiskImages()
+{
+    for (SlotConfig & entry : m_config.slots)
+    {
+        for (AppleScsiCard * card : m_parts.refs.scsiCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && i < (size_t) AppleScsiCard::kTargets; i++)
+            {
+                const BlockDeviceMedia &  media = card->GetTarget ((int) i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
+
+        for (ProFileCard * card : m_parts.refs.proFileCards)
+        {
+            if (card->GetDrive().GetSlot() == entry.slot && !entry.ports.empty() && card->GetDrive().GetMedia().IsAttached())
+            {
+                entry.ports[0].image = card->GetDrive().GetMedia().GetPath();
+            }
+        }
+
+        for (SiderCard * card : m_parts.refs.siderCards)
+        {
+            for (size_t i = 0; card->GetSlot() == entry.slot && i < entry.ports.size() && card->HasDrive (i); i++)
+            {
+                const BlockDeviceMedia &  media = card->GetDrive (i).GetMedia();
+
+                if (media.IsAttached())
+                {
+                    entry.ports[i].image = media.GetPath();
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReturnHardDisksToFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReturnHardDisksToFiles()
+{
+    auto  returnMedia = [this] (BlockDeviceMedia & media, int slot, int drive)
+    {
+        HRESULT  hr = S_OK;
+
+
+
+        if (media.IsInMemoryCopy())
+        {
+            hr = media.ReturnToFile (GetBlockMediaFileIo());
+
+            if (m_hardDiskReturnListener)
+            {
+                m_hardDiskReturnListener (slot, drive, media.GetPath(), hr);
+            }
+        }
+    };
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            returnMedia (card->GetTarget (id).GetMedia(), card->GetSlot(), id);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        returnMedia (card->GetDrive().GetMedia(), card->GetDrive().GetSlot(), 0);
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            returnMedia (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveHardDiskAs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError)
+{
+    HRESULT             hr    = S_OK;
+    BlockDeviceMedia  * media = nullptr;
+
+
+
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
+        {
+            media = &card->GetTarget (drive).GetMedia();
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        if (card->GetDrive().GetSlot() == slot && drive == 0)
+        {
+            media = &card->GetDrive().GetMedia();
+        }
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        if (card->GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
+        {
+            media = &card->GetDrive ((size_t) drive).GetMedia();
+        }
+    }
+
+    CBREx (media != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
+
+    hr = media->SaveToFile (GetBlockMediaFileIo(), path, outError);
+    CHR (hr);
+
+    MatchHardDiskImages();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::PruneRetainedHardDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
+{
+    for (AppleScsiCard * card : m_parts.refs.scsiCards)
+    {
+        for (int id = 0; id < AppleScsiCard::kTargets; id++)
+        {
+            card->GetTarget (id).GetMedia().PruneRetained (oldest, newest);
+        }
+    }
+
+    for (ProFileCard * card : m_parts.refs.proFileCards)
+    {
+        card->GetDrive().GetMedia().PruneRetained (oldest, newest);
+    }
+
+    for (SiderCard * card : m_parts.refs.siderCards)
+    {
+        for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
+        {
+            card->GetDrive (port).GetMedia().PruneRetained (oldest, newest);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::GetReplayMedia
+//
+//  Each card's or port's drives, in the order the builder built them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    outDrives.clear();
+
+    for (IReplayMediaSource * source : m_parts.refs.replayMediaSources)
+    {
+        source->GetReplayMedia (outDrives);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::CopyReplayMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::CopyReplayMedia (std::vector<ReplayBlockMedia> & outCopies)
+{
+    HRESULT                      hr = S_OK;
+    std::vector<IReplayMedia *>  drives;
+    size_t                       i  = 0;
+
+
+
+    GetReplayMedia (drives);
+
+    outCopies.assign (drives.size(), ReplayBlockMedia {});
+
+    for (i = 0; i < drives.size(); i++)
+    {
+        hr = drives[i]->CopyForReplay (outCopies[i]);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsSameReplayMedia
+//
+//  The same content and path, and the same retained images.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
+{
+    bool  isSame = a.content == b.content && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
+
+
+
+    for (size_t i = 0; isSame && i < a.retained.size(); i++)
+    {
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
+    }
+
+    return isSame;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::MountReplayMedia
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::MountReplayMedia (const std::vector<ReplayBlockMedia> & copies, std::vector<ReplayBlockMedia> & mounted)
+{
+    HRESULT                      hr           = S_OK;
+    bool                         isSameDrives = false;
+    bool                         isSame       = false;
+    std::vector<IReplayMedia *>  drives;
+    size_t                       i            = 0;
+
+
+
+    GetReplayMedia (drives);
+
+    isSameDrives = copies.size() == drives.size();
+    CBREx (isSameDrives, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (mounted.size() != drives.size())
+    {
+        mounted.assign (drives.size(), ReplayBlockMedia {});
+    }
+
+    for (i = 0; i < drives.size(); i++)
+    {
+        isSame = IsSameReplayMedia (copies[i], mounted[i]);
+
+        if (!isSame)
+        {
+            mounted[i] = {};
+
+            hr = drives[i]->MountReplayCopy (copies[i]);
+            CHR (hr);
+
+            mounted[i] = copies[i];
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SetDisk2Roms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
+{
+    m_disk2Rom16     = std::move (rom16);
+    m_disk2Rom13     = std::move (rom13);
+    m_disk2RomDevice = device;
+    m_isDisk2Rom13   = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::MatchDisk2Rom
+//
+//  A real card has one ROM or the other. Swapping it with the disk lets a
+//  13-sector disk boot with PR#6 or a power cycle on any machine with the
+//  card, and a 16-sector disk boot after it. On a //c the built-in drive's
+//  boot page at $C600 in the main ROM bank is swapped the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::MatchDisk2Rom()
+{
+    DiskImage  *  image  = m_diskStore.GetImage (kDiskControllerSlot, 0);
+    bool          want13 = false;
+
+
+
+    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size())
+    {
+        return;
+    }
+
+    want13 = image != nullptr && IsThirteenSectorBoot (*image);
+
+    if (want13 == m_isDisk2Rom13)
+    {
+        return;
+    }
+
+    if (m_disk2RomDevice != nullptr)
+    {
+        m_disk2RomDevice->Patch (want13 ? m_disk2Rom13 : m_disk2Rom16);
+    }
+    else if (m_parts.apple2cRomBank != nullptr)
+    {
+        m_parts.apple2cRomBank->PatchMainBankPage (0xC600, want13 ? m_disk2Rom13 : m_disk2Rom16);
+    }
+    else if (m_parts.mmu != nullptr)
+    {
+        m_parts.mmu->PatchSlotRom (6, want13 ? m_disk2Rom13 : m_disk2Rom16);
+    }
+
+    m_isDisk2Rom13 = want13;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsThirteenSectorBoot
+//
+//  Each reverse step loads a keyframe, and each load connects drive 1 again,
+//  so track 0 would be decoded on every load. A copy of the track is compared
+//  instead, and only a track with other contents is decoded. A track with no
+//  address field is never cached, since the answer then depends on the other
+//  tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image)
+{
+    int                               slot       = image.ResolveWholeTrack (0);
+    std::shared_ptr<const TrackCopy>  track;
+    bool                              isSame     = false;
+    bool                              isSettled  = false;
+    bool                              isThirteen = false;
+
+
+
+    if (slot >= 0)
+    {
+        track  = TrackCopy::MakeFromImage (image, slot);
+        isSame = m_bootTrack != nullptr
+              && track->kind      == m_bootTrack->kind
+              && track->bitCount  == m_bootTrack->bitCount
+              && track->bits      == m_bootTrack->bits
+              && track->fluxBytes == m_bootTrack->fluxBytes;
+    }
+
+    if (isSame)
+    {
+        isSettled  = true;
+        isThirteen = m_isBootTrack13;
+    }
+    else if (track != nullptr)
+    {
+        isSettled = ThirteenSectorCodec::TryReadBootTrack (*track, isThirteen);
+    }
+
+    m_bootTrack     = isSettled ? track : nullptr;
+    m_isBootTrack13 = isThirteen;
+
+    return isSettled ? isThirteen : ThirteenSectorCodec::IsThirteenSector (image);
+}

@@ -6,6 +6,8 @@
 
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Core/JsonValue.h"
+#include "Machines/MachineDefinition.h"
 
 
 static constexpr int    kMinSlot       = 1;
@@ -246,6 +248,11 @@ HRESULT MachineConfigLoader::LoadTiming (
 
     hr = timing.GetUint32 ("clockSpeed", outConfig.clockSpeed);
     CHRF (hr, outError = "Missing or invalid field: 'timing.clockSpeed'");
+
+    if (!timing.HasUint32 ("cpuClockSpeed", outConfig.cpuClockSpeed))
+    {
+        outConfig.cpuClockSpeed = 0;
+    }
 
     hr = timing.GetUint32 ("cyclesPerScanline", outConfig.cyclesPerScanline);
     CHRF (hr, outError = "Missing or invalid field: 'timing.cyclesPerScanline'");
@@ -718,11 +725,78 @@ void MachineConfigLoader::ParsePortArray (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ReadSerialDevice
+//
+//  A key that is absent or of the wrong type keeps its default: TCP port
+//  1977, connecting out, Telnet off for TCP and on for the modem, and no
+//  modem listen port. A port number out of range, TCP connecting out with
+//  no host, or a COM attachment with no port is written as read, so the
+//  device fails to parse and the port reports it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+string MachineConfigLoader::ReadSerialDevice (const JsonValue & entry, const string & device)
+{
+    static constexpr const char  * kpszComPort     = "serial-com-port";
+    static constexpr const char  * kpszTcp         = "serial-tcp";
+    static constexpr const char  * kpszModem       = "serial-modem";
+    static constexpr int           kDefaultTcpPort = 1977;
+    string                         comPort;
+    string                         host;
+    int                            tcpPort         = kDefaultTcpPort;
+    bool                           listen          = false;
+    bool                           telnet          = false;
+    bool                           hasTelnet       = false;
+    int                            listenPort      = 0;
+    string                         text            = device;
+
+
+
+    (void) entry.HasString ("comPort",    comPort);
+    (void) entry.HasString ("host",       host);
+    (void) entry.HasInt    ("port",       tcpPort);
+    (void) entry.HasBool   ("listen",     listen);
+    (void) entry.HasInt    ("listenPort", listenPort);
+
+    hasTelnet = entry.HasBool ("telnet", telnet);
+
+    if (device == kpszTcp)
+    {
+        text = "tcp:" + (listen ? std::string() : host + ":") + std::to_string (tcpPort);
+
+        if (hasTelnet && telnet)
+        {
+            text += "?telnet";
+        }
+    }
+    else if (device == kpszModem)
+    {
+        text = (listenPort != 0) ? "modem:" + std::to_string (listenPort) : std::string ("modem");
+
+        if (hasTelnet && !telnet)
+        {
+            text += "?telnet=0";
+        }
+    }
+    else if (device == kpszComPort)
+    {
+        text = "com:" + comPort;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ParsePort
 //
-//  One port in the object form: its name, device, host file, disk image,
-//  real timing switch, and, for a //c disk port, the chain of drives on it
-//  in the same forms as a `ports` array.
+//  One port in the object form: its name, device, host file, serial
+//  attachment options, disk image, real timing switch, and, for a //c disk
+//  port, the chain of drives on it in the same forms as a `ports` array.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -743,6 +817,8 @@ void MachineConfigLoader::ParsePort (const JsonValue & entry, PortConfig & outPo
     IGNORE_RETURN_VALUE (hrPath,   S_OK);
     IGNORE_RETURN_VALUE (hrImage,  S_OK);
     IGNORE_RETURN_VALUE (hrTiming, S_OK);
+
+    outPort.device = ReadSerialDevice (entry, outPort.device);
 
     if (hasChain)
     {
@@ -1566,6 +1642,7 @@ HRESULT MachineConfigLoader::Load (
     bool                 fDefined       = false;
     HRESULT              hrLanguageCard = S_OK;
     HRESULT              hrNoSlotClock  = S_OK;
+    HRESULT              hrAccelerator  = S_OK;
     HRESULT              hrFastFloppies = S_OK;
 
 
@@ -1698,6 +1775,10 @@ HRESULT MachineConfigLoader::Load (
     outConfig.noSlotClock = true;
     hrNoSlotClock         = root.GetBool (kpszNoSlotClockKey, outConfig.noSlotClock);
     IGNORE_RETURN_VALUE (hrNoSlotClock, S_OK);
+
+    outConfig.accelerator = true;
+    hrAccelerator         = root.GetBool (kpszAcceleratorKey, outConfig.accelerator);
+    IGNORE_RETURN_VALUE (hrAccelerator, S_OK);
 
     outConfig.fastFloppies = true;
     hrFastFloppies         = root.GetBool (kpszFastFloppiesKey, outConfig.fastFloppies);

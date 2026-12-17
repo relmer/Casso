@@ -1,12 +1,13 @@
 #include "Pch.h"
 
-#include "Devices/Disk/CommitPlan.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/DiskImage.h"
-#include "Devices/Disk/DurableCommit.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Floppy35/Gcr35Track.h"
+#include "Devices/Floppy35/Sony35BlockDisk.h"
 #include "Devices/Floppy35/Sony35Drive.h"
-#include "Machines/Apple2/Common/WozLoader.h"
+#include "Devices/Floppy35/Sony35WozDisk.h"
 
 
 
@@ -68,25 +69,20 @@ Sony35Drive::~Sony35Drive()
 //
 //  Insert
 //
-//  A file that starts "WOZ" is a WOZ image. Otherwise an 800K image is
-//  two-sided, a 400K image one-sided, and any other size fails.
+//  A file that starts "WOZ" is a WOZ image, and any other a block image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError)
 {
-    constexpr size_t    kSignatureBytes = 4;
-    constexpr uint32_t  kBlocks525      = 280;      // a 140K 5.25-inch disk
-
-
-
-    HRESULT           hr              = S_OK;
-    HRESULT           probe           = S_OK;
-    uint32_t          blocks          = 0;
-    bool              isFit           = false;
-    bool              isWoz           = false;
-    std::vector<Byte>  head   (kSignatureBytes, 0);
-    std::vector<Byte>  bytes;
+    constexpr size_t                  kSignatureBytes = 4;
+    HRESULT                           hr              = S_OK;
+    HRESULT                           probe           = S_OK;
+    bool                              isWoz           = false;
+    std::vector<Byte>                 head            (kSignatureBytes, 0);
+    std::vector<Byte>                 bytes;
+    std::unique_ptr<Sony35WozDisk>    woz;
+    std::unique_ptr<Sony35BlockDisk>  blocks;
 
 
 
@@ -101,29 +97,22 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
         hr = fileIo.ReadAllBytes (path, bytes);
         CHR (hr);
 
-        hr = InsertWoz (fileIo, path, bytes, hostProtect, outError);
+        woz = std::make_unique<Sony35WozDisk>();
+        hr  = woz->Load (&fileIo, path, bytes, hostProtect, outError);
         CHR (hr);
+
+        m_disk = std::move (woz);
     }
     else
     {
-        hr = m_media.Attach (fileIo, path, Gcr35Track::kBlocksTwoSides, hostProtect, outError);
+        blocks = std::make_unique<Sony35BlockDisk>();
+        hr     = blocks->Attach (fileIo, path, hostProtect, outError);
         CHR (hr);
 
-        blocks = m_media.GetBlockCount();
-        isFit  = blocks == Gcr35Track::kBlocksTwoSides || blocks == Gcr35Track::kBlocksOneSide;
-
-        if (!isFit)
-        {
-            hr = m_media.Detach();
-            IGNORE_RETURN_VALUE (hr, S_OK);
-
-            outError = (blocks == kBlocks525) ? std::wstring (L"Cannot mount a 5.25-inch image in a 3.5-inch drive.")
-                                              : std::format (L"A 3.5-inch disk is 800 or 1,600 blocks, and the image has {}.", blocks);
-            CBREx (false, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
-        }
-
-        m_sides = (blocks == Gcr35Track::kBlocksTwoSides) ? kSides : 1;
+        m_disk = std::move (blocks);
     }
+
+    m_sides = m_disk->GetSides();
 
     m_tracks.clear();
     m_dirty.clear();
@@ -165,17 +154,10 @@ HRESULT Sony35Drive::Eject()
     hr = Flush();
     CHR (hr);
 
-    if (m_woz != nullptr)
-    {
-        m_woz.reset();
-        m_wozIo = nullptr;
-        m_wozPath.clear();
-    }
-    else
-    {
-        hr = m_media.Detach();
-        CHR (hr);
-    }
+    hr = m_disk->Detach();
+    CHR (hr);
+
+    m_disk.reset();
 
     if (m_motorOn)
     {
@@ -203,7 +185,7 @@ Error:
 
 HRESULT Sony35Drive::Flush()
 {
-    return (m_woz != nullptr) ? FlushWoz() : FlushBlocks();
+    return (m_disk != nullptr) ? m_disk->Flush (m_tracks, m_dirty) : S_OK;
 }
 
 
@@ -212,50 +194,19 @@ HRESULT Sony35Drive::Flush()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FlushBlocks
+//  GetImagePath
 //
-//  Each written track decoded back to its sectors, which go to the image.
-//  A sector that no longer decodes is left as the image has it.
+//  Empty with no disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Sony35Drive::FlushBlocks()
+const std::string & Sony35Drive::GetImagePath() const
 {
-    HRESULT             hr = S_OK;
-    std::vector<Byte>   data;
-    std::vector<bool>   found;
+    static const std::string  s_none;
 
 
 
-    for (int key : m_dirty)
-    {
-        int        track = key / kSides;
-        int        side  = key % kSides;
-        uint32_t   first = Gcr35Track::GetFirstBlock (track, side, m_sides);
-
-
-
-        Gcr35Track::DecodeTrack (track, side, m_tracks[key], data, found);
-
-        for (size_t sector = 0; sector < found.size(); sector++)
-        {
-            if (!found[sector])
-            {
-                continue;
-            }
-
-            hr = m_media.WriteBlock (first + (uint32_t) sector, std::span<const Byte> (data).subspan (sector * Gcr35Track::kDataBytes, Gcr35Track::kDataBytes));
-            CHR (hr);
-        }
-    }
-
-    m_dirty.clear();
-
-    hr = m_media.Flush();
-    CHR (hr);
-
-Error:
-    return hr;
+    return (m_disk != nullptr) ? m_disk->GetPath() : s_none;
 }
 
 
@@ -285,6 +236,9 @@ void Sony35Drive::SetPhases (bool ca0, bool ca1, bool ca2, bool lstrb)
     {
         RunCommand (GetRegister());
     }
+
+    //  After the command, so motor-on counts.
+    NoteAccess();
 }
 
 
@@ -347,6 +301,8 @@ bool Sony35Drive::GetSense() const
     int   reg      = GetRegister();
 
 
+
+    NoteAccess();
 
     switch (reg)
     {
@@ -435,18 +391,39 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsumeDataActivity
+//  ConsumeActivity
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Sony35Drive::ConsumeDataActivity()
+bool Sony35Drive::ConsumeActivity()
 {
-    bool  had = m_hasDataActivity;
+    bool  had = m_hasActivity;
 
 
 
-    m_hasDataActivity = false;
+    m_hasActivity = false;
     return had;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteAccess
+//
+//  Sets the activity flag while the disk turns, unless the drive is set to
+//  load at real speed. Const so a status read can call it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::NoteAccess() const
+{
+    if (IsTurning() && !m_isRealSpeed)
+    {
+        m_hasActivity = true;
+    }
 }
 
 
@@ -476,7 +453,7 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
         return 0;
     }
 
-    m_hasDataActivity = m_hasDataActivity || !m_isRealSpeed;
+    NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 
@@ -520,7 +497,7 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
         return;
     }
 
-    m_hasDataActivity = m_hasDataActivity || !m_isRealSpeed;
+    NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 
@@ -648,8 +625,8 @@ void Sony35Drive::RunCommand (int command)
 //
 //  GetTrackBits
 //
-//  The current track and side's bit stream, built from the image's blocks
-//  the first time.
+//  The current track and side's bit stream, read from the disk the first
+//  time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -657,157 +634,16 @@ std::vector<Byte> & Sony35Drive::GetTrackBits()
 {
     int                  key   = m_track * kSides + GetSide();
     auto                 found = m_tracks.find (key);
-    int                  count = Gcr35Track::GetSectorsPerTrack (m_track);
-    uint32_t             first = Gcr35Track::GetFirstBlock (m_track, GetSide(), m_sides);
-    std::vector<Byte>    data ((size_t) count * Gcr35Track::kDataBytes, 0);
     std::vector<Byte>  & bits  = m_tracks[key];
 
 
 
-    if (found != m_tracks.end())
+    if (found == m_tracks.end())
     {
-        return bits;
+        m_disk->ReadTrack (m_track, GetSide(), bits);
     }
-
-    if (m_woz != nullptr)
-    {
-        int     slot  = m_woz->GetMappedSlot (key);
-        size_t  count = (slot >= 0) ? m_woz->GetTrackBitCount (slot) : 0;
-
-
-
-        bits.assign ((count != 0) ? count : Gcr35Track::GetTrackBits (m_track), 0);
-
-        for (size_t i = 0; i < count; i++)
-        {
-            bits[i] = m_woz->ReadBit (slot, i);
-        }
-
-        return bits;
-    }
-
-    for (int sector = 0; sector < count; sector++)
-    {
-        HRESULT  hr = m_media.ReadBlock (first + (uint32_t) sector, std::span<Byte> (data).subspan ((size_t) sector * Gcr35Track::kDataBytes, Gcr35Track::kDataBytes));
-
-
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    Gcr35Track::BuildTrack (m_track, GetSide(), m_sides == kSides ? Gcr35Track::kFormatTwoSides : Gcr35Track::kFormatOneSide, data, bits);
 
     return bits;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  InsertWoz
-//
-//  A WOZ image of a 3.5-inch disk, write protected when INFO marks it or the
-//  host file is read only.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT Sony35Drive::InsertWoz (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError)
-{
-    HRESULT                     hr       = S_OK;
-    WozLoader::Description      about;
-    std::unique_ptr<DiskImage>  image    = std::make_unique<DiskImage>();
-    bool                        isLoaded = false;
-
-
-
-    WozLoader::Describe (bytes, about);
-
-    if (!about.isWoz || about.diskType != WozLoader::kDiskType35)
-    {
-        outError = (about.isWoz && about.diskType == WozLoader::kDiskType525) ? L"Cannot mount a 5.25-inch image in a 3.5-inch drive."
-                                                                               : L"The WOZ image isn't a 3.5-inch disk.";
-        CBREx (false, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
-    }
-
-    image->LoadFromBytes (DiskFormat::Woz, bytes, path);
-    isLoaded = image->IsLoaded();
-
-    if (!isLoaded)
-    {
-        outError = L"The WOZ image's tracks don't load.";
-        CBREx (false, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT));
-    }
-
-    m_sides        = (about.info.sides == 1) ? 1 : kSides;
-    m_wozProtected = about.writeProtected || hostProtect.Any();
-    m_wozIo        = &fileIo;
-    m_wozPath      = path;
-    m_woz          = std::move (image);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  FlushWoz
-//
-//  Each written track's bits replace the WOZ track at TMAP entry track * 2 +
-//  side, a new track where the entry is empty, and the image replaces its
-//  file in one step: after an interruption the file is the old one or the
-//  new one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT Sony35Drive::FlushWoz()
-{
-    HRESULT               hr       = S_OK;
-    bool                  hasDirty = !m_dirty.empty();
-    std::vector<Byte>     bytes;
-    CommitPlan::Progress  progress = {};
-
-
-
-    BAIL_OUT_IF (!hasDirty, S_OK);
-
-    for (int key : m_dirty)
-    {
-        const std::vector<Byte>  & bits = m_tracks[key];
-        int                        slot = m_woz->GetMappedSlot (key);
-
-
-
-        if (slot < 0)
-        {
-            slot = m_woz->GetTrackCount();
-            m_woz->EnsureTrackSlots (slot + 1);
-            m_woz->SetQuarterTrackSlot (key, slot);
-        }
-
-        m_woz->ResizeTrack (slot, bits.size());
-
-        for (size_t i = 0; i < bits.size(); i++)
-        {
-            m_woz->WriteBit (slot, i, bits[i]);
-        }
-    }
-
-    m_dirty.clear();
-
-    hr = m_woz->Serialize (bytes);
-    CHR (hr);
-
-    hr = DurableCommit::Commit (*m_wozIo, m_wozPath, bytes, 0, CommitMode::Replace, progress);
-    CHR (hr);
-
-Error:
-    return hr;
 }
 
 
@@ -838,6 +674,76 @@ void Sony35Drive::Emit (Floppy35Op op, Byte sector)
     event.sector = sector;
 
     m_sink->OnFloppy35Event (event);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool   (m_ca0);
+    writer.WriteBool   (m_ca1);
+    writer.WriteBool   (m_ca2);
+    writer.WriteBool   (m_lstrb);
+    writer.WriteBool   (m_sel);
+    writer.WriteBool   (m_stepOut);
+    writer.WriteBool   (m_motorOn);
+    writer.WriteBool   (m_enabled);
+    writer.WriteBool   (m_diskSwitched);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_track));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_sides));
+    writer.WriteUInt64 (m_stepLeftNs);
+    writer.WriteUInt64 (m_spinLeftNs);
+    writer.WriteUInt64 (m_ejectLeftNs);
+    writer.WriteUInt64 (m_offLeftNs);
+    writer.WriteUInt64 (static_cast<uint64_t> (m_position));
+    writer.WriteUInt64 (m_unreadNs);
+    writer.WriteUInt32 (m_markShift);
+    writer.WriteByte   (m_markByte);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_markLeft));
+    writer.WriteByte   (static_cast<Byte> (m_markOp));
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_dirty.size()));
+
+    for (int key : m_dirty)
+    {
+        const std::vector<Byte>  & bits = m_tracks.at (key);
+
+        writer.WriteUInt32 (static_cast<uint32_t> (key));
+        writer.WriteUInt32 (static_cast<uint32_t> (bits.size()));
+        writer.WriteBytes  (bits.data(), bits.size());
+    }
+
+    //  With no disk, the state of an empty block image.
+    writer.WriteBool (IsWoz());
+
+    if (m_disk != nullptr)
+    {
+        hr = m_disk->SaveState (writer);
+        CHR (hr);
+    }
+    else
+    {
+        BlockDeviceMedia::SaveEmptyState (writer);
+    }
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
 }
 
 
@@ -879,6 +785,146 @@ void Sony35Drive::TurnUnread()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Sony35Drive::LoadState
+//
+//  The tracks not written since the disk last flushed are encoded again
+//  from the disk when the head is over them. A state saved before the
+//  section has no time unread and no partial mark.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::LoadState (StateReader & reader)
+{
+    constexpr uint32_t  kMostTrackBits = 0x40000;
+    HRESULT             hr             = S_OK;
+    uint32_t            track          = 0;
+    uint32_t            sides          = 0;
+    uint64_t            position       = 0;
+    uint32_t            dirtyCount     = 0;
+    uint32_t            key            = 0;
+    uint32_t            bitCount       = 0;
+    bool                hasWoz         = false;
+    bool                isSameKind     = false;
+    bool                hasSection     = false;
+    bool                isMarkOk       = false;
+    uint16_t            version        = 0;
+    uint32_t            tag            = 0;
+    uint64_t            unreadNs       = 0;
+    uint32_t            markShift      = 0;
+    Byte                markByte       = 0;
+    uint32_t            markLeft       = 0;
+    Byte                markOp         = static_cast<Byte> (Floppy35Op::AddressMark);
+    std::vector<Byte>   bits;
+    BlockDeviceMedia    empty;
+
+
+
+    hr = reader.PeekSectionTag (tag);
+    CHR (hr);
+
+    hasSection = (tag == kStateTag);
+
+    if (hasSection)
+    {
+        hr = reader.BeginSection (kStateTag, kStateVersion, version);
+        CHR (hr);
+    }
+
+    reader.ReadBool   (m_ca0);
+    reader.ReadBool   (m_ca1);
+    reader.ReadBool   (m_ca2);
+    reader.ReadBool   (m_lstrb);
+    reader.ReadBool   (m_sel);
+    reader.ReadBool   (m_stepOut);
+    reader.ReadBool   (m_motorOn);
+    reader.ReadBool   (m_enabled);
+    reader.ReadBool   (m_diskSwitched);
+    reader.ReadUInt32 (track);
+    reader.ReadUInt32 (sides);
+    reader.ReadUInt64 (m_stepLeftNs);
+    reader.ReadUInt64 (m_spinLeftNs);
+    reader.ReadUInt64 (m_ejectLeftNs);
+    reader.ReadUInt64 (m_offLeftNs);
+    reader.ReadUInt64 (position);
+
+    if (hasSection)
+    {
+        reader.ReadUInt64 (unreadNs);
+        reader.ReadUInt32 (markShift);
+        reader.ReadByte   (markByte);
+        reader.ReadUInt32 (markLeft);
+        reader.ReadByte   (markOp);
+    }
+
+    reader.ReadUInt32 (dirtyCount);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    isMarkOk = markLeft <= 2 && (markOp == static_cast<Byte> (Floppy35Op::AddressMark) || markOp == static_cast<Byte> (Floppy35Op::DataRead));
+    CBREx (isMarkOk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_unreadNs  = unreadNs;
+    m_markShift = markShift;
+    m_markByte  = markByte;
+    m_markLeft  = static_cast<int> (markLeft);
+    m_markOp    = static_cast<Floppy35Op> (markOp);
+
+    CBREx (track < (uint32_t) Gcr35Track::kTracks && sides == (uint32_t) m_sides, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_track    = static_cast<int> (track);
+    m_position = static_cast<size_t> (position);
+
+    m_tracks.clear();
+    m_dirty.clear();
+
+    for (uint32_t i = 0; i < dirtyCount; i++)
+    {
+        reader.ReadUInt32 (key);
+        reader.ReadUInt32 (bitCount);
+        CBREx (bitCount <= kMostTrackBits && key < (uint32_t) (Gcr35Track::kTracks * kSides), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        bits.assign (bitCount, 0);
+        reader.ReadBytes (bits.data(), bits.size());
+
+        m_tracks[(int) key] = bits;
+        m_dirty.insert ((int) key);
+    }
+
+    reader.ReadBool (hasWoz);
+
+    isSameKind = hasWoz == IsWoz();
+    CBREx (isSameKind, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (m_disk != nullptr)
+    {
+        hr = m_disk->LoadState (reader);
+        CHR (hr);
+    }
+    else
+    {
+        hr = empty.LoadState (reader);
+        CHR (hr);
+    }
+
+    if (hasSection)
+    {
+        hr = reader.EndSection();
+        CHR (hr);
+    }
+
+    hr = reader.GetResult();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetTurnBits
 //
 //  A turn's bits on the track under the head: its side's, or side 0's for a
@@ -889,6 +935,78 @@ void Sony35Drive::TurnUnread()
 size_t Sony35Drive::GetTurnBits()
 {
     return (GetSide() < m_sides) ? GetTrackBits().size() : Gcr35Track::GetTrackBits (m_track);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::CopyForReplay
+//
+//  An empty drive's copy has no content.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::CopyForReplay (ReplayBlockMedia & outCopy)
+{
+    outCopy = {};
+
+    return (m_disk != nullptr) ? m_disk->CopyForReplay (outCopy) : S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35Drive::MountReplayCopy
+//
+//  The disk in the drive is ejected first. After a copy with no content,
+//  the drive is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::MountReplayCopy (const ReplayBlockMedia & copy)
+{
+    HRESULT                           hr = S_OK;
+    std::wstring                      error;
+    std::unique_ptr<Sony35WozDisk>    woz;
+    std::unique_ptr<Sony35BlockDisk>  blocks;
+
+
+
+    hr = Eject();
+    CHR (hr);
+
+    BAIL_OUT_IF (copy.content == nullptr, S_OK);
+
+    if (copy.isWoz)
+    {
+        woz = std::make_unique<Sony35WozDisk>();
+        hr  = woz->Load (nullptr, copy.path, *copy.content, copy.protect, error);
+        CHR (hr);
+
+        m_disk = std::move (woz);
+    }
+    else
+    {
+        blocks = std::make_unique<Sony35BlockDisk>();
+        hr     = blocks->MountReplayCopy (copy);
+        CHR (hr);
+
+        m_disk = std::move (blocks);
+    }
+
+    m_sides = m_disk->GetSides();
+
+    m_tracks.clear();
+    m_dirty.clear();
+
+Error:
+    return hr;
 }
 
 

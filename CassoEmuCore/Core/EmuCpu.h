@@ -5,10 +5,11 @@
 #include "ICpu.h"
 #include "MemoryBus.h"
 #include "MemoryBusCpu.h"
-#include "Machines/Apple2/Common/IVideoTiming.h"
-#include "ICycleSink.h"
+#include "IMachineState.h"
 
 class Prng;
+class VideoTiming;
+class ICycleSink;
 
 
 
@@ -30,7 +31,7 @@ class Prng;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class EmuCpu
+class EmuCpu : public IMachineState
 {
 public:
     // Default: construct an internal MemoryBusCpu bound to `memoryBus`.
@@ -46,10 +47,10 @@ public:
 
     // Strategy access — for callers that want to talk to the CPU directly
     // through one of the contracts.
-    ICpu *           GetCpu        () { return m_cpu.get (); }
-    const ICpu *     GetCpu        () const { return m_cpu.get (); }
-    Cpu6502 *        GetCpu6502    () { return m_cpu6502; }
-    const Cpu6502 *  GetCpu6502    () const { return m_cpu6502; }
+    ICpu           * GetCpu     () { return m_cpu.get (); }
+    const ICpu     * GetCpu     () const { return m_cpu.get (); }
+    Cpu6502        * GetCpu6502 () { return m_cpu6502; }
+    const Cpu6502  * GetCpu6502 () const { return m_cpu6502; }
 
     // ICpu surface
     HRESULT          Reset            ()                 { return m_cpu->Reset (); }
@@ -58,18 +59,21 @@ public:
     uint64_t         GetCycleCount    () const           { return m_cpu->GetCycleCount (); }
 
     // Cycle counter pass-through (Cpu6502 hosts the accumulator)
-    uint64_t         GetTotalCycles      () const  { return m_cpu6502->GetCycleCount (); }
-    void             ResetCycles         ()        { m_cpu6502->ResetCycles (); }
-    uint64_t *       GetCycleCounterPtr  ()        { return m_cpu6502->GetCycleCounterPtr (); }
-    uint64_t *       GetBusCyclePtr      ()        { return m_cpu6502->GetBusCyclePtr (); }
-    void             AddCycles           (Byte n);
+    uint64_t          GetTotalCycles     () const  { return m_cpu6502->GetCycleCount (); }
+    void              ResetCycles        ()        { m_cpu6502->ResetCycles (); }
+    uint64_t        * GetCycleCounterPtr ()        { return m_cpu6502->GetCycleCounterPtr (); }
+    uint64_t          GetHistoryCycles   () const  { return m_cpu6502->GetHistoryCycleCount(); }
+    const uint64_t  * GetCycleBasePtr    () const  { return m_cpu6502->GetCycleBasePtr(); }
+    uint64_t        * GetBusCyclePtr     ()        { return m_cpu6502->GetBusCyclePtr (); }
+    void              SyncBusCycle       ()        { m_cpu6502->SyncBusCycle(); }
+    void              AddCycles          (Byte n);
 
     // Phase 5 / FR-033. Optional sink ticked once per AddCycles call so
     // the //e video timing model stays phase-locked to CPU progress.
     // Null-safe: ][/][+ or unit tests that do not need a video timer
     // simply leave it unset and AddCycles becomes a single forwarder.
-    void             SetVideoTiming      (IVideoTiming * vt) { m_videoTiming = vt; }
-    IVideoTiming *   GetVideoTiming      () const            { return m_videoTiming; }
+    void             SetVideoTiming      (VideoTiming * vt)  { m_videoTiming = vt; }
+    VideoTiming *    GetVideoTiming      () const            { return m_videoTiming; }
 
     // //c mouse sink: an optional second per-AddCycles sink for devices that
     // must observe CPU progress between bus accesses (the IOU mouse's
@@ -92,19 +96,22 @@ public:
     }
 
     Byte             GetLastInstructionCycles () const                        { return m_cpu6502->GetLastInstructionCycles (); }
+    Byte             GetLastPenalties         () const                        { return m_cpu6502->GetLastPenalties (); }
+    bool             TryGetLastBranch         (Word & from) const             { return m_cpu6502->TryGetLastBranch (from); }
+    bool             TryGetLastBranchTarget   (Word & to) const               { return m_cpu6502->TryGetLastBranchTarget (to); }
 
     // Interrupt-aware companion to StepOne; see Cpu6502::TryStepInterrupt.
     bool             TryStepInterrupt() { return m_cpu6502->TryStepInterrupt(); }
 
     // Execution trace (--trace switch). Forwarded to the underlying 6502.
-    void             EnableTrace     (size_t capacity)  { m_cpu6502->EnableTrace (capacity); }
-    bool             IsTraceEnabled  () const           { return m_cpu6502->IsTraceEnabled (); }
-    void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTracePcs (outPcs); }
-    uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTraceCount (); }
+    void             EnableTrace     (size_t capacity)  { m_cpu6502->GetTrace().Enable (capacity); }
+    bool             IsTraceEnabled  () const           { return m_cpu6502->GetTrace().IsEnabled(); }
+    void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTrace().GetPcs (outPcs); }
+    uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTrace().GetCount(); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,
                                       const std::function<void (uint64_t, uint64_t)> & onProgress) const
-                                                        { return m_cpu6502->DumpTraceToFile (path, preamble, onProgress); }
+                                                        { return m_cpu6502->GetTrace().DumpToFile (path, preamble, onProgress); }
 
     // True once an NMOS JAM opcode has halted the CPU, until a reset.
     bool             IsJammed   () const  { return m_cpu6502->IsJammed(); }
@@ -117,9 +124,13 @@ public:
     Byte             GetY       () const  { return m_cpu6502->GetY (); }
     Byte             GetSP      () const  { return m_cpu6502->GetSP (); }
 
+    // The address of the instruction executing, for a device that reports
+    // which instruction touched it (Cpu::GetInstructionStartPtr).
+    const Word *     GetInstructionStartPtr () const { return m_cpu6502->GetInstructionStartPtr(); }
+
     // 6502 memory surface
     Byte             PeekByte   (Word address) const            { return m_cpu6502->PeekByte (address); }
-    void             PokeByte   (Word address, Byte value)      { m_cpu6502->PokeByte (address, value); }
+    void             PokeByte   (Word address, Byte value)      { m_cpu6502->PokeByte (address, value); m_memoryBus.MarkPointerWritten (m_cpu6502->GetMemory() + address); }
     Word             PeekWord   (Word address) const            { return m_cpu6502->PeekWord (address); }
     const Byte *     GetMemory  () const                        { return m_cpu6502->GetMemory (); }
 
@@ -140,10 +151,16 @@ public:
     void             SoftReset  ();
     void             PowerCycle (Prng & prng);
 
+    // IMachineState, forwarded to the strategy. EmuCpu holds no state of its
+    // own; a strategy without state support fails with E_NOTIMPL.
+    HRESULT          SaveState  (StateWriter & writer) const override;
+    HRESULT          LoadState  (StateReader & reader) override;
+
 private:
     MemoryBus &              m_memoryBus;
     std::unique_ptr<ICpu>    m_cpu;
     Cpu6502 *                m_cpu6502     = nullptr;
-    IVideoTiming *           m_videoTiming = nullptr;
+    VideoTiming *            m_videoTiming = nullptr;
     ICycleSink *             m_cycleSink   = nullptr;
+    IMachineState *          m_cpuState    = nullptr;
 };

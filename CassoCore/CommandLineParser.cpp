@@ -5,6 +5,7 @@
 #include "As65ExitStatus.h"
 #include "DialectProfile.h"
 #include "DialectRegistry.h"
+#include "Debugger/CommandModeNames.h"
 
 
 
@@ -21,6 +22,8 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "merlin", CommandLineOptions::Subcommand::Merlin },
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
+    { "debug",  CommandLineOptions::Subcommand::Debug  },
+    { "mcp",    CommandLineOptions::Subcommand::Mcp    },
     { "basic",  CommandLineOptions::Subcommand::Basic  },
 };
 
@@ -112,6 +115,13 @@ static constexpr CommandLineParser::DialectFlag  s_kMerlinFlags[] =
            nullptr,
            CommandLineParser::FlagCategory::General, "",
            "Verbose: an assembly summary on stderr" },
+    //  NO FILENAME, for the reason the listing row above gives: one name cannot
+    //  serve the several objects a Merlin source may cut itself into, so each
+    //  debug file takes the name of the object it describes.
+    { "g", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "",
+           "Write a debug file (.dbg) for each object assembled" },
 
     //  Merlin asks the operator for a keyboard-input symbol and waits. A batch
     //  assembly has nobody to ask, so the answer has to arrive with the
@@ -309,15 +319,15 @@ static constexpr CommandLineParser::ImageTargetFlag  s_kImageTargetFlags[] =
     //  reader's own prefix. The sweep that checks every option is exercised
     //  strips them back off.
     { "--disk",    " <image>", "Write the object into this disk image instead of a host file" },
-    { "--as",      " <name>",  "What the object is called on the volume. Beats a name the source gives" },
-    { "--type",    " <type>",  "The filesystem type: T, I, A, B or R on DOS 3.3, TXT, BIN, BAS or SYS on ProDOS. Beats a type the source gives" },
+    { "--as",      " <name>",  "What the object is called on the volume. Overrides the name in the source" },
+    { "--type",    " <type>",  "The filesystem type: T, I, A, B or R on DOS 3.3, TXT, BIN, BAS or SYS on ProDOS. Overrides the type in the source" },
     { "--startup", "",         "Make the object the program the volume runs when it boots" },
 
     //  Stated to a RUNNING emulator, which is what makes it different in kind
     //  from the three above: they describe where the object lands, this
     //  describes what should happen to somebody already holding the image.
     //  Omitting it asks the user, so there is no value that spells that.
-    { "--on-change", " <action>", "Specifies how Casso behaves when its mounted disk file changes. reload inserts the modified disk; reboot inserts it and reboots the machine" },
+    { "--on-change", " <action>", "What to do when a mounted disk file changes: reload inserts the changed disk, and reboot also restarts the machine" },
 };
 
 
@@ -337,7 +347,9 @@ static constexpr const char *  s_kpszEmulatorOptions[] =
     "tape",
     "videorom",
     "trace",
+    "debugger",
     "seed",
+    "saved-state",
 
     //  Undocumented, and here rather than in a help table for that reason:
     //  this list is what makes `/no-image-watch` canonicalize like every other
@@ -380,8 +392,10 @@ static constexpr CommandLineParser::EmulatorRelaunchRule  s_kEmulatorRelaunchRul
     { "videorom",           CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "trace",              CommandLineParser::OptionValue::OptionalSize, CommandLineParser::RelaunchRule::Repeat },
     { "seed",               CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
+    { "saved-state",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
     { "no-image-watch",     CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
     { "title",              CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Repeat },
+    { "debugger",           CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Repeat },
     { "serial-log",         CommandLineParser::OptionValue::OptionalPath, CommandLineParser::RelaunchRule::Drop   },
     { "updated",            CommandLineParser::OptionValue::None,         CommandLineParser::RelaunchRule::Drop   },
     { "cleanup-old",        CommandLineParser::OptionValue::Required,     CommandLineParser::RelaunchRule::Drop   },
@@ -424,9 +438,16 @@ static constexpr CommandLineParser::EmulatorFlag  s_kEmulatorFlags[] =
                               "a K, M or G suffix." },
     { "--seed",    " <value>", "Power on with this memory seed, decimal or 0x hex. "
                               "The trace file records the seed each run used." },
+    { "--debugger", "",        "Open the debugger window and the debug channel at "
+                              "start, without pausing the machine. The call stack "
+                              "is recorded from the first instruction." },
+    { "--saved-state", " <keep|replace|ask>",
+                               "When Casso started with a disk or tape on the command line, "
+                               "whether closing replaces the machine state saved by an earlier "
+                               "session: keep it, replace it, or prompt first. The default is ask." },
     { "--title",   " <text>",  "Add a label to the window title, to tell running "
                               "instances apart." },
-    { "--help",   "",         "Show this message and exit." },
+    { "--help",    "",         "Show this message and exit." },
 };
 
 
@@ -461,6 +482,37 @@ static constexpr const char *  s_kpszRunLongOptions[] =
     "warn",
     "no-warn",
     "fatal-warnings",
+};
+
+
+//  The `debug` grammar's long options, which are all of its options: the
+//  subcommand takes no operand, because a machine is named by --machine and a
+//  script by --script, and a bare word would have to be guessed at.
+static constexpr const char *  s_kpszDebugLongOptions[] =
+{
+    "machine",
+    "disk1",
+    "disk2",
+    "tape",
+    "script",
+    "command",
+    "mode",
+    "output",
+    "json",
+    "max-cycles",
+    "seed",
+    "write-disks",
+    "list",
+    "attach",
+    "timeout",
+};
+
+
+//  The `mcp` grammar's long options. Its client writes requests to its
+//  standard input, so the subcommand doesn't take an operand.
+static constexpr const char *  s_kpszMcpLongOptions[] =
+{
+    "allow-path",
 };
 
 
@@ -643,6 +695,7 @@ int CommandLineParser::GetExitCodeForRefusal (CommandLineOptions::Subcommand mod
 {
     bool  startedNothing = mode == CommandLineOptions::Subcommand::Run  ||
                            mode == CommandLineOptions::Subcommand::Disk ||
+                           mode == CommandLineOptions::Subcommand::Debug ||
                            mode == CommandLineOptions::Subcommand::Basic;
 
 
@@ -1168,6 +1221,26 @@ bool CommandLineParser::IsRunOptionNeedingValue (const std::string & arg)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsDebugOptionNeedingValue
+//
+//  The same question for the `debug` grammar, for the same reason.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::IsDebugOptionNeedingValue (const std::string & arg)
+{
+    return arg == "--machine" || arg == "--disk1"      || arg == "--disk2" || arg == "--tape" ||
+           arg == "--script"  || arg == "--command"    || arg == "--mode"  || arg == "--output" ||
+           arg == "--max-cycles" || arg == "--seed"    || arg == "--attach" ||
+           arg == "--timeout";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetCanonicalLongFlag
 //
 //  An argument reduced to the one form the grammars below test for, so
@@ -1539,7 +1612,7 @@ void CommandLineParser::ParseDiskOptions (
 
             if (contradicts)
             {
-                Refusal (options) << "Error: --logical and --physical are one choice, not two flags\n";
+                Refusal (options) << "Error: --logical and --physical cannot be used together\n";
 
                 options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
             }
@@ -1564,9 +1637,10 @@ void CommandLineParser::ParseDiskOptions (
             int          value = 0;
             bool         ok    = IsPlainDecimal (text);
 
+            //  A number too large for an int is an error, as a word is.
             if (ok)
             {
-                value = std::stoi (text);
+                ok = std::from_chars (text.data(), text.data() + text.size(), value).ec == std::errc();
             }
 
             if (ok)
@@ -1985,6 +2059,40 @@ void CommandLineParser::RefuseImageOptionsWithoutAnImage (CommandLineOptions & o
 std::span<const char * const> CommandLineParser::GetRunLongOptions()
 {
     return std::span<const char * const> (s_kpszRunLongOptions);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::GetDebugLongOptions
+//
+//  The long options `debug` takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const char * const> CommandLineParser::GetDebugLongOptions()
+{
+    return std::span<const char * const> (s_kpszDebugLongOptions);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::GetMcpLongOptions
+//
+//  The long options `mcp` takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const char * const> CommandLineParser::GetMcpLongOptions()
+{
+    return std::span<const char * const> (s_kpszMcpLongOptions);
 }
 
 
@@ -2479,25 +2587,63 @@ Error:
 //
 //  ParseDecimal
 //
+//  Digits only, and no larger than the value takes: a number past its range
+//  fails rather than being clamped.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CommandLineParser::ParseDecimal (const char * text, uint32_t & value)
 {
-    HRESULT  hr      = S_OK;
-    char *   end     = nullptr;
-    long     val     = 0;
-    bool     isValid = false;
+    HRESULT   hr      = S_OK;
+    uint64_t  wide    = 0;
+    bool      isValid = false;
+
+
+
+    hr = ParseDecimal (text, wide);
+    CHR (hr);
+
+    isValid = wide <= std::numeric_limits<uint32_t>::max();
+    CBREx (isValid, E_INVALIDARG);
+
+    value = (uint32_t) wide;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ParseDecimal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CommandLineParser::ParseDecimal (const char * text, uint64_t & value)
+{
+    constexpr int        kDecimal = 10;
+    HRESULT              hr       = S_OK;
+    char               * end      = nullptr;
+    unsigned long long   val      = 0;
+    bool                 isDigit  = false;
+    bool                 isValid  = false;
 
 
 
     CBREx (text != nullptr, E_INVALIDARG);
-    CBREx (text[0] != '\0', E_INVALIDARG);
 
-    val     = strtol (text, &end, 10);
-    isValid = end != text && *end == '\0' && val >= 0;
+    isDigit = isdigit ((unsigned char) text[0]) != 0;
+    CBREx (isDigit, E_INVALIDARG);
+
+    errno   = 0;
+    val     = strtoull (text, &end, kDecimal);
+    isValid = errno != ERANGE && *end == '\0';
     CBREx (isValid, E_INVALIDARG);
 
-    value = (uint32_t) val;
+    value = val;
 
 Error:
     return hr;
@@ -2934,8 +3080,8 @@ void CommandLineParser::ParseAs65Flags (int argc, char * argv[], int startIndex,
             }
 
             Refusal (options) << "Error: surplus argument: " << arg << "\n";
-            Refusal (options) << "       assembling takes one source file, and "
-                              << options.inputFile << " is already it\n";
+            Refusal (options) << "       Only one source file can be assembled, and "
+                              << options.inputFile << " was already given.\n";
 
             if (wantsValue != 0)
             {
@@ -3562,7 +3708,7 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
         {
             Refusal (options) << "Error: " << options.flagPrefix
                               << "l takes no filename under merlin\n";
-            Refusal (options) << "       a listing is written beside each object, named after it\n";
+            Refusal (options) << "       Each object's listing is written beside it, with the same base name.\n";
 
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
             stop                 = true;
@@ -3572,6 +3718,25 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 
     case 'v':
         options.verbose = true;
+        break;
+
+    case 'g':
+        //  A DEBUG FILE PER OBJECT, NAMED AFTER IT, on the listing's rule and
+        //  for the listing's reason: one file indexed by address cannot
+        //  describe two objects that both begin at $0300.
+        options.debugInfo = true;
+        options.debugFile.clear();
+
+        if (!value.empty())
+        {
+            Refusal (options) << "Error: " << options.flagPrefix
+                              << "g takes no filename under merlin\n";
+            Refusal (options) << "       Each object's debug file is written beside it, with the same base name.\n";
+
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            stop                 = true;
+        }
+
         break;
 
     case 'd':
@@ -3748,8 +3913,8 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
             //  the other. Merlin was still silently discarding it after as65
             //  stopped, so the two grammars disagreed about the same mistake.
             Refusal (options) << "Error: surplus argument: " << arg << "\n";
-            Refusal (options) << "       assembling takes one source file, and "
-                              << options.inputFile << " is already it\n";
+            Refusal (options) << "       Only one source file can be assembled, and "
+                              << options.inputFile << " was already given.\n";
 
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
             stop                 = true;
@@ -4069,7 +4234,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             //  sent looking for a flag they had not typed.
             Refusal (options) << "Error: surplus argument: " << arg << "\n"
                               << "       `run` takes one input file, and " << options.inputFile
-                              << " is already it\n";
+                              << " was already given.\n";
 
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
         }
@@ -4116,6 +4281,332 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
     if (RefuseSourceWithoutDialect (options))
     {
         options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ParseDebugOptions
+//
+//  The `debug` grammar: long options with separated values, no operand. A
+//  help request anywhere wins, as in the `run` grammar. Every mistake is a
+//  refusal: an option this grammar lacks might have changed which machine
+//  ran or what it ran, so nothing is dropped and run anyway.
+//
+//  --machine and one of --script or --command are required, and their
+//  absence is refused here rather than by the runner, so the page and the
+//  reason arrive together the way every other refusal's do.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options)
+{
+    CommandLineOptions::DebugOptions & debug     = options.debug;
+    HRESULT                            hr        = S_OK;
+    bool                               wantsHelp = false;
+    uint64_t                           cycles    = 0;
+    CommandMode                        mode      = CommandMode::AppleWin;
+    OutputFormat                       output    = OutputFormat::AppleWin;
+
+
+
+    wantsHelp = IsLoneQuestionMark (argc, argv, argIndex);
+
+    for (int probe = argIndex; probe < argc; probe++)
+    {
+        if (IsHelpRequest (argv[probe]))
+        {
+            wantsHelp = true;
+
+            if (argv[probe][0] == '/')
+            {
+                options.flagPrefix = '/';
+            }
+        }
+    }
+
+    if (wantsHelp)
+    {
+        options.showHelp = true;
+        options.helpPage = CommandLineOptions::HelpPage::Debug;
+        return;
+    }
+
+    while (argIndex < argc)
+    {
+        std::string  arg      = GetCanonicalLongFlag (argv[argIndex], std::span<const char * const> (s_kpszDebugLongOptions));
+        bool         hasValue = argIndex + 1 < argc;
+
+
+
+        if (argv[argIndex][0] == '/')
+        {
+            NoteFlagPrefix ('/', options);
+        }
+
+        if (IsLongOption (arg, "--machine", options) && hasValue)
+        {
+            debug.machine = argv[++argIndex];
+        }
+        else if (IsLongOption (arg, "--disk1", options) && hasValue)
+        {
+            debug.disk1 = argv[++argIndex];
+        }
+        else if (IsLongOption (arg, "--disk2", options) && hasValue)
+        {
+            debug.disk2 = argv[++argIndex];
+        }
+        else if (IsLongOption (arg, "--tape", options) && hasValue)
+        {
+            debug.tape = argv[++argIndex];
+        }
+        else if (IsLongOption (arg, "--script", options) && hasValue)
+        {
+            debug.scriptPath = argv[++argIndex];
+        }
+        else if (IsLongOption (arg, "--command", options) && hasValue)
+        {
+            debug.commands.push_back (argv[++argIndex]);
+        }
+        else if (IsLongOption (arg, "--mode", options) && hasValue)
+        {
+            debug.mode = argv[++argIndex];
+
+            for (char & ch : debug.mode)
+            {
+                ch = (char) tolower ((unsigned char) ch);
+            }
+
+            if (!CommandModeNames::TryParse (debug.mode, mode))
+            {
+                Refusal (options) << "Error: unknown value for " << FormatLongOption ("--mode", options.flagPrefix) << "\n"
+                                  << "       expected: " << CommandModeNames::GetList() << "\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsLongOption (arg, "--output", options) && hasValue)
+        {
+            debug.output = argv[++argIndex];
+
+            for (char & ch : debug.output)
+            {
+                ch = (char) tolower ((unsigned char) ch);
+            }
+
+            if (!CommandModeNames::TryParse (debug.output, output))
+            {
+                Refusal (options) << "Error: unknown value for " << FormatLongOption ("--output", options.flagPrefix) << "\n"
+                                  << "       expected: " << CommandModeNames::GetList() << "\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsLongOption (arg, "--json", options))
+        {
+            debug.json = true;
+        }
+        else if (IsLongOption (arg, "--write-disks", options))
+        {
+            debug.writeDisks = true;
+        }
+        else if (IsLongOption (arg, "--list", options))
+        {
+            debug.list = true;
+        }
+        else if (IsLongOption (arg, "--attach", options) && hasValue)
+        {
+            hr = ParseDecimal (argv[++argIndex], debug.attachPid);
+
+            if (SUCCEEDED (hr))
+            {
+                debug.isAttach = true;
+            }
+            else
+            {
+                Refusal (options) << "Error: invalid process id for " << FormatLongOption ("--attach", options.flagPrefix) << "\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsLongOption (arg, "--timeout", options) && hasValue)
+        {
+            hr = ParseDecimal (argv[++argIndex], debug.timeoutSeconds);
+
+            if (FAILED (hr))
+            {
+                Refusal (options) << "Error: invalid timeout value\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsLongOption (arg, "--max-cycles", options) && hasValue)
+        {
+            hr = ParseDecimal (argv[++argIndex], cycles);
+
+            if (SUCCEEDED (hr))
+            {
+                debug.maxCycles = cycles;
+            }
+            else
+            {
+                Refusal (options) << "Error: invalid max-cycles value\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsLongOption (arg, "--seed", options) && hasValue)
+        {
+            if (!TryParseSeed (argv[++argIndex], debug.seed))
+            {
+                Refusal (options) << "Error: invalid seed value\n"
+                                  << "       a seed is a decimal number, or hex with a 0x or $ prefix\n";
+                options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            }
+        }
+        else if (IsDebugOptionNeedingValue (arg))
+        {
+            Refusal (options) << "Error: " << argv[argIndex] << " needs a value after it\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+        else if (IsFlagShaped (arg))
+        {
+            Refusal (options) << "Error: unknown option: " << arg << "\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            RecordUnrecognizedFlag (arg, options);
+        }
+        else
+        {
+            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+                              << "       `debug` takes no operand. Use "
+                              << FormatLongOption ("--machine", options.flagPrefix) << " to give a machine and "
+                              << FormatLongOption ("--script", options.flagPrefix) << " to give a script.\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+
+        argIndex++;
+    }
+
+    if (options.parseVerdict == CommandLineOptions::ParseVerdict::Refused)
+    {
+        return;
+    }
+
+    //  --list takes nothing else: it describes running instances rather than
+    //  running anything, so a script beside it would be silently ignored.
+    if (debug.list)
+    {
+        if (debug.isAttach || !debug.machine.empty() || !debug.scriptPath.empty() || !debug.commands.empty())
+        {
+            Refusal (options) << "Error: " << FormatLongOption ("--list", options.flagPrefix) << " takes no other option\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+
+        return;
+    }
+
+    //  --attach runs against the machine a running Casso already has, so
+    //  naming one to build here would be naming a machine nothing uses.
+    if (debug.isAttach && !debug.machine.empty())
+    {
+        Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " and "
+                          << FormatLongOption ("--machine", options.flagPrefix) << " cannot be used together\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (debug.isAttach && !debug.output.empty())
+    {
+        Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " and "
+                          << FormatLongOption ("--output", options.flagPrefix) << " cannot be used together\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (!debug.isAttach && debug.machine.empty())
+    {
+        Refusal (options) << "Error: required parameter " << FormatLongOption ("--machine", options.flagPrefix) << " <name> missing\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (debug.scriptPath.empty() && debug.commands.empty())
+    {
+        Refusal (options) << "Error: nothing to run; give " << FormatLongOption ("--script", options.flagPrefix)
+                          << " <path> or " << FormatLongOption ("--command", options.flagPrefix) << " <line>\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ParseMcpOptions
+//
+//  The `mcp` grammar: --allow-path <folder>, repeatable.
+//  Anything else fails, as in the `debug` grammar, since a dropped option
+//  would change which files the client's commands can access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::ParseMcpOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options)
+{
+    CommandLineOptions::McpOptions & mcp       = options.mcp;
+    bool                             wantsHelp = IsLoneQuestionMark (argc, argv, argIndex);
+
+
+
+    for (int probe = argIndex; probe < argc; probe++)
+    {
+        if (IsHelpRequest (argv[probe]))
+        {
+            wantsHelp = true;
+
+            if (argv[probe][0] == '/')
+            {
+                options.flagPrefix = '/';
+            }
+        }
+    }
+
+    if (wantsHelp)
+    {
+        options.showHelp = true;
+        options.helpPage = CommandLineOptions::HelpPage::Mcp;
+        return;
+    }
+
+    while (argIndex < argc)
+    {
+        std::string  arg      = GetCanonicalLongFlag (argv[argIndex], std::span<const char * const> (s_kpszMcpLongOptions));
+        bool         hasValue = argIndex + 1 < argc;
+
+
+
+        if (argv[argIndex][0] == '/')
+        {
+            NoteFlagPrefix ('/', options);
+        }
+
+        if (IsLongOption (arg, "--allow-path", options) && hasValue)
+        {
+            mcp.allowPaths.push_back (argv[++argIndex]);
+        }
+        else if (arg == "--allow-path")
+        {
+            Refusal (options) << "Error: " << argv[argIndex] << " requires a folder after it\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+        else if (IsFlagShaped (arg))
+        {
+            Refusal (options) << "Error: unknown option: " << arg << "\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+            RecordUnrecognizedFlag (arg, options);
+        }
+        else
+        {
+            Refusal (options) << "Error: surplus argument: " << arg << "\n"
+                              << "       `mcp` doesn't take an operand. Its client writes to its standard input.\n";
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+
+        argIndex++;
     }
 }
 
@@ -4355,6 +4846,14 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     {
         ParseDiskOptions (argc, argv, 2, options);
     }
+    else if (named == CommandLineOptions::Subcommand::Debug)
+    {
+        ParseDebugOptions (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Mcp)
+    {
+        ParseMcpOptions (argc, argv, 2, options);
+    }
     else if (named == CommandLineOptions::Subcommand::Basic)
     {
         ParseBasicOptions (argc, argv, 2, options);
@@ -4542,9 +5041,17 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
         {
             parsed.noImageWatch = true;
         }
+        else if (arg == "--debugger")
+        {
+            parsed.openDebugger = true;
+        }
         else if (arg == "--title" && hasValue)
         {
             parsed.titlePrefix = argv[++i];
+        }
+        else if (arg == "--saved-state" && hasValue)
+        {
+            ApplySavedState (argv[++i], parsed);
         }
         else if (arg == "--serial-log")
         {
@@ -4695,7 +5202,7 @@ void CommandLineParser::RefuseEmulatorArgument (const std::string               
           || canonical == "--cleanup-old" || canonical == "--hd"
           || canonical == "--smartport" || canonical == "--launch"
           || canonical == "--open"      || canonical == "--prompt-for-machine"
-          || canonical == "--videorom")
+          || canonical == "--videorom"  || canonical == "--saved-state")
     {
         parsed.refusalMessage = "Error: missing value for " + raw;
     }
@@ -4947,7 +5454,7 @@ size_t CommandLineParser::ParseTraceSize (const std::string & text)
 //  CommandLineParser::TryParseSeed
 //
 //  Decimal, or hex after a 0x prefix, which is how the trace file prints the
-//  seed so it can be pasted back. Every character must be consumed: a seed
+//  seed so it can be pasted back, or after a $, as the debugger writes hex. Every character must be consumed: a seed
 //  that silently became a different number would replay a different power-on.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -4959,10 +5466,11 @@ bool CommandLineParser::TryParseSeed (const std::string & text, uint64_t & seed)
 
 
 
-    bool                  isHex  = text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X');
-    const char          * digits = text.c_str() + (isHex ? 2 : 0);
-    char                * end    = nullptr;
-    unsigned long long    value  = 0;
+    bool                  isHex    = text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X');
+    bool                  isDollar = !isHex && text.size() > 1 && text[0] == '$';
+    const char          * digits   = text.c_str() + (isHex ? 2 : isDollar ? 1 : 0);
+    char                * end      = nullptr;
+    unsigned long long    value    = 0;
 
 
 
@@ -4972,7 +5480,7 @@ bool CommandLineParser::TryParseSeed (const std::string & text, uint64_t & seed)
     }
 
     errno = 0;
-    value = strtoull (digits, &end, isHex ? kHex : kDecimal);
+    value = strtoull (digits, &end, (isHex || isDollar) ? kHex : kDecimal);
 
     if (errno == ERANGE || end == nullptr || *end != '\0')
     {
@@ -5012,6 +5520,73 @@ void CommandLineParser::ApplySeed (const std::string                   & text,
         parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
         parsed.refusalMessage = "Error: invalid seed " + text;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::ApplySavedState
+//
+//  Records a --saved-state value of keep, replace or ask, in any case, or
+//  refuses the command line over any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::ApplySavedState (const std::string                   & text,
+                                         CommandLineOptions::EmulatorOptions & parsed)
+{
+    bool  isValid = TryParseSavedStateChoice (text, parsed.savedState);
+
+
+
+    if (!isValid && parsed.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean)
+    {
+        parsed.verdict        = CommandLineOptions::EmulatorOptions::Verdict::Refused;
+        parsed.refusalMessage = "Error: invalid saved state choice " + text + "\n"
+                                "       Use keep, replace, or ask.";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::TryParseSavedStateChoice
+//
+//  keep, replace or ask, in any case. The result is not modified for any
+//  other text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::TryParseSavedStateChoice (const std::string & text, SavedStateChoice & choice)
+{
+    bool  isValid = true;
+
+
+
+    if (_stricmp (text.c_str(), "keep") == 0)
+    {
+        choice = SavedStateChoice::Keep;
+    }
+    else if (_stricmp (text.c_str(), "replace") == 0)
+    {
+        choice = SavedStateChoice::Replace;
+    }
+    else if (_stricmp (text.c_str(), "ask") == 0)
+    {
+        choice = SavedStateChoice::Ask;
+    }
+    else
+    {
+        isValid = false;
+    }
+
+    return isValid;
 }
 
 

@@ -2,7 +2,10 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/SmartPortHost.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
@@ -30,7 +33,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class LironCard : public MemoryDevice, public IExpansionRomCard, public IFloppy35EventSource
+class LironCard : public MemoryDevice, public IExpansionRomCard, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
 {
 public:
     static constexpr size_t  kRomSize = 0x1000;
@@ -46,11 +49,14 @@ public:
     Word  GetStart   () const override { return m_ioStart; }
     Word  GetEnd     () const override { return m_ioEnd; }
     void  Reset      () override;
+    bool  TryPeekIo  (Word address, Byte & value) override;
 
     // IExpansionRomCard
     Byte  OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte  PeekSlotPage           (Word address) const override;
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
+    Byte  PeekExpansionRom       (Word address) const override;
     void  DeselectExpansionRom   () override { m_selected = false; }
     void  WriteExpansionRom      (Word address, Byte value) override { (void) address; (void) value; }
     bool  UsesStrobePage         () const override { return true; }
@@ -61,19 +67,29 @@ public:
     HRESULT  SetFirmware (std::vector<Byte> firmware);
     bool     HasFirmware () const { return !m_rom.empty(); }
 
-    void  SetHostClock (const uint64_t * cycles, uint32_t clockHz) { m_port.SetHostClock (cycles, clockHz); }
+    void  SetHostClock (const uint64_t * cycles, const uint64_t * stateCycles, uint32_t clockHz) { m_port.SetHostClock (cycles, stateCycles, clockHz); }
     void  AddDrive     (std::unique_ptr<UniDisk35Drive> drive) { m_port.AddDrive (std::move (drive)); }
 
     //  Runs the drives up to the Apple's time, so their firmware's timers run
     //  while the Apple doesn't access the card.
-    void  CatchUp (CatchUpKind kind = CatchUpKind::Access) { m_port.CatchUp (kind); }
+    void  CatchUp (CatchUpKind kind = CatchUpKind::Access) override { m_port.CatchUp (kind); }
 
     size_t            GetDriveCount () const { return m_port.GetDriveCount(); }
     UniDisk35Drive  & GetDrive      (size_t index) { return m_port.GetDrive (index); }
     SmartPortBus    & GetBus        () { return m_port.GetBus(); }
     Iwm             & GetIwm        () { return m_port.GetIwm(); }
     SlotRomPage     & GetSlotPage   () { return m_slotPage; }
-    int               GetSlot       () const { return m_slot; }
+    int               GetSlot       () const override { return m_slot; }
+
+    //  IMachineState: the expansion ROM's selection and the SmartPort chain
+    //  behind the card, its drives' CPUs, RAM and disks included.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('L', 'I', 'R', 'N');
+    static constexpr uint16_t  kStateVersion       = 2;
+    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
 
 private:
     static constexpr Word  kSlotIoBase   = 0xC080;

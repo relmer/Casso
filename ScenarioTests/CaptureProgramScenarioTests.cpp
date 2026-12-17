@@ -274,7 +274,7 @@ public:
 
         //  The last track's write ends with the Apple's bar at 100%.
         AssertSucceeded (rig.host->WriteRawTrack (1, 136, stream, CassoLinkHost::GetTrackPercents (34), status));
-        rig.machine.RunCycles (100'000);
+        rig.machine.GetRunner().RunCycles (100'000);
 
         {
             std::vector<std::string>  rows   = TextScreenScraper::Scrape (rig.machine);

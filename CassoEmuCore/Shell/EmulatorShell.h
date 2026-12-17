@@ -2,16 +2,11 @@
 
 #include "Pch.h"
 
-#include "Controllers/ControllerInputService.h"
-#include "Controllers/GamePortInputMixer.h"
-#include "Controllers/InputModeRules.h"
-#include "Seams/Win32ControllerBackend.h"
-#include "Shell/ControllerInputThread.h"
-#include "Shell/MachineGamePortSink.h"
 #include "Seams/Win32Clipboard.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Seams/CassoHostDialogs.h"
 #include "Seams/Win32HostNetwork.h"
+#include "Seams/Win32HostSerialPorts.h"
 #include "Seams/Win32HostFirewall.h"
 #include "Seams/Win32NetworkChanges.h"
 #include "Seams/Win32FirewallChanges.h"
@@ -21,8 +16,11 @@
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
+#include "Shell/AcceleratorSlowdownGovernor.h"
+#include "Shell/TurboDisplayHold.h"
 #include "Shell/ShellInspectorHost.h"
 #include "Shell/MachineHost.h"
+#include "Shell/PendingExitChoice.h"
 #include "CommandLineOptions.h"
 #include "Ui/UiShell.h"
 #include "Ui/UiCommandTypes.h"
@@ -40,11 +38,11 @@ class MachineBuilder;
 class MachineManager;
 class WindowCommandManager;
 struct DialogDefinition;
+class IDialogBodyExtra;
 struct DxuiPopupMenuItem;
 struct MachineConfig;
 class SettingsSheet;
 class SettingsPanelState;
-class JsonValue;
 class DriveWidget;
 class ShellAudio;
 class ShellChrome;
@@ -61,10 +59,9 @@ class ShellTapeDeck;
 class EmulatorUpdaterHost;
 class ShellUpdater;
 struct MonitorSpec;
-
-// Defined in Devices/AppleKeyboard.h. Forward-declared so the shell's
-// key classifiers can name it without dragging the device header in.
-enum class AppleSpecialKey;
+struct ScreenshotFacts;
+class DiskManager;
+class ThemeManager;
 
 
 // A change to the //c Plus's disk port chain: a drive plugged in, unplugged,
@@ -109,11 +106,20 @@ enum class PortDriveChange
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+class ShellDebugger;
+class ShellInput;
+struct DebuggerSliceHooks;
+
 class EmulatorShell : public IDxuiHostClient,
                       public IDxuiViewportInputSink,
                       private ICpuMachineCommands
 {
 public:
+    // The input component, for the Settings sheet's Controllers page.
+    ShellInput       &  GetInput ()       { return *m_input; }
+    const ShellInput &  GetInput () const { return *m_input; }
+
+
     EmulatorShell();
     ~EmulatorShell();
 
@@ -143,6 +149,16 @@ public:
     // here rather than off the shell.
     MachineHost & GetMachine() { return m_machine; }
 
+    // The debugger the shell holds.
+    ShellDebugger & GetDebugger() { return *m_debugger; }
+
+    // The CPU thread, for a debugger run that has to un-pause it and pause it
+    // again from the inside.
+    CpuManager & GetCpuManager() { return m_cpuManager; }
+
+    // The CPU thread's handling of one command drained from the queue.
+    void DispatchCpuCommand (const EmulatorCommand & cmd);
+
     // Access bus for test wiring
     MemoryBus & GetBus() { return m_machine.GetMemoryBus(); }
 
@@ -169,7 +185,16 @@ public:
     // --no-image-watch and read by the two places that install notification.
     void                        SetImageWatchDisabled (bool disabled) { m_imageWatchDisabled = disabled; }
     bool                        IsImageWatchDisabled  () const        { return m_imageWatchDisabled; }
-    class IByteStreamFactory  * GetStreamFactory      () const { return m_streamFactory.get(); }
+
+    // --debugger: open the debug channel as the CPU thread starts. The machine
+    // is not paused, so a client can attach to a program already running.
+    void SetOpenDebuggerAtStart (bool open)   { m_openDebuggerAtStart = open; }
+
+    // --saved-state, and EXIT KEEP or EXIT REPLACE from the debug channel:
+    // whether closing replaces an earlier automatic state that a launch with
+    // media from the command line didn't resume. Any thread.
+    void              SetSavedStateChoice (SavedStateChoice choice) { m_savedStateChoice = choice; }
+    SavedStateChoice  GetSavedStateChoice () const       { return m_savedStateChoice.load(); }
 
     // --serial-log: every byte on a bridged serial port is written to the file,
     // for protocol captures. Called before Initialize builds the machine.
@@ -246,6 +271,10 @@ public:
     void  SoftReset  ();
     void  PowerCycle ();
 
+    // The Reboot button: a cold start of the software. Memory and cards stay.
+    // MachineHost::Reboot contains the steps for each model.
+    void  Reboot     () override;
+
     // The disk inspector window for the disk in a drive: the window that
     // inspects that disk, or a new one.
     void OpenDiskInspector (int drive);
@@ -254,14 +283,64 @@ public:
     // as set by the user.
     void SetDiskThumbnail (int drive);
 
-    // The confirmation that changing a hard disk's image restarts the
-    // machine: its text and buttons. Restart returns kHardDiskChangeRestart
+    // The confirmation that changing a hard disk's image reboots the
+    // machine: its text and buttons. Reboot returns kHardDiskChangeReboot
     // and Cancel 0.
-    static constexpr int  kHardDiskChangeRestart = 1;
+    static constexpr int  kHardDiskChangeReboot = 1;
 
     static DialogDefinition  MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName);
-    static DialogDefinition  MakePortDriveDialog      (PortDriveChange change, const std::string & device);
     static const wchar_t   * GetPortDriveText         (const std::string & device);
+
+    // Why the saved history is about to be discarded, which sets the
+    // warning's title and button: a power cycle, or a switch to another
+    // machine type.
+    enum class HistoryWarning
+    {
+        PowerCycle,
+        SwitchMachine,
+        LoadState,
+    };
+
+    // The Casso Wayback Machine warning before history is discarded: line
+    // has the action, and the button for the reason goes ahead and returns
+    // kProceed; Cancel returns 0. The history timeline goes below the text
+    // when there is history, and is null without history.
+    static constexpr int  kProceed = 1;
+
+    // The power cycle's payload after the power cycle warning, which
+    // discards the saved history: the machine's history begins again at the
+    // new power-on.
+    static constexpr const char  * kDiscardHistoryPayload = "discardhistory";
+
+    static DialogDefinition  MakeHistoryWarningDialog (HistoryWarning reason, const std::wstring & line, std::shared_ptr<IDialogBodyExtra> timeline = nullptr);
+
+    // The warning's line for each action, with each machine's display name, such
+    // as "Power cycling the Apple //e discards its history."
+    static std::wstring  GetPowerCycleLine      (const std::wstring & machine);
+    static std::wstring  GetSwitchMachineLine   (const std::wstring & newMachine, const std::wstring & machine);
+    static std::wstring  GetLoadStateLine       (const std::wstring & machine);
+    static std::wstring  GetFirmwareRestartLine (const std::wstring & machine);
+    static std::wstring  GetPortDriveLine       (PortDriveChange change, const std::string & device, const std::wstring & machine);
+
+    // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
+    // Power cycle the automatic state is deleted. TryPowerCycle then starts
+    // the machine fresh with the cards in settings. ConfirmSwitchMachine
+    // opens the switch machine warning when there is saved history, and
+    // otherwise returns true. Each returns whether the user went ahead.
+    bool  ConfirmPowerCycle    ();
+    bool  ConfirmSwitchMachine (const std::wstring & newMachine);
+    bool  TryPowerCycle        ();
+
+    // UI thread. The history warning for the reason and line, with the
+    // timeline when there is history. True when the user went ahead.
+    bool  ShowHistoryWarning   (HistoryWarning reason, const std::wstring & line);
+
+    // The running machine's display name, for the warning's line.
+    std::wstring  GetMachineDisplayName () const;
+
+    // UI thread. Before a state file loads: the load warning, when there is
+    // saved history. True to load it.
+    bool  ConfirmLoadState     ();
 private:
 
     //  The shell the EHM notification sink forwards to. One per process; set
@@ -270,7 +349,6 @@ private:
     static EmulatorShell *  s_pNotifyShell;
     DxuiMessageResult  OnChar          (WPARAM ch, LPARAM lParam) override;
     DxuiMessageResult  OnCommand       (WORD commandId) override;
-    DxuiMessageResult  OnClose         () override;
 
     //  One disk inspector window and the host for its disk.
     struct DiskInspectorEntry
@@ -316,6 +394,9 @@ private:
     DxuiMessageResult  OnGesture       (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseMove     (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnMouseLeave    () override;
+
+    //  The drives' tip at a point in the client area, for the chrome's hit test.
+    bool               TryGetDriveTip  (POINT clientPx, DxuiTip & tip);
     DxuiMessageResult  OnLButtonDown   (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnLButtonUp     (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnRButtonDown   (WPARAM wParam, LPARAM lParam) override;
@@ -325,9 +406,6 @@ private:
     DxuiMessageResult  OnActivateApp   (bool active) override;
     DxuiMessageResult  OnKillFocus     () override;
 
-    // Release the guest keyboard latch + auto-repeat + modifiers. Called on
-    // focus loss: the matching key-ups will never arrive once focus moves.
-    void               ReleaseGuestKeys         ();
     DxuiMessageResult  OnCancelMode             () override;
     DxuiMessageResult  OnMove                   (int x, int y) override;
     void               OnEnterSizeMove          () override;
@@ -347,6 +425,7 @@ private:
 
     // A writing tool stating what its change to a mounted image meant.
     DxuiMessageResult  OnCopyData      (WPARAM sender, LPARAM data) override;
+    DxuiMessageResult  OnClose         () override;
     void               OnDestroy       () override;
     void               OnDpiChanged    (UINT newDpi) override;
 
@@ -356,16 +435,9 @@ private:
     void  ExecuteCpuSlices             ();
     void  ReportUthernetListenFailures ();
 
-    // Paste the clipboard's text into the guest keyboard with Caps Lock
-    // applied, and say so when that changed the text. Ctrl+V and Edit > Paste.
-    void PasteClipboardText();
+    // One slice of a frame, watching input held back behind live.
+    uint32_t  RunWatchedSlice (uint32_t sliceTarget, const DebuggerSliceHooks & hooks);
 
-    // Hands the //e keyboard the real time that has passed since the previous
-    // CPU-thread frame, which is what its auto-repeat cadence runs on. Not
-    // driven off the guest clock: Double would then repeat twice as fast and
-    // Maximum, which is uncapped, faster than anyone can type against.
-    void  TickKeyboardAutoRepeat ();
-    void  DispatchCpuCommand     (const EmulatorCommand & cmd);
 
     // ICpuMachineCommands: the queued machine-wide commands. SwitchMachine,
     // SoftReset and PowerCycle are members of long standing that already have
@@ -379,6 +451,7 @@ private:
     void     SaveTrace                 () override;
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
+    void     HoldEscapeThroughReset    () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -388,14 +461,71 @@ private:
     // the menu all come through here so a Ctrl-Open-Apple-Reset cold starts
     // from any of them.
     void     RequestReset ();
+    // Machine state files. The two dialogs run on the UI thread and post the
+    // chosen path; the save and the load run on the CPU thread. A load of a
+    // state another machine saved opens that machine first, and history
+    // starts again at the loaded point.
+    void  ShowSaveStateDialog ();
+    void  ShowLoadStateDialog ();
+    void  SaveMachineState    (const std::filesystem::path & path) override;
+    void  LoadMachineState    (const std::filesystem::path & path) override;
+    void  LoadBasicProgram    (const std::vector<Byte> & tokenized) override;
+
+    static HRESULT       ReadStateFile    (const std::filesystem::path & path, std::vector<Byte> & outBytes);
+    static std::wstring  FormatStateError (const wchar_t * verb, const struct MachineStateError & error);
+
+public:
+
+    // A state file's bytes loaded into the machine, the error when they are
+    // not, and each slot or port whose card the load changed to the one the
+    // state was saved with. LoadMachineState reads the file and reports the
+    // outcome.
+    HRESULT  LoadMachineStateBytes (const std::vector<Byte> & bytes, struct MachineStateError & outError, std::vector<struct MachineCardChange> & outChanges);
+
+    // Automatic machine states: the machine's own state file in the state
+    // folder, written at exit and on a switch away from the machine, and
+    // resumed at startup and on a switch to it. SaveAutoState and
+    // ResumeAutoState run on the thread that owns the machine;
+    // PromptToReplaceAutoState runs on the UI thread before an exit or a
+    // switch away from a machine a command-line launch started.
+    // ReconcileCards runs on the UI thread before a switch to another
+    // machine (MachineManager::ReconcileCards).
+    std::filesystem::path  GetAutoStatePath         () const;
+    void                   SaveAutoState            (bool isExiting = false);
+    void                   ResumeAutoState          (bool isStartup);
+    void                   PromptToReplaceAutoState ();
+    void                   ReconcileCards           (const std::wstring & machineName);
+
+    // UI thread. Each slot or port whose running card differs from the one
+    // in settings, the running card as saved and the one in settings as
+    // current. Empty when the machine runs on the cards in settings.
+    std::vector<struct MachineCardChange>  GetRunningCardChanges();
+
+    // The folder of the automatic states, the user's state folder when
+    // empty, and what reports a save that failed at exit, a system box when
+    // empty. Tests set both, so they write none of the user's states and
+    // open no box.
+    using ExitReport = std::function<void (const std::wstring & text)>;
+
+    void  SetStateFolder (const std::filesystem::path & folder) { m_stateFolder = folder; }
+    void  SetExitReport  (ExitReport report)                    { m_exitReport  = std::move (report); }
+
+private:
+
+    static std::wstring  FormatAutoStateTime (uint64_t savedAtUtc, const std::filesystem::path & path);
+
 
     // Engages or releases the fast-load override from the floppy and tape
     // governors.
-    void ApplyLoadTurbo ();
+    void  ApplyLoadTurbo            ();
+    void  UpdateAcceleratorSlowdown ();
 
     // Set while the SiderWare installer runs, from its restart until its
     // partitions are formatted, to run it at Maximum speed.
-    std::atomic<bool>  m_isInstallTurbo { false };
+    std::atomic<bool>              m_isInstallTurbo      { false };
+    AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
+    TurboDisplayHold               m_turboDisplay;       // CPU thread only
+    Apple2cPlusAccelerator       * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();
@@ -411,7 +541,6 @@ private:
     // no failable work, or recover in place -- asserting in debug so a dev
     // catches it -- (e.g. corrupt user prefs reset to defaults) rather than
     // abort.
-    void    RegisterChromeDock              ();
     void    InitAssetPathsAndStores         ();
     void    PrimeChromeThemeEarly           ();
 
@@ -510,86 +639,10 @@ private:
     // The pure VK classifiers moved to AppleKeyMapping, where a test can
     // reach them without a window to press keys into.
     bool        HandleHostMetaShortcut       (WPARAM vk, bool ctrlHeld, bool altHeld);
-    void        ApplyAppleModifierKeys       (WPARAM vk, bool keyDown);
 
-    // Stage the emulated joystick axes from the host arrow keys.
-    void    UpdateJoystickAxesFromKeys ();
-
-    // Stage the emulated joystick fire buttons from the host X / Y keys.
-    void    UpdateJoystickButtonsFromKeys ();
-
-    // Hands PDL0/PDL1 to whichever host input mode currently drives them.
-    void    SyncGamePortAxisOwner ();
-
-    // The line the input-mode bar carries while the keys or the mouse drive
-    // the game port, and empty when neither does, which is what decides
-    // whether the bar and its band exist at all.
-    std::wstring  GetStandInBannerText () const;
-
-    // Every step between a controller moving and the game port changing,
-    // once a second to the debugger, while CASSO_CONTROLLER_TRACE is set.
-    void    TraceControllerState ();
-    int64_t m_controllerTraceMs = 0;
-
-    // The players' slots changed, or a controller came or went: the axis
-    // owner, the picker and the prefs follow on the UI thread.
-    void  ApplyControllerSlotsChange (const std::vector<std::wstring> & notices, bool haveEntriesChanged, bool haveLastHoldersChanged);
-    void  PickPlayerEntry            (size_t player, const PlayerEntry & entry);
-    void  LoadControllerPrefs        ();
-    void  SaveControllerPrefs        ();
-    void  SyncPaddleSourceList       ();
-
-    std::map<std::string, InputModeRules::ProfileChoices>  GetPickerProfileChoices (const ControllerInputService::Snapshot & snapshot) const;
-
-    // BY VALUE for the same reason as PickPlayer. Empty for the mode's
-    // built-in profile.
-    void    PickControllerProfile  (ControllerUnitKey unit, std::string profileName);
-
-    // Opens Settings on the Controllers page with the New Profile dialog up,
-    // for the given controller. BY VALUE for the same reason as PickPlayer.
-    void    StartNewControllerProfile (ControllerUnitKey unit);
-
-    // Set the host input mapping mode (Off / Joystick / Paddle): persists
-    // it, re-syncs the game port (resolving joystick axes / buttons from
-    // current keys, centering on leave), and starts or stops mouse capture
-    // for Paddle mode.
-    // Split input model. SetArrowsJoystick / SetPointerMapping set
-    // the two orthogonal axes independently (menu items); SetInputMappingMode
-    // applies a combined PRESET (button cycle + legacy callers): Joystick =
-    // keys-only, Paddle/Mouse = pointer-only, Off = both off. Paddle<->Mouse
-    // stay exclusive (both claim the host pointer).
-    void    SetInputMappingMode (InputMappingMode mode);
-    void    SetArrowsJoystick   (bool on);
-    void    SetPointerMapping   (InputMappingMode pointer);   // Off/Paddle/Mouse
-
-    // What each setter does to the OTHER stand-in, with no sync: the setter
-    // that calls it syncs once, with both already changed.
-    void    DropPaddleMode         ();
-    void    DropArrowsJoystick     ();
-    void    ReleaseArrowKeySources ();
-
-    // The single mode the legacy toggle button displays: the pointer
-    // mapping when active, else Joystick when the keys mapping is on.
-    InputMappingMode  GetDisplayInputMode() const
-    {
-        return (m_pointerMode != InputMappingMode::Off) ? m_pointerMode
-             : (m_arrowsJoystick ? InputMappingMode::Joystick : InputMappingMode::Off);
-    }
-
-    // With a connected mouse and no pointer mapping chosen, the //c
-    // defaults Pointer to Mouse (runtime nudge, not persisted; invisible
-    // until mouse software runs thanks to the firmware-live gate).
-    void    ApplyDefaultPointerForMachine();
-
-    // Whether the running machine's Joyport is on, which it is while a
-    // player's mode puts that player in one of its jacks. Never on the //c,
-    // which has none. UI thread.
-    bool             IsJoyportInEffect  () const;
 
 private:
 
-    void  SyncInputModeUi   ();
-    void  SyncSelectorState ();
 
     // Apple //c case-switch strip. IsApple2c gates its chrome band + input;
     // LayoutSwitchBar positions the strip in its band rect; SyncSwitchBarState
@@ -604,84 +657,8 @@ private:
     bool    IsSwitchBarShown       () const;
 
 
-    // The input mapping, per machine. Adopt seeds the live state from a
-    // machine's $cassoUiPrefs block (null for a machine with none, which
-    // falls back to the legacy global setting); Persist writes the live
-    // state back into the current machine's block.
-    //
-    // Adopt touches STATE ONLY -- no chrome -- because the machine-switch
-    // path runs it on the CPU thread, and the selector sync measures text
-    // through Dxui, which asserts the UI thread. Both callers sync the
-    // chrome on the UI thread afterwards.
-    // `machineId` is the machine being ENTERED. The switch path runs these
-    // before it adopts the new config, so m_machine cannot answer for it.
-    void  AdoptInputModeForMachine   (const JsonValue * uiPrefs, const std::string & machineId);
-    void  AdoptControllerForMachine  (const JsonValue * uiPrefs, const std::string & machineId);
-    void  PersistInputModeForMachine ();
 public:
 
-    // Radio-group toggle for the Machine-menu items: selects `target`, or
-    // turns mapping Off if `target` is already the active mode.
-    void    ToggleInputMappingMode (InputMappingMode target);
-
-    // The user picked an entry in a player's submenu. BY VALUE, not by
-    // reference. The entry arrives from a picker row's dispatch, and picking
-    // rebuilds the rows, so a reference into the row would outlive the row it
-    // refers to.
-    void    PickPlayer             (size_t player, PlayerEntry entry);
-
-    // The user set a player's mode, Joystick or Paddle. Player 1's keys and
-    // mouse are a joystick and a paddle, so a mode that cannot have them
-    // turns them off.
-    void    SetPlayerMode          (size_t player, PlayerMode mode);
-
-    // Whether the running machine can take a Joyport, which is what the
-    // picker's row and the Controllers page's switch are offered on.
-    bool    IsJoyportOffered       () const;
-
-    // //c mouse mode. True while Mouse mode is selected AND the
-    // current machine has the IOU mouse — every runtime consumer guards on
-    // this, so a persisted Mouse mode on a mouse-less machine is inert.
-    bool    IsGuestMouseActive     () const;
-
-    // True when guest software has actually turned the mouse on: the
-    // firmware's SETMOUSE programs ENBXY through the IOU for every active
-    // mode, a hardware sequence ($C079 -> $C059 -> $C078) that garbage RAM
-    // cannot fake. Gates the cursor-hide and button capture so the host
-    // pointer never vanishes (or gets swallowed) while nothing mouse-aware
-    // is running — which in turn makes Mouse mode safe to leave on.
-    bool    IsGuestMouseLive       () const;
-
-    // Absolute host→guest mapping: the host position inside the emulator
-    // viewport maps proportionally into the firmware's live clamp window
-    // (read from the slot-7 screen holes along with the current position),
-    // and the delta is queued as movement units. Self-correcting — any units
-    // the firmware clamps away are re-derived from the holes on the next
-    // move. No-op until the guest app has initialized the mouse firmware
-    // (garbage holes fail the sanity checks).
-    void    UpdateGuestMouseFromHost (int xPx, int yPx);
-
-    // Advance the input mapping mode Off -> Joystick -> Paddle -> Off,
-    // routed from the drive-bar widget, the Machine menu, and Ctrl+Shift+J.
-    void    CycleInputMappingMode ();
-
-    // Paddle-mode mouse capture. Start hides + confines the cursor and
-    // begins relative tracking (no-op unless the mode is Paddle and the
-    // window is focused); Stop restores the cursor and releases the clip.
-    // UpdatePaddleFromMouse maps one WM_MOUSEMOVE into the held paddle
-    // axes via the recenter-on-move trick. PushPaddleButtons stages the
-    // mouse buttons onto the emulated fire buttons.
-    void    StartPaddleCapture     ();
-    void    StopPaddleCapture      ();
-
-    // Confines the pointer to the client and parks it in the middle, which is
-    // what "captured" means to the user. Shared by the grab and by the re-take
-    // after a cancel the layout caused.
-    void    ClipPaddleCursorToClient ();
-
-    void    UpdatePaddleFromMouse  (int xClient, int yClient);
-    void    PushPaddlePosition     ();
-    void    PushPaddleButton       (int index, bool pressed);
 
     // Queue a command for the CPU thread. Public so non-friend
     // adapters (e.g. SettingsPanel's internal apply sink) can post
@@ -691,18 +668,13 @@ public:
     void PostCommand (WORD id, const string & payload = "");
 
 
-    // Single-step the CPU from the UI thread. Only safe when the
-    // CPU thread is paused (provably idle on pauseCV.wait); the
-    // caller must enforce that precondition. Bypasses PostCommand
-    // because the CPU thread can't drain its queue while paused.
-    void StepInstructionWhilePaused ();
-
     // The failure-path counterpart of FlushPendingNotifications. Only
     // CreateEmulatorWindow drains the queue, and a startup that fails before
     // it never gets there. wCassoMain calls this on its failure exit; a system
     // box is the only surface left. Static because it runs after the shell
     // has given up.
     static void  ShowPendingNotificationsWithoutWindow ();
+
 
 private:
     // Machine switching delegated to MachineManager. Kept as a
@@ -712,9 +684,6 @@ private:
     void                  ShowMachinePicker     ();
     const std::wstring  & GetCurrentMachineName () const { return m_machine.GetCurrentMachineName(); }
 
-    // For the Settings sheet's Controllers page. Null before the shell has
-    // initialized its controller stack and after it has torn it down.
-    ControllerInputService *  GetControllerService () const { return m_controllerService.get(); }
 
     // //e/c auxiliary 64 KiB RAM bank (nullptr on ][/][+). Used by the clipboard
     // text scrape to read the aux half of an 80-column screen.
@@ -765,19 +734,42 @@ private:
     // pointer is over this window rather than one covering it.
     bool    TryGetHoverPoint     (POINT & outPt) const;
 
-    // A file dropped on a drive or the recorder.
-    void          OnFileDropped     (int tag, const std::wstring & path);
-    std::wstring  GetDropDriveLabel (int tag);
+public:
+    // A file dropped on a drive, the recorder or the rest of the window.
+    // The rest of the window is a drop target registered under the drives
+    // and the recorder, for BASIC programs alone.
+    enum class DropAction
+    {
+        MountDisk,
+        InsertTape,
+        LoadBasic,
+        None,
+    };
+
+    // Past the tags of every drive: the Disk II drives, the recorder, the
+    // desk's other drives and the drive bar's (DriveDropRule).
+    static constexpr int  kScreenDropTag = 0x7FFF;
+
+    static DropAction  GetDropAction           (int tag, const std::wstring & path);
+
+private:
+    void               OnFileDropped           (int tag, const std::wstring & path);
+    void               LoadDroppedBasic        (const std::wstring & path);
+    void               RegisterScreenDropTarget();
+    std::wstring       GetDropDriveLabel       (int tag);
 
     // The drive under a drop tag, when it takes a disk while the machine
     // runs, and whether it takes the image.
-    bool    TryGetDropDrive    (int tag, ReceivingDrive & outDrive, DriveAddress & outAddress);
-    bool    IsDropAccepted     (int tag, const ImageClass & image);
+    bool               TryGetDropDrive         (int tag, ReceivingDrive & outDrive, DriveAddress & outAddress);
+    bool               IsDropAccepted          (int tag, const ImageClass & image);
 
     // The operating system's pickers, behind their seam. The shell owns the
     // Win32 implementation; whoever needs to put one up asks for the
     // interface, and a test hands its own in.
     IHostDialogs &  GetHostDialogs () noexcept { return m_hostDialogs; }
+
+    //  The PC's COM ports, which the serial pages list.
+    IHostSerialPorts &  GetHostSerialPorts () noexcept { return m_hostSerialPorts; }
 
     // Keyboard chrome-focus ring (see m_chromeFocusIndex). SetChromeFocusIndex
     // updates the index and refreshes which widget paints its focus visual;
@@ -804,6 +796,21 @@ public:
     using KeyOwnerFn = std::function<ShellKeyOwner (const ShellKeyRouting::State &, WPARAM)>;
 
     void  SetKeyOwnerFn (KeyOwnerFn fn)  { m_keyOwnerFn = std::move (fn); }
+
+    //  The window a modal goes over: the top-level window that owns the
+    //  foreground window when that is an enabled window of this thread, such
+    //  as the debugger window, else the fallback, the emulator window.
+    //  DescribeDialogOwner reads those facts about the foreground window
+    //  from the system, so the choice is made from them alone.
+    struct DialogOwnerCandidate
+    {
+        HWND  rootOwner    = nullptr;
+        bool  isThisThread = false;
+        bool  isEnabled    = false;
+    };
+
+    static DialogOwnerCandidate  DescribeDialogOwner (HWND foreground);
+    static HWND                  ChooseDialogOwner   (const DialogOwnerCandidate & foreground, HWND fallback);
 
     // The EHM user-notification sink, installed with SetNotifyFunction so
     // every CHRN / CBRN in the tree reports through Casso's own themed
@@ -857,6 +864,10 @@ private:
     // friend declarations are the pragmatic seam; no new global state is
     // introduced.
     friend class ShellChrome;
+    friend class ShellFrameRateReadout;
+    friend class ShellNotices;
+    friend class ShellStandInBar;
+    friend class ShellToolbarEntries;
     friend class ShellRenderer;
     friend class ShellWindow;
     friend class ShellDeskScene;
@@ -885,14 +896,11 @@ private:
     // thicknesses through this member.
     DxuiDpiScaler       m_scaler;
 
-    // Whether the user is dragging the window's caption or a border. The
-    // auto-hide drives stay up meanwhile: the pointer is on the frame, off
-    // the strip.
-    bool                m_inSizeMove = false;
-
-    //  Winsock for the Uthernet II. Declared ahead of the machine so it is
-    //  destroyed after it: the card's host sockets close before WSACleanup.
+    //  Winsock for the Uthernet II and the serial attachments, and the PC's
+    //  COM ports. Declared ahead of the machine so they are destroyed after
+    //  it: the host sockets close before WSACleanup.
     Win32HostNetwork        m_hostNetwork;
+    Win32HostSerialPorts    m_hostSerialPorts;
 
     //  Windows Firewall's verdicts for this program, for the Network
     //  settings page. Read on the UI thread, which is OLE initialized.
@@ -916,7 +924,7 @@ private:
     size_t                 m_traceCapacity = 0;       // --trace ring size (entries); 0 = off
     uint64_t               m_prngSeed      = 0;       // power-on DRAM seed; --seed overrides
     bool                   m_imageWatchDisabled = false;  // --no-image-watch (undocumented)
-    std::unique_ptr<class IByteStreamFactory>  m_streamFactory;   // opens the stream for each serial port's device
+    bool                                         m_openDebuggerAtStart = false; // --debugger
     std::unique_ptr<class SerialTrafficLog>    m_serialLog;       // --serial-log; null without it
 
     //  The files through which Casso Explorer finds this Casso's serial ports
@@ -948,11 +956,6 @@ private:
     // drag-drop target.
     std::unique_ptr<ShellWindow>  m_window;
 
-    void  WireToolbarPickers               ();
-    void  MigrateJoyportAtLaunch           (const JsonValue * uiPrefs);
-    void  ApplyJoyportToMachine            ();
-    void  SyncJoyport                      ();
-    bool  IsPlayerOneOnJoyport             () const;
 
 protected:
 
@@ -989,6 +992,14 @@ protected:
     RECT  GetTapeAnchorForTest       () const;
     void  SetRecorderAttachedForTest (bool attached);
 
+    // For the exit choice tests: a debugger EXIT request, and a function that
+    // replaces the disk inspector's unsaved-changes confirmation. The function
+    // returns whether the close goes ahead, and may call afterSave first, as
+    // a Save in the confirmation does.
+    void  RequestExitForTest (std::optional<SavedStateChoice> choice);
+
+    std::function<bool (std::function<void()> afterSave)>  m_inspectorDiscardFn;
+
 private:
 
     // The 3D desk, its fullscreen strip, labels, compass and framing.
@@ -1011,13 +1022,6 @@ private:
 
     RECT                             m_viewportBoundsPx  = {};
 
-    // //c only: whether the mouse peripheral is plugged into the DB-9 port
-    // Mirrors $cassoUiPrefs.mouseConnected (default CONNECTED);
-    // flipped live by IDM_MOUSE_CONNECT/DISCONNECT. Disconnected = the IOU
-    // silicon stays but IsGuestMouseActive() is false (no host input feeds
-    // the device) and the input-mode cycle hides Mouse -- indistinguishable
-    // from an unplugged DB-9 on real hardware.
-    bool                     m_mouseConnected = true;
 
     // Native UI shell. Owns the painter, text renderer, hit-tester,
     // focus manager, animation broker, and input translator. Wired
@@ -1038,76 +1042,34 @@ private:
     // IsRunning() / IsPaused() / GetSpeedMode() accessors.
     CpuManager                    m_cpuManager;
 
+    // The debugger: its window and session, reverse execution and the
+    // replays of history, and the debug channel. Declared after the CPU
+    // manager it drives, so it is destroyed before it.
+    class                           DebuggerHost;
+    std::unique_ptr<DebuggerHost>   m_debuggerHost;   // what the debugger asks of the shell; outlives it
+    std::unique_ptr<ShellDebugger>  m_debugger;
+
+    // Host input to the guest. Declared after the debugger, whose gate it
+    // asks behind live, so it is destroyed first.
+    class                           InputHost;
+    std::unique_ptr<InputHost>      m_inputHost;      // what the input component asks of the shell; outlives it
+    std::unique_ptr<ShellInput>     m_input;
+
     uint32_t                      m_cyclesPerFrame  = 17050;
 
-    // Last arrow key pressed for each emulated joystick axis pair (0 if
-    // none). Lets opposing directions resolve last-pressed-wins so a
-    // rolling reversal flips the axis instead of canceling to center.
-    WPARAM          m_lastHorizontalArrowVk = 0;
-    WPARAM          m_lastVerticalArrowVk   = 0;
+    // Automatic machine states: whether this launch's command line mounted a
+    // disk or a tape (true until the user switches away from its machine), the
+    // user's choice in the prompt that protects the earlier automatic state,
+    // whether to keep or replace that state with no prompt, whether the switch in progress is loading a state file, and the folder
+    // and exit report a test sets.
+    bool                           m_isCommandLineMediaSession  = false;
+    std::atomic<bool>              m_isAutoStateReplaceApproved { false };
+    std::atomic<SavedStateChoice>  m_savedStateChoice           { SavedStateChoice::Ask };
+    PendingExitChoice              m_exitChoice;
+    bool                           m_isLoadingStateSwitch       = false;
+    std::filesystem::path          m_stateFolder;
+    ExitReport                     m_exitReport;
 
-protected:
-
-    //  Reachable by a test subclass: Player 1's stand-ins, the mixer and the
-    //  controller service are what a pick in the picker changes, and a test
-    //  installs a service over a scripted backend to watch the entries it is
-    //  handed. Declared here, in their original order, so the teardown order
-    //  below is unchanged.
-
-    // How host arrow / pointer input is mapped onto the emulated game
-    // port (Off / Joystick / Paddle). Mirrors
-    // GlobalUserPrefs (split model) and is cycled via the Machine
-    // menu's "Cycle Input Mode" item, Ctrl+Shift+J, and the drive-bar widget.
-    InputMappingMode  m_pointerMode    = InputMappingMode::Off;   // Off/Paddle/Mouse
-    bool              m_arrowsJoystick = false;                    // Keys axis
-
-    // Whether the players' modes were saved before this launch, which marks
-    // the Joyport setting they replaced as read. Taken when the controller
-    // prefs load, before the adoption can save any.
-    bool              m_hadSavedPlayerModes = false;
-
-    // The single writer of the paddles and pushbuttons. Every host input
-    // source submits to the mixer; only the sink touches the machine.
-    GamePortInputMixer                    m_gamePortMixer;
-    std::unique_ptr<MachineGamePortSink>  m_gamePortSink;
-
-    // Physical controllers: the devices, the rules that read them, and the
-    // thread they are read on. Declared after the mixer so they are torn down
-    // before it, since the service submits to it.
-    std::unique_ptr<Win32ControllerBackend>  m_controllerBackend;
-    std::unique_ptr<ControllerInputService>  m_controllerService;
-    std::unique_ptr<ControllerInputThread>   m_controllerThread;
-
-private:
-
-    // Written by the controller thread when the players' slots change,
-    // read on the UI thread once AppMessage::ShellControllerPick arrives: persisting
-    // prefs and raising a notice are both UI-thread work.
-    std::mutex                               m_controllerPickMutex;
-    std::vector<std::wstring>                m_controllerPickNotices;
-    bool                                     m_controllerPickHasEntries = false;
-    bool                                     m_controllerPickHasHolders = false;
-
-    // Each controller seen this session, by unit token: how the picker shows
-    // a picked controller after it is unplugged. UI thread only.
-    std::map<std::string, std::wstring>      m_controllerDescriptions;
-
-
-    // Paddle-mode mouse capture. While captured, the cursor is hidden and
-    // confined, relative motion drives the paddle axes (held, no recenter),
-    // and the mouse buttons drive the fire buttons. m_paddleAxis* are float
-    // accumulators (0..255) so sub-unit motion isn't lost between events.
-    bool              m_paddleCaptured = false;
-    float             m_paddleAxisX    = 127.0f;
-    float             m_paddleAxisY    = 127.0f;
-
-    // What the captured mouse asks of the game port: the held paddle axes and
-    // the two mouse buttons, submitted to the mixer together.
-    GamePortContribution  m_mousePaddleContribution;
-
-    // What the //e modifier keys ask of the game port: left Alt as
-    // Open-Apple (PB0), right Alt as Solid-Apple (PB1), Shift as PB2.
-    GamePortContribution  m_appleModifierContribution;
 
     // Keyboard focus ring across the painted chrome ("Z" Tab order, left
     // to right, top to bottom): -1 = guest (//e has focus), 0..6 = the
@@ -1129,10 +1091,6 @@ private:
     Win32HostDialogs                          m_win32Dialogs;
     CassoHostDialogs                          m_hostDialogs { m_win32Dialogs, [this] (HWND owner, PickerRequest request, PickerOutcome & outOutcome) { return RunModalPicker (owner, std::move (request), outOutcome); } };
 
-    // Whether the //e and //c Caps Lock key is down: down until the first
-    // Caps Lock press in this window, the host's from then on. Session-scoped,
-    // so a machine switch keeps it and every launch starts over.
-    CapsLockTracker                           m_capsLock;
 
     std::unique_ptr<ClipboardManager>         m_clipboardManager;
     std::unique_ptr<ShellDisks>               m_disks;

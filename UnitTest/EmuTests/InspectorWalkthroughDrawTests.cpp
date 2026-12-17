@@ -178,9 +178,14 @@ private:
 
             record += std::format (L"step {}\n", step);
 
+            //  The hashes were taken before the mock recorded lines, so
+            //  lines are left out of the record.
             for (const RecordedTextCall & call : text.Calls())
             {
-                record += FormatCall (call);
+                if (call.kind != RecordedTextKind::DrawLine)
+                {
+                    record += FormatCall (call);
+                }
             }
 
             record += std::format (L"close {} back {} {} next {} {}\n",

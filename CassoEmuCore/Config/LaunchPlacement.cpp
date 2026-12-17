@@ -7,6 +7,7 @@
 #include "Devices/Disk/ImageClassifier.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/BootDriveRule.h"
+#include "Machines/MachineDefinition.h"
 
 
 

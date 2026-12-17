@@ -133,6 +133,7 @@ void ExplorerListPane::Configure()
     m_list->SetShowHeader (true);
     m_list->SetIconColumn (0);
     m_list->SetExplorerDetails (true);
+    m_list->SetGdiTextMetrics  (true);
     m_list->SetExplorerCheckBoxes (true);
     ExplorerTextStyles::Apply (*m_list, ExplorerTextStyles::kProse);
     m_list->SetRowHeightPxFn (m_context.explorerOptions.compactView ? &ExplorerLayout::GetCompactRowPx : &ExplorerLayout::GetListRowHeightPx);
@@ -178,7 +179,7 @@ void ExplorerListPane::Configure()
     m_list->SetOnSelectionChanged ([this] (int) { OnSelectionChanged(); });
 
     //  An item's check box adds it to the selection or takes it out.
-    m_list->SetOnCheckToggled ([this] (int row)
+    m_list->SetOnCheckToggled ([this] (int row, size_t, bool)
     {
         std::vector<int>  rows    = m_list->GetSelectedRows();
         auto              checked = std::find (rows.begin(), rows.end(), row);

@@ -106,35 +106,36 @@ void StorageCardWiring::WireAppleScsiCard (const SlotConfig & slot, AppleScsiCar
 
         if (image == kpszStockImage)
         {
-            if (m_host.GetStockImageFolder().empty())
+            if (m_host.GetStorage().GetStockImageFolder().empty())
             {
                 continue;
             }
 
-            hr = StockHardDiskImage::Ensure (m_host.GetBlockMediaFileIo(), m_host.GetStockImageFolder(), image);
+            hr = StockHardDiskImage::Ensure (m_host.GetStorage().GetBlockMediaFileIo(), m_host.GetStorage().GetStockImageFolder(), image);
 
             if (FAILED (hr))
             {
-                m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, SCSI ID {}: the stock hard disk image can't be made.", slot.slot, id));
+                m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, SCSI ID {}: the stock hard disk image can't be made.", slot.slot, id));
                 continue;
             }
         }
 
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, drive->label, error);
+        hr = CheckChdImage (m_host.GetStorage().GetBlockMediaFileIo(), image, false, drive->label, error);
 
         if (SUCCEEDED (hr))
         {
-            hr = target.GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+            hr = target.GetMedia().Attach (m_host.GetStorage().GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.GetStorage().ProbeBlockMedia (image), error);
         }
 
         if (FAILED (hr) || RejectFloppyImage (target.GetMedia(), error))
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, SCSI ID {}: {}", slot.slot, id, error));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, SCSI ID {}: {}", slot.slot, id, error));
         }
     }
 
     m_host.GetRefs().scsiCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 
@@ -168,11 +169,11 @@ void StorageCardWiring::UseCassoFirmware (const SlotConfig & slot, TCard & card,
 
     if (FAILED (hr))
     {
-        m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}: Casso's firmware for the {} can't be assembled.", slot.slot, cardName));
+        m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}: Casso's firmware for the {} can't be assembled.", slot.slot, cardName));
     }
     else if (isMissing && !slot.cassoFirmware)
     {
-        m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}: Apple's {} ROM isn't installed, so Casso's fast firmware is used.", slot.slot, cardName));
+        m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}: Apple's {} ROM isn't installed, so Casso's fast firmware is used.", slot.slot, cardName));
     }
 }
 
@@ -277,21 +278,22 @@ void StorageCardWiring::WireProFileCard (const SlotConfig & slot, ProFileCard & 
 
 
 
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, false, drive->label, error);
+        hr = CheckChdImage (m_host.GetStorage().GetBlockMediaFileIo(), image, false, drive->label, error);
 
         if (SUCCEEDED (hr))
         {
-            hr = card.GetDrive().GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+            hr = card.GetDrive().GetMedia().Attach (m_host.GetStorage().GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.GetStorage().ProbeBlockMedia (image), error);
         }
 
         if (FAILED (hr) || RejectFloppyImage (card.GetDrive().GetMedia(), error))
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, ProFile: {}", slot.slot, error));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, ProFile: {}", slot.slot, error));
         }
     }
 
     m_host.GetRefs().proFileCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 
@@ -453,12 +455,12 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     if (!image.empty())
     {
-        hrStat = GetSiderImageBytes (m_host.GetBlockMediaFileIo(), image, imageBytes);
+        hrStat = GetSiderImageBytes (m_host.GetStorage().GetBlockMediaFileIo(), image, imageBytes);
     }
 
     if (SUCCEEDED (hrStat))
     {
-        hr = CheckChdImage (m_host.GetBlockMediaFileIo(), image, true, {}, error);
+        hr = CheckChdImage (m_host.GetStorage().GetBlockMediaFileIo(), image, true, {}, error);
 
         if (SUCCEEDED (hr))
         {
@@ -467,12 +469,12 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
         if (FAILED (hr))
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
             image.clear();
         }
         else if (!notice.empty())
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, notice));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, notice));
             port.device = device;
         }
     }
@@ -483,11 +485,11 @@ void StorageCardWiring::WireSiderPort (int slotNumber, SiderCard & card, size_t 
 
     if (!image.empty())
     {
-        hr = card.GetDrive (portIndex).GetMedia().Attach (m_host.GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.ProbeBlockMedia (image), error);
+        hr = card.GetDrive (portIndex).GetMedia().Attach (m_host.GetStorage().GetBlockMediaFileIo(), image, drive->maxBlocks, m_host.GetStorage().ProbeBlockMedia (image), error);
 
         if (FAILED (hr))
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}, Sider: {}", slotNumber, error));
         }
     }
 }
@@ -529,7 +531,7 @@ void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card
 
     if (!card.HasFirmware())
     {
-        m_host.GetBlockMediaProblems().push_back (std::format (L"Slot {}: the Sider's ROM isn't installed, so the card is absent.", slot.slot));
+        m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Slot {}: the Sider's ROM isn't installed, so the card is absent.", slot.slot));
     }
 
     m_builder.AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
@@ -554,6 +556,7 @@ void StorageCardWiring::WireSiderCard (const SlotConfig & slot, SiderCard & card
 
     m_host.GetRefs().siderCards.push_back (&card);
     m_host.GetRefs().blockDeviceSources.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 
@@ -610,6 +613,8 @@ void StorageCardWiring::WireApple35Card (const SlotConfig & slot, Apple35Control
     m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (0));
     m_host.GetRefs().floppy35Drives.push_back (&card.GetCardMemory().GetDrive (1));
     m_host.GetRefs().floppy35Sources.push_back (&card);
+    m_host.GetRefs().catchUpDevices.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 
@@ -686,6 +691,8 @@ void StorageCardWiring::WireLironCard (const SlotConfig & slot, LironCard & card
 
     m_host.GetRefs().lironCards.push_back (&card);
     m_host.GetRefs().floppy35Sources.push_back (&card);
+    m_host.GetRefs().catchUpDevices.push_back (&card);
+    m_host.GetRefs().replayMediaSources.push_back (&card);
 }
 
 
@@ -725,6 +732,8 @@ void StorageCardWiring::WireDiskPortChain (Disk2Controller & controller)
         controller.SetPortHook (chain.get());
         m_host.GetRefs().apple2cSmartPort = chain.get();
         m_host.GetRefs().floppy35Sources.push_back (chain.get());
+        m_host.GetRefs().catchUpDevices.push_back (chain.get());
+        m_host.GetRefs().replayMediaSources.push_back (chain.get());
         m_host.GetOwnedDevices().push_back (std::move (chain));
     }
 }
@@ -762,7 +771,7 @@ void StorageCardWiring::AddChainDrives (const PortConfig & port, SmartPortHost &
 
         if (entry.firmwarePath.empty())
         {
-            m_host.GetBlockMediaProblems().push_back (std::format (L"Disk port, drive {}: the UniDisk 3.5's ROM, Devices/UniDisk35/UniDisk35.rom, is missing.", index + 1));
+            m_host.GetStorage().GetBlockMediaProblems().push_back (std::format (L"Disk port, drive {}: the UniDisk 3.5's ROM, Devices/UniDisk35/UniDisk35.rom, is missing.", index + 1));
             continue;
         }
 
@@ -846,6 +855,8 @@ void StorageCardWiring::WireApple2cPlusDrives (Apple2cPlusDiskPort & port)
     }
 
     m_host.GetRefs().floppy35Sources.push_back (&port);
+    m_host.GetRefs().catchUpDevices.push_back (&port);
+    m_host.GetRefs().replayMediaSources.push_back (&port);
 }
 
 

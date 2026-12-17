@@ -12,7 +12,6 @@
 #include "Core/PathResolver.h"
 #include "Core/Prng.h"
 #include "Devices/Acia6551.h"
-#include "Devices/AciaByteSourceEndpoint.h"
 #include "Devices/AciaEndpoints.h"
 #include "Devices/SerialPortDevice.h"
 #include "Devices/SerialTrafficLog.h"
@@ -68,6 +67,8 @@
 #include "Print/PrinterWorker.h"
 #include "WasapiAudio.h"
 #include "../AssetBootstrap.h"
+#include "Machines/Apple2/Common/CharacterRomData.h"
+#include "Machines/MachineDefinition.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 
@@ -111,7 +112,13 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
     //  `continue`. The machine that needs the factories is the one being
     //  built, and this is where it is built.
     ComponentRegistry::RegisterBuiltinDevices (m_host.GetRegistry());
-    m_host.GetBlockMediaProblems().clear();
+    m_host.GetStorage().GetBlockMediaProblems().clear();
+
+    //  The serial attachments report again as they are made.
+    m_host.GetSerialLinkReports().Clear();
+    m_host.GetConnectors().SetHostServices (MachineConnectors::HostServices { m_services.hostNetwork,
+                                                                              m_services.hostSerialPorts,
+                                                                              (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr });
 
     hr = CreateMemoryDevices (config);
     CHR (hr);
@@ -143,9 +150,14 @@ HRESULT MachineBuilder::Build (const MachineConfig & config)
 
     WirePageTable();
 
+    WireFloatingBus();
     MarkVideoWatchPages();
 
-    m_host.InsertStartupFloppies();
+    m_host.GetStorage().InsertStartupFloppies();
+
+    // A journal that was on before a machine switch records against the new
+    // devices too.
+    m_host.AttachDevices();
 
 Error:
     return hr;
@@ -237,6 +249,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         end = static_cast<Word> (region.address + region.size - 1);
 
         device = std::make_unique<RamDevice> (start, end);
+        device->AttachPages (m_host.GetMemoryBus());
 
         if (m_host.GetRefs().mainRamDev == nullptr)
         {
@@ -440,6 +453,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         else if (config.noSlotClock)
         {
             m_host.GetMmu()->EnableNoSlotClock();
+            m_host.GetRefs().noSlotClock = m_host.GetMmu()->GetNoSlotClock();
         }
     }
 
@@ -694,13 +708,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         // (the //c has no config slots) -- the serial firmware is part of the
         // internal //c ROM. Each raises IRQs through the shared interrupt
         // controller. AttachSerialDevices connects each to the device on its
-        // back-panel port, a TCP port or a COM port, or loops it back
-        // (comms self-test) when there is none. Both are ticked with the CPU
-        // so their character timing follows its clock.
+        // back-panel port; a port with no device has nothing attached. Both
+        // are ticked with the CPU so their character timing follows its clock.
         for (int slot = 1; slot <= 2; ++slot)
         {
-            HRESULT                    hrIc = S_OK;
+            HRESULT                    hrIc  = S_OK;
             std::unique_ptr<Acia6551>  acia;
+            std::string                title = std::format ("Serial port {}", slot);
 
             Word  base = static_cast<Word> (Acia6551::kSlotIoBase
                                             + slot * Acia6551::kSlotIoStride
@@ -710,11 +724,13 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             hrIc = acia->AttachInterruptController (&m_host.GetInterruptController());
             IGNORE_RETURN_VALUE (hrIc, S_OK);
 
-            acia->SetCpuClockHz (m_host.GetConfig().clockSpeed);
+            acia->SetCpuClockHz      (m_host.GetConfig().clockSpeed);
+            acia->SetDiagnosticsName (std::format ("serial-port-{}", slot), title);
+            acia->SetCommPort        ((Byte) (Acia6551::kCommPortBuiltIn | slot));
 
             m_host.GetRefs().serialChips.push_back (acia.get());
             m_host.GetMemoryBus().AddDevice (acia.get());
-            m_host.SetSerialPort (slot, acia.get());
+            m_host.GetConnectors().SetSerialPort (slot, acia.get());
             m_host.GetOwnedDevices().push_back (std::move (acia));
         }
 
@@ -821,7 +837,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         // when the machine actually has the Disk ][ controller realized.
         if (m_host.GetRefs().diskController != nullptr && !m_services.diskAudioSources->empty())
         {
-            m_host.GetRefs().diskController->SetAudioSink ((*m_services.diskAudioSources)[0].get());
+            m_host.GetRefs().diskController->GetSignals().SetAudioSink ((*m_services.diskAudioSources)[0].get());
         }
 
         StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
@@ -1327,6 +1343,11 @@ void MachineBuilder::WireBankedRom()
 //  mapping; the IIe may later swap pages to aux RAM via 80STORE /
 //  PAGE2 banking.
 //
+//  On a machine with an MMU, the MMU's mapping replaces the baseline at
+//  once. Main RAM there is the first RAM device, and a load maps every page
+//  to it, so a read of a page mapped to memory[] until its switch changed
+//  would return other bytes once a snapshot was loaded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::WirePageTable()
@@ -1359,6 +1380,72 @@ void MachineBuilder::WirePageTable()
 
     // Initial state
     RebuildBankingPages();
+
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->RebindPageTable();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireFloatingBus
+//
+//  Points the video scanner at this machine's timing, display switches and
+//  main RAM, and makes it what unmapped I/O and the display switches read.
+//
+//  The ][ and ][+ keep their RAM in the CPU's memory array; the //e's and
+//  the //c's main bank is the first RAM device, which the MMU pages from.
+//  The //c reads the scanner's byte too. Neither edition of the Apple IIc
+//  Technical Reference Manual describes a floating bus, but ProDOS 2.4.2
+//  probes the empty slot 4 for a status the screen's bytes satisfy, and
+//  hangs on ADTPro's client disk when the read returns the 0 just written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireFloatingBus()
+{
+    VideoScanner         &  scanner = m_host.GetVideoScanner();
+    IFloatingBusSource   *  source  = nullptr;
+    const Byte           *  mainRam = nullptr;
+
+
+
+    scanner = VideoScanner();
+
+    if (m_host.GetCpu() != nullptr && m_host.GetVideoTiming() != nullptr)
+    {
+        if (m_host.GetMmu() == nullptr)
+        {
+            mainRam = m_host.GetCpu()->GetMemory();
+        }
+        else if (m_host.GetRefs().mainRamDev != nullptr)
+        {
+            mainRam = m_host.GetRefs().mainRamDev->GetData();
+        }
+    }
+
+    if (mainRam != nullptr)
+    {
+        scanner.SetTiming        (m_host.GetVideoTiming());
+        scanner.SetCycleCounters (m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetCpu()->GetBusCyclePtr());
+        scanner.SetSwitches      (m_host.GetRefs().softSwitches, m_host.GetRefs().iieSoftSwitches);
+        scanner.SetMainRam       (mainRam);
+        scanner.SetApple2OrPlus  (m_host.GetMmu() == nullptr);
+
+        source = &scanner;
+    }
+
+    m_host.GetMemoryBus().SetFloatingBusSource (source);
+
+    if (m_host.GetRefs().softSwitches != nullptr)
+    {
+        m_host.GetRefs().softSwitches->SetFloatingBusSource (source);
+    }
 }
 
 
@@ -1740,6 +1827,13 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     m_host.GetCpu()->InitForEmulation(*m_host.GetPrng());
 
+    // On a machine with an MMU, main RAM is the first RAM device, so it is
+    // filled with the power-on pattern too.
+    if (m_host.GetMmu() != nullptr && m_host.GetRefs().mainRamDev != nullptr)
+    {
+        m_host.GetRefs().mainRamDev->PowerCycle (*m_host.GetPrng());
+    }
+
     // Connect speaker to CPU cycle counter for audio timestamps
     if (m_host.GetRefs().speaker != nullptr)
     {
@@ -1777,37 +1871,39 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     for (Apple35ControllerCard * apple35Card : m_host.GetRefs().apple35Cards)
     {
-        apple35Card->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        apple35Card->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     for (LironCard * lironCard : m_host.GetRefs().lironCards)
     {
-        lironCard->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        lironCard->SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     if (m_host.GetRefs().apple2cSmartPort != nullptr)
     {
-        m_host.GetRefs().apple2cSmartPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        m_host.GetRefs().apple2cSmartPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
     }
 
     if (m_host.GetRefs().apple2cPlusDiskPort != nullptr)
     {
-        m_host.GetRefs().apple2cPlusDiskPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        m_host.GetRefs().apple2cPlusDiskPort->GetPort().SetHostClock (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetCpu()->GetCycleCounterPtr(), m_host.GetConfig().clockSpeed);
         m_host.SetAccelerator (std::make_unique<Apple2cPlusAccelerator> (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed));
     }
 
     if (m_host.GetRefs().diskController != nullptr)
     {
-        m_host.GetRefs().diskController->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
+        m_host.GetRefs().diskController->GetClock().SetSource (m_host.GetCpu()->GetBusCyclePtr());
+        m_host.GetRefs().diskController->GetRecorder().SetInstructionAddressSource (m_host.GetCpu()->GetInstructionStartPtr());
 
         // Motor-idle auto-flush: when the drive spins down (operation done),
         // persist dirty images so writes survive a crash / kill before the
         // next eject or exit. The callback fires on the CPU thread inside
-        // Tick, which owns the disk writes, so it races nothing; FlushAll
-        // skips clean images and the flush-error reporter surfaces failures.
-        m_host.GetRefs().diskController->SetMotorOffFlushCallback ([this] ()
+        // Tick, which owns the disk writes, so it races nothing. It skips clean
+        // images, does nothing while reverse execution holds the disks or a
+        // replay runs, and the flush-error reporter surfaces failures.
+        m_host.GetRefs().diskController->GetSignals().SetMotorOffFlushCallback ([this] ()
         {
-            m_host.GetDiskStore().GetFlusher().FlushAll();
+            m_host.GetDiskStore().GetFlusher().FlushAllUnlessHeld();
 
             // The disk has just stopped, so this is the quietest moment there
             // is to swap what is under it. One line and no decisions: which
@@ -1828,7 +1924,7 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         //  is what has to carry the guarantee on its own.
         if (!m_services.IsImageWatchDisabled())
         {
-            m_host.GetRefs().diskController->SetIdleCallback ([this] ()
+            m_host.GetRefs().diskController->GetSignals().SetIdleCallback ([this] ()
             {
                 m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
             });
@@ -1928,33 +2024,37 @@ Error:
 //
 //  MachineBuilder::AttachSerialDevices
 //
-//  Both ports are connected, so a port with no device in the configuration
-//  loops back. A port whose device cannot be read or opened -- a COM port
-//  open in another program, a TCP port already in use -- is left on
-//  loopback, so the machine starts; the device is opened again at the next
-//  build or when the setting is applied.
+//  Connects each port to the device on it through
+//  MachineConnectors::ConnectSerialPort. A device that cannot be attached,
+//  a file that cannot be opened or a printer on another connector, leaves
+//  the port empty, and the problem is posted to the serial link reports.
+//  TCP, the modem and a COM port report their own problems as they occur.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialDevices (const MachineConfig & config)
 {
-    static constexpr const char *  kpszPortNames[] = { "serial1", "serial2" };
-    SerialTrafficLog             * log             = (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr;
+    static constexpr const char    * kpszPortNames[] = { kpszSerialPort1Name, kpszSerialPort2Name };
+    const std::vector<Acia6551 *>  & chips           = m_host.GetRefs().serialChips;
 
 
 
-    for (int number = 1; number <= (int) std::size (kpszPortNames); number++)
+    for (int number = 1; number <= (int) std::size (kpszPortNames) && number <= (int) chips.size(); number++)
     {
-        std::string  device;
-        HRESULT      hr = S_OK;
+        PortConfig  port;
+        HRESULT     hr   = S_OK;
 
-        for (const PortConfig & port : config.ports)
+        for (const PortConfig & each : config.ports)
         {
-            device = (port.name == kpszPortNames[number - 1]) ? port.device : device;
+            port = (each.name == kpszPortNames[number - 1]) ? each : port;
         }
 
-        hr = m_host.ConnectSerialPort (number, device, m_services.streamFactory, log);
-        IGNORE_RETURN_VALUE (hr, S_OK);
+        hr = m_host.GetConnectors().ConnectSerialPort (number, port.device, port.path);
+
+        if (FAILED (hr))
+        {
+            m_host.GetSerialLinkReports().Post (std::format ("Serial port {}", number), MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
+        }
     }
 }
 
@@ -1987,8 +2087,8 @@ void MachineBuilder::WireCassettePort()
     }
 
     port->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
-    port->SetDeck           (&m_host.GetTapeDeck());
-    m_host.GetTapeDeck().SetCpuClock ((double) m_host.GetConfig().clockSpeed);
+    port->SetDeck           (&m_host.GetTape().GetDeck());
+    m_host.GetTape().GetDeck().SetCpuClock ((double) m_host.GetConfig().clockSpeed);
 
     if (refs.gamePort != nullptr)
     {
@@ -2139,11 +2239,11 @@ void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard &
 
 
 
-    m_host.SetParallelCard (slot.slot, &card);
+    m_host.GetConnectors().SetParallelCard (slot.slot, &card);
 
     if (wanted && refs.printerRing == nullptr)
     {
-        hr = m_host.ConnectParallelPrinter (slot.slot, true);
+        hr = m_host.GetConnectors().ConnectParallelPrinter (slot.slot, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -2213,6 +2313,7 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     card.GetAcia().SetCpuClockHz (m_host.GetConfig().clockSpeed);
+    card.GetAcia().SetCommPort   ((Byte) slot.slot);
     refs.serialChips.push_back (&card.GetAcia());
 
     if (refs.superSerialCard == nullptr)
@@ -2220,7 +2321,7 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
         refs.superSerialCard = &card;
     }
 
-    m_host.SetSerialPort (slot.slot, &card.GetAcia(), true);
+    m_host.GetConnectors().SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
 }
 
@@ -2286,33 +2387,28 @@ void MachineBuilder::AddExpansionRomCard (int slot, IExpansionRomCard & card, Sl
 //  AttachSerialEndpoint
 //
 //  Plugs the attachment the slot's first port specifies into the card's
-//  serial connector (MachineHost::ConnectSerialPort). A file, TCP port or
-//  COM port that cannot be opened, or a printer attached elsewhere, results
-//  in an empty connector, and the problem is stored on the card for the
-//  shell to report.
+//  serial connector through MachineConnectors::ConnectSerialPort. A device
+//  that cannot be attached is stored on the card for the shell to report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialCard & card)
 {
-    HRESULT  hr     = S_OK;
-    string   device;
-    string   path;
+    HRESULT     hr   = S_OK;
+    PortConfig  port;
 
 
 
     if (!slot.ports.empty())
     {
-        device = slot.ports.front().device;
-        path   = slot.ports.front().path;
+        port = slot.ports.front();
     }
 
-    hr = m_host.ConnectSerialPort (slot.slot, device, m_services.streamFactory,
-                                   (m_services.serialLog != nullptr) ? m_services.serialLog->get() : nullptr, path);
+    hr = m_host.GetConnectors().ConnectSerialPort (slot.slot, port.device, port.path);
 
     if (FAILED (hr))
     {
-        card.SetAttachmentProblem (MachineHost::DescribeAttachmentFailure (device, path));
+        card.SetAttachmentProblem (MachineConnectors::DescribeAttachmentFailure (port.device, port.path));
     }
 }
 

@@ -242,7 +242,7 @@ public:
     //
     ////////////////////////////////////////////////////////////////////////////
 
-    TEST_METHOD (SoftResetClearsVideoTimingCycleCounterPerSpec)
+    TEST_METHOD (SoftResetLeavesVideoTimingCycleCounter)
     {
         VideoTiming     vt;
 
@@ -252,8 +252,8 @@ public:
 
         vt.SoftReset();
 
-        Assert::AreEqual (static_cast<uint32_t> (0), vt.GetCycleInFrame(),
-            L"data-model.md: SoftReset clears VideoTiming cycle counter");
+        Assert::AreEqual (static_cast<uint32_t> (1234), vt.GetCycleInFrame(),
+            L"A /RESET does not reach the video counters, so the beam stays in step with the CPU's cycle count");
     }
 
 
@@ -263,19 +263,21 @@ public:
     //
     ////////////////////////////////////////////////////////////////////////////
 
-    TEST_METHOD (SoftResetPreservesDiskMountsAndFlushesDirty)
+    TEST_METHOD (SoftResetPreservesDiskMountsAndLeavesTheFlushToTheStore)
     {
         unique_ptr<Disk2Controller> ctrl = make_unique<Disk2Controller> (6);
 
-        ctrl->GetDisk (0)->SetLoadedForTest (true, true);
-        ctrl->GetDisk (1)->SetLoadedForTest (true, false);
+        ctrl->GetDrive (0).GetDisk()->SetLoadedForTest (true, true);
+        ctrl->GetDrive (1).GetDisk()->SetLoadedForTest (true, false);
 
         ctrl->SoftReset();
 
-        Assert::IsTrue (ctrl->GetDisk (0)->IsLoaded(),
+        Assert::IsTrue (ctrl->GetDrive (0).GetDisk()->IsLoaded(),
             L"FR-034: SoftReset must preserve drive 0 mount");
-        Assert::IsTrue (ctrl->GetDisk (1)->IsLoaded(),
+        Assert::IsTrue (ctrl->GetDrive (1).GetDisk()->IsLoaded(),
             L"FR-034: SoftReset must preserve drive 1 mount");
+        Assert::IsTrue (ctrl->GetDrive (0).GetDisk()->IsDirty(),
+            L"the controller's reset leaves the disk unsaved; the store saves it");
     }
 
 
@@ -409,14 +411,14 @@ public:
         unique_ptr<Disk2Controller> ctrl = make_unique<Disk2Controller> (6);
         Prng                              prng (kPinnedSeed);
 
-        ctrl->GetDisk (0)->SetLoadedForTest (true, true);
-        ctrl->GetDisk (1)->SetLoadedForTest (true, false);
+        ctrl->GetDrive (0).GetDisk()->SetLoadedForTest (true, true);
+        ctrl->GetDrive (1).GetDisk()->SetLoadedForTest (true, false);
 
         ctrl->PowerCycle (prng);
 
-        Assert::IsFalse (ctrl->GetDisk (0)->IsLoaded(),
+        Assert::IsFalse (ctrl->GetDrive (0).GetDisk()->IsLoaded(),
             L"FR-035: PowerCycle must eject drive 0");
-        Assert::IsFalse (ctrl->GetDisk (1)->IsLoaded(),
+        Assert::IsFalse (ctrl->GetDrive (1).GetDisk()->IsLoaded(),
             L"FR-035: PowerCycle must eject drive 1");
     }
 

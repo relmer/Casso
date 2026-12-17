@@ -22,15 +22,18 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 static constexpr wchar_t s_kchBullet         = L'\x2022';       // U+2022 BULLET (•)
+static constexpr wchar_t s_kchWhiteCircle    = L'\x25CB';       // U+25CB WHITE CIRCLE
 static constexpr wchar_t s_kchEmDash         = L'\x2014';       // U+2014 EM DASH (—)
 static constexpr wchar_t s_kchEnDash         = L'\x2013';       // U+2013 EN DASH, for rangesstatic constexpr wchar_t s_kchAlmostEqual    = L'\x2248';       // U+2248 ALMOST EQUAL TO (≈)
 static constexpr wchar_t s_kchDegree         = L'\x00B0';       // U+00B0 DEGREE SIGN (°)
 static constexpr LPCWSTR s_kpszDegree        = L"\x00B0";       // U+00B0 DEGREE SIGN (°)
+static constexpr LPCWSTR s_kpszHeatBlock     = L"\x25A0";       // U+25A0 BLACK SQUARE, a heat column's byte
 static constexpr LPCWSTR s_kpszEnDash        = L"\x2013";       // U+2013 EN DASH, for ranges
 static constexpr LPCWSTR s_kpszBullet        = L"\x2022";       // U+2022 BULLET, the mark of a chosen radio row
 static constexpr LPCWSTR s_kpszChevronRight  = L"\x203A";       // U+203A SINGLE RIGHT-POINTING ANGLE QUOTATION MARK
 static constexpr LPCWSTR s_kpszSmallTriangleRight = L"\x25B8";   // U+25B8 BLACK RIGHT-POINTING SMALL TRIANGLE, a closed row
 static constexpr LPCWSTR s_kpszSmallTriangleDown  = L"\x25BE";   // U+25BE BLACK DOWN-POINTING SMALL TRIANGLE, an open row
+static constexpr LPCWSTR s_kpszIdenticalTo   = L"\x2261";       // U+2261 IDENTICAL TO (three bars), find in selection
 static constexpr LPCWSTR s_kpszMicro         = L"\x00B5";       // U+00B5 MICRO SIGN (µ)
 static constexpr LPCWSTR s_kpszBallotX       = L"\x2717";       // U+2717 BALLOT X (✗)
 static constexpr LPCWSTR s_kpszEmptySet      = L"\x2205";       // U+2205 EMPTY SET (∅)
@@ -41,6 +44,8 @@ static constexpr LPCWSTR s_kpszEmDash       = L"\x2014";       // U+2014 EM DASH
 static constexpr LPCWSTR s_kpszMiddleDot    = L"\x00B7";       // U+00B7 MIDDLE DOT
 static constexpr LPCWSTR s_kpszPlusMinus    = L"\x00B1";       // U+00B1 PLUS-MINUS SIGN
 static constexpr LPCWSTR s_kpszRightArrow    = L"\x2192";       // U+2192 RIGHTWARDS ARROW
+static constexpr LPCWSTR s_kpszUpArrow       = L"\x2191";       // U+2191 UPWARDS ARROW
+static constexpr LPCWSTR s_kpszDownArrow     = L"\x2193";       // U+2193 DOWNWARDS ARROW
 static constexpr LPCWSTR s_kpszSwapArrows    = L"\x2194";       // U+2194 LEFT RIGHT ARROW
 static constexpr LPCWSTR s_kpszMultiplyX     = L"\x00D7";       // U+00D7 MULTIPLICATION SIGN (×), window-close glyph
 static constexpr LPCWSTR s_kpszRocket        = L"\U0001F680";   // U+1F680 ROCKET (🚀)
@@ -74,13 +79,14 @@ static constexpr LPCWSTR s_kpszMdl2Sort      = L"\xE8CB";       // U+E8CB Segoe 
 static constexpr LPCWSTR s_kpszMdl2List      = L"\xE8FD";       // U+E8FD Segoe MDL2 BulletedList (Explorer's View)
 static constexpr LPCWSTR s_kpszMdl2Palette   = L"\xE790";       // U+E790 Segoe MDL2 Color (palette)
 static constexpr LPCWSTR s_kpszMdl2Monitor   = L"\xE7F4";       // U+E7F4 Segoe MDL2 TVMonitor (a monitor and its base)
-static constexpr LPCWSTR s_kpszMdl2Accept    = L"\xE73E";       // U+E73E Segoe MDL2 Accept (check mark)
 static constexpr LPCWSTR s_kpszMdl2Info      = L"\xE946";       // U+E946 Segoe MDL2 Info ("i" in a ring)
 static constexpr LPCWSTR s_kpszMdl2Warning   = L"\xE7BA";       // U+E7BA Segoe MDL2 Warning (outlined triangle)
 static constexpr LPCWSTR s_kpszMdl2Download  = L"\xE896";       // U+E896 Segoe MDL2 Download (arrow down onto a line)
 static constexpr LPCWSTR s_kpszMdl2Back      = L"\xE72B";       // U+E72B Segoe MDL2 Back
 static constexpr LPCWSTR s_kpszMdl2Forward   = L"\xE72A";       // U+E72A Segoe MDL2 Forward
 static constexpr LPCWSTR s_kpszMdl2Up        = L"\xE74A";       // U+E74A Segoe MDL2 Up
+static constexpr LPCWSTR s_kpszMdl2Down      = L"\xE74B";       // U+E74B Segoe MDL2 Down
+static constexpr LPCWSTR s_kpszMdl2AlignLeft = L"\xE8E4";       // U+E8E4 Segoe MDL2 AlignLeft (lines, find in selection)
 static constexpr LPCWSTR s_kpszMdl2Refresh   = L"\xE72C";       // U+E72C Segoe MDL2 Refresh
 static constexpr LPCWSTR s_kpszMdl2Restore   = L"\xE777";       // U+E777 Segoe MDL2 UpdateRestore (arrow turning back)
 static constexpr LPCWSTR s_kpszMdl2OpenFile        = L"\xE8E5";       // U+E8E5 OpenFile, Explorer's Open
@@ -117,6 +123,18 @@ static constexpr LPCWSTR s_kpszMdl2BumperRight   = L"\xF10D";   // U+F10D Segoe 
 static constexpr LPCWSTR s_kpszMdl2Dpad          = L"\xF10E";   // U+F10E Segoe MDL2 Dpad (plus shape)
 static constexpr LPCWSTR s_kpszMdl2ButtonMenu    = L"\xEDE3";   // U+EDE3 Segoe MDL2 ButtonMenu (lines in a circle)
 static constexpr LPCWSTR s_kpszMdl2ButtonView    = L"\xEECA";   // U+EECA Segoe MDL2 ButtonView (squares in a circle)
+static constexpr LPCWSTR s_kpszMdl2Clear       = L"\xE894";   // U+E894 Segoe MDL2 Clear (a cross)
+static constexpr LPCWSTR s_kpszMdl2Broom       = L"\xEA99";   // U+EA99 Segoe MDL2 Broom
+static constexpr LPCWSTR s_kpszMdl2CheckboxComposite = L"\xE73A";  // U+E73A Segoe MDL2 CheckboxComposite (a checked box)
+static constexpr LPCWSTR s_kpszMdl2Checkbox    = L"\xE739";   // U+E739 Segoe MDL2 Checkbox (an empty box)
+static constexpr LPCWSTR s_kpszMdl2Undo        = L"\xE7A7";   // U+E7A7 Segoe MDL2 Undo
+static constexpr LPCWSTR s_kpszMdl2Redo        = L"\xE7A6";   // U+E7A6 Segoe MDL2 Redo
+static constexpr LPCWSTR s_kpszMdl2Page        = L"\xE8A5";   // U+E8A5 Segoe MDL2 Document (a page)
+static constexpr LPCWSTR s_kpszMdl2ViewAll     = L"\xE80A";   // U+E80A Segoe MDL2 ViewAll (a grid)
+static constexpr LPCWSTR s_kpszMdl2Export      = L"\xEDE1";   // U+EDE1 Segoe MDL2 Export (arrow out of a bar)
+static constexpr LPCWSTR s_kpszMdl2Import      = L"\xE8B5";   // U+E8B5 Segoe MDL2 Import (arrow into a bar)
+static constexpr LPCWSTR s_kpszMdl2ZoomIn      = L"\xE8A3";   // U+E8A3 Segoe MDL2 ZoomIn (magnifier with a plus)
+static constexpr LPCWSTR s_kpszMdl2ZoomOut     = L"\xE71F";   // U+E71F Segoe MDL2 ZoomOut (magnifier with a minus)
 
 // Casso's own symbol font (Resources/Fonts/CassoSymbols.ttf, embedded and
 // registered by AssetBootstrap::RegisterSymbolFont). These need no family at

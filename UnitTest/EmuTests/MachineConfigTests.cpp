@@ -1,6 +1,9 @@
 #include "Pch.h"
 #include "Core/MachineConfig.h"
+#include "Core/JsonParser.h"
 #include "Machines/MachineDefinitions.h"
+#include "HResultAssert.h"
+#include "Machines/IMachine.h"
 #include "Core/TextEncoding.h"
 #include "FixtureProvider.h"
 #include "Core/JsonParser.h"
@@ -229,6 +232,30 @@ public:
             L"Invalid CPU 'z80' should cause failure");
         Assert::IsTrue (error.find ("z80") != std::string::npos,
             L"Error should mention the invalid CPU type");
+    }
+
+    //  The CPU's clock is the machine's unless the timing section has a
+    //  separate one.
+    TEST_METHOD (Load_CpuClockSpeed)
+    {
+        const std::string      kClockKey = "\"clockSpeed\"";
+        std::string            json      = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths     = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (1023000u, config.GetCpuClockHz());
+
+        json.insert (json.find (kClockKey), "\"cpuClockSpeed\": 4000000, ");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (4000000u, config.GetCpuClockHz());
+        Assert::AreEqual (1023000u, config.clockSpeed);
     }
 
     TEST_METHOD (Load_Cpu65C02_Accepted)
@@ -1333,6 +1360,62 @@ public:
         Assert::AreEqual (std::string ("serial-file-out"), config.slots[0].ports[0].device);
         Assert::AreEqual (std::string ("C:\\serial.txt"),  config.slots[0].ports[0].path);
         Assert::IsFalse (config.slots[0].enabled);
+    }
+
+    static HRESULT LoadSerialOptions (MachineConfig & config)
+    {
+        std::string  error;
+        std::string  json = R"({
+            "name": "Test",
+            "cpu": "6502",
+            "timing": { "videoStandard": "ntsc", "clockSpeed": 1023000, "cyclesPerScanline": 65 },
+            "ram": [],
+            "systemRom": { "address": "0xD000", "file": "Apple2Plus.rom" },
+            "internalDevices": [],
+            "slots": [
+                { "slot": 2, "device": "super-serial-card",
+                  "ports": [ { "device": "serial-modem", "telnet": false, "listenPort": 6400 } ] }
+            ],
+            "ports": [
+                { "name": "serial1", "device": "serial-com-port", "comPort": "COM3" },
+                { "name": "serial2", "device": "serial-tcp", "host": "localhost", "port": 2323, "listen": true, "telnet": true },
+                { "name": "joystick", "device": "" },
+                { "name": "serial3", "device": "tcp:6502" },
+                { "name": "serial4", "device": "serial-tcp" }
+            ],
+            "video": { "modes": [] },
+            "keyboard": { "type": "test" }
+        })";
+
+        return MachineConfigLoader::Load (json, "TestMachine", { "/mock" }, MockResolveAll, config, error);
+    }
+
+    TEST_METHOD (Load_LegacySerialKeysBecomeDeviceStrings)
+    {
+        MachineConfig  config;
+        HRESULT        hr = LoadSerialOptions (config);
+
+        AssertSucceeded (hr);
+        Assert::AreEqual (std::string ("modem:6400?telnet=0"), config.slots[0].ports[0].device, L"an explicit false turns the modem's Telnet off");
+        Assert::AreEqual (std::string ("com:COM3"),            config.ports[0].device);
+        Assert::AreEqual (std::string ("tcp:2323?telnet"),     config.ports[1].device, L"a listening port has no host");
+        Assert::AreEqual (std::string(),                       config.ports[2].device);
+        Assert::AreEqual (std::string ("tcp:6502"),            config.ports[3].device, L"a device string is read as written");
+        Assert::AreEqual (std::string ("tcp::1977"),           config.ports[4].device, L"TCP connecting out with no host fails to parse");
+    }
+
+    TEST_METHOD (Load_LegacySerialDevicesTakeTheirDefaults)
+    {
+        JsonValue       tcp;
+        JsonValue       modem;
+        JsonParseError  error;
+
+        AssertSucceeded (JsonParser::Parse (R"({ "host": "peer.example.org" })", tcp, error));
+        AssertSucceeded (JsonParser::Parse (R"({})", modem, error));
+
+        Assert::AreEqual (std::string ("tcp:peer.example.org:1977"), MachineConfigLoader::ReadSerialDevice (tcp, "serial-tcp"));
+        Assert::AreEqual (std::string ("modem"),                     MachineConfigLoader::ReadSerialDevice (modem, "serial-modem"));
+        Assert::AreEqual (std::string ("serial-loopback"),           MachineConfigLoader::ReadSerialDevice (tcp, "serial-loopback"));
     }
 
     TEST_METHOD (CollectRomFiles_DoesNotListSlotFirmware)

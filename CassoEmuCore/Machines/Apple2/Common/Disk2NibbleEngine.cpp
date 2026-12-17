@@ -2,6 +2,8 @@
 
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 
 
 
@@ -33,6 +35,205 @@ Disk2NibbleEngine::Disk2NibbleEngine()
 Disk2NibbleEngine::~Disk2NibbleEngine()
 {
     CommitPendingWrite();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekLatchAfter
+//
+//  A pending flux-track write is cleared on the copy before it runs, so the
+//  copy cannot put it in the image, neither on the way nor when it goes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint8_t Disk2NibbleEngine::PeekLatchAfter (uint32_t cpuCycles) const
+{
+    Disk2NibbleEngine  copy = MakePeekCopy();
+
+
+
+    copy.AdvancePeekCopy (cpuCycles);
+
+    return copy.m_readLatch;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakePeekCopy
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Disk2NibbleEngine Disk2NibbleEngine::MakePeekCopy() const
+{
+    Disk2NibbleEngine  copy = *this;
+
+
+
+    copy.m_burstActive = false;
+    copy.m_burstBits.clear();
+
+    return copy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AdvancePeekCopy
+//
+//  A write the run begins is cleared after it, as MakePeekCopy clears one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::AdvancePeekCopy (uint32_t cpuCycles)
+{
+    Tick (cpuCycles);
+
+    m_burstActive = false;
+    m_burstBits.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SkipPeekCopy
+//
+//  Moves the head on by whole blocks of cells, so the cell clock and the
+//  read lag's count end where they began. A block is one cell, or with a
+//  read lag the cells to the next lag clock, which adds one clock, and two
+//  of either when its clocks are odd, since a CPU cycle is two clocks. A
+//  flux track is placed by its angle after the move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Disk2NibbleEngine::SkipPeekCopy (uint64_t cpuCycles)
+{
+    constexpr uint64_t  kLssClocksPerCpuCycle = 2;
+    constexpr uint64_t  kLssClocksPerCell     = 8;
+    uint64_t            blockCells            = (m_readLagCells > 0) ? (uint64_t) m_readLagCells : 1;
+    uint64_t            blockClocks           = blockCells * kLssClocksPerCell + ((m_readLagCells > 0) ? 1 : 0);
+    uint64_t            blocks                = 0;
+    uint64_t            skippedClocks         = 0;
+    size_t              bits                  = GetCurrentTrackBits();
+    double              angle                 = 0;
+
+
+
+    if (!m_motorOn || (bits == 0 && !m_isFluxSlot))
+    {
+        return cpuCycles;
+    }
+
+    if (blockClocks % kLssClocksPerCpuCycle != 0)
+    {
+        blockCells  *= 2;
+        blockClocks *= 2;
+    }
+
+    blocks        = cpuCycles * kLssClocksPerCpuCycle / blockClocks;
+    skippedClocks = blocks * blockClocks;
+
+    if (m_isFluxSlot)
+    {
+        angle = (double) ((m_fluxNow + skippedClocks * kFluxUnitsPerLssClock) % m_fluxRevUnits) / (double) m_fluxRevUnits;
+        SeekFlux (angle);
+    }
+    else
+    {
+        m_bitPos = (size_t) ((m_bitPos + blocks * blockCells % bits) % bits);
+    }
+
+    return skippedClocks / kLssClocksPerCpuCycle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSameReadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2NibbleEngine::IsSameReadState (const Disk2NibbleEngine & other) const
+{
+    return m_disk             == other.m_disk             &&
+           m_currentTrack     == other.m_currentTrack     &&
+           m_motorOn          == other.m_motorOn          &&
+           m_writeMode        == other.m_writeMode        &&
+           m_shiftLoadMode    == other.m_shiftLoadMode    &&
+           m_bitPos           == other.m_bitPos           &&
+           m_lssState         == other.m_lssState         &&
+           m_lssClock         == other.m_lssClock         &&
+           m_lagCellCount     == other.m_lagCellCount     &&
+           m_readLatch        == other.m_readLatch        &&
+           m_bus              == other.m_bus              &&
+           m_latchIsFresh     == other.m_latchIsFresh     &&
+           m_headWindow       == other.m_headWindow       &&
+           m_fakeBitState     == other.m_fakeBitState     &&
+           m_slot             == other.m_slot             &&
+           m_isFluxSlot       == other.m_isFluxSlot       &&
+           m_layoutGeneration == other.m_layoutGeneration &&
+           m_fluxNow          == other.m_fluxNow          &&
+           m_fluxDue          == other.m_fluxDue          &&
+           m_fluxLastPulse    == other.m_fluxLastPulse    &&
+           m_fluxRevUnits     == other.m_fluxRevUnits     &&
+           m_fluxPulseClock   == other.m_fluxPulseClock   &&
+           m_fluxPulseCount   == other.m_fluxPulseCount;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekNibbles
+//
+//  One bit cell at a time on the copy, taking each nibble as it assembles,
+//  for at most a revolution and a half. A weak bit drawn on the way moves
+//  the copy's generator, so comparing the two generators finds a random
+//  region.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::PeekNibbles (int count, std::vector<Byte> & outNibbles, bool & outIsRandom) const
+{
+    constexpr int      kCellLimit = 75000;
+    Disk2NibbleEngine  copy       = *this;
+    uint8_t            nibble     = 0;
+
+
+
+    copy.m_burstActive = false;
+    copy.m_burstBits.clear();
+    outNibbles.clear();
+
+    for (int cell = 0; cell < kCellLimit && (int) outNibbles.size() < count; cell++)
+    {
+        copy.Tick (kCyclesPerBit);
+
+        if (copy.ConsumeFreshNibble (nibble))
+        {
+            outNibbles.push_back (nibble);
+        }
+    }
+
+    outIsRandom = copy.m_fakeBitState != m_fakeBitState;
 }
 
 
@@ -422,13 +623,15 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
 //  that a half track's write doesn't replace the whole track beside it. A new
 //  slot is a copy of the one under the head, or a blank one as long as a
 //  blank position's turn, so the head stays at the same point of the
-//  revolution.
+//  revolution. An empty drive's image, which has no disk loaded, doesn't
+//  get a slot: it isn't in the machine's state, so a slot made there would
+//  differ between a run and its replay.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::PrepareWrite()
 {
-    if (m_isWritePrepared || m_disk == nullptr || m_disk->IsWriteProtected())
+    if (m_isWritePrepared || m_disk == nullptr || !m_disk->IsLoaded() || m_disk->IsWriteProtected())
     {
         return;
     }
@@ -983,4 +1186,328 @@ uint8_t Disk2NibbleEngine::NextFakeBit()
     return (m_fakeBitState % 10 < 3) ? 1 : 0;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte   (static_cast<Byte> (m_currentTrack));
+    writer.WriteBool   (m_motorOn);
+    writer.WriteBool   (m_writeMode);
+    writer.WriteBool   (m_shiftLoadMode);
+    writer.WriteUInt64 (m_bitPos);
+    writer.WriteByte   (m_lssState);
+    writer.WriteByte   (static_cast<Byte> (m_lssClock));
+    writer.WriteByte   (m_readLatch);
+    writer.WriteByte   (m_bus);
+    writer.WriteBool   (m_latchIsFresh);
+    writer.WriteByte   (m_headWindow);
+    writer.WriteUInt32 (m_fakeBitState);
+    writer.WriteUInt64 (m_readNibbles);
+    writer.WriteUInt64 (m_writeNibbles);
+    writer.WriteBool   (m_isWritePrepared);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_lagCellCount));
+
+    WriteFluxState (writer);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Reads into locals and range-checks the head position, the sequencer state
+//  and clock, and the bit cursor before committing anything, so a bad blob
+//  leaves the engine as it was. The cursor is checked against the track the
+//  loaded head position resolves to on the disk now attached; an empty drive
+//  or an unformatted position has no length to check against. The flux fields
+//  are checked against the flux track the head is over, and the slot under the
+//  head is looked up again afterward without moving the head, since the saved
+//  position is exact.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
+{
+    constexpr uint8_t  kLssStateCount = 16;
+    constexpr Byte     kLssClockCount = kLssLagClock + 1;
+
+
+
+    HRESULT   hr            = S_OK;
+    uint16_t  version       = 0;
+    Byte      currentTrack  = 0;
+    bool      motorOn       = false;
+    bool      writeMode     = false;
+    bool      shiftLoadMode = false;
+    uint64_t  bitPos        = 0;
+    Byte      lssState      = 0;
+    Byte      lssClock      = 0;
+    Byte      readLatch     = 0;
+    Byte      bus           = 0;
+    bool      latchIsFresh  = false;
+    Byte      headWindow    = 0;
+    uint32_t  weakRngState  = 0;
+    uint64_t  readNibbles   = 0;
+    uint64_t  writeNibbles  = 0;
+    bool      isPrepared    = false;
+    uint32_t  lagCellCount  = 0;
+    int       slot          = -1;
+    size_t    trackBits     = 0;
+    SavedFlux flux;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    // Version 1 had no flux timeline and was never released, so it does not
+    // load.
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadByte   (currentTrack);
+    reader.ReadBool   (motorOn);
+    reader.ReadBool   (writeMode);
+    reader.ReadBool   (shiftLoadMode);
+    reader.ReadUInt64 (bitPos);
+    reader.ReadByte   (lssState);
+    reader.ReadByte   (lssClock);
+    reader.ReadByte   (readLatch);
+    reader.ReadByte   (bus);
+    reader.ReadBool   (latchIsFresh);
+    reader.ReadByte   (headWindow);
+    reader.ReadUInt32 (weakRngState);
+    reader.ReadUInt64 (readNibbles);
+    reader.ReadUInt64 (writeNibbles);
+
+    // Version 2 has no write-prepared flag.
+    if (version >= 3)
+    {
+        reader.ReadBool (isPrepared);
+    }
+
+    // Versions before 4 have no read lag.
+    if (version >= kLagStateVersion)
+    {
+        reader.ReadUInt32 (lagCellCount);
+    }
+
+    hr = ReadFluxState (reader, flux);
+    CHR (hr);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (currentTrack <= kMaxTrack,      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (lssState     <  kLssStateCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (lssClock     <  kLssClockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (lagCellCount <= INT_MAX,        HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (m_disk != nullptr)
+    {
+        slot      = m_disk->ResolveQuarterTrack (currentTrack);
+        trackBits = (slot < 0) ? kUnformattedTrackBits : m_disk->GetTrackBitCount (slot);
+    }
+
+    CBREx (trackBits == 0 || bitPos < trackBits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = CheckFluxState (flux, slot);
+    CHR (hr);
+
+    m_currentTrack    = currentTrack;
+    m_motorOn         = motorOn;
+    m_writeMode       = writeMode;
+    m_shiftLoadMode   = shiftLoadMode;
+    m_bitPos          = static_cast<size_t> (bitPos);
+    m_lssState        = lssState;
+    m_lssClock        = lssClock;
+    m_readLatch       = readLatch;
+    m_bus             = bus;
+    m_latchIsFresh    = latchIsFresh;
+    m_headWindow      = headWindow;
+    m_fakeBitState    = weakRngState;
+    m_readNibbles     = readNibbles;
+    m_writeNibbles    = writeNibbles;
+    m_isWritePrepared = isPrepared;
+    m_lagCellCount    = static_cast<int> (lagCellCount);
+
+    ApplyFluxState (flux);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteFluxState
+//
+//  The flux timeline and cursor, the pulse diagnostics, and a write held for
+//  a flux track with its cells so far. A held write is saved rather than put
+//  into the track, since putting it in would change the disk and the head
+//  position at a moment the machine did not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::WriteFluxState (StateWriter & writer) const
+{
+    writer.WriteUInt64 (m_fluxNow);
+    writer.WriteUInt64 (m_fluxDue);
+    writer.WriteUInt64 (m_fluxLastPulse);
+    writer.WriteUInt64 (m_fluxRevUnits);
+    writer.WriteUInt64 (m_fluxCursor.nextIndex);
+    writer.WriteUInt64 (m_fluxCursor.tick);
+    writer.WriteUInt64 (m_fluxPulseClock);
+    writer.WriteUInt64 (m_fluxPulseCount);
+    writer.WriteBool   (m_burstActive);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_burstSlot));
+    writer.WriteUInt64 (m_burstStartTick);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_burstBits.size()));
+    writer.WriteBytes  (m_burstBits.data(), m_burstBits.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadFluxState
+//
+//  The fields WriteFluxState saved. The held write's length is capped before
+//  its buffer is sized.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2NibbleEngine::ReadFluxState (StateReader & reader, SavedFlux & outFlux)
+{
+    HRESULT   hr        = S_OK;
+    uint64_t  nextIndex = 0;
+    uint32_t  burstSlot = 0;
+    uint32_t  bitCount  = 0;
+
+
+
+    reader.ReadUInt64 (outFlux.now);
+    reader.ReadUInt64 (outFlux.due);
+    reader.ReadUInt64 (outFlux.lastPulse);
+    reader.ReadUInt64 (outFlux.revUnits);
+    reader.ReadUInt64 (nextIndex);
+    reader.ReadUInt64 (outFlux.cursor.tick);
+    reader.ReadUInt64 (outFlux.pulseClock);
+    reader.ReadUInt64 (outFlux.pulseCount);
+    reader.ReadBool   (outFlux.burstActive);
+    reader.ReadUInt32 (burstSlot);
+    reader.ReadUInt64 (outFlux.burstStartTick);
+    reader.ReadUInt32 (bitCount);
+
+    CBREx (bitCount <= DiskImage::kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outFlux.cursor.nextIndex = static_cast<size_t> (nextIndex);
+    outFlux.burstSlot        = static_cast<int> (burstSlot);
+
+    outFlux.burstBits.resize (bitCount);
+    reader.ReadBytes (outFlux.burstBits.data(), bitCount);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CheckFluxState
+//
+//  Over a flux track, the saved revolution must be that track's and the
+//  cursor must lie within its bytes. A held write must be for a flux track on
+//  the disk now attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2NibbleEngine::CheckFluxState (const SavedFlux & flux, int slot) const
+{
+    HRESULT   hr          = S_OK;
+    bool      isFluxSlot  = (m_disk != nullptr) && (slot >= 0) && (m_disk->GetTrackKind (slot) == TrackKind::Flux);
+    bool      isBurstFlux = false;
+    uint64_t  revUnits    = 0;
+    size_t    fluxBytes   = 0;
+
+
+
+    if (isFluxSlot)
+    {
+        revUnits  = m_disk->GetFluxTrack (slot).GetRevolutionTicks() * kFluxUnitsPerTick;
+        fluxBytes = m_disk->GetFluxTrack (slot).GetBytes().size();
+
+        CBREx (flux.revUnits         == revUnits,  HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        CBREx (flux.cursor.nextIndex <= fluxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    }
+
+    BAIL_OUT_IF (!flux.burstActive, S_OK);
+
+    CBREx (m_disk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    isBurstFlux = (m_disk->GetTrackKind (flux.burstSlot) == TrackKind::Flux);
+    CBREx (isBurstFlux, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyFluxState
+//
+//  Commits checked flux fields. The slot under the head is looked up again
+//  for the loaded head position and the disk as now loaded, and the disk is
+//  told whether this drive holds a write for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::ApplyFluxState (SavedFlux & flux)
+{
+    m_fluxNow        = flux.now;
+    m_fluxDue        = flux.due;
+    m_fluxLastPulse  = flux.lastPulse;
+    m_fluxRevUnits   = flux.revUnits;
+    m_fluxCursor     = flux.cursor;
+    m_fluxPulseClock = flux.pulseClock;
+    m_fluxPulseCount = flux.pulseCount;
+    m_burstActive    = flux.burstActive;
+    m_burstSlot      = flux.burstSlot;
+    m_burstStartTick = flux.burstStartTick;
+
+    m_burstBits.swap (flux.burstBits);
+
+    ResolveSlot();
+
+    if (m_disk != nullptr)
+    {
+        m_disk->SetPendingWriteOwner (m_burstActive ? this : nullptr);
+    }
+}
 

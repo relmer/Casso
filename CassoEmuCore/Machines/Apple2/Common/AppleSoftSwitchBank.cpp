@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -33,10 +36,19 @@ AppleSoftSwitchBank::AppleSoftSwitchBank()
 //  $C056/$C057: LoRes/HiRes
 //  $C058-$C05D: AN0-AN2 off/on
 //
+//  None of these reads drives the data bus, so a read returns the floating
+//  bus: the byte the video scanner fetched on that cycle, before the switch
+//  the read flips takes effect (Sather, Understanding the Apple IIe, chapter
+//  5). With no floating-bus source wired, a read returns 0.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte AppleSoftSwitchBank::Read (Word address)
 {
+    Byte  value = ReadFloatingBus();
+
+
+
     switch (address)
     {
         case 0xC050:
@@ -75,7 +87,7 @@ Byte AppleSoftSwitchBank::Read (Word address)
             break;
     }
 
-    return 0;
+    return value;
 }
 
 
@@ -223,4 +235,121 @@ unique_ptr<MemoryDevice> AppleSoftSwitchBank::Create (const DeviceConfig & confi
     UNREFERENCED_PARAMETER (bus);
 
     return make_unique<AppleSoftSwitchBank> ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSoftSwitchBank::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSoftSwitchBank::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  display { "Display", {} };
+
+
+
+    display.rows.push_back (MakeTextRow ("Mode",  GetModeName()));
+    display.rows.push_back (MakeFlagRow ("TEXT",  !m_graphicsMode));
+    display.rows.push_back (MakeFlagRow ("MIXED", m_mixedMode));
+    display.rows.push_back (MakeFlagRow ("PAGE2", m_page2));
+    display.rows.push_back (MakeFlagRow ("HIRES", m_hiresMode));
+
+    snapshot.groups.push_back (std::move (display));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSoftSwitchBank::GetModeName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleSoftSwitchBank::GetModeName() const
+{
+    std::string  mode;
+
+
+
+    if (!m_graphicsMode)
+    {
+        return "text";
+    }
+
+    mode  = m_hiresMode ? "hi-res" : "lo-res";
+    mode += m_mixedMode ? ", mixed" : "";
+
+    return mode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_graphicsMode);
+    writer.WriteBool (m_mixedMode);
+    writer.WriteBool (m_page2);
+    writer.WriteBool (m_hiresMode);
+    writer.WriteByte (m_annunciators.load (memory_order_acquire));
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  Fails with ERROR_INVALID_DATA when the annunciator byte holds a bit past
+//  AN2.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleSoftSwitchBank::LoadState (StateReader & reader)
+{
+    constexpr Byte  kValidAnnunciators = static_cast<Byte> ((1 << kAnnunciatorCount) - 1);
+    HRESULT         hr                 = S_OK;
+    uint16_t        version            = 0;
+    Byte            annunciators       = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool (m_graphicsMode);
+    reader.ReadBool (m_mixedMode);
+    reader.ReadBool (m_page2);
+    reader.ReadBool (m_hiresMode);
+    reader.ReadByte (annunciators);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx ((annunciators & ~kValidAnnunciators) == 0, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_annunciators.store (annunciators, memory_order_release);
+
+Error:
+    return hr;
 }

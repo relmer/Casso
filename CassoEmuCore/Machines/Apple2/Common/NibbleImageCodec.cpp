@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/TrackBitReader.h"
+#include "Devices/Disk/DiskImage.h"
 
 
 

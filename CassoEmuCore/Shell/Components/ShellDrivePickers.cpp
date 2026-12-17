@@ -376,10 +376,10 @@ bool ShellDrivePickers::StartSiderInstaller (const PickerDrive & drive, const st
     def.body.push_back (DialogTextRun { std::format (L"The machine restarts now with {} in {} and the SiderWare installer in drive 1.", std::filesystem::path (imagePath).filename().wstring(), drive.label), false, std::wstring() });
     def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
     def.body.push_back (DialogTextRun { L"\n\nCasso types the answers to the installer's first questions for this drive, up to the partition screen. The machine runs at maximum speed until the install is complete.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", EmulatorShell::kHardDiskChangeRestart, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Restart", EmulatorShell::kHardDiskChangeReboot, true,  false, false });
     def.buttons.push_back (DialogButton { L"Cancel",  0,                                     false, true,  false });
 
-    BAIL_OUT_IF (m_shell.ShowModalDialog (def) != EmulatorShell::kHardDiskChangeRestart, S_OK);
+    BAIL_OUT_IF (m_shell.ShowModalDialog (def) != EmulatorShell::kHardDiskChangeReboot, S_OK);
 
     m_shell.PostCommand (IDM_DISK_INSERT1,         TextEncoding::WideToUtf8 (installer));
     m_shell.PostCommand (IDM_HARDDISK_ATTACH,      std::format ("{} {} {}", drive.address.slot, drive.address.drive, TextEncoding::WideToUtf8 (imagePath)));
@@ -563,7 +563,7 @@ std::unique_ptr<ExplorerPickerHost> ShellDrivePickers::MakeHost (PickerRequest r
     std::string                          theme    = CassoExplorerPrefs::MapCassoTheme (m_shell.m_settings->GetPrefs().activeTheme);
     ExplorerPickerHost::Services         services = { .shellRoots = &m_shellRoots, .listsStockDisks = true };
     std::unique_ptr<ExplorerPickerHost>  host     = std::make_unique<ExplorerPickerHost> (m_shell.m_settings->GetFileSystem(),
-                                                                                            m_shell.m_machine.GetBlockMediaFileIo(),
+                                                                                            m_shell.m_machine.GetStorage().GetBlockMediaFileIo(),
                                                                                             AssetBootstrap::GetAssetBaseDirectory().wstring(),
                                                                                             services);
 
@@ -580,7 +580,7 @@ std::unique_ptr<ExplorerPickerHost> ShellDrivePickers::MakeHost (PickerRequest r
         request.receivingDrive.has_value() && request.receivingDrive->kind == ReceivingDriveKind::Floppy525)
     {
         request.stockDisks   = StartupDiskPicker::GetStockDisks (*request.receivingDrive);
-        request.demoDisks    = StartupDiskPicker::GetDemoDisks (m_shell.m_machine.GetBlockMediaFileIo(), *request.receivingDrive);
+        request.demoDisks    = StartupDiskPicker::GetDemoDisks (m_shell.m_machine.GetStorage().GetBlockMediaFileIo(), *request.receivingDrive);
         request.onFetchStock = &StartupDiskPicker::FetchStockDisk;
 
         for (StockDiskRow & row : StartupDiskPicker::GetSiderWareDisks())

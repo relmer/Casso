@@ -190,7 +190,6 @@ void SettingsMachineCatalog::PopulateMachineList()
 {
     std::vector<std::string>   machineIds;
     std::vector<std::wstring>  displayNames;
-    std::vector<std::wstring>  comPorts;
     int                        activeIndex = -1;
 
 
@@ -203,16 +202,6 @@ void SettingsMachineCatalog::PopulateMachineList()
     GetMachineList (machineIds, displayNames, activeIndex);
 
     m_machinePage->SetMachineList (std::move (machineIds), std::move (displayNames), activeIndex);
-
-    // The COM ports a //c serial port can connect to, as the PC has them now.
-    if (m_emuShell->GetStreamFactory() != nullptr)
-    {
-        HRESULT  hr = m_emuShell->GetStreamFactory()->ListComPorts (comPorts);
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    m_machinePage->SetComPorts (std::move (comPorts));
 }
 
 
@@ -431,6 +420,8 @@ void SettingsMachineCatalog::DoMachineSelect (const std::string & machineName)
         // teardown/recreate happens between CPU frames with no UI/CPU
         // race. Caller is expected to hide the panel before any subsequent
         // re-open.
+        m_emuShell->ReconcileCards (TextEncoding::NarrowToWide (std::string (machineName)));
+        m_emuShell->PromptToReplaceAutoState();
         m_emuShell->PostCommand (IDM_FILE_OPEN, std::string (machineName));
     }
 }

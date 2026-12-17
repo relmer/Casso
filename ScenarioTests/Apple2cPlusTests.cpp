@@ -45,7 +45,7 @@ public:
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kSettle);
+        machine.GetRunner().RunCycles (kSettle);
 
         for (size_t i = 0; i < std::size (program); i++)
         {
@@ -56,7 +56,7 @@ public:
 
         while (machine.GetCpu()->GetPC() != kDone && spent < kCap)
         {
-            spent += machine.StepOne();
+            spent += machine.GetRunner().StepOne();
         }
 
         Assert::IsTrue (spent < kCap, L"the loop finishes");
@@ -99,8 +99,8 @@ public:
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kPowerOn);
-        machine.AttachObservers (observers);
+        machine.GetRunner().RunCycles (kPowerOn);
+        machine.GetObserverWiring().AttachObservers (observers);
 
         resetAt = machine.GetCpu()->GetTotalCycles();
         keyboard->HoldAppleKeysThroughReset (true, false);
@@ -108,7 +108,7 @@ public:
 
         for (uint32_t ran = 0; ran < Apple2eKeyboard::kResetHoldCycles && sink.readAt.empty(); ran += kTick)
         {
-            machine.RunCycles (kTick);
+            machine.GetRunner().RunCycles (kTick);
             keyboard->TickResetHold (kTick);
         }
 
@@ -118,7 +118,52 @@ public:
     }
 
 
+    //  ROM 05 turns the accelerator off when it finds Esc down, both at
+    //  power-on and on a reset. The setting presses Esc for the user.
+    TEST_METHOD (EscapeAtPowerOnOrReset_TurnsTheAcceleratorOff)
+    {
+        Assert::IsFalse (IsSlowAfterStart (true,  false), L"Default: the accelerator is on");
+        Assert::IsTrue  (IsSlowAfterStart (false, false), L"Turned off in the settings");
+        Assert::IsTrue  (IsSlowAfterStart (true,  true),  L"Esc held through a reset");
+    }
+
+
 private:
+
+    static bool IsSlowAfterStart (bool isAcceleratorOn, bool isEscapeReset)
+    {
+        constexpr uint64_t  kBoot = 30'000'000;
+        constexpr uint32_t  kTick = 1'000;
+
+        TestMachine  machine ("Apple2cPlus", [isAcceleratorOn] (MachineConfig & config) { config.accelerator = isAcceleratorOn; });
+
+
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+        Run (machine, kBoot, kTick);
+
+        if (isEscapeReset)
+        {
+            machine.HoldEscapeThroughReset();
+            machine.SoftReset();
+            Run (machine, kBoot, kTick);
+        }
+
+        machine.GetAccelerator()->TakeSpeedSample();
+        Run (machine, kTick, kTick);
+
+        return machine.GetAccelerator()->GetSlowdownReason() == SlowdownReason::Off;
+    }
+
+    static void Run (TestMachine & machine, uint64_t cycles, uint32_t tick)
+    {
+        for (uint64_t ran = 0; ran < cycles; ran += tick)
+        {
+            machine.GetRunner().RunCycles (tick);
+            machine.GetRefs().iieKeyboard->TickResetHold (tick);
+        }
+    }
 
     //  A sink that notes the cycle and value of each read of Open Apple.
     class ButtonReads : public IInputEventSink

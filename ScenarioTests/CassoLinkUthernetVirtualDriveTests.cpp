@@ -168,7 +168,7 @@ public:
              !(listener && listener->listening && !listener->destroyed) && spent < kListenCap;
              listener = network.FindBound (HostSocketKind::Tcp, kPort))
         {
-            machine.RunCycles (MachineSocketStream::kStepCycles);
+            machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
             spent += MachineSocketStream::kStepCycles;
         }
 

@@ -143,6 +143,14 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     {
         line = "  CassoCli disk <command> <image> [...]         Read and write disk images";
     }
+    else if (mode == CommandLineOptions::Subcommand::Debug)
+    {
+        line = "  CassoCli debug --machine <name> [options]     Run debugger commands on a headless machine";
+    }
+    else if (mode == CommandLineOptions::Subcommand::Mcp)
+    {
+        line = "  CassoCli mcp [options]                        Serve Casso's debugger to an MCP client on stdin and stdout";
+    }
     else if (mode == CommandLineOptions::Subcommand::Basic)
     {
         line = "  CassoCli basic <command> <file> [...]         Tokenize, list and renumber BASIC programs";
@@ -259,6 +267,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
         { "merlin " + lp + "help", "Merlin options, and where the supported subset ends" },
         { "run "    + lp + "help", "Run options: load address, where execution starts, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
+        { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },
         { "basic "  + lp + "help", "BASIC commands and their options" },
         { lp + "version",          "Version information" },
     };
@@ -270,8 +279,10 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     text += "\nUsage:\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::As65) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Merlin) + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Run)  + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Disk) + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Run)   + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Disk)  + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Debug) + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Mcp)   + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Basic) + "\n";
 
     text += "\nHelp:\n";
@@ -292,7 +303,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
         text += line + route[1] + "\n";
     }
 
-    text += "\n\n";
+    text += "\n";
     text += BuildExampleCommands (flagPrefix);
 
     return text;

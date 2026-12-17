@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "Capture/CapturedImage.h"
+
 #include "Capture/ScreenshotMetadata.h"
 #include "Config/CrtTypes.h"
 #include "D3DRenderer.h"
@@ -29,15 +31,10 @@ struct MonitorSpec;
 //  clock, the color mode and CRT settings the picture is drawn with, the UI
 //  thread's present, and screenshots.
 //
-//  The CPU thread's frame loop and the shell's window handlers still reach
-//  the framebuffers and the gate directly, so the shell is a friend.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ShellRenderer
 {
-    friend class EmulatorShell;
-
 public:
     explicit ShellRenderer (EmulatorShell & shell);
     ~ShellRenderer();
@@ -45,6 +42,30 @@ public:
     // The framebuffer renderer, for the chrome, the scene and the drives that
     // draw into the same frame.
     D3DRenderer &  GetD3D () { return m_d3dRenderer; }
+
+    // CPU thread, once a frame: the picture rendered and published when what
+    // went into it changed since the last one, and the frame's video RAM
+    // marked clean.
+    void  PublishFrameIfChanged ();
+
+    // The event the CPU thread sets after publishing a frame, which the idle
+    // UI loop waits on. Created before the CPU thread starts and destroyed
+    // after it has been joined.
+    HRESULT  CreateFrameReadyEvent  ();
+    void     DestroyFrameReadyEvent ();
+    HANDLE   GetFrameReadyEvent     () const { return m_frameReadyEvent; }
+
+    // UI thread, after a resize: the current framebuffer staged for the
+    // next present at the new size, with the CRT parameters for it.
+    void  StageFramebufferForResize ();
+
+    // The UI framebuffer and its lock, which the clipboard's screen text
+    // scrape reads.
+    std::mutex             & GetFramebufferMutex () { return m_framebufferMutex; }
+    std::vector<uint32_t>  & GetUiFramebuffer    () { return m_uiFramebuffer; }
+
+    // The real time since the last frame's key repeat, capped at capUs.
+    uint32_t  TakeKeyRepeatElapsedUs (uint32_t capUs) { return m_frameClock.TakeKeyRepeatElapsedUs (capUs); }
 
     // The color mode the CPU thread renders with. The UI thread sets it; the
     // CPU thread picks it up on its next frame.
@@ -69,11 +90,6 @@ public:
     // only supplies this per-frame work.
     bool TryPresentUiFrame();
 
-    // Places the auto-hide strip's band and drives where its slide is at
-    // nowMs, in the window's current layout.
-    void PlaceStripSlide          (int64_t nowMs);
-    void PlaceFullscreenStatusBar (bool isStripRunning);
-
     void RenderFramebuffer();
 
     // Take a screenshot in the user's configured mode: copy it to the
@@ -81,15 +97,27 @@ public:
     // Bound to the toolbar camera, Edit > Copy screenshot, and Ctrl+Alt+C.
     void TakeScreenshot();
 
+    // A machine state's thumbnail, from the last published frame. Empty when
+    // no frame has been published.
+    HRESULT CaptureStateThumbnail (std::vector<Byte> & outPng);
+
+    // The last published frame at full size, as a PNG.
+    HRESULT CaptureFramePng (std::vector<Byte> & outPng, int & width, int & height);
+
     // Presentation pacing + render-skip gate (rationale in the .cpp).
     // ShouldPublishFrame throttles rasterize/publish to ~60 Hz at Maximum
     // speed; the Compute* signatures feed the dirty-tracked render gate that
     // skips re-rasterizing an unchanged screen (video RAM dirty + mode +
     // flash phase + color).
-    bool      ShouldPublishFrame  ();
-    uint32_t  ComputeVideoModeSig ();
-    bool      ComputeFlashOn      ();
-    uint64_t  ComputeColorSig     ();
+    bool      ShouldPublishFrame    ();
+    uint32_t  ComputeVideoModeSig   ();
+    bool      ComputeFlashOn        ();
+    uint64_t  ComputeColorSig       ();
+    uint64_t  ComputeBeamOverlaySig ();
+
+    // Draws a stopped machine's picture again when its colors changed, as
+    // turning the debugger's beam mark on or off does. CPU thread.
+    void      RedrawStoppedFrame  ();
 
     void PublishFramebuffer();
 
@@ -107,8 +135,8 @@ public:
     // color mode. Cached because resolving the monitor re-reads and re-parses
     // the machine JSON, and the render path needs a key every frame.
     // Refreshed only when the machine changes, on the UI thread.
-    void          RefreshCrtOverrideKeys ();
-    CrtResolved   ResolveCrtForCurrentMode () const;
+    void         RefreshCrtOverrideKeys   ();
+    CrtResolved  ResolveCrtForCurrentMode () const;
 
     // Accessor used by the Settings → Theme preview to copy the live
     // emulator framebuffer into the mock window. The UI framebuffer is
@@ -208,12 +236,6 @@ private:
     // entries a mode emits is decided by the composer in core.
     ScreenshotFacts  BuildScreenshotFacts (ScreenshotMode mode, const SYSTEMTIME & when) const;
 
-    // Draws the 3D drive strip cropped to the picture area.
-    HRESULT  RenderClippedStrip  (ID3D11RenderTargetView * rtv);
-
-    // Crops the flat drive and recorder widgets' text; null clears it.
-    void     SetFlatStripTextClip (const RECT * clipPx);
-
     // Atomic flags (UI writes, CPU reads)
     atomic<ColorMode>             m_colorMode{ColorMode::Color};
 
@@ -250,6 +272,7 @@ private:
     uint32_t                      m_lastRenderModeSig  = 0;
     bool                          m_lastRenderFlashOn  = false;
     uint64_t                      m_lastRenderColorSig = 0;
+    uint64_t                      m_lastBeamOverlaySig = 0;
 
     // Which video mode composed the previous frame. AppleTextMode's dirty-row
     // cache may only reuse a row when the framebuffer still holds that row's

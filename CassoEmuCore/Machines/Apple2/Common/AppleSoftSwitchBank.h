@@ -1,9 +1,13 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
-#include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/IDiagnosticsProvider.h"
+
+struct DeviceConfig;
+struct MachineConfig;
 
 
 
@@ -19,12 +23,15 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleSoftSwitchBank : public MemoryDevice
+class AppleSoftSwitchBank : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleSoftSwitchBank ();
 
     Byte Read       (Word address) override;
+
+    // Every switch here reads the floating bus; the peek throws none.
+    bool TryPeekIo  (Word address, Byte & value) override { (void) address; value = ReadFloatingBus(); return true; }
     void Write      (Word address, Byte value) override;
     Word GetStart   () const override { return 0xC050; }
     Word GetEnd     () const override { return 0xC05F; }
@@ -38,14 +45,33 @@ public:
     bool IsPage2        () const { return m_page2; }
     bool IsHiresMode    () const { return m_hiresMode; }
 
+    // The video panel: the display switches and the mode they select.
+    std::string  GetDiagnosticsId    () const override { return "video"; }
+    std::string  GetDiagnosticsTitle () const override { return "Video"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
     // Annunciator output AN0-AN2 (index 0-2), as a program last set it.
     bool IsAnnunciatorOn (int index) const;
 
     static constexpr int  kAnnunciatorCount = 3;
 
+    // What a read of these switches returns, since none drives the data bus:
+    // the source's byte, or 0 with none wired.
+    void SetFloatingBusSource (IFloatingBusSource * source) { m_floatingBusSource = source; }
+    Byte ReadFloatingBus      ()                            { return (m_floatingBusSource != nullptr) ? m_floatingBusSource->GetFloatingBusByte() : 0; }
+
+    // IMachineState: the four display switches and the annunciators.
+    HRESULT SaveState (StateWriter & writer) const override;
+    HRESULT LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'S', 'W', ' ');
+    static constexpr uint16_t  kStateVersion = 1;
+
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 protected:
+    virtual std::string  GetModeName () const;
+
     static constexpr Word  kwFirstAnnunciatorAddress = 0xC058;
 
     void AccessAnnunciator (Word address);
@@ -55,4 +81,6 @@ protected:
     bool          m_page2         = false;
     bool          m_hiresMode     = false;
     atomic<Byte>  m_annunciators  { 0 };
+
+    IFloatingBusSource *  m_floatingBusSource = nullptr;
 };

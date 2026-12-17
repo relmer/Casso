@@ -21,6 +21,7 @@ class MemoryDevice;
 class SlotRomPage;
 class DriveAudioMixer;
 class IHostNetwork;
+class IHostSerialPorts;
 class Disk2AudioSource;
 class JsonValue;
 class PrinterAudioSource;
@@ -29,6 +30,7 @@ class PrinterCard;
 class SuperSerialCard;
 class WasapiAudio;
 
+struct PortConfig;
 struct SlotConfig;
 
 
@@ -73,10 +75,12 @@ struct MachineBuildServices
 
     PrinterWorker  *  printerWorker           = nullptr;
 
-    //  The PC's network stack, for the Uthernet II. With null, the card has no
-    //  PC connectivity.
-    IHostNetwork   *  hostNetwork             = nullptr;
-    uint64_t       *  printerAutoOpenActivity = nullptr;
+    //  The PC's network stack, for the Uthernet II and the serial TCP and
+    //  modem attachments, and its serial ports, for the COM port attachment.
+    //  With null, those have no PC connectivity.
+    IHostNetwork      *  hostNetwork             = nullptr;
+    IHostSerialPorts  *  hostSerialPorts         = nullptr;
+    uint64_t          *  printerAutoOpenActivity = nullptr;
 
     //  Whether the firewall admits a port the Uthernet II listens on. With
     //  null, every port opens.
@@ -87,11 +91,7 @@ struct MachineBuildServices
     const float  *  driveHeadVolume   = nullptr;
     const float  *  driveDoorVolume   = nullptr;
 
-    //  Opens the stream for a serial port's device (a TCP port, a COM
-    //  port). Without one, every serial port loops back on itself.
-    class IByteStreamFactory  *  streamFactory = nullptr;
-
-    //  Writes the bytes on every bridged serial port, for --serial-log.
+    //  Writes the bytes on every serial port, for --serial-log.
     const std::unique_ptr<class SerialTrafficLog> *  serialLog = nullptr;
 
     //  Command-line options that reach machine construction: the CPU trace
@@ -156,6 +156,7 @@ public:
     //  Starts the printer drain on the host's ring unless it is running.
     static void  StartPrinterDrain   (MachineHost & host, PrinterWorker * worker, uint64_t * autoOpenActivity);
     void         WirePageTable       ();
+    void         WireFloatingBus     ();
     void         MarkVideoWatchPages ();
     void         RebuildBankingPages ();
     void         CreateVideoModes    ();

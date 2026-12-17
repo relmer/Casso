@@ -308,33 +308,6 @@ void EmulatorShell::ServiceInspectorRequests()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::OnClose
-//
-//  With unsaved changes in a disk inspector window, a confirmation comes
-//  first, and Casso stays open when the user cancels (FR-108).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiMessageResult EmulatorShell::OnClose()
-{
-    bool  isGoingOn = ConfirmInspectorDiscard ([hwnd = m_hwnd] () { PostMessageW (hwnd, WM_CLOSE, 0, 0); });
-
-
-
-    if (isGoingOn)
-    {
-        SaveInspectorPrefs (nullptr);
-    }
-
-    return isGoingOn ? DxuiMessageResult::NotHandled : DxuiMessageResult::Handled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  EmulatorShell::SaveInspectorPrefs
 //
 //  The layout comes from the window given, or else from the first open
@@ -422,6 +395,11 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
     bool  isGoingOn = true;
 
 
+
+    if (m_inspectorDiscardFn)
+    {
+        return m_inspectorDiscardFn (afterSave);
+    }
 
     for (std::unique_ptr<DiskInspectorEntry> & entry : m_diskInspectors)
     {

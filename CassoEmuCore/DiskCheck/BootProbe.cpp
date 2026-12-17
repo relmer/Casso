@@ -109,7 +109,7 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
 
         CBREx (!isStopped, E_ABORT);
 
-        host.RunCycles (limits.sliceCycles);
+        host.GetRunner().RunCycles (limits.sliceCycles);
 
         isJammed = host.GetCpu()->IsJammed();
 
@@ -134,8 +134,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         }
         else
         {
-            sample.quarterTrack = drive != nullptr ? drive->GetQuarterTrack() : 0;
-            sample.isMotorOn    = drive != nullptr && drive->IsMotorOn();
+            sample.quarterTrack = drive != nullptr ? drive->GetLines().GetQuarterTrack() : 0;
+            sample.isMotorOn    = drive != nullptr && drive->GetLines().IsMotorOn();
         }
 
         trace.samples.push_back (sample);
@@ -440,7 +440,7 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
 
     for (int i = 0; i < kEndPcs; i++)
     {
-        host.RunCycles (kEndCycles);
+        host.GetRunner().RunCycles (kEndCycles);
         ioTrace.endPcs.push_back (host.GetCpu()->GetPC());
     }
 
@@ -508,7 +508,7 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
     for (int step = 0; step < kLoopSteps; step++)
     {
         pcs.push_back (host.GetCpu()->GetPC());
-        host.RunCycles (1);
+        host.GetRunner().RunCycles (1);
     }
 
     firstHalf.insert (pcs.begin(), pcs.begin() + kLoopSteps / 2);

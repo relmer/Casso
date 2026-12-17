@@ -4,6 +4,7 @@
 #include "Machines/MachineDefinitions.h"
 #include "Machines/Apple2/Common/WozCompatibility.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Machines/MachineDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

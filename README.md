@@ -62,6 +62,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - [Quick Start](#quick-start)
 - [Project Structure](#project-structure)
 - [Assembler](docs/Assembler.md)
+- [Debugger tutorial](docs/Debugger-Tutorial.md)
+- [Debugger reference](docs/Debugger-Reference.md)
 - [Architecture](ARCHITECTURE.md)
 - [Why "Casso"?](#why-casso)
 - [Acknowledgments and Attributions](#acknowledgments-and-attributions)
@@ -117,8 +119,8 @@ driver, so ProDOS dates your files.
 
 #### Floppies load fast
 
-While a 5.25-inch or 3.5-inch disk is being read or
-written, the machine runs at Maximum speed, and the status bar reads Max with
+While a 5.25-inch or 3.5-inch disk is in use, the
+machine runs at Maximum speed, and the status bar reads Max with
 a floppy icon. Turn it off on the Disk page in Settings, or with
 `fastFloppies` in a machine's config. For a copy-protected disk that checks
 drive timing, right-click its drive and pick Load at real speed. Casso stores
@@ -553,6 +555,23 @@ ProDOS Users Disk, downloaded from the Asimov archive when picked, so a fresh
 `Casso.exe` boots to a usable BASIC prompt with nothing installed by hand.
 `Machines/` and `Devices/` are fully runtime-managed — delete either and the
 next launch rebuilds it.
+
+### Machine states
+
+**File → Save state** writes the whole machine to a `.cassostate` file: memory,
+the CPU, every device, and the disks in its drives, including writes not yet
+saved to their image files. **File → Load state** returns the machine to that
+moment, in the same session or a later one. The disks come from the state file
+itself, so one file is a complete session you can send to someone else. A state
+loads on the same kind of machine with the same ROM images.
+
+Casso also saves each machine's state when you exit or switch to another
+machine, and resumes it the next time you start that machine, so you pick up
+where you left off. A launch with disks or a tape on the command line starts
+fresh instead, and at exit Casso prompts before replacing the saved state,
+with its date, time and screen. Turn this off with **Automatically save
+the machine state at exit and resume at startup** on **Settings → General**.
+States are saved in `%LOCALAPPDATA%\Casso\SavedState\`.
 
 ### CPU
 

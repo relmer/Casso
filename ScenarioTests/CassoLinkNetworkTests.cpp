@@ -78,8 +78,7 @@ public:
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
             disk.assign (bytes.begin(), bytes.end());
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             if (chip == Chip::Cs8900a)
             {
@@ -177,7 +176,7 @@ public:
         }
 
         rig.peer.SetHold (true);
-        rig.machine.RunCycles (kBootCycles);
+        rig.machine.GetRunner().RunCycles (kBootCycles);
         screen = rig.ScreenText();
 
         Assert::IsTrue (screen.find (std::format ("{}, SLOT 3, 10.0.0.2:6502", name)) != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
@@ -232,7 +231,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kBootCycles);
+        rig.machine.GetRunner().RunCycles (kBootCycles);
 
         Assert::AreEqual (1, rig.peer.GetDhcpAcks(), L"one ACK");
         Assert::IsFalse (rig.peer.GetAnnouncements().empty(), L"an announcement");
@@ -324,7 +323,7 @@ public:
         host->SetBlockCrc (crc);
 
         peer.SetHold (true);
-        machine->RunCycles (kBootCycles);
+        machine->GetRunner().RunCycles (kBootCycles);
         peer.Connect();
         AssertSucceeded (host->PromptReady());
 
@@ -404,7 +403,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kBootCycles);
+        rig.machine.GetRunner().RunCycles (kBootCycles);
         AssertSucceeded (rig.host->PromptReady());
 
         rig.peer.SendArpRequest();

@@ -3,6 +3,7 @@
 #include "MessageDialog.h"
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "Ui/Dialogs/DialogDefinition.h"
+#include "Ui/Dialogs/IDialogBodyExtra.h"
 
 
 
@@ -84,6 +85,24 @@ void MessageDialog::OnCreate()
     for (i = 0; i < (int) m_buttons.size(); ++i)
     {
         AddDialogButton (m_buttons[(size_t) i].label, GetCommandId (m_buttons[(size_t) i], i));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MessageDialog::OnDialogTick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MessageDialog::OnDialogTick()
+{
+    if (m_bodyExtra != nullptr)
+    {
+        m_bodyExtra->Tick ((int64_t) GetTickCount64());
     }
 }
 
@@ -176,7 +195,9 @@ int MessageDialog::ShowDefinition (
     bool                                imageShown = false;
 
 
-    content->SetRuns (def.body);
+    content->SetRuns      (def.body);
+    content->SetBodyExtra (def.bodyExtra);
+    dlg.SetBodyExtra      (def.bodyExtra);
 
     // A picture takes the app icon's place above the body; a severity glyph
     // sits beside the body and is unaffected.
@@ -262,6 +283,12 @@ int MessageDialog::ShowDefinition (
         }
     }
 
+    //  An extra control in the body can widen the dialog past the standard width.
+    if (def.bodyExtra != nullptr && def.bodyExtra->GetWidthDip() > 0)
+    {
+        widthDip = (std::max) (widthDip, def.bodyExtra->GetWidthDip() + s_kBodyPadDip);
+    }
+
     dlg.Configure (std::move (content), std::move (buttons), def.closeBoxResult.value_or (-1));
 
     params.title                    = def.title;
@@ -283,7 +310,19 @@ int MessageDialog::ShowDefinition (
 
     dlg.SetTheme (theme);
 
+    //  The extra control in the body opens its popups from this window, so it is
+    //  detached before the window is destroyed.
+    if (def.bodyExtra != nullptr)
+    {
+        def.bodyExtra->AttachToWindow (dlg);
+    }
+
     result = dlg.TranslateResult (dlg.ShowModalDialog (dlg.GetDefaultCommandId()));
+
+    if (def.bodyExtra != nullptr)
+    {
+        def.bodyExtra->DetachFromWindow();
+    }
 
 Error:
     return result;

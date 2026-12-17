@@ -108,4 +108,39 @@
                       Symbol="%(CassoAppleSource.Symbol)" />
   </Target>
 
+  <!--
+    The commit the build is made from, in $(IntDir)CassoLink\BuildCommit.h, for
+    the META of a captured WOZ. "-modified" follows it when tracked files
+    differ from that commit, and it is "unknown" outside a git checkout. The
+    header is rewritten only when its text changes, so a build from the same
+    commit recompiles nothing.
+  -->
+  <!--
+    Visual Studio skips a project its fast up-to-date check finds current,
+    and a commit changes no file that check reads, so BuildCommit.h would
+    keep the previous commit. With the check off, Visual Studio always runs
+    MSBuild on this project, which compiles nothing when nothing changed.
+  -->
+  <PropertyGroup>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+
+  <Target Name="CassoWriteBuildCommit" BeforeTargets="ClCompile">
+    <Exec Command="git rev-parse --short=9 HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CassoCommit" />
+      <Output TaskParameter="ExitCode"      PropertyName="CassoCommitExit" />
+    </Exec>
+    <Exec Command="git status --porcelain --untracked-files=no" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true" Condition="'$(CassoCommitExit)' == '0'">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CassoChanges" />
+    </Exec>
+    <PropertyGroup>
+      <CassoCommit Condition="'$(CassoCommitExit)' != '0' or '$(CassoCommit)' == ''">unknown</CassoCommit>
+      <CassoCommit Condition="'$(CassoCommit)' != 'unknown' and '$(CassoChanges)' != ''">$(CassoCommit)-modified</CassoCommit>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntDir)CassoLink\BuildCommit.h"
+                      Lines="// Written at build time by AppleSources.targets.;#pragma once;#define CASSO_BUILD_COMMIT &quot;$(CassoCommit)&quot;"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+  </Target>
+
 </Project>

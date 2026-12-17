@@ -46,4 +46,7 @@ struct DiskBay
     //  next: a new number at every bay change and every reload from the
     //  file, never reused in a session, and 0 while nothing has mounted.
     uint64_t               mediaId = 0;
+
+    //  For a kept disk, the position at which it left its bay.
+    uint64_t               retiredAt = 0;
 };

@@ -1,52 +1,18 @@
 #include "Pch.h"
 
 #include "Shell/MachineHost.h"
-#include "Devices/Floppy35/Apple2cPlusDiskPort.h"
-#include "Devices/Floppy35/Apple2cSmartPort.h"
-#include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
-#include "Devices/Floppy35/Apple35ControllerCard.h"
-#include "Devices/Floppy35/LironCard.h"
-#include "CassoLink/RunningCassoRegistry.h"
-
 #include "Core/Prng.h"
-#include "Devices/BlockDevice/AppleScsiCard.h"
-#include "Devices/BlockDevice/BlockDeviceCatalog.h"
-#include "Devices/BlockDevice/BlockDeviceMedia.h"
-#include "Devices/BlockDevice/IBlockDeviceEventSink.h"
-#include "Devices/BlockDevice/ProFileCard.h"
-#include "Devices/BlockDevice/SiderCard.h"
-#include "Devices/BlockDevice/ScsiHardDisk.h"
-#include "Shell/StorageCardWiring.h"
-#include "Devices/Disk/DiskImageStore.h"
+#include "Debugger/Reverse/HistoryRecorder.h"
+#include "Devices/Disk/DiskImage.h"
+#include "Devices/IAciaEndpoint.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
-#include "Seams/Win32DiskFileIo.h"
-#include "Shell/DiskManager.h"
-#include "Devices/Floppy35/IFloppy35EventSink.h"
-#include "Devices/RamDevice.h"
-#include "Devices/RomDevice.h"
-#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
-#include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
-#include "Machines/Apple2/Common/VideoScanner.h"
-#include "Devices/Acia6551.h"
-#include "Devices/AciaByteSourceEndpoint.h"
-#include "Devices/AciaEndpoints.h"
-#include "Devices/SerialPortDevice.h"
-#include "Devices/SerialTrafficLog.h"
-#include "Seams/IByteStreamFactory.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
-#include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/AppleGamePort.h"
-#include "Machines/Apple2/Common/AppleKeyboard.h"
-#include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
-#include "Machines/Apple2/Common/MockingboardCard.h"
-#include "Machines/Apple2/Common/PrinterCard.h"
-#include "Shell/MachineBuilder.h"
+#include "Machines/Apple2/Common/CharacterRomData.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
-#include "Machines/Apple2/Common/UthernetCard.h"
-#include "Devices/Acia6551.h"
 
 
 
@@ -56,24 +22,37 @@
 //
 //  MachineHost::MachineHost
 //
+//  A disk leaving a bay is stamped with the position, and a disk change is
+//  a boundary in reverse execution's history. The store frees an image on
+//  an eject or a remount, so the controller is pointed again on every bay
+//  change rather than by each caller. After a restored state, the bay has
+//  the same image and the controller has its restored state.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 MachineHost::MachineHost() :
-    m_memoryBus (std::make_unique<MemoryBus>()),
-    m_charRom   (std::make_unique<CharacterRomData>()),
-    m_videoTiming (std::make_unique<VideoTiming>()),
-    m_diskStore (std::make_unique<DiskImageStore>()),
-    m_config    (std::make_unique<MachineConfig>()),
-    m_tapeDeck  (std::make_unique<TapeDeck>()),
-    m_printerRing (std::make_unique<PrinterByteRing>())
+    m_diskStore      (std::make_unique<DiskImageStore>()),
+    m_config         (std::make_unique<MachineConfig>()),
+    m_printerRing    (std::make_unique<PrinterByteRing>()),
+    m_connectors     (m_parts.refs, *m_printerRing, *m_config, m_serialLinkReports),
+    m_stateStream    (*this, *m_diskStore, *m_config, m_currentMachineName),
+    m_runner         (m_parts, m_connectors),
+    m_hostInput      (m_parts, m_runner.GetPositionPtr()),
+    m_storage        (m_parts, *m_config, *m_diskStore),
+    m_outputMute     (m_parts, m_connectors),
+    m_observerWiring (m_parts),
+    m_tape           (m_parts),
+    m_clockPanel     (m_parts, *m_config, m_connectors, m_tape)
 {
-    m_memoryBus->SetFloatingBusSource ([this]() { return ReadFloatingBus(); });
+    m_diskStore->SetPositionSource (m_runner.GetPositionPtr());
+    m_diskStore->SetMediaChangeListener ([this] () { OnMediaChanged(); });
 
-    //  The store frees an image on an eject or a remount, so the controller
-    //  is re-pointed on every bay change rather than by each caller.
-    m_diskStore->SetBayChangeSink ([this] (int slot, int drive, BayChange)
+    m_diskStore->SetBayChangeSink ([this] (int slot, int drive, BayChange change)
     {
-        ConnectDiskToController (slot, drive);
+        if (change != BayChange::Restored)
+        {
+            m_storage.ConnectDiskToController (slot, drive);
+        }
     });
 }
 
@@ -85,8 +64,7 @@ MachineHost::MachineHost() :
 //
 //  MachineHost::~MachineHost
 //
-//  Out of line so the header can forward-declare the types it holds by
-//  unique_ptr rather than including all of them.
+//  Out of line, where the types of the parts are complete.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -100,18 +78,20 @@ MachineHost::~MachineHost()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::ResetMemoryBus
-//
-//  An empty bus for a machine switch. The floating-bus source is installed
-//  again: without it an unmapped I/O read returns the last byte written, and
-//  ProDOS hangs on the //c Plus polling an empty slot 4 for a nonzero value.
+//  MachineHost::OnMediaChanged
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::ResetMemoryBus()
+void MachineHost::OnMediaChanged()
 {
-    *m_memoryBus = MemoryBus();
-    m_memoryBus->SetFloatingBusSource ([this]() { return ReadFloatingBus(); });
+    HistoryRecorder  * recorder = m_runner.GetHistoryRecorder();
+
+
+
+    if (recorder != nullptr)
+    {
+        recorder->OnMediaChanged (*this);
+    }
 }
 
 
@@ -120,73 +100,20 @@ void MachineHost::ResetMemoryBus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::SetBlockMediaFileIo
-//
-//  Null restores the host's file system and its write-protect probe.
+//  MachineHost::NoteDebuggerEdit
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::SetBlockMediaFileIo (IDiskFileIo * fileIo, WriteProtectProbe probe)
+void MachineHost::NoteDebuggerEdit()
 {
-    m_blockFileIo = fileIo;
-    m_blockProbe  = std::move (probe);
-}
+    HistoryRecorder  * recorder = m_runner.GetHistoryRecorder();
 
 
 
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::GetBlockMediaFileIo
-//
-////////////////////////////////////////////////////////////////////////////////
-
-IDiskFileIo & MachineHost::GetBlockMediaFileIo()
-{
-    if (m_blockFileIo != nullptr)
+    if (recorder != nullptr)
     {
-        return *m_blockFileIo;
+        recorder->OnMachineEdited (*this);
     }
-
-    if (m_hostBlockFileIo == nullptr)
-    {
-        m_hostBlockFileIo = std::make_unique<Win32DiskFileIo>();
-    }
-
-    return *m_hostBlockFileIo;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::ProbeBlockMedia
-//
-//  The host file's read-only attribute and write permission, for the host's
-//  file system; nothing for an in-memory one without a probe.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-WriteProtectInfo MachineHost::ProbeBlockMedia (const std::string & path) const
-{
-    WriteProtectInfo  info;
-
-
-
-    if (m_blockProbe)
-    {
-        return m_blockProbe (path);
-    }
-
-    if (m_blockFileIo == nullptr)
-    {
-        DiskManager::ProbeFileWritability (path, info.readOnlyFile, info.noPermission);
-    }
-
-    return info;
 }
 
 
@@ -197,11 +124,14 @@ WriteProtectInfo MachineHost::ProbeBlockMedia (const std::string & path) const
 //
 //  MachineHost::SetCpu
 //
+//  The new CPU watches the opcodes the runner has.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetCpu (std::unique_ptr<EmuCpu> cpu)
 {
-    m_cpu = std::move (cpu);
+    m_parts.cpu = std::move (cpu);
+    m_runner.ApplyOpcodeWatch();
 }
 
 
@@ -216,7 +146,7 @@ void MachineHost::SetCpu (std::unique_ptr<EmuCpu> cpu)
 
 void MachineHost::SetPrng (std::unique_ptr<Prng> prng)
 {
-    m_prng = std::move (prng);
+    m_parts.prng = std::move (prng);
 }
 
 
@@ -231,7 +161,7 @@ void MachineHost::SetPrng (std::unique_ptr<Prng> prng)
 
 void MachineHost::SetMmu (std::unique_ptr<Apple2eMmu> mmu)
 {
-    m_mmu = std::move (mmu);
+    m_parts.mmu = std::move (mmu);
 }
 
 
@@ -246,7 +176,7 @@ void MachineHost::SetMmu (std::unique_ptr<Apple2eMmu> mmu)
 
 void MachineHost::SetApple2cRomBank (std::unique_ptr<Apple2cRomBank> romBank)
 {
-    m_apple2cRomBank = std::move (romBank);
+    m_parts.apple2cRomBank = std::move (romBank);
 }
 
 
@@ -261,7 +191,7 @@ void MachineHost::SetApple2cRomBank (std::unique_ptr<Apple2cRomBank> romBank)
 
 void MachineHost::SetMouse (std::unique_ptr<AppleMouse> mouse)
 {
-    m_mouse = std::move (mouse);
+    m_parts.mouse = std::move (mouse);
 }
 
 
@@ -279,8 +209,8 @@ void MachineHost::SetMouse (std::unique_ptr<AppleMouse> mouse)
 
 void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accelerator)
 {
-    m_memoryBus->SetIoObserver (accelerator.get());
-    m_accelerator = std::move (accelerator);
+    m_parts.memoryBus->SetIoObserver (accelerator.get());
+    m_parts.accelerator = std::move (accelerator);
 }
 
 
@@ -295,7 +225,7 @@ void MachineHost::SetAccelerator (std::unique_ptr<Apple2cPlusAccelerator> accele
 
 void MachineHost::SetJoyport (std::unique_ptr<SiriusJoyport> joyport)
 {
-    m_joyport = std::move (joyport);
+    m_parts.joyport = std::move (joyport);
 }
 
 
@@ -306,11 +236,35 @@ void MachineHost::SetJoyport (std::unique_ptr<SiriusJoyport> joyport)
 //
 //  MachineHost::SetVideoTiming
 //
+//  Before the machine is built: the build points the video scanner, the
+//  keyboard, the soft switches and the mouse at this timing, so one set
+//  after the build frees the timing they read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SetVideoTiming (std::unique_ptr<VideoTiming> videoTiming)
 {
-    m_videoTiming = std::move (videoTiming);
+    m_parts.videoTiming = std::move (videoTiming);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::ResetMemoryBus
+//
+//  An empty bus for a machine switch. The build that follows installs the
+//  floating-bus source again: without it an unmapped I/O read returns the
+//  last byte written, and ProDOS hangs on the //c Plus polling an empty slot
+//  4 for a nonzero value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::ResetMemoryBus()
+{
+    *m_parts.memoryBus = MemoryBus();
 }
 
 
@@ -330,7 +284,7 @@ std::filesystem::path MachineHost::GetPendingPrintDir() const
 
 
 
-    return (dir);
+    return dir;
 }
 
 
@@ -339,29 +293,14 @@ std::filesystem::path MachineHost::GetPendingPrintDir() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::StartBootSlot
-//
-//  After the monitor's setup, a ][+'s ROM jumps to slot 6, and a ]['s
-//  monitor reads the keyboard at the * prompt. Either point is where a user
-//  types PR#7 or C700G. Slot 6's ROM hasn't run yet, so its drive is off.
+//  MachineHost::AttachDevices
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::StartBootSlot()
+void MachineHost::AttachDevices()
 {
-    constexpr Word  kSlot6Page = 0xC600;
-    constexpr Word  kKeyIn     = 0xFD1B;
-    Word            pc         = m_cpu->GetPC();
-    bool            isAtBoot   = (pc & 0xFF00) == kSlot6Page || pc == kKeyIn;
-
-
-
-    if (isAtBoot)
-    {
-        m_cpu->SetPC ((Word) (0xC000 | (((m_onceBootSlot != 0) ? m_onceBootSlot : m_config->bootSlot) << 8)));
-        m_isBootPending = false;
-        m_onceBootSlot  = 0;
-    }
+    m_hostInput.AttachJournal();
+    m_observerWiring.AttachAgain();
 }
 
 
@@ -370,540 +309,14 @@ void MachineHost::StartBootSlot()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::StepOne
-//
-//  One instruction, and the devices that measure time in instructions.
-//
-//  The Disk ][ nibble engine is pumped per instruction rather than per slice
-//  because the boot ROM sits in a tight LDA $C0EC / BPL loop reading the data
-//  latch: advance the engine only at slice boundaries and the CPU sees one
-//  valid nibble per ~1000 cycles instead of ~32, and never accumulates enough
-//  sync bytes to find a sector header.
-//
-//  AddCycles is what moves the machine's clock, and through it the //e video
-//  timing and the //c mouse. It belongs here, with the instruction that spent
-//  the cycles, rather than at each call site -- a single-step that ticked the
-//  disk controller but left the clock standing was the shape of the defect
-//  this consolidates away.
+//  MachineHost::SetHeldInputWatch
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MachineHost::StepOne()
+void MachineHost::SetHeldInputWatch (HeldInputWatch * watch)
 {
-    Byte  cycles = 0;
-
-
-
-    if (m_cpu == nullptr)
-    {
-        return (0);
-    }
-
-    if (m_isBootPending)
-    {
-        StartBootSlot();
-    }
-
-    // StepOne polls the interrupt lines itself and dispatches a pending
-    // NMI/IRQ vector in place of the opcode fetch, reporting the cost through
-    // GetLastInstructionCycles either way -- so a bare StepOne is the whole
-    // step, and a separate interrupt poll would be a second, redundant one.
-    m_cpu->StepOne();
-
-    cycles = m_cpu->GetLastInstructionCycles();
-
-    //  The //c Plus's accelerator runs the CPU faster than the machine's
-    //  clock, so the instruction takes fewer of the machine's cycles.
-    if (m_accelerator != nullptr)
-    {
-        cycles = m_accelerator->Scale (cycles);
-    }
-
-    m_cpu->AddCycles (cycles);
-
-    if (m_refs.diskController != nullptr)
-    {
-        m_refs.diskController->Tick (cycles);
-    }
-
-    if (m_refs.mockingboard != nullptr)
-    {
-        m_refs.mockingboard->Tick (cycles);
-    }
-
-    for (Acia6551 * acia : m_refs.serialChips)
-    {
-        acia->Tick (cycles);
-    }
-
-    for (AciaBridgeEndpoint * bridge : m_serialBridges)
-    {
-        if (bridge != nullptr)
-        {
-            bridge->Tick (cycles);
-        }
-    }
-
-    if (m_printerEndpoint != nullptr)
-    {
-        m_printerEndpoint->Tick (cycles);
-    }
-
-    if (m_refs.uthernet != nullptr)
-    {
-        m_refs.uthernet->Tick (cycles);
-    }
-
-    return (cycles);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::SetSerialPort
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::SetSerialPort (int port, Acia6551 * acia, bool onCard)
-{
-    if (port >= 1 && port <= s_kSerialPortCount)
-    {
-        m_serialPorts[(size_t) port]  = acia;
-        m_serialOnCard[(size_t) port] = onCard;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::ConnectSerialPort
-//
-//  The port loops back before the new device is opened, so after a device
-//  that fails to open, the port is a //c's with nothing plugged in.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::ConnectSerialPort (int port, const std::string & device, IByteStreamFactory * factory, SerialTrafficLog * log,
-                                        const std::string & path)
-{
-    HRESULT           hr     = S_OK;
-    bool              known  = port >= 1 && port <= s_kSerialPortCount;
-    Acia6551        * acia   = known ? m_serialPorts[(size_t) port] : nullptr;
-    bool              onCard = known && m_serialOnCard[(size_t) port];
-    bool              cardly = onCard && (device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn);
-    SerialPortDevice  parsed;
-
-
-
-    CBRAEx (known, E_INVALIDARG);
-    CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
-
-    InstallSerialEndpoint (port, onCard ? nullptr : std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
-
-    if (m_runningRegistry != nullptr)
-    {
-        m_runningRegistry->Withdraw (GetCurrentProcessId(), port);
-    }
-
-    if (cardly)
-    {
-        hr = AttachCardEndpoint (port, device, path);
-        CHR (hr);
-    }
-    else
-    {
-        hr = SerialPortDevice::Parse (device, parsed);
-        CHR (hr);
-    }
-
-    BAIL_OUT_IF (cardly || parsed.kind == SerialPortDevice::Kind::Loopback, S_OK);
-
-    if (parsed.kind == SerialPortDevice::Kind::Printer)
-    {
-        hr = AttachSerialPrinter (port);
-        CHR (hr);
-    }
-    else
-    {
-        hr = OpenSerialStream (port, parsed, factory, log);
-        CHR (hr);
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::AttachCardEndpoint
-//
-//  A card connector's loopback plug, or a file that receives what the card
-//  sends, or a file whose bytes are sent into the card.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::AttachCardEndpoint (int port, const std::string & device, const std::string & path)
-{
-    HRESULT                                  hr      = S_OK;
-    Acia6551                               * acia    = m_serialPorts[(size_t) port];
-    std::unique_ptr<AciaFileEndpoint>        fileOut;
-    std::unique_ptr<AciaByteSourceEndpoint>  fileIn;
-    AciaByteSourceEndpoint                 * source  = nullptr;
-    std::vector<Byte>                        bytes;
-
-
-
-    if (device == kpszSerialLoopback)
-    {
-        InstallSerialEndpoint (port, std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
-    }
-    else if (device == kpszSerialFileOut)
-    {
-        fileOut = std::make_unique<AciaFileEndpoint>();
-
-        hr = fileOut->Open (path);
-        CHR (hr);
-
-        InstallSerialEndpoint (port, std::move (fileOut), nullptr);
-    }
-    else
-    {
-        hr = MachineBuilder::ReadRomFileBytes (path, bytes);
-        CHR (hr);
-
-        fileIn = std::make_unique<AciaByteSourceEndpoint> (acia, std::move (bytes));
-        source = fileIn.get();
-
-        InstallSerialEndpoint (port, std::move (fileIn), nullptr);
-        source->Start();
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::DescribeAttachmentFailure
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string MachineHost::DescribeAttachmentFailure (const std::string & device, const std::string & path)
-{
-    std::string  text;
-
-
-
-    if (device == kpszImageWriterDevice)
-    {
-        text = "The ImageWriter II is attached to another connector.";
-    }
-    else if (device.starts_with ("tcp:"))
-    {
-        text = "Cannot listen on TCP port " + device.substr (4) + " for the serial connector.";
-    }
-    else if (device.starts_with ("com:"))
-    {
-        text = "Cannot open " + device.substr (4) + " for the serial connector.";
-    }
-    else if (device == kpszSerialFileIn)
-    {
-        text = "Cannot read " + path + " for the serial connector.";
-    }
-    else
-    {
-        text = "Cannot open " + path + " for the serial connector.";
-    }
-
-    return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::GetSerialPortOnTcp
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int MachineHost::GetSerialPortOnTcp (uint16_t tcpPort) const
-{
-    int  found = 0;
-
-
-
-    for (int port = 1; port <= s_kSerialPortCount && found == 0 && tcpPort != 0; port++)
-    {
-        if (m_serialTcpPorts[(size_t) port] == tcpPort)
-        {
-            found = port;
-        }
-    }
-
-    return found;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::IsSerialPortOnCard
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool MachineHost::IsSerialPortOnCard (int port) const
-{
-    return port >= 1 && port <= s_kSerialPortCount && m_serialOnCard[(size_t) port];
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::SetParallelCard
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::SetParallelCard (int slot, PrinterCard * card)
-{
-    if (slot >= 1 && slot <= s_kSerialPortCount)
-    {
-        m_parallelCards[(size_t) slot] = card;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::ConnectParallelPrinter
-//
-//  Bytes in the ring when the printer comes off the card are printed; the
-//  ring is the host's.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::ConnectParallelPrinter (int slot, bool attached)
-{
-    HRESULT        hr    = S_OK;
-    bool           known = slot >= 1 && slot <= s_kSerialPortCount;
-    PrinterCard  * card  = known ? m_parallelCards[(size_t) slot] : nullptr;
-
-
-
-    CBRAEx (known, E_INVALIDARG);
-    CBREx (card != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
-
-    if (attached)
-    {
-        CBREx (m_refs.printerRing == nullptr || m_printerSlot == slot, HRESULT_FROM_WIN32 (ERROR_BUSY));
-
-        card->SetByteRing (m_printerRing.get());
-        m_printerSlot      = slot;
-        m_refs.printerRing = m_printerRing.get();
-    }
-    else if (m_printerSlot == slot)
-    {
-        card->SetByteRing (nullptr);
-        m_printerSlot      = 0;
-        m_refs.printerRing = nullptr;
-    }
-    else
-    {
-        card->SetByteRing (nullptr);
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::AttachSerialPrinter
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::AttachSerialPrinter (int port)
-{
-    HRESULT                               hr       = S_OK;
-    bool                                  attached = m_refs.printerRing != nullptr;
-    std::unique_ptr<AciaPrinterEndpoint>  printer;
-    AciaPrinterEndpoint                 * raw      = nullptr;
-
-
-
-    CBREx (!attached, HRESULT_FROM_WIN32 (ERROR_BUSY));
-
-    printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], m_printerRing.get());
-    raw     = printer.get();
-
-    InstallSerialEndpoint (port, std::move (printer), nullptr);
-
-    m_printerEndpoint  = raw;
-    m_printerPort      = port;
-    m_refs.printerRing = m_printerRing.get();
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::OpenSerialStream
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::OpenSerialStream (int port, const SerialPortDevice & device, IByteStreamFactory * factory, SerialTrafficLog * log)
-{
-    HRESULT                       hr     = S_OK;
-    std::unique_ptr<IByteStream>  stream;
-    AciaBridgeEndpoint          * bridge = nullptr;
-
-
-
-    CBREx (factory != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
-
-    if (device.kind == SerialPortDevice::Kind::Tcp)
-    {
-        hr = factory->ListenTcp (device.tcpPort, LinkTransport::Emulated, stream);
-    }
-    else
-    {
-        hr = factory->OpenComPort (device.comPort, ComSettings { device.baud }, stream);
-    }
-
-    CHR (hr);
-
-    hr = AttachSerialStream (port, std::shared_ptr<IByteStream> (std::move (stream)), &bridge);
-    CHR (hr);
-
-    m_serialTcpPorts[(size_t) port] = (device.kind == SerialPortDevice::Kind::Tcp) ? device.tcpPort : (uint16_t) 0;
-
-    //  Casso Explorer finds the port by its file; one that cannot be written
-    //  does not stop the port; the port is only unlisted.
-    if (m_runningRegistry != nullptr && device.kind == SerialPortDevice::Kind::Tcp)
-    {
-        HRESULT  published = m_runningRegistry->Publish (GetCurrentProcessId(), port, m_config->name, device.tcpPort, m_serialOnCard[(size_t) port]);
-
-        IGNORE_RETURN_VALUE (published, S_OK);
-    }
-
-    if (log != nullptr)
-    {
-        bridge->SetByteLog ([log, port] (bool fromGuest, Byte value, uint64_t cycle)
-        {
-            log->Append (port, fromGuest, value, cycle);
-        });
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::AttachSerialStream
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::AttachSerialStream (int port, std::shared_ptr<IByteStream> stream, AciaBridgeEndpoint ** outBridge)
-{
-    HRESULT                              hr     = S_OK;
-    Acia6551                           * acia   = nullptr;
-    std::unique_ptr<AciaBridgeEndpoint>  bridge;
-    AciaBridgeEndpoint                 * raw    = nullptr;
-
-
-
-    CBRAEx (port >= 1 && port <= s_kSerialPortCount, E_INVALIDARG);
-    CBRAEx (stream != nullptr, E_INVALIDARG);
-
-    acia = m_serialPorts[(size_t) port];
-    CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
-
-    bridge = std::make_unique<AciaBridgeEndpoint> (acia, std::move (stream));
-    raw    = bridge.get();
-
-    InstallSerialEndpoint (port, std::move (bridge), raw);
-
-    if (outBridge != nullptr)
-    {
-        *outBridge = raw;
-    }
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::InstallSerialEndpoint
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEndpoint> endpoint, AciaBridgeEndpoint * bridge)
-{
-    AciaBridgeEndpoint  * old = m_serialBridges[(size_t) port];
-
-
-
-    if (old != nullptr && old->GetStream() != nullptr)
-    {
-        old->GetStream()->Close();
-    }
-
-    // The printer the port had is unplugged with it. Its ring is the host's,
-    // so bytes not yet drained are printed.
-    if (m_printerPort == port)
-    {
-        m_printerPort      = 0;
-        m_printerEndpoint  = nullptr;
-        m_refs.printerRing = nullptr;
-    }
-
-    m_serialPorts[(size_t) port]->SetEndpoint (endpoint.get());
-
-    m_serialBridges[(size_t) port]   = bridge;
-    m_serialEndpoints[(size_t) port] = std::move (endpoint);
-    m_serialTcpPorts[(size_t) port]  = 0;
+    m_hostInput.SetHeldInputWatch (watch);
+    m_runner.SetHeldInputWatch (watch);
 }
 
 
@@ -914,151 +327,11 @@ void MachineHost::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEndpoint
 //
 //  MachineHost::DetachSerialPorts
 //
-//  Before the devices go, so no bridge is ticked against a port that no
-//  longer exists. Each stream is closed, which releases its TCP or COM port.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::DetachSerialPorts()
 {
-    for (int port = 1; port <= s_kSerialPortCount; port++)
-    {
-        AciaBridgeEndpoint  * bridge = m_serialBridges[(size_t) port];
-        Acia6551            * acia   = m_serialPorts[(size_t) port];
-
-        if (bridge != nullptr && bridge->GetStream() != nullptr)
-        {
-            bridge->GetStream()->Close();
-        }
-
-        if (acia != nullptr)
-        {
-            acia->SetEndpoint (nullptr);
-        }
-
-    }
-
-    WithdrawSerialPorts();
-
-    m_serialPorts     = {};
-    m_serialBridges   = {};
-    m_serialEndpoints = {};
-    m_serialOnCard    = {};
-    m_printerPort     = 0;
-    m_printerEndpoint = nullptr;
-    m_parallelCards   = {};
-    m_printerSlot     = 0;
-    m_ownedAciaEndpoints.clear();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::WithdrawSerialPorts
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::WithdrawSerialPorts()
-{
-    for (int port = 1; port <= s_kSerialPortCount && m_runningRegistry != nullptr; port++)
-    {
-        m_runningRegistry->Withdraw (GetCurrentProcessId(), port);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::ReadFloatingBus
-//
-//  The byte the video scanner is reading now, from main RAM as the display
-//  scans it whatever the CPU's banking. A machine with no video timing or no
-//  display switches, as in tests that build none, returns the last byte on
-//  the bus. The timing advances once per instruction, so the position is the
-//  instruction's first cycle rather than the cycle of the read.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Byte MachineHost::ReadFloatingBus()
-{
-    AppleSoftSwitchBank  * switches = m_refs.softSwitches;
-    Byte                 * mainRam  = (m_mmu != nullptr && m_refs.mainRamDev != nullptr) ? m_refs.mainRamDev->GetData() : nullptr;
-    Byte                   value    = m_memoryBus->GetFloatingBusValue();
-    VideoScanMode          mode;
-    Word                   address  = 0;
-
-
-
-    if (m_videoTiming != nullptr && switches != nullptr)
-    {
-        mode.graphics = switches->IsGraphicsMode();
-        mode.mixed    = switches->IsMixedMode();
-        mode.page2    = switches->IsPage2();
-        mode.hires    = switches->IsHiresMode();
-        mode.store80  = m_refs.iieSoftSwitches != nullptr && m_refs.iieSoftSwitches->Is80Store();
-
-        address = VideoScanner::GetScannedAddress (m_videoTiming->GetCycleInFrame(), mode);
-        value   = (mainRam != nullptr) ? mainRam[address] : m_memoryBus->ReadByte (address);
-    }
-
-    return value;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::RunCycles
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint64_t MachineHost::RunCycles (uint64_t cycleBudget)
-{
-    uint64_t  spent = 0;
-
-
-
-    if (m_cpu == nullptr)
-    {
-        return (0);
-    }
-
-    while (spent < cycleBudget)
-    {
-        spent += StepOne();
-    }
-
-    //  Cards with separate processors run up to the Apple's time, so their
-    //  firmware's timers run while the guest doesn't access them.
-    for (LironCard * lironCard : m_refs.lironCards)
-    {
-        lironCard->CatchUp (CatchUpKind::BetweenFrames);
-    }
-
-    for (Apple35ControllerCard * apple35Card : m_refs.apple35Cards)
-    {
-        apple35Card->CatchUp (CatchUpKind::BetweenFrames);
-    }
-
-    if (m_refs.apple2cSmartPort != nullptr)
-    {
-        m_refs.apple2cSmartPort->GetPort().CatchUp (CatchUpKind::BetweenFrames);
-    }
-
-    if (m_refs.apple2cPlusDiskPort != nullptr)
-    {
-        m_refs.apple2cPlusDiskPort->GetPort().CatchUp (CatchUpKind::BetweenFrames);
-    }
-
-    return (spent);
+    m_connectors.DetachSerialPorts();
 }
 
 
@@ -1069,65 +342,56 @@ uint64_t MachineHost::RunCycles (uint64_t cycleBudget)
 //
 //  MachineHost::SoftReset
 //
+//  Dirty disks are flushed through the store before the devices reset, so
+//  the guest's writes survive a reset and every safeguard on a write
+//  applies: not while reverse execution has the disks, nor during a replay
+//  of a reset from history. The tape stops, and stays in.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::SoftReset()
 {
-    HRESULT  hrFlush = S_OK;
+    m_diskStore->SoftReset();
+    m_tape.Stop();
 
+    m_parts.memoryBus->SoftResetAll();
 
-
-    // A reset stops the recorder, as pressing reset mid-load would leave a real
-    // one running into a guest that is no longer listening. The tape stays in.
-    StopTape();
-
-    // Dirty disks are flushed through the store before the controller's reset
-    // flushes them itself. A store flush updates the file's size and time in
-    // the bay's identity; a write by the controller alone left them stale, so
-    // the file was taken as changed by another program and the next flush
-    // saved the guest's disk as a spare copy beside it.
-    if (m_diskStore != nullptr)
+    if (m_parts.accelerator != nullptr)
     {
-        hrFlush = m_diskStore->GetFlusher().FlushAll();
-        IGNORE_RETURN_VALUE (hrFlush, S_OK);
+        m_parts.accelerator->Reset();
     }
 
-    m_memoryBus->SoftResetAll();
-
-    if (m_accelerator != nullptr)
+    if (m_parts.mmu != nullptr)
     {
-        m_accelerator->Reset();
+        m_parts.mmu->OnSoftReset();
     }
 
-    if (m_mmu != nullptr)
+    m_parts.interruptController.SoftReset();
+
+    // //c IOU mouse: /RESET clears the interrupt latches and enables and
+    // shuts the IOU access gate, as at power-on.
+    if (m_parts.mouse != nullptr)
     {
-        m_mmu->OnSoftReset();
+        m_parts.mouse->Reset();
     }
 
-    m_interruptController.SoftReset();
-
-    // //c IOU mouse: /RESET clears the interrupt latches + enables and
-    // shuts the IOU access gate (matches power-on state).
-    if (m_mouse != nullptr)
+    if (m_parts.videoTiming != nullptr)
     {
-        m_mouse->Reset();
+        m_parts.videoTiming->SoftReset();
     }
 
-    if (m_videoTiming != nullptr)
+    if (m_parts.cpu != nullptr)
     {
-        m_videoTiming->SoftReset();
-    }
-
-    if (m_cpu != nullptr)
-    {
-        m_cpu->SoftReset();
+        m_parts.cpu->SoftReset();
     }
 
     // Last, so the window is stamped from the CPU's post-reset counter.
-    if (m_joyport != nullptr)
+    if (m_parts.joyport != nullptr)
     {
-        m_joyport->OnMachineReset();
+        m_parts.joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
 }
 
 
@@ -1139,84 +403,299 @@ void MachineHost::SoftReset()
 //  MachineHost::PowerCycle
 //
 //  Refills every DRAM-owning device with the power-on pattern, then runs the
-//  reset sequence.
+//  reset sequence. Dirty disks are flushed first, so the writes survive;
+//  the mounts persist (see DiskImageStore::PowerCycle for the variant that
+//  unmounts everything). Not while reverse execution has the disks, nor
+//  during a replay of a power cycle from history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::PowerCycle()
 {
-    constexpr int  kDiskSlot = 6;
-    HRESULT        hrFlush   = S_OK;
-    int            drive     = 0;
+    HRESULT  hrFlush = S_OK;
 
 
 
-    if (m_prng == nullptr)
+    if (m_parts.prng == nullptr)
     {
         return;
     }
 
-    StopTape();
+    m_tape.Stop();
 
-    // Auto-flush dirty disks before reseeding device state so writes don't
-    // get lost across a power cycle. Mounts persist (matching
-    // DiskImageStore::SoftReset semantics -- see the comment block on
-    // DiskImageStore::PowerCycle, which is the unmount-everything variant
-    // tests can opt into directly).
-    hrFlush = m_diskStore->GetFlusher().FlushAll();
+    hrFlush = m_diskStore->GetFlusher().FlushAllUnlessHeld();
     IGNORE_RETURN_VALUE (hrFlush, S_OK);
 
-    m_memoryBus->PowerCycleAll (*m_prng);
+    m_parts.memoryBus->PowerCycleAll (*m_parts.prng);
 
-    if (m_accelerator != nullptr)
+    // The Disk II's power cycle points each drive at its empty disk, but the
+    // mounts persist: the drives go back to the disks in the bays, which a
+    // replayed power cycle must do the same way.
+    m_storage.BindDiskDrives();
+
+    if (m_parts.accelerator != nullptr)
     {
-        m_accelerator->Reset();
+        m_parts.accelerator->Reset();
     }
 
-    // The Disk II controller's power cycle selects its empty disks, so the
-    // drives are pointed back at the store's mounts. Without this, a disk
-    // mounted from memory, which has no file to remount, is disconnected.
-    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+    if (m_parts.mmu != nullptr)
     {
-        ConnectDiskToController (kDiskSlot, drive);
+        m_parts.mmu->OnPowerCycle (*m_parts.prng);
     }
 
-    if (m_mmu != nullptr)
+    m_parts.interruptController.PowerCycle();
+
+    // //c IOU mouse: latches clear, interrupts masked, IOU access gate shut.
+    if (m_parts.mouse != nullptr)
     {
-        m_mmu->OnPowerCycle (*m_prng);
+        m_parts.mouse->Reset();
     }
 
-    m_interruptController.PowerCycle();
-
-    // //c IOU mouse: power-on state (latches clear, interrupts masked, IOU
-    // access gate shut).
-    if (m_mouse != nullptr)
+    if (m_parts.videoTiming != nullptr)
     {
-        m_mouse->Reset();
+        m_parts.videoTiming->PowerCycle (*m_parts.prng);
     }
 
-    if (m_videoTiming != nullptr)
+    if (m_parts.cpu != nullptr)
     {
-        m_videoTiming->PowerCycle (*m_prng);
+        m_parts.cpu->PowerCycle (*m_parts.prng);
     }
 
-    if (m_cpu != nullptr)
-    {
-        m_cpu->PowerCycle (*m_prng);
-    }
-
-    m_isBootPending = m_config != nullptr && m_config->bootSlot != 0;
-    m_onceBootSlot  = 0;
+    m_runner.SetBootSlot (m_config != nullptr ? m_config->bootSlot : 0);
 
     // After the CPU's power cycle, which is what fills main RAM.
     ApplyPowerOnOverrides();
 
     // Last: the CPU's power cycle zeroes the cycle counter, and the window
     // is measured from that zero.
-    if (m_joyport != nullptr)
+    if (m_parts.joyport != nullptr)
     {
-        m_joyport->OnMachineReset();
+        m_parts.joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::PressEscapeForReset
+//
+//  Esc is down when the user holds it through the reset, and whenever the
+//  machine's accelerator is turned off in its settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::PressEscapeForReset()
+{
+    bool  isAcceleratorOff = m_parts.accelerator != nullptr && m_config != nullptr && !m_config->accelerator;
+
+
+
+    if ((m_isEscapeHeld || isAcceleratorOff) && m_parts.refs.iieKeyboard != nullptr)
+    {
+        m_parts.refs.iieKeyboard->HoldEscapeThroughReset();
+    }
+
+    m_isEscapeHeld = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::Reboot
+//
+//  A cold start of the software without a power cycle: memory, cards and
+//  disks stay. Each model's ROM goes through the same cold start a user
+//  gets from the keyboard.
+//
+//  A //e or //c is reset with Open Apple down through the reset, as with
+//  Ctrl+Open Apple+Reset.
+//
+//  On a ][+, the power-up byte at $03F4 is set to fail the Autostart ROM's
+//  warm-start check before the ROM runs, so the ROM cold-starts and boots.
+//
+//  A ]['s monitor has no warm-start check and doesn't boot a disk. After its
+//  reset, the CPU jumps to the startup disk controller's ROM at $Cn00 once
+//  the monitor waits at its prompt, as if a user typed C600G. The reset
+//  vector the CPU has just loaded is $FF59 only on that ROM. With no disk
+//  controller the reset alone is the reboot.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::Reboot()
+{
+    constexpr Word  kOldMonitorReset = 0xFF59;
+    constexpr Word  kSoftEntryHi     = 0x03F3;
+    constexpr Word  kPowerUpByte     = 0x03F4;
+    constexpr Byte  kPowerUpXor      = 0xA5;
+
+
+
+    Apple2eKeyboard  * keyboard = m_parts.refs.iieKeyboard;
+    bool               isOldRom = false;
+    Byte               validTag = 0;
+
+
+
+    if (keyboard != nullptr)
+    {
+        keyboard->HoldAppleKeysThroughReset (true, false);
+    }
+
+    SoftReset();
+
+    isOldRom = keyboard == nullptr && m_parts.cpu != nullptr && m_parts.cpu->GetPC() == kOldMonitorReset;
+
+    if (isOldRom)
+    {
+        m_runner.SetBootSlot (GetStartupDiskSlot());
+    }
+    else if (keyboard == nullptr)
+    {
+        validTag = static_cast<Byte> (m_parts.memoryBus->ReadByte (kSoftEntryHi) ^ kPowerUpXor);
+        m_parts.memoryBus->WriteByte (kPowerUpByte, static_cast<Byte> (~validTag));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::GetStartupDiskSlot
+//
+//  The slot a temporary machine was set to start, or else the first enabled
+//  Disk II controller's; 0 for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int MachineHost::GetStartupDiskSlot() const
+{
+    int  slot = 0;
+
+
+
+    if (m_config == nullptr)
+    {
+        return 0;
+    }
+
+    slot = m_config->bootSlot;
+
+    for (const SlotConfig & entry : m_config->slots)
+    {
+        if (slot == 0 && entry.enabled && entry.device == kpszDiskIiDevice)
+        {
+            slot = entry.slot;
+        }
+    }
+
+    return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::GetStateParts
+//
+//  The fixed save and load order. The CPU comes first, because devices
+//  compare their saved cycle stamps against its counter. Mounted disks come
+//  before the slot cards, so the Disk II controller loads against restored
+//  media. The keyboard is one owned device, so it is saved once, through its
+//  most derived type. Device wiring is not here: the machine builder made it.
+//  Filled into the caller's list, whose capacity is reused from call to
+//  call, so a save doesn't allocate for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::GetStateParts (std::vector<IMachineState *> & outParts)
+{
+    IMachineState  * optional[] =
+    {
+        m_parts.mmu.get(),
+        m_parts.apple2cRomBank.get(),
+        m_parts.videoTiming.get(),
+        m_parts.mouse.get(),
+        m_parts.joyport.get(),
+        m_parts.accelerator.get(),
+    };
+    IMachineState  * device     = nullptr;
+    DiskImage      * image      = nullptr;
+    int              slot       = 0;
+    int              drive      = 0;
+
+
+
+    outParts.clear();
+
+    if (m_parts.cpu != nullptr)
+    {
+        outParts.push_back (m_parts.cpu.get());
+    }
+
+    outParts.push_back (&m_parts.interruptController);
+    outParts.push_back (m_parts.memoryBus.get());
+
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
+    {
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            image = m_diskStore->IsMounted (slot, drive) ? m_diskStore->GetImage (slot, drive) : nullptr;
+
+            if (image != nullptr)
+            {
+                outParts.push_back (image);
+            }
+        }
+    }
+
+    for (IMachineState * part : optional)
+    {
+        if (part != nullptr)
+        {
+            outParts.push_back (part);
+        }
+    }
+
+    for (const std::unique_ptr<MemoryDevice> & owned : m_parts.ownedDevices)
+    {
+        device = dynamic_cast<IMachineState *> (owned.get());
+
+        if (device != nullptr)
+        {
+            outParts.push_back (device);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::GetRomIdentity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t MachineHost::GetRomIdentity() const
+{
+    const CxxxRomRouter  * router = (m_parts.mmu != nullptr) ? m_parts.mmu->GetCxxxRouter() : nullptr;
+
+
+
+    return m_romIdentity.Get (m_parts.ownedDevices, router, m_parts.apple2cRomBank.get());
 }
 
 
@@ -1228,7 +707,7 @@ void MachineHost::PowerCycle()
 //  MachineHost::ApplyPowerOnOverrides
 //
 //  Bytes whose power-on contents software reads before writing, and which the
-//  fill must not decide.
+//  fill must not set.
 //
 //  $03F2-$03F4: the autostart ROM treats a reset as warm, and jumps through
 //  the soft-entry vector at $03F2, when the power-up byte at $03F4 equals the
@@ -1238,7 +717,7 @@ void MachineHost::PowerCycle()
 //
 //  $4E/$4F: the monitor's random seed, counted up while the ROM waits for a
 //  key. A disk that autostarts never waits, so a program that seeds from it
-//  sees the fill, and the pattern puts 00 00 here. Pooyan loops forever on a
+//  reads the fill, and the pattern puts 00 00 here. Pooyan loops forever on a
 //  zero seed, so each byte is forced nonzero, the rest of it from the Prng.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1253,95 +732,19 @@ void MachineHost::ApplyPowerOnOverrides()
 
 
 
-    Word  address = 0;
+    MemoryBus  & bus     = *m_parts.memoryBus;
+    Prng       & prng    = *m_parts.prng;
+    Word         address = 0;
 
 
 
     for (address = kSoftEntryLo; address <= kPowerUpByte; address++)
     {
-        m_memoryBus->WriteByte (address, 0);
+        bus.WriteByte (address, 0);
     }
 
-    m_memoryBus->WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | m_prng->NextByte()));
-    m_memoryBus->WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | m_prng->NextByte()));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::AttachObservers
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::AttachObservers (const MachineObservers & observers)
-{
-    if (m_refs.diskController != nullptr)
-    {
-        m_refs.diskController->SetEventSink (observers.disk);
-    }
-
-    if (m_refs.keyboard != nullptr)
-    {
-        m_refs.keyboard->SetInputEventSink (observers.input);
-    }
-
-    // The //e soft-switch bank reports the switches the keyboard does not
-    // own (80COL, 80STORE, ALTCHARSET); null on a ][ or ][+.
-    if (m_refs.iieSoftSwitches != nullptr)
-    {
-        m_refs.iieSoftSwitches->SetInputEventSink (observers.input);
-    }
-
-    if (m_refs.gamePort != nullptr)
-    {
-        m_refs.gamePort->SetInputEventSink (observers.input);
-    }
-
-    for (IBlockDeviceEventSource * source : m_refs.blockDeviceSources)
-    {
-        source->SetBlockDeviceEventSink (observers.blockDevice);
-    }
-
-    for (IFloppy35EventSource * source : m_refs.floppy35Sources)
-    {
-        source->SetFloppy35EventSink (observers.floppy35);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::ConnectDiskToController
-//
-//  Points the slot 6 controller's drive at the store's image for that bay. A
-//  null image, on an eject, selects the controller's own empty disk. Only
-//  slot 6 has a controller in the machine references.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::ConnectDiskToController (int slot, int drive)
-{
-    Disk2Controller  *  controller = m_refs.diskController;
-
-
-
-    if (slot != 6 || controller == nullptr)
-    {
-        return;
-    }
-
-    controller->SetExternalDisk (drive, m_diskStore->GetImage (slot, drive));
-
-    if (drive == 0)
-    {
-        MatchDisk2Rom();
-    }
+    bus.WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
+    bus.WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
 }
 
 
@@ -1356,358 +759,5 @@ void MachineHost::ConnectDiskToController (int slot, int drive)
 
 void MachineHost::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
 {
-    m_disk2Rom16     = std::move (rom16);
-    m_disk2Rom13     = std::move (rom13);
-    m_disk2RomDevice = device;
-    m_isDisk2Rom13   = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::MatchDisk2Rom
-//
-//  A real card has one ROM or the other. Swapping it with the disk lets a
-//  13-sector disk boot with PR#6 or a power cycle on any machine with the
-//  card, and a 16-sector disk boot after it. On a //c the built-in drive's
-//  boot page at $C600 in the main ROM bank is swapped the same way.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::MatchDisk2Rom()
-{
-    DiskImage  *  image  = m_diskStore->GetImage (6, 0);
-    bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSectorBoot (*image);
-
-
-
-    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size() || want13 == m_isDisk2Rom13)
-    {
-        return;
-    }
-
-    if (m_disk2RomDevice != nullptr)
-    {
-        m_disk2RomDevice->Patch (want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_apple2cRomBank != nullptr)
-    {
-        m_apple2cRomBank->PatchMainBankPage (0xC600, want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_mmu != nullptr)
-    {
-        m_mmu->PatchSlotRom (6, want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-
-    m_isDisk2Rom13 = want13;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::StopTape
-//
-//  Stops the recorder at the current bus cycle; the tape stays inserted.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::StopTape()
-{
-    uint64_t  now = m_cpu != nullptr ? *m_cpu->GetBusCyclePtr() : 0;
-
-
-
-    m_tapeDeck->Stop (now);
-    m_tapeResetCount.fetch_add (1, std::memory_order_release);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::FindFloppy35
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Sony35Drive * MachineHost::FindFloppy35 (int slot, int drive)
-{
-    Sony35Drive  * found = nullptr;
-    size_t         index = (size_t) drive;
-
-
-
-    // The //c Plus's drive 0 is its internal drive, then the chain in order.
-    if (slot == 0 && m_refs.apple2cPlusDiskPort != nullptr)
-    {
-        Apple2cPlusDiskPort  & port     = *m_refs.apple2cPlusDiskPort;
-        size_t                 external = (size_t) port.GetExternalCount();
-
-
-
-        if (drive == 0)
-        {
-            found = &port.GetInternalDrive();
-        }
-        else if (index <= external)
-        {
-            found = &port.GetExternalDrive (drive - 1);
-        }
-        else if (index - 1 - external < port.GetPort().GetDriveCount())
-        {
-            found = &port.GetPort().GetDrive (index - 1 - external).GetMechanism();
-        }
-    }
-    else if (slot == 0 && m_refs.apple2cSmartPort != nullptr && index < m_refs.apple2cSmartPort->GetPort().GetDriveCount())
-    {
-        found = &m_refs.apple2cSmartPort->GetPort().GetDrive (index).GetMechanism();
-    }
-
-    for (LironCard * card : m_refs.lironCards)
-    {
-        if (card->GetSlot() == slot && index < card->GetDriveCount())
-        {
-            found = &card->GetDrive (index).GetMechanism();
-        }
-    }
-
-    for (Apple35ControllerCard * card : m_refs.apple35Cards)
-    {
-        if (card->GetSlot() == slot && (drive == 0 || drive == 1))
-        {
-            found = &card->GetCardMemory().GetDrive (drive);
-        }
-    }
-
-    return found;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::InsertFloppy
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::InsertFloppy (
-    FloppyMedium         medium,
-    int                  slot,
-    int                  drive,
-    const std::string  & path,
-    MountDiagnosis     & outDiagnosis,
-    std::wstring       & outError)
-{
-    HRESULT        hr     = S_OK;
-    Sony35Drive  * target = nullptr;
-
-
-
-    if (medium == FloppyMedium::FiveQuarterInch)
-    {
-        hr = m_diskStore->Mount (slot, drive, path, outDiagnosis);
-        CHR (hr);
-        BAIL_OUT_IF (true, S_OK);
-    }
-
-    target = FindFloppy35 (slot, drive);
-    CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-    hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::InsertStartupFloppies
-//
-//  After every drive is registered, so each address resolves.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::InsertStartupFloppies()
-{
-    for (const StartupFloppy & floppy : m_refs.startupFloppies)
-    {
-        MountDiagnosis  diagnosis;
-        std::wstring    error;
-        HRESULT         hr = InsertFloppy (FloppyMedium::ThreePointFiveInch, floppy.slot, floppy.drive, floppy.path, diagnosis, error);
-
-
-
-        if (FAILED (hr))
-        {
-            m_blockMediaProblems.push_back (std::format (L"{}: {}", floppy.where, error));
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::EjectFloppy35
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::EjectFloppy35 (int slot, int drive)
-{
-    HRESULT        hr     = S_OK;
-    Sony35Drive  * target = FindFloppy35 (slot, drive);
-
-
-
-    CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-    hr = target->Eject();
-    CHR (hr);
-
-Error:
-    return hr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::AttachHardDisk
-//
-//  The image before is attached again when the new one fails, so a failed
-//  change is no change.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT MachineHost::AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError)
-{
-    HRESULT                  hr         = S_OK;
-    HRESULT                  hrPrevious = S_OK;
-    BlockDeviceMedia       * media      = nullptr;
-    PortConfig             * port       = nullptr;
-    const BlockDriveSpec   * spec       = nullptr;
-    uint32_t                 maxBlocks  = 0;
-    SiderCard              * sider      = nullptr;
-    uint64_t                 imageBytes = 0;
-    std::string              device;
-    std::string              label      = "hard disk";
-    std::wstring             notice;
-    std::string              previous;
-    std::wstring             ignored;
-
-
-
-    for (AppleScsiCard * card : m_refs.scsiCards)
-    {
-        if (card->GetSlot() == slot && drive >= 0 && drive < AppleScsiCard::kTargets)
-        {
-            media = &card->GetTarget (drive).GetMedia();
-        }
-    }
-
-    for (SiderCard * card : m_refs.siderCards)
-    {
-        if (card->GetDrive().GetSlot() == slot && drive >= 0 && card->HasDrive ((size_t) drive))
-        {
-            media = &card->GetDrive ((size_t) drive).GetMedia();
-            sider = card;
-        }
-    }
-
-    for (ProFileCard * card : m_refs.proFileCards)
-    {
-        if (card->GetDrive().GetSlot() == slot && drive == 0)
-        {
-            media     = &card->GetDrive().GetMedia();
-            maxBlocks = card->GetDrive().GetCapacity();
-        }
-    }
-
-    for (SlotConfig & entry : m_config->slots)
-    {
-        if (entry.slot == slot && drive >= 0 && (size_t) drive < entry.ports.size())
-        {
-            port = &entry.ports[(size_t) drive];
-        }
-    }
-
-    CBREx (media != nullptr && port != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-    spec = BlockDeviceCatalog::FindDrive (port->device);
-
-    if (spec != nullptr)
-    {
-        label = spec->label;
-    }
-
-    hr = StorageCardWiring::CheckChdImage (GetBlockMediaFileIo(), path, sider != nullptr, label, outError);
-    CHR (hr);
-
-    if (sider != nullptr)
-    {
-        hr = StorageCardWiring::GetSiderImageBytes (GetBlockMediaFileIo(), path, imageBytes);
-        CHRF (hr, outError = L"The image can't be read.");
-
-        device = port->device;
-        hr     = StorageCardWiring::ChooseSiderModel (imageBytes, device, notice, outError);
-        CHR (hr);
-
-        spec      = BlockDeviceCatalog::FindDrive (device);
-        maxBlocks = spec->maxBlocks;
-    }
-
-    if (maxBlocks == 0)
-    {
-        spec = BlockDeviceCatalog::FindDrive (port->device);
-        CBREx (spec != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
-
-        maxBlocks = spec->maxBlocks;
-    }
-
-    previous = media->GetPath();
-
-    hr = media->Attach (GetBlockMediaFileIo(), path, maxBlocks, ProbeBlockMedia (path), outError);
-
-    if (SUCCEEDED (hr) && StorageCardWiring::RejectFloppyImage (*media, outError))
-    {
-        hr = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
-    }
-
-    if (FAILED (hr) && !previous.empty())
-    {
-        hrPrevious = media->Attach (GetBlockMediaFileIo(), previous, maxBlocks, ProbeBlockMedia (previous), ignored);
-        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
-    }
-
-    CHR (hr);
-
-    port->image = path;
-
-    if (sider != nullptr && !notice.empty())
-    {
-        port->device = device;
-        sider->SetDriveModel (device, (size_t) drive);
-        outError     = notice;
-    }
-
-Error:
-    return hr;
+    m_storage.SetDisk2Roms (std::move (rom16), std::move (rom13), device);
 }

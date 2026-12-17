@@ -20,6 +20,7 @@
 #include "Devices/Disk/Inspector/Repair/RepairCopy.h"
 #include "Ui/Dialogs/DialogBodyContent.h"
 #include "Ui/Dialogs/MessageDialog.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 
 

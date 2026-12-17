@@ -2,10 +2,15 @@
 
 #include "Pch.h"
 
+class StateReader;
+class StateWriter;
+
+#include "Core/IMachineState.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
-#include "Devices/Disk/DiskImage.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
+#include "Devices/Floppy35/ISony35Disk.h"
 
 class IDiskFileIo;
 
@@ -44,7 +49,7 @@ class IDiskFileIo;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Sony35Drive : public IFloppy35EventSource, public IDiskDriveBus
+class Sony35Drive : public IFloppy35EventSource, public IDiskDriveBus, public IReplayMedia
 {
 public:
     static constexpr int       kSides  = 2;
@@ -60,13 +65,13 @@ public:
     HRESULT  Eject  ();
     HRESULT  Flush  ();
 
-    bool  HasDisk          () const { return m_media.IsAttached() || m_woz != nullptr; }
-    bool  IsWriteProtected () const { return (m_woz != nullptr) ? m_wozProtected : m_media.IsWriteProtected(); }
-    bool  IsWoz            () const { return m_woz != nullptr; }
+    bool  HasDisk          () const { return m_disk != nullptr; }
+    bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
+    bool  IsWoz            () const { return m_disk != nullptr && m_disk->IsWoz(); }
 
-    DiskImage *  GetWozImage () { return m_woz.get(); }
+    DiskImage *  GetWozImage () { return (m_disk != nullptr) ? m_disk->GetWozImage() : nullptr; }
 
-    const std::string &  GetImagePath () const { return IsWoz() ? m_wozPath : m_media.GetPath(); }
+    const std::string &  GetImagePath () const;
     int                  GetSides     () const { return m_sides; }
 
     // IDiskDriveBus: the phases are CA0, CA1, CA2 and LSTRB; time passing,
@@ -79,18 +84,21 @@ public:
     void      Advance   (uint64_t elapsedNs) override;
     uint32_t  GetCellNs () const override { return kCellNs; }
 
-    //  A cell reads 0, with the disk left where it is, while the motor is off,
-    //  the drive is empty or the head is on a side the disk doesn't have.
-    uint64_t  GetQuietUntil () const override { return (!m_motorOn || !HasDisk() || GetSide() >= m_sides) ? kQuietForever : 0; }
+    //  A cell reads 0, with the disk left where it is, while the motor is off
+    //  or the drive is empty. On a side the disk doesn't have, a cell reads 0
+    //  and the disk turns.
+    uint64_t  GetQuietUntil () const override { return !IsTurning() ? kQuietForever : 0; }
     void      SetEnabled    (bool isEnabled) override;
 
     void      SetSel    (bool sel);
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
 
-    //  Whether a cell was read or written since the last call, with the disk
-    //  turning and the drive not set to load at real speed. Clears the flag.
-    bool  ConsumeDataActivity ();
+    //  Whether the drive was accessed since the last call, with the disk
+    //  turning and the drive not set to load at real speed: a cell read or
+    //  written, a command, a change of the phase lines or a status read.
+    //  Clears the flag.
+    bool  ConsumeActivity     ();
     void  SetRealSpeed        (bool isOn) { m_isRealSpeed.store (isOn); }
     bool  IsRealSpeed         () const    { return m_isRealSpeed.load(); }
 
@@ -100,13 +108,28 @@ public:
     int   GetTrack   () const { return m_track; }
     int   GetSide    () const { return m_sel ? 1 : 0; }
 
-    BlockDeviceMedia  & GetMedia () { return m_media; }
+    //  The mechanism, the tracks written since the disk last flushed, and
+    //  the disk, in a section of the owner's state section. A
+    //  state saved with another disk in the drive, or with none, doesn't
+    //  load.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
+    //  IReplayMedia: a WOZ image's file as last read or written, or the
+    //  block media's copy.
+    HRESULT  CopyForReplay   (ReplayBlockMedia & outCopy) override;
+    HRESULT  MountReplayCopy (const ReplayBlockMedia & copy) override;
 
 private:
     static constexpr uint64_t  kStepNs     = 12'000'000;
     static constexpr uint64_t  kSpinUpNs   = 50'000'000;
     static constexpr uint64_t  kEjectNs    = 100'000'000;
     static constexpr uint64_t  kMotorOffNs = 1'000'000'000;
+
+    //  A state saved before the section began with the four control lines,
+    //  each 0 or 1, so its first four bytes never match the tag.
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'O', 'N', 'Y');
+    static constexpr uint16_t  kStateVersion = 1;
 
     int                  GetRegister  () const;
     void                 RunCommand   (int command);
@@ -116,12 +139,10 @@ private:
     void                 TurnUnread   ();
     size_t               GetTurnBits  ();
     bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
-    HRESULT              InsertWoz    (IDiskFileIo & fileIo, const std::string & path, const std::vector<Byte> & bytes, const WriteProtectInfo & hostProtect, std::wstring & outError);
-    HRESULT              FlushBlocks  ();
-    HRESULT              FlushWoz     ();
+    void                 NoteAccess   () const;
 
     int                                         m_driveIndex = 0;
-    BlockDeviceMedia                            m_media;
+    std::unique_ptr<ISony35Disk>                m_disk;
     IFloppy35EventSink                        * m_sink       = nullptr;
     int                                         m_sides      = kSides;
     bool                                        m_ca0        = false;
@@ -134,7 +155,7 @@ private:
     bool                                        m_enabled    = true;
     bool                                        m_diskSwitched = true;
     std::atomic<bool>                           m_isRealSpeed  { false };
-    bool                                        m_hasDataActivity = false;
+    mutable bool                                m_hasActivity  = false;   // set by GetSense, a status read
     int                                         m_track      = 0;
     uint64_t                                    m_stepLeftNs = 0;
     uint64_t                                    m_spinLeftNs = 0;
@@ -148,8 +169,4 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
-    std::unique_ptr<DiskImage>                  m_woz;
-    IDiskFileIo                               * m_wozIo        = nullptr;
-    std::string                                 m_wozPath;
-    bool                                        m_wozProtected = false;
 };

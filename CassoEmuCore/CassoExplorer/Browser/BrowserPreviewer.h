@@ -13,12 +13,12 @@
 #include "CassoExplorer/Browser/Preview/ShellItemPreviewer.h"
 #include "CassoExplorer/Model/BrowserModel.h"
 #include "CassoExplorer/Model/PreviewDecoder.h"
-#include "Core/MemoryBus.h"
 
 class BrowserArchives;
 class BrowserSearchMatches;
 class BrowserSelection;
 class IBrowserPreviewHost;
+class MemoryBus;
 
 
 
@@ -42,6 +42,7 @@ public:
                       BrowserSearchMatches    & searchMatches,
                       const BrowserArchives   & archives,
                       IBrowserPreviewHost     & host);
+    ~BrowserPreviewer();
 
     //  The preview made again for the selection, as when a slow read arrives,
     //  and as PreviewViewState does after a choice changes.
@@ -79,14 +80,14 @@ private:
     BrowserSearchMatches    & m_searchMatches;
     const BrowserArchives   & m_archives;
 
-    PreviewContent        m_preview;
-    bool                  m_isKept       = false;
-    MemoryBus             m_bus;
-    PreviewViewState      m_viewState    { *this };
-    PictureMonitorChoice  m_monitor      { m_preview, m_bus };
-    PreviewParts          m_previewParts { m_preview, m_bus, m_viewState, m_monitor };
-    DiskImagePreviewer    m_diskImages   { m_parts, m_previewParts };
-    ShellItemPreviewer    m_shellItems   { m_parts, m_previewParts, m_archives, m_diskImages };
-    HostFilePreviewer     m_hostFiles    { m_parts, m_previewParts };
-    CassoLinkPreviewer    m_cassoLink    { m_parts, m_previewParts };
+    PreviewContent              m_preview;
+    bool                        m_isKept       = false;
+    std::unique_ptr<MemoryBus>  m_bus;            // on the heap: its page tables overflow a test's frame (C6262)
+    PreviewViewState            m_viewState    { *this };
+    PictureMonitorChoice        m_monitor      { m_preview, *m_bus };
+    PreviewParts                m_previewParts { m_preview, *m_bus, m_viewState, m_monitor };
+    DiskImagePreviewer          m_diskImages   { m_parts, m_previewParts };
+    ShellItemPreviewer          m_shellItems   { m_parts, m_previewParts, m_archives, m_diskImages };
+    HostFilePreviewer           m_hostFiles    { m_parts, m_previewParts };
+    CassoLinkPreviewer          m_cassoLink    { m_parts, m_previewParts };
 };

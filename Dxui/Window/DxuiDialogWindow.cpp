@@ -361,9 +361,9 @@ HRESULT DxuiDialogWindow::ResizeHeightBy (int deltaPx)
 
     heightPx = (window.bottom - window.top) + deltaPx;
     top      = window.top - deltaPx / 2;
-    monitor  = MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+    monitor  = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
 
-    if (monitor != nullptr && GetMonitorInfoW (monitor, &mi))
+    if (monitor != nullptr && DxuiDisplay::Get().GetMonitorInfoW (monitor, &mi))
     {
         heightPx = std::min (heightPx, (int) (mi.rcWork.bottom - mi.rcWork.top));
         top      = std::clamp (top, (int) mi.rcWork.top, (int) mi.rcWork.bottom - heightPx);

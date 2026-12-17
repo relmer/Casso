@@ -161,13 +161,21 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\UnitTest\NetworkTests\FakeHostNameLookup.cpp" />
     <ClCompile Include="Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="AutoStateSafetyTests.cpp" />
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="CDebugFixtureTests.cpp" />
+    <ClCompile Include="CSourceDebuggingTests.cpp" />
+    <ClCompile Include="DebuggerOpenScenarioTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
@@ -177,6 +185,9 @@
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
+    <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="IdleDevicePerformanceTests.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
     <ClCompile Include="TapeRecordingTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
@@ -232,11 +243,27 @@
     <ClCompile Include="ResourceForkTests.cpp" />
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
+    <ClCompile Include="FolderWatcherTests.cpp" />
+    <ClCompile Include="HostAccessJunctionTests.cpp" />
     <ClCompile Include="SharedPrefsFileTests.cpp" />
     <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
     <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
     <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
     <ClCompile Include="GuestVisibleFluxTests.cpp" />
+    <ClCompile Include="IdleHistoryRateTests.cpp" />
+    <ClCompile Include="HistoryRateTests.cpp" />
+    <ClCompile Include="LongRunReplayTests.cpp" />
+    <ClCompile Include="DebugEventReplayRateTests.cpp" />
+    <ClCompile Include="TraceReplayRateTests.cpp" />
+    <ClCompile Include="Disk2SectorEventTests.cpp" />
+    <ClCompile Include="DiskBreakpointMachineTests.cpp" />
+    <ClCompile Include="ReverseDiskWriteTests.cpp" />
+    <ClCompile Include="DiskReadProbeTests.cpp" />
+    <ClCompile Include="DebugEventLogRebuildTests.cpp" />
+    <ClCompile Include="MusicDemoReplayTests.cpp" />
+    <ClCompile Include="DebugEventLogScrollTests.cpp" />
+    <ClCompile Include="IoLogCostTests.cpp" />
+    <ClCompile Include="MachineStateCompatibilityTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
     <ClCompile Include="CassoLinkOldApplesTests.cpp" />
@@ -254,6 +281,7 @@
     <ClCompile Include="GuestVisiblePascalTests.cpp" />
     <ClCompile Include="GuestVisibleTextScreenTests.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
+    <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
@@ -264,8 +292,11 @@
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
     <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\KeystrokeInjector.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\MachineIdle.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TextScreenScraper.cpp" />

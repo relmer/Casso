@@ -3,6 +3,11 @@
 #include "Pch.h"
 
 #include "Core/IInterruptController.h"
+#include "Core/IMachineState.h"
+
+struct DiagnosticsMeters;
+struct DiagnosticsSoundVia;
+struct DiagnosticsSnapshot;
 
 
 
@@ -36,10 +41,10 @@
 //  Timer 1 is a 16-bit down-counter clocked at the CPU phi2 rate. It is
 //  loaded from the latch on a T1C-H write and underflows (setting IFR
 //  bit 6) latch+1 cycles later. In one-shot mode (ACR bit 6 = 0) it fires
-//  once; in continuous mode (ACR bit 6 = 1) it reloads from the latch and
-//  re-fires every latch+1 cycles -- the periodic IRQ that Mockingboard
-//  music players use for timing. Timer 2 is one-shot timed only; PB6
-//  pulse counting (ACR bit 5 = 1) is not modeled.
+//  once; in continuous mode (ACR bit 6 = 1) it reads $FFFF for one cycle,
+//  reloads from the latch and re-fires every latch+2 cycles -- the periodic
+//  IRQ that Mockingboard music players use for timing. Timer 2 is one-shot
+//  timed only; PB6 pulse counting (ACR bit 5 = 1) is not modeled.
 //
 //  Modeled: full register file, ports A/B + DDRs, Timer 1 (one-shot and
 //  continuous) and Timer 2 (one-shot), IFR/IER and the level-sensitive
@@ -49,7 +54,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Via6522
+class Via6522 : public IMachineState
 {
 public:
     static constexpr Byte  kRegOrb        = 0x0;
@@ -118,6 +123,12 @@ public:
     // Effective pin state on each port: output bits come from the output
     // register, input bits from the external input latch.
     Byte    GetPortA      () const { return static_cast<Byte> ((m_ora & m_ddra) | (m_portAIn & ~m_ddra)); }
+
+    // Port A with `input` on its input pins in place of the input latch.
+    Byte    GetPortAWith  (Byte input) const { return static_cast<Byte> ((m_ora & m_ddra) | (input & ~m_ddra)); }
+
+    // ReadRegister's byte with no flag cleared: the debugger's peek.
+    Byte    PeekRegister  (Byte reg) const;
     Byte    GetPortB      () const { return static_cast<Byte> ((m_orb & m_ddrb) | (m_portBIn & ~m_ddrb)); }
 
     // Drive the external input pins (used by the card to hand the AY data
@@ -142,6 +153,25 @@ public:
     Byte     GetDdra       () const { return m_ddra; }
     Byte     GetDdrb       () const { return m_ddrb; }
 
+    // A debugger panel's rows for this chip, as one group, and each timer's
+    // remaining count from 0 to 1 for the panel's meters, or "running" for a
+    // timer a once-a-frame sample cannot follow.
+    void     AppendDiagnostics (const std::string & title, DiagnosticsSnapshot & snapshot) const;
+    void     AppendTimerLevels (const std::string & title, DiagnosticsMeters & meters) const;
+
+    //  A sound board's view of this chip, whose T1 rate is at this clock.
+    void     AppendSoundBoard  (double clockHz, DiagnosticsSoundVia & out) const;
+
+    // IMachineState: the register file, port input latches, control lines and
+    // both timers. The IRQ source token and controller are wiring; the
+    // interrupt controller saves whether the line is held, so a load does not
+    // drive it.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('V', 'I', 'A', ' ');
+    static constexpr uint16_t  kStateVersion = 1;
+
 private:
     void    TickTimer1  (uint32_t cycles);
     void    TickTimer2  (uint32_t cycles);
@@ -149,6 +179,7 @@ private:
     void    ClearFlag   (Byte flag);
     void    UpdateIrq   ();
 
+protected:
     Byte  m_ora     = 0;
     Byte  m_orb     = 0;
     Byte  m_ddra    = 0;
@@ -173,13 +204,15 @@ private:
 
     Byte     m_t1LatchLo = 0;
     Byte     m_t1LatchHi = 0;
-    int32_t  m_t1Counter = 0;
+    int32_t  m_t1Counter = 0;     // -1 in the $FFFF cycle before a continuous reload
     bool     m_t1Armed   = false;
 
     Byte     m_t2LatchLo = 0;
+    int32_t  m_t2Start   = 0;     // the count T2 was last started from
     int32_t  m_t2Counter = 0;
     bool     m_t2Armed   = false;
 
+private:
     IInterruptController *   m_ic        = nullptr;
     IrqSourceId              m_irqSource = 0;
     bool                     m_irqBound  = false;

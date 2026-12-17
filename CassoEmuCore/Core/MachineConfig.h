@@ -174,6 +174,8 @@ struct PortConfig
     bool                realTiming = false;   // a hard disk's spin-up and seek delays
     string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
     vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
+
+    bool  operator== (const PortConfig &) const = default;
 };
 
 
@@ -195,6 +197,7 @@ static constexpr uint32_t      kLanguageCardRamK      = 16;
 
 // Top-level key: the no-slot clock under the //e family's internal ROM.
 static constexpr const char *  kpszNoSlotClockKey    = "noSlotClock";
+static constexpr const char *  kpszAcceleratorKey    = "accelerator";    // top-level: false starts the //c Plus at 1 MHz
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
@@ -207,6 +210,10 @@ static constexpr const char *  kpszSerialCardFirmware      = "SSC.rom";
 static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
+
+// The //c's serial connectors, by their names in the machine's ports list.
+static constexpr const char *  kpszSerialPort1Name = "serial1";
+static constexpr const char *  kpszSerialPort2Name = "serial2";
 
 // The emulated ImageWriter II, as the device of a //c serial port, of a Super
 // Serial Card's connector or of a parallel card's connector. A parallel card
@@ -284,6 +291,8 @@ struct SlotConfig
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
+
+    bool  operator== (const SlotConfig &) const = default;
 };
 
 
@@ -365,6 +374,7 @@ struct MachineConfig
     // Timing (parsed from "timing" section)
     VideoStandard               videoStandard     = VideoStandard::NTSC;
     uint32_t                    clockSpeed        = kAppleCpuClock;
+    uint32_t                    cpuClockSpeed     = 0;                // when an accelerator runs the CPU faster than the machine; else 0
     uint32_t                    cyclesPerScanline = kCyclesPerScanline;
     uint32_t                    scanlinesPerFrame = kNtscScanlines;
     uint32_t                    cyclesPerFrame    = kAppleCyclesPerFrame;
@@ -400,6 +410,10 @@ struct MachineConfig
     // ROM, from the document's top-level "noSlotClock". Other machines ignore it.
     bool                        noSlotClock  = true;
 
+    // Whether the //c Plus starts with its accelerator on, from the document's
+    // top-level "accelerator". Other machines ignore it.
+    bool                        accelerator  = true;
+
     // False when this machine loads every floppy at the user's speed, from
     // the document's top-level "fastFloppies". Absent means true.
     bool                        fastFloppies = true;
@@ -412,6 +426,10 @@ struct MachineConfig
     // The slot a temporary ][ or ][+ starts after power on, since its ROM
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
+
+    // The clock the CPU runs at, which an accelerator raises above the
+    // machine's.
+    uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the
@@ -704,6 +722,12 @@ public:
     static HRESULT CollectRomFiles (const string           & jsonText,
                                     vector<string>         & outFiles,
                                     string                 & outError);
+
+    // A serial port entry's device. A serial-tcp, serial-modem or
+    // serial-com-port device and its host, port, listen, telnet, listenPort
+    // and comPort keys are converted to the SerialPortDevice string. The
+    // settings read entries the same way.
+    static string  ReadSerialDevice (const JsonValue & entry, const string & device);
 
 private:
     template <typename T>

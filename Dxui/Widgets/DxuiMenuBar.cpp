@@ -4,6 +4,8 @@
 #include "DxuiMenuBar.h"
 #include "Core/DxuiSystemSettings.h"
 #include "Window/DxuiHwndSource.h"
+#include "Core/DxuiThread.h"
+#include "Core/DxuiCommand.h"
 
 
 
@@ -81,7 +83,19 @@ DxuiMenuBar::DxuiMenuBar()
 
     m_dropdown.SetGrabsCapture (false);
     m_dropdown.SetReopenGuard  (false);
-    m_dropdown.SetOnClosed ([this] (bool) { m_isOpen = false; });
+    //  A command chosen from the menu ends the bar's use, as in Windows: no
+    //  title is highlighted after it. The dropdown is a separate window, so
+    //  the pointer leaving the title for it never cleared the title's hover.
+    m_dropdown.SetOnClosed ([this] (bool committed)
+    {
+        m_isOpen = false;
+
+        if (committed)
+        {
+            m_hoverIndex = -1;
+            m_hasFocus   = false;
+        }
+    });
 }
 
 
@@ -154,6 +168,14 @@ void DxuiMenuBar::SetItems (std::vector<DxuiMenuBarItem> items)
     if (m_focusedIndex >= (int) m_items.size())
     {
         m_focusedIndex = 0;
+    }
+
+    //  A bar already on the strip places the new titles now. A host that
+    //  rebuilds its menus between layouts otherwise leaves every title rect
+    //  empty: nothing draws on the strip and no click lands on a title.
+    if (m_stripRect.right > m_stripRect.left)
+    {
+        Layout (m_stripRect.left, m_stripRect.top, m_stripRect.right - m_stripRect.left, m_dpi, m_textRendererForMeasure);
     }
 }
 
@@ -521,7 +543,8 @@ void DxuiMenuBar::Close()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    m_isOpen = false;
+    m_isOpen      = false;
+    m_cuesToggled = false;
     m_dropdown.Hide();
 
     if (s_open == this)
@@ -676,6 +699,43 @@ bool DxuiMenuBar::HandleAltKey (wchar_t ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiMenuBar::TrackAltTap
+//
+//  Follows the Windows rule for access-key underlines: pressing and releasing
+//  Alt with no other key between toggles them on, and the next such tap turns
+//  them off; closing a menu also turns them off. A host passes every key
+//  transition here. Returns true when the release toggled the cues, so the
+//  host can claim it and repaint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiMenuBar::TrackAltTap (DxuiKeyEventKind kind, WPARAM vk)
+{
+    bool  isAlt   = vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU;
+    bool  toggled = false;
+
+
+
+    if (kind == DxuiKeyEventKind::Down)
+    {
+        m_altTapArmed = isAlt;
+    }
+    else if (kind == DxuiKeyEventKind::Up && isAlt && m_altTapArmed)
+    {
+        m_altTapArmed = false;
+        m_cuesToggled = !m_cuesToggled;
+        toggled       = true;
+    }
+
+    return toggled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiMenuBar::HandleKey
 //
 //  Keyboard navigation while a menu is open. Returns true if the key was
@@ -704,17 +764,41 @@ bool DxuiMenuBar::HandleKey (WPARAM vk)
     // The three guards the original ladder re-tested at each step: a key is
     // only interesting while open, menu-switching also needs menus, and
     // row navigation also needs rows.
-    bool  hasMenus  = m_isOpen && menuCount > 0;
-    bool  hasRows   = hasMenus && count > 0;
-    bool  isPrevKey = vk == VK_LEFT  || (vk == VK_TAB && (GetKeyState (VK_SHIFT) & 0x8000));
-    bool  isNextKey = vk == VK_RIGHT || vk == VK_TAB;
-    bool  handled   = false;
+    bool  hasMenus    = m_isOpen && menuCount > 0;
+    bool  hasRows     = hasMenus && count > 0;
+    bool  isPrevKey   = vk == VK_LEFT  || (vk == VK_TAB && (DxuiInputState::GetKeyState (VK_SHIFT) & 0x8000));
+    bool  isNextKey   = vk == VK_RIGHT || vk == VK_TAB;
+    bool  handled     = false;
+    bool  onCascade   = false;
+    bool  inCascade   = false;
+    bool  intoCascade = false;
+    bool  pastCascade = false;
 
 
 
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_isOpen && (vk == VK_ESCAPE || vk == VK_F10))
+    entry       = hasRows ? GetEntryAt (m_openIndex, GetHighlightIndex()) : nullptr;
+    onCascade   = entry != nullptr && entry->kind == DxuiPopupMenuItem::Kind::Submenu;
+    inCascade   = hasRows && m_dropdown.HasOpenChild();
+    intoCascade = onCascade && (vk == VK_RIGHT || vk == VK_RETURN || vk == VK_SPACE);
+    pastCascade = inCascade && vk == VK_RIGHT && !CanOpenDeeper (m_dropdown);
+
+    //  A cascade takes the keys while it is open, and Right or Enter on its
+    //  row opens it, as a Windows menu bar's does. Left and Escape close it
+    //  and leave its parent open, and Right on a row that opens nothing
+    //  moves on to the next menu, as it does from a menu without a cascade.
+    if (pastCascade)
+    {
+        next = (m_openIndex + 1) % menuCount;
+        Open (next, m_openedByKeyboard);
+        handled = true;
+    }
+    else if (inCascade || intoCascade)
+    {
+        handled = m_dropdown.OnKey (vk);
+    }
+    else if (m_isOpen && (vk == VK_ESCAPE || vk == VK_F10))
     {
         Close();
         handled = true;
@@ -753,6 +837,33 @@ bool DxuiMenuBar::HandleKey (WPARAM vk)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::CanOpenDeeper
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiMenuBar::CanOpenDeeper (const DxuiPopupMenu & menu)
+{
+    const DxuiPopupMenu  * level = &menu;
+    int                    row   = 0;
+
+
+
+    while (level->HasOpenChild())
+    {
+        level = level->GetChild();
+    }
+
+    row = level->GetHighlight();
+
+    return row >= 0 && row < (int) level->GetRows().size() && level->GetRows()[(size_t) row].kind == DxuiPopupMenuItem::Kind::Submenu;
 }
 
 
@@ -1127,7 +1238,7 @@ void DxuiMenuBar::PaintStrip (
             }
 
             baseX = (float) m_titleRects[i].left + (rectW - fullW) / 2.0f + prefixW;
-            baseY = (float) m_titleRects[i].top  + (rectH + fullH) / 2.0f;
+            baseY = GetMnemonicUnderlineTop ((float) m_titleRects[i].top + (rectH - fullH) / 2.0f, fullH);
 
             painter.FillRect (baseX, baseY, charW, s_kUnderlineThicknessDip, fg);
         }
@@ -1572,11 +1683,41 @@ void DxuiMenuBar::ParseMnemonic (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiMenuBar::GetMnemonicUnderlineTop
+//
+//  The body face's underline position as a fraction of its line height:
+//  Segoe UI's ascent is 2210 units and its descent 514, so the baseline sits
+//  at 2210 / 2724 of the line, and its underline is centered 153 units
+//  below that. The face's own position sat too close to the letters, and
+//  the bottom of the line too far below them, so the rule goes midway
+//  between the two. Snapped to a whole pixel so the one-pixel rule stays
+//  sharp.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiMenuBar::GetMnemonicUnderlineTop (float lineTop, float lineHeight)
+{
+    static constexpr float  kFaceFraction      = (2210.0f + 153.0f) / 2724.0f;
+    static constexpr float  kMidway            = 0.5f;
+    static constexpr float  kUnderlineFraction = kFaceFraction + (1.0f - kFaceFraction) * kMidway;
+
+
+
+    return std::floor (lineTop + lineHeight * kUnderlineFraction);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiMenuBar::ShouldShowMnemonicCues
 //
 //  Menu mnemonic underlines appear when (a) the system says to underline
 //  access keys at all times, (b) the user is holding Alt (the convention
-//  for "show me the access keys") or (c) the menu was opened via keyboard
+//  for "show me the access keys"), (c) a tap of Alt toggled them on (see
+//  TrackAltTap) or (d) the menu was opened via keyboard
 //  (F10 or Alt+mnemonic) -- keyboard navigation implies the user wants to
 //  see the access keys. Mouse-opened menus stay clean unless Alt is also
 //  pressed.
@@ -1586,12 +1727,12 @@ void DxuiMenuBar::ParseMnemonic (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiMenuBar::ShouldShowMnemonicCues (bool openedByKeyboard)
+bool DxuiMenuBar::ShouldShowMnemonicCues (bool openedByKeyboard) const
 {
     if (DxuiSystemSettings::Instance().AlwaysShowKeyboardCues())
     {
         return true;
     }
 
-    return openedByKeyboard || (GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
+    return openedByKeyboard || m_cuesToggled || m_hasFocus || (DxuiInputState::GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
 }

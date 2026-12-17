@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -210,5 +211,38 @@ public:
         (void) host->OnKeyDown ('A', 0);
 
         Assert::AreEqual (1, viewport.keys, L"and a guest keydown goes through");
+    }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerAcceleratorTests
+//
+//  The emulator's accelerators leave alone every key sent to the debugger
+//  window or to one of its floating panes, which are owned by it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (DebuggerAcceleratorTests)
+{
+public:
+
+    TEST_METHOD (TheDebuggerAndItsFloatsKeepTheirKeys)
+    {
+        HWND  emulator = reinterpret_cast<HWND> (0x100);
+        HWND  debugger = reinterpret_cast<HWND> (0x200);
+        HWND  floating = reinterpret_cast<HWND> (0x300);
+
+
+
+        Assert::IsTrue  (ShellDebugger::IsDebuggerMessageRoot (debugger, emulator, debugger), L"the debugger window");
+        Assert::IsTrue  (ShellDebugger::IsDebuggerMessageRoot (floating, debugger, debugger), L"a floating pane");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (emulator, nullptr,  debugger), L"the emulator window");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (emulator, nullptr,  nullptr),  L"no debugger open");
+        Assert::IsFalse (ShellDebugger::IsDebuggerMessageRoot (nullptr,  nullptr,  nullptr),  L"no window at all");
     }
 };

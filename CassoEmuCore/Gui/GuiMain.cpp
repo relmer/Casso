@@ -20,7 +20,10 @@
 #include "Core/JsonWriter.h"
 #include "Core/PathResolver.h"
 #include "Config/DiskSettings.h"
+#include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -35,11 +38,13 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Dialogs/CommandLineHelpDialog.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellWindow.h"
 #include "resource.h"
 #include "Seams/Win32FirewallHelper.h"
 #include "Seams/Win32ProcessLauncher.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
+#include "Machines/MachineDefinition.h"
 
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "dbghelp.lib")
@@ -221,6 +226,101 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsResumingAutoState
+//
+//  Whether the shell resumes the machine's automatic state at startup, by the
+//  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
+//  disks in its state, so it skips the boot-disk picker. A state saved
+//  before states stored the machine's cards is deleted here, so the machine
+//  starts cold and the picker appears.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
+{
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
+
+    return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  CardReconciler::RunForMachine for the machine starting up, before its
+//  config loads. Its dialog has no owner yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReconcileCards (
+    HINSTANCE          hInstance,
+    const wstring    & machineName,
+    const fs::path   & configPath)
+{
+    HRESULT          hr        = S_OK;
+    GlobalUserPrefs  prefs;
+    Win32FileSystem  fsIo;
+    wstring          assetBase = AssetBootstrap::GetAssetBaseDirectory().wstring();
+    UserConfigStore  store (assetBase);
+    CassoTheme       theme;
+    string           text;
+    JsonValue        defaultJson;
+    JsonParseError   parseErr;
+    HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+
+
+
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
+    CHR (hr);
+
+    hr = JsonParser::Parse (text, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson, store, fsIo);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunStartupForm
 //
 //  The startup form, for the drive BootDriveRule finds, when no disk was
@@ -283,6 +383,9 @@ static HRESULT RunStartupForm (
     CHRN (hr, L"The boot disk picker could not be opened.");
 
     BAIL_OUT_IF (picked.empty(), S_OK);
+
+    // A disk picked here adds its folder, as a disk picked in Casso does.
+    ShellDisks::RecordKnownFolder (TextEncoding::WideToUtf8 (picked));
 
     if (boot.IsDiskIi())
     {
@@ -414,6 +517,7 @@ static HRESULT LoadMachineConfig (
     HINSTANCE           hInstance,
     const wstring     & machineName,
     wstring           & inoutDisk1Path,
+    bool                isResumingAutoState,
     HWND                hwndParent,
     bool              & outUserExited,
     MachineConfig     & outConfig)
@@ -475,6 +579,11 @@ static HRESULT LoadMachineConfig (
         BAIL_OUT_IF (outUserExited, S_OK);
     }
 
+    // An update's new stock cards are merged with the user's, and a dialog
+    // appears for any conflict (FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath);
+    CHR (hr);
+
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an
     // in-session reboot.
@@ -483,9 +592,13 @@ static HRESULT LoadMachineConfig (
     CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
-    //  has no image and none was given on the command line.
-    hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
-    CHR (hr);
+    //  has no image and none was given on the command line. A machine that
+    //  resumes its automatic state skips it.
+    if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
+    {
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
+        CHR (hr);
+    }
 
     // Validate disk images
     if (!inoutDisk1Path.empty())
@@ -846,13 +959,15 @@ static HRESULT LoadSavedMachineConfig (
     const CommandLineOptions::EmulatorOptions  & parsed,
     wstring                                    & machineName,
     wstring                                    & disk1Path,
+    bool                                         hasCommandLineMedia,
     bool                                       & userExited,
     MachineConfig                              & config)
 {
-    HRESULT  hr           = S_OK;
-    bool     hasRequested = false;
-    bool     hasEmbedded  = false;
-    bool     isKnown      = false;
+    HRESULT  hr                  = S_OK;
+    bool     hasRequested        = false;
+    bool     hasEmbedded         = false;
+    bool     isKnown             = false;
+    bool     isResumingAutoState = false;
 
 
 
@@ -909,7 +1024,9 @@ static HRESULT LoadSavedMachineConfig (
     // Load machine configuration. A user who dismissed one of the
     // startup dialogs wants out, so exit cleanly without a follow-up
     // error MessageBox.
-    hr = LoadMachineConfig (hInstance, machineName, disk1Path, nullptr, userExited, config);
+    isResumingAutoState = IsResumingAutoState (machineName, hasCommandLineMedia);
+
+    hr = LoadMachineConfig (hInstance, machineName, disk1Path, isResumingAutoState, nullptr, userExited, config);
     CHR (hr);
 
 Error:
@@ -1315,6 +1432,8 @@ extern "C" int WINAPI wCassoMain (
     noImageWatch  = parsed.noImageWatch;
 
     shell->SetImageWatchDisabled (noImageWatch);
+    shell->SetOpenDebuggerAtStart (parsed.openDebugger);
+    shell->SetSavedStateChoice (parsed.savedState);
 
     if (parsed.hasSeed)
     {
@@ -1423,7 +1542,9 @@ extern "C" int WINAPI wCassoMain (
     }
     else
     {
-        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path, userExited, config);
+        hr = LoadSavedMachineConfig (hInstance, parsed, machineName, disk1Path,
+                                     !disk1Path.empty() || !disk2Path.empty() || !tapePath.empty(),
+                                     userExited, config);
     }
 
     CHR (hr);

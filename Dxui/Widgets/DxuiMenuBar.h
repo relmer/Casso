@@ -4,6 +4,7 @@
 #include "Core/IDxuiControl.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Widgets/DxuiPopupMenu.h"
+#include "Core/DxuiEvents.h"
 
 
 
@@ -127,6 +128,8 @@ public:
     int                                   GetFocusedMenu    () const { return m_focusedIndex;                       }
 
     bool  HandleAltKey      (wchar_t ch);
+    bool  TrackAltTap       (DxuiKeyEventKind kind, WPARAM vk);
+    bool  AreCuesToggled    () const { return m_cuesToggled;                        }
     bool  HandleKey         (WPARAM vk);
     bool  HandleMouseMove   (int x, int y);
     void  ClearHover        ();
@@ -180,9 +183,18 @@ public:
                                  int                & outIndex,
                                  wchar_t            & outLower);
 
+    // Where an access-key underline's top edge goes for a line of body text
+    // that starts at `lineTop` and is `lineHeight` tall: just under the
+    // baseline, where Windows draws it, not at the bottom of the line.
+    static float  GetMnemonicUnderlineTop (float lineTop, float lineHeight);
+
 private:
     static bool  IsPointInRect (const RECT & rect, int x, int y);
     static int   ScaleDpi      (int dipValue, UINT dpi);
+
+    // Whether the highlighted row of the deepest open level opens a cascade
+    // of its own, which is what Right does there; otherwise Right moves on.
+    static bool  CanOpenDeeper (const DxuiPopupMenu & menu);
 
     // Index-range predicates. The two vectors are filled at different times --
     // m_items when the menu is built, m_titleRects when it is laid out -- so a
@@ -199,7 +211,7 @@ private:
     int                        ToRowIndex         (int itemIndex) const;
     const DxuiPopupMenuItem  * GetEntryAt         (int menuIndex, int rowIndex) const;
 
-    static bool  ShouldShowMnemonicCues (bool openedByKeyboard);
+    bool  ShouldShowMnemonicCues (bool openedByKeyboard) const;
 
     //  The em size of the system menu font at a DPI, cached because the
     //  strip asks for it on every layout and every paint. The titles wear
@@ -236,6 +248,8 @@ private:
     bool                          m_isOpen           = false;
     bool                          m_openedByKeyboard = false;
     bool                          m_hasFocus         = false;
+    bool                          m_altTapArmed      = false;
+    bool                          m_cuesToggled      = false;
     UINT                          m_dpi              = 96;
 
     bool                          m_stripColorsSet         = false;

@@ -43,8 +43,18 @@ public:
 
     void  ToggleOutput             ();
     bool  ReadInputLevel           ();
+
+    // The input level and the floating-bus byte for the debugger's peek,
+    // with the tape not advanced and no input journaled; the output
+    // toggle's peek is the floating bus, which its read returns.
+    bool  PeekInputLevel           () const;
+    Byte  PeekInputOverFloatingBus () const;
+    bool  TryPeekIo                (Word address, Byte & value) override;
     Byte  ReadInputOverFloatingBus ();
     bool  GetOutputLevel           () const { return m_outputLevel; }
+
+    //  The output's toggles since power-up, for the Cassette panel.
+    uint64_t  GetToggleCount       () const { return m_toggleCount; }
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
@@ -61,4 +71,5 @@ private:
     const uint64_t   * m_cycleSource = nullptr;
     ITapeDeckPort    * m_deck        = nullptr;
     bool               m_outputLevel = false;
+    uint64_t           m_toggleCount = 0;
 };

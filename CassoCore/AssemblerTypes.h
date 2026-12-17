@@ -261,11 +261,11 @@ struct AssemblyLine
     //  refers to does not stand alone, which is the whole point of splitting.
     static constexpr size_t  kSharedByEveryOutput = (size_t) -1;
 
-    int                lineNumber;
-    Word               address;
+    int                lineNumber        = 0;
+    Word               address           = 0;
     std::vector<Byte>  bytes;
     std::string        sourceText;
-    bool               hasAddress;
+    bool               hasAddress        = false;
     bool               isMacroExpansion  = false;
     bool               isConditionalSkip = false;
     Byte               cycleCounts       = 0;
@@ -311,6 +311,32 @@ struct SavePoint
 
 
 
+//  One source line: the file it is in and its 1-based number there. An empty
+//  file is the top-level input, as it is for diagnostics.
+struct SourceFrame
+{
+    std::string  file;
+    int          line = 0;
+};
+
+
+
+//  One run of bytes and every source line that produced it, outermost first.
+//  A line in the source proper or an included file has one position; a line a
+//  macro expansion produced has the invocation and then each body line down
+//  to the one that assembled the bytes.
+struct DebugLineRecord
+{
+    Word                      address     = 0;
+    size_t                    size        = 0;
+    size_t                    outputIndex = 0;
+    std::vector<SourceFrame>  positions;
+};
+
+
+
+
+
 // Scalars carry defaults so a plain `AssemblyResult r;` means "failed, nothing
 // assembled" rather than garbage. The containers default themselves; only the
 // PODs need saying. Matches AssemblyLine above and ExprResult.
@@ -328,6 +354,26 @@ struct AssemblyResult
     // a flat table cannot answer: two outputs may both begin at the same
     // address, and an index built by address over all of them collides.
     std::unordered_map<std::string, int>        symbolLines;
+
+    //  The symbols the assembler defined itself, so a caller listing "the
+    //  source's symbols" can leave them out. `IFDEF __65SC02__` needs them
+    //  defined, which puts them in the same table as the source's own and
+    //  makes them indistinguishable by kind: they are Set, and so is every
+    //  symbol a source assigns with `=`.
+    std::set<std::string>                       builtinSymbols;
+
+    //  Labels that are not the source's own top-level names: a local label,
+    //  stored under the scope it belongs to (`MAIN.BIGLOOP`), and a label a
+    //  macro expansion produced, stored under the per-invocation name that
+    //  keeps two invocations apart (`LP0022`).
+    //
+    //  Recorded where the names are MADE. Neither is recognizable afterwards:
+    //  the scope separator is a legal character in some dialects' labels, and a
+    //  source symbol may end in digits, so a listing that sorted them out by
+    //  spelling would drop real symbols on some sources and keep these on
+    //  others.
+    std::set<std::string>                       localSymbols;
+    std::set<std::string>                       macroSymbols;
     std::vector<AssemblyError>                  errors;
     std::vector<AssemblyError>                  warnings;
     std::vector<AssemblyLine>                   listing;
@@ -338,6 +384,16 @@ struct AssemblyResult
     //  its size is zero on an ordinary assembly and says nothing about the
     //  work done.
     size_t                                      linesAssembled = 0;
+
+    //  Which source lines produced which bytes, for a debug file. Recorded on
+    //  every assembly, listing or not: a line that emitted no bytes has none.
+    std::vector<DebugLineRecord>                debugLines;
+
+    //  The text of every source file assembled, by the name its positions use:
+    //  empty for the top-level input, the include's name as written otherwise.
+    //  A debug file hashes these, so the key matches what was assembled rather
+    //  than what is on disk by the time it is written.
+    std::map<std::string, std::string>          sourceTexts;
 
     //  What the assembly's object should be called, once the caller's answer
     //  and the source's have been reconciled. Empty when neither named one.

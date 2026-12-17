@@ -552,6 +552,7 @@ private:
     static void     SolveStandoffTilted (const float             sceneMin[3],
                                          const float             sceneMax[3],
                                          float                   aimY,
+                                         float                   aimZ,
                                          float                   gazeDownRad,
                                          float                   tanHalfY,
                                          float                   tanHalfX,

@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
+#include "Machines/Apple2/Common/ReadEdges.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
@@ -11,6 +12,10 @@
 #include "Devices/IRomBankSwitch.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/IVideoTiming.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
+#include "Debugger/Reverse/InputJournal.h"
 
 
 
@@ -55,6 +60,71 @@ bool Apple2eSoftSwitchBank::Is80Store() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple2eSoftSwitchBank::GetDiagnostics
+//
+//  The switches every Apple II has, then the //e's own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eSoftSwitchBank::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  iie { "//e", {} };
+
+
+
+    AppleSoftSwitchBank::GetDiagnostics (snapshot);
+
+    iie.rows.push_back (MakeFlagRow ("80COL",      m_80colMode));
+    iie.rows.push_back (MakeFlagRow ("DHIRES",     m_doubleHiRes));
+    iie.rows.push_back (MakeFlagRow ("ALTCHARSET", m_altCharSet));
+    iie.rows.push_back (MakeFlagRow ("80STORE",    Is80Store()));
+
+    snapshot.groups.push_back (std::move (iie));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eSoftSwitchBank::GetModeName
+//
+//  80COL doubles the text and, with DHIRES, the graphics.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Apple2eSoftSwitchBank::GetModeName() const
+{
+    std::string  mode = AppleSoftSwitchBank::GetModeName();
+
+
+
+    if (!m_80colMode)
+    {
+        return mode;
+    }
+
+    if (!m_graphicsMode)
+    {
+        return "80-column text";
+    }
+
+    if (m_doubleHiRes)
+    {
+        mode = m_hiresMode ? "double hi-res" : "double lo-res";
+        mode += m_mixedMode ? ", mixed" : "";
+    }
+
+    return mode;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadStatusRegister
 //
 //  Phase 6 / T061 / T064 / FR-001 / FR-003 / audit §1.2.
@@ -82,17 +152,38 @@ bool Apple2eSoftSwitchBank::Is80Store() const
 
 Byte Apple2eSoftSwitchBank::ReadStatusRegister (Word address)
 {
-    Byte  kbdBits  = 0;
-    Byte  topBit   = 0;
-    bool  flag     = false;
-    bool  isMouseC = false;
+    Byte  kbdBits = 0;
 
 
 
     if (m_keyboard != nullptr)
     {
-        kbdBits = m_keyboard->GetLatchedKeyDataBits();
+        kbdBits = m_keyboard->ReadLatchedKeyDataBits();
     }
+
+    return static_cast<Byte> (kbdBits | GetStatusBit (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetStatusBit
+//
+//  Bit 7 of a status read, from the state it reports; reading it changes
+//  nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2eSoftSwitchBank::GetStatusBit (Word address)
+{
+    Byte  topBit   = 0;
+    bool  flag     = false;
+    bool  isMouseC = false;
+
+
 
     // //c IOU mouse overrides: with no slots, the //c repurposes
     // $C015/$C017 as the mouse X0/Y0 interrupt-status reads (RDINTCXROM /
@@ -138,7 +229,7 @@ Byte Apple2eSoftSwitchBank::ReadStatusRegister (Word address)
         topBit = flag ? 0x80 : 0x00;
     }
 
-    return static_cast<Byte> (kbdBits | topBit);
+    return topBit;
 }
 
 
@@ -159,7 +250,7 @@ Byte Apple2eSoftSwitchBank::ReadStatusRegister (Word address)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Apple2eSoftSwitchBank::ReadPaddle (Word address) const
+Byte Apple2eSoftSwitchBank::ReadPaddle (Word address)
 {
     int       axis    = static_cast<int> (address - s_kwPaddle0Address);
     Byte      pos     = m_paddlePosition[axis].load (memory_order_acquire);
@@ -167,6 +258,11 @@ Byte Apple2eSoftSwitchBank::ReadPaddle (Word address) const
     Byte      value   = 0;
 
 
+
+    if (m_inputJournal != nullptr)
+    {
+        ObservePaddle (axis, pos);
+    }
 
     if (m_cpuCycleSource != nullptr)
     {
@@ -179,8 +275,46 @@ Byte Apple2eSoftSwitchBank::ReadPaddle (Word address) const
     {
         value = s_knPaddleTiming;
     }
+    else if (m_heldInputWatch != nullptr)
+    {
+        m_heldInputWatch->CheckPaddle (static_cast<size_t> (axis), pos, elapsed, s_knPaddleCyclesPerUnit);
+    }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekPaddle
+//
+//  ReadPaddle's byte with nothing journaled or watched, and the Joyport's
+//  state read the same way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2eSoftSwitchBank::PeekPaddle (Word address) const
+{
+    int       axis    = static_cast<int> (address - s_kwPaddle0Address);
+    Byte      pos     = m_paddlePosition[axis].load (memory_order_acquire);
+    uint64_t  elapsed = UINT64_MAX;
+
+
+
+    if (m_joyport != nullptr && m_joyport->PeekDrivingPaddles())
+    {
+        return s_knPaddleTiming;
+    }
+
+    if (m_cpuCycleSource != nullptr)
+    {
+        elapsed = *m_cpuCycleSource - m_paddleTriggerCycle;
+    }
+
+    return (elapsed < static_cast<uint64_t> (pos) * s_knPaddleCyclesPerUnit) ? s_knPaddleTiming : 0x00;
 }
 
 
@@ -218,6 +352,120 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetInputJournal
+//
+//  The positions staged at the moment of attaching are what a keyframe
+//  taken then holds, so they count as seen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eSoftSwitchBank::SetInputJournal (InputJournal * journal)
+{
+    m_inputJournal = journal;
+    SyncObservedInputs();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eSoftSwitchBank::ApplyInput (const InputRecord & record)
+{
+    bool  isApplied = record.kind == InputKind::Paddle && record.detail < s_knPaddleAxisCount;
+
+
+
+    if (isApplied)
+    {
+        m_paddlePosition[record.detail].store (record.value, memory_order_release);
+        m_observedPaddle[record.detail] = record.value;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ObservePaddle
+//
+//  Journal attached. Records a position another thread staged since the
+//  last read that saw it. Kept out of line so the read pays only the null
+//  test while the journal is off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Apple2eSoftSwitchBank::ObservePaddle (int axis, Byte position)
+{
+    if (position != m_observedPaddle[axis])
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::Paddle, position, static_cast<uint16_t> (axis), 0);
+        m_observedPaddle[axis] = position;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleHostInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eSoftSwitchBank::SampleHostInputs()
+{
+    int  axis = 0;
+
+
+
+    for (axis = 0; axis < s_knPaddleAxisCount; axis++)
+    {
+        ObservePaddle (axis, m_paddlePosition[axis].load (memory_order_acquire));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncObservedInputs
+//
+//  The CPU thread changed the staged positions itself (attach, reset, load),
+//  so the next read that sees them is not seeing another thread's input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eSoftSwitchBank::SyncObservedInputs()
+{
+    int  axis = 0;
+
+
+
+    for (axis = 0; axis < s_knPaddleAxisCount; axis++)
+    {
+        m_observedPaddle[axis] = m_paddlePosition[axis].load (memory_order_acquire);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmitHostPaddle
 //
 //  Host UI thread. Coalesced emit for a host-set analog axis: fires only
@@ -227,12 +475,16 @@ Error:
 
 void Apple2eSoftSwitchBank::EmitHostPaddle (int axis, Byte value)
 {
+    IInputEventSink  * panel = m_inputSinks.Get (ObserverSlot::Panel);
+
+
+
     // No sink, or the same value we last reported: either way there is no
     // change to announce.
-    if (m_inputSink != nullptr && m_lastEmittedHostPaddle[axis] != value)
+    if (panel != nullptr && m_lastEmittedHostPaddle[axis] != value)
     {
         m_lastEmittedHostPaddle[axis] = value;
-        m_inputSink->OnHostPaddle (axis, value);
+        panel->OnHostPaddle (axis, value);
     }
 }
 
@@ -253,10 +505,7 @@ void Apple2eSoftSwitchBank::EmitPaddleTrigger()
 {
     // Not coalesced, unlike the read emitters: every strobe is a distinct
     // arming event the panel wants to show.
-    if (m_inputSink != nullptr)
-    {
-        m_inputSink->OnPaddleTrigger (s_kwPaddleTimerStrobe);
-    }
+    m_inputSinks.ForEach ([] (IInputEventSink & sink) { sink.OnPaddleTrigger (s_kwPaddleTimerStrobe); });
 }
 
 
@@ -280,12 +529,82 @@ void Apple2eSoftSwitchBank::EmitPaddleRead (Word address, Byte value)
 
 
 
-    // Same coalescing rule as EmitHostPaddle, on the guest-read side.
-    if (m_inputSink != nullptr && m_lastEmittedPaddle[idx] != value)
+    // Same coalescing rule as EmitHostPaddle, on the guest-read side; the
+    // edge moves whether or not anything listens, since it is part of the
+    // saved state.
+    if (m_lastEmittedPaddle[idx] != value)
     {
         m_lastEmittedPaddle[idx] = value;
-        m_inputSink->OnPaddleRead (address, value);
+
+        if (m_inputSinks.IsAny())
+        {
+            m_inputSinks.ForEach ([&] (IInputEventSink & sink) { sink.OnPaddleRead (address, value); });
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  Read's byte for each address, worked out as Read works it out, with no
+//  switch thrown, no timer armed and nothing observed: the status reads
+//  with the keyboard's data bits read without journaling them, PTRIG and
+//  the //c status reads behind it, the cassette input, the paddle timers or
+//  the //c mouse's direction lines, and the floating bus for the video and
+//  annunciator switches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eSoftSwitchBank::TryPeekIo (Word address, Byte & value)
+{
+    constexpr Byte  kStatusBit = 0x80;
+
+
+
+    value = 0;
+
+    if (address >= 0xC011 && address <= 0xC01F)
+    {
+        value = static_cast<Byte> (((m_keyboard != nullptr) ? m_keyboard->GetLatchedKeyDataBits() : 0) | GetStatusBit (address));
+    }
+    else if ((address & 0xFFF0) == s_kwPaddleTimerStrobe)
+    {
+        if (m_mouse != nullptr && address == 0xC07E)
+        {
+            value = m_mouse->IsIouAccessEnabled() ? 0 : kStatusBit;
+        }
+        else if (m_mouse != nullptr && address == 0xC07F)
+        {
+            value = m_doubleHiRes ? 0 : kStatusBit;
+        }
+    }
+    else if (address == CassettePort::kInputMirrorAddress && m_cassettePort != nullptr)
+    {
+        value = m_cassettePort->PeekInputLevel() ? CassettePort::kInputBit : 0;
+    }
+    else if (m_mouse != nullptr && (address == 0xC066 || address == 0xC067))
+    {
+        value = (address == 0xC066) ? m_mouse->ReadMouX1() : m_mouse->ReadMouY1();
+    }
+    else if (address >= s_kwPaddle0Address && address <= s_kwPaddle0Address + (s_knPaddleAxisCount - 1))
+    {
+        value = PeekPaddle (address);
+    }
+    else if (m_mouse != nullptr && m_mouse->IsIouAccessEnabled() && address >= 0xC058 && address <= 0xC05F)
+    {
+        value = 0;
+    }
+    else if (address == 0xC05E || address == 0xC05F || (address >= 0xC050 && address <= 0xC05D))
+    {
+        value = ReadFloatingBus();
+    }
+
+    return true;
 }
 
 
@@ -422,10 +741,14 @@ Byte Apple2eSoftSwitchBank::Read (Word address)
 
                 break;
             case 0xC05E:
+                // AN3 drives no data either: the floating bus, as the
+                // base bank's switches return.
+                result        = ReadFloatingBus();
                 m_doubleHiRes = true;
                 bankingChange = true;
                 break;
             case 0xC05F:
+                result        = ReadFloatingBus();
                 m_doubleHiRes = false;
                 bankingChange = true;
                 break;
@@ -634,6 +957,8 @@ void Apple2eSoftSwitchBank::Reset()
     {
         axis.store (s_knPaddleCenter, memory_order_release);
     }
+
+    SyncObservedInputs();
 }
 
 
@@ -670,4 +995,134 @@ unique_ptr<MemoryDevice> Apple2eSoftSwitchBank::Create (const DeviceConfig & con
     UNREFERENCED_PARAMETER (config);
 
     return make_unique<Apple2eSoftSwitchBank> (&bus);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPaddle
+//
+//  The staged position of one axis, or zero for an axis past the fourth.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2eSoftSwitchBank::GetPaddle (int axis) const
+{
+    Byte  position = 0;
+
+
+
+    if (axis >= 0 && axis < s_knPaddleAxisCount)
+    {
+        position = m_paddlePosition[axis].load (memory_order_acquire);
+    }
+
+    return position;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eSoftSwitchBank::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    hr = AppleSoftSwitchBank::SaveState (writer);
+    CHR (hr);
+
+    writer.WriteBool   (m_80colMode);
+    writer.WriteBool   (m_doubleHiRes);
+    writer.WriteBool   (m_altCharSet);
+    writer.WriteUInt64 (m_paddleTriggerCycle);
+
+    for (const atomic<Byte> & axis : m_paddlePosition)
+    {
+        writer.WriteByte (axis.load (memory_order_acquire));
+    }
+
+    ReadEdges::Save (writer, m_lastEmittedPaddle);
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  PAGE2 and HIRES pick the aux or main page under 80STORE, so a load hands
+//  the MMU the restored switches. The MMU's own load re-resolves them too, so
+//  the order of the two loads does not matter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eSoftSwitchBank::LoadState (StateReader & reader)
+{
+    HRESULT   hr                              = S_OK;
+    uint16_t  version                         = 0;
+    Byte      position                        = 0;
+    bool      isEdgesOk                       = true;
+    int       edges[s_knPaddleAxisCount]      = { -1, -1, -1, -1 };
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    hr = AppleSoftSwitchBank::LoadState (reader);
+    CHR (hr);
+
+    reader.ReadBool   (m_80colMode);
+    reader.ReadBool   (m_doubleHiRes);
+    reader.ReadBool   (m_altCharSet);
+    reader.ReadUInt64 (m_paddleTriggerCycle);
+
+    for (atomic<Byte> & axis : m_paddlePosition)
+    {
+        reader.ReadByte (position);
+        axis.store (position, memory_order_release);
+    }
+
+    if (version >= kReadEdgesVersion)
+    {
+        isEdgesOk = ReadEdges::Load (reader, edges);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (isEdgesOk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    std::ranges::copy (edges, m_lastEmittedPaddle);
+
+    SyncObservedInputs();
+
+    if (m_mmu != nullptr)
+    {
+        m_mmu->OnSoftSwitchChanged();
+    }
+
+Error:
+    return hr;
 }

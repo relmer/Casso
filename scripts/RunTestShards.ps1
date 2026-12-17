@@ -305,6 +305,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
 $failed      = $false
 $totalRun    = 0
 $totalPass   = 0
+$totalSkip   = 0
 $failedNames = @()
 
 foreach ($p in $processes) {
@@ -317,8 +318,14 @@ foreach ($p in $processes) {
     $total     = $totalHit  ? [int] $totalHit.Matches[0].Groups[1].Value  : 0
     $passed    = $passedHit ? [int] $passedHit.Matches[0].Groups[1].Value : 0
 
+    #  A test marked TEST_IGNORE is reported as skipped, not failed, as the
+    #  serial run treats it.
+    $skipLine = $log | Select-String '^\s*Skipped:\s*(\d+)' | Select-Object -Last 1
+    $skipped  = ($null -ne $skipLine) ? [int]$skipLine.Matches.Groups[1].Value : 0
+
     $totalRun  += $total
     $totalPass += $passed
+    $totalSkip += $skipped
 
     #  Failed tests are listed again after the totals.
     $failedNames += $log | Select-String '^\s*Failed\s+(\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
@@ -332,21 +339,21 @@ foreach ($p in $processes) {
         $log | ForEach-Object { Write-Host $_ }
     }
 
-    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed -ne $total -or $asanHit -or $p.Stalled) {
+    if ($p.Process.ExitCode -ne 0 -or $total -ne $p.Expected -or $passed + $skipped -ne $total -or $asanHit -or $p.Stalled) {
         $status = 'FAILED'
         $failed = $true
     }
 
     $retried = $p.Attempts -gt 1 ? "  (run $($p.Attempts) times after a stall)" : ''
 
-    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, exit {4}  {5}{6}" -f $p.Index, $total, $p.Expected, $passed, $p.Process.ExitCode, $status, $retried)
+    Write-Host ("Shard {0}: {1} of {2} listed tests run, {3} passed, {4} skipped, exit {5}  {6}{7}" -f $p.Index, $total, $p.Expected, $passed, $skipped, $p.Process.ExitCode, $status, $retried)
 
     if ($status -ne 'OK' -and -not $asanHit) {
         $log | Select-String -Pattern '^\s*Failed |Error Message' -Context 0, 2 | ForEach-Object { Write-Host $_ }
     }
 }
 
-Write-Host ("Total: {0} of {1} tests run, {2} passed" -f $totalRun, $allTests.Count, $totalPass)
+Write-Host ("Total: {0} of {1} tests run, {2} passed, {3} skipped" -f $totalRun, $allTests.Count, $totalPass, $totalSkip)
 
 #  The shards' TRX files hold every test's outcome and duration. A shard
 #  whose test host crashed wrote none, and that fails the run.

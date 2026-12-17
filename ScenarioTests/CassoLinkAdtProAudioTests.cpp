@@ -69,17 +69,16 @@ public:
             AssertSucceeded (fixtures.OpenFixture ("CassoExplorer/dos33.dsk", bytes));
             dos33.assign (bytes.begin(), bytes.end());
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, adtPro));
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, dos33InDrive2 ? dos33 : adtPro));
 
             machine.PowerCycle();
-            machine.RunCycles (kBootSeconds * kClockHz);
+            machine.GetRunner().RunCycles (kBootSeconds * kClockHz);
             Assert::IsTrue (Screen().find ("(A)UDIO") != std::string::npos, TextEncoding::NarrowToWide (Screen()).c_str());
 
             Type ("A");
-            machine.RunCycles (kStartSeconds * kClockHz);
+            machine.GetRunner().RunCycles (kStartSeconds * kClockHz);
             Assert::IsTrue (Screen().find ("(S)END") != std::string::npos, TextEncoding::NarrowToWide (Screen()).c_str());
 
             audio  = std::make_shared<EmulatedCassetteAudio> (machine);
@@ -92,7 +91,7 @@ public:
             for (size_t i = 0; text[i] != '\0'; i++)
             {
                 machine.GetRefs().iieKeyboard->PressKey ((Byte) text[i]);
-                machine.RunCycles (200'000ULL);
+                machine.GetRunner().RunCycles (200'000ULL);
             }
         }
 
@@ -140,7 +139,7 @@ public:
 
             //  The list is drawn as the drives are scanned, and keys are
             //  read once it is whole.
-            machine.RunCycles (kStartSeconds * kClockHz);
+            machine.GetRunner().RunCycles (kStartSeconds * kClockHz);
             Type ("\n\n\r");
         }
 

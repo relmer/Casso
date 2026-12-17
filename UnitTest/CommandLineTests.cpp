@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "run", "disk" })
+            for (const char * mode : { "as65", "merlin", "run", "disk", "debug" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -374,6 +374,7 @@ namespace CommandLineTests
             Assert::IsTrue (page.find ("merlin --help") != std::string::npos, L"route to Merlin's page");
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
+            Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
         }
 
         //  IT CARRIES NO FLAGS OF ITS OWN, which is what keeps it one screen. The
@@ -739,7 +740,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 30;
+            const size_t  kScreenful  = 32;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)
@@ -3073,7 +3074,7 @@ namespace CommandLineTests
             Assert::IsTrue (opts.parseVerdict == CommandLineOptions::ParseVerdict::Refused,
                 L"giving both numberings is a contradiction, not a preference");
 
-            Assert::IsTrue (opts.refusalMessage.find ("one choice") != std::string::npos,
+            Assert::IsTrue (opts.refusalMessage.find ("cannot be used together") != std::string::npos,
                 L"and the refusal states that rather than reporting an unknown flag");
         }
 
@@ -3354,6 +3355,59 @@ namespace CommandLineTests
 
             Assert::IsTrue (without.titlePrefix.empty(),
                 L"an invocation that names no label carries none");
+        }
+
+        //  `--saved-state` takes keep, replace or ask, in any case, and
+        //  defaults to ask. Any other value refuses the command line.
+        TEST_METHOD (Emulator_SavedStateTakesKeepReplaceOrAsk)
+        {
+            ArgVector  keep    = { "--saved-state", "keep", "--machine", "Apple2e" };
+            ArgVector  replace = { "/saved-state", "REPLACE" };
+            ArgVector  ask     = { "--saved-state", "Ask" };
+            ArgVector  absent  = { "--machine", "Apple2e" };
+            ArgVector  bad     = { "--saved-state", "maybe" };
+            ArgVector  missing = { "--saved-state" };
+
+            CommandLineOptions::EmulatorOptions  withKeep    = CommandLineParser::ParseEmulator (keep.Count(),    keep.Data());
+            CommandLineOptions::EmulatorOptions  withReplace = CommandLineParser::ParseEmulator (replace.Count(), replace.Data());
+            CommandLineOptions::EmulatorOptions  withAsk     = CommandLineParser::ParseEmulator (ask.Count(),     ask.Data());
+            CommandLineOptions::EmulatorOptions  without     = CommandLineParser::ParseEmulator (absent.Count(),  absent.Data());
+            CommandLineOptions::EmulatorOptions  withBad     = CommandLineParser::ParseEmulator (bad.Count(),     bad.Data());
+            CommandLineOptions::EmulatorOptions  withNone    = CommandLineParser::ParseEmulator (missing.Count(), missing.Data());
+
+            Assert::IsTrue (withKeep.savedState    == SavedStateChoice::Keep);
+            Assert::AreEqual (std::string ("Apple2e"), withKeep.machine, L"the flags after it still land");
+            Assert::IsTrue (withReplace.savedState == SavedStateChoice::Replace, L"the slash form, in any case");
+            Assert::IsTrue (withAsk.savedState     == SavedStateChoice::Ask);
+            Assert::IsTrue (without.savedState     == SavedStateChoice::Ask, L"the default");
+
+            Assert::IsTrue   (withBad.verdict == CommandLineOptions::EmulatorOptions::Verdict::Refused);
+            Assert::AreEqual (std::string ("Error: invalid saved state choice maybe\n"
+                                           "       Use keep, replace, or ask."), withBad.refusalMessage);
+            Assert::AreEqual (std::string ("Error: missing value for --saved-state"), withNone.refusalMessage);
+        }
+
+        //  `--debugger` opens the channel at start. It takes no value, so the
+        //  flag after it is still a flag rather than a name it swallowed.
+        TEST_METHOD (Emulator_DebuggerOpensTheChannelAtStart)
+        {
+            ArgVector  dashed  = { "--debugger", "--machine", "Apple2e" };
+            ArgVector  slashed = { "/debugger" };
+            ArgVector  absent  = { "--machine", "Apple2e" };
+
+            CommandLineOptions::EmulatorOptions  withFlag =
+                CommandLineParser::ParseEmulator (dashed.Count(), dashed.Data());
+            CommandLineOptions::EmulatorOptions  withSlash =
+                CommandLineParser::ParseEmulator (slashed.Count(), slashed.Data());
+            CommandLineOptions::EmulatorOptions  without =
+                CommandLineParser::ParseEmulator (absent.Count(), absent.Data());
+
+            Assert::IsTrue   (withFlag.openDebugger);
+            Assert::AreEqual (std::string ("Apple2e"), withFlag.machine, L"the flag after it still lands");
+            Assert::IsTrue   (withFlag.verdict == CommandLineOptions::EmulatorOptions::Verdict::Clean);
+
+            Assert::IsTrue   (withSlash.openDebugger, L"the slash form canonicalizes through the same table");
+            Assert::IsFalse  (without.openDebugger,   L"absent, the channel stays closed");
         }
 
         //  The serial capture file is undocumented, and parsed through the

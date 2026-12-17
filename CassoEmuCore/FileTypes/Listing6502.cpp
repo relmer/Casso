@@ -41,12 +41,12 @@ static constexpr ListingDataStyle  s_kDataStyle = { false, true, '\'', '"' };
 ////////////////////////////////////////////////////////////////////////////////
 
 void Listing6502::List (
-    std::span<const Byte>         bytes,
-    Word                          origin,
-    const Microcode             * instructionSet,
-    const DisassemblyOptions    & options,
-    std::vector<DisassembledLine> & outLines,
-    std::map<Word, std::string> & outLabels)
+    std::span<const Byte>                  bytes,
+    Word                                   origin,
+    const Microcode                      * instructionSet,
+    const DisassemblyContext             & options,
+    std::vector<DisassembledInstruction> & outLines,
+    std::map<Word, std::string>          & outLabels)
 {
     State  state;
 
@@ -146,11 +146,11 @@ bool Listing6502::AddSkips (State & state)
 
     for (const auto & [address, widths] : state.code)
     {
-        DisassembledLine     line;
-        std::optional<Word>  operand;
-        auto                 before = state.code.end();
-        uint32_t             next   = 0;
-        uint32_t             start  = 0;
+        DisassembledInstruction  line;
+        std::optional<Word>      operand;
+        auto                     before  = state.code.end();
+        uint32_t                 next    = 0;
+        uint32_t                 start   = 0;
 
         if (!Disassembler::TryDecodeOne (state.bytes, address - state.origin, state.origin, state.instructionSet, *state.options, line))
         {
@@ -214,8 +214,8 @@ std::set<uint32_t> Listing6502::GetReferences (const State & state)
 
     for (const auto & [address, widths] : state.code)
     {
-        DisassembledLine     line;
-        std::optional<Word>  operand;
+        DisassembledInstruction  line;
+        std::optional<Word>      operand;
 
         if (!Disassembler::TryDecodeOne (state.bytes, address - state.origin, state.origin, state.instructionSet, *state.options, line))
         {
@@ -266,9 +266,9 @@ void Listing6502::AddLabels (State & state)
 {
     for (uint32_t reference : GetReferences (state))
     {
-        auto              before = state.code.upper_bound (reference);
-        DisassembledLine  line;
-        bool              inside = false;
+        auto                     before = state.code.upper_bound (reference);
+        DisassembledInstruction  line;
+        bool                     inside = false;
 
         if (!state.code.contains (reference) && before != state.code.begin())
         {
@@ -308,8 +308,8 @@ void Listing6502::Walk (State & state)
 
     while (address < end)
     {
-        DisassembledLine  line;
-        uint32_t          at = address - state.origin;
+        DisassembledInstruction  line;
+        uint32_t                 at   = address - state.origin;
 
         if (state.code.contains (address))
         {
@@ -352,11 +352,11 @@ void Listing6502::Walk (State & state)
 
 void Listing6502::AddMliCall (State & state, uint32_t & ioAddress)
 {
-    uint32_t          at         = ioAddress - state.origin;
-    DisassembledLine  call;
-    DisassembledLine  parameters;
-    Word              list       = 0;
-    auto              label      = state.labels.end();
+    uint32_t                 at         = ioAddress - state.origin;
+    DisassembledInstruction  call;
+    DisassembledInstruction  parameters;
+    Word                     list       = 0;
+    auto                     label      = state.labels.end();
 
 
 
@@ -407,9 +407,9 @@ void Listing6502::AddSkipped (State & state, uint32_t & ioAddress)
 
     for (bool wide : { true, false })
     {
-        DisassembledLine  line;
-        bool              wideM = wide;
-        bool              wideX = wide;
+        DisassembledInstruction  line;
+        bool                     wideM = wide;
+        bool                     wideX = wide;
 
         if (Disassembler65816::TryDecodeOne (state.bytes, at, state.origin, false, wideM, wideX, line) && line.bytes.size() == end - ioAddress)
         {
@@ -438,7 +438,7 @@ void Listing6502::AddSkipped (State & state, uint32_t & ioAddress)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Listing6502::ApplyLabel (const State & state, DisassembledLine & ioLine)
+void Listing6502::ApplyLabel (const State & state, DisassembledInstruction & ioLine)
 {
     std::optional<Word>  operand = Disassembler::GetOperandAddress (state.instructionSet, ioLine);
     auto                 label   = operand.has_value() ? state.labels.find (*operand) : state.labels.end();
@@ -492,7 +492,7 @@ uint32_t Listing6502::GetDataLimit (const State & state, uint32_t address)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Listing6502::IsBranch (const DisassembledLine & line)
+bool Listing6502::IsBranch (const DisassembledInstruction & line)
 {
     return std::ranges::any_of (s_kBranches,          [&] (const char * name)   { return line.mnemonic == name; }) ||
            std::ranges::any_of (s_kBitBranchPrefixes, [&] (const char * prefix) { return line.mnemonic.starts_with (prefix); });
@@ -533,10 +533,10 @@ bool Listing6502::TraceTarget::TryRead (uint32_t address, Byte & outValue) const
 
 bool Listing6502::TraceTarget::TryStep (uint32_t address, CodeWidths & ioWidths, CodeStep & outStep) const
 {
-    DisassembledLine     line;
-    std::optional<Word>  operand;
-    Byte                 opcode = 0;
-    uint32_t             at     = address - m_state.origin;
+    DisassembledInstruction  line;
+    std::optional<Word>      operand;
+    Byte                     opcode  = 0;
+    uint32_t                 at      = address - m_state.origin;
 
 
 

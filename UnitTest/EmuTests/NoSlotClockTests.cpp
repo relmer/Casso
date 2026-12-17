@@ -1,7 +1,12 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/InputJournal.h"
+#include "HResultAssert.h"
 #include "Machines/Apple2/Common/HostClock.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
+#include "Shell/HostInputGate.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -15,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The no-slot clock and the host time conversion, driven by a fake time
 //  source. Every access is a direct call; no bus, no machine and no real
-//  clock.
+//  clock. The replay tests use a bare input journal and gate.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -432,5 +437,207 @@ public:
         Assert::AreEqual (23, before.hour);
         Assert::AreEqual (59, before.minute);
         Assert::AreEqual (59, before.second);
+    }
+
+
+    //  Every record the journal has, in order.
+    static std::vector<InputRecord> GetRecords (const InputJournal & journal)
+    {
+        std::vector<InputRecord>  records;
+
+
+
+        for (size_t i = journal.GetBeginIndex(); i < journal.GetEndIndex(); i++)
+        {
+            records.push_back (journal.GetRecord (i));
+        }
+
+        return records;
+    }
+
+
+    static HRESULT LoadClock (NoSlotClock & clock, const std::vector<Byte> & bytes)
+    {
+        StateReader  reader (bytes.data(), bytes.size());
+
+
+
+        return clock.LoadState (reader);
+    }
+
+
+    //  Sets 2024-07-04 08:30:15, then unlocks the clock and reads it.
+    static Registers SetThenRead (NoSlotClock & clock)
+    {
+        static constexpr Registers  kWritten = { 0x00, 0x15, 0x30, 0x08, 0x05, 0x04, 0x07, 0x24 };
+
+
+
+        SendUnlockPattern (clock);
+        SendRegisters     (clock, kWritten);
+
+        return ReadAfterUnlock (clock);
+    }
+
+
+    TEST_METHOD (Journal_EachHostTimeReadIsJournaled)
+    {
+        HostTime                  host    = MakeHostTime();
+        NoSlotClock               clock   ([&] { return host; });
+        InputJournal              journal;
+        std::vector<InputRecord>  records;
+
+
+
+        journal.SetOn (true);
+        clock.SetInputJournal (&journal);
+
+        SetThenRead (clock);
+
+        records = GetRecords (journal);
+
+        Assert::AreEqual ((size_t) 3, records.size(), L"each unlock and the write read the host time once");
+
+        for (const InputRecord & record : records)
+        {
+            Assert::IsTrue (record.kind == InputKind::ClockRead);
+            Assert::IsTrue (record.isObserved, L"made during the instruction that read it");
+        }
+    }
+
+
+    TEST_METHOD (Replay_ReadsTheJournaledTimeNotTheSource)
+    {
+        HostTime       live        = MakeHostTime();
+        HostTime       later       = MakeTime (2031, 3, 17, 4, 5, 6);
+        int            sourceCalls = 0;
+        NoSlotClock    liveClock   ([&] { return live; });
+        NoSlotClock    replayClock ([&] { sourceCalls++; return later; });
+        InputJournal   journal;
+        HostInputGate  gate;
+        Registers      liveRead;
+        Registers      replayRead;
+
+
+
+        journal.SetOn (true);
+        liveClock.SetInputJournal  (&journal);
+        liveClock.SetHostInputGate (&gate);
+
+        SetThenRead (liveClock);
+
+        //  A second second passes on the host between the two reads.
+        live.second++;
+
+        liveRead = ReadAfterUnlock (liveClock);
+
+        gate.Hold();
+        replayClock.SetHostInputGate (&gate);
+
+        for (const InputRecord & record : GetRecords (journal))
+        {
+            Assert::IsTrue (replayClock.ApplyInput (record), L"the clock takes its records");
+        }
+
+        SetThenRead (replayClock);
+        replayRead = ReadAfterUnlock (replayClock);
+
+        gate.Release();
+
+        Assert::AreEqual (0, sourceCalls, L"a replay never reads the host");
+        Assert::AreEqual (liveClock.GetOffsetSeconds(), replayClock.GetOffsetSeconds(), L"the set time has the same offset");
+
+        for (size_t i = 0; i < liveRead.size(); i++)
+        {
+            Assert::AreEqual (liveRead[i], replayRead[i], std::format (L"register {}", i).c_str());
+        }
+    }
+
+
+    TEST_METHOD (Replay_WithNothingJournaledReadsTheSourceAndJournalsNothing)
+    {
+        HostTime       host  = MakeHostTime();
+        NoSlotClock    clock ([&] { return host; });
+        InputJournal   journal;
+        HostInputGate  gate;
+        Registers      r;
+
+
+
+        journal.SetOn (true);
+        clock.SetInputJournal  (&journal);
+        clock.SetHostInputGate (&gate);
+
+        gate.Hold();
+        r = ReadAfterUnlock (clock);
+        gate.Release();
+
+        Assert::AreEqual ((Byte) 0x30, r[1], L"seconds, from the source");
+        Assert::AreEqual (journal.GetBeginIndex(), journal.GetEndIndex(), L"nothing journaled behind live");
+    }
+
+
+    TEST_METHOD (Live_DropsJournaledTimesAReplayLeftUnread)
+    {
+        HostTime       host  = MakeHostTime();
+        NoSlotClock    clock ([&] { return host; });
+        HostInputGate  gate;
+        InputRecord    stale;
+        Registers      r;
+
+
+
+        stale.kind = InputKind::ClockRead;
+        stale.data = 0;
+
+        clock.SetHostInputGate (&gate);
+        clock.ApplyInput (stale);
+
+        r = ReadAfterUnlock (clock);
+
+        Assert::AreEqual ((Byte) 0x26, r[7], L"live, the year is the host's, not the queued 2000");
+    }
+
+
+    TEST_METHOD (State_ALoadResumesAReadPartWayThrough)
+    {
+        static constexpr int  kBitsBeforeSave = 20;
+
+        HostTime           host   = MakeHostTime();
+        HostTime           other  = MakeTime (2010, 1, 1, 0, 0, 0);
+        NoSlotClock        saved  ([&] { return host; });
+        NoSlotClock        loaded ([&] { return other; });
+        StateWriter        writer;
+        std::vector<Byte>  bytes;
+        HRESULT            hr     = S_OK;
+
+
+
+        SendUnlockPattern (saved);
+        SendRegisters     (saved, { 0x00, 0x15, 0x30, 0x08, 0x15, 0x04, 0x07, 0x24 });
+        SendUnlockPattern (saved);
+
+        for (int i = 0; i < kBitsBeforeSave; i++)
+        {
+            saved.OnInternalRomAccess (kReadAddress, kRomByte);
+        }
+
+        hr = saved.SaveState (writer);
+        AssertSucceeded (hr, L"SaveState");
+
+        bytes = writer.GetBytes();
+
+        hr = LoadClock (loaded, bytes);
+        AssertSucceeded (hr, L"LoadState");
+
+        Assert::IsTrue   (loaded.IsUnlocked(), L"unlocked");
+        Assert::IsTrue   (loaded.IsResetDisabled(), L"the reset-disable bit");
+        Assert::AreEqual (saved.GetBitIndex(), loaded.GetBitIndex(), L"bit index");
+        Assert::AreEqual (saved.GetOffsetSeconds(), loaded.GetOffsetSeconds(), L"offset");
+
+        for (int i = kBitsBeforeSave; i < kBitCount; i++)
+        {
+            Assert::AreEqual (saved.OnInternalRomAccess (kReadAddress, kRomByte), loaded.OnInternalRomAccess (kReadAddress, kRomByte), std::format (L"bit {}", i).c_str());
+        }
     }
 };

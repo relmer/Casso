@@ -2,7 +2,10 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Devices/Floppy35/Apple35CardMemory.h"
 #include "Devices/Floppy35/DeviceCpu.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
@@ -35,7 +38,7 @@ struct DeviceConfig;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple35ControllerCard : public MemoryDevice, public IExpansionRomCard, public IFloppy35EventSource
+class Apple35ControllerCard : public MemoryDevice, public IExpansionRomCard, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
 {
 public:
     Apple35ControllerCard (int slot, MemoryBus & bus);
@@ -50,11 +53,14 @@ public:
     Word  GetEnd     () const override { return m_ioEnd; }
     void  Reset      () override;
     void  SoftReset  () override;
+    bool  TryPeekIo  (Word address, Byte & value) override;
 
     // IExpansionRomCard
     Byte  OnSlotPageAccess       (Word address, bool isWrite, Byte value) override;
+    Byte  PeekSlotPage           (Word address) const override;
     bool  IsExpansionRomSelected () const override { return m_selected; }
     Byte  ReadExpansionRom       (Word address) override;
+    Byte  PeekExpansionRom       (Word address) const override;
     void  DeselectExpansionRom   () override { m_selected = false; }
     void  WriteExpansionRom      (Word address, Byte value) override;
     bool  UsesStrobePage         () const override { return true; }
@@ -65,16 +71,28 @@ public:
     HRESULT  SetFirmware (std::vector<Byte> firmware);
     bool     HasFirmware () const { return m_memory.HasFirmware(); }
 
-    //  The Apple's cycle count and clock rate, which the card's CPU follows.
-    void  SetHostClock (const uint64_t * cycles, uint32_t clockHz);
+    //  The Apple's cycle count and clock rate, which the card's CPU follows,
+    //  and its cycle count as a saved state has it, which the saved stamps
+    //  are measured from.
+    void  SetHostClock (const uint64_t * cycles, const uint64_t * stateCycles, uint32_t clockHz);
 
     //  Runs the card's CPU up to the Apple's clock.
-    void  CatchUp (CatchUpKind kind = CatchUpKind::Access);
+    void  CatchUp (CatchUpKind kind = CatchUpKind::Access) override;
 
     Apple35CardMemory  & GetCardMemory () { return m_memory; }
     DeviceCpu          & GetCardCpu    () { return m_cpu; }
     SlotRomPage        & GetSlotPage   () { return m_slotPage; }
-    int                  GetSlot       () const { return m_slot; }
+    int                  GetSlot       () const override { return m_slot; }
+
+    //  IMachineState: the card's CPU, RAM, IWM and drives, the bank, the
+    //  expansion ROM's selection and the card's clock against the Apple's.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('3', '5', 'C', 'C');
+    static constexpr uint16_t  kStateVersion       = 2;
+    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     Byte                 GetBank       () const { return m_bank; }
 
 private:
@@ -95,17 +113,18 @@ private:
     uint64_t  SkipIdleLoop    (uint64_t cyclesLeft);
     bool      IsIdleLoopInRom ();
 
-    int                  m_slot       = 0;
-    Word                 m_ioStart    = 0;
-    Word                 m_ioEnd      = 0;
+    int                  m_slot        = 0;
+    Word                 m_ioStart     = 0;
+    Word                 m_ioEnd       = 0;
     MemoryBus          & m_bus;
     SlotRomPage          m_slotPage;
     Apple35CardMemory    m_memory;
     DeviceCpu            m_cpu;
-    const uint64_t     * m_hostCycles = nullptr;
-    uint32_t             m_hostHz     = 0;
-    uint64_t             m_hostSynced = 0;
-    uint64_t             m_cardTarget = 0;
-    Byte                 m_bank       = 0;
-    bool                 m_selected   = false;
+    const uint64_t     * m_hostCycles  = nullptr;
+    const uint64_t     * m_stateCycles = nullptr;
+    uint32_t             m_hostHz      = 0;
+    uint64_t             m_hostSynced  = 0;
+    uint64_t             m_cardTarget  = 0;
+    Byte                 m_bank        = 0;
+    bool                 m_selected    = false;
 };

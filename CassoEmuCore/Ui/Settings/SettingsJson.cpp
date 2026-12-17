@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsJson.h"
+#include "Core/DeviceDisplayNames.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Config/MonitorCatalog.h"
@@ -9,6 +10,7 @@
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDefinition.h"
 
 
 
@@ -525,6 +527,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
     outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
+    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
 
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
@@ -1000,10 +1003,12 @@ HRESULT SettingsJson::ExtractMachinePorts (
         {
             port.name   = GetStringOpt (entry, SettingsPanelState::kpszPortNameKey,   "");
             port.device = GetStringOpt (entry, SettingsPanelState::kpszPortDeviceKey, "");
+            port.path   = GetStringOpt (entry, SettingsPanelState::kpszPortPathKey,   "");
+            port.device = MachineConfigLoader::ReadSerialDevice (entry, port.device);
 
             for (const auto & [key, value] : entry.GetObjectEntries())
             {
-                if (key != SettingsPanelState::kpszPortNameKey && key != SettingsPanelState::kpszPortDeviceKey)
+                if (key != SettingsPanelState::kpszPortNameKey && key != SettingsPanelState::kpszPortDeviceKey && !IsSerialPortKey (key))
                 {
                     port.otherKeys.emplace_back (key, CloneJson (value));
                 }
@@ -1039,42 +1044,6 @@ HRESULT SettingsJson::ExtractHardware (
 
 
 
-    static const struct { const char * id; const char * display; }  s_kDeviceDisplayNames[] =
-    {
-        { "disk-ii",                 "Disk ][" },
-        { "smartport",               "SmartPort" },
-        { "mockingboard",            "Mockingboard A (sound)" },
-        { "mockingboard-c",          "Mockingboard C (sound + speech)" },
-        { SettingsPanelState::kpszNetworkCardDevice,     SettingsPanelState::kpszNetworkCardName },
-        { "passport",                "Passport MIDI" },
-        { "serial",                  "Super Serial Card" },
-        { "super-serial-card",       "Super Serial Card" },
-        { "parallel",                "Parallel printer" },
-        { "parallel-printer",        "Parallel printer card" },
-        { "videx",                   "Videx 80-Column" },
-        { "ramworks",                "RamWorks" },
-        { "ramfactor",               "RAMFactor" },
-        { "saturn128",               "Saturn 128K" },
-        { "language-card",           "Language Card" },
-        { "extended-80-column",      "Extended 80-Column Card" },
-        { "cassette",                "Cassette" },
-        { "speaker",                 "Speaker" },
-        { "keyboard",                "Keyboard" },
-        { "joystick",                "Joystick" },
-        { "paddle",                  "Paddle" },
-        { "monitor",                 "Monitor" },
-        { "apple2-family-keyboard",         "Keyboard" },
-        { "apple2-family-speaker",          "Speaker" },
-        { "apple2-family-softswitches",     "Soft switches" },
-        { "apple2-family-cassette",         "Cassette port" },
-        // The //e-generation keyboard/soft-switch controllers are shared by the
-        // //e and the //c, so the label stays machine-neutral (the machine name
-        // is already shown at the top of the panel) rather than hardcoding //e.
-        { "apple2e-family-keyboard",        "Keyboard" },
-        { "apple2e-family-softswitches",    "Soft switches" },
-        { "apple2e-family-mmu",             "Memory management unit" },
-    };
-
     mergedRootType = JsonType::Null;
 
 
@@ -1096,16 +1065,7 @@ HRESULT SettingsJson::ExtractHardware (
             }
 
             std::string    devType = GetStringOpt (entry, "type", "");
-            friendly = devType;
-
-            for (j = 0; j < sizeof (s_kDeviceDisplayNames) / sizeof (s_kDeviceDisplayNames[0]); ++j)
-            {
-                if (devType == s_kDeviceDisplayNames[j].id)
-                {
-                    friendly = s_kDeviceDisplayNames[j].display;
-                    break;
-                }
-            }
+            friendly = DeviceDisplayNames::Get (devType);
 
             hw.kind        = HardwareEntryKind::InternalDevice;
             hw.jsonIndex   = (int) i;
@@ -1136,16 +1096,7 @@ HRESULT SettingsJson::ExtractHardware (
 
             int            slotNum  = GetIntOpt (entry, "slot", 0);
             std::string    dev      = GetStringOpt (entry, "device", "");
-            devNice = dev;
-
-            for (j = 0; j < sizeof (s_kDeviceDisplayNames) / sizeof (s_kDeviceDisplayNames[0]); ++j)
-            {
-                if (dev == s_kDeviceDisplayNames[j].id)
-                {
-                    devNice = s_kDeviceDisplayNames[j].display;
-                    break;
-                }
-            }
+            devNice = DeviceDisplayNames::Get (dev);
 
             if (const BlockCardSpec * card = BlockDeviceCatalog::FindCard (dev); card != nullptr)
             {
@@ -1157,7 +1108,7 @@ HRESULT SettingsJson::ExtractHardware (
             hw.slot        = slotNum;
             hw.type        = dev;
             hw.displayName = std::string ("Slot ") + std::to_string (slotNum)
-                           + ": " + (dev.empty() ? std::string ("(rom only)") : devNice);
+                           + ": " + (dev.empty() ? std::string ("(ROM only)") : devNice);
             hw.capability  = ParseCapability (
                 GetStringOpt (entry, "capabilityFlag", ""),
                 CapabilityFlag::Optional);   // FR-015 default for slots
@@ -1191,6 +1142,7 @@ HRESULT SettingsJson::ExtractHardware (
                             hw.portPath              = GetStringOpt (port, SettingsPanelState::kpszPortPathKey,       "");
                             hw.portBeforePrinter     = GetStringOpt (port, SettingsPanelState::kpszPortBeforeKey,     "");
                             hw.portPathBeforePrinter = GetStringOpt (port, SettingsPanelState::kpszPortPathBeforeKey, "");
+                            hw.ports.back()          = MachineConfigLoader::ReadSerialDevice (port, hw.ports.back());
                         }
                     }
                 }
@@ -1406,7 +1358,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
         {
             continue;
         }
@@ -1672,6 +1624,11 @@ JsonValue SettingsJson::BuildJson (
             entry.emplace_back (SettingsPanelState::kpszPortNameKey,   JsonValue (port.name));
             entry.emplace_back (SettingsPanelState::kpszPortDeviceKey, JsonValue (port.device));
 
+            if (!port.path.empty())
+            {
+                entry.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (port.path));
+            }
+
             for (const auto & [key, value] : port.otherKeys)
             {
                 entry.emplace_back (key, CloneJson (value));
@@ -1742,6 +1699,11 @@ JsonValue SettingsJson::BuildJson (
     if (!prefs.noSlotClock)
     {
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
+    }
+
+    if (!prefs.accelerator)
+    {
+        root.emplace_back (kpszAcceleratorKey, JsonValue (false));
     }
 
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
@@ -1838,6 +1800,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
         && a.noSlotClock            == b.noSlotClock
+        && a.accelerator            == b.accelerator
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume
@@ -1847,6 +1810,37 @@ bool SettingsJson::ArePrefsEqual (
         && a.diskPath[1]            == b.diskPath[1]
         && a.writeProtect[0]        == b.writeProtect[0]
         && a.writeProtect[1]        == b.writeProtect[1];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsSerialPortKey
+//
+//  A //c serial port's path key, or a key the loader converts into the
+//  device string, so it is not also copied to otherKeys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsJson::IsSerialPortKey (const std::string & key)
+{
+    static constexpr const char *  kpszKeys[] =
+    {
+        SettingsPanelState::kpszPortPathKey,
+        SettingsPanelState::kpszComPortKey,
+        SettingsPanelState::kpszHostKey,
+        SettingsPanelState::kpszTcpPortKey,
+        SettingsPanelState::kpszListenKey,
+        SettingsPanelState::kpszTelnetKey,
+        SettingsPanelState::kpszListenPortKey,
+    };
+
+
+
+    return std::ranges::any_of (kpszKeys, [&key] (const char * each) { return key == each; });
 }
 
 

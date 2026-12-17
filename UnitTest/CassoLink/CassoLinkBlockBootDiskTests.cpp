@@ -59,11 +59,10 @@ public:
 
 
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         text = TextScreenScraper::Scrape40 (machine.GetMemoryBus(), 0x0400)[0];
 

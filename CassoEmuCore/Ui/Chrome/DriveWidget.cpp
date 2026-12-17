@@ -597,9 +597,9 @@ void DriveWidget::Paint (
     // //c switch strip, and its rail was drawn over the strip.
     if (m_hasTextClip)
     {
-        painter.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
-                              (float) (m_textClip.right  - m_textClip.left),
-                              (float) (m_textClip.bottom - m_textClip.top));
+        painter.PushClip ((float) m_textClip.left, (float) m_textClip.top,
+                          (float) (m_textClip.right  - m_textClip.left),
+                          (float) (m_textClip.bottom - m_textClip.top));
 
         hr = text.PushClipRect ((float) m_textClip.left, (float) m_textClip.top,
                                 (float) (m_textClip.right  - m_textClip.left),
@@ -732,7 +732,7 @@ Error:
 
     if (m_hasTextClip && !m_hidden)
     {
-        painter.PopClipRect();
+        painter.PopClip();
     }
 
     return;

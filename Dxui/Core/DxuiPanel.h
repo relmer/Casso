@@ -87,8 +87,14 @@ public:
     void     ClearAdopted  ();
 
     HRESULT  Remove        (IDxuiControl * child);
-    void     Clear         ();
-    void     SetLayout     (std::unique_ptr<IDxuiLayout> layout);
+
+    //  Moves an owned child out with its ownership, and in again, so a control
+    //  can pass between panels or windows intact (R-023). DetachChild returns
+    //  null for a child this panel does not own.
+    std::unique_ptr<IDxuiControl>    DetachChild (IDxuiControl * child);
+    IDxuiControl                   * AttachChild (std::unique_ptr<IDxuiControl> child);
+    void                             Clear       ();
+    void                             SetLayout   (std::unique_ptr<IDxuiLayout> layout);
 
     void  PropagateDpi   (const DxuiDpiScaler & scaler);
     void  PropagateTheme ();
@@ -107,23 +113,57 @@ public:
     void              Paint        (IDxuiPainter        & painter,
                                     IDxuiTextRenderer   & text,
                                     const IDxuiTheme    & theme) override;
-    bool              OnMouse      (const DxuiMouseEvent & ev) override;
-    LPCWSTR           GetCursorForPoint (POINT clientPx) const     override;
-    bool              OnKey        (const DxuiKeyEvent   & ev) override;
-    void              OnThemeChanged()                       override;
-    void              Tick         (int64_t nowMs)            override;
+    bool     OnMouse           (const DxuiMouseEvent & ev) override;
+    LPCWSTR  GetCursorForPoint (POINT clientPx) const     override;
+    bool     IsHitAt           (POINT pointPx) const override;
+    bool     TryGetTip         (POINT pointPx, DxuiTip & tip) const override;
+    bool     OnKey             (const DxuiKeyEvent   & ev) override;
+    void     OnThemeChanged    ()                       override;
+    void     Tick              (int64_t nowMs)            override;
 
     void              OnChildVisibilityChanged (IDxuiControl * child);
+
+    //  Children painted above the rest, as a pane that slides out over the
+    //  others: Paint passes over them, and PaintTopLayer paints them, in
+    //  their order, for a window to flush after the page. Text is drawn after
+    //  every fill of a flush, so a child painted with the rest could not
+    //  cover the text of those beneath it. A subclass can add what it draws
+    //  around them. Each pass then runs PaintAfterSiblings on the children it
+    //  painted, outside their clips, so their chrome lies over their
+    //  neighbors.
+    void              SetTopLayer   (std::vector<IDxuiControl *> children) { m_topLayer = std::move (children); }
+    virtual bool      HasTopLayer   () const                               { return !m_topLayer.empty() || m_raised != nullptr; }
+
+    //  One child painted above even the top layer while it is lifted off its
+    //  place, as a toolbar carried by its handle is, so its shadow falls
+    //  over its neighbors and their text; null for none.
+    void            SetRaisedChild (IDxuiControl * child)                { m_raised = child; }
+    IDxuiControl  * GetRaisedChild () const                              { return m_raised; }
+    virtual void    PaintTopLayer  (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
     size_t            GetChildCount () const                   override { return m_children.size(); }
     IDxuiControl *    GetChild      (size_t index) const       override { return (index < m_children.size()) ? m_children[index].raw : nullptr; }
 
+    //  A rectangle a child's painting stays inside, as a pane's controls stay
+    //  inside the pane: fills and text past it are cut off.
+    void              SetChildClip    (const IDxuiControl * child, const RECT & clip) { m_childClips[child] = clip; }
+    void              ClearChildClip  (const IDxuiControl * child)                    { m_childClips.erase (child); }
+    bool              TryGetChildClip (const IDxuiControl * child, RECT & clip) const;
+
 protected:
     void              OnVisibilityChanged() override;
+
+    //  Whether the hit test counts a child, for a window whose children are
+    //  on screen in more than one window, as the debugger's floating panes
+    //  are: a point in one window lies on that window's controls only.
+    virtual bool      IsChildHitTestable (const IDxuiControl & child) const { (void) child; return true; }
+
+    const IDxuiControl *  FindChildAt (POINT pointPx, POINT & childPx) const;
 
 private:
     void              AppendChild  (std::unique_ptr<IDxuiControl> child);
     void              MarkDirty    ();
+    void              PaintChild   (IDxuiControl * child, IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
 
     //
     //  Unified child entry. Owned entries hold `owned` (a unique_ptr
@@ -139,11 +179,14 @@ private:
         std::unique_ptr<IDxuiControl>   owned;
     };
 
-    std::vector<ChildSlot>        m_children;
-    std::unique_ptr<IDxuiLayout>  m_layout;
-    bool                          m_dirty         = false;
-    RECT                          m_lastBoundsDip = {};
-    DxuiDpiScaler                 m_lastScaler;
-    bool                          m_haveLast      = false;
-    float                         m_zoom          = 1.0f;
+    std::vector<ChildSlot>                          m_children;
+    std::vector<IDxuiControl *>                     m_topLayer;
+    IDxuiControl                                  * m_raised        = nullptr;
+    std::unordered_map<const IDxuiControl *, RECT>  m_childClips;
+    std::unique_ptr<IDxuiLayout>                    m_layout;
+    bool                                            m_dirty         = false;
+    RECT                                            m_lastBoundsDip = {};
+    DxuiDpiScaler                                   m_lastScaler;
+    bool                                            m_haveLast      = false;
+    float                                           m_zoom          = 1.0f;
 };

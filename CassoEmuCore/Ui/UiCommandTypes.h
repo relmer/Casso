@@ -52,6 +52,53 @@ enum class SpeedMode
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SpeedChooser
+//
+//  Who changed the speed: the user, from the menu, the settings or their
+//  saved preferences, or the emulator itself, raising it for a while to get
+//  through something slow and putting it back afterward. Recording history
+//  pauses only at a Maximum speed the user chose.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SpeedChooser
+{
+    User,
+    Automatic
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlowdownReason
+//
+//  Why an accelerated CPU is running at the machine's clock: an access to the disk
+//  port or a serial port, a speaker toggle, a paddle trigger, an access to another
+//  slot, or the accelerator turned off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SlowdownReason
+{
+    None,
+    Disk,
+    SerialPort1,
+    SerialPort2,
+    Speaker,
+    Paddle,
+    Slot,
+    Off
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TurboReason
 //
 //  Why a load runs at Maximum speed over the user's choice: a tape load, a

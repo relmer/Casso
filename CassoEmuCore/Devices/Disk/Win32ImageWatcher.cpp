@@ -241,6 +241,8 @@ void Win32ImageWatcher::RunWatch (DirectoryWatch * watch, std::string directory)
 
 
 
+    ThreadName::Set (L"Casso disk image watcher");
+
     overlapped.hEvent = CreateEventW (nullptr, TRUE, FALSE, nullptr);
 
     if (overlapped.hEvent == nullptr)

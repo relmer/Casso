@@ -2,6 +2,8 @@
 
 #include "Widgets/ListView/DxuiListColumns.h"
 #include "Widgets/DxuiListView.h"
+#include "Core/DxuiPaneMetrics.h"
+#include "Core/DxuiIconImage.h"
 
 
 
@@ -49,6 +51,10 @@ DxuiListColumns::DxuiListColumns (DxuiListView & list)
 
 void DxuiListColumns::NoteAutoFitRow (const std::vector<DxuiListViewTypes::Cell> & cells) const
 {
+    int  perCharPx = (std::max) (1, (int) std::ceil (m_list.m_scaler.ToPxf (m_list.m_fontDip) * s_kAutoCharWidthEm));
+
+
+
     if (m_autoMaxChars.size() != m_list.m_columns.size())
     {
         m_autoMaxChars.assign (m_list.m_columns.size(), 0);
@@ -63,7 +69,8 @@ void DxuiListColumns::NoteAutoFitRow (const std::vector<DxuiListViewTypes::Cell>
             continue;
         }
 
-        chars = (int) cells[c].text.size();
+        //  A check box or icon ahead of the text takes its room in characters.
+        chars = cells[c].spansRow ? 0 : (int) cells[c].text.size() + (GetCellExtraPx (cells[c], c) + perCharPx - 1) / perCharPx;
 
         if (m_list.m_showHeader)
         {
@@ -225,7 +232,7 @@ Error:
 
 int DxuiListColumns::GetTotalMeasuredWidthPx() const
 {
-    int  sum = 0;
+    int  sum = GetPaneLeadPx();
 
 
 
@@ -264,7 +271,6 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
     HRESULT  hr      = S_OK;
     float    fontDip = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
     float    hdrDip  = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
-    int      padPx   = m_list.m_scaler.ToPx (s_kCellPadLeftDip) + m_list.m_scaler.ToPx (DxuiListView::s_kCellPadRightDip);
     float    w       = 0.0f;
     float    h       = 0.0f;
 
@@ -273,36 +279,98 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
     if (m_measuredWPx.size() != m_list.m_columns.size())
     {
         m_measuredWPx.assign (m_list.m_columns.size(), 0);
+        m_monoMeasuredChars.clear();
+    }
+
+    if (m_monoMeasuredChars.size() != m_list.m_columns.size() || m_monoMeasuredFontPx != fontDip)
+    {
+        m_monoMeasuredChars.assign (m_list.m_columns.size(), {});
+        m_monoMeasuredFontPx = fontDip;
     }
 
     for (size_t c = 0; c < m_list.m_columns.size(); ++c)
     {
-        int  wpx = 0;
+        int  wpx   = 0;
+        int  padPx = GetCellPadLeftPx (c) + GetCellPadRightPx();
 
         if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
         {
-            //  The title paints at regular weight, and the sort chevron sits
-            //  above it, so the title's own width is all a header needs.
             hr = text.MeasureString (m_list.m_columns[c].title.c_str(), hdrDip, DxuiTheme::kBodyFace, w, h);
             IGNORE_RETURN_VALUE (hr, S_OK);
 
-            wpx = std::max (wpx, (int) std::ceil (w));
+            wpx = std::max (wpx, (int) std::ceil (w) + GetTitleExtraPx (c, padPx));
         }
 
         for (const auto & row : m_list.m_rowData)
         {
-            if (c < row.size() && !row[c].text.empty())
+            if (c < row.size() && !row[c].text.empty() && !row[c].spansRow && !TrySkipMonoMeasure (c, row[c]))
             {
-                hr = text.MeasureString (row[c].text.c_str(), fontDip, m_list.GetBodyFace(), w, h);
+                hr = text.MeasureString (row[c].text.c_str(), fontDip, (row[c].face != nullptr) ? row[c].face : m_list.GetBodyFace(), w, h);
                 IGNORE_RETURN_VALUE (hr, S_OK);
 
-                wpx = std::max (wpx, (int) std::ceil (w) + (row[c].icon ? m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip + s_kCellIconGapDip) : 0)
-                                     + (m_list.HasCheckBoxSpace (row[c], c) ? m_list.GetCheckBoxSpanPx() : 0) + m_list.GetTreeLeadPx (row[c]));
+                wpx = std::max (wpx, (int) std::ceil (w) + GetCellExtraPx (row[c], c));
             }
         }
 
         m_measuredWPx[c] = std::max (m_measuredWPx[c], wpx + padPx);
     }
+
+    for (const auto & [c, noted] : m_pendingFitTexts)
+    {
+        if (c < m_list.m_columns.size())
+        {
+            hr = text.MeasureString (noted.c_str(), fontDip, m_list.GetBodyFace(), w, h);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            m_measuredWPx[c] = std::max (m_measuredWPx[c], (int) std::ceil (w) + GetCellPadLeftPx (c) + GetCellPadRightPx());
+        }
+    }
+
+    m_pendingFitTexts.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTitleExtraPx
+//
+//  The room past a heading's title. The title paints at regular weight, and
+//  the sort chevron sits above it, so the title's width is most of a
+//  heading's -- with room to either side even in a list
+//  whose cells are packed tight, or a column as wide as its title puts the
+//  title against the next column's separator. A heading too short for the
+//  chevron above has room for it at the right end, in every column, so a
+//  click that sorts doesn't resize the column; a funnel takes room there
+//  too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetTitleExtraPx (size_t column, int padPx) const
+{
+    int  extra = (std::max) (0, m_list.m_scaler.ToPx (s_kHeaderPadMinDip) - padPx);
+
+
+
+    if (m_list.m_header.HasFunnel (column))
+    {
+        extra += (int) std::ceil (m_list.m_scaler.ToPxf (DxuiListHeader::s_kFilterGlyphDip));
+    }
+
+    if (!m_list.m_header.IsSortAboveTitle())
+    {
+        extra += (int) std::ceil (m_list.m_scaler.ToPxf (DxuiListHeader::s_kSortGlyphDip));
+
+        //  The arrow is left of a filter button, which is wider than the pad.
+        if (column < m_list.m_columns.size() && m_list.m_columns[column].filterable)
+        {
+            extra += (std::max) (0, m_list.m_scaler.ToPx (DxuiListHeader::s_kChevronDip) - GetCellPadRightPx());
+        }
+    }
+
+    return extra;
 }
 
 
@@ -319,7 +387,10 @@ void DxuiListColumns::ResetAutoFit()
 {
     m_autoMaxChars.clear();
     m_measuredWPx.clear();
+    m_grownWPx.clear();
     m_measureDirty = true;
+
+    RequeueFitTexts();
 }
 
 
@@ -360,7 +431,7 @@ void DxuiListColumns::UpdateAutoFitFromRows()
 
         for (const auto & row : m_list.m_rowData)
         {
-            if (c < row.size())
+            if (c < row.size() && !row[c].spansRow)
             {
                 maxChars = std::max (maxChars, (int) row[c].text.size());
             }
@@ -516,7 +587,7 @@ void DxuiListColumns::EnsureMeasured (IDxuiTextRenderer & text) const
 int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
 {
     int  wpx       = 0;
-    int  padPx     = m_list.m_scaler.ToPx (s_kCellPadLeftDip) + m_list.m_scaler.ToPx (DxuiListView::s_kCellPadRightDip);
+    int  padPx     = GetCellPadLeftPx (c) + GetCellPadRightPx();
     int  perCharPx = (int) std::ceil (m_list.m_scaler.ToPxf (m_list.m_fontDip) * s_kAutoCharWidthEm);
 
 
@@ -552,6 +623,12 @@ int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
             // dominated column that gained wider rows later grows via
             // autoFitPx instead of clipping.
             wpx = m_preciseAutoFit ? measuredPx : std::max (measuredPx, autoFitPx);
+
+            //  A grow to the rows on screen raises it to what they measured.
+            if (c < m_grownWPx.size())
+            {
+                wpx = std::max (wpx, m_grownWPx[c]);
+            }
         }
     }
 
@@ -580,8 +657,7 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
 {
     HRESULT            hr     = S_OK;
     float              fontPx = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
-    int                padPx  = m_list.m_scaler.ToPx (s_kCellPadLeftDip) + m_list.m_scaler.ToPx (DxuiListView::s_kCellPadRightDip);
-    int                iconPx = m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip + s_kCellIconGapDip);
+    int                padPx  = 0;
     int                wpx    = 0;
     float              w      = 0.0f;
     float              h      = 0.0f;
@@ -594,21 +670,23 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
         return 0;
     }
 
-    wasGdi = text.SetGdiClassicText (true);
+    padPx = GetCellPadLeftPx (c) + GetCellPadRightPx();
+
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
     if (m_list.m_showHeader && !m_list.m_columns[c].title.empty())
     {
         hr = text.MeasureString (m_list.m_columns[c].title.c_str(), fontPx, DxuiTheme::kBodyFace, w, h);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        wpx = (int) std::ceil (w);
+        wpx = (int) std::ceil (w) + GetTitleExtraPx (c, padPx);
     }
 
     for (int r = (std::max) (firstRow, 0); r < (std::min) (endRow, m_list.GetRowCount()); r++)
     {
         const std::vector<DxuiListViewTypes::Cell> &  cells = m_list.GetRowCells (r);
 
-        if (c < cells.size() && !cells[c].text.empty())
+        if (c < cells.size() && !cells[c].text.empty() && !cells[c].spansRow)
         {
             std::wstring  measured = cells[c].text;
             int           extraPx  = 0;
@@ -625,10 +703,9 @@ int DxuiListColumns::GetColumnContentWidthPx (IDxuiTextRenderer & text, size_t c
                 }
             }
 
-            w = MeasureCellWidth (text, measured, fontPx, m_list.GetBodyFace());
+            w = MeasureCellWidth (text, measured, fontPx, (cells[c].face != nullptr) ? cells[c].face : m_list.GetBodyFace());
 
-            wpx = (std::max) (wpx, (int) std::ceil (w) + extraPx + ((cells[c].icon || (int) c == m_list.m_iconColumn) ? iconPx : 0)
-                                + (m_list.HasCheckBoxSpace (cells[c], c) ? m_list.GetCheckBoxSpanPx() : 0) + m_list.GetTreeLeadPx (cells[c]));
+            wpx = (std::max) (wpx, (int) std::ceil (w) + extraPx + GetCellExtraPx (cells[c], c));
         }
     }
 
@@ -901,7 +978,7 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
     m_pendingVisibleGrows.clear();
     m_pendingGrows.clear();
 
-    wasGdi = text.SetGdiClassicText (true);
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
     for (const auto & [idx, visibleRows, growOnly, report] : pending)
     {
@@ -932,6 +1009,71 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  QueueGrowsToVisibleRows
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListColumns::QueueGrowsToVisibleRows()
+{
+    bool  isUserSized = false;
+
+
+
+    for (size_t c = 0; c < m_list.m_columns.size(); c++)
+    {
+        isUserSized = c < m_overrideWPx.size() && m_overrideWPx[c] >= 0;
+
+        if (m_list.m_columns[c].visible && m_list.m_columns[c].widthDip == 0 && !m_list.m_columns[c].stretch && !isUserSized &&
+            std::find (m_pendingAutoGrows.begin(), m_pendingAutoGrows.end(), c) == m_pendingAutoGrows.end())
+        {
+            m_pendingAutoGrows.push_back (c);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyAutoGrows
+//
+//  Each queued column's rows on screen measured, and its grown width raised
+//  to them; never lowered, so a column doesn't narrow as the list scrolls.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListColumns::ApplyAutoGrows (IDxuiTextRenderer & text)
+{
+    int  topRow    = m_list.GetTopRow();
+    int  contentPx = 0;
+
+
+
+    if (m_grownWPx.size() != m_list.m_columns.size())
+    {
+        m_grownWPx.assign (m_list.m_columns.size(), 0);
+    }
+
+    for (size_t idx : m_pendingAutoGrows)
+    {
+        if (idx < m_grownWPx.size())
+        {
+            contentPx       = GetColumnContentWidthPx (text, idx, topRow, topRow + m_list.GetVisibleRowCapacity() + 1);
+            m_grownWPx[idx] = (std::max) (m_grownWPx[idx], contentPx);
+        }
+    }
+
+    m_pendingAutoGrows.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetContentWidthPx
 //
 //  Sum of every visible column's natural width (no stretch fill). This
@@ -942,7 +1084,7 @@ void DxuiListColumns::ApplyPendingFit (IDxuiTextRenderer & text)
 
 int DxuiListColumns::GetContentWidthPx() const
 {
-    int  total = 0;
+    int  total = GetPaneLeadPx();
 
 
 
@@ -995,17 +1137,7 @@ bool DxuiListColumns::GetCellTextRectPx (int row, size_t column, RECT & outRect)
 
     if (column < m_list.GetRowCells (row).size())
     {
-        outRect.left += m_list.GetTreeLeadPx (m_list.GetRowCells (row)[column]);
-    }
-
-    if (column < m_list.GetRowCells (row).size() && m_list.HasCheckBoxSpace (m_list.GetRowCells (row)[column], column))
-    {
-        outRect.left += m_list.GetCheckBoxSpanPx();
-    }
-
-    if (column < m_list.GetRowCells (row).size() && m_list.GetRowCells (row)[column].icon)
-    {
-        outRect.left += m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip) + m_list.GetCellIconGapPx();
+        outRect.left += GetCellLeadPx (m_list.GetRowCells (row)[column], column);
     }
 
     return true;
@@ -1085,7 +1217,7 @@ int DxuiListColumns::GetCellPadLeftPx (size_t column) const
 {
     if (!m_list.m_explorerDetails)
     {
-        return m_list.m_scaler.ToPx (s_kCellPadLeftDip);
+        return m_list.m_scaler.ToPx (m_list.m_cellPadLeftDip);
     }
 
     return (int) std::lround (m_list.m_scaler.ToPxf (((int) column == m_list.m_iconColumn) ? s_kExplorerIconPadDip : s_kExplorerCellPadDip));
@@ -1135,9 +1267,10 @@ int DxuiListColumns::GetHeaderTitlePadPx (size_t column) const
 
 void DxuiListColumns::ComputeColumnLayout (float fullW, std::vector<int> & xs, std::vector<int> & ws) const
 {
+    int  lead       = GetPaneLeadPx();
     int  fixedTotal = 0;
     int  stretchIdx = -1;
-    int  x          = m_list.GetDetailsLeftPx();
+    int  x          = m_list.GetDetailsLeftPx() + lead;
 
 
 
@@ -1177,7 +1310,7 @@ void DxuiListColumns::ComputeColumnLayout (float fullW, std::vector<int> & xs, s
     //  zero still shrinks to fit.
     if (stretchIdx >= 0)
     {
-        int  rem     = (int) fullW - fixedTotal;
+        int  rem     = (int) fullW - fixedTotal - lead;
         int  floorPx = (m_list.m_columns[(size_t) stretchIdx].widthDip > 0)
                      ? m_list.m_scaler.ToPx (m_list.m_columns[(size_t) stretchIdx].widthDip)
                      : 0;
@@ -1193,4 +1326,227 @@ void DxuiListColumns::ComputeColumnLayout (float fullW, std::vector<int> & xs, s
         xs[c]  = x;
         x     += ws[c];
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCellPadRightPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetCellPadRightPx() const
+{
+    return m_list.m_scaler.ToPx (m_list.m_cellPadRightDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCellLeadPx
+//
+//  The room ahead of a cell's text: its tree indent and chevron, its check
+//  box, its icon and its swatch, each with the gap after it. A column set to
+//  have room for an icon has it in every cell, with an icon or not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetCellLeadPx (const DxuiListViewTypes::Cell & cell, size_t column) const
+{
+    int  lead   = 0;
+    int  iconPx = m_list.m_scaler.ToPx (DxuiListView::s_kCellIconDip);
+
+
+
+    //  A wide icon is drawn at the row's icon height, so it takes its width
+    //  at that height.
+    if (cell.icon)
+    {
+        iconPx = (int) std::ceil ((float) iconPx * (float) cell.icon->width / (float) (std::max) (1, cell.icon->height));
+    }
+
+    lead += m_list.GetTreeLeadPx (cell);
+    lead += m_list.HasCheckBoxSpace (cell, column)            ? m_list.GetCheckBoxSpanPx() : 0;
+    lead += (cell.icon || (int) column == m_list.m_iconColumn) ? iconPx + m_list.GetCellIconGapPx() : 0;
+    lead += (cell.swatch != 0)                                 ? m_list.m_scaler.ToPx (s_kCellSwatchDip + s_kCellIconGapDip) : 0;
+
+    return lead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetCellExtraPx
+//
+//  The room a cell takes besides its text: its lead and its trail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetCellExtraPx (const DxuiListViewTypes::Cell & cell, size_t column) const
+{
+    return GetCellLeadPx (cell, column) + m_list.m_scaler.ToPx (cell.trailDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetPaneLeadPx
+//
+//  The space before the first column of a list that fills a pane, so the
+//  first column's text lines up with the pane's title; 0 otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetPaneLeadPx() const
+{
+    int  lead = 0;
+
+
+
+    if (m_list.m_paneTextInset)
+    {
+        lead = (std::max) (0, DxuiPaneMetrics::GetContentTextInsetPx (m_list.m_scaler) - m_list.m_scaler.ToPx (m_list.m_cellPadLeftDip));
+    }
+
+    return lead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFittedWidthPx
+//
+//  The width the content auto-fit sets for a cell of `chars` characters with
+//  no lead, padding included.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiListColumns::GetFittedWidthPx (size_t chars) const
+{
+    int  perCharPx = (std::max) (1, (int) std::ceil (m_list.m_scaler.ToPxf (m_list.m_fontDip) * s_kAutoCharWidthEm));
+    int  padPx     = m_list.m_scaler.ToPx (m_list.m_cellPadLeftDip) + GetCellPadRightPx();
+
+
+
+    return (int) chars * perCharPx + padPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteFitText
+//
+//  Each string not noted before for its column is measured at the next
+//  paint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListColumns::NoteFitText (size_t idx, const std::wstring & text)
+{
+    if (idx >= m_list.m_columns.size() || text.empty())
+    {
+        return;
+    }
+
+    if (m_notedFitTexts.size() != m_list.m_columns.size())
+    {
+        m_notedFitTexts.assign (m_list.m_columns.size(), {});
+    }
+
+    if (m_notedFitTexts[idx].insert (text).second)
+    {
+        m_pendingFitTexts.push_back ({ idx, text });
+        m_measureDirty = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RequeueFitTexts
+//
+//  Every noted string is measured again at the next paint, as after the
+//  measurements were dropped. Columns of another count drop the notes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListColumns::RequeueFitTexts()
+{
+    m_pendingFitTexts.clear();
+
+    if (m_notedFitTexts.size() != m_list.m_columns.size())
+    {
+        m_notedFitTexts.clear();
+        return;
+    }
+
+    for (size_t c = 0; c < m_notedFitTexts.size(); c++)
+    {
+        for (const std::wstring & noted : m_notedFitTexts[c])
+        {
+            m_pendingFitTexts.push_back ({ c, noted });
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrySkipMonoMeasure
+//
+//  In the monospaced face, printable ASCII is as wide as its count, so a
+//  cell no longer than the longest already measured in its column with the
+//  same lead can't widen it, and isn't measured again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiListColumns::TrySkipMonoMeasure (size_t column, const DxuiListViewTypes::Cell & cell) const
+{
+    const wchar_t  * face    = (cell.face != nullptr) ? cell.face : m_list.GetBodyFace();
+    bool             isPlain = wcscmp (face, DxuiTheme::kMonoFace) == 0;
+    size_t         * longest = nullptr;
+
+
+
+    isPlain = isPlain && std::all_of (cell.text.begin(), cell.text.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; });
+
+    if (!isPlain || column >= m_monoMeasuredChars.size())
+    {
+        return false;
+    }
+
+    longest = &m_monoMeasuredChars[column][GetCellExtraPx (cell, column)];
+
+    if (cell.text.size() <= *longest)
+    {
+        return true;
+    }
+
+    *longest = cell.text.size();
+
+    return false;
 }

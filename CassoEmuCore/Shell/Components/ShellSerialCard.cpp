@@ -102,6 +102,16 @@ void ShellSerialCard::Tick()
         {
             Show (notice);
         }
+
+        if (!m_isDownloading && notice.kind == SerialCardNoticeKind::None)
+        {
+            ShowLinkReports();
+        }
+    }
+
+    if (m_shell.m_machine.GetSerialLinkReports().GetGeneration() != m_appliedLinkGeneration && !m_isDownloading)
+    {
+        ShowLinkReports();
     }
 
     if (m_downloadFinished.exchange (false))
@@ -294,10 +304,38 @@ void ShellSerialCard::Show (const SerialCardNotice & notice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShowLinkReports
+//
+//  The serial attachments' newest report, unless the card's own notice is
+//  up; the card's firmware matters first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellSerialCard::ShowLinkReports()
+{
+    SerialLinkReports  & reports  = m_shell.m_machine.GetSerialLinkReports();
+    bool                 isLinkUp = m_notice.kind == SerialCardNoticeKind::None || m_notice.kind == SerialCardNoticeKind::LinkProblem;
+
+
+
+    m_appliedLinkGeneration = reports.GetGeneration();
+
+    if (isLinkUp)
+    {
+        Show (SerialCardNotice::MakeForLinks (reports.GetReports()));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnAction
 //
 //  Restart rebuilds the current machine, which reads the firmware file
-//  again; a Ctrl-Reset would not.
+//  again; a Ctrl-Reset would not. The power cycle warning appears first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -313,8 +351,12 @@ void ShellSerialCard::OnAction (size_t index)
     }
     else if (label == SerialCardNotice::kpszRestart)
     {
-        Show (SerialCardNotice());
-        m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+        // After Cancel in the power cycle warning, the notice stays up.
+        if (m_shell.ShowHistoryWarning (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (m_shell.GetMachineDisplayName())))
+        {
+            Show (SerialCardNotice());
+            m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+        }
     }
     else
     {

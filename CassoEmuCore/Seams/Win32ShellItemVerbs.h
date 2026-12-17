@@ -36,6 +36,7 @@ public:
     ~Win32ShellItemVerbs () override;
 
     HRESULT      Open                   (HWND owner, const std::wstring & path) override { return m_menus.Open (owner, path); }
+    HRESULT      ShowInFolder           (const std::wstring & path) override;
     HRESULT      GetOpenWithHandlers    (const std::wstring & path, std::vector<Handler> & outHandlers) override { return m_menus.GetOpenWithHandlers (path, outHandlers); }
     HRESULT      OpenWith               (HWND owner, const std::wstring & path, const Handler & handler) override { return m_menus.OpenWith (owner, path, handler); }
     HRESULT      ChooseOtherApp         (HWND owner, const std::wstring & path) override { return m_menus.ChooseOtherApp (owner, path); }

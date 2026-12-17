@@ -140,7 +140,7 @@ void PreviewTextView::Hide()
 
 bool PreviewTextView::UpdateScrollbarHover (POINT at)
 {
-    return m_text->GetScroll().SetScrollbarHover (at);
+    return m_text->SetScrollbarHover (at);
 }
 
 
@@ -173,7 +173,7 @@ bool PreviewTextView::IsPinging() const
 
 bool PreviewTextView::TickScrollbars (int64_t nowMs)
 {
-    bool  moved  = m_text->GetScroll().TickScrollbars (nowMs);
+    bool  moved  = m_text->TickScrollbars (nowMs);
     bool  pinged = m_text->GetPictures().TickPing (nowMs);
 
 
@@ -346,8 +346,8 @@ void PreviewTextView::FillRows (const PreviewContent & preview, bool keepPlace)
 
 void PreviewTextView::GetPlace (int & outParagraph, float & outWithin) const
 {
-    int  top   = m_text->GetScroll().GetTopLine();
-    int  row   = m_text->GetLayout().GetLineRow (top);
+    int  top   = m_text->GetTopLine();
+    int  row   = m_text->GetLineRow (top);
     int  first = top;
     int  last  = top;
 
@@ -368,7 +368,7 @@ void PreviewTextView::GetPlace (int & outParagraph, float & outWithin) const
         first--;
     }
 
-    while (last + 1 < m_text->GetLayout().GetLineCount() && GetLineParagraph (last + 1) == outParagraph)
+    while (last + 1 < m_text->GetLineCount() && GetLineParagraph (last + 1) == outParagraph)
     {
         last++;
     }
@@ -395,7 +395,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
 
 
-    for (int line = 0; line < m_text->GetLayout().GetLineCount(); line++)
+    for (int line = 0; line < m_text->GetLineCount(); line++)
     {
         if (GetLineParagraph (line) == paragraph)
         {
@@ -406,7 +406,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
     if (first >= 0)
     {
-        m_text->GetScroll().SetTopLine (first + (int) (within * (float) count));
+        m_text->SetTopLine (first + (int) (within * (float) count));
     }
 }
 
@@ -422,7 +422,7 @@ void PreviewTextView::SetPlace (int paragraph, float within)
 
 int PreviewTextView::GetLineParagraph (int line) const
 {
-    int  row = m_text->GetLayout().GetLineRow (line);
+    int  row = m_text->GetLineRow (line);
 
 
 
@@ -627,7 +627,7 @@ bool PreviewTextView::TryGetScrollbarMenu (const DxuiMouseEvent & ev, std::vecto
         return false;
     }
 
-    outItems = m_text->GetScroll().GetScrollbarMenu (ev.positionDip);
+    outItems = m_text->GetScrollbarMenu (ev.positionDip);
     return true;
 }
 
@@ -649,12 +649,12 @@ bool PreviewTextView::TryGetSelectionDetail (std::wstring & outDetail) const
 
 
 
-    if (!IsShowing() || !m_text->GetSelection().HasSelection())
+    if (!IsShowing() || !m_text->HasSelection())
     {
         return false;
     }
 
-    for (wchar_t ch : m_text->GetSelection().GetSelectionText())
+    for (wchar_t ch : m_text->GetSelectionText())
     {
         chars += (ch != L'\r' && ch != L'\n') ? 1 : 0;
     }

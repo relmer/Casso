@@ -54,6 +54,7 @@ public:
     static constexpr uint64_t  kCardHz     = 2'045'454;
     static constexpr size_t    kRomSize    = 0x8000;
     static constexpr size_t    kResetLow   = 0x7FFC;
+    static constexpr uint64_t  kPassCycles = 5;
 
 
     //  A ROM whose code, at $8000, stores `value` to `address` and loops.
@@ -122,6 +123,81 @@ public:
     }
 
 
+    //  A CPU at $0400 in NOP, JMP $0400, five cycles a pass.
+    static void StartPassLoop (FlatMemory & memory, DeviceCpu & cpu)
+    {
+        Cpu6502Registers  regs = {};
+
+
+
+        memory.bytes[0x0400] = 0xEA;
+        memory.bytes[0x0401] = 0x4C;
+        memory.bytes[0x0402] = 0x00;
+        memory.bytes[0x0403] = 0x04;
+
+        Assert::AreEqual (S_OK, cpu.Initialize (memory));
+        cpu.Reset();
+
+        regs    = cpu.GetRegisters();
+        regs.pc = 0x0400;
+        cpu.SetRegisters (regs);
+    }
+
+
+    static uint64_t SkipWholePasses (uint64_t cyclesLeft)
+    {
+        return cyclesLeft / kPassCycles * kPassCycles;
+    }
+
+
+    //  A skipped run ends at the same cycle and address as one that runs
+    //  every pass, in far fewer instructions.
+    TEST_METHOD (DeviceCpu_SkippedIdlePassesEndWhereRunPassesEnd)
+    {
+        constexpr uint64_t  kTarget = 1003;
+
+        FlatMemory  skipMemory;
+        FlatMemory  runMemory;
+        DeviceCpu   skipping;
+        DeviceCpu   running;
+
+
+
+        StartPassLoop (skipMemory, skipping);
+        StartPassLoop (runMemory, running);
+        skipping.SetIdleLoop (0x0400, kPassCycles, SkipWholePasses);
+
+        skipping.RunUntil (kTarget);
+        running.RunUntil (kTarget);
+
+        Assert::AreEqual (running.GetCycles(), skipping.GetCycles());
+        Assert::AreEqual (running.GetPC(), skipping.GetPC());
+        Assert::IsTrue (skipping.GetInstructions() <= 2);
+        Assert::IsTrue (running.GetInstructions() > 100);
+    }
+
+
+    //  Between frames, the CPU stops in the loop less than a pass short.
+    TEST_METHOD (DeviceCpu_BetweenFramesStopsAtTheIdleLoop)
+    {
+        constexpr uint64_t  kTarget = 1003;
+
+        FlatMemory  memory;
+        DeviceCpu   cpu;
+
+
+
+        StartPassLoop (memory, cpu);
+        cpu.SetIdleLoop (0x0400, kPassCycles, SkipWholePasses);
+
+        cpu.RunUntil (kTarget, CatchUpKind::BetweenFrames);
+
+        Assert::AreEqual ((Word) 0x0400, cpu.GetPC());
+        Assert::IsTrue (cpu.GetCycles() < kTarget && kTarget - cpu.GetCycles() < kPassCycles);
+        Assert::AreEqual ((uint64_t) 0, cpu.GetInstructions());
+    }
+
+
     //  The card's CPU runs at 2.046 MHz against the Apple's clock, brought up
     //  to date by the Apple's accesses; its slot page is RAM $7B00-$7BFF.
     TEST_METHOD (Card_CpuFollowsTheHostClock)
@@ -134,7 +210,7 @@ public:
 
 
         Assert::AreEqual (S_OK, card.SetFirmware (MakeRom (0x7B01, 0x20)));
-        card.SetHostClock (&hostCycles, kHostHz);
+        card.SetHostClock (&hostCycles, &hostCycles, kHostHz);
         start = card.GetCardCpu().GetCycles();
 
         hostCycles = kHostHz / 10;
@@ -213,4 +289,54 @@ public:
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), memory.SetFirmware (std::vector<Byte> (0x4000, 0)));
         Assert::IsFalse (memory.HasFirmware());
     }
+
+    //  A peek of the slot page has the card's RAM as of its last catch-up
+    //  and runs the card's CPU no further; the read that follows runs it.
+    TEST_METHOD (Peek_SlotPageDoesNotRunTheCpu)
+    {
+        MemoryBus              bus;
+        Apple35ControllerCard  card (kSlot, bus);
+        uint64_t               hostCycles = 0;
+        uint64_t               start      = 0;
+        Byte                   peeked     = 0xFF;
+
+
+
+        Assert::AreEqual (S_OK, card.SetFirmware (MakeRom (0x7B01, 0x20)));
+        card.SetHostClock (&hostCycles, &hostCycles, kHostHz);
+        start = card.GetCardCpu().GetCycles();
+
+        hostCycles = kHostHz / 10;
+
+        peeked = card.PeekSlotPage (0xC501);
+        Assert::AreEqual ((Byte) 0, peeked, L"the card's CPU has not stored the byte yet");
+        Assert::AreEqual (start, card.GetCardCpu().GetCycles(), L"the peek ran no cycle");
+        Assert::IsFalse  (card.IsExpansionRomSelected());
+
+        Assert::AreEqual ((Byte) 0x20, card.OnSlotPageAccess (0xC501, false, 0));
+        peeked = card.PeekSlotPage (0xC501);
+        Assert::AreEqual ((Byte) 0x20, peeked);
+    }
+
+
+    //  A peek in the card's I/O window doesn't change the bank the last
+    //  access latched, and a peek of the expansion window has the RAM at that bank.
+    TEST_METHOD (Peek_IoWindowKeepsTheBank)
+    {
+        MemoryBus              bus;
+        Apple35ControllerCard  card (kSlot, bus);
+        Byte                   peeked = 0;
+
+
+
+        card.Read (0xC0D3);
+        card.GetCardMemory().GetRam()[3 * 0x400 + 0x10] = 0x6C;
+
+        Assert::IsTrue   (card.TryPeekIo (0xC0D7, peeked));
+        Assert::AreEqual ((Byte) 3, card.GetBank());
+
+        peeked = card.PeekExpansionRom (0xC810);
+        Assert::AreEqual ((Byte) 0x6C, peeked);
+    }
+
 };

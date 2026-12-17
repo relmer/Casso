@@ -54,6 +54,11 @@ public:
     bool                 HandleKey      (WPARAM vk, bool shift, bool ctrl);
     bool                 TryClickButton (int commandId);
 
+    //  The dialog's text as Windows' message box copies it: the title, the
+    //  text of every shown label, then the buttons' labels, between lines of
+    //  dashes.
+    static std::wstring  BuildCopyText  (const std::wstring & title, IDxuiControl * root);
+
     bool  IsActive       () const { return m_isActive; }
     bool  IsModalDone    () const { return m_isModalDone; }
     int   GetModalResult () const { return m_modalResult; }
@@ -61,10 +66,12 @@ public:
 private:
     bool  MoveFocusByTab    (bool shift);
     bool  RouteKeyToFocused (WPARAM vk, bool shift);
+    bool  TryClickAccessKey (WPARAM vk);
     void  WireButtons       ();
 
-    static DxuiButton  * FindButtonById (IDxuiControl * node, int commandId);
-    static void          ForEachButton  (IDxuiControl * node, const std::function<void (DxuiButton *)> & fn);
+    static DxuiButton  * FindButtonById      (IDxuiControl * node, int commandId);
+    static void          ForEachButton       (IDxuiControl * node, const std::function<void (DxuiButton *)> & fn);
+    static void          ForEachShownControl (IDxuiControl * node, const std::function<void (IDxuiControl *)> & fn);
 
     IDxuiDialogHost   & m_host;
     DxuiFocusManager  & m_focus;

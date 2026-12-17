@@ -40,67 +40,6 @@ std::string Disassembler::FormatHexWord (Word value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Disassembler::FormatOperand
-//
-//  The text form each addressing mode takes. A branch shows its TARGET rather
-//  than its displacement, because the displacement is the one number nobody
-//  reading a listing wants to add up by hand.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string Disassembler::FormatOperand (
-    GlobalAddressingMode::AddressingMode    mode,
-    std::span<const Byte>                   operand,
-    Word                                    instructionAddress)
-{
-    constexpr size_t  kBranchLength    = 2;
-    constexpr size_t  kBitBranchLength = 3;
-
-
-
-    Byte  low  = (operand.size() >= 1) ? operand[0] : 0;
-    Byte  high = (operand.size() >= 2) ? operand[1] : 0;
-    Word  word = (Word) (low | (high << 8));
-
-
-
-    switch (mode)
-    {
-        case GlobalAddressingMode::Immediate:          return "#$" + FormatHexByte (low);
-        case GlobalAddressingMode::ZeroPage:           return "$" + FormatHexByte (low);
-        case GlobalAddressingMode::ZeroPageX:          return "$" + FormatHexByte (low) + ",X";
-        case GlobalAddressingMode::ZeroPageY:          return "$" + FormatHexByte (low) + ",Y";
-        case GlobalAddressingMode::Absolute:           return "$" + FormatHexWord (word);
-        case GlobalAddressingMode::JumpAbsolute:       return "$" + FormatHexWord (word);
-        case GlobalAddressingMode::AbsoluteX:          return "$" + FormatHexWord (word) + ",X";
-        case GlobalAddressingMode::AbsoluteY:          return "$" + FormatHexWord (word) + ",Y";
-        case GlobalAddressingMode::ZeroPageXIndirect:  return "($" + FormatHexByte (low) + ",X)";
-        case GlobalAddressingMode::ZeroPageIndirectY:  return "($" + FormatHexByte (low) + "),Y";
-        case GlobalAddressingMode::ZeroPageIndirect:   return "($" + FormatHexByte (low) + ")";
-        case GlobalAddressingMode::AbsoluteXIndirect:  return "($" + FormatHexWord (word) + ",X)";
-        case GlobalAddressingMode::JumpIndirect:       return "($" + FormatHexWord (word) + ")";
-        case GlobalAddressingMode::JumpIndirectCmos:   return "($" + FormatHexWord (word) + ")";
-        case GlobalAddressingMode::Accumulator:        return "A";
-        case GlobalAddressingMode::SingleByteNoOperand: return "";
-
-        case GlobalAddressingMode::Relative:
-            return "$" + FormatHexWord ((Word) (instructionAddress + kBranchLength + (SByte) low));
-
-        case GlobalAddressingMode::ZeroPageRelative:
-            return "$" + FormatHexByte (low) + ",$"
-                 + FormatHexWord ((Word) (instructionAddress + kBitBranchLength + (SByte) high));
-
-        default:
-            return "";
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Disassembler::FormatLine
 //
 //  Address, the bytes padded to `bytesWidth` characters, mnemonic,
@@ -108,7 +47,7 @@ std::string Disassembler::FormatOperand (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string Disassembler::FormatLine (const DisassembledLine & line, size_t bytesWidth)
+std::string Disassembler::FormatLine (const DisassembledInstruction & line, size_t bytesWidth)
 {
     std::string  text = FormatHexWord (line.address) + "  ";
     std::string  hex;
@@ -161,11 +100,11 @@ std::string Disassembler::FormatLine (const DisassembledLine & line, size_t byte
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disassembler::Disassemble (
-    std::span<const Byte>            bytes,
-    Word                             origin,
-    const Microcode                * instructionSet,
-    std::vector<DisassembledLine>  & outLines,
-    const DisassemblyOptions       & options)
+    std::span<const Byte>                   bytes,
+    Word                                    origin,
+    const Microcode                       * instructionSet,
+    std::vector<DisassembledInstruction>  & outLines,
+    const DisassemblyContext              & options)
 {
     size_t  at    = 0;
     size_t  count = bytes.size();
@@ -181,8 +120,8 @@ void Disassembler::Disassemble (
 
     while (at < count)
     {
-        DisassembledLine  line;
-        Byte              opcode = bytes[at];
+        DisassembledInstruction  line;
+        Byte                     opcode = bytes[at];
 
         if (!TryDecodeOne (bytes, at, origin, instructionSet, options, line))
         {
@@ -199,8 +138,8 @@ void Disassembler::Disassemble (
         if (opcode == s_kJsrOpcode && options.mliEntry.has_value() && at + 3 <= count &&
             (Word) (line.bytes[1] | (line.bytes[2] << 8)) == *options.mliEntry)
         {
-            DisassembledLine  call;
-            DisassembledLine  parameters;
+            DisassembledInstruction  call;
+            DisassembledInstruction  parameters;
 
             call.address   = (Word) (origin + at);
             call.bytes     = { bytes[at] };
@@ -245,18 +184,17 @@ bool Disassembler::TryDecodeOne (
     size_t                        at,
     Word                          origin,
     const Microcode             * instructionSet,
-    const DisassemblyOptions    & options,
-    DisassembledLine            & outLine)
+    const DisassemblyContext    & options,
+    DisassembledInstruction     & outLine)
 {
     Byte                                  opcode       = 0;
     const UndocumentedOpcode            * undocumented = nullptr;
     GlobalAddressingMode::AddressingMode  mode         = GlobalAddressingMode::SingleByteNoOperand;
-    size_t                                operandSize  = 0;
     size_t                                length       = 0;
 
 
 
-    outLine = DisassembledLine();
+    outLine = DisassembledInstruction();
 
     if (instructionSet == nullptr || at >= bytes.size())
     {
@@ -266,8 +204,7 @@ bool Disassembler::TryDecodeOne (
     opcode          = bytes[at];
     undocumented    = (!instructionSet[opcode].isLegal && options.nmosUndocumented) ? FindUndocumented (opcode) : nullptr;
     mode            = (undocumented != nullptr) ? undocumented->mode : instructionSet[opcode].globalAddressingMode;
-    operandSize     = OpcodeTable::GetOperandSize (mode);
-    length          = 1 + operandSize;
+    length          = 1 + OpcodeTable::GetOperandSize (mode);
     outLine.address = (Word) (origin + at);
 
     if (!instructionSet[opcode].isLegal && undocumented == nullptr)
@@ -285,9 +222,11 @@ bool Disassembler::TryDecodeOne (
     }
 
     outLine.bytes.assign (bytes.begin() + (ptrdiff_t) at, bytes.begin() + (ptrdiff_t) (at + length));
-    outLine.mnemonic  = (undocumented != nullptr) ? undocumented->mnemonic : instructionSet[opcode].instructionName;
-    outLine.operand   = FormatOperand (mode, bytes.subspan (at + 1, operandSize), outLine.address);
-    outLine.isDefined = true;
+    outLine.mnemonic   = (undocumented != nullptr) ? undocumented->mnemonic : instructionSet[opcode].instructionName;
+    outLine.isDefined  = true;
+    outLine.documented = undocumented == nullptr && !instructionSet[opcode].assemblerHidden;
+
+    FormatOperand (mode, outLine.address, bytes.subspan (at, length), outLine);
 
     ApplySymbol (outLine, mode, options);
 
@@ -323,7 +262,7 @@ bool Disassembler::IsUndocumented (const Microcode * instructionSet, Byte opcode
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> Disassembler::GetOperandAddress (const Microcode * instructionSet, const DisassembledLine & line)
+std::optional<Word> Disassembler::GetOperandAddress (const Microcode * instructionSet, const DisassembledInstruction & line)
 {
     GlobalAddressingMode::AddressingMode  mode = GlobalAddressingMode::SingleByteNoOperand;
 
@@ -391,7 +330,7 @@ const Disassembler::UndocumentedOpcode * Disassembler::FindUndocumented (Byte op
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::AddressingMode mode, const DisassemblyOptions & options)
+void Disassembler::ApplySymbol (DisassembledInstruction & line, GlobalAddressingMode::AddressingMode mode, const DisassemblyContext & options)
 {
     Word                  target    = 0;
     std::string           number;
@@ -442,6 +381,24 @@ void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::A
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disassembler::Disassembler
+//
+//  The table is borrowed, not copied: it belongs to the CPU whose memory is
+//  being disassembled, so a 6502 and a 65C02 each decode with their own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Disassembler::Disassembler (const Microcode * instructionSet) :
+    m_instructionSet (instructionSet)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disassembler::FindSymbol
 //
 //  $C080-$C08F indexed is a slot card's I/O, so only `slotSymbols` has a
@@ -450,7 +407,7 @@ void Disassembler::ApplySymbol (DisassembledLine & line, GlobalAddressingMode::A
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string * Disassembler::FindSymbol (const DisassemblyOptions & options, Word address, bool isStore, bool isIndexed)
+const std::string * Disassembler::FindSymbol (const DisassemblyContext & options, Word address, bool isStore, bool isIndexed)
 {
     const std::map<Word, std::string>            * table    = options.symbols;
     bool                                           isSlotIo = isIndexed && address >= kSlotIoFirst && address <= kSlotIoLast;
@@ -484,6 +441,298 @@ const std::string * Disassembler::FindSymbol (const DisassemblyOptions & options
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Disassembler::GetLength
+//
+//  An opcode the table does not define is one byte long, which is how the
+//  Monitor steps over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t Disassembler::GetLength (Byte opcode) const
+{
+    const Microcode & microcode = m_instructionSet[opcode];
+    size_t            length    = 1;
+
+
+
+    if (microcode.isLegal)
+    {
+        length += OpcodeTable::GetOperandSize (microcode.globalAddressingMode);
+    }
+
+    return length;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::DisassembleOne
+//
+//  Decodes the instruction at the front of bytes, which must hold at least as
+//  many bytes as the instruction is long. Undocumented opcodes are the ones
+//  the table hides from the assembler; an undefined opcode decodes as ???.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disassembler::DisassembleOne (
+    Word                      address,
+    std::span<const Byte>     bytes,
+    DisassembledInstruction & instruction) const
+{
+    HRESULT   hr        = S_OK;
+    size_t    available = bytes.size();
+    size_t    length    = 0;
+    bool      hasOpcode = available > 0;
+
+
+
+    instruction = DisassembledInstruction();
+
+    CBRAEx (m_instructionSet, E_UNEXPECTED);
+    CBREx  (hasOpcode,        HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    length = GetLength (bytes[0]);
+    CBREx (available >= length, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    Decode (address, bytes.first (length), instruction);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::Decode
+//
+//  The decode itself, once the caller has established that bytes holds the
+//  whole instruction. It cannot fail, which is what lets the buffer walk use
+//  it without an error path for a case it has already ruled out.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disassembler::Decode (
+    Word                      address,
+    std::span<const Byte>     bytes,
+    DisassembledInstruction & instruction) const
+{
+    const Microcode & microcode = m_instructionSet[bytes[0]];
+
+
+
+    instruction            = DisassembledInstruction();
+    instruction.address    = address;
+    instruction.bytes.assign (bytes.begin(), bytes.end());
+    instruction.isDefined  = microcode.isLegal;
+    instruction.documented = microcode.isLegal && !microcode.assemblerHidden;
+    instruction.mnemonic   = microcode.isLegal ? microcode.instructionName : kUndefinedMnemonic;
+
+    if (microcode.isLegal)
+    {
+        FormatOperand (microcode.globalAddressingMode, address, bytes, instruction);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::FormatOperand
+//
+//  Zero-page operands print two digits and everything else four, as the
+//  Monitor's own listing does. Branches print their destination, not the
+//  displacement, because the displacement is the one number nobody reading a
+//  listing wants to add up by hand.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disassembler::FormatOperand (
+    GlobalAddressingMode::AddressingMode   mode,
+    Word                                   address,
+    std::span<const Byte>                  bytes,
+    DisassembledInstruction              & instruction)
+{
+    static constexpr Word  kBranchLength    = 2;
+    static constexpr Word  kBitBranchLength = 3;
+    Byte                   zp               = 0;
+    Word                   absolute         = 0;
+    Word                   target           = 0;
+
+
+
+    if (bytes.size() > 1)
+    {
+        zp = bytes[1];
+    }
+
+    if (bytes.size() > 2)
+    {
+        absolute = (Word) (bytes[1] | (bytes[2] << 8));
+    }
+
+    switch (mode)
+    {
+    case GlobalAddressingMode::Immediate:         instruction.operand = std::format ("#${:02X}",     zp);       break;
+    case GlobalAddressingMode::ZeroPage:          instruction.operand = std::format ("${:02X}",      zp);       break;
+    case GlobalAddressingMode::ZeroPageX:         instruction.operand = std::format ("${:02X},X",    zp);       break;
+    case GlobalAddressingMode::ZeroPageY:         instruction.operand = std::format ("${:02X},Y",    zp);       break;
+    case GlobalAddressingMode::ZeroPageXIndirect: instruction.operand = std::format ("(${:02X},X)",  zp);       break;
+    case GlobalAddressingMode::ZeroPageIndirectY: instruction.operand = std::format ("(${:02X}),Y",  zp);       break;
+    case GlobalAddressingMode::ZeroPageIndirect:  instruction.operand = std::format ("(${:02X})",    zp);       break;
+    case GlobalAddressingMode::Absolute:          instruction.operand = std::format ("${:04X}",      absolute); break;
+    case GlobalAddressingMode::AbsoluteX:         instruction.operand = std::format ("${:04X},X",    absolute); break;
+    case GlobalAddressingMode::AbsoluteY:         instruction.operand = std::format ("${:04X},Y",    absolute); break;
+    case GlobalAddressingMode::JumpIndirect:
+    case GlobalAddressingMode::JumpIndirectCmos:  instruction.operand = std::format ("(${:04X})",    absolute); break;
+    case GlobalAddressingMode::AbsoluteXIndirect: instruction.operand = std::format ("(${:04X},X)",  absolute); break;
+
+    case GlobalAddressingMode::JumpAbsolute:
+        instruction.hasTarget = true;
+        instruction.target    = absolute;
+        instruction.operand   = std::format ("${:04X}", absolute);
+        break;
+
+    case GlobalAddressingMode::Relative:
+        target                = (Word) (address + kBranchLength + (SByte) zp);
+        instruction.hasTarget = true;
+        instruction.target    = target;
+        instruction.operand   = std::format ("${:04X}", target);
+        break;
+
+    case GlobalAddressingMode::ZeroPageRelative:
+        target                = (Word) (address + kBitBranchLength + (SByte) bytes[2]);
+        instruction.hasTarget = true;
+        instruction.target    = target;
+        instruction.operand   = std::format ("${:02X},${:04X}", zp, target);
+        break;
+
+    case GlobalAddressingMode::Accumulator:
+        instruction.operand = "A";
+        break;
+
+    case GlobalAddressingMode::SingleByteNoOperand:
+    default:
+        break;
+    }
+
+    SetOperandAddress (mode, zp, absolute, instruction);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::SetOperandAddress
+//
+//  A branch or jump names its destination, which FormatOperand has already
+//  worked out as the target; every other mode that reaches memory names the
+//  address in its operand bytes. Immediate, accumulator and implied modes
+//  name none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disassembler::SetOperandAddress (
+    GlobalAddressingMode::AddressingMode   mode,
+    Byte                                   zp,
+    Word                                   absolute,
+    DisassembledInstruction              & instruction)
+{
+    switch (mode)
+    {
+    case GlobalAddressingMode::ZeroPage:
+    case GlobalAddressingMode::ZeroPageX:
+    case GlobalAddressingMode::ZeroPageY:
+    case GlobalAddressingMode::ZeroPageXIndirect:
+    case GlobalAddressingMode::ZeroPageIndirectY:
+    case GlobalAddressingMode::ZeroPageIndirect:
+        instruction.hasOperandAddress = true;
+        instruction.operandAddress    = zp;
+        break;
+
+    case GlobalAddressingMode::Absolute:
+    case GlobalAddressingMode::AbsoluteX:
+    case GlobalAddressingMode::AbsoluteY:
+    case GlobalAddressingMode::JumpIndirect:
+    case GlobalAddressingMode::JumpIndirectCmos:
+    case GlobalAddressingMode::AbsoluteXIndirect:
+        instruction.hasOperandAddress = true;
+        instruction.operandAddress    = absolute;
+        break;
+
+    default:
+        instruction.hasOperandAddress = instruction.hasTarget;
+        instruction.operandAddress    = instruction.target;
+        break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::SubstituteSymbol
+//
+//  The four-digit form is tried before the two-digit one, and the LAST match
+//  is the one replaced: a bit branch prints its zero-page byte first and its
+//  destination last, and the destination is the address it names.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Disassembler::SubstituteSymbol (const std::string & operand, Word address, const std::string & name)
+{
+    static constexpr Word  kLastZeroPage = 0x00FF;
+    std::string            forms[2]      = { std::format ("${:04X}", address), std::string() };
+    std::string            result        = operand;
+    size_t                 at            = std::string::npos;
+
+
+
+    if (name.empty())
+    {
+        return result;
+    }
+
+    if (address <= kLastZeroPage)
+    {
+        forms[1] = std::format ("${:02X}", address);
+    }
+
+    for (const std::string & form : forms)
+    {
+        at = form.empty() ? std::string::npos : result.rfind (form);
+
+        while (at != std::string::npos && !IsAddressAt (result, at, form.size()))
+        {
+            at = (at == 0) ? std::string::npos : result.rfind (form, at - 1);
+        }
+
+        if (at != std::string::npos)
+        {
+            return result.replace (at, form.size(), name);
+        }
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Disassembler::FindLongSymbol
 //
 //  A 24-bit address in `longSymbols` gets that name. Otherwise, in bank $00,
@@ -492,7 +741,7 @@ const std::string * Disassembler::FindSymbol (const DisassemblyOptions & options
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const std::string * Disassembler::FindLongSymbol (const DisassemblyOptions & options, uint32_t address, bool isStore, bool isIndexed)
+const std::string * Disassembler::FindLongSymbol (const DisassemblyContext & options, uint32_t address, bool isStore, bool isIndexed)
 {
     uint32_t                                         bank   = address & kBankMask;
     Word                                             offset = (Word) (address & kOffsetMask);
@@ -512,6 +761,30 @@ const std::string * Disassembler::FindLongSymbol (const DisassemblyOptions & opt
     }
 
     return isIo ? FindSymbol (options, offset, isStore, isIndexed) : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disassembler::IsAddressAt
+//
+//  Whether the dollar form at `at` is a whole address: not an immediate
+//  value (which is a number, not a location) and not the front of a longer
+//  hex number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disassembler::IsAddressAt (const std::string & operand, size_t at, size_t length)
+{
+    bool  isImmediate = at > 0 && operand[at - 1] == '#';
+    bool  runsOn      = at + length < operand.size() && std::isxdigit ((unsigned char) operand[at + length]);
+
+
+
+    return !isImmediate && !runsOn;
 }
 
 

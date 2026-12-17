@@ -11,6 +11,7 @@
 // into a launch that now needs it nowhere.
 #include "Painter.vs.h"
 #include "Painter.ps.h"
+#include "Core/DxuiThread.h"
 
 
 
@@ -85,6 +86,7 @@ void DxuiPainter::Shutdown()
     m_depthState.Reset();
     m_rasterState.Reset();
     m_blendState.Reset();
+    m_eraseBlendState.Reset();
     m_layout.Reset();
     m_ps.Reset();
     m_vs.Reset();
@@ -254,6 +256,13 @@ HRESULT DxuiPainter::CreatePipelineState()
     hr = m_device->CreateBlendState (&blend, &m_blendState);
     CHRA (hr);
 
+    // Erase: every channel of what is there scaled by (1 - source alpha).
+    blend.RenderTarget[0].SrcBlend      = D3D11_BLEND_ZERO;
+    blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+
+    hr = m_device->CreateBlendState (&blend, &m_eraseBlendState);
+    CHRA (hr);
+
     raster.FillMode        = D3D11_FILL_SOLID;
     raster.CullMode        = D3D11_CULL_NONE;
     raster.ScissorEnable   = FALSE;
@@ -345,6 +354,7 @@ HRESULT DxuiPainter::Begin (int viewportWidthPx, int viewportHeightPx, ID3D11Ren
     m_viewportHeightPx = viewportHeightPx;
     m_vertices.clear();
     m_clips.clear();
+    m_erase            = false;
     m_betweenBeginEnd  = true;
     m_hasClip          = false;
     m_customTarget     = pCustomTarget;
@@ -386,55 +396,6 @@ DxuiPainter::Vertex DxuiPainter::MakeVertex (uint32_t argbColor, float alphaMult
     v.g = g * a;
     v.b = b * a;
     v.a = a;
-
-    return v;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  LerpVertex
-//
-//  Every field, position included, since PushQuad overwrites the position
-//  afterward anyway.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-DxuiPainter::Vertex DxuiPainter::LerpVertex (const Vertex & a, const Vertex & b, float t)
-{
-    Vertex  v;
-
-
-
-    v.x      = a.x      + (b.x      - a.x)      * t;
-    v.y      = a.y      + (b.y      - a.y)      * t;
-    v.r      = a.r      + (b.r      - a.r)      * t;
-    v.g      = a.g      + (b.g      - a.g)      * t;
-    v.b      = a.b      + (b.b      - a.b)      * t;
-    v.a      = a.a      + (b.a      - a.a)      * t;
-    v.localX = a.localX + (b.localX - a.localX) * t;
-    v.localY = a.localY + (b.localY - a.localY) * t;
-    v.shape0 = a.shape0 + (b.shape0 - a.shape0) * t;
-    v.shape1 = a.shape1 + (b.shape1 - a.shape1) * t;
-    v.shape2 = a.shape2 + (b.shape2 - a.shape2) * t;
-    v.shape3 = a.shape3 + (b.shape3 - a.shape3) * t;
-    v.kind   = a.kind;
-    v.edge0  = a.edge0  + (b.edge0  - a.edge0)  * t;
-    v.edge1  = a.edge1  + (b.edge1  - a.edge1)  * t;
-    v.edge2  = a.edge2  + (b.edge2  - a.edge2)  * t;
-    v.edge3  = a.edge3  + (b.edge3  - a.edge3)  * t;
-    v.band0  = a.band0;
-    v.band1  = a.band1;
-    v.band2  = a.band2;
-    v.diskX  = a.diskX;
-    v.diskY  = a.diskY;
-    v.ring0  = a.ring0;
-    v.ring1  = a.ring1;
-    v.ring2  = a.ring2;
-    v.ring3  = a.ring3;
 
     return v;
 }
@@ -534,93 +495,80 @@ void DxuiPainter::PushQuad (
     const Vertex & bottomLeft,
     const Vertex & bottomRight)
 {
-    Vertex    tl        = topLeft;
-    Vertex    tr        = topRight;
-    Vertex    bl        = bottomLeft;
-    Vertex    br        = bottomRight;
-    float     x0        = xPx + m_originXPx;
-    float     y0        = yPx + m_originYPx;
-    float     cx0       = x0;
-    float     cy0       = y0;
-    float     cx1       = x0 + widthPx;
-    float     cy1       = y0 + heightPx;
-    float     u0        = 0.0f;
-    float     u1        = 0.0f;
-    float     v0        = 0.0f;
-    float     v1        = 0.0f;
-    bool      isTrimmed = false;
-    size_t    count     = m_vertices.size();
-    Vertex  * out       = nullptr;
+    Vertex       tl        = topLeft;
+    Vertex       tr        = topRight;
+    Vertex       bl        = bottomLeft;
+    Vertex       br        = bottomRight;
+    float        x0        = xPx + m_originXPx;
+    float        y0        = yPx + m_originYPx;
+    float        x1        = x0 + widthPx;
+    float        y1        = y0 + heightPx;
+    float        u0        = 0.0f;
+    float        v0        = 0.0f;
+    float        u1        = 1.0f;
+    float        v1        = 1.0f;
+    bool         isClipped = m_hasClip || !m_clips.empty();
+    D2D1_RECT_F  rectClip  = {};
+    size_t       count     = m_vertices.size();
+    Vertex     * out       = nullptr;
 
 
 
     //  A quad wholly outside the target is never drawn, once the target's
     //  size is known.
     if (m_viewportWidthPx > 0 && m_viewportHeightPx > 0 &&
-        (x0 >= static_cast<float> (m_viewportWidthPx) || y0 >= static_cast<float> (m_viewportHeightPx) || x0 + widthPx <= 0.0f || y0 + heightPx <= 0.0f))
+        (x0 >= static_cast<float> (m_viewportWidthPx) || y0 >= static_cast<float> (m_viewportHeightPx) || x1 <= 0.0f || y1 <= 0.0f))
     {
         return;
     }
 
-    // The clip trims the quad itself rather than discarding pixels. Every
-    // vertex attribute -- color, shape-local position, edge distances -- is
-    // affine in screen position across an axis-aligned quad, so the trimmed
-    // corners interpolate to exactly what the pixel shader would have seen
-    // there, and a clipped rounded rect keeps its curve. The rect SetClipRect
-    // set and the innermost one PushClipRect pushed both apply, so the quad
-    // keeps only what lies inside both.
-    if (m_hasClip || !m_clips.empty())
+    // The origin is applied HERE and only here: every primitive, spans and
+    // arcs included, reaches the vertex buffer through this function. So
+    // are the clips, the pushed stack and the one SetClipRect sets, which
+    // trim the quad itself rather than discarding pixels. Every vertex
+    // attribute -- color, shape-local position, edge distances -- is affine
+    // in screen position across an axis-aligned quad, so the trimmed corners
+    // interpolate to exactly what the pixel shader would have seen there,
+    // and a clipped rounded rect keeps its curve.
+    if (isClipped)
     {
-        if (m_hasClip)
-        {
-            cx0 = (std::max) (cx0, (float) m_clipPx.left);
-            cy0 = (std::max) (cy0, (float) m_clipPx.top);
-            cx1 = (std::min) (cx1, (float) m_clipPx.right);
-            cy1 = (std::min) (cy1, (float) m_clipPx.bottom);
-        }
-
-        if (!m_clips.empty())
-        {
-            cx0 = (std::max) (cx0, m_clips.back().left);
-            cy0 = (std::max) (cy0, m_clips.back().top);
-            cx1 = (std::min) (cx1, m_clips.back().right);
-            cy1 = (std::min) (cy1, m_clips.back().bottom);
-        }
-
-        if (cx1 <= cx0 || cy1 <= cy0 || widthPx <= 0.0f || heightPx <= 0.0f)
+        if (!m_clips.empty() && !TryClipRect (m_clips.back(), x0, y0, x1, y1))
         {
             return;
         }
 
-        isTrimmed = cx0 > x0 || cy0 > y0 || cx1 < x0 + widthPx || cy1 < y0 + heightPx;
+        if (m_hasClip)
+        {
+            rectClip = { (float) m_clipPx.left, (float) m_clipPx.top, (float) m_clipPx.right, (float) m_clipPx.bottom };
+
+            if (!TryClipRect (rectClip, x0, y0, x1, y1))
+            {
+                return;
+            }
+        }
+
+        if (widthPx > 0.0f)
+        {
+            u0 = (x0 - xPx - m_originXPx) / widthPx;
+            u1 = (x1 - xPx - m_originXPx) / widthPx;
+        }
+
+        if (heightPx > 0.0f)
+        {
+            v0 = (y0 - yPx - m_originYPx) / heightPx;
+            v1 = (y1 - yPx - m_originYPx) / heightPx;
+        }
+
+        tl = LerpCorners (topLeft, topRight, bottomLeft, bottomRight, u0, v0);
+        tr = LerpCorners (topLeft, topRight, bottomLeft, bottomRight, u1, v0);
+        bl = LerpCorners (topLeft, topRight, bottomLeft, bottomRight, u0, v1);
+        br = LerpCorners (topLeft, topRight, bottomLeft, bottomRight, u1, v1);
     }
 
-    //  A quad the clip trims has its corners moved in, every attribute
-    //  interpolated to the new corner; most quads lie wholly inside.
-    if (isTrimmed)
-    {
-        u0 = (cx0 - x0) / widthPx;
-        u1 = (cx1 - x0) / widthPx;
-        v0 = (cy0 - y0) / heightPx;
-        v1 = (cy1 - y0) / heightPx;
-
-        tl = LerpVertex (LerpVertex (topLeft, topRight, u0), LerpVertex (bottomLeft, bottomRight, u0), v0);
-        tr = LerpVertex (LerpVertex (topLeft, topRight, u1), LerpVertex (bottomLeft, bottomRight, u1), v0);
-        bl = LerpVertex (LerpVertex (topLeft, topRight, u0), LerpVertex (bottomLeft, bottomRight, u0), v1);
-        br = LerpVertex (LerpVertex (topLeft, topRight, u1), LerpVertex (bottomLeft, bottomRight, u1), v1);
-
-        x0       = cx0;
-        y0       = cy0;
-        widthPx  = cx1 - cx0;
-        heightPx = cy1 - cy0;
-    }
-
-    // The origin is applied HERE and only here: every primitive, spans and
-    // arcs included, reaches the vertex buffer through this function.
-    NdcFromPixel (x0,            y0,            tl.x, tl.y);
-    NdcFromPixel (x0 + widthPx,  y0,            tr.x, tr.y);
-    NdcFromPixel (x0,            y0 + heightPx, bl.x, bl.y);
-    NdcFromPixel (x0 + widthPx,  y0 + heightPx, br.x, br.y);
+    NdcFromPixel (x0, y0, tl.x, tl.y);
+    NdcFromPixel (x1, y0, tr.x, tr.y);
+    NdcFromPixel (x0, y1, bl.x, bl.y);
+    NdcFromPixel (x1, y1, br.x, br.y);
 
     // Two triangles per quad: (tl, tr, bl) and (bl, tr, br), written in place
     // after one resize.
@@ -641,25 +589,111 @@ void DxuiPainter::PushQuad (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PushClipRect
+//  TryClipRect
+//
+//  Cuts the rectangle from (x0, y0) to (x1, y1) down to the part inside the
+//  clip. False when nothing of it is left.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiPainter::PushClipRect (float xPx, float yPx, float widthPx, float heightPx)
+bool DxuiPainter::TryClipRect (const D2D1_RECT_F & clip, float & x0, float & y0, float & x1, float & y1)
 {
-    D2D1_RECT_F  clip = D2D1::RectF (xPx + m_originXPx, yPx + m_originYPx, xPx + m_originXPx + widthPx, yPx + m_originYPx + heightPx);
+    x0 = (std::max) (x0, clip.left);
+    y0 = (std::max) (y0, clip.top);
+    x1 = (std::min) (x1, clip.right);
+    y1 = (std::min) (y1, clip.bottom);
+
+    return x0 < x1 && y0 < y1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LerpCorners
+//
+//  A vertex at fraction (u, v) across a quad, every attribute interpolated
+//  from its four corners as the rasterizer would.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiPainter::Vertex DxuiPainter::LerpCorners (
+    const Vertex & topLeft,
+    const Vertex & topRight,
+    const Vertex & bottomLeft,
+    const Vertex & bottomRight,
+    float          u,
+    float          v)
+{
+    constexpr size_t  kFloats = sizeof (Vertex) / sizeof (float);
+
+
+
+    Vertex         out;
+    const float  * tl  = reinterpret_cast<const float *> (&topLeft);
+    const float  * tr  = reinterpret_cast<const float *> (&topRight);
+    const float  * bl  = reinterpret_cast<const float *> (&bottomLeft);
+    const float  * br  = reinterpret_cast<const float *> (&bottomRight);
+    float        * dst = reinterpret_cast<float *> (&out);
+
+
+
+    for (size_t i = 0; i < kFloats; i++)
+    {
+        float  top    = tl[i] + (tr[i] - tl[i]) * u;
+        float  bottom = bl[i] + (br[i] - bl[i]) * u;
+
+        dst[i] = top + (bottom - top) * v;
+    }
+
+    return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PushClip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::PushClip (float xPx, float yPx, float widthPx, float heightPx)
+{
+    D2D1_RECT_F  clip = { xPx + m_originXPx, yPx + m_originYPx, xPx + m_originXPx + widthPx, yPx + m_originYPx + heightPx };
 
 
 
     if (!m_clips.empty())
     {
-        clip.left   = (std::max) (clip.left,   m_clips.back().left);
-        clip.top    = (std::max) (clip.top,    m_clips.back().top);
-        clip.right  = (std::min) (clip.right,  m_clips.back().right);
-        clip.bottom = (std::min) (clip.bottom, m_clips.back().bottom);
+        if (!TryClipRect (m_clips.back(), clip.left, clip.top, clip.right, clip.bottom))
+        {
+            clip = { clip.left, clip.top, clip.left, clip.top };
+        }
     }
 
     m_clips.push_back (clip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PopClip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::PopClip()
+{
+    if (!m_clips.empty())
+    {
+        m_clips.pop_back();
+    }
 }
 
 
@@ -772,6 +806,34 @@ void DxuiPainter::FillGradientRect (
     DXUI_ASSERT_UI_THREAD();
 
     PushQuad (xPx, yPx, widthPx, heightPx, top, top, bottom, bottom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FillHorizontalGradientRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPainter::FillHorizontalGradientRect (
+    float     xPx,
+    float     yPx,
+    float     widthPx,
+    float     heightPx,
+    uint32_t  argbLeft,
+    uint32_t  argbRight)
+{
+    Vertex  left  = MakeVertex (argbLeft,  m_globalAlpha);
+    Vertex  right = MakeVertex (argbRight, m_globalAlpha);
+
+
+
+    DXUI_ASSERT_UI_THREAD();
+
+    PushQuad (xPx, yPx, widthPx, heightPx, left, right, left, right);
 }
 
 
@@ -1667,7 +1729,7 @@ HRESULT DxuiPainter::Flush (ID3D11RenderTargetView * pRtv)
     m_context->RSSetViewports (1, &vp);
 
     m_context->OMSetRenderTargets (1, rtvs, nullptr);
-    m_context->OMSetBlendState        (m_blendState.Get(), blendFactor, 0xFFFFFFFF);
+    m_context->OMSetBlendState        (m_erase ? m_eraseBlendState.Get() : m_blendState.Get(), blendFactor, 0xFFFFFFFF);
     m_context->OMSetDepthStencilState (m_depthState.Get(), 0);
     m_context->RSSetState             (m_rasterState.Get());
 

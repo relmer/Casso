@@ -69,6 +69,10 @@ public:
 
     void  SetSeverity (Severity severity) { m_severity = severity; }
 
+    //  For a banner drawn over other content: the theme's panel fill is
+    //  painted under the tint, so the content under it isn't visible through it.
+    void  SetOverContent (bool isOverContent) { m_isOverContent = isOverContent; }
+
     Severity              GetSeverity () const { return m_severity; }
     const std::wstring  & GetText     () const { return m_text; }
 
@@ -123,8 +127,9 @@ public:
     void  SetOnAction (ActionFn action) { m_onAction = std::move (action); }
 
     //  Each action's width, in DIPs, for a label longer than the default
-    //  width fits.
-    void  SetActionWidthDip (float widthDip) { m_actionWidthDip = widthDip; }
+    //  width fits; unset, each action is as wide as its label, and no
+    //  narrower than the default.
+    void  SetActionWidthDip (float widthDip) { m_actionWidthDip = widthDip; m_isActionWidthSet = true; }
 
     //  The actions move onto a row under the text, at the trailing edge,
     //  while beside them the text would be narrower than this many DIPs. For
@@ -213,7 +218,8 @@ public:
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
 
 private:
-    Severity  m_severity = Severity::Info;
+    Severity  m_severity      = Severity::Info;
+    bool      m_isOverContent = false;
 
     // Geometry (DIP; scaled into the layout space via the scaler).
     static constexpr float  s_kPadXDip      = 12.0f;   // left / right inner padding
@@ -226,12 +232,16 @@ private:
     static constexpr float  s_kEstGlyphEm   = 0.55f;   // avg glyph width (generous -> no clip)
 
     // The trailing controls: buttons, the close box, and the X drawn in it.
-    static constexpr float  s_kActionWidthDip  = 96.0f;
+    static constexpr float  s_kActionWidthDip  = 96.0f;   // the narrowest an action is; a longer label widens it
     static constexpr float  s_kActionHeightDip = 26.0f;
     static constexpr float  s_kActionGapDip    = 8.0f;
     static constexpr float  s_kEdgePadDip      = 10.0f;
     static constexpr float  s_kCloseBoxDip     = 26.0f;
     static constexpr float  s_kCloseGlyphDip   = 10.0f;
+
+    //  An action's width: its label's, as a dialog button's, but no narrower
+    //  than s_kActionWidthDip, or the width SetActionWidthDip set.
+    float  GetActionWidthDip (const DxuiButton & action) const;
 
     // The info badge's pen, as a fraction of the icon box: one weight for the
     // ring and the "i", which is what makes the mark read as monoline.
@@ -316,9 +326,10 @@ private:
     const wchar_t * m_iconGlyph = nullptr;
 
     //  See SetActionWidthDip and SetStackBelowDip.
-    float           m_actionWidthDip = s_kActionWidthDip;
-    float           m_stackBelowDip  = 0.0f;
-    bool            m_isActionsBelow = false;
+    float           m_actionWidthDip   = s_kActionWidthDip;
+    bool            m_isActionWidthSet = false;
+    float           m_stackBelowDip    = 0.0f;
+    bool            m_isActionsBelow   = false;
 
     //  See SetActions and SetDismissible.
     std::vector<std::unique_ptr<DxuiButton>>  m_actions;

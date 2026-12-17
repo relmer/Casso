@@ -14,6 +14,8 @@
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -306,7 +308,7 @@ public:
         }
 
         machine.GetCpu()->SetPC (kCodeOrg);
-        machine.RunCycles (200'000ULL);
+        machine.GetRunner().RunCycles (200'000ULL);
 
         // Frame track 0 back into nibbles and search for the payload.
         nibbles = FrameTrack (*img, 0);

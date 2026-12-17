@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 
@@ -70,6 +72,23 @@ Byte Apple2cPlusDiskPort::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryPeekIo
+//
+//  The IWM's byte for the switch, with the drives left where they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cPlusDiskPort::TryPeekIo (Word address, Byte & value)
+{
+    return m_port.GetIwm().TryPeekAccess (address & kSwitchMask, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Write
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -91,15 +110,36 @@ void Apple2cPlusDiskPort::Write (Word address, Byte value)
 //  5.25-inch drives were enabled for the access and Q7 is off: the
 //  controller has the floppy's data and status registers, and the write
 //  handshake is the IWM's whatever drive is enabled. ROM 05 waits on the
-//  handshake while it probes the SmartPort bus with drive 1 selected.
+//  handshake while it probes the SmartPort bus with drive 1 selected. The
+//  enable is the one the controller worked out before its access, from the
+//  IWM as it was then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Apple2cPlusDiskPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byte & outValue)
 {
-    outValue = m_port.Access (offset, isWrite, value);
+    m_floppies = AreFloppiesEnabled();
+    outValue   = m_port.Access (offset, isWrite, value);
 
-    return !m_floppies || m_port.GetIwm().IsWriting();
+    return IsPorts (m_floppies, m_port.GetIwm().GetSwitches());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPorts
+//
+//  Whether a read's byte is the port's, with the switches as they are
+//  after the access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cPlusDiskPort::IsPorts (bool areFloppiesEnabled, const Iwm::SwitchState & after)
+{
+    return !areFloppiesEnabled || after.q7;
 }
 
 
@@ -110,26 +150,43 @@ bool Apple2cPlusDiskPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byt
 //
 //  AreFloppiesEnabled
 //
-//  Called before each access, with the IWM's state from before it. A
-//  5.25-inch drive has no 3.5 select input: that pin is ground on the Disk
-//  IIc's connector. At startup, ROM 05 reads drive 1 with 3.5 select off; a
-//  5.25-inch drive returns nibbles there, and only then does ROM 05 run the
-//  slot 6 firmware. An Apple 3.5 Drive ahead of it on the chain is drive 1
-//  while 3.5 select is on.
+//  From the IWM's state before the access. A 5.25-inch drive has no 3.5
+//  select input: that pin is ground on the Disk IIc's connector. At
+//  startup, ROM 05 reads drive 1 with 3.5 select off; a 5.25-inch drive
+//  returns nibbles there, and only then does ROM 05 run the slot 6
+//  firmware. An Apple 3.5 Drive ahead of it on the chain is drive 1 while
+//  3.5 select is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cPlusDiskPort::AreFloppiesEnabled()
+bool Apple2cPlusDiskPort::AreFloppiesEnabled() const
 {
     int   drive  = m_port.GetIwm().GetDrive();
     bool  hasBus = m_port.GetDriveCount() > 0 && (m_port.GetBus().IsEnabledAt (0) || m_port.GetBus().IsReset());
-    bool  is35   = &GetDriven (drive) != &m_port.GetBus();
 
 
 
-    m_floppies = drive < m_floppyCount && !is35 && !hasBus;
+    return drive < m_floppyCount && IsDrivingBus (drive) && !hasBus;
+}
 
-    return m_floppies;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIwmAccess
+//
+//  OnIwmAccess's result for a read: the IWM's byte, and whether the byte is
+//  the port's, from the switches as they are after the access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cPlusDiskPort::TryPeekIwmAccess (int offset, bool & outIsPorts, Byte & outValue) const
+{
+    outIsPorts = IsPorts (AreFloppiesEnabled(), m_port.GetIwm().GetSwitchesAfter (offset));
+
+    return m_port.GetIwm().TryPeekAccess (offset, outValue);
 }
 
 
@@ -167,6 +224,29 @@ void Apple2cPlusDiskPort::SetFloppy35EventSink (IFloppy35EventSink * sink)
 bool Apple2cPlusDiskPort::IsInternal() const
 {
     return m_mig != nullptr && m_mig->IsInternalOn();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsDrivingBus
+//
+//  True when IWM drive `drive` (0 or 1) drives the SmartPort bus. This is
+//  the test GetDriven makes, without changing anything.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cPlusDiskPort::IsDrivingBus (int drive) const
+{
+    bool  isInternal = drive == kInternalDrive && IsInternal();
+    bool  isExternal = drive < m_externalCount && m_mig != nullptr && m_mig->IsSel35();
+
+
+
+    return !isInternal && !isExternal;
 }
 
 
@@ -419,4 +499,234 @@ void Apple2cPlusDiskPort::PortDrive::SetEnabled (bool isEnabled)
 {
     m_diskPort.m_iwmEnabled[(size_t) m_drive] = isEnabled;
     m_diskPort.SyncEnables();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::GetReplayMedia
+//
+//  The internal drive, the external drives, then the chain.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cPlusDiskPort::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    int     drive = 0;
+    size_t  i     = 0;
+
+
+
+    outDrives.push_back (&m_internal);
+
+    for (drive = 0; drive < kMaxExternal; drive++)
+    {
+        outDrives.push_back (&m_externals[(size_t) drive]);
+    }
+
+    for (i = 0; i < m_port.GetDriveCount(); i++)
+    {
+        outDrives.push_back (&m_port.GetDrive (i).GetMechanism());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool (m_mig != nullptr);
+
+    if (m_mig != nullptr)
+    {
+        m_mig->SaveState (writer);
+    }
+
+    hr = m_port.SaveState (writer);
+    CHR (hr);
+
+    hr = m_internal.SaveState (writer);
+    CHR (hr);
+
+    for (const Sony35Drive & external : m_externals)
+    {
+        hr = external.SaveState (writer);
+        CHR (hr);
+    }
+
+    for (const PortDrive & drive : m_drives)
+    {
+        writer.WriteByte (drive.GetDrivenId());
+    }
+
+    for (bool phase : m_phases)
+    {
+        writer.WriteBool (phase);
+    }
+
+    for (bool enabled : m_iwmEnabled)
+    {
+        writer.WriteBool (enabled);
+    }
+
+    writer.WriteBool (m_floppies);
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2cPlusDiskPort::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::LoadState (StateReader & reader)
+{
+    HRESULT   hr       = S_OK;
+    uint16_t  version  = 0;
+    bool      hasMig   = false;
+    Byte      drivenId = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadBool (hasMig);
+    CBREx (hasMig == (m_mig != nullptr), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (m_mig != nullptr)
+    {
+        hr = m_mig->LoadState (reader);
+        CHR (hr);
+    }
+
+    hr = m_port.LoadState (reader);
+    CHR (hr);
+
+    hr = m_internal.LoadState (reader);
+    CHR (hr);
+
+    for (Sony35Drive & external : m_externals)
+    {
+        hr = external.LoadState (reader);
+        CHR (hr);
+    }
+
+    for (PortDrive & drive : m_drives)
+    {
+        reader.ReadByte (drivenId);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        hr = drive.SetDrivenId (drivenId);
+        CHR (hr);
+    }
+
+    for (bool & phase : m_phases)
+    {
+        reader.ReadBool (phase);
+    }
+
+    for (bool & enabled : m_iwmEnabled)
+    {
+        reader.ReadBool (enabled);
+    }
+
+    reader.ReadBool (m_floppies);
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetDrivenId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2cPlusDiskPort::PortDrive::GetDrivenId() const
+{
+    Byte  id = kDrivenChain;
+
+
+
+    if (m_driven == nullptr)
+    {
+        id = kDrivenNone;
+    }
+    else if (m_driven == &m_diskPort.m_internal)
+    {
+        id = kDrivenInternal;
+    }
+    else if (m_driven == &m_diskPort.m_externals[(size_t) m_drive])
+    {
+        id = kDrivenExternal;
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetDrivenId
+//
+//  An ID that isn't one GetDrivenId returns is bad data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cPlusDiskPort::PortDrive::SetDrivenId (Byte id)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    CBREx (id <= kDrivenChain, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    switch (id)
+    {
+        case kDrivenNone:     m_driven = nullptr;                                         break;
+        case kDrivenInternal: m_driven = &m_diskPort.m_internal;                          break;
+        case kDrivenExternal: m_driven = &m_diskPort.m_externals[(size_t) m_drive];       break;
+        default:              m_driven = &m_diskPort.m_port.GetBus();                     break;
+    }
+
+Error:
+    return hr;
 }

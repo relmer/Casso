@@ -12,6 +12,7 @@
 #include "Seams/IIntentChannel.h"
 #include "Seams/Win32IntentChannel.h"
 #include "Shell/DiskManager.h"
+#include "Devices/Disk/DiskCommandResult.h"
 
 
 

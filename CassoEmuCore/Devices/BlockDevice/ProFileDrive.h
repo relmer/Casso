@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+class StateReader;
+class StateWriter;
 #include "Devices/BlockDevice/DriveTiming.h"
 
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -66,6 +68,8 @@ public:
     void  EndHandshake   ();
     void  WriteData      (Byte value);
     Byte  ReadData       ();
+    Byte  PeekData       () const;
+    void  TakeData       ();
 
     bool  IsBusy         () const { return m_busy && GetNow() >= m_readyCycle; }
     bool  IsPresent      () const { return true; }
@@ -86,6 +90,12 @@ public:
     void      RecordFastAccess     (BlockDeviceOp op, uint32_t block, Byte result, uint64_t now) override;
     bool      IsRealTiming         () const { return m_realTiming; }
 
+    //  The handshake, the transfer under way, the cycle the drive is ready
+    //  at and the disk's written blocks, written into and read from the
+    //  card's state section.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
+
 private:
     enum class Phase : Byte
     {
@@ -95,6 +105,7 @@ private:
         WriteData,
     };
 
+    bool      IsSendingByte  () const;
     void      RunCommand     ();
     void      FinishWrite    ();
     uint64_t  GetSeekDelay   (uint32_t block);

@@ -1207,7 +1207,7 @@ public:
     }
 
     //  Whether a banner sits below one row label and above the next.
-    static bool IsBetweenLabels (const DxuiInfoBar  & banner,
+    static bool IsBetweenLabels (const DxuiInfoBar     & banner,
                                  const ControllersPage & page,
                                  const std::wstring    & above,
                                  const std::wstring    & below)

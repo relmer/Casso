@@ -93,11 +93,11 @@ public:
 
         TestMachine  machine ("Apple2e", TestMachine::Slots::AsShipped, { card }, io);
 
-        AssertSucceeded (machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "d.po", diagnosis, error));
-        Assert::IsTrue (machine.FindFloppy35 (5, 0)->HasDisk());
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "d.po", diagnosis, error));
+        Assert::IsTrue (machine.GetStorage().FindFloppy35 (5, 0)->HasDisk());
 
-        AssertSucceeded (machine.EjectFloppy35 (5, 0));
-        Assert::IsNull (machine.FindFloppy35 (4, 0));
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "d.po", diagnosis, error));
+        AssertSucceeded (machine.GetStorage().EjectFloppy35 (5, 0));
+        Assert::IsNull (machine.GetStorage().FindFloppy35 (4, 0));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "d.po", diagnosis, error));
     }
 };

@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Devices/RomGeneration.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
 
@@ -64,6 +65,7 @@ CxxxRomRouter::CxxxRomRouter (Apple2eMmu & mmu)
 void CxxxRomRouter::SetInternalRom (vector<Byte> data)
 {
     m_internal = move (data);
+    RomGeneration::Bump();
 
     if (m_internal.size() < kInternalRomSize)
     {
@@ -93,6 +95,7 @@ void CxxxRomRouter::SetSlotRom (int slot, vector<Byte> data)
     CBRAEx (slot >= kMinSlot && slot <= kMaxSlot, E_INVALIDARG);
 
     m_slotRom[slot] = move (data);
+    RomGeneration::Bump();
 
     if (m_slotRom[slot].size() < kSlotRomPageSize)
     {
@@ -296,6 +299,68 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ResolveByte
+//
+//  Maps an address to the active byte source per audit §8. Out-of-range
+//  addresses and unmapped slots read as the floating bus.
+//
+//  FORCED INLINE, AND DEFINED AHEAD OF READ. Read is the //e's hottest device
+//  read: every fetch from the internal ROM at $C100-$CFFF comes through it, and
+//  the idle Applesoft prompt's keyboard loop runs there. With TryPeek as a
+//  second caller the compiler stopped inlining this into Read, which cost about
+//  5% of emulation speed (Release x64, 50M //e cycles pinned to one core:
+//  287.7 ms called, 273.9 ms inlined, 273.1 ms before TryPeek existed). The
+//  internal-ROM test is written out for the same reason rather than calling
+//  IsInternalRomSelected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte CxxxRomRouter::ResolveByte (Word address) const
+{
+    HRESULT  hr         = S_OK;
+    Byte     result     = kFloatingBusByte;
+    bool     inSlot3    = false;
+    bool     inExp      = false;
+    bool     isInternal = false;
+    Word     romOffset  = 0;
+    int      slot       = 0;
+    Word     pageOff    = 0;
+
+
+
+    BAIL_OUT_IF (address < kCxxxRouterStart || address > kCxxxRouterEnd, S_OK);
+
+    //  IsInternalRomSelected's test, written out (see above).
+    inSlot3    = (address >= kSlot3PageStart    && address <= kSlot3PageEnd);
+    inExp      = (address >= kExpansionRomStart && address <= kExpansionRomLast);
+    isInternal = m_noExternalSlots || m_mmu.GetIntCxRom() || (inSlot3 && !m_mmu.GetSlotC3Rom()) || (inExp && m_mmu.GetIntC8Rom());
+    romOffset  = static_cast<Word> (address - kCxxxRouterStart);
+    slot       = static_cast<int>  ((address >> kAddressPageShift) & kSlotNibbleMask);
+    pageOff    = static_cast<Word> (address & kPageOffsetMask);
+
+    if (isInternal)
+    {
+        result = (romOffset < m_internal.size()) ? m_internal[romOffset] : kFloatingBusByte;
+    }
+    else if (inExp)
+    {
+        result = kFloatingBusByte;
+    }
+    else if (slot >= kMinSlot && slot <= kMaxSlot && !m_slotRom[slot].empty())
+    {
+        result = (pageOff < m_slotRom[slot].size()) ? m_slotRom[slot][pageOff] : kFloatingBusByte;
+    }
+
+Error:
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Read
 //
 //  Resolves the byte, passes a clock page's internal ROM access to the
@@ -330,7 +395,22 @@ Byte CxxxRomRouter::Read (Word address)
     else
     {
         MemoryDevice *  io = GetSlotIoDevice (address);
-        value = (io != nullptr) ? io->Read (address) : ResolveByte (address);
+
+        //  The expansion space is the cards' while I/O STROBE' is asserted;
+        //  ResolveByte leaves it the floating bus, since reading the bus
+        //  deselects cards and ResolveByte also serves TryPeek.
+        if (io != nullptr)
+        {
+            value = io->Read (address);
+        }
+        else if (IsIoStrobeAsserted (address))
+        {
+            value = m_expansionRomBus->Read (address);
+        }
+        else
+        {
+            value = ResolveByte (address);
+        }
     }
 
     if (!windowTook && IsClockAccess (address))
@@ -498,57 +578,145 @@ void CxxxRomRouter::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ResolveByte
+//  IsInternalRomSelected
 //
-//  Maps an address to the active byte source per audit §8. Out-of-range
-//  addresses and unmapped slots read as the floating bus.
+//  Apple //c (m_noExternalSlots): with no external card slots the whole
+//  $C100-$CFFF window (incl. the $C800 expansion space) is always internal
+//  firmware regardless of INTCXROM/SLOTC3ROM/INTC8ROM -- the //c ROM enters
+//  $C800 with them clear. On the //e this stays false and normal arbitration
+//  applies.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte CxxxRomRouter::ResolveByte (Word address)
+bool CxxxRomRouter::IsInternalRomSelected (Word address) const
 {
-    HRESULT  hr        = S_OK;
-    Byte     result    = kFloatingBusByte;
-    bool     intCx     = false;
-    bool     slotC3    = false;
-    bool     intC8     = false;
-    bool     inSlot3   = false;
-    bool     inExp     = false;
-    Word     romOffset = 0;
-    int      slot      = 0;
-    Word     pageOff   = 0;
+    bool  inSlot3 = (address >= kSlot3PageStart    && address <= kSlot3PageEnd);
+    bool  inExp   = (address >= kExpansionRomStart && address <= kExpansionRomLast);
+
+
+
+    return m_noExternalSlots          ||
+           m_mmu.GetIntCxRom()        ||
+           (inSlot3 && !m_mmu.GetSlotC3Rom()) ||
+           (inExp   &&  m_mmu.GetIntC8Rom());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeek
+//
+//  ResolveByte without Read's INTC8ROM side effects. A slot page delegated to
+//  an I/O device is that device's TryPeekIo, which works out the byte without
+//  the read's effects.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CxxxRomRouter::TryPeek (Word address, Byte & value) const
+{
+    MemoryDevice  * io = GetSlotIoDevice (address);
+
+
+
+    value = kFloatingBusByte;
+
+    if (io != nullptr)
+    {
+        return io->TryPeekIo (address, value);
+    }
+
+    if (IsIoStrobeAsserted (address))
+    {
+        return m_expansionRomBus->TryPeekIo (address, value);
+    }
+
+    value = ResolveByte (address);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  The $C3xx and $CFFF INTC8ROM side effects are not applied.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CxxxRomRouter::TryPeekIo (Word address, Byte & value)
+{
+    MemoryDevice *  io = (m_noExternalSlots && !m_hasSlotIoDevice) ? nullptr : GetSlotIoDevice (address);
+
+
+
+    if (io != nullptr)
+    {
+        return io->TryPeekIo (address, value);
+    }
+
+    if (IsIoStrobeAsserted (address))
+    {
+        return m_expansionRomBus->TryPeekIo (address, value);
+    }
+
+    value = ResolveByte (address);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPatch
+//
+//  The same choice of image ResolveByte makes, spelled with
+//  IsInternalRomSelected: this is not on the read path, so it need not be
+//  written out for speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CxxxRomRouter::TryPatch (Word address, Byte value)
+{
+    HRESULT         hr        = S_OK;
+    bool            patched   = false;
+    size_t          romOffset = static_cast<size_t> (address - kCxxxRouterStart);
+    int             slot      = static_cast<int>    ((address >> kAddressPageShift) & kSlotNibbleMask);
+    size_t          pageOff   = static_cast<size_t> (address & kPageOffsetMask);
+    vector<Byte>  * image     = nullptr;
+    size_t          offset    = 0;
 
 
 
     BAIL_OUT_IF (address < kCxxxRouterStart || address > kCxxxRouterEnd, S_OK);
+    BAIL_OUT_IF (GetSlotIoDevice (address) != nullptr, S_OK);
 
-    intCx     = m_mmu.GetIntCxRom();
-    slotC3    = m_mmu.GetSlotC3Rom();
-    intC8     = m_mmu.GetIntC8Rom();
-    inSlot3   = (address >= kSlot3PageStart    && address <= kSlot3PageEnd);
-    inExp     = (address >= kExpansionRomStart && address <= kExpansionRomLast);
-    romOffset = static_cast<Word> (address - kCxxxRouterStart);
-    slot      = static_cast<int>  ((address >> kAddressPageShift) & kSlotNibbleMask);
-    pageOff   = static_cast<Word> (address & kPageOffsetMask);
+    if (IsInternalRomSelected (address))
+    {
+        image  = &m_internal;
+        offset = romOffset;
+    }
+    else if (address < kExpansionRomStart && slot >= kMinSlot && slot <= kMaxSlot)
+    {
+        image  = &m_slotRom[slot];
+        offset = pageOff;
+    }
 
-    // Apple //c (m_noExternalSlots): with no external card slots the whole
-    // $C100-$CFFF window (incl. the $C800 expansion space) is always internal
-    // firmware regardless of INTCXROM/SLOTC3ROM/INTC8ROM -- the //c ROM enters
-    // $C800 with them clear. On the //e this stays false and normal arbitration
-    // applies.
-    if (m_noExternalSlots || intCx || (inSlot3 && !slotC3) || (inExp && intC8))
-    {
-        result = (romOffset < m_internal.size()) ? m_internal[romOffset] : kFloatingBusByte;
-    }
-    else if (inExp)
-    {
-        result = (m_expansionRomBus != nullptr) ? m_expansionRomBus->Read (address) : kFloatingBusByte;
-    }
-    else if (slot >= kMinSlot && slot <= kMaxSlot && !m_slotRom[slot].empty())
-    {
-        result = (pageOff < m_slotRom[slot].size()) ? m_slotRom[slot][pageOff] : kFloatingBusByte;
-    }
+    BAIL_OUT_IF (image == nullptr || offset >= image->size(), S_OK);
+
+    (*image)[offset] = value;
+    patched          = true;
+
+    RomGeneration::Bump();
 
 Error:
-    return result;
+    return patched;
 }

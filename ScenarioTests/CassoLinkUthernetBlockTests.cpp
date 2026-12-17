@@ -157,13 +157,13 @@ public:
         AssertSucceeded (LinkProgram::BuildBootDisk (options, boot));
 
         GuestSession::Mount (*machine, boot);
-        machine->RunCycles (kBootCycles);
+        machine->GetRunner().RunCycles (kBootCycles);
 
         for (listener = network.FindBound (HostSocketKind::Tcp, kPort);
              !(listener && listener->listening && !listener->destroyed) && spent < kWaitCycles;
              listener = network.FindBound (HostSocketKind::Tcp, kPort))
         {
-            machine->RunCycles (MachineSocketStream::kStepCycles);
+            machine->GetRunner().RunCycles (MachineSocketStream::kStepCycles);
             spent += MachineSocketStream::kStepCycles;
         }
 
@@ -258,13 +258,13 @@ public:
 
         GuestSession::Mount (machine, boot);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         for (listener = network.FindBound (HostSocketKind::Tcp, kPort);
              !(listener && listener->listening && !listener->destroyed) && spent < kWaitCycles;
              listener = network.FindBound (HostSocketKind::Tcp, kPort))
         {
-            machine.RunCycles (MachineSocketStream::kStepCycles);
+            machine.GetRunner().RunCycles (MachineSocketStream::kStepCycles);
             spent += MachineSocketStream::kStepCycles;
         }
 

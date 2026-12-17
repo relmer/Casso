@@ -42,7 +42,8 @@ class IImageWatcher;
 //      Eject(slot, drive) -- flush dirty image, then release.
 //      FlushAll()         -- flush every dirty mount; called on machine
 //                            switch and on emulator exit / PowerCycle.
-//      SoftReset()        -- flush dirty, without unmounting.
+//      SoftReset()        -- flush dirty, without unmounting, unless the
+//                            reverse-execution hold or a replay is in force.
 //      PowerCycle()       -- unmount everything (auto-flush each).
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -65,13 +66,75 @@ public:
     void                        SoftReset                 ();
     void                        PowerCycle                ();
 
+    //  A machine state's disk back in its bay, built from the bytes the state
+    //  has rather than read from path (see the .cpp).
+    HRESULT                     MountRestored             (int slot, int drive, const string & path,
+                                                           DiskFormat fmt, const vector<Byte> & bytes);
+
+    //  Reverse execution keeps guest writes in memory while it records: the
+    //  disk is machine state then, and the file is written only by an eject,
+    //  a machine switch, exit or an explicit save. Commit writes every bay as
+    //  it stands now; discard reloads every bay that has unsaved writes from
+    //  its file.
+    void                        SetFlushHold              (bool isHeld)      { m_bays.SetFlushHold (isHeld); }
+    bool                        IsFlushHeld               () const           { return m_bays.IsFlushHeld(); }
+    bool                        HasUnsavedWrites          () const;
+    int                         CountUnsavedDisks         () const;
+    HRESULT                     CommitHeldWrites          ();
+    HRESULT                     DiscardHeldWrites         ();
+
+    //  Set while a replay re-runs history. No flush of any kind and no reload
+    //  of a changed file happens then: the replay is recomputing a past the
+    //  host already saw, and the host file is never written from it.
+    void                        SetReplaying              (bool isReplaying) { m_bays.SetReplaying (isReplaying); }
+    bool                        IsReplaying               () const           { return m_bays.IsReplaying(); }
+
+    //  Which medium a bay has, as DiskImage::GetImageId gives it, or zero for
+    //  an empty bay. A machine snapshot records these, and loading one puts
+    //  the same media back in the same bays.
+    uint64_t                    GetMediaId                (int slot, int drive) const;
+
+    //  With retention on, a disk that leaves a bay is kept in memory, with
+    //  any unsaved writes, so a snapshot taken while it was in the drive can
+    //  put it back. Turning retention off releases every kept disk.
+    void                        SetMediaRetention         (bool isOn);
+    bool                        IsRetainingMedia          () const { return m_isRetaining; }
+    size_t                      GetRetainedMediaCount     () const { return m_retained.size(); }
+
+    //  Whether SeatMedia could put mediaId in the bay, and putting it there:
+    //  the bay's current disk is kept (or dropped, without retention) and the
+    //  kept disk with that identity takes its place. Zero empties the bay.
+    //  Nothing is flushed and nothing is reported as a bay change.
+    bool                        CanSeatMedia              (int slot, int drive, uint64_t mediaId) const;
+    HRESULT                     SeatMedia                 (int slot, int drive, uint64_t mediaId, bool & outChanged);
+
+    //  Emits the bay change that took a bay from previousMediaId to the disk
+    //  it has now, after SeatMedia, which emits none. A bay with the same
+    //  disk emits nothing.
+    void                        ReportSeatedMedia         (int slot, int drive, uint64_t previousMediaId);
+
+    //  Drops kept disks that left their bay before oldestPosition, which no
+    //  snapshot still in history can contain.
+    void                        PruneRetainedMedia        (uint64_t oldestPosition);
+
+    //  The machine's instruction count, which stamps when a disk left its bay.
+    void                        SetPositionSource         (const uint64_t * source) { m_positionSource = source; }
+    uint64_t                    GetPosition               () const                  { return (m_positionSource != nullptr) ? *m_positionSource : 0; }
+
+    //  Called after a disk is mounted, ejected, swapped for a changed file, or
+    //  has its write protection changed in its file: the change reverse
+    //  execution records as a boundary in history. Not called while
+    //  replaying, nor for SeatMedia.
+    void                        SetMediaChangeListener    (std::function<void ()> listener) { m_bays.SetMediaChangeListener (std::move (listener)); }
+    void                        NotifyMediaChanged        () const                          { m_bays.NotifyMediaChanged(); }
+
     DiskFlusher               & GetFlusher                () { return m_flusher;       }
     DiskSalvager              & GetSalvager               () { return m_salvager;      }
     ExternalChangeActions     & GetChangeActions          () { return m_changeActions; }
     ExternalChangeMonitor     & GetChangeMonitor          () { return m_changeMonitor; }
 
     DiskImage                 * GetImage                  (int slot, int drive);
-    uint64_t                    GetMediaId                (int slot, int drive) const;
+    uint64_t                    GetViewerMediaId          (int slot, int drive) const;
     bool                        IsMounted                 (int slot, int drive) const;
     const string              & GetSourcePath             (int slot, int drive) const;
 
@@ -134,15 +197,22 @@ private:
     //  follow every change.
     void                        EmitBayChange               (int slot, int drive, BayChange change);
 
+    //  Moves a bay's disk into the kept list (or drops it without retention)
+    //  and leaves the bay empty. No flush, no bay change.
+    void                        RetireBay                   (DiskBay & entry);
+
     DiskStoreHooks              m_hooks;
     DiskBayTable                m_bays;
-    BayFileAccess               m_files         { m_hooks };
-    DiskSalvager                m_salvager      { m_bays, m_hooks };
-    DiskFlusher                 m_flusher       { m_bays, m_hooks, m_files, *this };
-    ExternalChangeActions       m_changeActions { m_bays, m_hooks, m_files, *this, *this };
-    ExternalChangeMonitor       m_changeMonitor { m_bays, m_hooks, m_files, m_changeActions };
-    BayWatchRegistry            m_watches       { m_bays, m_hooks, m_changeMonitor };
+    BayFileAccess               m_files          { m_hooks };
+    DiskSalvager                m_salvager       { m_bays, m_hooks };
+    DiskFlusher                 m_flusher        { m_bays, m_hooks, m_files, *this };
+    ExternalChangeActions       m_changeActions  { m_bays, m_hooks, m_files, *this, *this };
+    ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_changeActions };
+    BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     string                      m_emptyPath;
+    std::vector<DiskBay>        m_retained;
+    const uint64_t            * m_positionSource = nullptr;
+    bool                        m_isRetaining    = false;
 
     std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_detached {};
 };

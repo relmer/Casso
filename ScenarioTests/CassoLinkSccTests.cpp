@@ -137,8 +137,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             PatchIdCall();
             ioPage = std::make_unique<IigsIoPage> (*machine.GetRefs().keyboard, scc);
@@ -246,7 +245,7 @@ public:
 
 
 
-        rig.machine.RunCycles (kBootCycles);
+        rig.machine.GetRunner().RunCycles (kBootCycles);
         screen = rig.ScreenText();
 
         Assert::IsTrue (screen.find ("SERIAL PORT 1, 9600") != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());

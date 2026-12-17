@@ -2,7 +2,10 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Floppy35/ICatchUpDevice.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/SmartPortHost.h"
@@ -36,7 +39,7 @@ class MigChip;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple2cPlusDiskPort : public MemoryDevice, public IDiskPortHook, public IFloppy35EventSource
+class Apple2cPlusDiskPort : public MemoryDevice, public IDiskPortHook, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
 {
 public:
     static constexpr Word  kIoStart     = 0xC0E0;
@@ -47,15 +50,17 @@ public:
     ~Apple2cPlusDiskPort() override;
 
     // MemoryDevice
-    Byte  Read     (Word address) override;
-    void  Write    (Word address, Byte value) override;
-    Word  GetStart () const override { return kIoStart; }
-    Word  GetEnd   () const override { return kIoEnd; }
-    void  Reset    () override { m_port.Reset(); }
+    Byte  Read      (Word address) override;
+    void  Write     (Word address, Byte value) override;
+    bool  TryPeekIo (Word address, Byte & value) override;
+    Word  GetStart  () const override { return kIoStart; }
+    Word  GetEnd    () const override { return kIoEnd; }
+    void  Reset     () override { m_port.Reset(); }
 
     // IDiskPortHook
     bool  OnIwmAccess        (int offset, bool isWrite, Byte value, Byte & outValue) override;
-    bool  AreFloppiesEnabled () override;
+    bool  AreFloppiesEnabled () const override;
+    bool  TryPeekIwmAccess   (int offset, bool & outIsPorts, Byte & outValue) const override;
 
     // IFloppy35EventSource
     void  SetFloppy35EventSink (IFloppy35EventSink * sink) override;
@@ -67,6 +72,8 @@ public:
     Sony35Drive    & GetInternalDrive ()       { return m_internal; }
     SmartPortHost  & GetPort          ()       { return m_port; }
 
+    void  CatchUp (CatchUpKind kind) override { m_port.CatchUp (kind); }
+
     //  The 5.25-inch drives at the end of the chain, drive 1 first.
     void             SetFloppyCount   (int count) { m_floppyCount = count; }
     int              GetFloppyCount   () const    { return m_floppyCount; }
@@ -75,6 +82,16 @@ public:
     void             AddExternalDrive ()          { m_externalCount = std::min (m_externalCount + 1, kMaxExternal); }
     int              GetExternalCount () const    { return m_externalCount; }
     Sony35Drive    & GetExternalDrive (int index) { return m_externals[(size_t) index]; }
+
+    //  IMachineState: the MIG, the SmartPort chain, the internal drive and
+    //  the external 3.5-inch drives, the phases and the drive enables.
+    HRESULT  SaveState      (StateWriter & writer) const override;
+    HRESULT  LoadState      (StateReader & reader) override;
+    void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('C', '+', 'D', 'P');
+    static constexpr uint16_t  kStateVersion       = 2;
+    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
 
 private:
     static constexpr Word  kSwitchMask    = 0x0F;
@@ -96,18 +113,31 @@ private:
         uint64_t  GetQuietUntil () const override;
         void      SetEnabled    (bool isEnabled) override;
 
+        //  The drive the phases were last set on, as an ID in the state
+        //  section: none, the internal drive, an external drive or the chain.
+        Byte     GetDrivenId () const;
+        HRESULT  SetDrivenId (Byte id);
+
     private:
         IDiskDriveBus  & Sync ();
+
+        static constexpr Byte  kDrivenNone     = 0;
+        static constexpr Byte  kDrivenInternal = 1;
+        static constexpr Byte  kDrivenExternal = 2;
+        static constexpr Byte  kDrivenChain    = 3;
 
         Apple2cPlusDiskPort  & m_diskPort;
         int                    m_drive  = 0;
         IDiskDriveBus        * m_driven = nullptr;
     };
 
-    bool             IsInternal  () const;
-    IDiskDriveBus  & GetDriven   (int drive);
-    void             SyncHeads   ();
-    void             SyncEnables ();
+    static bool      IsPorts      (bool areFloppiesEnabled, const Iwm::SwitchState & after);
+
+    bool             IsInternal   () const;
+    bool             IsDrivingBus (int drive) const;
+    IDiskDriveBus  & GetDriven    (int drive);
+    void             SyncHeads    ();
+    void             SyncEnables  ();
 
     SmartPortHost                          m_port;
     Sony35Drive                            m_internal      { 0 };

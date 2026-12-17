@@ -2,6 +2,10 @@
 
 #include "MemoryBus.h"
 #include "Prng.h"
+#include "RamPages.h"
+#include "StateReader.h"
+#include "StateWriter.h"
+#include "Core/MemoryDevice.h"
 
 
 
@@ -40,6 +44,32 @@ MemoryBus::MemoryBus()
     // No devices yet: an all-null map correctly resolves every I/O address to
     // "unmapped" until AddDevice rebuilds it.
     m_ioDeviceMap.assign (kIoMapSize, nullptr);
+
+    m_writeFlag.assign (0x100, m_flagSink.get());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ~MemoryBus
+//
+//  Tells the owners of RAM still registered that the bus is gone, so they do
+//  not unregister from it later.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemoryBus::~MemoryBus()
+{
+    for (const RamRegion & region : m_ramRegions)
+    {
+        if (region.owner != nullptr)
+        {
+            region.owner->OnBusDestroyed();
+        }
+    }
 }
 
 
@@ -65,13 +95,12 @@ MemoryBus::MemoryBus()
 //  re-registering devices, so the fast path never has to know they exist.
 //
 //  Unmapped I/O returns the FLOATING BUS. On an Apple II that is the byte the
-//  video scanner fetched in the same cycle, which the data bus retains when
-//  nothing drives it, and the machine supplies it through the floating-bus
-//  source. Software genuinely depends on it: video-sync detection reads
-//  undriven $C0xx, and slot probes wait for a status that the screen's bytes
-//  satisfy. Without a source, the last value any device drove is returned.
-//  Outside that window an unmapped address reads as zero, since there is no
-//  bus to float.
+//  video scanner fetched from RAM on the same cycle, which a machine supplies
+//  through SetFloatingBusSource; software genuinely depends on it (vapor lock,
+//  the classic video-sync detection, polls an undriven $C0xx for a byte it
+//  placed in screen memory). With no source the lines hold the last value
+//  any device drove. Outside that window an unmapped address reads as zero
+//  instead, since there is no bus to float.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,6 +114,12 @@ Byte MemoryBus::ReadByte (Word address)
     // and $CF, which keep their INTC8ROM side effects, and any slot page a
     // registered I/O device owns. This is the hottest read in the emulator,
     // so the mapped case stays one branch deep.
+    //
+    // The device dispatch is written out here rather than calling
+    // ReadFromDevice, which holds the same code for ReadWatchedPage. Every ROM
+    // fetch comes this way, and the call cost about 5% of emulation speed in
+    // Release x64 (50M //e cycles: 288 ms with the call, 275 ms inline, 271 ms
+    // before the watch mask existed).
     Byte *          page   = m_readPage[address >> 8];
     MemoryDevice *  device = nullptr;
     Byte            value  = 0;
@@ -94,6 +129,10 @@ Byte MemoryBus::ReadByte (Word address)
     if (page != nullptr)
     {
         value = page[address & 0xFF];
+    }
+    else if (m_pathWatched[address >> 8])
+    {
+        value = ReadWatchedPage (address);
     }
     else if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
     {
@@ -107,15 +146,130 @@ Byte MemoryBus::ReadByte (Word address)
         {
             value              = device->Read (address);
             m_floatingBusValue = value;
+
+            if (IsIoReported (address, false))
+            {
+                ReportIoAccess (address, value, false);
+            }
         }
         else if (address >= 0xC000 && address <= 0xCFFF)
         {
-            // Unmapped I/O: the video scanner's byte, or the last byte a
-            // device drove without a source. Outside that window an unmapped
-            // address reads as 0 instead -- there is no bus to float.
-            value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+            value = ReadFloatingBus();
         }
     }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadFromDevice
+//
+//  The device-dispatch half of ReadByte, for an address with no mapped page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryBus::ReadFromDevice (Word address)
+{
+    MemoryDevice *  device = nullptr;
+    Byte            value  = 0;
+
+
+
+    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
+    {
+        m_floatingBusValue = value;
+        return value;
+    }
+
+    device = FindDevice (address);
+
+    if (device != nullptr)
+    {
+        value              = device->Read (address);
+        m_floatingBusValue = value;
+
+        if (IsIoReported (address, false))
+        {
+            ReportIoAccess (address, value, false);
+        }
+    }
+    else if (address >= 0xC000 && address <= 0xCFFF)
+    {
+        // Unmapped I/O reads the floating bus. Outside that window an
+        // unmapped address reads as 0 instead -- there is no bus to float.
+        value = ReadFloatingBus();
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  The device at a $C000-$CFFF address works out the byte without operating
+//  anything; an address no device decodes reads the floating bus, as
+//  ReadFromDevice has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryBus::TryPeekIo (Word address, Byte & value)
+{
+    MemoryDevice *  device = nullptr;
+
+
+
+    value = 0;
+
+    if (address < kIoFirst || address > kIoLast)
+    {
+        return false;
+    }
+
+    device = FindDevice (address);
+
+    if (device == nullptr)
+    {
+        value = ReadFloatingBus();
+        return true;
+    }
+
+    return device->TryPeekIo (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadWatchedPage
+//
+//  A read of a watched page: served from the shadow page when the MMU mapped
+//  one, otherwise from the device exactly as an unwatched read would be, and
+//  then reported to the watch sink.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte MemoryBus::ReadWatchedPage (Word address)
+{
+    Byte *  page  = m_shadowReadPage[address >> 8];
+    Byte    value = 0;
+
+
+
+    value = (page != nullptr) ? page[address & 0xFF] : ReadFromDevice (address);
+
+    ReportAccess (address, value, BusAccess::Read, std::nullopt);
 
     return value;
 }
@@ -165,17 +319,13 @@ void MemoryBus::WriteByte (Word address, Byte value)
     {
         Byte * page = m_writePage[address >> 8];
 
+        // Written out rather than calling StoreToPage, for the reason ReadByte
+        // gives: this is the hottest write, and the call is measurable.
         if (page != nullptr)
         {
             Byte * cell = &page[address & 0xFF];
 
-            // Video-dirty raise: only a write that actually CHANGES a
-            // *displayed* byte in a watched page marks the frame for re-render.
-            // The watched check short-circuits the common non-video write; the
-            // screen-hole check drops undisplayed scratch writes; and the
-            // value compare drops same-value re-stores -- so an idle screen
-            // whose firmware polls through the screen holes stops re-rendering.
-            if (m_videoWatched[address >> 8]                       &&
+            if (m_videoWatched[address >> 8]                           &&
                 (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
                 *cell != value)
             {
@@ -183,23 +333,34 @@ void MemoryBus::WriteByte (Word address, Byte value)
             }
 
             *cell = value;
+            *m_writeFlag[address >> 8] = 1;
+
+            if (m_fetchTables->write[address >> 8] != nullptr)
+            {
+                ClearFetchInPage (m_fetchTables->write[address >> 8], page, address & 0xFF);
+            }
+
+            if ((address & 0xFE) == 0)
+            {
+                ClearFetchBeforePage (address);
+            }
+
             return;
         }
 
         // No page mapping -- fall through to device-based write (e.g., for ROM areas)
     }
 
-    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage)
+    if (m_pathWatched[address >> 8])
     {
-        Byte  ignored = 0;
+        WriteWatchedPage (address, value);
+        return;
+    }
 
-
-
-        if (m_ioObserver->OnIoAccess (address, true, value, ignored))
-        {
-            m_floatingBusValue = value;
-            return;
-        }
+    if (IsIoObserved (address, value))
+    {
+        m_floatingBusValue = value;
+        return;
     }
 
     device = FindDevice (address);
@@ -207,6 +368,11 @@ void MemoryBus::WriteByte (Word address, Byte value)
     if (device != nullptr)
     {
         device->Write (address, value);
+
+        if (IsIoReported (address, true))
+        {
+            ReportIoAccess (address, value, true);
+        }
     }
 
     m_floatingBusValue = value;
@@ -218,7 +384,217 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsIoObserved
+//
+//  Whether the I/O observer took a write to the $C0xx page, so that no
+//  device sees it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryBus::IsIoObserved (Word address, Byte value)
+{
+    Byte  ignored = 0;
+
+
+
+    return m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, true, value, ignored);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreToPage
+//
+//  A write landing in a mapped page.
+//
+//  Video-dirty raise: only a write that actually CHANGES a *displayed* byte in
+//  a watched page marks the frame for re-render. The watched check
+//  short-circuits the common non-video write; the screen-hole check drops
+//  undisplayed scratch writes; and the value compare drops same-value
+//  re-stores -- so an idle screen whose firmware polls through the screen
+//  holes stops re-rendering.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::StoreToPage (Byte * page, Word address, Byte value)
+{
+    Byte * cell = &page[address & 0xFF];
+
+
+
+    if (m_videoWatched[address >> 8]                           &&
+        (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
+        *cell != value)
+    {
+        m_videoDirty = true;
+    }
+
+    *cell = value;
+    *m_writeFlag[address >> 8] = 1;
+
+    if (m_fetchTables->write[address >> 8] != nullptr)
+    {
+        ClearFetchInPage (m_fetchTables->write[address >> 8], page, address & 0xFF);
+    }
+
+    if ((address & 0xFE) == 0)
+    {
+        ClearFetchBeforePage (address);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteWatchedPage
+//
+//  A write to a watched page: stored through the shadow page when the MMU
+//  mapped one, with the same video-dirty rule as the fast path, otherwise
+//  dispatched to the device once; then reported to the watch sink. The byte a
+//  memory write replaces is read before the store and reported with it; a
+//  device write reports none, since reading a device back has side effects.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::WriteWatchedPage (Word address, Byte value)
+{
+    Byte *               page     = m_shadowWritePage[address >> 8];
+    MemoryDevice *       device   = nullptr;
+    std::optional<Byte>  previous;
+
+
+
+    if (page != nullptr)
+    {
+        previous = page[address & 0xFF];
+        StoreToPage (page, address, value);
+    }
+    else if (IsIoObserved (address, value))
+    {
+        m_floatingBusValue = value;
+    }
+    else
+    {
+        device = FindDevice (address);
+
+        if (device != nullptr)
+        {
+            device->Write (address, value);
+
+            if (IsIoReported (address, true))
+            {
+                ReportIoAccess (address, value, true);
+            }
+        }
+
+        m_floatingBusValue = value;
+    }
+
+    ReportAccess (address, value, BusAccess::Write, previous);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportAccess
+//
+//  An access on the watched path goes to the trace sink, and to the watch
+//  sink when a watchpoint's page holds it; while the trace publishes every
+//  page, the rest are the trace's alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ReportAccess (Word address, Byte value, BusAccess access, std::optional<Byte> previous)
+{
+    if (m_traceSink != nullptr)
+    {
+        m_traceSink->OnWatchedAccess (address, value, access, previous);
+    }
+
+    if (m_watchSink != nullptr && m_debugWatched[address >> 8])
+    {
+        m_watchSink->OnWatchedAccess (address, value, access, previous);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReportIoAccess
+//
+//  An access the union of the filters includes goes to each listener whose
+//  own filter includes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ReportIoAccess (Word address, Byte value, bool isWrite)
+{
+    size_t           index = (size_t) address - IoAccessFilter::kFirst;
+    IIoAccessSink  * sink  = nullptr;
+    size_t           slot  = 0;
+
+
+
+    for (slot = 0; slot < m_ioFilters.size(); slot++)
+    {
+        sink = m_ioSinks.Get ((ObserverSlot) slot);
+
+        if (sink != nullptr && (isWrite ? m_ioFilters[slot].writes : m_ioFilters[slot].reads).test (index))
+        {
+            sink->OnIoAccess (address, value, isWrite);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetIoAccessSink
+//
+//  The slot's listener and filter, and the union the access paths test. A
+//  slot with no listener takes nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetIoAccessSink (ObserverSlot slot, IIoAccessSink * sink, const IoAccessFilter & filter)
+{
+    m_ioSinks.Set (slot, sink);
+
+    m_ioFilters[(size_t) slot] = (sink != nullptr) ? filter : IoAccessFilter();
+    m_ioWanted                 = IoAccessFilter();
+
+    for (const IoAccessFilter & each : m_ioFilters)
+    {
+        m_ioWanted.reads  |= each.reads;
+        m_ioWanted.writes |= each.writes;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetReadPage / SetWritePage
+//
+//  The shadow table always takes the pointer; the published table takes it
+//  unless the page is watched.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -226,7 +602,9 @@ void MemoryBus::SetReadPage (int pageIndex, Byte * page)
 {
     if (pageIndex >= 0 && pageIndex < 0x100)
     {
-        m_readPage[pageIndex] = page;
+        m_shadowReadPage[pageIndex] = page;
+        m_readPage[pageIndex]       = m_pathWatched[pageIndex] ? nullptr : page;
+        m_fetchTables->read[pageIndex]      = FindFetchPage (page);
     }
 }
 
@@ -234,8 +612,474 @@ void MemoryBus::SetWritePage (int pageIndex, Byte * page)
 {
     if (pageIndex >= 0 && pageIndex < 0x100)
     {
-        m_writePage[pageIndex] = page;
+        m_shadowWritePage[pageIndex] = page;
+        m_writePage[pageIndex]       = m_pathWatched[pageIndex] ? nullptr : page;
+        m_writeFlag[pageIndex]       = FindPageFlag (page);
+        m_fetchTables->write[pageIndex]      = FindFetchPage (page);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindFetchPage
+//
+//  The fetch bits of the page a host pointer starts, made on first use; null
+//  for no page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint8_t * MemoryBus::FindFetchPage (const Byte * page)
+{
+    return (page != nullptr) ? m_fetchPages[page].data() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteFetch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::NoteFetch (Word address)
+{
+    uint8_t * bits = m_fetchTables->read[address >> 8];
+
+
+
+    if (bits != nullptr)
+    {
+        bits[(address & 0xFF) >> 3] |= (uint8_t) (1u << (address & 7));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFetched
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryBus::IsFetched (Word address) const
+{
+    const uint8_t * bits = m_fetchTables->read[address >> 8];
+
+
+
+    return bits != nullptr && (bits[(address & 0xFF) >> 3] & (1u << (address & 7))) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearFetchInPage
+//
+//  The written byte's bit, then each of the two bytes before it in the page
+//  whose instruction, by its opcode's length, covers the written byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ClearFetchInPage (uint8_t * bits, const Byte * page, int offset)
+{
+    auto  isSet = [bits] (int at) { return (bits[at >> 3] & (1u << (at & 7))) != 0; };
+    auto  clear = [bits] (int at) { bits[at >> 3] &= (uint8_t) ~(1u << (at & 7)); };
+
+
+
+    clear (offset);
+
+    for (int back = 1; back <= 2 && offset - back >= 0; back++)
+    {
+        if (isSet (offset - back) && m_opcodeLengths[page[offset - back]] > back)
+        {
+            clear (offset - back);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearFetchBeforePage
+//
+//  A write to one of a page's first two bytes: each of the last two bytes of
+//  the page before, through the write table, whose instruction runs on over
+//  the written byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ClearFetchBeforePage (Word address)
+{
+    static constexpr int  kPageBytes = 0x100;
+    int                   offset     = address & 0xFF;
+    int                   before     = (address >> 8) - 1;
+    uint8_t             * bits       = (before >= 0) ? m_fetchTables->write[(size_t) before] : nullptr;
+    const Byte          * page       = (before >= 0) ? m_shadowWritePage[before] : nullptr;
+
+
+
+    for (int back = offset + 1; back <= 2 && bits != nullptr && page != nullptr; back++)
+    {
+        int   at    = kPageBytes - (back - offset);
+        bool  isSet = (bits[at >> 3] & (1u << (at & 7))) != 0;
+
+        if (isSet && m_opcodeLengths[page[at]] > back)
+        {
+            bits[at >> 3] &= (uint8_t) ~(1u << (at & 7));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearFetchOnWrite
+//
+//  A write made around the bus, as a debugger edit is, through the page the
+//  write table maps.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ClearFetchOnWrite (Word address)
+{
+    Byte * page = m_shadowWritePage[address >> 8];
+
+
+
+    if (page != nullptr && m_fetchTables->write[address >> 8] != nullptr)
+    {
+        ClearFetchInPage (m_fetchTables->write[address >> 8], page, address & 0xFF);
+    }
+
+    if ((address & 0xFE) == 0)
+    {
+        ClearFetchBeforePage (address);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MarkPointerWritten
+//
+//  A store straight into a registered buffer, as the language card's banks
+//  take: its page's written flag, and its fetch bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::MarkPointerWritten (const Byte * cell)
+{
+    static constexpr size_t  kPageMask = 0xFF;
+
+
+
+    *FindPageFlag (cell) = 1;
+
+    for (const RamRegion & region : m_ramRegions)
+    {
+        if (cell >= region.base && cell < region.base + region.size)
+        {
+            size_t        offset = (size_t) (cell - region.base);
+            const Byte  * page   = region.base + (offset & ~kPageMask);
+            auto          found  = m_fetchPages.find (page);
+
+            if (found != m_fetchPages.end())
+            {
+                ClearFetchInPage (found->second.data(), page, (int) (offset & kPageMask));
+            }
+
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearRamFetchBits
+//
+//  A power cycle and a state load clear the bits of the RAM buffers. The
+//  pages stay, so the tables' pointers stay good.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ClearRamFetchBits()
+{
+    for (auto & [page, bits] : m_fetchPages)
+    {
+        bool  isRam = std::ranges::any_of (m_ramRegions, [page] (const RamRegion & region) { return page >= region.base && page < region.base + region.size; });
+
+
+
+        if (isRam)
+        {
+            bits.fill (0);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearAllFetchBits
+//
+//  A machine switch clears every bit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ClearAllFetchBits()
+{
+    for (auto & [page, bits] : m_fetchPages)
+    {
+        bits.fill (0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RegisterRamPages
+//
+//  A RAM buffer the page table may map, with one written flag per 256-byte
+//  page of it. Every store the bus makes into a page of the buffer sets that
+//  page's flag. Pages mapped before the buffer registered are resolved again
+//  now. The owner unregisters it before the buffer goes; a bus that goes
+//  first tells every owner still registered, so neither outliving the other
+//  leaves a dangling pointer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::RegisterRamPages (
+    RamPages    * owner,
+    const Byte  * base,
+    size_t        size,
+    Byte        * pageFlags)
+{
+    UnregisterRamPages (base);
+
+    m_ramRegions.push_back (RamRegion { owner, base, size, pageFlags });
+
+    ResolvePageFlags();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UnregisterRamPages
+//
+//  The pages mapped into the buffer mark nothing from here on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::UnregisterRamPages (const Byte * base)
+{
+    std::erase_if (m_ramRegions, [base] (const RamRegion & region) { return region.base == base; });
+
+    ResolvePageFlags();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindPageFlag
+//
+//  The written flag of the registered page holding page, or a sink for a
+//  page no registered buffer holds, so the write paths store a flag without
+//  testing for one. Also what MarkPointerWritten sets, for a store made
+//  straight into a registered buffer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte * MemoryBus::FindPageFlag (const Byte * page)
+{
+    static constexpr size_t  kPageShift = 8;
+    Byte                   * flag       = m_flagSink.get();
+    const RamRegion        * region     = nullptr;
+    size_t                   count      = m_ramRegions.size();
+    size_t                   tried      = 0;
+    size_t                   index      = 0;
+
+
+
+    // The region that held the last page first: a banking change maps a run
+    // of pages from one buffer.
+    for (tried = 0; tried < count && page != nullptr; tried++)
+    {
+        index  = (m_lastRegion + tried) % count;
+        region = &m_ramRegions[index];
+
+        if (page >= region->base && page < region->base + region->size)
+        {
+            flag         = &region->flags[static_cast<size_t> (page - region->base) >> kPageShift];
+            m_lastRegion = index;
+            break;
+        }
+    }
+
+    return flag;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResolvePageFlags
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::ResolvePageFlags()
+{
+    for (int pageIndex = 0; pageIndex < 0x100; pageIndex++)
+    {
+        m_writeFlag[pageIndex] = FindPageFlag (m_shadowWritePage[pageIndex]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWatchedPage
+//
+//  Watching a page unpublishes it; unwatching republishes whatever the MMU set
+//  in the meantime.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetWatchedPage (int pageIndex, bool watched)
+{
+    if (pageIndex >= 0 && pageIndex < 0x100)
+    {
+        m_debugWatched[pageIndex] = watched;
+        PublishPage (pageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTraceAllPages
+//
+//  On, every page takes the watched path, so the trace sink sees every
+//  access; off, each page goes back to what the watch mask says.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetTraceAllPages (bool on)
+{
+    m_traceAllPages = on;
+
+    for (int pageIndex = 0; pageIndex < 0x100; pageIndex++)
+    {
+        PublishPage (pageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAllPagesWatched
+//
+//  For the heat map, which the CPU reports its accesses to: on, every page
+//  takes the watched path, so no read or write is served from a page table
+//  the CPU reads inline; off, each page goes back to what the watch mask and
+//  the trace say.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetAllPagesWatched (bool on)
+{
+    m_allPagesWatched = on;
+
+    for (int pageIndex = 0; pageIndex < 0x100; pageIndex++)
+    {
+        PublishPage (pageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PublishPage
+//
+//  A page on the watched path is published as null in both tables; any other
+//  gets what the MMU set in the meantime.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::PublishPage (int pageIndex)
+{
+    bool  watched = m_debugWatched[pageIndex] || m_traceAllPages || m_allPagesWatched;
+
+
+
+    m_pathWatched[pageIndex] = watched;
+    m_readPage[pageIndex]    = watched ? nullptr : m_shadowReadPage[pageIndex];
+    m_writePage[pageIndex]   = watched ? nullptr : m_shadowWritePage[pageIndex];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWatchedPageCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int MemoryBus::GetWatchedPageCount() const
+{
+    return (int) std::count (std::begin (m_pathWatched), std::end (m_pathWatched), true);
 }
 
 
@@ -411,6 +1255,7 @@ void MemoryBus::PowerCycleAll (Prng & prng)
     }
 
     m_floatingBusValue = 0xFF;
+    ClearRamFetchBits();
 }
 
 
@@ -496,4 +1341,57 @@ void MemoryBus::BuildIoDeviceMap()
             m_ioDeviceMap[address - kIoMapBase] = it->device;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MemoryBus::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte (m_floatingBusValue);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MemoryBus::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte (m_floatingBusValue);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    //  The bits aren't saved: a seek loads a keyframe here, and its replay to
+    //  the target sets the bits of the code it runs again.
+    m_videoDirty = true;
+    ClearRamFetchBits();
+
+Error:
+    return hr;
 }

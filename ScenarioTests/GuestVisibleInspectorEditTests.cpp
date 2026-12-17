@@ -71,7 +71,7 @@ public:
 
         const DiskImage * GetImage (int drive, InspectorDiskIdentity & outIdentity) override
         {
-            outIdentity.mediaId  = m_machine.GetDiskStore().GetMediaId (kSlot, drive);
+            outIdentity.mediaId  = m_machine.GetDiskStore().GetViewerMediaId (kSlot, drive);
             outIdentity.fileName = kImagePath;
 
             return m_machine.GetDiskStore().GetImage (kSlot, drive);
@@ -89,11 +89,11 @@ public:
 
             if (controller != nullptr)
             {
-                motion.isTurning    = controller->IsMotorOn() && controller->GetActiveDrive() == drive;
-                motion.isWriting    = motion.isTurning && controller->IsQ7();
-                motion.slot         = controller->GetEngine (drive).GetSlot();
-                motion.angle        = controller->GetEngine (drive).GetAngle();
-                motion.writeNibbles = controller->GetEngine (drive).GetWriteNibbles();
+                motion.isTurning    = controller->GetLines().IsMotorOn() && controller->GetLines().GetActiveDrive() == drive;
+                motion.isWriting    = motion.isTurning && controller->GetLines().IsQ7();
+                motion.slot         = controller->GetDrive (drive).GetEngine().GetSlot();
+                motion.angle        = controller->GetDrive (drive).GetEngine().GetAngle();
+                motion.writeNibbles = controller->GetDrive (drive).GetEngine().GetWriteNibbles();
             }
 
             return motion;
@@ -574,7 +574,7 @@ public:
 
         request.kind      = InspectorRequestKind::Apply;
         request.drive     = kDrive;
-        request.mediaId   = machine.GetDiskStore().GetMediaId (kSlot, kDrive);
+        request.mediaId   = machine.GetDiskStore().GetViewerMediaId (kSlot, kDrive);
         request.applyKind = ApplyKind::Apply;
         request.applyMode = ApplyMode::WaitForStop;
         request.writes    = MakeWrites (*machine.GetDiskStore().GetImage (kSlot, kDrive), first, second);
@@ -585,7 +585,7 @@ public:
         //  The guest runs on while the apply waits for the drive to stop.
         for (pass = 0; pass < kMaxPasses && outcome == ApplyOutcome::Waiting; pass++)
         {
-            (void) machine.RunCycles (kPassCycles);
+            (void) machine.GetRunner().RunCycles (kPassCycles);
             queue.Drain (source);
             queue.TakeReplies (replies);
             outcome = replies.empty() ? outcome : replies.back().applyOutcome;
@@ -621,7 +621,7 @@ public:
 
         request.kind      = InspectorRequestKind::Apply;
         request.drive     = kDrive;
-        request.mediaId   = machine.GetDiskStore().GetMediaId (kSlot, kDrive);
+        request.mediaId   = machine.GetDiskStore().GetViewerMediaId (kSlot, kDrive);
         request.applyKind = ApplyKind::Apply;
         request.applyMode = ApplyMode::WaitForStop;
         request.writes    = MakeWrites (*machine.GetDiskStore().GetImage (kSlot, kDrive), first, second);
@@ -638,7 +638,7 @@ public:
 
         for (pass = 0; pass < kMaxPasses && outcome == ApplyOutcome::Waiting; pass++)
         {
-            (void) machine.RunCycles (kPassCycles);
+            (void) machine.GetRunner().RunCycles (kPassCycles);
             queue.Drain (source);
             queue.TakeReplies (replies);
             outcome = replies.empty() ? outcome : replies.back().applyOutcome;
@@ -742,7 +742,7 @@ public:
 
         request.kind      = InspectorRequestKind::Apply;
         request.drive     = kDrive;
-        request.mediaId   = machine.GetDiskStore().GetMediaId (kSlot, kDrive);
+        request.mediaId   = machine.GetDiskStore().GetViewerMediaId (kSlot, kDrive);
         request.applyKind = ApplyKind::Apply;
         request.applyMode = ApplyMode::PauseAtSafePoint;
         request.writes    = MakeWrites (*machine.GetDiskStore().GetImage (kSlot, kDrive), first, second);
@@ -763,7 +763,7 @@ public:
         //  which is not a safe point, so the apply waits for the field to pass.
         for (step = 0; step < kMaxFieldSteps && !(source.GetMotion (kDrive).isTurning && IsInSpan (request.spans[0], source.GetMotion (kDrive))); step++)
         {
-            (void) machine.RunCycles (kFieldStepCycles);
+            (void) machine.GetRunner().RunCycles (kFieldStepCycles);
         }
 
         Assert::IsTrue (IsInSpan (request.spans[0], source.GetMotion (kDrive)), L"the head is over the edited field while the guest reads");
@@ -774,7 +774,7 @@ public:
 
         for (step = 0; step < kMaxSteps && outcome == ApplyOutcome::Waiting; step++)
         {
-            (void) machine.RunCycles (kStepCycles);
+            (void) machine.GetRunner().RunCycles (kStepCycles);
             queue.Drain (source);
             queue.TakeReplies (replies);
             outcome = replies.empty() ? outcome : replies.back().applyOutcome;
@@ -786,7 +786,7 @@ public:
         //  Run the loop until it reads the new bytes.
         for (step = 0; step < kMaxSteps; step++)
         {
-            (void) machine.RunCycles (kPassCycles);
+            (void) machine.GetRunner().RunCycles (kPassCycles);
             flags = GuestSession::GuestBytesAt (machine, kMixedFlag, 2);
 
             if (flags[1] != 0)

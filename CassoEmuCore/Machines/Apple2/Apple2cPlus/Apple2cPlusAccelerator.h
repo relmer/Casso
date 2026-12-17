@@ -2,7 +2,9 @@
 
 #include "Pch.h"
 
+#include "Core/IMachineState.h"
 #include "Core/MemoryBus.h"
+#include "Ui/UiCommandTypes.h"
 
 
 
@@ -34,7 +36,20 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple2cPlusAccelerator : public IIoAccessObserver
+//  The machine cycles since the last sample, those of them run at the
+//  machine's clock, and why the last of those were.
+struct AcceleratorSpeedSample
+{
+    uint64_t        cycles     = 0;
+    uint64_t        slowCycles = 0;
+    SlowdownReason  reason     = SlowdownReason::None;
+};
+
+
+
+
+
+class Apple2cPlusAccelerator : public IIoAccessObserver, public IMachineState
 {
 public:
     static constexpr uint32_t  kFastHz = 4'000'000;
@@ -49,10 +64,23 @@ public:
 
     void  Reset ();
 
+    //  The cycles Scale counted since the last call.
+    AcceleratorSpeedSample  TakeSpeedSample ();
+
+    SlowdownReason          GetSlowdownReason () const;
+
     bool  IsFast      () const { return m_fast; }
     bool  IsUnlocked  () const { return m_unlocked; }
     bool  IsSlowedNow () const;
     Byte  GetMask     () const { return m_mask; }
+
+    //  IMachineState: the speed, the lock, the slot mask and the slow-down
+    //  under way.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', 'C', 'C', 'L');
+    static constexpr uint16_t  kStateVersion = 1;
 
 private:
     static constexpr Byte      kUnlockValue   = 0x5A;
@@ -65,7 +93,9 @@ private:
 
     void  WriteRegister (Word address, Byte value);
     bool  ReadRegister  (Word address, Byte & outValue) const;
-    void  SlowFor       (uint32_t milliseconds);
+    void  SlowFor       (uint32_t milliseconds, SlowdownReason reason);
+
+    static SlowdownReason  GetSlotReason (int slot);
 
     const uint64_t  * m_busCycles   = nullptr;
     uint32_t          m_busHz       = 0;
@@ -77,4 +107,7 @@ private:
     bool              m_delaysOff   = false;
     Byte              m_mask        = kPowerOnMask;
     Byte              m_gameIo      = 0;
+    SlowdownReason    m_slowReason  = SlowdownReason::None;
+
+    AcceleratorSpeedSample  m_sample;
 };

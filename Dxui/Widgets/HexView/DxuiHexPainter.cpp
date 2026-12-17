@@ -300,6 +300,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
     int             textCell  = m_view.m_layout.GetColumnStartCell (DxuiHexViewTypes::Column::Text);
     uint64_t        caret     = m_view.m_selection.GetCaret();
     bool            hasFocus  = m_view.m_hasFocus;
+    bool            isHexKeys = IsKeysColumn (DxuiHexViewTypes::Column::Hex);
     int             cellW     = m_view.m_cellWidthDip;
     int             valueW    = m_view.m_layout.GetValueCells();
     RECT            rowCell   = {};
@@ -370,6 +371,8 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         RECT                         cell     = { rowCell.left + cellX * cellW, rowCell.top, rowCell.left + (cellX + valueW) * cellW, rowCell.bottom };
         std::wstring                 shown;
         DxuiHexViewTypes::ByteStyle  style;
+        bool                         onFill   = true;
+        bool                         onHost   = false;
 
         for (int index = 0; index < present; index++)
         {
@@ -387,18 +390,24 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         //  A search's match is drawn as a match whatever else the byte is, in
         //  the ink that reads on its fill. Otherwise the byte the keys act
         //  on, while the view has them, differs from a selection: the
-        //  accent behind it and the brightest ink on it.
+        //  accent behind it and the brightest ink on it. Its twin in the
+        //  column the keys are not in is drawn as a selection.
         if (m_matchFill && m_matchFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), m_matchFill (offset));
             argb     = DxuiTheme::GetContrastingText (m_matchFill (offset));
             selected = false;
         }
-        else if (hasFocus && caret >= offset && caret < offset + (uint64_t) present)
+        else if (hasFocus && isHexKeys && caret >= offset && caret < offset + (uint64_t) present)
         {
             QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), theme.Accent());
             argb     = DxuiHexView::GetCaretInk (theme);
             selected = false;
+        }
+        else if (hasFocus && caret >= offset && caret < offset + (uint64_t) present)
+        {
+            QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), DxuiHexView::GetSelectionFill (theme));
+            selected = true;
         }
         else if (selected)
         {
@@ -407,6 +416,18 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         else if (m_byteFill && m_byteFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), m_byteFill (offset));
+            onHost = true;
+        }
+        else
+        {
+            onFill = false;
+        }
+
+        //  On the host's fill, the box replaces the mark's ink. The other
+        //  fills set the ink themselves.
+        if (onFill && QueueOutline (m_view.m_layout.GetValueSelectionRect (offset, cell), m_rowMarks[(size_t) first]) && onHost)
+        {
+            argb = GetByteColor (theme, 0);
         }
 
         shown = FormatValue (value, present);
@@ -445,6 +466,8 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         uint32_t                     argb    = GetByteColor (theme, m_rowMarks[(size_t) index]);
         wchar_t                      charOf  = GetCharFor (m_rowBytes[(size_t) index]);
         DxuiHexViewTypes::ByteStyle  style;
+        bool                         onFill  = true;
+        bool                         onHost  = false;
 
         //  A byte the host styles is drawn its way. Otherwise selected bytes
         //  are drawn in the full foreground, over the selection.
@@ -457,16 +480,22 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
 
         //  A search's match first, as in the value column. Selected bytes are
         //  drawn in the full foreground, over the selection; the byte the
-        //  keys act on, in the brightest ink over the accent.
+        //  keys act on, in the brightest ink over the accent, and its twin
+        //  as a selection while the keys are in the value column.
         if (m_matchFill && m_matchFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_matchFill (offset));
             argb = DxuiTheme::GetContrastingText (m_matchFill (offset));
         }
-        else if (hasFocus && offset == caret)
+        else if (hasFocus && !isHexKeys && offset == caret)
         {
             QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), theme.Accent());
             argb = DxuiHexView::GetCaretInk (theme);
+        }
+        else if (hasFocus && offset == caret)
+        {
+            QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), DxuiHexView::GetSelectionFill (theme));
+            argb = DxuiHexView::GetSelectionInk (theme);
         }
         else if (m_view.IsByteSelected (offset))
         {
@@ -476,6 +505,16 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         else if (m_byteFill && m_byteFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_byteFill (offset));
+            onHost = true;
+        }
+        else
+        {
+            onFill = false;
+        }
+
+        if (onFill && QueueOutline (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_rowMarks[(size_t) index]) && onHost)
+        {
+            argb = GetByteColor (theme, 0);
         }
 
         PutRunCells (firstCell, textCell + index, std::wstring_view (&charOf, 1), argb);
@@ -695,7 +734,7 @@ void DxuiHexPainter::DrawStyledCells (IDxuiTextRenderer & text, const RECT & rec
 
 bool DxuiHexPainter::GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const
 {
-    return m_view.m_hostEdit.GetByteStyle (theme, m_byteStyle, offset, mark, isSelected, column, m_view.m_hasFocus && offset == m_view.GetCaret(), outStyle);
+    return m_view.m_hostEdit.GetByteStyle (theme, m_byteStyle, offset, mark, isSelected, column, m_view.m_hasFocus && offset == m_view.GetCaret() && IsKeysColumn (column), outStyle);
 }
 
 
@@ -765,6 +804,42 @@ void DxuiHexPainter::QueueFill (const RECT & rect, uint32_t argb)
     }
 
     m_rowFills.emplace_back (rect, argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::QueueOutline
+//
+//  A box just inside `rect` in the mark's color, when `mark` is the outlined
+//  mark. The four edges are queued as fills, over the byte's fill. Returns
+//  whether the box was queued.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexPainter::QueueOutline (const RECT & rect, uint8_t mark)
+{
+    uint32_t  argb = 0;
+    LONG      edge = 0;
+
+
+
+    if (m_outlinedMark == 0 || mark != m_outlinedMark || !m_markColor || !m_markColor (mark, argb))
+    {
+        return false;
+    }
+
+    edge = s_kOutlinePx;
+
+    QueueFill (RECT { rect.left,         rect.top,            rect.right, rect.top + edge }, argb);
+    QueueFill (RECT { rect.left,         rect.bottom - edge,  rect.right, rect.bottom     }, argb);
+    QueueFill (RECT { rect.left,         rect.top,            rect.left + edge, rect.bottom }, argb);
+    QueueFill (RECT { rect.right - edge, rect.top,            rect.right, rect.bottom     }, argb);
+
+    return true;
 }
 
 
@@ -999,4 +1074,26 @@ std::wstring DxuiHexPainter::GetHexFor (uint64_t offset, uint64_t count) const
     }
 
     return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::IsKeysColumn
+//
+//  Whether the keys act in the column: the text column when the values are
+//  hidden.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexPainter::IsKeysColumn (DxuiHexViewTypes::Column column) const
+{
+    DxuiHexViewTypes::Column  active = m_view.m_showValues ? m_view.GetActiveColumn() : DxuiHexViewTypes::Column::Text;
+
+
+
+    return column == active;
 }

@@ -124,8 +124,7 @@ public:
 
 
 
-            machine.SetVideoTiming (std::make_unique<VideoTiming>());
-            machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+            machine.EnsureVideoTiming();
 
             GuestSession::BootToPrompt (machine, GuestSession::RequireDos33Master());
 
@@ -134,7 +133,7 @@ public:
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            AssertSucceeded (machine.AttachSerialStream (kPort, machineEnd));
+            AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             Type ("IN#2\r");
         }
@@ -144,7 +143,7 @@ public:
             for (size_t i = 0; text[i] != '\0'; i++)
             {
                 AssertSucceeded (KeystrokeInjector::InjectKey (machine, (Byte) text[i]));
-                machine.RunCycles (kKeyCycles);
+                machine.GetRunner().RunCycles (kKeyCycles);
             }
         }
 
@@ -155,10 +154,10 @@ public:
                 for (char c : line)
                 {
                     AssertSucceeded (pcEnd->Write (reinterpret_cast<const Byte *> (&c), 1));
-                    machine.RunCycles (kCharCycles);
+                    machine.GetRunner().RunCycles (kCharCycles);
                 }
 
-                machine.RunCycles (kLineCycles);
+                machine.GetRunner().RunCycles (kLineCycles);
             }
         }
 
@@ -180,7 +179,7 @@ public:
                     return true;
                 }
 
-                machine.RunCycles (kStepCycles);
+                machine.GetRunner().RunCycles (kStepCycles);
                 spent += kStepCycles;
             }
 
@@ -375,13 +374,13 @@ public:
         //  The PC's Exit: the machine's BASIC, with DOS's CATALOG working.
         AssertSucceeded (host->Exit());
         host.reset();
-        rig.machine.RunCycles (2 * kClockHz);
+        rig.machine.GetRunner().RunCycles (2 * kClockHz);
 
         Assert::IsTrue (rig.IsAtPrompt (prompt), rig.Widen ("BASIC's prompt after Exit: " + rig.Screen()).c_str());
 
         //  BASIC's program is empty: LIST prints nothing.
         rig.Type ("LIST\r");
-        rig.machine.RunCycles (kClockHz);
+        rig.machine.GetRunner().RunCycles (kClockHz);
         {
             std::string  screen = rig.Screen();
             size_t       listed = screen.rfind (std::string (1, prompt) + "LIST|");
@@ -392,7 +391,7 @@ public:
         }
 
         rig.Type ("CATALOG\r");
-        rig.machine.RunCycles (5 * kClockHz);
+        rig.machine.GetRunner().RunCycles (5 * kClockHz);
         Assert::AreEqual (std::string::npos, rig.Screen().find ("ERROR"), rig.Widen (rig.Screen()).c_str());
         Assert::AreNotEqual (std::string::npos, rig.Screen().find ("HELLO"), rig.Widen (rig.Screen()).c_str());
     }
@@ -423,19 +422,19 @@ public:
         host.reset();
 
         rig.machine.SoftReset();
-        rig.machine.RunCycles (2 * kClockHz);
+        rig.machine.GetRunner().RunCycles (2 * kClockHz);
 
         Assert::IsTrue (rig.IsAtPrompt (integer ? '*' : ']'), rig.Widen ("the prompt after Control-Reset: " + rig.Screen()).c_str());
 
         if (integer)
         {
             rig.Type ("3D0G\r");
-            rig.machine.RunCycles (kClockHz);
+            rig.machine.GetRunner().RunCycles (kClockHz);
             Assert::IsTrue (rig.IsAtPrompt ('>'), rig.Widen ("Integer BASIC's prompt: " + rig.Screen()).c_str());
         }
 
         rig.Type ("CATALOG\r");
-        rig.machine.RunCycles (5 * kClockHz);
+        rig.machine.GetRunner().RunCycles (5 * kClockHz);
         Assert::AreEqual (std::string::npos, rig.Screen().find ("ERROR"), rig.Widen (rig.Screen()).c_str());
         Assert::AreNotEqual (std::string::npos, rig.Screen().find ("HELLO"), rig.Widen (rig.Screen()).c_str());
     }

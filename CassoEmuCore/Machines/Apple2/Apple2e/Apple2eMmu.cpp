@@ -4,10 +4,13 @@
 #include "Core/DramPowerOnPattern.h"
 #include "Core/MemoryBus.h"
 #include "Core/Prng.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
 
 
@@ -101,6 +104,8 @@ HRESULT Apple2eMmu::Initialize (
     m_bus        = bus;
     m_mainRamPtr = mainRam->GetData();
     m_ssBank     = ssBank;
+
+    m_auxPages.Attach (m_bus, m_auxRam.data(), m_auxRam.size());
 
     m_bus->AddDevice (&m_cxxxRouter);
 
@@ -370,6 +375,8 @@ void Apple2eMmu::OnPowerCycle (Prng & prng)
 
     DramPowerOnPattern::Fill (m_auxRam.data(), m_auxRam.size(), prng);
 
+    m_auxPages.MarkAllWritten();
+
     if (m_clock != nullptr)
     {
         m_clock->PowerCycle();
@@ -384,8 +391,8 @@ void Apple2eMmu::OnPowerCycle (Prng & prng)
 //
 //  RebindPageTable
 //
-//  Re-resolves every region that the MMU controls. Called once on
-//  Initialize and on full resets.
+//  Re-resolves every region that the MMU controls. Called on Initialize, on
+//  full resets, on a load, and once the CPU's default mapping is in place.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -674,3 +681,358 @@ void Apple2eMmu::ResolveHires20_3F()
         }
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetDiagnostics
+//
+//  Each MMU switch as a row of its own, with a tip on what it does and the
+//  addresses that set and clear it, the language card's state where there is
+//  one, and the page map. The switches are not one register, so they are not
+//  packed into a byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup     switches { "Switches", {} };
+    DiagnosticsGroup     lc       { "Language card", {} };
+
+
+
+    switches.rows.push_back (MakeFlagRow ("RAMRD",     m_ramRd,     "On, reads of $0200-$BFFF come from aux RAM; off, from main RAM. $C003 sets it, $C002 clears it."));
+    switches.rows.push_back (MakeFlagRow ("RAMWRT",    m_ramWrt,    "On, writes to $0200-$BFFF go to aux RAM; off, to main RAM. $C005 sets it, $C004 clears it."));
+    switches.rows.push_back (MakeFlagRow ("ALTZP",     m_altZp,     "On, the zero page, the stack and $D000-$FFFF are aux memory; off, main. $C009 sets it, $C008 clears it."));
+    switches.rows.push_back (MakeFlagRow ("80STORE",   m_store80,   "On, PAGE2 chooses main or aux for the text page, and with HIRES for hi-res page 1, in place of RAMRD and RAMWRT. $C001 sets it, $C000 clears it."));
+    switches.rows.push_back (MakeFlagRow ("INTCXROM",  m_intCxRom,  "On, the internal ROM is at $C100-$CFFF in place of the slots' ROMs. $C007 sets it, $C006 clears it."));
+    switches.rows.push_back (MakeFlagRow ("SLOTC3ROM", m_slotC3Rom, "On, slot 3's ROM is at $C300-$C3FF; off, the internal 80-column firmware. $C00B sets it, $C00A clears it."));
+    switches.rows.push_back (MakeFlagRow ("INTC8ROM",  m_intC8Rom,  "On, the internal ROM is at $C800-$CFFF. An access to $C3xx with SLOTC3ROM off sets it, and an access to $CFFF clears it."));
+
+    if (m_ssBank != nullptr)
+    {
+        switches.rows.push_back (MakeFlagRow ("PAGE2", m_ssBank->IsPage2(),     "With 80STORE on, aux memory for the text page, and with HIRES for hi-res page 1; otherwise, display page 2. $C055 sets it, $C054 clears it."));
+        switches.rows.push_back (MakeFlagRow ("HIRES", m_ssBank->IsHiresMode(), "Hi-res graphics, and with 80STORE and PAGE2 on, hi-res page 1 in aux memory. $C057 sets it, $C056 clears it."));
+    }
+
+    snapshot.groups.push_back (std::move (switches));
+
+    if (m_lc != nullptr)
+    {
+        lc.rows.push_back (MakeFlagRow ("Read RAM",  m_lc->IsReadRam()));
+        lc.rows.push_back (MakeFlagRow ("Write RAM", m_lc->IsWriteRam()));
+        lc.rows.push_back (MakeTextRow ("Bank",      m_lc->IsBank2() ? "2" : "1"));
+        lc.rows.push_back (MakeTextRow ("Side",      m_altZp ? "aux" : "main"));
+        snapshot.groups.push_back (std::move (lc));
+    }
+
+    snapshot.visual = GetMemoryMap();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetMemoryMap
+//
+//  RAM pages by where the bus's page table points them, which is what the CPU
+//  reads and writes; the I/O page, the $C100-$CFFF ROM by the Cxxx switches,
+//  and the language-card area by its read and write enables.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsMemoryMap Apple2eMmu::GetMemoryMap() const
+{
+    constexpr int         kIoPage   = 0xC0;
+    constexpr int         kLcFirst  = 0xD0;
+    constexpr int         kBankLast = 0xDF;
+    DiagnosticsMemoryMap  map;
+    MemorySource          lcBank    = (m_lc != nullptr && m_lc->IsBank2()) ? MemorySource::LcBank2 : MemorySource::LcBank1;
+
+
+
+    for (int page = 0; page < (int) DiagnosticsMemoryMap::kPageCount; page++)
+    {
+        DiagnosticsMemoryMap::Page  & entry = map.pages[(size_t) page];
+        MemorySource                  ram   = MemorySource::None;
+
+        if (page < kIoPage)
+        {
+            entry.read  = (m_bus != nullptr) ? GetRamSource (m_bus->GetShadowReadPage  ((Word) (page * kPageSize))) : MemorySource::None;
+            entry.write = (m_bus != nullptr) ? GetRamSource (m_bus->GetShadowWritePage ((Word) (page * kPageSize))) : MemorySource::None;
+        }
+        else if (page == kIoPage)
+        {
+            entry.read  = MemorySource::Io;
+            entry.write = MemorySource::Io;
+        }
+        else if (page < kLcFirst)
+        {
+            entry.read  = GetCxxxSource (page);
+            entry.write = MemorySource::None;
+        }
+        else
+        {
+            ram         = (page <= kBankLast) ? lcBank : MemorySource::LcBank2;
+            entry.read  = (m_lc != nullptr && m_lc->IsReadRam())  ? ram : MemorySource::Rom;
+            entry.write = (m_lc != nullptr && m_lc->IsWriteRam()) ? ram : MemorySource::None;
+        }
+    }
+
+    map.expansionSlot = (m_intCxRom || m_intC8Rom) ? 0 : GetExpansionSlot();
+    return map;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetRamSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemorySource Apple2eMmu::GetRamSource (const Byte * page) const
+{
+    const Byte  * aux = m_auxRam.data();
+
+
+
+    if (page == nullptr)
+    {
+        return MemorySource::None;
+    }
+
+    if (!m_auxRam.empty() && page >= aux && page < aux + m_auxRam.size())
+    {
+        return MemorySource::Aux;
+    }
+
+    return MemorySource::Main;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetCxxxSource
+//
+//  INTCXROM, or a machine with no slots, puts the internal ROM over every
+//  slot; with INTCXROM off, $C300 reads internal ROM unless SLOTC3ROM is on,
+//  and $C800-$CFFF is internal while INTC8ROM is on. Otherwise $C800-$CEFF
+//  is the selected card's ROM, and $CF00-$CFFF, which deselects every card,
+//  reads the floating bus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MemorySource Apple2eMmu::GetCxxxSource (int page) const
+{
+    constexpr int  kSlot3Page    = 0xC3;
+    constexpr int  kExpansionRom = 0xC8;
+    constexpr int  kDeselectPage = 0xCF;
+
+
+
+    if (m_intCxRom || !m_cxxxRouter.HasExternalSlots())
+    {
+        return MemorySource::Rom;
+    }
+
+    if (page == kSlot3Page)
+    {
+        return m_slotC3Rom ? MemorySource::SlotRom : MemorySource::Rom;
+    }
+
+    if (page >= kExpansionRom && m_intC8Rom)
+    {
+        return MemorySource::Rom;
+    }
+
+    if (page >= kExpansionRom)
+    {
+        return (page < kDeselectPage && GetExpansionSlot() != 0) ? MemorySource::SlotRom : MemorySource::None;
+    }
+
+    return MemorySource::SlotRom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eMmu::GetExpansionSlot
+//
+//  The slot of the card whose expansion ROM is selected; 0 for none, and on
+//  a machine with no card that has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Apple2eMmu::GetExpansionSlot() const
+{
+    const ExpansionRomBus  * bus = m_cxxxRouter.GetExpansionRomBus();
+
+
+
+    return (bus != nullptr) ? bus->GetSelectedSlot() : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool  (m_ramRd);
+    writer.WriteBool  (m_ramWrt);
+    writer.WriteBool  (m_altZp);
+    writer.WriteBool  (m_store80);
+    writer.WriteBool  (m_intCxRom);
+    writer.WriteBool  (m_slotC3Rom);
+    writer.WriteBool  (m_intC8Rom);
+
+    m_auxPages.Save (writer, m_auxRam.data(), m_auxRam.size());
+
+    writer.WriteBool (m_clock != nullptr);
+
+    if (m_clock != nullptr)
+    {
+        hr = m_clock->SaveState (writer);
+        CHR (hr);
+    }
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  The setters are bypassed: each re-resolves only what its own switch moves
+//  and skips an unchanged value, so the whole table is rebuilt once instead.
+//  Loading a section from before the clock was saved doesn't change the
+//  clock's registers. Every load clears the times journaled for a replay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool  (m_ramRd);
+    reader.ReadBool  (m_ramWrt);
+    reader.ReadBool  (m_altZp);
+    reader.ReadBool  (m_store80);
+    reader.ReadBool  (m_intCxRom);
+    reader.ReadBool  (m_slotC3Rom);
+    reader.ReadBool  (m_intC8Rom);
+    reader.ReadBytes (m_auxRam.data(), m_auxRam.size());
+
+    m_auxPages.MarkAllWritten();
+
+    if (m_clock != nullptr)
+    {
+        m_clock->ClearReplay();
+    }
+
+    if (version >= kClockStateVersion)
+    {
+        hr = LoadClockState (reader);
+        CHR (hr);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    RebindPageTable();
+
+    if (m_lc != nullptr)
+    {
+        m_lc->RebindWindow();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadClockState
+//
+//  The no-slot clock's section, when the saved machine had one. A machine
+//  without the clock skips it, and a saved machine without one leaves this
+//  machine's clock as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eMmu::LoadClockState (StateReader & reader)
+{
+    HRESULT  hr       = S_OK;
+    bool     hasClock = false;
+
+
+
+    reader.ReadBool (hasClock);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    BAIL_OUT_IF (!hasClock, S_OK);
+
+    if (m_clock != nullptr)
+    {
+        hr = m_clock->LoadState (reader);
+        CHR (hr);
+    }
+    else
+    {
+        hr = reader.SkipSection();
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+

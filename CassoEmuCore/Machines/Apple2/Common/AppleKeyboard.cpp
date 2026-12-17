@@ -1,7 +1,13 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Machines/Apple2/Common/ReadEdges.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Devices/IInputEventSink.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -52,6 +58,7 @@ Byte AppleKeyboard::Read (Word address)
     Byte  value         = 0;
     Byte  old           = 0;
     bool  clearedStrobe = false;
+    bool  isDown        = false;
 
 
 
@@ -59,6 +66,17 @@ Byte AppleKeyboard::Read (Word address)
     {
         // $C000-$C00F: Read keyboard data (bit 7 = strobe)
         value = m_latchedKey.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLatch (value);
+        }
+
+        if (m_heldInputWatch != nullptr)
+        {
+            m_heldInputWatch->CheckLatch (value);
+        }
+
         EmitKbdDataRead (address, value);
     }
     else if (address >= 0xC010 && address <= 0xC01F)
@@ -67,9 +85,22 @@ Byte AppleKeyboard::Read (Word address)
         old           = m_latchedKey.fetch_and (0x7F, memory_order_acq_rel);
         clearedStrobe = (old & 0x80) != 0;
         value         = old & 0x7F;
+        isDown        = m_anyKeyDown.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLatch   (old);
+            ObserveKeyDown (isDown);
+            m_observedLatch = value;
+        }
+
+        if (m_heldInputWatch != nullptr)
+        {
+            m_heldInputWatch->CheckKeyDown (isDown);
+        }
 
         // Return the key with bit 7 reflecting any-key-down state
-        if (m_anyKeyDown.load (memory_order_acquire))
+        if (isDown)
         {
             value = value | 0x80;
         }
@@ -86,18 +117,67 @@ Byte AppleKeyboard::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TryPeekIo
+//
+//  The data read returns the latch; the strobe clear returns the data bits
+//  with bit 7 the key-down state, as Read has it, without clearing the
+//  strobe.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleKeyboard::TryPeekIo (Word address, Byte & value)
+{
+    Byte  latch = m_latchedKey.load (memory_order_acquire);
+
+
+
+    value = 0;
+
+    if (address >= 0xC000 && address <= 0xC00F)
+    {
+        value = latch;
+        return true;
+    }
+
+    if (address >= 0xC010 && address <= 0xC01F)
+    {
+        value = static_cast<Byte> ((latch & 0x7F) | (m_anyKeyDown.load (memory_order_acquire) ? 0x80 : 0x00));
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Write
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleKeyboard::Write (Word address, Byte value)
 {
+    Byte  old = 0;
+
+
+
     UNREFERENCED_PARAMETER (value);
 
-    // Writing to $C010 also clears strobe
+    // Writing to $C010 also clears strobe. The guest does not see the latch
+    // here, but a key another thread latched is cleared to data bits a later
+    // read returns, so a journaled write observes it like a read.
     if (address >= 0xC010 && address <= 0xC01F)
     {
-        m_latchedKey.fetch_and (0x7F, memory_order_release);
+        old = m_latchedKey.fetch_and (0x7F, memory_order_acq_rel);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLatch (old);
+            m_observedLatch = static_cast<Byte> (old & 0x7F);
+        }
     }
 }
 
@@ -123,6 +203,9 @@ void AppleKeyboard::Reset()
     m_lastEmittedKbdData   = -1;
     m_lastEmittedStrobe    = -1;
     m_lastHostKeyDownAscii = 0;
+
+    m_observedLatch   = 0;
+    m_observedKeyDown = false;
 }
 
 
@@ -166,6 +249,195 @@ void AppleKeyboard::PressKey (Byte asciiChar)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PressKeyOnCpuThread
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleKeyboard::PressKeyOnCpuThread (Byte asciiChar)
+{
+    Byte  latch = static_cast<Byte> (TranslateTypedChar (asciiChar) | 0x80);
+
+
+
+    m_latchedKey.store (latch, memory_order_release);
+
+    if (m_inputJournal != nullptr)
+    {
+        m_observedLatch = latch;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadLatchedKeyDataBits
+//
+//  The //e status reads at $C011-$C01F carry the latch's data bits in bits
+//  0-6, so they observe the latch like a $C000 read does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte AppleKeyboard::ReadLatchedKeyDataBits()
+{
+    Byte  latch = m_latchedKey.load (memory_order_acquire);
+
+
+
+    if (m_inputJournal != nullptr)
+    {
+        ObserveLatch (latch);
+    }
+
+    return static_cast<Byte> (latch & 0x7F);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetInputJournal
+//
+//  The state at the moment of attaching is what a keyframe taken then
+//  holds, so it counts as seen; only a later change is an input.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleKeyboard::SetInputJournal (InputJournal * journal)
+{
+    m_inputJournal = journal;
+    SyncObservedInputs();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncObservedInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleKeyboard::SyncObservedInputs()
+{
+    m_observedLatch   = m_latchedKey.load (memory_order_acquire);
+    m_observedKeyDown = m_anyKeyDown.load (memory_order_acquire);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+//  A latch record holds the whole latch byte, strobe included, as the read
+//  saw it; a key-down record holds the any-key-down line. Stored as they
+//  are, so the read returns what it returned when the record was made.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleKeyboard::ApplyInput (const InputRecord & record)
+{
+    bool  isApplied = true;
+
+
+
+    switch (record.kind)
+    {
+        case InputKind::KeyLatch:
+            m_latchedKey.store (record.value, memory_order_release);
+            m_observedLatch = record.value;
+            break;
+
+        case InputKind::KeyDown:
+            m_anyKeyDown.store (record.value != 0, memory_order_release);
+            m_observedKeyDown = record.value != 0;
+            break;
+
+        case InputKind::AutoRepeat:
+        case InputKind::PasteChar:
+            PressKeyOnCpuThread (record.value);
+            break;
+
+        default:
+            isApplied = false;
+            break;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ObserveLatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void AppleKeyboard::ObserveLatch (Byte latch)
+{
+    if (latch != m_observedLatch)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::KeyLatch, latch, 0, 0);
+        m_observedLatch = latch;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ObserveKeyDown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void AppleKeyboard::ObserveKeyDown (bool isDown)
+{
+    if (isDown != m_observedKeyDown)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::KeyDown, isDown ? 1 : 0, 0, 0);
+        m_observedKeyDown = isDown;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleHostInputs
+//
+//  The latch and the any-key-down line as they stand, compared with what was
+//  last seen. A key pressed but not yet read is in the machine from here on,
+//  so a replay landing between here and the read holds it too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleKeyboard::SampleHostInputs()
+{
+    ObserveLatch   (m_latchedKey.load (memory_order_acquire));
+    ObserveKeyDown (m_anyKeyDown.load (memory_order_acquire));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BeginKeyRepeat
 //
 //  Arms the //e auto-repeat for the freshly-pressed key, then raises the
@@ -191,10 +463,10 @@ void AppleKeyboard::BeginKeyRepeat (Byte asciiChar)
 
     // Coalesce a host OS repeat that slipped through: the same key arriving
     // twice is still one key-down.
-    if (m_inputSink != nullptr && armed != m_lastHostKeyDownAscii)
+    if (GetInputSink() != nullptr && armed != m_lastHostKeyDownAscii)
     {
         m_lastHostKeyDownAscii = armed;
-        m_inputSink->OnHostKeyDown (asciiChar);
+        GetInputSink()->OnHostKeyDown (asciiChar);
     }
 }
 
@@ -219,10 +491,10 @@ void AppleKeyboard::EndKeyRepeat()
 
     m_repeatKey.store (0, memory_order_release);
 
-    if (m_inputSink != nullptr && m_lastHostKeyDownAscii != 0)
+    if (GetInputSink() != nullptr && m_lastHostKeyDownAscii != 0)
     {
         m_lastHostKeyDownAscii = 0;
-        m_inputSink->OnHostKeyUp (released);
+        GetInputSink()->OnHostKeyUp (released);
     }
 }
 
@@ -237,16 +509,21 @@ void AppleKeyboard::EndKeyRepeat()
 //  CPU thread. Coalesced emit for a guest read of $C000-$C00F: fires only
 //  when the latched-key byte (data bits + strobe) changed since the last
 //  emit, collapsing a million-poll wait loop into one event per latch
-//  transition. Bit 7 carries the strobe state.
+//  transition. Bit 7 is the strobe. The edge moves whether or not anything
+//  listens, since it is part of the saved state.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleKeyboard::EmitKbdDataRead (Word address, Byte value)
 {
-    if (m_inputSink != nullptr && m_lastEmittedKbdData != value)
+    if (m_lastEmittedKbdData != value)
     {
         m_lastEmittedKbdData = value;
-        m_inputSink->OnKbdDataRead (address, value, (value & 0x80) != 0);
+
+        if (m_inputSinks.IsAny())
+        {
+            m_inputSinks.ForEach ([&] (IInputEventSink & sink) { sink.OnKbdDataRead (address, value, (value & 0x80) != 0); });
+        }
     }
 }
 
@@ -269,10 +546,14 @@ void AppleKeyboard::EmitKbdStrobe (Word address, Byte value, bool clearedStrobe)
 {
     // A real strobe-clearing edge always reports; anything else is subject
     // to the same last-value coalescing as EmitKbdDataRead.
-    if (m_inputSink != nullptr && (clearedStrobe || m_lastEmittedStrobe != value))
+    if (clearedStrobe || m_lastEmittedStrobe != value)
     {
         m_lastEmittedStrobe = value;
-        m_inputSink->OnKbdStrobe (address, value, clearedStrobe);
+
+        if (m_inputSinks.IsAny())
+        {
+            m_inputSinks.ForEach ([&] (IInputEventSink & sink) { sink.OnKbdStrobe (address, value, clearedStrobe); });
+        }
     }
 }
 
@@ -298,11 +579,16 @@ void AppleKeyboard::EmitKbdStrobe (Word address, Byte value, bool clearedStrobe)
 //  real -- fire hundreds of characters a second and left the machine
 //  impossible to type on.
 //
+//  Returns the key a repeat latched, or 0 when none fired, so the caller can
+//  journal each repeat as a key press at the cycle it landed on. A replay
+//  does not call this at all; it applies the journaled presses instead.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
+Byte AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
 {
     Byte      key       = m_repeatKey.load (memory_order_acquire);
+    Byte      fired     = 0;
     bool      keyHeld   = m_anyKeyDown.load (memory_order_acquire);
     uint32_t  elapsed   = elapsedMicroseconds;
     uint32_t  threshold = 0;
@@ -346,14 +632,26 @@ void AppleKeyboard::TickAutoRepeat (uint32_t elapsedMicroseconds)
         {
             m_repeatAccumUs -= threshold;
             m_repeatStarted  = true;
-            PressKey ((Byte) (key & kKeyCodeMask));
+            fired            = (Byte) (key & kKeyCodeMask);
+            PressKey (fired);
 
-            if (m_inputSink != nullptr)
+            // The shell journals each repeat itself, so the read that sees
+            // this latch is not the first to know of it.
+            if (m_inputJournal != nullptr)
             {
-                m_inputSink->OnHostAutoRepeat ((Byte) (key & kKeyCodeMask));
+                m_observedLatch = static_cast<Byte> (TranslateTypedChar (fired) | 0x80);
+            }
+
+            //  Host input: the repeat follows the host's clock, which a
+            //  replay does not have, so it goes to the Panel slot alone.
+            if (GetInputSink() != nullptr)
+            {
+                GetInputSink()->OnHostAutoRepeat ((Byte) (key & kKeyCodeMask));
             }
         }
     }
+
+    return fired;
 }
 
 
@@ -472,4 +770,120 @@ unique_ptr<MemoryDevice> AppleKeyboard::Create (const DeviceConfig & config, Mem
     UNREFERENCED_PARAMETER (bus);
 
     return make_unique<AppleKeyboard> ();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleKeyboard::GetDiagnostics
+//
+//  Read without touching the strobe: the panel shows the latch, it does not
+//  consume the key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleKeyboard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    constexpr Byte    kDataMask  = 0x7F;
+    constexpr Byte    kFirstShow = 0x20;
+    Byte              latch      = m_latchedKey.load (memory_order_acquire);
+    Byte              key        = (Byte) (latch & kDataMask);
+    Byte              repeat     = m_repeatKey.load (memory_order_acquire);
+    DiagnosticsGroup  group      { "Keyboard", {} };
+
+
+
+    group.rows.push_back (MakeByteRow ("Latch ($C000)", latch, { "STROBE", "", "", "", "", "", "", "" }));
+    group.rows.push_back (MakeTextRow ("Key",           key >= kFirstShow && key < kDataMask ? std::format ("'{}'", (char) key)
+                                                                                             : std::format ("${:02X}", key)));
+    group.rows.push_back (MakeFlagRow ("Key pending",   !IsStrobeClear()));
+    group.rows.push_back (MakeFlagRow ("Any key down",  m_anyKeyDown.load (memory_order_acquire)));
+    group.rows.push_back (MakeHexRow  ("Repeat key",    repeat, kByteDigits));
+    group.rows.push_back (MakeFlagRow ("Repeating",     m_repeatStarted));
+
+    snapshot.groups.push_back (std::move (group));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleKeyboard::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte   (m_latchedKey.load (memory_order_acquire));
+    writer.WriteBool   (m_anyKeyDown.load (memory_order_acquire));
+    writer.WriteByte   (m_repeatKey.load  (memory_order_acquire));
+    writer.WriteUInt32 (m_repeatAccumUs);
+    writer.WriteBool   (m_repeatStarted);
+    writer.WriteByte   (m_lastRepeatKey);
+
+    ReadEdges::Save (writer, std::array<int, 2> { m_lastEmittedKbdData, m_lastEmittedStrobe });
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AppleKeyboard::LoadState (StateReader & reader)
+{
+    HRESULT             hr         = S_OK;
+    uint16_t            version    = 0;
+    Byte                latchedKey = 0;
+    bool                anyKeyDown = false;
+    Byte                repeatKey  = 0;
+    bool                isEdgesOk  = true;
+    std::array<int, 2>  edges      = { -1, -1 };
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte   (latchedKey);
+    reader.ReadBool   (anyKeyDown);
+    reader.ReadByte   (repeatKey);
+    reader.ReadUInt32 (m_repeatAccumUs);
+    reader.ReadBool   (m_repeatStarted);
+    reader.ReadByte   (m_lastRepeatKey);
+
+    if (version >= kReadEdgesVersion)
+    {
+        isEdgesOk = ReadEdges::Load (reader, edges);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (isEdgesOk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_latchedKey.store (latchedKey, memory_order_release);
+    m_anyKeyDown.store (anyKeyDown, memory_order_release);
+    m_repeatKey.store  (repeatKey,  memory_order_release);
+
+    m_lastEmittedKbdData = edges[0];
+    m_lastEmittedStrobe  = edges[1];
+    m_observedLatch      = latchedKey;
+    m_observedKeyDown    = anyKeyDown;
+
+Error:
+    return hr;
 }

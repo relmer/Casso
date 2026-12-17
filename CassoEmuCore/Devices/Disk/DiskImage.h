@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "IDiskImage.h"
+#include "Core/IMachineState.h"
 #include "FluxTrack.h"
 #include "Machines/Apple2/Common/WozMetadata.h"
 
@@ -108,7 +109,7 @@ public:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class DiskImage : public IDiskImage
+class DiskImage : public IDiskImage, public IMachineState
 {
 public:
     static constexpr int     kMaxTracks                  = 40;
@@ -117,6 +118,9 @@ public:
     static constexpr size_t  kDos33ImageSize             = 143360;
     static constexpr int     kQuarterTrackCount          = 160;
     static constexpr int     kQuarterTracksPerWholeTrack = 4;
+
+    // A quarter-track index as a track: "17", "17.25", "17.5" or "17.75".
+    static std::string  FormatQuarterTrack (int quarterTrack);
 
     DiskImage ();
 
@@ -278,11 +282,12 @@ public:
     void  ClearQuarterTrackMap ();
     void  SetQuarterTrackSlot  (int quarterTrack, int slot);
     void  EnsureTrackSlots     (int slotCount);
+    void  SetTrackSlotCount    (int slotCount);
 
     // Direct bit-buffer access for bulk writers (Nibblizer, WozLoader).
     // ResizeTrack must be called first; the returned buffer length matches the
     // packed-byte size for the track. Bypasses write-protect.
-    vector<Byte> &   GetTrackBitsForWrite (int track) { return m_trackBits[track]; }
+    vector<Byte> &   GetTrackBitsForWrite (int track) { TouchTrack (track); return m_trackBits[track]; }
 
     // Const counterpart for read-only serializers (WozLoader::Serialize).
     // Returns the packed MSB-first bit bytes backing a track slot.
@@ -295,7 +300,55 @@ public:
     // file. Track bit streams remain whatever the caller has put there.
     void  SetLoadedForTest (bool loaded, bool dirty);
 
+    // Change tracking for DiskTrackSnapshot. The identity is unique per loaded
+    // medium (renewed on construction, load and eject); a track's generation
+    // changes on every write to its bits or length. A snapshot can share a
+    // track buffer with an earlier one exactly when both match.
+    uint64_t         GetImageId          () const { return m_imageId; }
+    uint64_t         GetTrackGeneration  (int track) const;
+
+    // IMachineState: the guest-visible media, that is every track's bits and
+    // length or its flux, and the image and user write-protect flags. The
+    // file path, format, metadata and quarter-track map come from the file and
+    // are wiring: the loading machine must have the same medium mounted, and a
+    // mismatch in loaded state or track count fails.
+    HRESULT          SaveState           (StateWriter & writer) const override;
+    HRESULT          LoadState           (StateReader & reader) override;
+
+    static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
+    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
+    static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
+
 private:
+    friend class DiskTrackSnapshot;
+
+    // A track's bits and flux bytes as immutable buffers, kept while its
+    // generation holds, for a sharing StateWriter.
+    struct SharedTrack
+    {
+        uint64_t                        generation = 0;
+        shared_ptr<const vector<Byte>>  bits;
+        shared_ptr<const vector<Byte>>  flux;
+    };
+
+    const SharedTrack & GetSharedTrack (size_t track) const;
+
+    static void  MakeTrackHeader (uint64_t bitCount, uint32_t byteCount, Byte * outHeader);
+
+    static HRESULT  ReadStateTrack   (StateReader   & reader,
+                                      vector<Byte>  & outBits,
+                                      size_t        & outBitCount,
+                                      TrackKind     & outKind,
+                                      vector<Byte>  & outFlux);
+    void            CommitStateTrack (int                   track,
+                                      const vector<Byte>  & bits,
+                                      size_t                bitCount,
+                                      TrackKind             kind,
+                                      const vector<Byte>  & flux);
+
+    void     TouchTrack        (int track);
+    void     RenewIdentity     ();
     HRESULT  LoadDsk           (const vector<Byte> & raw);
     void     InitWholeTrackMap ();
 
@@ -343,4 +396,12 @@ private:
     bool                           m_sourceCrcMismatch    = false;
     vector<Byte>                   m_rawSourceBytes;
     WozMetadata                    m_wozMetadata;
+    vector<uint64_t>               m_trackGeneration;
+    uint64_t                       m_imageId              = 0;
+    uint64_t                       m_lastGeneration       = 0;
+
+    // Filled by SaveState into a sharing writer, on the thread that runs the
+    // machine; a plain save never touches it.
+    mutable vector<SharedTrack>    m_sharedTracks;
+    mutable uint64_t               m_sharedImageId        = 0;
 };

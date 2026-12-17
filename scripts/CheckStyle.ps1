@@ -378,7 +378,7 @@ $checks = @(
         Globs   = @('*.cpp', '*.h')
         Pattern = '^\s*#include\s*"(?:[^"]*/)?(?!Dxui\.h")I?Dxui\w*\.h"'
         Message = 'direct Dxui header include -- consumers include only Dxui/Dxui.h, through their Pch'
-        Include = @('Casso/', 'CassoCli/', 'CassoCore/', 'CassoEmuCore/', 'Ehm/', 'MeshCreator/', 'ScenarioTests/', 'UnitTest/')
+        Include = @('Casso/', 'CassoCli/', 'CassoCore/', 'CassoEmuCore/', 'Cassque/', 'Ehm/', 'MeshCreator/', 'ScenarioTests/', 'UnitTest/')
         Exclude = @()
     },
     @{

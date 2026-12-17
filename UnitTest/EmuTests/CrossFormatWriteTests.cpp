@@ -16,6 +16,9 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "HResultAssert.h"
+#include "Machines/Apple2/Common/SectorDecodeReport.h"
+#include "Machines/Apple2/Common/VolumeTypes.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -819,7 +822,7 @@ public:
         {
             std::vector<std::string>  rows;
 
-            machine.RunCycles (kBootSlice);
+            machine.GetRunner().RunCycles (kBootSlice);
             spent += kBootSlice;
 
             rows   = TextScreenScraper::Scrape (machine);

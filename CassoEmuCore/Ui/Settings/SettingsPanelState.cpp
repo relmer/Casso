@@ -12,6 +12,7 @@
 #include "Core/JsonWriter.h"
 #include "Config/UserConfigStore.h"
 #include "Machines/MachineDefinitions.h"
+#include "Machines/MachineDefinition.h"
 #include "Machines/MachineDeviceTypes.h"
 
 
@@ -170,7 +171,37 @@ bool SettingsPanelState::IsDirty() const
 {
     return !SettingsJson::ArePrefsEqual    (m_original.prefs,    m_current.prefs)
         || !SettingsJson::AreHardwareEqual (m_original.hardware, m_current.hardware)
-        || AreSerialPortsChanged();
+        || AreSerialPortsChanged()
+        || AreSerialPortPathsChanged();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AreSerialPortPathsChanged
+//
+//  A //c serial port's file is a staged edit too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::AreSerialPortPathsChanged() const
+{
+    bool  changed = false;
+
+
+
+    for (const char * name : kpszSerialPortNames)
+    {
+        const SettingsMachinePort  * before = FindMachinePort (m_original.machinePorts, name);
+        const SettingsMachinePort  * after  = FindMachinePort (m_current.machinePorts,  name);
+
+        changed = changed || (before != nullptr && after != nullptr && before->path != after->path);
+    }
+
+    return changed;
 }
 
 
@@ -250,8 +281,8 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
 //  was put in, replaced, taken out, or its drives or images changed, or the
-//  Language Card was put in or taken out, or the no-slot clock was turned on or
-//  off.
+//  Language Card was put in or taken out, or the no-slot clock or the
+//  accelerator was turned on or off.
 //  Speed / color / sound / mechanism / write-protect, every serial
 //  connector's attachment, the ImageWriter II's connector and the Uthernet
 //  II's settings are all live-applicable.
@@ -282,6 +313,7 @@ bool SettingsPanelState::RequiresReset() const
 
     changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
+    changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
@@ -1293,6 +1325,133 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HasBuiltInSerialPorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::HasBuiltInSerialPorts() const
+{
+    return FindMachinePort (m_current.machinePorts, kpszSerialPortNames[0]) != nullptr
+        || FindMachinePort (m_current.machinePorts, kpszSerialPortNames[1]) != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialAttachment
+//
+//  A connector the machine does not have reads as nothing attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId port) const
+{
+    SerialAttachmentChoice        choice;
+    int                           index   = FindSerialCard();
+    const SettingsMachinePort   * builtIn = nullptr;
+
+
+
+    if (port == SerialPortId::Card && index >= 0)
+    {
+        const HardwareEntry &  entry = m_current.hardware[static_cast<size_t> (index)];
+
+        choice.device = entry.ports.empty() ? std::string() : entry.ports.front();
+        choice.path   = entry.portPath;
+    }
+    else if (port != SerialPortId::Card)
+    {
+        builtIn = FindMachinePort (m_current.machinePorts, kpszSerialPortNames[(port == SerialPortId::Port1) ? 0 : 1]);
+
+        if (builtIn != nullptr)
+        {
+            choice.device = builtIn->device;
+            choice.path   = builtIn->path;
+        }
+    }
+
+    return choice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSerialAttachment
+//
+//  The device goes through SettingsConnectors, which moves the ImageWriter II
+//  when it is the device; a //c port's file is staged here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SettingsPanelState::SetSerialAttachment (
+    SerialPortId                    port,
+    const SerialAttachmentChoice  & choice)
+{
+    HRESULT                hr      = S_OK;
+    int                    index   = FindSerialCard();
+    int                    number  = (port == SerialPortId::Port1) ? 1 : 2;
+    SettingsMachinePort  * builtIn = nullptr;
+
+
+
+    if (port == SerialPortId::Card)
+    {
+        CBR (index >= 0);
+
+        hr = SetSerialCardAttachment (choice.device, choice.path);
+        CHR (hr);
+    }
+    else
+    {
+        for (SettingsMachinePort & each : m_current.machinePorts)
+        {
+            builtIn = (each.name == kpszSerialPortNames[number - 1]) ? &each : builtIn;
+        }
+
+        CBR (builtIn != nullptr);
+
+        SetSerialPortDevice (number, choice.device);
+
+        builtIn->path = choice.path;
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindMachinePort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const SettingsMachinePort * SettingsPanelState::FindMachinePort (
+    const std::vector<SettingsMachinePort>  & ports,
+    const std::string                       & name)
+{
+    auto  found = std::find_if (ports.begin(), ports.end(), [&name] (const SettingsMachinePort & port) { return port.name == name; });
+
+
+
+    return (found != ports.end()) ? &*found : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RefreshMergedJson
 //
 //  Replaces the document BuildJson roots the save on. The caller re-reads it
@@ -1322,19 +1481,24 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
     // connected from the Storage menu and the drives' right-click menus,
     // which save it the moment it changes -- so the copy read when the sheet
     // opened is the stale one, and BuildJson writes it out on OK. The serial
-    // ports ARE edited here, on the Hardware page, so a staged change to one
+    // ports ARE edited here, on the Serial ports page, so a staged change to one
     // is put back on top of the list read from disk.
     hr = SettingsJson::ExtractMachinePorts (mergedJson, ports);
 
     if (SUCCEEDED (hr))
     {
-        std::array<std::string, std::size (kpszSerialPortNames)>  staged;
-        std::array<bool, std::size (kpszSerialPortNames)>         changed = {};
+        static constexpr SerialPortId  kPorts[] = { SerialPortId::Port1, SerialPortId::Port2 };
+        std::array<SerialAttachmentChoice, std::size (kPorts)>  staged;
+        std::array<bool, std::size (kPorts)>                    changed = {};
 
-        for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
+        for (size_t i = 0; i < std::size (kPorts); i++)
         {
-            staged[i]  = GetSerialPortDevice ((int) i + 1);
-            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, kpszSerialPortNames[i]);
+            const SettingsMachinePort  * original = FindMachinePort (m_original.machinePorts, kpszSerialPortNames[i]);
+
+            staged[i]  = GetSerialAttachment (kPorts[i]);
+            changed[i] = original != nullptr
+                      && (staged[i].device != original->device
+                       || staged[i].path   != original->path);
         }
 
         std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();
@@ -1342,11 +1506,13 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
         m_current.machinePorts  = ports;
         m_original.machinePorts = ports;
 
-        for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
+        for (size_t i = 0; i < std::size (kPorts); i++)
         {
             if (changed[i])
             {
-                SetSerialPortDevice ((int) i + 1, staged[i]);
+                HRESULT  hrSet = SetSerialAttachment (kPorts[i], staged[i]);
+
+                IGNORE_RETURN_VALUE (hrSet, S_OK);
             }
         }
 

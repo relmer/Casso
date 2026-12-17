@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "HResultAssert.h"
+
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
 #include "MachineIdle.h"
@@ -133,7 +135,7 @@ private:
 
         BootFromReset (machine, image);
         machine.SoftReset();
-        machine.RunCycles (kLineCycles);
+        machine.GetRunner().RunCycles (kLineCycles);
 
         port1        = machine.GetRefs().serialChips[0];
         recorder.cpu = machine.GetCpu();
@@ -152,13 +154,13 @@ private:
             for (char c : line)
             {
                 port1->EnqueueReceivedBytes (reinterpret_cast<const Byte *> (&c), 1);
-                machine.RunCycles (kSerialCharCycles);
+                machine.GetRunner().RunCycles (kSerialCharCycles);
             }
 
-            machine.RunCycles (kSerialLineCycles);
+            machine.GetRunner().RunCycles (kSerialLineCycles);
         }
 
-        machine.RunCycles (kLoaderCycles);
+        machine.GetRunner().RunCycles (kLoaderCycles);
         port1->SetEndpoint (nullptr);
 
         for (const Sent & s : recorder.sent)
@@ -232,11 +234,11 @@ private:
         for (const char * c = line; *c != '\0'; c++)
         {
             KeystrokeInjector::InjectKey (machine, static_cast<Byte> (*c));
-            machine.RunCycles (kKeyGapCycles);
+            machine.GetRunner().RunCycles (kKeyGapCycles);
         }
 
         KeystrokeInjector::InjectKey (machine, KeystrokeInjector::kAppleReturn);
-        machine.RunCycles (kLineCycles);
+        machine.GetRunner().RunCycles (kLineCycles);
     }
 
 

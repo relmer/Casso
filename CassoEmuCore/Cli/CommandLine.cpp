@@ -38,6 +38,34 @@ static const char *  s_kRunOptionLines[] =
 
 
 
+//  The debug options, in the same shape.
+static const char *  s_kDebugOptionLines[] =
+{
+    "  {0}machine <name>{1}       The machine to build: Apple2, Apple2Plus, Apple2e, Apple2eEnhanced or Apple2c",
+    "  {0}disk1 <image>{1}        A disk image for drive 1; {0}disk2 for drive 2",
+    "  {0}tape <file>{1}          A WAV, AIFF or FLAC recording in the cassette recorder, stopped at its start",
+    "  {0}script <path>{1}        A file of command lines, one per line; - reads standard input",
+    "  {0}command <line>{1}       One command line; repeatable, run after the script",
+    "  {0}mode <mode>{1}          The starting command mode: applewin (default), monitor, or gssquared",
+    "  {0}output <format>{1}      The starting output format, applewin, monitor, or gssquared; default: the mode's own",
+    "  {0}json{1}                 Print one JSON Lines record per reply and notification instead of text",
+    "  {0}max-cycles <n>{1}       The cycle budget for every run the script starts (default: 100000000)",
+    "  {0}seed <n>{1}             The DRAM power-on pattern seed (default: 0xCA550001), so two runs match",
+    "  {0}write-disks{1}          Persist guest disk writes; without it they go to an in-memory overlay",
+    "  {0}list{1}                 List the running Casso instances with a debug channel open: pid, title, machine and disks",
+    "  {0}attach <pid>{1}         Run the script against that running Casso instead of building a machine",
+    "  {0}timeout <seconds>{1}    With {0}attach, how long to wait for a run to stop before pausing it (default: 120)",
+};
+
+
+//  The mcp options, in the same layout.
+static const char *  s_kMcpOptionLines[] =
+{
+    "  {0}allow-path <folder>{1}  A folder the client's commands may also read and write; repeatable",
+};
+
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -570,7 +598,7 @@ void CommandLine::PrintMerlinPage (char prefix)
     PrintDialectFlags (DialectId::Merlin, prefix);
 
     PrintSectionHeading ("Supported subset");
-    PrintUsageLine ("  Casso assembles the Merlin sources that produce a finished binary. Anything outside that is refused explicitly, with what it would take to support it. See docs\\Assembler.md.");
+    PrintUsageLine ("  Casso assembles the Merlin sources that produce a finished binary. Anything outside that is reported as an error, with what it would take to support it. See docs\\Assembler.md.");
 
     PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
 }
@@ -621,6 +649,14 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
         PrintRunPage (prefix);
         break;
 
+    case CommandLineOptions::HelpPage::Debug:
+        PrintDebugPage (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Mcp:
+        PrintMcpPage (prefix);
+        break;
+
     default:
         PrintUsageBlock (CommandLineHelp::BuildGeneralHelp (BuildBanner(), prefix));
         break;
@@ -664,6 +700,14 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Run:
         PrintRunPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Debug:
+        PrintDebugPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Mcp:
+        PrintMcpPage (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Disk:
@@ -714,7 +758,7 @@ void CommandLine::PrintRunPage (char prefix)
     PrintPageBanner (CommandLineOptions::Subcommand::Run);
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <binary>   An assembled image to load and execute.");
-    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Name the assembler,");
+    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Specify the assembler,");
     PrintUsageLine (std::format ("             {} or {}.",
                                  CommandLineParser::FormatLongOption ("--as65", prefix),
                                  CommandLineParser::FormatLongOption ("--merlin", prefix)));
@@ -745,9 +789,90 @@ void CommandLine::PrintRunPage (char prefix)
     PrintUsageLine (std::format ("  CassoCli run prog.a65 {0}as65 {0}stop $6010 {0}max-cycles 10000", lp));
     PrintUsageLine ("      Assembles prog.a65 as AS65, loads it at $8000, and runs until the PC reaches $6010 or ten thousand cycles have passed, whichever comes first.");
     PrintUsageLine (std::format ("  CassoCli run prog.bin {0}load $8000", lp));
-    PrintUsageLine ("      Loads an already-assembled binary at $8000 and runs it. A binary names no assembler, because none reads it.");
+    PrintUsageLine ("      Loads an already-assembled binary at $8000 and runs it. A binary needs no assembler option.");
 
     PrintExitCodes (std::string (CommandLineParser::kRunExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintDebugPage
+//
+//  Reached by asking `debug` for help in any form. The machine is built
+//  paused at power-on reset and the script runs line by line; the page ends
+//  with the statuses a script reads back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintDebugPage (char prefix)
+{
+    const char *  lp  = (prefix == '/') ? "/"  : "--";
+    const char *  pad = (prefix == '/') ? " "  : "";
+
+
+
+    PrintPageBanner (CommandLineOptions::Subcommand::Debug);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Builds the machine paused at power-on reset, runs the script's lines and then the command lines, and exits after the last one. Each line is a debugger command in the current mode: AppleWin's names, or the Apple II Monitor's after MODE MONITOR. A line whose first non-blank character is ; is a comment.");
+
+    PrintSectionHeading ("Debug options");
+
+    for (const char * fmt : s_kDebugOptionLines)
+    {
+        PrintUsageLine (std::vformat (fmt, std::make_format_args (lp, pad)));
+    }
+
+    PrintSectionHeading ("Examples");
+    PrintUsageLine (std::format ("  CassoCli debug {0}machine Apple2e {0}script stop.txt", lp));
+    PrintUsageLine ("      Runs stop.txt against a //e with no disk, printing each command and its reply.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}machine Apple2e {0}disk1 game.woz {0}command \"bpmr C000\" {0}command g {0}json", lp));
+    PrintUsageLine ("      Boots the disk, stops at the first keyboard read, and prints the reply and stop records as JSON Lines.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}list", lp));
+    PrintUsageLine ("      Lists every running Casso started with --debugger.");
+    PrintUsageLine (std::format ("  CassoCli debug {0}attach 1234 {0}command r", lp));
+    PrintUsageLine ("      Prints the registers of the running Casso whose process id is 1234.");
+
+    PrintExitCodes (std::string (CommandLineParser::kDebugExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLine::PrintMcpPage
+//
+//  Printed for `mcp --help` in any form: what the server does, and the
+//  options that widen the host file access of its client's commands.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintMcpPage (char prefix)
+{
+    const char *  lp  = (prefix == '/') ? "/"  : "--";
+    const char *  pad = (prefix == '/') ? " "  : "";
+
+
+
+    PrintPageBanner (CommandLineOptions::Subcommand::Mcp);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Serves the debugger of a running Casso to an MCP client, one JSON-RPC message a line on standard input and output. The client's commands read and write host files only in the folders of the mounted disk images and the loaded debug and symbol files, Documents\\Casso, and any folder given with --allow-path. A write never replaces a file unless the command's overwrite option is set, and never writes a program, script or shortcut file or into a Startup folder.");
+
+    PrintSectionHeading ("MCP options");
+
+    for (const char * fmt : s_kMcpOptionLines)
+    {
+        PrintUsageLine (std::vformat (fmt, std::make_format_args (lp, pad)));
+    }
+
+    PrintSectionHeading ("Examples");
+    PrintUsageLine (std::format ("  CassoCli mcp {0}allow-path C:\\Work\\Game", lp));
+    PrintUsageLine ("      Serves the debugger, and lets the client's commands read and write files under C:\\Work\\Game too.");
 }
 
 
@@ -826,7 +951,7 @@ void CommandLine::PrintUnrecognizedArgument (const std::string & word, char pref
 
     if (CommandLineParser::IsAssemblySource (word))
     {
-        std::cerr << "       it looks like a source file; assembling states its dialect:\n"
+        std::cerr << "       It looks like a source file. To assemble it, give its dialect:\n"
                   << "       CassoCli as65 " << word << "\n";
     }
     else

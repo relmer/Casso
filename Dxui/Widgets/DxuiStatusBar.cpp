@@ -5,6 +5,8 @@
 #include "Core/DxuiTextElide.h"
 #include "Theme/DxuiTheme.h"
 #include "Widgets/DxuiMenuBar.h"
+#include "Widgets/DxuiShadowedText.h"
+#include "Render/IDxuiPainter.h"
 
 
 
@@ -81,6 +83,127 @@ void DxuiStatusBar::SetOverlay (size_t index, std::function<void (IDxuiPainter &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiStatusBar::SetMeter
+//
+//  The fill is clamped to the meter; a negative fraction hides it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::SetMeter (size_t index, float fraction, uint32_t argb)
+{
+    if (index < m_fields.size())
+    {
+        m_fields[index].meter     = (fraction < 0.0f) ? -1.0f : (std::min) (fraction, 1.0f);
+        m_fields[index].meterArgb = argb;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::SetFill
+//
+//  The fill is clamped to the field; a negative fraction removes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::SetFill (size_t index, float fraction, uint32_t fromArgb, uint32_t toArgb)
+{
+    if (index < m_fields.size())
+    {
+        m_fields[index].fill         = (fraction < 0.0f) ? -1.0f : (std::min) (fraction, 1.0f);
+        m_fields[index].fillFromArgb = fromArgb;
+        m_fields[index].fillToArgb   = toArgb;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::SetBar
+//
+//  The bar is clamped to the field; a negative fraction removes it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::SetBar (size_t index, float fraction, uint32_t fromArgb, uint32_t toArgb)
+{
+    if (index < m_fields.size())
+    {
+        m_fields[index].bar         = (fraction < 0.0f) ? -1.0f : (std::min) (fraction, 1.0f);
+        m_fields[index].barFromArgb = fromArgb;
+        m_fields[index].barToArgb   = toArgb;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::SetWidth
+//
+//  Takes effect at the next layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::SetWidth (size_t index, int widthDip)
+{
+    if (index < m_fields.size())
+    {
+        m_fields[index].widthDip = widthDip;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::MeasureFieldWidthDip
+//
+//  Measured at the font's DIP size, so the width is in DIPs; rounded up so
+//  the widest text is never elided, with the padding on both sides.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiStatusBar::MeasureFieldWidthDip (IDxuiTextRenderer & text, const std::vector<std::wstring> & texts)
+{
+    HRESULT  hr      = S_OK;
+    float    widest  = 0.0f;
+    float    width   = 0.0f;
+    float    height  = 0.0f;
+
+
+
+    for (const std::wstring & candidate : texts)
+    {
+        hr = text.MeasureString (candidate.c_str(), kFontDip, DxuiTheme::kBodyFace, width, height);
+        CHR (hr);
+
+        widest = (std::max) (widest, width);
+    }
+
+    CBR (widest > 0.0f);
+
+Error:
+    return SUCCEEDED (hr) ? (int) std::ceil (widest) + 2 * kFieldPadDip : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiStatusBar::GetFieldRect
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -88,6 +211,31 @@ void DxuiStatusBar::SetOverlay (size_t index, std::function<void (IDxuiPainter &
 RECT DxuiStatusBar::GetFieldRect (size_t index) const
 {
     return (index < m_fieldRects.size()) ? m_fieldRects[index] : RECT {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::FindFieldAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiStatusBar::FindFieldAt (POINT point) const
+{
+    for (size_t i = 0; i < m_fieldRects.size(); i++)
+    {
+        const RECT &  r = m_fieldRects[i];
+
+        if (point.x >= r.left && point.x < r.right && point.y >= r.top && point.y < r.bottom)
+        {
+            return (int) i;
+        }
+    }
+
+    return -1;
 }
 
 
@@ -150,7 +298,9 @@ void DxuiStatusBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler
 //  DxuiStatusBar::Paint
 //
 //  The band, a divider along its top, a divider between fields, and each
-//  field's text elided to fit.
+//  field's text elided to fit. A field that is a meter has its fill drawn
+//  first and its text over it with a shadow, so the text reads on the fill's
+//  colors and on the band alike.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,6 +352,25 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
                               (float) (r.bottom - r.top) - lineW * 8.0f, theme.Divider());
         }
 
+        if (m_fields[i].meter >= 0.0f)
+        {
+            PaintMeter (painter, m_fields[i], r, theme);
+            boxW -= m_scaler.ToPxf ((float) (m_fields[i].meterWidthDip + kFieldPadDip));
+        }
+
+        if (m_fields[i].fill >= 0.0f)
+        {
+            painter.FillHorizontalGradientRect ((float) r.left, (float) r.top + lineW,
+                                                (float) (r.right - r.left) * m_fields[i].fill,
+                                                (float) (r.bottom - r.top) - lineW,
+                                                m_fields[i].fillFromArgb, m_fields[i].fillToArgb);
+        }
+
+        if (m_fields[i].bar >= 0.0f)
+        {
+            PaintBar (painter, m_fields[i], r);
+        }
+
         if (m_fields[i].text.empty())
         {
             continue;
@@ -238,6 +407,15 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
         shown       = DxuiTextElide::ToWidth (text, m_fields[i].text, fontPx, DxuiTheme::GetUiFace(), boxW, DxuiElide::Tail);
         m_elided[i] = shown != m_fields[i].text;
 
+        if (m_fields[i].fill >= 0.0f)
+        {
+            DxuiShadowedText::PaintShadowed (text, shown.c_str(), left, (float) r.top, boxW,
+                                             (float) (r.bottom - r.top), kFillTextArgb, fontPx,
+                                             DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight,
+                                             (std::max) (1, m_scaler.ToPx (kShadowReachDip)));
+            continue;
+        }
+
         hr = text.DrawString (shown.c_str(), left, (float) r.top, boxW,
                               (float) (r.bottom - r.top), theme.ForegroundMuted(), fontPx,
                               DxuiTheme::GetUiFace(), DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight,
@@ -249,6 +427,122 @@ void DxuiStatusBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
             m_fields[i].overlay (painter, r);
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::PaintMeter
+//
+//  A track at the field's right end, inset by the field padding and centered
+//  on the band, with the filled part from its left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::PaintMeter (IDxuiPainter & painter, const Field & field, const RECT & fieldRect, const IDxuiTheme & theme) const
+{
+    float  padPx   = m_scaler.ToPxf ((float) kFieldPadDip);
+    float  widthPx = m_scaler.ToPxf ((float) field.meterWidthDip);
+    float  highPx  = m_scaler.ToPxf ((float) kMeterHeightDip);
+    float  lineW   = (float) (std::max) (1L, std::lround (m_scaler.ToPxf (1.0f)));
+    float  left    = (float) fieldRect.right - padPx - widthPx;
+    float  top     = (float) fieldRect.top + ((float) (fieldRect.bottom - fieldRect.top) - highPx) / 2.0f;
+
+
+
+    if (widthPx <= 0.0f || left < (float) fieldRect.left)
+    {
+        return;
+    }
+
+    painter.FillRect    (left, top, widthPx, highPx, theme.ControlBackground());
+    painter.FillRect    (left, top, widthPx * field.meter, highPx, field.meterArgb);
+    painter.OutlineRect (left, top, widthPx, highPx, lineW, theme.Border());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::PaintBar
+//
+//  A thin strip near the field's bottom, inset by the field padding at each
+//  side, filled from its left; at least a pixel tall at any DPI.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiStatusBar::PaintBar (IDxuiPainter & painter, const Field & field, const RECT & fieldRect) const
+{
+    float  padPx   = m_scaler.ToPxf ((float) kFieldPadDip);
+    float  highPx  = (float) (std::max) (1L, std::lround (m_scaler.ToPxf (kBarHeightDip)));
+    float  insetPx = (float) std::lround (m_scaler.ToPxf (kBarInsetDip));
+    float  trackPx = (float) (fieldRect.right - fieldRect.left) - 2.0f * padPx;
+    float  top     = (float) fieldRect.bottom - insetPx - highPx;
+
+
+
+    if (trackPx <= 0.0f || field.bar <= 0.0f)
+    {
+        return;
+    }
+
+    painter.FillHorizontalGradientRect ((float) fieldRect.left + padPx, top, trackPx * field.bar, highPx,
+                                        field.barFromArgb, field.barToArgb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::OnMouse
+//
+//  A left press on a field with a click action runs it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiStatusBar::OnMouse (const DxuiMouseEvent & ev)
+{
+    int  index = FindFieldAt (ev.positionDip);
+
+
+
+    if (index < 0 || !m_fields[(size_t) index].onClick)
+    {
+        return false;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
+    {
+        m_fields[(size_t) index].onClick (m_fieldRects[(size_t) index]);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiStatusBar::GetCursorForPoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR DxuiStatusBar::GetCursorForPoint (POINT clientPx) const
+{
+    int  index = FindFieldAt (clientPx);
+
+
+
+    return (index >= 0 && m_fields[(size_t) index].onClick) ? IDC_HAND : nullptr;
 }
 
 

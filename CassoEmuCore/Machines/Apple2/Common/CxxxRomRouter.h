@@ -54,6 +54,10 @@ public:
     void PatchSlotRom   (int slot, const vector<Byte> & data);
     bool HasSlotRom     (int slot) const;
 
+    // The images as loaded, for the machine's ROM identity.
+    const vector<Byte> & GetInternalRom () const         { return m_internal; }
+    const vector<Byte> & GetSlotRom     (int slot) const { return m_slotRom[slot]; }
+
     // Page-table read pointer for a $C100-$CFFF page ($C1-$CF), or null if the
     // page must stay on the Read handler. Only the //c (no external slots)
     // serves the whole window as static internal ROM, so only there is a
@@ -72,6 +76,7 @@ public:
     // //c ROM jumps straight into $C800 with those switches clear. On the //e
     // this stays false and the full slot/expansion arbitration applies.
     void SetNoExternalSlots (bool v) { m_noExternalSlots = v; }
+    bool HasExternalSlots   () const { return !m_noExternalSlots; }
 
     // Register an active I/O device (e.g. a Mockingboard) that owns a
     // slot's $Cn00 page. When slot cards are visible (INTCXROM=0) reads
@@ -79,11 +84,32 @@ public:
     // resolving to slot ROM. Caller-owned; pass nullptr to detach.
     void SetSlotIoDevice (int slot, MemoryDevice * device);
 
+    // Side-effect-free read for the debugger: the byte a CPU read would
+    // return, without latching or clearing INTC8ROM. A slot page owned by an
+    // I/O device is the device's side-effect-free peek, false where it has
+    // none.
+    bool TryPeek (Word address, Byte & value) const;
+
+    // The debugger's I/O peek: a slot page owned by an I/O device is that
+    // device's peek, any other page the byte TryPeek reads.
+    bool TryPeekIo (Word address, Byte & value) override;
+
+    // The debugger's ROM patch: one byte of whichever image the switches
+    // select for address, internal or slot, so TryPeek and the CPU then read
+    // it. False where no image answers (a device page, the floating bus).
+    bool TryPatch (Word address, Byte value);
+
+    // True when address resolves to the internal ROM image rather than a slot
+    // ROM or the floating bus, under the current MMU switches.
+    bool IsInternalRomSelected (Word address) const;
+
     // The machine's $C800-$CFFF expansion bus. Reads and writes of that
     // range are passed to it only while INTCXROM and INTC8ROM are both reset,
     // which is when the motherboard asserts I/O STROBE'. Caller-owned; with
     // null, the range reads as the floating bus.
     void SetExpansionRomBus (ExpansionRomBus * bus) { m_expansionRomBus = bus; }
+
+    const ExpansionRomBus * GetExpansionRomBus () const { return m_expansionRomBus; }
 
     // The //c Plus's MIG, which takes some of the internal ROM window's
     // addresses ahead of the ROM. Its pages stay off the fast path.
@@ -96,7 +122,7 @@ public:
     void SetClockHandler (NoSlotClock * clock) { m_clockHandler = clock; }
 
 private:
-    Byte           ResolveByte            (Word address);
+    Byte           ResolveByte            (Word address) const;
     MemoryDevice * GetSlotIoDevice        (Word address) const;
     bool           IsIoStrobeAsserted     (Word address) const;
     bool           IsClockAccess          (Word address) const;

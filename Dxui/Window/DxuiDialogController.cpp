@@ -3,6 +3,7 @@
 #include "Window/DxuiDialogController.h"
 
 #include "Core/DxuiEvents.h"
+#include "Core/DxuiInputState.h"
 #include "Core/DxuiPanel.h"
 #include "Widgets/DxuiButton.h"
 #include "Widgets/DxuiInfoTip.h"
@@ -143,8 +144,9 @@ void DxuiDialogController::Deactivate()
 //  Dialog key routing (modal or modeless): Tab / Shift+Tab move focus;
 //  Escape fires the IDCANCEL button (or resolves IDCANCEL directly);
 //  Enter lets the focused control claim it first, else fires the default
-//  button; any other key routes to the focused control. Returns true when
-//  the key was consumed.
+//  button; any other key routes to the focused control. A Ctrl+C the focused
+//  control doesn't use copies the dialog's text. Returns true when the key
+//  was consumed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,7 +206,14 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
                 m_focus.GetFocusedControl()->SetFocusCueVisible (true);
             }
 
-            isHandled = RouteKeyToFocused (vk, shift);
+            isHandled = RouteKeyToFocused (vk, shift) || (!ctrl && TryClickAccessKey (vk));
+
+            if (!isHandled && ctrl && !shift && vk == 'C')
+            {
+                m_host.CopyDialogText (BuildCopyText (m_host.GetDialogTitle(), &m_root));
+                isHandled = true;
+            }
+
             break;
     }
 
@@ -217,6 +226,54 @@ bool DxuiDialogController::HandleKey (WPARAM vk, bool shift, bool ctrl)
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::BuildCopyText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiDialogController::BuildCopyText (const std::wstring & title, IDxuiControl * root)
+{
+    static constexpr const wchar_t  * kRule = L"---------------------------\r\n";
+
+
+
+    std::wstring  body;
+    std::wstring  buttons;
+
+
+
+    ForEachShownControl (root, [&] (IDxuiControl * control)
+    {
+        DxuiAccessibleRole  role = control->GetAccessibleRole();
+        std::wstring        name = control->GetAccessibleName();
+
+
+
+        if (name.empty())
+        {
+            return;
+        }
+
+        if (role == DxuiAccessibleRole::Button)
+        {
+            buttons += (buttons.empty() ? L"" : L"   ") + name;
+        }
+        else if (role == DxuiAccessibleRole::Label || role == DxuiAccessibleRole::Checkbox)
+        {
+            body += name + L"\r\n";
+        }
+    });
+
+    std::erase (buttons, L'&');
+
+    return std::format (L"{0}{1}\r\n{0}{2}{0}{3}\r\n{0}", kRule, title, body, buttons);
 }
 
 
@@ -246,6 +303,122 @@ bool DxuiDialogController::TryClickButton (int commandId)
     }
 
     return fired;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::TryClickAccessKey
+//
+//  A letter or digit clicks the visible, enabled button it is the access key
+//  of: the letter after the `&` in its label, or, for a label with no `&`,
+//  its first letter when no other button's label starts with it and no
+//  button's `&` letter is that key. A link or a toolbar button has no first
+//  letter key. Alt is not needed unless a text box is visible, where
+//  the letter is typed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiDialogController::TryClickAccessKey (WPARAM vk)
+{
+    bool          isLetter  = (vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9');
+    bool          hasText   = false;
+    wchar_t       key       = (wchar_t) towlower ((wint_t) vk);
+    DxuiButton  * marked    = nullptr;
+    DxuiButton  * byFirst   = nullptr;
+    int           firstHits = 0;
+
+
+
+    if (!isLetter)
+    {
+        return false;
+    }
+
+    ForEachShownControl (&m_root, [&] (IDxuiControl * control)
+    {
+        DxuiButton    * button = dynamic_cast<DxuiButton *> (control);
+        std::wstring    label;
+        auto            first  = label.end();
+
+
+
+        hasText = hasText || (control->IsEnabled() && control->GetAccessibleRole() == DxuiAccessibleRole::TextInput);
+
+        if (button == nullptr || !button->IsEnabled())
+        {
+            return;
+        }
+
+        if (button->GetAccelerator() != 0)
+        {
+            marked = (marked == nullptr && button->GetAccelerator() == key) ? button : marked;
+            return;
+        }
+
+        if (button->GetVariant() == DxuiButton::Variant::Link || button->GetVariant() == DxuiButton::Variant::Toolbar)
+        {
+            return;
+        }
+
+        label = button->GetAccessibleName();
+        first = std::ranges::find_if (label, [] (wchar_t ch) { return iswalnum (ch) != 0; });
+
+        if (first != label.end() && (wchar_t) towlower (*first) == key)
+        {
+            byFirst = button;
+            firstHits++;
+        }
+    });
+
+    if (hasText && !DxuiInputState::IsKeyDown (VK_MENU))
+    {
+        return false;
+    }
+
+    if (marked == nullptr && firstHits == 1)
+    {
+        marked = byFirst;
+    }
+
+    if (marked == nullptr)
+    {
+        return false;
+    }
+
+    marked->Click();
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDialogController::ForEachShownControl
+//
+//  Every control in the tree under node, skipping a hidden control and
+//  everything under it, such as a property sheet's other pages.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiDialogController::ForEachShownControl (IDxuiControl * node, const std::function<void (IDxuiControl *)> & fn)
+{
+    if (node == nullptr || !node->IsVisible())
+    {
+        return;
+    }
+
+    fn (node);
+
+    for (size_t i = 0; i < node->GetChildCount(); ++i)
+    {
+        ForEachShownControl (node->GetChild (i), fn);
+    }
 }
 
 
@@ -328,9 +501,9 @@ bool DxuiDialogController::MoveFocusByTab (bool shift)
 //
 //  DxuiDialogController::RouteKeyToFocused
 //
-//  Forwards a key-down to the focused control as a DxuiKeyEvent, then to
-//  each of its ancestors until one uses it. Returns true iff a control has
-//  focus and the key was used.
+//  Forwards a key-down to the focused control as a DxuiKeyEvent, with the
+//  Ctrl and Alt keys as they are now, then to each of its ancestors until
+//  one uses it. Returns true iff a control has focus and the key was used.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -339,14 +512,12 @@ bool DxuiDialogController::RouteKeyToFocused (WPARAM vk, bool shift)
     HRESULT         hr        = S_OK;
     bool            isHandled = false;
     IDxuiControl *  focused   = m_focus.GetFocusedControl();
-    DxuiKeyEvent    ke;
+    DxuiKeyEvent    ke        = DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk);
 
 
 
     BAIL_OUT_IF (focused == nullptr, S_OK);
 
-    ke.kind  = DxuiKeyEventKind::Down;
-    ke.vk    = vk;
     ke.shift = shift;
 
     isHandled = focused->OnKey (ke);

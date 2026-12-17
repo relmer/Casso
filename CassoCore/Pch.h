@@ -41,6 +41,7 @@
 #include <print>
 #include <memory>
 #include <optional>
+#include <regex>
 #include <set>
 #include <span>
 #include <sstream>

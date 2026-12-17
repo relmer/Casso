@@ -1,0 +1,161 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Devices/BlockDevice/IReplayMedia.h"
+#include "Devices/Disk/IDiskImage.h"
+#include "Shell/FloppyMedium.h"
+
+class DiskImage;
+class DiskImageStore;
+class IDiskFileIo;
+class MountDiagnosis;
+struct MachineConfig;
+struct MachineParts;
+class Sony35Drive;
+struct TrackCopy;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage
+//
+//  A machine's disks outside the 5.25-inch drive bays: its hard disks and
+//  3.5-inch drives, how they access their image files, and their copies for
+//  a replay on a second machine. And the link from the drive bays to the
+//  slot 6 Disk II.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class MachineStorage
+{
+public:
+    //  How a file's write protection is found.
+    using WriteProtectProbe = std::function<WriteProtectInfo (const std::string & path)>;
+
+    //  A hard disk's image back on its file, by its card's slot and the
+    //  drive's SCSI ID (0 for a ProFile), with whether its file reopened.
+    using HardDiskReturnListener = std::function<void (int slot, int drive, const std::string & path, HRESULT hr)>;
+
+    MachineStorage (MachineParts & parts, MachineConfig & config, DiskImageStore & diskStore);
+    ~MachineStorage();
+
+    MachineStorage (const MachineStorage &)             = delete;
+    MachineStorage & operator= (const MachineStorage &) = delete;
+
+    //  How the hard disks and 3.5-inch drives access their image files, and
+    //  how a file's write protection is found. Both default to the host's
+    //  file system. A test can use an in-memory file system, whose probe
+    //  reports every file writable unless the test sets a probe too.
+    void                SetBlockMediaFileIo (IDiskFileIo * fileIo, WriteProtectProbe probe = nullptr);
+    IDiskFileIo       & GetBlockMediaFileIo ();
+    WriteProtectInfo    ProbeBlockMedia     (const std::string & path) const;
+
+    //  Why an image the machine file lists did not attach, one line each, for
+    //  a notice; cleared at each build.
+    std::vector<std::wstring>  & GetBlockMediaProblems() noexcept { return m_blockMediaProblems; }
+
+    //  Where the stock hard disk image is made and found; with none, an
+    //  HD20SC that lists "stock" has no image.
+    void                 SetStockImageFolder (const std::string & folder) { m_stockImageFolder = folder; }
+    const std::string  & GetStockImageFolder () const noexcept            { return m_stockImageFolder; }
+
+    //  The 3.5-inch drive at `drive` of the UniDisk 3.5 or 3.5 controller
+    //  card in `slot`, or for slot 0 the //c disk port's: the //c Plus's
+    //  internal drive as drive 0, then the drives on the chain. Null for a
+    //  slot or drive without one. Inserting or ejecting runs on the CPU
+    //  thread.
+    Sony35Drive  * FindFloppy35   (int slot, int drive);
+    HRESULT        EjectFloppy35  (int slot, int drive);
+
+    //  Every floppy insert goes through this, for either medium. A 5.25-inch
+    //  failure sets outDiagnosis, a 3.5-inch one sets outError.
+    HRESULT  InsertFloppy (FloppyMedium medium, int slot, int drive, const std::string & path,
+                           MountDiagnosis & outDiagnosis, std::wstring & outError);
+
+    //  The machine config's 3.5-inch disks, inserted at the end of the build.
+    void  InsertStartupFloppies();
+
+    //  A hard disk's image, by its card's slot and the drive's SCSI ID (0 for
+    //  a ProFile), with the machine build's checks. When an image fails them,
+    //  the drive has its image from before. The machine's configuration takes
+    //  the new image. Runs on the CPU thread.
+    HRESULT  AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  Each hard disk port's image in the configuration, set to the image in
+    //  its drive, after a state from before an image change is loaded.
+    void     MatchHardDiskImages ();
+
+    //  Each hard disk whose image is the copy in memory that an image change
+    //  replaced, back on the image's file, when the machine goes live there.
+    //  The listener is called for each one. Runs on the CPU thread.
+    void     ReturnHardDisksToFiles    ();
+    void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
+
+    //  Releases each hard disk image an image change replaced that history
+    //  from `oldest` to `newest` no longer has.
+    void     PruneRetainedHardDisks    (uint64_t oldest, uint64_t newest);
+
+    //  A hard disk whose image is in memory, because its file didn't reopen,
+    //  saved to a new file at `path`, which the configuration then has.
+    //  Runs on the CPU thread.
+    HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError);
+
+    //  Points the slot 6 controller's drive at the image the disk store has
+    //  in that bay, or at the drive's empty disk when the bay is empty. The
+    //  store's default bay-change sink; a shell that installs another sink
+    //  calls this from it. BindDiskDrives does it for both drives.
+    void  ConnectDiskToController (int slot, int drive);
+    void  BindDiskDrives          ();
+
+    //  The slot 6 Disk II card's 16-sector and 13-sector boot ROMs, and the
+    //  device on the bus with the card's ROM on a ][ or ][+, null where the
+    //  //e's MMU has it. Either ROM is empty when its file isn't installed.
+    //  ConnectDiskToController swaps the card's ROM to match drive 1's disk.
+    void  SetDisk2Roms            (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+
+    //  The hard disks, ProFiles and 3.5-inch drives, in an order two machines
+    //  built from one configuration share. A replay on a second machine
+    //  copies the first machine's disks (CopyReplayMedia, on the thread that
+    //  runs the machine) and mounts them in the second's matching drives
+    //  (MountReplayMedia), except where `mounted` already has that copy.
+    //  Copies from a machine with other drives are bad data.
+    void     GetReplayMedia   (std::vector<IReplayMedia *> & outDrives);
+    HRESULT  CopyReplayMedia  (std::vector<ReplayBlockMedia> & outCopies);
+    HRESULT  MountReplayMedia (const std::vector<ReplayBlockMedia> & copies, std::vector<ReplayBlockMedia> & mounted);
+
+private:
+    //  The slot whose Disk II the refs have, which the drive bays feed.
+    static constexpr int  kDiskControllerSlot = 6;
+
+    //  The card's ROM to match the disk in drive 1: the 13-sector ROM for a
+    //  13-sector disk, the 16-sector ROM for any other, when both are set.
+    void  MatchDisk2Rom();
+
+    //  ThirteenSectorCodec::IsThirteenSectorBoot, with track 0's answer
+    //  cached until its contents change. A state load replaces every track,
+    //  so the contents are compared, not the track's generation.
+    bool  IsThirteenSectorBoot (const DiskImage & image);
+
+    //  Whether a replay copy is the one a drive has mounted.
+    static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
+
+    MachineParts                      & m_parts;
+    MachineConfig                     & m_config;
+    DiskImageStore                    & m_diskStore;
+    std::unique_ptr<IDiskFileIo>        m_hostBlockFileIo;
+    IDiskFileIo                       * m_blockFileIo        = nullptr;
+    WriteProtectProbe                   m_blockProbe;
+    std::vector<std::wstring>           m_blockMediaProblems;
+    std::string                         m_stockImageFolder;
+    HardDiskReturnListener              m_hardDiskReturnListener;
+    std::vector<Byte>                   m_disk2Rom16;
+    std::vector<Byte>                   m_disk2Rom13;
+    class RomDevice                   * m_disk2RomDevice     = nullptr;
+    bool                                m_isDisk2Rom13       = false;
+    std::shared_ptr<const TrackCopy>    m_bootTrack;
+    bool                                m_isBootTrack13      = false;
+};

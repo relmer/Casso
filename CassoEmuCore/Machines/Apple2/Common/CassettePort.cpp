@@ -71,6 +71,7 @@ void CassettePort::Write (Word address, Byte value)
 void CassettePort::Reset()
 {
     m_outputLevel = false;
+    m_toggleCount = 0;
 }
 
 
@@ -102,6 +103,7 @@ void CassettePort::SoftReset()
 void CassettePort::ToggleOutput()
 {
     m_outputLevel = !m_outputLevel;
+    m_toggleCount++;
 
     if (m_deck != nullptr)
     {
@@ -146,6 +148,59 @@ Byte CassettePort::ReadInputOverFloatingBus()
 
 
     return (Byte) ((floating & ~kInputBit) | (ReadInputLevel() ? kInputBit : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekInputLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassettePort::PeekInputLevel() const
+{
+    return m_deck != nullptr && m_deck->PeekInputLevel (GetCycle());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekInputOverFloatingBus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte CassettePort::PeekInputOverFloatingBus() const
+{
+    Byte  floating = m_bus != nullptr ? m_bus->GetFloatingBusValue() : 0;
+
+
+
+    return (Byte) ((floating & ~kInputBit) | (PeekInputLevel() ? kInputBit : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassettePort::TryPeekIo (Word address, Byte & value)
+{
+    (void) address;
+
+    value = m_bus != nullptr ? m_bus->GetFloatingBusValue() : 0;
+
+    return true;
 }
 
 

@@ -2,6 +2,7 @@
 
 #include "Render/DxuiSvgPath.h"
 #include "DxuiTextRenderer.h"
+#include "Core/DxuiThread.h"
 #include "Theme/DxuiTheme.h"
 
 #pragma comment(lib, "d2d1.lib")
@@ -350,8 +351,8 @@ Error:
 //
 //  SetBodyFace
 //
-//  Replaces the body face with an in-memory font in every renderer in the
-//  process. A request for DxuiTheme::kBodyFace, or for no family at all,
+//  Replaces a typography's body face with an in-memory font. A request for
+//  DxuiTheme::kBodyFace, or for no family at all,
 //  is drawn in the replacement at sizeScale times the requested size. Every
 //  other family, such as the monospace and icon faces, is drawn in the
 //  requested family.
@@ -365,6 +366,7 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DxuiTextRenderer::SetBodyFace (
+    Typography  & typography,
     const void  * pFontBytes,
     size_t        byteCount,
     float         sizeScale)
@@ -380,19 +382,19 @@ HRESULT DxuiTextRenderer::SetBodyFace (
 
     CBRAEx (sizeScale > 0.0f, E_INVALIDARG);
 
-    isCurrent = (s_bodyFaceFonts != nullptr)
-                && (pFontBytes == s_bodyFaceSource)
-                && (sizeScale  == s_bodyFaceScale);
+    isCurrent = (typography.bodyFaceFonts != nullptr)
+                && (pFontBytes == typography.bodyFaceSource)
+                && (sizeScale  == typography.bodyFaceScale);
     BAIL_OUT_IF (isCurrent, S_OK);
 
     hr = CreateMemoryFontCollection (pFontBytes, byteCount, collection, familyName);
     CHRA (hr);
 
-    s_bodyFaceFonts  = collection;
-    s_bodyFaceFamily = familyName;
-    s_bodyFaceSource = pFontBytes;
-    s_bodyFaceScale  = sizeScale;
-    s_typographyGeneration++;
+    typography.bodyFaceFonts  = collection;
+    typography.bodyFaceFamily = familyName;
+    typography.bodyFaceSource = pFontBytes;
+    typography.bodyFaceScale  = sizeScale;
+    typography.generation     = ++s_typographyGeneration;
 
 Error:
     return hr;
@@ -406,21 +408,22 @@ Error:
 //
 //  ClearBodyFace
 //
-//  Returns the body face to the system face at the requested size.
+//  Returns a typography's body face to the system face at the requested
+//  size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTextRenderer::ClearBodyFace()
+void DxuiTextRenderer::ClearBodyFace (Typography & typography)
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (s_bodyFaceFonts != nullptr)
+    if (typography.bodyFaceFonts != nullptr)
     {
-        s_bodyFaceFonts.Reset();
-        s_bodyFaceFamily.clear();
-        s_bodyFaceSource = nullptr;
-        s_bodyFaceScale  = 1.0f;
-        s_typographyGeneration++;
+        typography.bodyFaceFonts.Reset();
+        typography.bodyFaceFamily.clear();
+        typography.bodyFaceSource = nullptr;
+        typography.bodyFaceScale  = 1.0f;
+        typography.generation     = ++s_typographyGeneration;
     }
 }
 
@@ -438,12 +441,138 @@ void DxuiTextRenderer::ClearBodyFace()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiTextRenderer::SetTextGlow (uint8_t alpha, float radiusEm)
+void DxuiTextRenderer::SetTextGlow (Typography & typography, uint8_t alpha, float radiusEm)
 {
     DXUI_ASSERT_UI_THREAD();
 
-    s_glowAlpha    = alpha;
-    s_glowRadiusEm = (radiusEm < 0.0f) ? 0.0f : radiusEm;
+    typography.glowAlpha    = alpha;
+    typography.glowRadiusEm = (radiusEm < 0.0f) ? 0.0f : radiusEm;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetMonochromeGlyphsForced
+//
+//  Draws every string as though PushMonochromeGlyphs were in effect, so an
+//  emoji takes the text color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::SetMonochromeGlyphsForced (Typography & typography, bool forced)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    typography.monochromeGlyphs = forced;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachTypography
+//
+//  A window property has the typography, so a popup or a window owned by
+//  this one finds it by walking up its owners, whatever kind of window
+//  each one is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::AttachTypography (HWND hwnd, const Typography * typography)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (hwnd == nullptr)
+    {
+        return;
+    }
+
+    if (typography != nullptr)
+    {
+        (void) SetPropW (hwnd, s_kpszTypographyProp, (HANDLE) typography);
+    }
+    else
+    {
+        (void) RemovePropW (hwnd, s_kpszTypographyProp);
+    }
+
+    s_attachGeneration++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindTypography
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DxuiTextRenderer::Typography & DxuiTextRenderer::FindTypography (HWND hwnd)
+{
+    const Typography  * found = nullptr;
+
+
+
+    for (HWND at = hwnd; at != nullptr && found == nullptr; at = GetWindow (at, GW_OWNER))
+    {
+        found = reinterpret_cast<const Typography *> (GetPropW (at, s_kpszTypographyProp));
+    }
+
+    return (found != nullptr) ? *found : s_typography;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTypographyWindow
+//
+//  The typography is found at the next format this renderer builds. With no
+//  window, the renderer draws in the process default.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::SetTypographyWindow (HWND hwnd)
+{
+    m_typographyHwnd   = hwnd;
+    m_attachGeneration = s_attachGeneration - 1;
+
+    if (hwnd == nullptr)
+    {
+        m_typography = &s_typography;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetFixedTypography
+//
+//  The typography is used at the next format this renderer builds.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::SetFixedTypography (const Typography * typography)
+{
+    m_fixedTypography  = typography;
+    m_attachGeneration = s_attachGeneration - 1;
+
+    if (typography == nullptr && m_typographyHwnd == nullptr)
+    {
+        m_typography = &s_typography;
+    }
 }
 
 
@@ -455,8 +584,8 @@ void DxuiTextRenderer::SetTextGlow (uint8_t alpha, float radiusEm)
 //  IsBodyFaceRequest
 //
 //  Whether a family argument specifies the body face. A null family is the
-//  body face, as it is everywhere else in this renderer. The variable face is
-//  the body face too, since most modern text is set in it.
+//  body face, as it is everywhere else in this renderer. So is the UI face,
+//  DxuiTheme::kVariableFace, so a theme's face replaces both.
 //
 //  DxuiTheme::kSystemFace has the same text as kBodyFace and is compared by
 //  address, so text that specifies it is drawn in the system face under any
@@ -482,24 +611,36 @@ bool DxuiTextRenderer::IsBodyFaceRequest (const wchar_t * family)
 //
 //  SyncTypography
 //
-//  Drops this renderer's formats, layouts and cap-height measurements when
-//  the process-wide body face changed since they were built. The caches are
-//  keyed on the family and size a caller requested, not on the face that
-//  was drawn, so without this the old face would be drawn after a theme
-//  switch.
+//  Finds the window's typography again after an attachment, and drops this
+//  renderer's formats, layouts and cap-height measurements when the
+//  typography changed since they were built. The caches are keyed on the
+//  family and size a caller requested, not on the face that was drawn, so
+//  without this the old face would be drawn after a theme switch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiTextRenderer::SyncTypography()
 {
-    if (m_typographyGeneration != s_typographyGeneration)
+    if (m_fixedTypography != nullptr)
+    {
+        m_typography       = m_fixedTypography;
+        m_attachGeneration = s_attachGeneration;
+    }
+    else if (m_typographyHwnd != nullptr && m_attachGeneration != s_attachGeneration)
+    {
+        m_typography       = &FindTypography (m_typographyHwnd);
+        m_attachGeneration = s_attachGeneration;
+    }
+
+    if (m_typographyGeneration != m_typography->generation)
     {
         m_formatCache.clear();
         m_capMidCache.clear();
         m_cellFonts.clear();
         m_lastCellFont = nullptr;
         m_layoutCache.clear();
-        m_typographyGeneration = s_typographyGeneration;
+        m_oldLayoutCache.clear();
+        m_typographyGeneration = m_typography->generation;
     }
 }
 
@@ -538,9 +679,9 @@ HRESULT DxuiTextRenderer::DrawGlow (
     ComPtr<ID2D1SolidColorBrush>    brush;
     ID2D1SolidColorBrush          * rawBrush         = nullptr;
     uint32_t                        textAlpha        = argbColor >> 24;
-    uint32_t                        glowAlpha        = ((uint32_t) s_glowAlpha * textAlpha) / kAlphaMax;
+    uint32_t                        glowAlpha        = ((uint32_t) m_typography->glowAlpha * textAlpha) / kAlphaMax;
     uint32_t                        glowArgb         = (glowAlpha << 24) | (argbColor & 0x00FFFFFFu);
-    float                           radius           = fontSizeDip * s_glowRadiusEm;
+    float                           radius           = fontSizeDip * m_typography->glowRadiusEm;
     D2D1_DRAW_TEXT_OPTIONS          tapOpts          = options & ~D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
 
 
@@ -590,6 +731,7 @@ void DxuiTextRenderer::Shutdown()
     m_brushCache.clear();
     m_lastBrush = nullptr;
     m_layoutCache.clear();
+    m_oldLayoutCache.clear();
     m_cellFonts.clear();
     m_lastCellFont = nullptr;
     m_formatCache.clear();
@@ -890,16 +1032,16 @@ HRESULT DxuiTextRenderer::EnsureTextFormat (
 
     SyncTypography();
 
-    // A replacement body face is created from s_bodyFaceFonts at
-    // s_bodyFaceScale, but cached under the family and size the caller
+    // A replacement body face is created from the typography's fonts at its
+    // scale, but cached under the family and size the caller
     // requested.
-    isSubstitute = (s_bodyFaceFonts != nullptr) && IsBodyFaceRequest (family);
+    isSubstitute = (m_typography->bodyFaceFonts != nullptr) && IsBodyFaceRequest (family);
 
     if (isSubstitute)
     {
-        createFamily = s_bodyFaceFamily.c_str();
-        collection   = s_bodyFaceFonts.Get();
-        createSize   = fontSizeDip * s_bodyFaceScale;
+        createFamily = m_typography->bodyFaceFamily.c_str();
+        collection   = m_typography->bodyFaceFonts.Get();
+        createSize   = fontSizeDip * m_typography->bodyFaceScale;
     }
 
     key.family  = useFamily;
@@ -1045,9 +1187,13 @@ HRESULT DxuiTextRenderer::EnsureLayout (
 
 
     // Bound so a scrolling debug panel with many distinct strings cannot grow
-    // the cache without limit. Chrome's working set is a few dozen entries; the
-    // cap only trips under pathological churn, where a rebuild is cheap.
-    static constexpr size_t  s_kMaxLayoutCache = 512;
+    // the cache without limit. The debugger draws several hundred distinct
+    // strings a frame, so a bound that empties the whole cache when reached
+    // would empty it every frame and lay every string out again. Instead the
+    // full generation becomes the old one, and a layout found there moves
+    // back: what is still drawn survives, and what is not falls out with the
+    // next turnover.
+    static constexpr size_t  s_kLayoutGeneration = 2048;
 
     HRESULT                    hr        = S_OK;
     LayoutCacheKey             key;
@@ -1076,7 +1222,18 @@ HRESULT DxuiTextRenderer::EnsureLayout (
     key.gdi     = m_gdiClassic;
 
     {
-        auto  it = m_layoutCache.find (key);
+        auto  it  = m_layoutCache.find (key);
+        auto  old = m_oldLayoutCache.end();
+
+        if (it == m_layoutCache.end())
+        {
+            old = m_oldLayoutCache.find (key);
+        }
+
+        if (old != m_oldLayoutCache.end())
+        {
+            it = m_layoutCache.insert (m_oldLayoutCache.extract (old)).position;
+        }
 
         if (it != m_layoutCache.end())
         {
@@ -1134,8 +1291,9 @@ HRESULT DxuiTextRenderer::EnsureLayout (
     layout->SetParagraphAlignment (dwV);
     layout->SetWordWrapping       (wrap ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
 
-    if (m_layoutCache.size() >= s_kMaxLayoutCache)
+    if (m_layoutCache.size() >= s_kLayoutGeneration)
     {
+        m_oldLayoutCache = std::move (m_layoutCache);
         m_layoutCache.clear();
     }
 
@@ -1415,6 +1573,16 @@ HRESULT DxuiTextRenderer::DrawString (
         // place and use NEAR alignment.
     }
 
+    //  A line taller than its box -- a face swapped in at a larger scale, in
+    //  a row set close to the line height -- runs past the bottom of a box
+    //  moved down to center its capitals. The text is near-aligned there, so
+    //  a taller box moves nothing, and the clip below keeps the text in its
+    //  column without cutting through the bottoms of its letters.
+    if (vAlign == VAlign::CenterOnCapHeight && !wrap)
+    {
+        heightDip += fontSizeDip;
+    }
+
     hr = EnsureLayout (text, fontFamily, fontSizeDip, weight,
                        hAlign, vAlign, wrap, widthDip, heightDip, &rawLayout);
     CHRA (hr);
@@ -1427,7 +1595,7 @@ HRESULT DxuiTextRenderer::DrawString (
         // legacy unclipped behavior. The layout owns the box (widthDip x
         // heightDip); the origin carries any cap-height vertical shift applied
         // to layoutRect above.
-        bool                    isMono    = m_monochromeGlyphs || s_monochromeGlyphsForced;
+        bool                    isMono    = m_monochromeGlyphs || m_typography->monochromeGlyphs;
         bool                    isClipped = false;
         DWRITE_TEXT_METRICS     metrics   = {};
         D2D1_DRAW_TEXT_OPTIONS  opts      = isMono ? D2D1_DRAW_TEXT_OPTIONS_NONE
@@ -1451,7 +1619,7 @@ HRESULT DxuiTextRenderer::DrawString (
 
         // No halo on kSystemFace text, which is drawn as print on hardware
         // rather than as screen text.
-        if (s_glowAlpha > 0 && fontFamily != DxuiTheme::kSystemFace)
+        if (m_typography->glowAlpha > 0 && fontFamily != DxuiTheme::kSystemFace)
         {
             hr = DrawGlow (layout.Get(),
                            D2D1::Point2F (layoutRect.left, layoutRect.top),
@@ -1903,6 +2071,57 @@ void DxuiTextRenderer::PopTextSkew()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PushTextRotation
+//
+//  Composes a clockwise rotation about the point onto the context transform,
+//  saving the prior transform for PopTextRotation. D2D's positive angle is
+//  clockwise in its y-down space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::PushTextRotation (float degrees, float cxDip, float cyDip)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_d2dContext == nullptr)
+    {
+        return;
+    }
+
+    m_d2dContext->GetTransform (&m_savedTransform);
+
+    m_d2dContext->SetTransform (D2D1::Matrix3x2F::Rotation (degrees, D2D1::Point2F (cxDip, cyDip)) *
+                                (*D2D1::Matrix3x2F::ReinterpretBaseType (&m_savedTransform)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PopTextRotation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::PopTextRotation()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_d2dContext == nullptr)
+    {
+        return;
+    }
+
+    m_d2dContext->SetTransform (m_savedTransform);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasureString
 //
 //  Returns the natural pixel extent of `text` in the requested font.
@@ -2321,11 +2540,11 @@ HRESULT DxuiTextRenderer::MeasureWrappedDip (const wchar_t * text, float fontSiz
     CBRAEx (widthDip > 0.0f, E_INVALIDARG);
 
     //  A theme's body face replaces the UI face here as it does in DrawString.
-    if (s_bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
+    if (s_typography.bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
     {
-        createFamily = s_bodyFaceFamily.c_str();
-        collection   = s_bodyFaceFonts.Get();
-        createSize   = fontSizeDip * s_bodyFaceScale;
+        createFamily = s_typography.bodyFaceFamily.c_str();
+        collection   = s_typography.bodyFaceFonts.Get();
+        createSize   = fontSizeDip * s_typography.bodyFaceScale;
     }
 
     hr = DWriteCreateFactory (DWRITE_FACTORY_TYPE_SHARED, __uuidof (IDWriteFactory),
@@ -2382,11 +2601,11 @@ HRESULT DxuiTextRenderer::MeasureLineDip (const wchar_t * text, float fontSizeDi
 
     CBRAEx (text != nullptr && fontFamily != nullptr, E_INVALIDARG);
 
-    if (s_bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
+    if (s_typography.bodyFaceFonts != nullptr && IsBodyFaceRequest (fontFamily))
     {
-        createFamily = s_bodyFaceFamily.c_str();
-        collection   = s_bodyFaceFonts.Get();
-        createSize   = fontSizeDip * s_bodyFaceScale;
+        createFamily = s_typography.bodyFaceFamily.c_str();
+        collection   = s_typography.bodyFaceFonts.Get();
+        createSize   = fontSizeDip * s_typography.bodyFaceScale;
     }
 
     hr = DWriteCreateFactory (DWRITE_FACTORY_TYPE_SHARED, __uuidof (IDWriteFactory),

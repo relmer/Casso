@@ -211,7 +211,7 @@ public:
     static void  PressKey (TestMachine & machine, Byte key)
     {
         AssertSucceeded (KeystrokeInjector::InjectKey (machine, key, kStrobeCycles));
-        machine.RunCycles (kKeyCycles);
+        machine.GetRunner().RunCycles (kKeyCycles);
     }
 
 
@@ -372,8 +372,7 @@ public:
             });
         }
 
-        machine->SetVideoTiming (std::make_unique<VideoTiming>());
-        machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
+        machine->EnsureVideoTiming();
 
         return machine;
     }
@@ -583,7 +582,7 @@ public:
         bool      IsClosed() const override                       { return inner->IsClosed(); }
         void      Close() override                                { }
         uint64_t  GetTickMs() override                            { return inner->GetTickMs(); }
-        void      Pause (uint64_t microseconds) override          { machine->RunCycles (microseconds * kClockHz / 1'000'000); }
+        void      Pause (uint64_t microseconds) override          { machine->GetRunner().RunCycles (microseconds * kClockHz / 1'000'000); }
 
         HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
         {
@@ -691,7 +690,7 @@ public:
 
             while (SUCCEEDED (hr) && outRead == 0 && spent < budget)
             {
-                machine->RunCycles (SteppedByteStream::kStepCycles);
+                machine->GetRunner().RunCycles (SteppedByteStream::kStepCycles);
                 spent += SteppedByteStream::kStepCycles;
                 Pump();
                 hr = listener->Read (buffer, capacity, 0, outRead);
@@ -799,7 +798,7 @@ public:
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, blank));
 
         machine.PowerCycle();
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
     }
 
 
@@ -865,7 +864,7 @@ public:
 
         Assert::IsTrue (IsShown (machine, kStartupMenu), Widen ("ADTPro's startup menu:\n" + GetScreen (machine)).c_str());
         Type (machine, key);
-        machine.RunCycles (kMenuCycles);
+        machine.GetRunner().RunCycles (kMenuCycles);
         Assert::IsTrue (IsShown (machine, kMainMenu), Widen ("ADTPro's main menu:\n" + GetScreen (machine)).c_str());
     }
 
@@ -928,7 +927,7 @@ public:
 
         script.steps.push_back ({ kMainMenu,   [receive] (TestMachine & m) { return TypeFromRead (m, receive); } });
         script.steps.push_back ({ "FILENAME:", [fileName] (TestMachine & m) { return TypeFromRead (m, fileName + "\r"); } });
-        script.steps.push_back ({ kVolumes,    [] (TestMachine & m) { m.RunCycles (kScanCycles); return PickDrive2 (m); } });
+        script.steps.push_back ({ kVolumes,    [] (TestMachine & m) { m.GetRunner().RunCycles (kScanCycles); return PickDrive2 (m); } });
     }
 
 
@@ -948,7 +947,7 @@ public:
                 return std::format ("the key {:02X} was not read:\n{}", (Byte) ch, GetScreen (machine));
             }
 
-            machine.RunCycles (kKeyCycles);
+            machine.GetRunner().RunCycles (kKeyCycles);
         }
 
         return std::string();
@@ -1042,7 +1041,7 @@ public:
         }
 
         InProcessByteStream::CreatePair (machineEnd, factory.pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (port, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (port, machineEnd));
 
         BootAdtPro (*machine);
 
@@ -1135,10 +1134,10 @@ public:
         Assert::IsTrue (settings.transport == LinkTransport::Serial, L"MakeSettings returns a serial connection");
 
         InProcessByteStream::CreatePair (machineEnd, factory.pcEnd);
-        AssertSucceeded (machine->AttachSerialStream (port, machineEnd));
+        AssertSucceeded (machine->GetConnectors().AttachSerialStream (port, machineEnd));
         AssertSucceeded (machine->GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, disk));
         machine->PowerCycle();
-        machine->RunCycles (kBootCycles);
+        machine->GetRunner().RunCycles (kBootCycles);
 
         factory.machine = machine.get();
         session         = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
@@ -1237,8 +1236,7 @@ public:
         steps = GetPageSteps (checklist, settings.baud, {});
         Assert::IsFalse (std::any_of (steps.begin(), steps.end(), [] (const std::string & step) { return step.find ("Configure") != std::string::npos; }), L"nothing to configure for an audio cable");
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootAdtPro (machine);
 
         TakeStep (steps, next, "Boot your ADTPro disk");
@@ -1297,8 +1295,7 @@ public:
 
         steps = GetPageSteps (checklist, settings.baud, { Widen (kServerAddress) });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         BootAdtPro (machine);
 
         TakeStep (steps, next, "Boot your ADTPro disk");

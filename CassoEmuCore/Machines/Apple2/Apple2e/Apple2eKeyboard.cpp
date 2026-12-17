@@ -1,6 +1,10 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
+#include "Machines/Apple2/Common/ReadEdges.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/HeldInputWatch.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/AppleSpeaker.h"
@@ -43,6 +47,7 @@ Apple2eKeyboard::Apple2eKeyboard (MemoryBus * bus)
 Byte Apple2eKeyboard::Read (Word address)
 {
     Byte  value = 0;
+    bool  isIn  = false;
 
 
 
@@ -100,8 +105,14 @@ Byte Apple2eKeyboard::Read (Word address)
         // reads bit 7 clear (0x00) = 40 columns (Apple TIL02094, matching the
         // constants). On the //e there is no device here — $C060 stays the
         // floating-bus 0.
-        value = m_eightyColSwitchIn.load (memory_order_acquire) ? kEightyColSwitchIn
-                                                                : kEightyColSwitchOut;
+        isIn = m_eightyColSwitchIn.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLine (InputLine::EightyColumnSwitch, isIn);
+        }
+
+        value = isIn ? kEightyColSwitchIn : kEightyColSwitchOut;
     }
     else if (address <= 0xC010)
     {
@@ -112,6 +123,118 @@ Byte Apple2eKeyboard::Read (Word address)
     }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+//  Read's byte for each address, worked out as Read works it out, with
+//  nothing toggled, cleared or observed: the soft-switch bank's and the
+//  speaker's addresses from them, the buttons, the cassette input and the
+//  //c 80/40 switch, the keyboard's own two switches, and 0 where no device
+//  drives the bus.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eKeyboard::TryPeekIo (Word address, Byte & value)
+{
+    bool  isSoftSwitch = (address >= 0xC011 && address <= 0xC01F)
+                         || (address == 0xC028)
+                         || (address >= 0xC050 && address <= 0xC05F);
+
+
+
+    value = 0;
+
+    if (address >= CassettePort::kFirstOutputAddress && address <= CassettePort::kLastOutputAddress && m_cassettePort != nullptr)
+    {
+        return true;
+    }
+
+    if (isSoftSwitch && m_softSwitchSibling != nullptr)
+    {
+        return m_softSwitchSibling->TryPeekIo (address, value);
+    }
+
+    if (address >= 0xC030 && address <= 0xC03F && m_speakerSibling != nullptr)
+    {
+        return m_speakerSibling->TryPeekIo (address, value);
+    }
+
+    if (address >= kFirstButtonAddress && address < kFirstButtonAddress + kButtonCount)
+    {
+        value = PeekButton (address);
+        return true;
+    }
+
+    if (address == CassettePort::kInputAddress && m_cassettePort != nullptr)
+    {
+        value = m_cassettePort->PeekInputLevel() ? CassettePort::kInputBit : 0;
+        return true;
+    }
+
+    if (address == kwEightyColumnSwitch && m_apple2cMode.load (memory_order_acquire))
+    {
+        value = m_eightyColSwitchIn.load (memory_order_acquire) ? kEightyColSwitchIn : kEightyColSwitchOut;
+        return true;
+    }
+
+    if (address <= 0xC010)
+    {
+        return AppleKeyboard::TryPeekIo (address, value);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekButton
+//
+//  ReadButton's byte, with nothing journaled or watched.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2eKeyboard::PeekButton (Word address) const
+{
+    int   index    = static_cast<int> (address - kFirstButtonAddress);
+    bool  isDown   = false;
+    Byte  joyValue = 0;
+
+
+
+    if (m_joyport != nullptr && m_joyport->TryPeekButton (index, joyValue))
+    {
+        return joyValue;
+    }
+
+    if (address == 0xC061)
+    {
+        isDown = m_openApple.load (memory_order_acquire) || m_holdOpenApple.load (memory_order_acquire);
+    }
+    else if (address == 0xC062)
+    {
+        isDown = m_closedApple.load (memory_order_acquire) || m_holdClosedApple.load (memory_order_acquire);
+    }
+    else if (m_mouse != nullptr)
+    {
+        return m_mouse->ReadButton();
+    }
+    else
+    {
+        isDown = m_shift.load (memory_order_acquire);
+    }
+
+    return isDown ? 0x80 : 0x00;
 }
 
 
@@ -134,12 +257,17 @@ Byte Apple2eKeyboard::Read (Word address)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Apple2eKeyboard::ReadButton (Word address) const
+Byte Apple2eKeyboard::ReadButton (Word address)
 {
-    int   index    = static_cast<int> (address - kFirstButtonAddress);
-    Byte  value    = 0;
-    bool  isDown   = false;
-    Byte  joyValue = 0;
+    constexpr int  kOpenAppleButton   = 0;
+    constexpr int  kClosedAppleButton = 1;
+    constexpr int  kShiftButton       = 2;
+    int            index              = static_cast<int> (address - kFirstButtonAddress);
+    Byte           value              = 0;
+    bool           isHost             = false;
+    bool           isHeld             = false;
+    bool           isDown             = false;
+    Byte           joyValue           = 0;
 
 
 
@@ -149,13 +277,39 @@ Byte Apple2eKeyboard::ReadButton (Word address) const
     }
     else if (address == 0xC061)
     {
-        isDown = m_openApple.load (memory_order_acquire) || m_holdOpenApple.load (memory_order_acquire);
+        isHost = m_openApple.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLine (InputLine::OpenApple, isHost);
+        }
+
+        isHeld = m_holdOpenApple.load (memory_order_acquire);
+        isDown = isHost || isHeld;
         value  = isDown ? 0x80 : 0x00;
+
+        if (m_heldInputWatch != nullptr && !isHeld)
+        {
+            m_heldInputWatch->CheckButton (kOpenAppleButton, isHost);
+        }
     }
     else if (address == 0xC062)
     {
-        isDown = m_closedApple.load (memory_order_acquire) || m_holdClosedApple.load (memory_order_acquire);
+        isHost = m_closedApple.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLine (InputLine::ClosedApple, isHost);
+        }
+
+        isHeld = m_holdClosedApple.load (memory_order_acquire);
+        isDown = isHost || isHeld;
         value  = isDown ? 0x80 : 0x00;
+
+        if (m_heldInputWatch != nullptr && !isHeld)
+        {
+            m_heldInputWatch->CheckButton (kClosedAppleButton, isHost);
+        }
     }
     else if (m_mouse != nullptr)
     {
@@ -163,10 +317,125 @@ Byte Apple2eKeyboard::ReadButton (Word address) const
     }
     else
     {
-        value = m_shift.load (memory_order_acquire) ? 0x80 : 0x00;
+        isHost = m_shift.load (memory_order_acquire);
+
+        if (m_inputJournal != nullptr)
+        {
+            ObserveLine (InputLine::Shift, isHost);
+        }
+
+        if (m_heldInputWatch != nullptr)
+        {
+            m_heldInputWatch->CheckButton (kShiftButton, isHost);
+        }
+
+        value = isHost ? 0x80 : 0x00;
     }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ObserveLine
+//
+//  CPU thread, journal attached. Records a switch another thread changed
+//  since the last read that saw it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void Apple2eKeyboard::ObserveLine (InputLine line, bool isOn)
+{
+    int  index = static_cast<int> (line);
+
+
+
+    if (m_observedLine[index] != isOn)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::Button, isOn ? 1 : 0, static_cast<uint16_t> (line), 0);
+        m_observedLine[index] = isOn;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SampleHostInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eKeyboard::SampleHostInputs()
+{
+    AppleKeyboard::SampleHostInputs();
+
+    ObserveLine (InputLine::OpenApple,          m_openApple.load         (memory_order_acquire));
+    ObserveLine (InputLine::ClosedApple,        m_closedApple.load       (memory_order_acquire));
+    ObserveLine (InputLine::Shift,              m_shift.load             (memory_order_acquire));
+    ObserveLine (InputLine::EightyColumnSwitch, m_eightyColSwitchIn.load (memory_order_acquire));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SyncObservedInputs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eKeyboard::SyncObservedInputs()
+{
+    AppleKeyboard::SyncObservedInputs();
+
+    m_observedLine[static_cast<int> (InputLine::OpenApple)]          = m_openApple.load         (memory_order_acquire);
+    m_observedLine[static_cast<int> (InputLine::ClosedApple)]        = m_closedApple.load       (memory_order_acquire);
+    m_observedLine[static_cast<int> (InputLine::Shift)]              = m_shift.load             (memory_order_acquire);
+    m_observedLine[static_cast<int> (InputLine::EightyColumnSwitch)] = m_eightyColSwitchIn.load (memory_order_acquire);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2eKeyboard::ApplyInput (const InputRecord & record)
+{
+    bool  isOn      = record.value != 0;
+    bool  isApplied = record.kind == InputKind::Button && record.detail < kObservedLineCount;
+
+
+
+    if (!isApplied)
+    {
+        isApplied = AppleKeyboard::ApplyInput (record);
+    }
+    else
+    {
+        switch (static_cast<InputLine> (record.detail))
+        {
+            case InputLine::OpenApple:          m_openApple.store         (isOn, memory_order_release); break;
+            case InputLine::ClosedApple:        m_closedApple.store       (isOn, memory_order_release); break;
+            case InputLine::Shift:              m_shift.store             (isOn, memory_order_release); break;
+            default:                            m_eightyColSwitchIn.store (isOn, memory_order_release); break;
+        }
+
+        m_observedLine[record.detail] = isOn;
+    }
+
+    return isApplied;
 }
 
 
@@ -186,17 +455,21 @@ Byte Apple2eKeyboard::ReadButton (Word address) const
 
 void Apple2eKeyboard::EmitButtonRead (Word address, Byte value)
 {
-    IInputEventSink * sink = GetInputSink();
-    int               idx  = static_cast<int> (address - kFirstButtonAddress);
+    int  idx = static_cast<int> (address - kFirstButtonAddress);
 
 
 
-    // No sink, or the same byte we last reported: either way there is no
-    // edge to announce, which is what keeps a tight poll loop from flooding.
-    if (sink != nullptr && m_lastEmittedButton[idx] != value)
+    // The same byte as last reported is no edge, so a tight poll loop is one
+    // report. The edge moves whether or not anything listens, since it is
+    // part of the saved state.
+    if (m_lastEmittedButton[idx] != value)
     {
         m_lastEmittedButton[idx] = value;
-        sink->OnButtonRead (address, value);
+
+        if (GetInputSinks().IsAny())
+        {
+            GetInputSinks().ForEach ([&] (IInputEventSink & sink) { sink.OnButtonRead (address, value); });
+        }
     }
 }
 
@@ -538,6 +811,7 @@ void Apple2eKeyboard::Reset()
     m_holdOpenApple.store   (false, memory_order_release);
     m_holdClosedApple.store (false, memory_order_release);
     m_resetHoldCycles.store (0,     memory_order_release);
+    m_holdEscape.store      (false, memory_order_release);
 
     m_lastEmittedButton[0] = -1;
     m_lastEmittedButton[1] = -1;
@@ -545,6 +819,8 @@ void Apple2eKeyboard::Reset()
 
     m_lastEmittedHostButton[0] = -1;
     m_lastEmittedHostButton[1] = -1;
+
+    SyncObservedInputs();
 }
 
 
@@ -598,7 +874,32 @@ void Apple2eKeyboard::TickResetHold (uint32_t cycles)
     {
         m_holdOpenApple.store   (false, memory_order_release);
         m_holdClosedApple.store (false, memory_order_release);
+
+        if (m_holdEscape.exchange (false, memory_order_acq_rel))
+        {
+            SetKeyDown (false);
+        }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple2eKeyboard::HoldEscapeThroughReset
+//
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eKeyboard::HoldEscapeThroughReset()
+{
+    PressKey   (kAppleKeyEscape);
+    SetKeyDown (true);
+
+    m_holdEscape.store      (true,             memory_order_release);
+    m_resetHoldCycles.store (kResetHoldCycles, memory_order_release);
 }
 
 
@@ -624,6 +925,10 @@ void Apple2eKeyboard::SoftReset()
     // dispatch to Apple2eKeyboard::Reset and clobber the modifiers we
     // need to preserve. Just clear the latched-character byte directly.
     AppleKeyboard::Reset();
+
+    // The first read of each button after a reset is reported, as the
+    // keyboard's are.
+    std::ranges::fill (m_lastEmittedButton, -1);
 }
 
 
@@ -641,4 +946,122 @@ unique_ptr<MemoryDevice> Apple2eKeyboard::Create (const DeviceConfig & config, M
     UNREFERENCED_PARAMETER (config);
 
     return make_unique<Apple2eKeyboard> (&bus);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eKeyboard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    hr = AppleKeyboard::SaveState (writer);
+    CHR (hr);
+
+    writer.WriteBool   (m_openApple.load            (memory_order_acquire));
+    writer.WriteBool   (m_closedApple.load          (memory_order_acquire));
+    writer.WriteBool   (m_holdOpenApple.load        (memory_order_acquire));
+    writer.WriteBool   (m_holdClosedApple.load      (memory_order_acquire));
+    writer.WriteUInt32 (m_resetHoldCycles.load      (memory_order_acquire));
+    writer.WriteBool   (m_shift.load                (memory_order_acquire));
+    writer.WriteBool   (m_eightyColSwitchIn.load    (memory_order_acquire));
+    writer.WriteBool   (m_keyboardSwitchDvorak.load (memory_order_acquire));
+
+    ReadEdges::Save (writer, m_lastEmittedButton);
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2eKeyboard::LoadState (StateReader & reader)
+{
+    HRESULT   hr                   = S_OK;
+    uint16_t  version              = 0;
+    bool      openApple            = false;
+    bool      closedApple          = false;
+    bool      holdOpenApple        = false;
+    bool      holdClosedApple      = false;
+    uint32_t  resetHoldCycles      = 0;
+    bool      shift                = false;
+    bool      eightyColSwitchIn    = false;
+    bool      keyboardSwitchDvorak = false;
+    bool      isEdgesOk            = true;
+    int       edges[kButtonCount]  = { -1, -1, -1 };
+    size_t    i                    = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    hr = AppleKeyboard::LoadState (reader);
+    CHR (hr);
+
+    reader.ReadBool   (openApple);
+    reader.ReadBool   (closedApple);
+    reader.ReadBool   (holdOpenApple);
+    reader.ReadBool   (holdClosedApple);
+    reader.ReadUInt32 (resetHoldCycles);
+    reader.ReadBool   (shift);
+    reader.ReadBool   (eightyColSwitchIn);
+    reader.ReadBool   (keyboardSwitchDvorak);
+
+    if (version >= kReadEdgesVersion)
+    {
+        isEdgesOk = ReadEdges::Load (reader, edges);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (resetHoldCycles <= kResetHoldCycles, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (isEdgesOk,                           HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_openApple.store            (openApple,            memory_order_release);
+    m_closedApple.store          (closedApple,          memory_order_release);
+    m_holdOpenApple.store        (holdOpenApple,        memory_order_release);
+    m_holdClosedApple.store      (holdClosedApple,      memory_order_release);
+    m_resetHoldCycles.store      (resetHoldCycles,      memory_order_release);
+    m_shift.store                (shift,                memory_order_release);
+    m_eightyColSwitchIn.store    (eightyColSwitchIn,    memory_order_release);
+    m_keyboardSwitchDvorak.store (keyboardSwitchDvorak, memory_order_release);
+
+    for (i = 0; i < kButtonCount; i++)
+    {
+        m_lastEmittedButton[i] = edges[i];
+    }
+
+    for (i = 0; i < kHostButtonCount; i++)
+    {
+        m_lastEmittedHostButton[i] = -1;
+    }
+
+    SyncObservedInputs();
+
+Error:
+    return hr;
 }

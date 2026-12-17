@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "SettingsSheet.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -15,8 +16,10 @@
 #include "Shell/Components/ShellSerialCard.h"
 #include "Shell/Components/ShellNetworkCard.h"
 #include "Ui/Settings/SerialCardPage.h"
+#include "Ui/Settings/SerialPortsPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Core/MachineCards.h"
 #include "AssetBootstrap.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Config/GlobalUserPrefs.h"
@@ -25,6 +28,10 @@
 #include "Ui/Chrome/ChromeMetrics.h"
 #include "Ui/PrinterPanel.h"
 #include "resource.h"
+#include "Ui/Settings/PrintingPage.h"
+#include "Ui/Settings/ScreenshotsPage.h"
+#include "Ui/Settings/ControllersPage.h"
+#include "Ui/Settings/DiskPage.h"
 
 
 
@@ -42,6 +49,7 @@
 // WIDENED FOR THE SUPER SERIAL CARD ON THE SLOTS PAGE, whose options sit to
 // the right of the slot list and show each choice in full.
 static constexpr int    s_kSheetWidthDip     = 780;
+static constexpr int    s_kWideOkDip         = 160;   // "OK (switch machine)", the widest OK
 // RAISED FOR THE MULTIPLAYER SECTION. The Controllers page grows by a heading
 // and the two player rows while the machine is in that mode, and the sheet is
 // one size for every page and every mode, so it is sized to the taller case.
@@ -83,9 +91,9 @@ SettingsSheet::~SettingsSheet()
     DestroyBackend();
 
     // The page is gone, so the controller thread stops reading its controller.
-    if (m_emuShell != nullptr && m_emuShell->GetControllerService() != nullptr)
+    if (m_emuShell != nullptr && m_emuShell->GetInput().GetControllerService() != nullptr)
     {
-        m_emuShell->GetControllerService()->SetInspectedUnit (std::nullopt);
+        m_emuShell->GetInput().GetControllerService()->SetInspectedUnit (std::nullopt);
     }
 }
 
@@ -115,10 +123,11 @@ void SettingsSheet::OnBuildPages()
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
     m_serialPage   = &m_slotsPage->GetSerialPage();
     m_networkPage  = &m_slotsPage->GetNetworkPage();
+    m_serialPortsPage = CreatePage<SerialPortsPage> (L"Serial ports");
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
-    // Amber "press OK to reboot" notice that fills the bottom-bar space left of
+    // Amber "Press OK to power cycle" notice that fills the bottom-bar space left of
     // the OK / Cancel buttons whenever committing would power-cycle the machine
     // (FR-131). Hidden until UpdateRestartNotice (each dialog tick) turns it on.
     m_restartNotice = CreateChild<DxuiLabel> ();
@@ -153,7 +162,7 @@ void SettingsSheet::OnBuildPages()
 //  revert.
 //
 //  OK keeps the standard command-button width matching Cancel until a pending
-//  reboot relabels it, at which point RefreshOkLabel widens it and narrows it
+//  power cycle or switch relabels it, at which point RefreshOkLabel widens it and narrows it
 //  back on revert (FR-131) -- so it is never wider than Cancel while it just
 //  reads "OK".
 //
@@ -178,8 +187,11 @@ HRESULT SettingsSheet::OpenModeless (
     EmulatorShell   & emuShell,
     IFileSystem     & fs)
 {
-    HRESULT                   hr = S_OK;
-    DxuiWindow::CreateParams  params;
+    HRESULT                         hr          = S_OK;
+    DxuiWindow::CreateParams        params;
+    std::string                     runningId;
+    std::wstring                    runningName;
+    std::vector<MachineCardChange>  changes;
 
 
 
@@ -200,7 +212,7 @@ HRESULT SettingsSheet::OpenModeless (
     SetDesignWidthDip (s_kSheetWidthDip);
 
     // OK stays the standard command-button width (matching Cancel) until a
-    // pending reboot relabels it "OK (reboot)"; RefreshOkLabel widens it then
+    // pending power cycle or switch relabels it; RefreshOkLabel widens it then
     // and narrows it back on revert (FR-131), so it is never wider than Cancel
     // while it just reads "OK".
 
@@ -212,7 +224,6 @@ HRESULT SettingsSheet::OpenModeless (
     // it is refitted to their content, growing as well as shrinking.
     params.minSizeDip               = { s_kSheetWidthDip, s_kSheetMinHeightDip };
     params.initialSizeDip           = SettingsSheetSize::GetInitialSizeDip (prefs, { s_kSheetWidthDip, s_kSheetHeightDip }, params.minSizeDip);
-    params.fitToWorkArea            = true;
     params.resizable                = true;
     params.insetContentBelowCaption = true;   // tab strip sits below the caption
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
@@ -280,7 +291,7 @@ HRESULT SettingsSheet::OpenModeless (
                 // After Compose, and not from an after-paint hook: a window
                 // that composes never runs one. The finished 2D frame is on
                 // the back buffer now, which is what the scene draws over.
-                RenderThemePreviewScene (backBufferRtv, widthPx, heightPx);
+                m_themeScene.Render (backBufferRtv, widthPx, heightPx);
             });
     }
 
@@ -289,6 +300,7 @@ HRESULT SettingsSheet::OpenModeless (
     m_diskPageIndex   = IndexOfPage (m_diskPage);
     m_slotsPageIndex  = IndexOfPage (m_slotsPage);
     m_diskPortPageIndex = IndexOfPage (m_diskPortPage);
+    m_serialPortsPageIndex = IndexOfPage (m_serialPortsPage);
 
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
@@ -312,6 +324,14 @@ HRESULT SettingsSheet::OpenModeless (
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
+
+    runningId   = TextEncoding::WideToNarrow (emuShell.GetCurrentMachineName());
+    runningName = TextEncoding::NarrowToWide (emuShell.GetMachine().GetConfig().name);
+    changes     = emuShell.GetRunningCardChanges();
+
+    m_hardwarePage->SetRunningCardChanges (runningId, runningName, changes);
+    m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
+
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
     m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
@@ -320,7 +340,7 @@ HRESULT SettingsSheet::OpenModeless (
     // Disk page play (>) buttons audition the drive sounds live.
     m_diskPage->SetOnTestSound ([this] (int drive, int kind, bool centered)
     {
-        AuditionDriveSound (drive, kind, centered);
+        m_audition.Audition (drive, kind, centered);
     });
 
     // Staged picks: the machine + theme selectors defer their real apply to
@@ -366,6 +386,7 @@ HRESULT SettingsSheet::OpenModeless (
     // Cancel has nothing to revert.
     m_generalPage->SetAutoUpdateChecked (prefs.autoUpdateCheck);
     RefreshDownloadOffers();
+    m_generalPage->SetAutoStateChecked  (prefs.autoSaveMachineState);
     RefreshUpdateStatus();
 
     m_generalPage->SetOnAutoUpdateToggled ([this] (bool enabled)
@@ -379,6 +400,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_generalPage->SetOnRomOfferToggled ([this] (bool checked)
     {
         m_emuShell->GetSettings().SetRomRefreshConsent (GeneralPageModel::MakeConsentFromChecked (checked));
+    });
+    m_generalPage->SetOnAutoStateToggled ([this] (bool enabled)
+    {
+        m_emuShell->GetSettings().SetAutoSaveMachineState (enabled);
     });
     m_generalPage->SetOnCheckNow ([this] ()
     {
@@ -538,6 +563,7 @@ HRESULT SettingsSheet::OpenModeless (
     m_themePage->SetPopupHost    (GetPopupHost());
     m_displayPage->SetPopupHost  (GetPopupHost());
     m_printingPage->SetPopupHost (GetPopupHost());
+    m_serialPortsPage->SetPopupHost (GetPopupHost());
     m_shotsPage->SetPopupHost    (GetPopupHost());
     m_controllersPage->SetPopupHost (GetPopupHost());
 
@@ -546,7 +572,7 @@ HRESULT SettingsSheet::OpenModeless (
     // reads whichever controller the page shows, so it can be assigned and
     // calibrated without being the selected one.
     {
-        ControllerInputService *  service = m_emuShell->GetControllerService();
+        ControllerInputService *  service = m_emuShell->GetInput().GetControllerService();
 
         if (service != nullptr)
         {
@@ -583,7 +609,7 @@ HRESULT SettingsSheet::OpenModeless (
 
 
 
-                m_emuShell->PickPlayer (player, entry);
+                m_emuShell->GetInput().GetControllers().PickPlayer (player, entry);
 
                 current = service->GetSnapshot();
                 m_controllersState.SetPlayers (current.entries, current.slots, current.axisCount);
@@ -595,7 +621,7 @@ HRESULT SettingsSheet::OpenModeless (
 
 
 
-                m_emuShell->SetPlayerMode (player, mode);
+                m_emuShell->GetInput().GetControllers().SetPlayerMode (player, mode);
 
                 current = service->GetSnapshot();
                 m_controllersState.SetPlayers (current.entries, current.slots, current.axisCount);
@@ -680,33 +706,17 @@ HRESULT SettingsSheet::OpenModeless (
 
         IGNORE_RETURN_VALUE (downloaded, false);
     });
-    m_serialPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
+    m_serialPage->SetOnNotice      ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
-    m_serialPage->SetOnBrowse ([this] (bool forOutput, std::string & inOutPath) -> bool
-    {
-        FileDialogSpec  spec;
-        fs::path        picked;
-        bool            isPicked = false;
-        HRESULT         hr       = S_OK;
+    m_serialPage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
+    m_serialPage->SetAdapters      (&Win32NetworkAdapters::List);
 
-        spec.filters = { { L"All files", L"*.*" } };
-
-        if (!inOutPath.empty())
-        {
-            spec.initialFolder   = fs::path (inOutPath).parent_path();
-            spec.defaultFileName = fs::path (inOutPath).filename().wstring();
-        }
-
-        hr = forOutput ? m_emuShell->GetHostDialogs().PickFileToSave (GetHwnd(), spec, picked, isPicked)
-                       : m_emuShell->GetHostDialogs().PickFileToOpen (GetHwnd(), spec, picked, isPicked);
-
-        if (SUCCEEDED (hr) && isPicked)
-        {
-            inOutPath = picked.string();
-        }
-
-        return SUCCEEDED (hr) && isPicked;
-    });
+    // Serial ports page, on a //c: the same pickers and the PC's COM ports.
+    m_serialPortsPage->SetState       (&m_state);
+    m_serialPortsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_serialPortsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
+    m_serialPortsPage->SetAdapters    (&Win32NetworkAdapters::List);
 
     m_shotsPage->SetDefaultFolder (ScreenshotCapture::DefaultFolder().wstring());
     m_shotsPage->SetPrefs (&prefs);
@@ -751,7 +761,6 @@ HRESULT SettingsSheet::OpenModeless (
     // The Slots page is filled first and the sheet fit again while hidden,
     // since its list of cards sets the sheet's width: fit before it is
     // filled, the sheet would open narrow and widen once shown.
-    m_serialPage->SetComPorts (m_hardwarePage->GetComPorts());
     m_slotsPage->Rebuild();
     GetSizer().ResizeToMaxSize (MaxSizeMode::Fit);
     m_openedSizeDip = GetSizeDip();
@@ -761,8 +770,8 @@ HRESULT SettingsSheet::OpenModeless (
     m_slotsPage->Rebuild();
     m_diskPortPage->Rebuild();
     m_diskPage->Rebuild();
-    m_serialPage->SetComPorts (m_hardwarePage->GetComPorts());
     m_serialPage->Rebuild();
+    m_serialPortsPage->Rebuild();
     m_displayPage->Rebuild();
     m_networkPage->Rebuild();
     m_printingPage->Sync();
@@ -772,7 +781,7 @@ HRESULT SettingsSheet::OpenModeless (
     // live-preview edits, plus the drive-audio baseline so OnCancel can undo a
     // play-button audition that pushed dialed values live to the engine.
     m_apply.SnapshotBaselines();
-    SnapshotDriveAudioBaseline();
+    m_audition.SnapshotBaseline();
 
     // Modeless: show + return immediately. The emulator keeps running behind
     // the sheet; the host loop pumps ProcessDialogMessage and destroys us via
@@ -934,12 +943,12 @@ bool SettingsSheet::TrySyncControllersPlayers()
 
 
 
-    if (m_emuShell == nullptr || m_emuShell->GetControllerService() == nullptr || m_controllersPage == nullptr)
+    if (m_emuShell == nullptr || m_emuShell->GetInput().GetControllerService() == nullptr || m_controllersPage == nullptr)
     {
         return false;
     }
 
-    snapshot = m_emuShell->GetControllerService()->GetSnapshot();
+    snapshot = m_emuShell->GetInput().GetControllerService()->GetSnapshot();
 
     // Laid out again rather than merely re-synced: the section is not a value
     // on the page, it is rows that come and go, and every row below it moves
@@ -977,26 +986,61 @@ void SettingsSheet::ActivateControllersPage()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnOk / OnCancel
+//  OnOk
 //
-//  Commit hooks from DxuiPropertySheet's button row. OnOk runs the apply
-//  controller's full commit pipeline then closes (return S_OK); OnCancel
-//  rolls back live-preview CRT edits + an "Apply now" theme, then the base
-//  closes with IDCANCEL.
+//  Commit hook from DxuiPropertySheet's button row. OnOk runs the apply
+//  controller's full commit pipeline then closes (return S_OK). A switch to
+//  another machine type has the switch machine warning first, and a card or
+//  slot change the power cycle warning; with both, the switch
+//  warning appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsSheet::OnOk()
 {
+    HRESULT  hr        = S_OK;
+    bool     isSwitch  = m_apply.WillMachineChange() && m_emuShell != nullptr;
+    bool     isCycle   = !isSwitch && m_apply.ShouldWarnBeforeOk() && m_emuShell != nullptr;
+    bool     isProceed = true;
+
+
+
+    if (isSwitch)
+    {
+        isProceed = m_emuShell->ConfirmSwitchMachine ((m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring());
+    }
+    else if (isCycle)
+    {
+        isProceed = m_emuShell->ConfirmPowerCycle();
+    }
+
+    // After Cancel in the warning, the sheet stays open and the edit isn't
+    // applied.
+    BAIL_OUT_IF (!isProceed, HRESULT_FROM_WIN32 (ERROR_CANCELLED));
+
     m_apply.CommitApply();
-    return S_OK;
+
+Error:
+    return hr;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnCancel
+//
+//  Rolls back live-preview CRT edits and an "Apply now" theme, then the base
+//  closes with IDCANCEL.
+//
+////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::OnCancel()
 {
     m_apply.Cancel (m_preview);
-    RevertDriveAuditionIfDirty();
+    m_audition.RevertIfDirty();
 }
 
 
@@ -1116,7 +1160,7 @@ Error:
 //
 //  OnDialogTick / RefreshOkLabel
 //
-//  The reboot state can change from either the Machine dropdown or a Hardware
+//  The pending power cycle or switch can change from either the Machine dropdown or a Hardware
 //  edit; re-evaluating each dialog tick keeps the OK label current without
 //  wiring every hardware control. SetOkText is a cheap no-op repaint when the
 //  label is unchanged.
@@ -1130,7 +1174,8 @@ void SettingsSheet::OnDialogTick()
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateTabSparkles();
+    UpdateSerialPortsTabVisibility();
+    m_sparkle.Update();
     UpdateTickInterval();
     ShowPendingNotice();
     OfferCardFirmware();
@@ -1151,9 +1196,9 @@ void SettingsSheet::OnDialogTick()
 
     // Controllers that came or went while the sheet is open, then the
     // Controllers page's reading of the one it shows.
-    if (m_controllersPage != nullptr && m_emuShell != nullptr && m_emuShell->GetControllerService() != nullptr)
+    if (m_controllersPage != nullptr && m_emuShell != nullptr && m_emuShell->GetInput().GetControllerService() != nullptr)
     {
-        ControllerInputService::Snapshot  snapshot = m_emuShell->GetControllerService()->GetSnapshot();
+        ControllerInputService::Snapshot  snapshot = m_emuShell->GetInput().GetControllerService()->GetSnapshot();
 
         m_controllersState.UpdateDevices (snapshot.devices);
 
@@ -1224,9 +1269,9 @@ void SettingsSheet::UpdateTickInterval()
         wanted = m_controllersPage->GetPollIntervalMs();
     }
 
-    if (IsAnyTabSweeping() || (m_slotsPage != nullptr && m_slotsPage->IsAnimating()))
+    if (m_sparkle.IsAnySweeping() || (m_slotsPage != nullptr && m_slotsPage->IsAnimating()))
     {
-        wanted = std::min (wanted, kSparkleTickMs);
+        wanted = std::min (wanted, SettingsTabSparkle::kTickMs);
     }
 
     if (wanted != m_tickMs)
@@ -1234,197 +1279,6 @@ void SettingsSheet::UpdateTickInterval()
         m_tickMs = wanted;
         SetDialogTickIntervalMs (m_tickMs);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RenderThemePreviewScene
-//
-//  Draws the desk scene into the theme preview's mock window, so a skeuo theme
-//  previews as what it actually is. The 2D paint deliberately left the screen
-//  and the drive row out for exactly this.
-//
-//  The models load a SECOND time here. The shell's scene belongs to the
-//  emulator window's device and this sheet is its own window with its own
-//  device, so there is nothing to borrow -- and a few thousand triangles is a
-//  cheap price for not advertising a presentation the app retired.
-//
-//  Clipped, because the theme dropdown is allowed to cover the preview and
-//  this pass runs after the whole panel tree. The scissor crops rather than
-//  re-projects: shrinking the viewport instead would squash the scene into
-//  whatever is left.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::RenderThemePreviewScene (ID3D11RenderTargetView * rtv, int widthPx, int heightPx)
-{
-    ThemePage::PreviewSceneRequest  request;
-    DeskSceneComposition            comp;
-    HRESULT                         hr       = S_OK;
-    int                             fbW      = 0;
-    int                             fbH      = 0;
-    const uint32_t                * fbPixels = nullptr;
-    CrtUvRect                       uv       = { 0.0f, 0.0f, 1.0f, 1.0f };
-    RECT                            viewport = {};
-    bool                            pictured = false;
-
-
-
-    if (m_themePage == nullptr || rtv == nullptr || widthPx <= 0 || heightPx <= 0)
-    {
-        return;
-    }
-
-    request = m_themePage->TakeSceneRequest();
-
-    // This pass runs after the panel tree, outside the sheet's page clip, so
-    // a scrolled preview has to be cropped to the viewport here as well.
-    if (IsPageScrollable())
-    {
-        viewport = GetPageViewportPx();
-
-        if (IntersectRect (&request.clipPx, &request.clipPx, &viewport) == FALSE)
-        {
-            return;
-        }
-    }
-
-    if (request.mode == ThemePage::PreviewSceneMode::None ||
-        request.rectPx.right <= request.rectPx.left ||
-        request.clipPx.bottom <= request.clipPx.top)
-    {
-        return;
-    }
-
-    // First frame that wants it: stand the scene up. Tried-once, because a
-    // device that cannot carry it will not start working later, and retrying
-    // every frame would just burn the failure over and over.
-    if (!m_previewSceneReady && !m_previewSceneTried)
-    {
-        m_previewSceneTried = true;
-
-        if (GetPopupHost() != nullptr)
-        {
-            hr = m_previewScene.Initialize (GetPopupHost()->GetDevice(), GetPopupHost()->GetContext());
-
-            if (SUCCEEDED (hr))
-            {
-                HRESULT  hrModels = LoadPreviewSceneModels();
-
-                m_previewSceneReady = SUCCEEDED (hrModels);
-            }
-        }
-    }
-
-    if (!m_previewSceneReady)
-    {
-        return;
-    }
-
-    // The machine can change under a staged pick, and the desk wears what the
-    // machine wore.
-    if (m_emuShell != nullptr && m_emuShell->GetDisks().HasDiskIicDrives() != m_previewSceneIsC)
-    {
-        hr = LoadPreviewSceneModels();
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-
-    // The DPI does not set the scene's size -- SolveComposition contain-fits
-    // the scene's corners to the viewport and never consults it -- so this
-    // only feeds the layout's own dp-based reservations.
-    // Auto-hidden drives are the live desk's slide at rest: the monitor alone.
-    pictured = (request.mode == ThemePage::PreviewSceneMode::Full ||
-                request.mode == ThemePage::PreviewSceneMode::MonitorOnly);
-
-    if (request.mode == ThemePage::PreviewSceneMode::Full)
-    {
-        hr = DeskSceneLayout::Compute (request.rectPx, request.dpi, 2, m_previewScene.Metrics(), comp);
-    }
-    else if (request.mode == ThemePage::PreviewSceneMode::MonitorOnly)
-    {
-        hr = DeskSceneLayout::ComputeSliding (request.rectPx, request.dpi, 2, m_previewScene.Metrics(), 0.0f, 0, comp);
-    }
-    else
-    {
-        hr = DeskSceneLayout::ComputeStrip (request.rectPx, request.dpi, 2, m_previewScene.Metrics(), comp);
-    }
-
-    if (FAILED (hr) || hr == S_FALSE)
-    {
-        return;
-    }
-
-    m_previewScene.SetComposition (comp);
-    m_previewScene.SetClipRect    (&request.clipPx);
-
-    if (pictured)
-    {
-        // The picture comes from the emulator's framebuffer bytes: this
-        // device has no CRT chain of its own, and the preview already has the
-        // pixels for the flat blit it used to do.
-        fbPixels = m_themePage->FramebufferPixels (fbW, fbH);
-
-        if (fbPixels != nullptr && fbW > 0 && fbH > 0)
-        {
-            hr = m_previewScene.UploadPicture (fbPixels, fbW, fbH);
-            IGNORE_RETURN_VALUE (hr, S_OK);
-        }
-
-        hr = m_previewScene.Render (rtv, m_previewScene.PictureSrv(), uv, fbW, fbH);
-    }
-    else
-    {
-        hr = m_previewScene.RenderStrip (rtv, comp);
-    }
-
-    m_previewScene.SetClipRect (nullptr);
-
-    IGNORE_RETURN_VALUE (hr, S_OK);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  LoadPreviewSceneModels
-//
-//  The same pairing rule the shell uses: the //c gets its platinum monitor
-//  over matching drives, everything else the beige Monitor II over Disk IIs.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HRESULT SettingsSheet::LoadPreviewSceneModels()
-{
-    HRESULT  hr  = S_OK;
-    bool     isC = (m_emuShell != nullptr) && m_emuShell->GetDisks().HasDiskIicDrives();
-
-
-
-    // The shell has already parsed and baked the pair this machine wears, and
-    // the result is device-independent, so take it rather than doing all of
-    // that again on the way into the Theme tab.
-    CBRA (m_emuShell != nullptr);
-
-    {
-        bool  shellHasModels = m_emuShell->GetDeskScene().GetScene().HasModels();
-
-        CBRA (shellHasModels);
-    }
-
-    hr = m_previewScene.AdoptModelsFrom (m_emuShell->GetDeskScene().GetScene());
-    CHRA (hr);
-
-    m_previewScene.SetPowerLampOn (true);
-    m_previewSceneIsC = isC;
-
-Error:
-    return hr;
 }
 
 
@@ -1534,15 +1388,16 @@ void SettingsSheet::RaiseOwnerBehindSheet()
 
 void SettingsSheet::RefreshOkLabel()
 {
-    bool          reboot = m_apply.WillMachineChange() || m_apply.IsResetRequired();
-    std::wstring  want   = reboot ? L"OK (reboot)" : L"OK";
+    bool          isSwitch = m_apply.WillMachineChange();
+    bool          isCycle  = !isSwitch && m_apply.IsResetRequired();
+    std::wstring  want     = SettingsApplyController::GetOkLabel (isSwitch, isCycle);
 
 
 
     if (GetOkText() != want)   // only reflow on an actual change, not every tick
     {
         SetOkText (std::move (want));
-        SetOkWidthDip (reboot ? 132 : 0);   // 0 => standard width, == Cancel
+        SetOkWidthDip ((isSwitch || isCycle) ? s_kWideOkDip : 0);   // 0 => standard width, == Cancel
     }
 }
 
@@ -1585,18 +1440,24 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 
     if (m_serialPage != nullptr)
     {
-        m_serialPage->GetTcpPortInput().SetTextRenderer (GetTextRenderer());
+        m_serialPage->GetAttachment().SetTextRenderer (GetTextRenderer());
+    }
+
+    if (m_serialPortsPage != nullptr)
+    {
+        m_serialPortsPage->GetPort (SerialPortId::Port1).SetTextRenderer (GetTextRenderer());
+        m_serialPortsPage->GetPort (SerialPortId::Port2).SetTextRenderer (GetTextRenderer());
     }
 
     // Restart notice fills the bottom bar from the left edge to just short of
-    // the OK / Cancel group (reserve the widest OK, "OK (reboot)").
+    // the OK / Cancel group (reserve the widest OK, "OK (switch machine)").
     if (m_restartNotice != nullptr)
     {
         int   rowH    = scaler.ToPx (DxuiButtonRow::kRowHeightDip);
         int   edge    = scaler.ToPx (DxuiButtonRow::kEdgePadDip);
         RECT  r;
         int   reserve = scaler.ToPx (DxuiButtonRow::kEdgePadDip + DxuiButtonRow::kButtonWidthDip
-                                     + DxuiButtonRow::kGapDip + 132);   // cancel + gap + OK(reboot)
+                                     + DxuiButtonRow::kGapDip + s_kWideOkDip);   // cancel + gap + widest OK
 
         r.left   = boundsPx.left   + edge;
         r.top    = boundsPx.bottom - rowH;
@@ -1617,31 +1478,19 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 //
 //  UpdateRestartNotice
 //
-//  Shows an amber "Press OK to reboot" caption whenever committing would
-//  power-cycle the machine -- a staged machine switch names the target, a
-//  reset-requiring hardware edit warns generically (FR-131). Hidden otherwise.
+//  An amber caption appears whenever committing would power-cycle the
+//  machine or switch machines: a staged switch includes the target, and a
+//  reset-requiring hardware edit gets a power cycle notice (FR-131). Hidden otherwise.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::UpdateRestartNotice()
 {
-    std::wstring  notice;
+    bool          isSwitch = m_apply.WillMachineChange();
+    std::wstring  name     = (isSwitch && m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName() : std::wstring();
+    std::wstring  notice   = SettingsApplyController::GetPendingNotice (isSwitch, m_apply.IsResetRequired(), name);
 
 
-
-    if (m_apply.WillMachineChange())
-    {
-        std::wstring  name = (m_hardwarePage != nullptr) ? m_hardwarePage->GetSelectedMachineDisplayName()
-                                                         : std::wstring();
-
-        notice  = L"Pending. Press OK to boot ";
-        notice += name.empty() ? L"the selected machine" : name;
-        notice += L".";
-    }
-    else if (m_apply.IsResetRequired())
-    {
-        notice = L"Pending. Press OK to reboot the machine.";
-    }
 
     if (m_restartNotice != nullptr)
     {
@@ -1683,7 +1532,7 @@ void SettingsSheet::UpdateDiskTabVisibility()
     // A tab that appears for a setting on another tab sparkles, so it is seen.
     if (want)
     {
-        StartTabSparkle (m_diskPageIndex);
+        m_sparkle.Start (m_diskPageIndex);
     }
 }
 
@@ -1714,7 +1563,7 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 
         if (!want)
         {
-            StartTabSparkle (m_diskPortPageIndex);
+            m_sparkle.Start (m_diskPortPageIndex);
         }
     }
 
@@ -1728,7 +1577,7 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 
     if (want)
     {
-        StartTabSparkle (m_slotsPageIndex);
+        m_sparkle.Start (m_slotsPageIndex);
     }
 }
 
@@ -1784,110 +1633,11 @@ void SettingsSheet::UpdateSerialTabVisibility()
     if (turnedOn)
     {
         m_serialPage->Rebuild();
+    m_serialPortsPage->Rebuild();
     }
 
 Error:
     return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StartTabSparkle
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::StartTabSparkle (int pageIndex)
-{
-    if (pageIndex >= 0 && DxuiSystemSettings::Instance().AreAnimationsEnabled())
-    {
-        m_tabSparkleStartMs[pageIndex] = (int64_t) GetTickCount64();
-        UpdateTickInterval();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetTabSparkleProgress
-//
-//  The current sweep's progress over a page's tab, 0 to 1, or nothing
-//  between sweeps, once the tab has been opened, or while it is hidden.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::optional<float> SettingsSheet::GetTabSparkleProgress (int pageIndex) const
-{
-    std::optional<float>  progress;
-    int64_t               phase   = 0;
-    auto                  start   = m_tabSparkleStartMs.find (pageIndex);
-    bool                  running = start != m_tabSparkleStartMs.end() && IsPageVisible (pageIndex) &&
-                                    GetActiveIndex() != pageIndex;
-
-
-
-    if (running)
-    {
-        phase = ((int64_t) GetTickCount64() - start->second) % kSparklePeriodMs;
-
-        if (phase < DxuiShimmer::kSweepMs)
-        {
-            progress = (float) phase / (float) DxuiShimmer::kSweepMs;
-        }
-    }
-
-    return progress;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsAnyTabSweeping
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool SettingsSheet::IsAnyTabSweeping() const
-{
-    bool  sweeping = false;
-
-
-
-    for (const auto & [pageIndex, startMs] : m_tabSparkleStartMs)
-    {
-        sweeping = sweeping || GetTabSparkleProgress (pageIndex).has_value();
-    }
-
-    return sweeping;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdateTabSparkles
-//
-//  Opening a sparkling tab ends its sparkle for good, as does hiding it
-//  again by turning its card off.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::UpdateTabSparkles()
-{
-    std::erase_if (m_tabSparkleStartMs, [this] (const auto & entry)
-    {
-        return !IsPageVisible (entry.first) || GetActiveIndex() == entry.first;
-    });
 }
 
 
@@ -1904,83 +1654,9 @@ void SettingsSheet::UpdateTabSparkles()
 
 void SettingsSheet::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    std::optional<float>  progress;
-
-
-
     DxuiPropertySheet::Paint (painter, text, theme);
 
-    for (const auto & [pageIndex, startMs] : m_tabSparkleStartMs)
-    {
-        progress = GetTabSparkleProgress (pageIndex);
-
-        if (progress.has_value())
-        {
-            PaintTabSparkle (text, pageIndex, *progress);
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PaintTabSparkle
-//
-//  DxuiShimmer over a page's tab label, drawn where and as the tab strip
-//  draws it; the glints span only the label text's width.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::PaintTabSparkle (IDxuiTextRenderer & text, int pageIndex, float progress)
-{
-    constexpr float  kGlintDip = 2.5f;
-
-
-
-    HRESULT                    hr      = S_OK;
-    const DxuiTabStrip::Tab *  tab     = FindTabOfPage (pageIndex);
-    DxuiDpiScaler              scaler;
-    float                      fontPx  = 0.0f;
-    float                      padX    = 0.0f;
-    float                      x       = 0.0f;
-    float                      y       = 0.0f;
-    float                      w       = 0.0f;
-    float                      h       = 0.0f;
-    float                      labelW  = 0.0f;
-    float                      labelH  = 0.0f;
-
-
-
-    BAIL_OUT_IF (tab == nullptr, S_OK);
-
-    scaler.SetDpi (GetDpi());
-    fontPx = scaler.ToPxf (DxuiTabStrip::kLabelFontDip);
-    padX   = scaler.ToPxf (DxuiTabStrip::kLabelPadXDip);
-    x      = (float) tab->rect.left + padX;
-    y      = (float) tab->rect.top;
-    w      = (float) (tab->rect.right - tab->rect.left) - padX * 2.0f;
-    h      = (float) (tab->rect.bottom - tab->rect.top);
-
-    hr = text.MeasureString (tab->label.c_str(), fontPx, DxuiTheme::kBodyFace, labelW, labelH);
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    labelW = std::min (labelW, w);
-
-    DxuiShimmer::Paint (text, x, y, w, h, x + (w - labelW) * 0.5f, labelW, fontPx, scaler.ToPxf (kGlintDip), progress, m_tabSparkleGlints,
-                        [&] (uint32_t argb)
-                        {
-                            HRESULT  drawHr = S_OK;
-
-                            drawHr = text.DrawString (tab->label.c_str(), x, y, w, h, argb, fontPx, DxuiTheme::kBodyFace,
-                                                      DxuiTextHAlign::Center, DxuiTextVAlign::Center);
-                            IGNORE_RETURN_VALUE (drawHr, S_OK);
-                        });
-
-Error:
-    return;
+    m_sparkle.PaintAll (text);
 }
 
 
@@ -2217,8 +1893,83 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
         IGNORE_RETURN_VALUE (hr, S_OK);
         m_hardwarePage->Rebuild();
         m_slotsPage->Rebuild();
-    m_slotsPage->Rebuild();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateSerialPortsTabVisibility
+//
+//  The Serial ports tab is present only while the staged machine has
+//  built-in serial ports, as the Network tab follows the Uthernet II.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::UpdateSerialPortsTabVisibility()
+{
+    bool  want = m_state.HasBuiltInSerialPorts();
+
+
+
+    if (m_serialPortsPageIndex < 0 || want == m_serialPortsTabVisible)
+    {
+        return;
+    }
+
+    m_serialPortsTabVisible = want;
+    SetPageVisible (m_serialPortsPageIndex, want);
+
+    if (want)
+    {
+        m_serialPortsPage->Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowseSerialFile
+//
+//  The file a serial file attachment sends into or reads from, through the
+//  shell's file dialogs. False when none was picked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsSheet::BrowseSerialFile (
+    bool           forOutput,
+    std::string  & inOutPath)
+{
+    FileDialogSpec  spec;
+    fs::path        picked;
+    bool            isPicked = false;
+    HRESULT         hr       = S_OK;
+
+
+
+    spec.filters = { { L"All files", L"*.*" } };
+
+    if (!inOutPath.empty())
+    {
+        spec.initialFolder   = fs::path (inOutPath).parent_path();
+        spec.defaultFileName = fs::path (inOutPath).filename().wstring();
+    }
+
+    hr = forOutput ? m_emuShell->GetHostDialogs().PickFileToSave (GetHwnd(), spec, picked, isPicked)
+                   : m_emuShell->GetHostDialogs().PickFileToOpen (GetHwnd(), spec, picked, isPicked);
+
+    if (SUCCEEDED (hr) && isPicked)
+    {
+        inOutPath = picked.string();
+    }
+
+    return SUCCEEDED (hr) && isPicked;
 }
 
 
@@ -2297,7 +2048,7 @@ void SettingsSheet::PaintCapturePrompt (IDxuiTextRenderer & text, const IDxuiThe
     constexpr int  kCardHeightDp = 110;
     constexpr int  kFontDp       = 14;
     RECT           client        = {};
-    UINT           dpi           = GetDpiForWindow (GetHwnd());
+    UINT           dpi           = DxuiDisplay::Get().GetDpiForWindow (GetHwnd());
     float          scale         = (float) dpi / 96.0f;
     float          cardW         = kCardWidthDp  * scale;
     float          cardH         = kCardHeightDp * scale;
@@ -2510,163 +2261,4 @@ LPCWSTR SettingsSheet::GetCursorForPoint (POINT clientPx) const
     }
 
     return cursor;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  AuditionDriveSound
-//
-//  Disk page play (>) button handler. Pushes the current drive-audio
-//  settings to the engine and fires a one-shot test of the given sound.
-//  Flags the audition dirty so OnCancel restores the mixer to the
-//  dialog-open baseline (RevertDriveAuditionIfDirty).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::AuditionDriveSound (int drive, int kind, bool centered)
-{
-    char                     test[16] = {};
-    float                    pan0     = 0.0f;
-    float                    pan1     = 0.0f;
-    const SettingsUiPrefs  & prefs    = m_state.GetPrefs();
-
-
-
-    if (m_emuShell == nullptr)
-    {
-        return;
-    }
-
-    pan0 = prefs.driveOnePan;
-    pan1 = prefs.driveTwoPan;
-    if (centered)
-    {
-        if (drive == 0) { pan0 = 0.0f; }
-        else            { pan1 = 0.0f; }
-    }
-
-    PushDriveAudioToEngine (prefs.driveMotorVolume,
-                            prefs.driveHeadVolume,
-                            prefs.driveDoorVolume,
-                            pan0,
-                            pan1,
-                            prefs.floppyMechanism);
-
-    // The push above changed the live engine mixer; remember to undo it if the
-    // dialog is canceled without persisting.
-    m_driveAuditionDirty = true;
-
-    sprintf_s (test, "%d,%d", drive, kind);
-    m_emuShell->PostCommand (IDM_AUDIO_DRIVE_TEST, test);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SnapshotDriveAudioBaseline / RevertDriveAuditionIfDirty
-//
-//  A play (>) audition pushes the staged drive-audio (volumes / pan /
-//  mechanism) straight to the engine mixer for preview. Snapshot the as-opened
-//  values at Show; on Cancel, re-push them so an audition that was never
-//  committed does not leave the mixer on the dialed values. OK persists the
-//  staged config through the normal apply path, so no revert is needed there.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::SnapshotDriveAudioBaseline()
-{
-    const SettingsUiPrefs &  prefs = m_state.GetPrefs();
-
-
-
-    m_baselineDriveMotorVol = prefs.driveMotorVolume;
-    m_baselineDriveHeadVol  = prefs.driveHeadVolume;
-    m_baselineDriveDoorVol  = prefs.driveDoorVolume;
-    m_baselineDriveOnePan   = prefs.driveOnePan;
-    m_baselineDriveTwoPan   = prefs.driveTwoPan;
-    m_baselineMechanism     = prefs.floppyMechanism;
-    m_driveAuditionDirty    = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  RevertDriveAuditionIfDirty
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::RevertDriveAuditionIfDirty()
-{
-    if (!m_driveAuditionDirty)
-    {
-        return;
-    }
-
-    PushDriveAudioToEngine (m_baselineDriveMotorVol,
-                            m_baselineDriveHeadVol,
-                            m_baselineDriveDoorVol,
-                            m_baselineDriveOnePan,
-                            m_baselineDriveTwoPan,
-                            m_baselineMechanism);
-    m_driveAuditionDirty = false;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PushDriveAudioToEngine
-//
-//  Posts volumes + pan + mechanism to the engine command queue. The
-//  mechanism is reloaded only when it differs from what the engine last
-//  loaded, avoiding a redundant WAV reload.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::PushDriveAudioToEngine (
-    float                motor,
-    float                head,
-    float                door,
-    float                pan0,
-    float                pan1,
-    const std::string  & mechanism)
-{
-    char  vol[32] = {};
-    char  pan[32] = {};
-
-
-
-    if (m_emuShell == nullptr)
-    {
-        return;
-    }
-
-    sprintf_s (vol, "%d,%d,%d",
-               (int) std::lround (motor * 100.0f),
-               (int) std::lround (head  * 100.0f),
-               (int) std::lround (door  * 100.0f));
-    m_emuShell->PostCommand (IDM_AUDIO_DRIVE_VOLUMES, vol);
-
-    if (mechanism != m_lastAuditionMechanism)
-    {
-        m_emuShell->PostCommand (IDM_AUDIO_DRIVE_MECHANISM, mechanism);
-        m_lastAuditionMechanism = mechanism;
-    }
-
-    sprintf_s (pan, "%d,%d",
-               (int) std::lround (pan0 * 100.0f),
-               (int) std::lround (pan1 * 100.0f));
-    m_emuShell->PostCommand (IDM_AUDIO_DRIVE_PAN, pan);
 }

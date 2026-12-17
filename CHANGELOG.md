@@ -8,12 +8,71 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso
+
+- Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
+  machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
+- Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
+
+#### Casso Explorer
+
+- Record the Casso version, its build commit and the CassoLink versions in a
+  raw capture's WOZ metadata.
+- List a WOZ disk's Load at real speed setting in its preview.
+
+#### Debugger
+
+- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
+  into, over, and out by C statement, and see each variable's value with its
+  type, including structs, arrays, and pointers.
+- See parameters, locals, and globals in Autos, Locals, and Watches, and
+  type C expressions such as `p->x == 11` in watches and breakpoint
+  conditions.
+- Inlined functions appear on the call stack at the line each one is on.
+- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
+  pane for its stack frames.
+- Load cc65 debug files for C source lines, breakpoints, and stepping. When
+  one loads, an infobar lists the C features cc65 debug files don't have.
+
+### Changed
+
+#### Casso
+
+- Press a dialog button's letter to choose it, without Alt, in a dialog with
+  no text box.
+
 ### Fixed
 
 #### Casso
 
+- Show the //c Plus's speeds as 4 MHz and 8 MHz.
+- Keep a fast floppy load at maximum speed while the head moves.
+- Show in the status bar, beside the selected speed, when the //c Plus is
+  slowed or a disk or tape loads at maximum speed, with an icon for the reason.
 - Start the machine without a disk when the boot disk picker is closed with
   Escape, Cancel or its close box, instead of quitting.
+- Put the //c switch bar at the bottom of the window, below the drives.
+- Draw each drive's disk label below it when the monitor frame is hidden.
+- Remove the empty gap below the drives when the monitor frame is hidden.
+- Hide the view compass when the monitor frame is hidden.
+- Close right-click menus with Esc.
+- Add the boot disk picker's folder to the Casso disk folders.
+- Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
+  auto-hide drives, or where the drives sit.
+- Turn Load at real speed on or off for a WOZ disk without a warning that
+  the disk was modified outside Casso.
+
+#### Casso Explorer
+
+- Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
+  that came out with the wrong zero bits and didn't boot. Capture such a disk
+  again to fix its image.
+- Fix raw captures that came out with a track missing two sectors after one
+  read of the track went wrong.
+- Fix raw captures that skipped bytes in one read of every track when the
+  drive turned at full speed, which made tracks come out unstable.
 
 ## [1.34.1] - 2026-12-12
 
@@ -47,6 +106,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Machine states: File > Save state and Load state, and an automatic save at
+  exit that resumes at the next start, on by default (Settings > General).
 - Fast floppies: floppy reads and writes run at Maximum speed, on by
   default. The status bar reads Max with a floppy or cassette icon during a
   fast load.
@@ -119,6 +180,8 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Fix buzzing Disk II seek sounds at Maximum speed.
+- No window is larger than its screen's work area, including a window restored
+  from a larger screen or moved to a more scaled one.
 - Fix the Settings OK button wrapping its longer label onto two lines.
 
 #### Casso Explorer
@@ -578,6 +641,13 @@ Entries before versioning was introduced use dates only.
   focus ring walks the menu titles, the ten toolbar entries and the drives;
   Enter on an entry activates it, and Enter on Volume opens the flyout with
   the arrow, Home, End and page keys moving the slider until Escape.
+- `CassoCli merlin -g` writes a symbol file with the `.dbg` extension for each
+  object it assembles.
+- `CassoCli merlin -l` appends a symbol table to its listing, as Merlin does:
+  the source's symbols in alphabetical order, then again in address order. It
+  goes in the `.lst` file beside the object. Local labels and the assembler's
+  own predefined symbols are left out, so the table holds the source's own
+  top-level symbols.
 
 - A banner appears across the window while the arrow keys or the mouse drive
   the game port.
@@ -610,6 +680,8 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+- Symbol files from `-g` no longer list the predefined `ERRORS`, `__65SC02__`
+  and `__6502X__` symbols.
 - The disk picker opens with its list scrolled to the top rather than the
   bottom.
 - Fixed bug preventing write-enabling images that rely on +R attribute for

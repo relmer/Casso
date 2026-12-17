@@ -98,7 +98,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent += host.RunCycles (kSlice);
+            spent += host.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (host, rows);
@@ -159,8 +159,6 @@ public:
         void  Start (const std::vector<PortConfig> & ports)
         {
             machine = std::make_unique<TestMachine> ("Apple2c", ports, io);
-            machine->SetVideoTiming (std::make_unique<VideoTiming>());
-            machine->GetCpu()->SetVideoTiming (machine->GetVideoTiming());
             machine->PowerCycle();
         }
 
@@ -172,7 +170,7 @@ public:
 
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            AssertSucceeded (machine->AttachSerialStream (kPort, machineEnd));
+            AssertSucceeded (machine->GetConnectors().AttachSerialStream (kPort, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (*machine, pcEnd);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -203,7 +201,7 @@ public:
 
             for (int i = 0; i < 100 && GetMechanism().HasDisk(); i++)
             {
-                machine->RunCycles (100'000ULL);
+                machine->GetRunner().RunCycles (100'000ULL);
             }
 
             Assert::IsFalse (GetMechanism().HasDisk(), L"The CONTROL call ejects the disk");

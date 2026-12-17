@@ -223,13 +223,39 @@ bool ThirteenSectorCodec::IsThirteenSector (const DiskImage & image)
 
 bool ThirteenSectorCodec::IsThirteenSectorBoot (const DiskImage & image)
 {
+    int   slot       = image.ResolveWholeTrack (0);
+    bool  isThirteen = false;
+    bool  isSettled  = slot >= 0 && TryReadBootTrack (*TrackCopy::MakeFromImage (image, slot), isThirteen);
+
+
+
+    return isSettled ? isThirteen : IsThirteenSector (image);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::TryReadBootTrack
+//
+//  The answer depends on the track's bits or flux and nothing else, so a
+//  caller can cache it for as long as the track's contents match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThirteenSectorCodec::TryReadBootTrack (const TrackCopy & track, bool & outIsThirteen)
+{
     vector<LocatedField>  fields;
+    FramedTrack           framed;
     int                   thirteen = 0;
     int                   sixteen  = 0;
 
 
 
-    LocateTrack (image, 0, MakeMarks(), fields);
+    LatchFramer::Frame (track, framed);
+    FieldLocator::Locate (framed, MakeMarks(), fields);
 
     for (const LocatedField & f : fields)
     {
@@ -240,12 +266,9 @@ bool ThirteenSectorCodec::IsThirteenSectorBoot (const DiskImage & image)
         }
     }
 
-    if (thirteen + sixteen == 0)
-    {
-        return IsThirteenSector (image);
-    }
+    outIsThirteen = thirteen > 0 && sixteen == 0;
 
-    return thirteen > 0 && sixteen == 0;
+    return thirteen + sixteen > 0;
 }
 
 

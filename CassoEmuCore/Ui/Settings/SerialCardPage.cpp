@@ -1,11 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SerialCardPage.h"
-#include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SettingsInfoTip.h"
 #include "Ui/Settings/SettingsPanelState.h"
-#include "Core/TextEncoding.h"
-#include "Devices/SerialPortDevice.h"
 
 
 
@@ -21,23 +18,13 @@ static constexpr int    s_kNoteHeightDp    = 36;     // two lines of note text
 static constexpr float  s_kNoteFontDp      = 12.0f;
 static constexpr int    s_kRestoreWidthDp  = 130;    // as the Storage page's Restore defaults
 static constexpr int    s_kToggleWidthDp   = 80;
-static constexpr int    s_kPortWidthDp     = 80;
 
 static constexpr SscSetting  s_kAllSettings[] =
 {
     SscSetting::Mode,     SscSetting::BaudRate, SscSetting::DataFormat, SscSetting::StopBits,  SscSetting::Parity,
     SscSetting::CrDelay,  SscSetting::LineWidth, SscSetting::LineFeed,  SscSetting::Interrupts, SscSetting::ClearToSend,
 };
-static constexpr LPCWSTR s_kpszAttachLabel  = L"Serial connector:";
 static constexpr LPCWSTR s_kpszSwitchesNote = L"The card's DIP switches reflect the settings above, and vice versa.";
-
-static constexpr const wchar_t *  s_kAttachmentLabels[] =
-{
-    L"None",
-    L"Loopback plug",
-    L"Write output to file",
-    L"Read input from file",
-};
 
 
 
@@ -103,18 +90,7 @@ SerialCardPage::SerialCardPage (std::wstring title)
 
     Adopt (m_switchesView);
     Adopt (m_switchesNote);
-    Adopt (m_attachLabel);
-    Adopt (m_attach);
-    Adopt (m_tcpPortLabel);
-    Adopt (m_tcpPort);
-    m_tcpPortLabel.SetText (L"Port:");
-    m_tcpPort.SetMaxLength (5);
-    m_tcpPort.SetOnChange  ([this] (const std::wstring & text) { OnTcpPortChanged (text); });
-    Adopt (m_attachNote);
 
-    m_attach.SetElide           (DxuiElide::Tail);
-    m_attachNote.SetTextRole    (DxuiTextRole::Muted);
-    m_attachNote.SetFontSizeDip (s_kNoteFontDp);
     m_switchesNote.SetTextRole    (DxuiTextRole::Muted);
     m_switchesNote.SetFontSizeDip (s_kNoteFontDp);
     m_switchesNote.SetText        (s_kpszSwitchesNote);
@@ -128,14 +104,11 @@ SerialCardPage::SerialCardPage (std::wstring title)
         m_switchStops[i].SetSwitch (&m_switchesView, (i < SscSwitches::kSwitchesPerBank) ? SscBank::Sw1 : SscBank::Sw2, i % SscSwitches::kSwitchesPerBank + 1);
     }
 
-    Adopt (m_pathLabel);
-    Adopt (m_pathValue);
-    Adopt (m_browse);
+    m_attachment.AdoptInto (*this);
     Adopt (m_restore);
 
-    m_attach.SetSelect  ([this] (int picked) { OnAttachPicked (picked); });
-    m_browse.SetOnClick  ([this] () { OnBrowse(); });
-    m_restore.SetOnClick ([this] () { OnRestoreDefaults(); });
+    m_attachment.SetOnChange ([this] (const SerialAttachmentChoice & choice) { OnAttachmentChanged (choice); });
+    m_restore.SetOnClick     ([this] () { OnRestoreDefaults(); });
     m_download.SetOnClick ([this] ()
     {
         if (m_onDownload)
@@ -183,7 +156,7 @@ void SerialCardPage::SetPopupHost (DxuiHwndSource * host)
         m_rowTips[i].SetPopupHost   (host);
     }
 
-    m_attach.SetPopupHost (host);
+    m_attachment.SetPopupHost (host);
 }
 
 
@@ -217,7 +190,7 @@ void SerialCardPage::SetFirmwareStatus (const std::wstring & text, bool offerDow
 //  The firmware banner first, since its height follows its text; then the
 //  switch settings for the selected mode, each followed by its note when it
 //  has one, the drawing of the switches, and the serial connector with its
-//  note. Rows the mode does not use are hidden.
+//  note and options. Rows the mode does not use are hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -234,14 +207,12 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int   y            = rect.top  + pad;
     int   controlsX    = x + labelWidth;
     int   dropWidth    = (int) rect.right - pad - controlsX;
-    int   noteWidth    = dropWidth;
     int   switchWidth  = scaler.ToPx (SscSwitchesView::kWidthDip);
     int   toggleWidth  = scaler.ToPx (s_kToggleWidthDp);
     int   bannerWidth  = (rect.right - rect.left) - pad * 2;
-    int   bannerHeight = static_cast<int> (std::ceil (m_firmwareBanner.GetPreferredHeightPx (static_cast<float> (bannerWidth), scaler)));
+    int   bannerHeight = 0;
     int   listenHeight = 0;
-    int   fileChoice   = m_attach.GetSelectedIndex();
-    bool  showPath     = fileChoice == kFileOutChoice || fileChoice == kFileInChoice;
+    int   attachNoteH  = 0;
 
 
 
@@ -257,8 +228,7 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // Only when the firmware is missing, beside its download button.
     if (m_offerDownload)
     {
-        m_firmwareBanner.SetRect (MakeRect (x, y, bannerWidth, bannerHeight));
-        m_firmwareBanner.Layout (m_firmwareBanner.GetBounds(), scaler);
+        m_firmwareBanner.Layout (MakeRect (x, y, bannerWidth, bannerHeight), scaler);
         y += bannerHeight + rowGap;
     }
 
@@ -338,196 +308,18 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
     y += scaler.ToPx (SscSwitchesView::kHeightDip) + sectionGap;
 
-    m_attachLabel.SetText (s_kpszAttachLabel);
-    m_attachLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_attachLabel.Layout (m_attachLabel.GetBounds(), scaler);
-    m_attach.SetRect      (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_attach.Layout (m_attach.GetBounds(), scaler);
-    y += rowHeight + rowGap;
-
-    // The TCP port, under the connector that listens on it.
-    m_tcpPortLabel.SetVisible (fileChoice == kTcpChoice);
-    m_tcpPort.SetVisible      (fileChoice == kTcpChoice);
-    m_tcpPortLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-    m_tcpPortLabel.Layout (m_tcpPortLabel.GetBounds(), scaler);
-    m_tcpPort.SetRect         (MakeRect (controlsX, y, scaler.ToPx (s_kPortWidthDp), rowHeight));
-    m_tcpPort.Layout (m_tcpPort.GetBounds(), scaler);
-
-    if (fileChoice == kTcpChoice)
-    {
-        y += rowHeight + rowGap;
-    }
-
-    m_attachNoteText = GetAttachmentNote (GetAttachedDevice (fileChoice));
-    m_attachNote.SetVisible (!m_attachNoteText.empty());
-    m_attachNote.SetText    (m_attachNoteText);
-    noteHeight = GetNoteHeightPx (m_attachNoteText, bannerWidth, scaler);
-    m_attachNote.SetRect    (MakeRect (x, y, bannerWidth, noteHeight));
-    m_attachNote.Layout (m_attachNote.GetBounds(), scaler);
-
-    if (!m_attachNoteText.empty())
-    {
-        y += noteHeight + sectionGap;
-    }
-
-    m_pathLabel.SetVisible (showPath);
-    m_pathValue.SetVisible (showPath);
-    m_browse.SetVisible    (showPath);
-    m_pathLabel.SetText    (L"File:");
-    m_pathLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
-    m_pathLabel.Layout (m_pathLabel.GetBounds(), scaler);
-    m_pathValue.SetText    (m_path.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_path));
-    m_pathValue.SetRect    (MakeRect (controlsX, y, noteWidth, rowHeight));
-    m_pathValue.Layout (m_pathValue.GetBounds(), scaler);
-
-    // Below the path, at the width of the sheet's OK and Cancel.
-    if (showPath)
-    {
-        y += rowHeight + rowGap;
-    }
-
-    m_browse.SetLabel      (L"Browse...");
-    m_browse.Layout        (MakeRect (controlsX, y, scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse...")), rowHeight));
-    m_browse.Layout (m_browse.GetBounds(), scaler);
-
-    if (showPath)
-    {
-        y += rowHeight;
-    }
-
-    y += sectionGap;
+    // The connector's note wraps to the page's width under the drop-down.
+    attachNoteH = GetNoteHeightPx (m_attachment.GetNote(), dropWidth, scaler);
+    y           = m_attachment.Layout (x, y, labelWidth, dropWidth, { rowHeight, rowGap, sectionGap, attachNoteH, dropWidth }, scaler);
+    y          += sectionGap;
 
     // At the bottom left, because it restores the whole page.
     y = std::max (y, (int) rect.bottom - pad - rowHeight);
     m_restore.SetLabel (L"Restore defaults");
-    m_restore.Layout   (MakeRect (x, y, scaler.ToPx (s_kRestoreWidthDp), rowHeight));
-    m_restore.Layout (m_restore.GetBounds(), scaler);
+    m_restore.Layout   (MakeRect (x, y, scaler.ToPx (s_kRestoreWidthDp), rowHeight), scaler);
 
     DxuiPanel::SetBounds (rect);
     SetContentHeightPx (GetLowestChildBottomPx() + pad - rect.top);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::GetAttachmentNote
-//
-//  What each attachment does with the card's serial lines.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::wstring SerialCardPage::GetAttachmentNote (const std::string & device)
-{
-    std::wstring  note;
-
-
-
-    if (device == kAttachmentDevices[kLoopbackChoice])
-    {
-        note = L"TX is wired back to RX, RTS to CTS, and DTR to DSR and DCD, so what the "
-               L"card sends comes back into it.";
-    }
-    else if (device == kAttachmentDevices[kFileOutChoice])
-    {
-        note = L"All data the card sends is appended to the file below.";
-    }
-    else if (device == kAttachmentDevices[kFileInChoice])
-    {
-        note = L"The file below is sent to the card at its baud rate, once a program turns "
-               L"the card's receiver on.";
-    }
-    else if (device == kpszImageWriterDevice)
-    {
-        note = L"The emulated ImageWriter II, connected on the Printing tab. Type PR# and the "
-               L"card's slot to print.";
-    }
-    else if (device.starts_with ("tcp:"))
-    {
-        note = L"A program on this PC, such as Casso Explorer's CassoLink, connects to this port. "
-               L"Bytes arrive at the card at its baud rate.";
-    }
-    else if (device.starts_with ("com:"))
-    {
-        note = L"The card's lines are this PC's COM port, at the card's baud rate.";
-    }
-
-    return note;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::GetAttachedDevice
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::string SerialCardPage::GetAttachedDevice (int choice) const
-{
-    bool  valid = choice >= 0 && choice < static_cast<int> (m_devices.size());
-
-
-
-    return valid ? m_devices[static_cast<size_t> (choice)] : std::string();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::BuildAttachments
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SerialCardPage::BuildAttachments (int slot, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices)
-{
-    SerialPortDevice  tcp;
-
-
-
-    outLabels.assign  (std::begin (s_kAttachmentLabels), std::end (s_kAttachmentLabels));
-    outDevices.assign (std::begin (kAttachmentDevices),  std::end (kAttachmentDevices));
-
-    // The card's TCP port when it has one, else 6500 plus its slot.
-    HRESULT  hrParse = SerialPortDevice::Parse (current, tcp);
-
-    if (FAILED (hrParse) || tcp.kind != SerialPortDevice::Kind::Tcp)
-    {
-        tcp         = SerialPortDevice();
-        tcp.kind    = SerialPortDevice::Kind::Tcp;
-        tcp.tcpPort = static_cast<uint16_t> (kTcpBasePort + slot);
-    }
-
-    outDevices.push_back (SerialPortDevice::Format (tcp));
-    outLabels.push_back  (L"TCP port on this PC");
-
-    for (const std::wstring & comPort : comPorts)
-    {
-        SerialPortDevice  com;
-
-        com.kind    = SerialPortDevice::Kind::Com;
-        com.comPort = comPort;
-
-        outDevices.push_back (SerialPortDevice::Format (com));
-        outLabels.push_back  (comPort);
-    }
-
-    //  The ImageWriter II is connected on the Printing tab, so it is listed
-    //  only while it is the card's, as is a connector set outside this list,
-    //  such as another TCP port, in words rather than its device name.
-    if (std::find (outDevices.begin(), outDevices.end(), current) == outDevices.end())
-    {
-        outDevices.push_back (current);
-        outLabels.push_back  (HardwarePage::DescribeSerialDevice (current));
-    }
 }
 
 
@@ -565,7 +357,8 @@ IDxuiTextRenderer * SerialCardPage::GetMeasuringRenderer() const
 
 int SerialCardPage::GetMinWidthPx (const DxuiDpiScaler & scaler)
 {
-    int  need = scaler.ToPx (s_kToggleWidthDp);
+    DxuiComboBox  & attach = m_attachment.GetAttachDropdown();
+    int             need   = scaler.ToPx (s_kToggleWidthDp);
 
 
 
@@ -578,8 +371,8 @@ int SerialCardPage::GetMinWidthPx (const DxuiDpiScaler & scaler)
         }
     }
 
-    m_attach.Layout (m_attach.GetBounds(), scaler);
-    need = std::max (need, m_attach.GetWidthForItemsPx());
+    attach.Layout (attach.GetBounds(), scaler);
+    need = std::max (need, attach.GetWidthForItemsPx());
 
     return std::max (GetLabelColumnPx (scaler) + need, scaler.ToPx (SscSwitchesView::kWidthDip));
 }
@@ -608,8 +401,8 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
 
 
 
-    std::vector<wstring>  attachLabels = m_attach.GetItems();
-    std::vector<string>   devices;
+    DxuiComboBox        & attach       = m_attachment.GetAttachDropdown();
+    std::vector<wstring>  attachLabels = attach.GetItems();
     SscSwitches           switches     = SscSwitches::MakeDefault();
     DxuiLabel             probe;
     int                   tipReach     = scaler.ToPx (SettingsInfoTip::kGapDp) + (int) std::ceil (scaler.ToPxf (DxuiInfoTip::kGlyphDip));
@@ -622,23 +415,25 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
 
 
 
-    if (attachLabels.empty())
-    {
-        BuildAttachments (0, m_comPorts, std::string(), attachLabels, devices);
-    }
-
-    m_attach.Layout (m_attach.GetBounds(), scaler);
+    attach.Layout (attach.GetBounds(), scaler);
 
     for (const wstring & label : attachLabels)
     {
-        attachPx = std::max (attachPx, m_attach.MeasureTextPx (label));
+        attachPx = std::max (attachPx, attach.MeasureTextPx (label));
     }
 
-    widestPx = m_attach.GetWidthForTextPx (attachPx, true);
+    widestPx = attach.GetWidthForTextPx (attachPx, true);
     base     = std::max (base, widestPx);
 
-    hr = DxuiTextRenderer::MeasureLineDip (s_kpszAttachLabel, probe.GetFontSizeDip(), DxuiTheme::kBodyFace, DxuiFontWeight::Normal, attachDip);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    for (const wstring & label : m_attachment.GetRowLabels())
+    {
+        float  widthDip = 0.0f;
+
+        hr = DxuiTextRenderer::MeasureLineDip (label.c_str(), probe.GetFontSizeDip(), DxuiTheme::kBodyFace, DxuiFontWeight::Normal, widthDip);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        attachDip = std::max (attachDip, widthDip);
+    }
 
     for (int mode = 0; mode < 4; ++mode)
     {
@@ -651,7 +446,7 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
         {
             wstring  label    = SscSettingsModel::GetLabel (setting) + L":";
             float    widthDip = 0.0f;
-            float    textPx   = m_attach.MeasureTextPx (L"Custom");
+            float    textPx   = attach.MeasureTextPx (L"Custom");
 
             hr = DxuiTextRenderer::MeasureLineDip (label.c_str(), probe.GetFontSizeDip(), DxuiTheme::kBodyFace, DxuiFontWeight::Normal, widthDip);
             IGNORE_RETURN_VALUE (hr, S_OK);
@@ -665,10 +460,10 @@ int SerialCardPage::GetLargestMinWidthPx (const DxuiDpiScaler & scaler)
 
             for (const wstring & choice : SscSettingsModel::GetChoices (setting))
             {
-                textPx = std::max (textPx, m_attach.MeasureTextPx (choice));
+                textPx = std::max (textPx, attach.MeasureTextPx (choice));
             }
 
-            widestPx = std::max (widestPx, m_attach.GetWidthForTextPx (textPx, true));
+            widestPx = std::max (widestPx, attach.GetWidthForTextPx (textPx, true));
             need     = std::max (need, widestPx);
         }
 
@@ -723,8 +518,11 @@ int SerialCardPage::GetLabelColumnPx (const DxuiDpiScaler & scaler) const
         widest = std::max (widest, width);
     }
 
-    probe.SetText (s_kpszAttachLabel);
-    widest = std::max (widest, SettingsInfoTip::MeasureLabelPx (probe, scaler, text));
+    for (const wstring & label : m_attachment.GetRowLabels())
+    {
+        probe.SetText (label);
+        widest = std::max (widest, SettingsInfoTip::MeasureLabelPx (probe, scaler, text));
+    }
 
     return widest + scaler.ToPx (kLabelGapDp);
 }
@@ -737,9 +535,9 @@ int SerialCardPage::GetLabelColumnPx (const DxuiDpiScaler & scaler) const
 //
 //  SerialCardPage::GetLargestHeightPx
 //
-//  Laid out as Layout does: the firmware banner when it shows, every mode's
-//  rows and notes, the switches, the connector with its longest note, the
-//  file row and Browse, and Restore defaults.
+//  Laid out as Layout does: the firmware banner when visible, every mode's
+//  rows and notes, the switches, the connector in its tallest attachment,
+//  and Restore defaults.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -750,10 +548,11 @@ int SerialCardPage::GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthP
     int          sectionGap = scaler.ToPx (s_kSectionGapDp);
     int          rowGap     = scaler.ToPx (s_kRowGapDp);
     int          noteWidth  = (m_labelPx > 0 && m_widestDropdownPx > 0) ? std::min (widthPx - pad * 2, m_labelPx + m_widestDropdownPx) : widthPx - pad * 2;
+    int          attachW    = (m_widestDropdownPx > 0) ? m_widestDropdownPx : noteWidth;
     int          rowsPx     = 0;
-    int          attachPx   = 0;
     int          height     = pad;
     SscSwitches  switches   = SscSwitches::MakeDefault();
+    auto         noteHeight = [&] (const std::wstring & note) { return GetNoteHeightPx (note, attachW, scaler); };
 
 
 
@@ -783,20 +582,9 @@ int SerialCardPage::GetLargestHeightPx (const DxuiDpiScaler & scaler, int widthP
         rowsPx = std::max (rowsPx, modePx);
     }
 
-    for (int choice = 0; choice < (int) std::size (s_kAttachmentLabels); ++choice)
-    {
-        std::wstring  note = GetAttachmentNote (GetAttachedDevice (choice));
-
-        if (!note.empty())
-        {
-            attachPx = std::max (attachPx, GetNoteHeightPx (note, noteWidth, scaler) + sectionGap);
-        }
-    }
-
     height += rowsPx;
     height += scaler.ToPx (SscSwitchesView::kHeightDip) + rowGap + GetNoteHeightPx (s_kpszSwitchesNote, noteWidth, scaler) + rowGap + sectionGap;
-    height += rowHeight + rowGap + attachPx;
-    height += rowHeight + rowGap + rowHeight + sectionGap;
+    height += m_attachment.GetLargestHeightPx ({ rowHeight, rowGap, sectionGap, 0, attachW }, noteHeight) + sectionGap;
     height += rowHeight + pad;
 
     return height;
@@ -875,10 +663,7 @@ int SerialCardPage::GetDropdownWidthPx (const DxuiDpiScaler & scaler, int maxPx)
         width = std::max (width, (int) std::ceil (probe.GetFitWidthPx (*text)));
     }
 
-    if (text != nullptr)
-    {
-        width = std::max (width, (int) std::ceil (m_attach.GetFitWidthPx (*text)));
-    }
+    width = std::max (width, (int) std::ceil (m_attachment.GetAttachFitWidthPx (*text)));
 
     return std::min (width, maxPx);
 }
@@ -898,11 +683,7 @@ int SerialCardPage::GetDropdownWidthPx (const DxuiDpiScaler & scaler, int maxPx)
 
 void SerialCardPage::Rebuild()
 {
-    SscSwitches           switches = ReadStagedSwitches();
-    int                   index    = (m_state != nullptr) ? m_state->FindSerialCard() : -1;
-    int                   attach   = 0;
-    std::vector<wstring>  labels;
-    SerialPortDevice      tcp;
+    SscSwitches  switches = ReadStagedSwitches();
 
 
 
@@ -938,40 +719,9 @@ void SerialCardPage::Rebuild()
 
     SyncSwitches (switches);
 
-    if (index >= 0)
-    {
-        const HardwareEntry &  entry  = m_state->GetHardware()[static_cast<size_t> (index)];
-        std::string            device = entry.ports.empty() ? std::string() : entry.ports.front();
-
-        BuildAttachments (entry.slot, m_comPorts, device, labels, m_devices);
-
-        for (int i = 0; i < static_cast<int> (m_devices.size()); ++i)
-        {
-            if (device == m_devices[static_cast<size_t> (i)])
-            {
-                attach = i;
-            }
-        }
-
-        m_path = entry.portPath;
-    }
-    else
-    {
-        BuildAttachments (0, m_comPorts, std::string(), labels, m_devices);
-    }
-
-    m_attach.SetItems    (labels);
-    m_attach.SetSelected (attach);
-
-    if (kTcpChoice < static_cast<int> (m_devices.size()))
-    {
-        HRESULT  hrParse = SerialPortDevice::Parse (m_devices[kTcpChoice], tcp);
-
-        if (SUCCEEDED (hrParse))
-        {
-            m_tcpPort.SetText (std::to_wstring (tcp.tcpPort));
-        }
-    }
+    m_attachment.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
+    m_attachment.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + m_slot));
+    m_attachment.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card) : SerialAttachmentChoice {});
 }
 
 
@@ -1018,76 +768,31 @@ void SerialCardPage::OnRowPicked (int row, int choice)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SerialCardPage::OnAttachPicked
+//  SerialCardPage::OnAttachmentChanged
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SerialCardPage::OnTcpPortChanged (const std::wstring & text)
+void SerialCardPage::OnAttachmentChanged (const SerialAttachmentChoice & choice)
 {
-    SerialPortDevice  tcp;
-    unsigned long     port   = 0;
-    wchar_t         * end    = nullptr;
-    bool              isPort = false;
+    HRESULT       hr = S_OK;
+    std::wstring  notice;
 
 
 
-    if (!text.empty())
+    if (m_state != nullptr)
     {
-        port   = std::wcstoul (text.c_str(), &end, 10);
-        isPort = *end == L'\0' && port >= 1 && port <= 65535;
+        hr = m_state->SetSerialAttachment (SerialPortId::Card, choice);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        notice = m_state->TakeNotice();
     }
 
-    // Applied once it parses, as the Network tab's ports are.
-    if (isPort && kTcpChoice < static_cast<int> (m_devices.size()))
-    {
-        tcp.kind                 = SerialPortDevice::Kind::Tcp;
-        tcp.tcpPort              = static_cast<uint16_t> (port);
-        m_devices[kTcpChoice]    = SerialPortDevice::Format (tcp);
-
-        StageAttachment (kTcpChoice, m_path);
-        MarkDirty();
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::OnAttachPicked
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SerialCardPage::OnAttachPicked (int choice)
-{
-    StageAttachment (choice, m_path);
     Relayout();
     MarkDirty();
-}
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::OnBrowse
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SerialCardPage::OnBrowse()
-{
-    int          choice = m_attach.GetSelectedIndex();
-    std::string  path   = m_path;
-
-
-
-    if (m_onBrowse && m_onBrowse (choice == kFileOutChoice, path))
+    if (!notice.empty() && m_onNotice)
     {
-        StageAttachment (choice, path);
-        Relayout();
-        MarkDirty();
+        m_onNotice (notice);
     }
 }
 
@@ -1132,8 +837,18 @@ void SerialCardPage::OnSwitchToggled (SscBank bank, int number)
 
 void SerialCardPage::OnRestoreDefaults()
 {
-    StageSwitches   (SscSwitches::MakeDefault());
-    StageAttachment (0, std::string());
+    HRESULT  hr = S_OK;
+
+
+
+    StageSwitches (SscSwitches::MakeDefault());
+
+    if (m_state != nullptr)
+    {
+        hr = m_state->SetSerialAttachment (SerialPortId::Card, {});
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
     Rebuild();
     Relayout();
     MarkDirty();
@@ -1204,35 +919,6 @@ void SerialCardPage::StageSwitches (const SscSwitches & switches)
     if (!notice.empty() && m_onNotice)
     {
         m_onNotice (notice);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SerialCardPage::StageAttachment
-//
-//  Only the file attachments have a path; the others stage it empty.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SerialCardPage::StageAttachment (int choice, const std::string & path)
-{
-    HRESULT  hr     = S_OK;
-    bool     isFile = choice == kFileOutChoice || choice == kFileInChoice;
-    bool     valid  = choice >= 0 && choice < static_cast<int> (m_devices.size());
-
-
-
-    m_path = isFile ? path : std::string();
-
-    if (m_state != nullptr && valid)
-    {
-        hr = m_state->SetSerialCardAttachment (m_devices[static_cast<size_t> (choice)], m_path);
-        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
 

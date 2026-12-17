@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "RomDevice.h"
+#include "RomGeneration.h"
 
 
 
@@ -17,6 +18,7 @@ RomDevice::RomDevice (Word start, Word end, vector<Byte> && data)
       m_end   (end),
       m_data  (move (data))
 {
+    RomGeneration::Bump();
 }
 
 
@@ -38,6 +40,32 @@ Byte RomDevice::Read (Word address)
     // Past the image (a short ROM file mapped to a wider range) reads as the
     // floating-bus 0xFF an empty socket would give.
     return (offset < m_data.size()) ? m_data[offset] : (Byte) 0xFF;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RomDevice::TryPatch (Word address, Byte value)
+{
+    size_t  offset = (size_t) (address - m_start);
+    bool    inside = address >= m_start && offset < m_data.size();
+
+
+
+    if (inside)
+    {
+        m_data[offset] = value;
+        RomGeneration::Bump();
+    }
+
+    return inside;
 }
 
 

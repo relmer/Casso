@@ -3,12 +3,41 @@
 #include "DiskImage.h"
 #include "DamagedMountReport.h"
 #include "DiskImageStore.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+
+
+
+
+
+// Source of DiskImage identities. Shared by every image, so an identity is
+// never reused within the process, whichever thread loads the medium.
+static std::atomic<uint64_t>  s_nextImageId { 0 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FormatQuarterTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskImage::FormatQuarterTrack (int quarterTrack)
+{
+    static constexpr const char *  kFractions[kQuarterTracksPerWholeTrack] = { "", ".25", ".5", ".75" };
+
+
+
+    return std::format ("{}{}", quarterTrack / kQuarterTracksPerWholeTrack, kFractions[quarterTrack % kQuarterTracksPerWholeTrack]);
+}
 
 
 
@@ -34,6 +63,7 @@ DiskImage::DiskImage()
     m_slotKind.resize             (kDefaultTrackCount, TrackKind::Bits);
     m_fluxTracks.resize           (kDefaultTrackCount);
     InitWholeTrackMap();
+    RenewIdentity();
 }
 
 
@@ -420,6 +450,8 @@ void DiskImage::SetFluxTrack (int slot, const vector<Byte> & fluxBytes)
     m_slotKind[slot]       = TrackKind::Flux;
     m_fluxTracks[slot].Assign (fluxBytes);
     m_layoutGeneration++;
+
+    TouchTrack (slot);
 }
 
 
@@ -577,11 +609,39 @@ void DiskImage::EnsureTrackSlots (int slotCount)
         m_trackDirty.resize           (slotCount, false);
         m_trackChangedByWriter.resize (slotCount, false);
         m_trackGuestWritten.resize    (slotCount, false);
+        m_trackGeneration.resize      (slotCount, 0);
         m_guestWriteCounts.resize     (slotCount, 0);
         m_slotKind.resize             (slotCount, TrackKind::Bits);
         m_fluxTracks.resize           (slotCount);
         m_layoutGeneration++;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTrackSlotCount
+//
+//  Grows or shrinks every slot vector to a count, for a load that also
+//  replaces the quarter-track map, so no map entry is left past the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::SetTrackSlotCount (int slotCount)
+{
+    m_trackBits.resize            (slotCount);
+    m_trackBitCounts.resize       (slotCount, 0);
+    m_trackDirty.resize           (slotCount, false);
+    m_trackChangedByWriter.resize (slotCount, false);
+    m_trackGuestWritten.resize    (slotCount, false);
+    m_trackGeneration.resize      (slotCount, 0);
+    m_guestWriteCounts.resize     (slotCount, 0);
+    m_slotKind.resize             (slotCount, TrackKind::Bits);
+    m_fluxTracks.resize           (slotCount);
+    m_layoutGeneration++;
 }
 
 
@@ -739,6 +799,8 @@ void DiskImage::WriteBit (int track, size_t bitIndex, uint8_t bit)
         m_trackDirty[track]        = true;
         m_trackGuestWritten[track] = true;
         m_dirty                    = true;
+
+        TouchTrack (track);
     }
 }
 
@@ -859,6 +921,8 @@ void DiskImage::MarkTrackDirty (int track)
     {
         m_trackDirty[track] = true;
         m_dirty             = true;
+
+        TouchTrack (track);
     }
 }
 
@@ -1045,6 +1109,8 @@ void DiskImage::ResizeTrack (int track, size_t bitCount)
     m_slotKind[track]       = TrackKind::Bits;
     m_fluxTracks[track]     = FluxTrack();
     m_layoutGeneration++;
+
+    TouchTrack (track);
 }
 
 
@@ -1071,6 +1137,8 @@ void DiskImage::SetTrackBitCount (int track, size_t bitCount)
 
     m_trackBitCounts[track] = bitCount;
     m_layoutGeneration++;
+
+    TouchTrack (track);
 }
 
 
@@ -1123,6 +1191,7 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_guestWriteCounts.assign (m_guestWriteCounts.size(), 0);
     m_saveCount = 0;
     InitWholeTrackMap();
+    RenewIdentity();
 
     switch (fmt)
     {
@@ -1259,6 +1328,7 @@ void DiskImage::Eject()
     m_slotKind.assign             (kDefaultTrackCount, TrackKind::Bits);
     m_fluxTracks.assign           (kDefaultTrackCount, FluxTrack());
     InitWholeTrackMap();
+    RenewIdentity();
     m_saveCount           = 0;
     m_loaded              = false;
     m_dirty               = false;
@@ -1327,3 +1397,473 @@ HRESULT DiskImage::Flush()
 Error:
     return hr;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TouchTrack
+//
+//  Gives a track a generation no earlier state of this medium had, so a
+//  snapshot taken before the change no longer matches it. The counter only
+//  ever rises, which keeps that true after a snapshot is restored and the
+//  machine runs a different way from there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::TouchTrack (int track)
+{
+    if (track >= 0 && track < static_cast<int> (m_trackGeneration.size()))
+    {
+        m_trackGeneration[track] = ++m_lastGeneration;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RenewIdentity
+//
+//  A new medium (or none): no snapshot of the old one may share its buffers.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::RenewIdentity()
+{
+    m_imageId        = ++s_nextImageId;
+    m_lastGeneration = 0;
+
+    m_trackGeneration.assign (m_trackBits.size(), 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetTrackGeneration
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImage::GetTrackGeneration (int track) const
+{
+    bool  inRange = (track >= 0 && track < static_cast<int> (m_trackGeneration.size()));
+
+
+
+    return inRange ? m_trackGeneration[track] : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+//  Every track in full: its bits, then whether it is a flux track and, if it
+//  is, its flux bytes. A sharing writer gets each track as buffers kept until
+//  the track's next write, so saves in between share them rather than copy
+//  them, and the blob is the same either way. Then the quarter-track map
+//  and the write centers, which a write between whole tracks changes.
+//
+//  The dirty flags are not here. They say what the host file lacks, which a
+//  flush changes without the machine changing, so a snapshot that held them
+//  would differ between a run that flushed and its replay that did not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImage::SaveState (StateWriter & writer) const
+{
+    constexpr size_t  kHeaderBytes = sizeof (uint64_t) + sizeof (uint32_t);
+    Byte              header[kHeaderBytes];
+    size_t            track        = 0;
+    size_t            qt           = 0;
+    bool              isFlux       = false;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool   (m_loaded);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_trackBits.size()));
+
+    for (track = 0; track < m_trackBits.size(); track++)
+    {
+        const vector<Byte>  & flux = m_fluxTracks[track].GetBytes();
+
+
+
+        // The bit count and the byte count, as WriteUInt64 and WriteUInt32
+        // would put them, in one write: a ring checkpoint saves every track,
+        // so this runs dozens of times a frame.
+        MakeTrackHeader (m_trackBitCounts[track], static_cast<uint32_t> (m_trackBits[track].size()), header);
+
+        writer.WriteBytes (header, kHeaderBytes);
+
+        if (writer.IsSharing())
+        {
+            writer.WriteShared (GetSharedTrack (track).bits, m_trackBits[track].data());
+        }
+        else
+        {
+            writer.WriteBytes (m_trackBits[track].data(), m_trackBits[track].size());
+        }
+
+        isFlux = (m_slotKind[track] == TrackKind::Flux);
+
+        writer.WriteBool (isFlux);
+
+        if (!isFlux)
+        {
+            continue;
+        }
+
+        writer.WriteUInt32 (static_cast<uint32_t> (flux.size()));
+
+        if (writer.IsSharing())
+        {
+            writer.WriteShared (GetSharedTrack (track).flux, flux.data());
+        }
+        else
+        {
+            writer.WriteBytes (flux.data(), flux.size());
+        }
+    }
+
+    writer.WriteBool (m_imageWriteProtected);
+    writer.WriteBool (m_userWriteProtected);
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_quarterTrackMap.size()));
+
+    for (qt = 0; qt < m_quarterTrackMap.size(); qt++)
+    {
+        writer.WriteUInt32 (static_cast<uint32_t> (m_quarterTrackMap[qt]));
+        writer.WriteBool   (m_isWriteCenter[qt]);
+    }
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeTrackHeader
+//
+//  One track's header in SaveState's stream form: the bit count as eight
+//  bytes and the byte count as four, little-endian.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::MakeTrackHeader (
+    uint64_t    bitCount,
+    uint32_t    byteCount,
+    Byte      * outHeader)
+{
+    size_t  i = 0;
+
+
+
+    for (i = 0; i < sizeof (bitCount); i++)
+    {
+        outHeader[i] = static_cast<Byte> (bitCount >> (i * CHAR_BIT));
+    }
+
+    for (i = 0; i < sizeof (byteCount); i++)
+    {
+        outHeader[sizeof (bitCount) + i] = static_cast<Byte> (byteCount >> (i * CHAR_BIT));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSharedTrack
+//
+//  The track's bits and flux bytes as immutable buffers: the ones made last
+//  time while the medium and the track's generation are unchanged, since a
+//  generation is renewed on every write, or fresh copies.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
+{
+    SharedTrack  * shared = nullptr;
+
+
+
+    if (m_sharedImageId != m_imageId || m_sharedTracks.size() != m_trackBits.size())
+    {
+        m_sharedTracks.assign (m_trackBits.size(), SharedTrack());
+        m_sharedImageId = m_imageId;
+    }
+
+    shared = &m_sharedTracks[track];
+
+    if (shared->bits == nullptr || shared->generation != m_trackGeneration[track])
+    {
+        shared->bits       = make_shared<const vector<Byte>> (m_trackBits[track]);
+        shared->flux       = make_shared<const vector<Byte>> (m_fluxTracks[track].GetBytes());
+        shared->generation = m_trackGeneration[track];
+    }
+
+    return *shared;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  The medium must already be mounted: a saved state whose loaded flag
+//  differs from this image's is from another disk. A version 3 state has
+//  no quarter-track map, so its track count must match. From version 4 the
+//  slots and the map are as saved, which can add or remove the slots that
+//  writes between whole tracks made. Each track's byte size is capped before
+//  it is allocated, its bit count must fit in its bytes, and a flux track's
+//  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
+//  send a reader past one. The tracks are read into a staging copy and
+//  committed only after the section closes cleanly.
+//
+//  A track whose bits or flux the load changes is marked dirty, and the dirty
+//  flags of the rest are kept: the host file holds what the disk held before
+//  the load, so a track that now differs from it is one the next flush must
+//  write. That is what makes a flush after a step back write the disk at that
+//  position.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImage::LoadState (StateReader & reader)
+{
+    HRESULT               hr                  = S_OK;
+    uint16_t              version             = 0;
+    bool                  loaded              = false;
+    uint32_t              trackCount          = 0;
+    uint32_t              track               = 0;
+    bool                  imageWriteProtected = false;
+    bool                  userWriteProtected  = false;
+    vector<vector<Byte>>  trackBits;
+    vector<size_t>        trackBitCounts;
+    vector<TrackKind>     slotKinds;
+    vector<vector<Byte>>  fluxBytes;
+    uint32_t              diskTracks          = static_cast<uint32_t> (m_trackBits.size());
+    uint32_t              mapCount            = 0;
+    uint32_t              diskMapCount        = static_cast<uint32_t> (m_quarterTrackMap.size());
+    uint32_t              mapSlot             = 0;
+    uint32_t              qt                  = 0;
+    bool                  isCenter            = false;
+    bool                  hasMap              = false;
+    vector<int>           quarterTrackMap;
+    vector<bool>          isWriteCenter;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    // Version 1 had the dirty flags and version 2 had no flux tracks; neither
+    // was released, so neither loads.
+    CBREx (version >= kOldestStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadBool   (loaded);
+    reader.ReadUInt32 (trackCount);
+
+    hasMap = (version >= 4);
+
+    CBREx (loaded == m_loaded, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (trackCount == diskTracks || (hasMap && trackCount <= static_cast<uint32_t> (kQuarterTrackCount)), HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    trackBits.resize      (trackCount);
+    trackBitCounts.resize (trackCount, 0);
+    slotKinds.resize      (trackCount, TrackKind::Bits);
+    fluxBytes.resize      (trackCount);
+
+    for (track = 0; track < trackCount; track++)
+    {
+        hr = ReadStateTrack (reader, trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+        CHR (hr);
+    }
+
+    reader.ReadBool (imageWriteProtected);
+    reader.ReadBool (userWriteProtected);
+
+    if (hasMap)
+    {
+        reader.ReadUInt32 (mapCount);
+        CBREx (mapCount == diskMapCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        quarterTrackMap.resize (mapCount, -1);
+        isWriteCenter.resize   (mapCount, false);
+
+        for (qt = 0; qt < mapCount; qt++)
+        {
+            reader.ReadUInt32 (mapSlot);
+            reader.ReadBool   (isCenter);
+
+            // An empty quarter track is -1, saved as its unsigned bits.
+            quarterTrackMap[qt] = static_cast<int> (mapSlot);
+            isWriteCenter[qt]   = isCenter;
+
+            CBREx (quarterTrackMap[qt] >= -1 && quarterTrackMap[qt] < kQuarterTrackCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        }
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    if (hasMap)
+    {
+        SetTrackSlotCount (static_cast<int> (trackCount));
+
+        m_quarterTrackMap.swap (quarterTrackMap);
+        m_isWriteCenter.swap   (isWriteCenter);
+    }
+
+    for (track = 0; track < trackCount; track++)
+    {
+        CommitStateTrack (static_cast<int> (track), trackBits[track], trackBitCounts[track], slotKinds[track], fluxBytes[track]);
+    }
+
+    m_trackBits.swap      (trackBits);
+    m_trackBitCounts.swap (trackBitCounts);
+
+    m_imageWriteProtected = imageWriteProtected;
+    m_userWriteProtected  = userWriteProtected;
+
+    for (track = 0; track < trackCount; track++)
+    {
+        TouchTrack (static_cast<int> (track));
+    }
+
+    m_layoutGeneration++;
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadStateTrack
+//
+//  One track of a saved state, as SaveState wrote it, checked as LoadState
+//  describes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImage::ReadStateTrack (
+    StateReader   & reader,
+    vector<Byte>  & outBits,
+    size_t        & outBitCount,
+    TrackKind     & outKind,
+    vector<Byte>  & outFlux)
+{
+    HRESULT   hr        = S_OK;
+    uint32_t  byteCount = 0;
+    uint64_t  bitCount  = 0;
+    uint64_t  maxBits   = 0;
+    bool      isFlux    = false;
+    bool      isWhole   = false;
+
+
+
+    reader.ReadUInt64 (bitCount);
+    reader.ReadUInt32 (byteCount);
+
+    maxBits = static_cast<uint64_t> (byteCount) * CHAR_BIT;
+
+    CBREx (byteCount <= kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (bitCount  <= maxBits,            HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outBits.resize (byteCount);
+    reader.ReadBytes (outBits.data(), byteCount);
+
+    outBitCount = static_cast<size_t> (bitCount);
+
+    reader.ReadBool (isFlux);
+
+    outKind = isFlux ? TrackKind::Flux : TrackKind::Bits;
+
+    BAIL_OUT_IF (!isFlux, S_OK);
+
+    reader.ReadUInt32 (byteCount);
+    CBREx (byteCount <= kMaxStateTrackSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outFlux.resize (byteCount);
+    reader.ReadBytes (outFlux.data(), byteCount);
+
+    isWhole = FluxTrack::IsValidStream (outFlux);
+    CBREx (isWhole, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommitStateTrack
+//
+//  Marks a track dirty when the loaded bits, kind or flux differ from what it
+//  holds, and puts the loaded kind and flux in. The bits themselves are
+//  swapped in by the caller, all tracks at once.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::CommitStateTrack (
+    int                   track,
+    const vector<Byte>  & bits,
+    size_t                bitCount,
+    TrackKind             kind,
+    const vector<Byte>  & flux)
+{
+    bool  isFlux        = (kind == TrackKind::Flux);
+    bool  isFluxChanged = (kind != m_slotKind[track]) || (isFlux && flux != m_fluxTracks[track].GetBytes());
+    bool  isChanged     = isFluxChanged || bitCount != m_trackBitCounts[track] || bits != m_trackBits[track];
+
+
+
+    if (isChanged)
+    {
+        m_trackDirty[track] = true;
+        m_dirty             = true;
+    }
+
+    if (!isFluxChanged)
+    {
+        return;
+    }
+
+    m_slotKind[track] = kind;
+
+    if (isFlux)
+    {
+        m_fluxTracks[track].Assign (flux);
+    }
+    else
+    {
+        m_fluxTracks[track] = FluxTrack();
+    }
+}
+

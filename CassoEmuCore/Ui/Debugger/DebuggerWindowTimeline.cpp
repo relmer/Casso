@@ -1,0 +1,406 @@
+#include "Pch.h"
+
+#include "Ui/Debugger/DebuggerKeySchemes.h"
+#include "Ui/Debugger/DebuggerWindow.h"
+#include "Debugger/Reverse/HistoryTimelineClick.h"
+#include "Debugger/Source/SourcePathList.h"
+#include "Ui/Debugger/DebuggerCommands.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ConfigureTimeline
+//
+//  The history timeline is a toolbar holding the strip of thumbnails, with
+//  "Wayback Machine" before the pictures, the time history begins on the
+//  first of them, Live after them, and a grab handle; it docks and floats through a Dxui
+//  toolbar host of its own, as the command bar does, and keeps its place in
+//  the debugger's preferences. Docked, the strip runs the whole length of
+//  its band, less what the command bar takes when it shares the band;
+//  floating, it keeps the length it was given. The pictures come from the host, which draws
+//  them from the history it saved. The band is a toolbar's height, and a
+//  replay's playhead line, or the pointer, has the host's time in a balloon
+//  above the band and the time since power-on in one below it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ConfigureTimeline()
+{
+    constexpr int    kTimelineId  = 1;
+    constexpr int    kStripGroup  = 1;
+
+
+
+    HistoryThumbnails   * thumbnails = (m_host != nullptr) ? m_host->GetHistoryThumbnails() : nullptr;
+    DxuiToolbar::Entry    entry;
+
+
+
+    m_timelineCommand        = std::make_shared<DxuiCommand>();
+    m_timelineCommand->id    = kTimelineId;
+    m_timelineCommand->label = L"Wayback Machine timeline";
+    m_timelineCommand->tip   = L"Wayback Machine timeline";
+
+    entry.command       = m_timelineCommand;
+    entry.custom        = &m_timeline.GetStrip();
+    entry.group         = kStripGroup;
+    entry.pinned        = true;
+    entry.fill          = true;
+
+    m_timeline.SetSource        (thumbnails);
+    m_timeline.SetPopupHost     (GetPopupHost());
+    m_timeline.SetLabelsOutside (true);
+    m_timeline.SetStartCaption  (L"Wayback Machine");
+    m_timeline.SetTextRenderer  (GetTextRenderer());
+
+    m_timelineBar->SetTextRenderer (GetTextRenderer());
+    m_timelineBar->SetPopupHost    (GetPopupHost());
+    m_timelineBar->SetGrabHandle   (true);
+    m_timelineBar->SetBandDp       (DxuiToolbar::GetBandDip());
+    m_timelineBar->SetEntries      ({ entry });
+
+    if (thumbnails != nullptr)
+    {
+        thumbnails->SetOnSeek  ([this] (const HistoryThumbnailCell & cell) { OnTimelineSeek (cell); });
+        thumbnails->GetPlayhead().SetOnScrub ([this] (uint64_t cycle, bool isFinal) { OnTimelineScrub (cycle, isFinal); });
+    }
+
+    m_timelineHost.Attach       (this, m_timelineBar, nullptr, m_hInstance);
+    m_timelineHost.SetFillsEdge (true);
+
+    m_timelineHost.SetOnLayout     ([this] { LayoutWidgets(); });
+    m_timelineHost.SetOnFloatMouse ([this] (const DxuiMouseEvent & ev) { return RouteTimelineMouse (ev); });
+    m_timelineHost.SetOnDragStart  ([this] { m_timeline.HidePreview(); });
+
+    m_timelineHost.SetOnSave ([this] (const std::wstring & text)
+    {
+        if (m_host != nullptr)
+        {
+            m_host->SetDebuggerTimelineDock (SourcePathList::WideToUtf8 (text));
+        }
+    });
+
+    m_timelineHost.SetOnFloatCreated ([this] (DxuiToolbarWindow & window)
+    {
+        window.SetTheme  (m_look.GetTheme());
+        window.GetKeyRouter().SetKeyMap (&DebuggerKeySchemes::GetMap (m_keyScheme));
+    });
+
+    //  The preview opens from whichever window holds the strip.
+    m_timelineHost.SetOnFloatChanged ([this]
+    {
+        DxuiToolbarWindow  * window = m_timelineHost.GetFloatWindow();
+        DxuiHwndSource     * popups = (window != nullptr) ? window->GetPopupHost() : GetPopupHost();
+
+
+
+        m_timeline.SetPopupHost (popups);
+        m_timelineBar->SetPopupHost  (popups);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RouteTimelineMouse
+//
+//  The strip under the pointer; leaving it hides the preview. The grab
+//  handle's drags are the toolbar host's, ahead of any of this.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::RouteTimelineMouse (const DxuiMouseEvent & ev)
+{
+    int   x    = ev.positionDip.x;
+    int   y    = ev.positionDip.y;
+    RECT  bar  = {};
+    bool  over = false;
+
+
+
+    if (m_timelineBar == nullptr)
+    {
+        return false;
+    }
+
+    bar  = m_timelineBar->GetBounds();
+    over = x >= bar.left && x < bar.right && y >= bar.top && y < bar.bottom;
+
+    if (!over)
+    {
+        m_timelineBar->OnToolbarMouseLeave();
+        return false;
+    }
+
+    switch (ev.kind)
+    {
+    case DxuiMouseEventKind::Move:
+        return m_timelineBar->OnToolbarMouseMove (x, y);
+
+    case DxuiMouseEventKind::Down:
+        m_timeline.HidePreview();
+        return m_timelineBar->OnToolbarLButtonDown (x, y);
+
+    case DxuiMouseEventKind::Up:
+        return m_timelineBar->OnToolbarLButtonUp (x, y);
+
+    default:
+        return true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SyncTimeline
+//
+//  Once a frame. The host draws pictures only while the strip can be seen,
+//  and a seek asked for while the machine ran is made once it has stopped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SyncTimeline()
+{
+    HistoryThumbnails  * thumbnails = (m_host != nullptr) ? m_host->GetHistoryThumbnails() : nullptr;
+    HWND                 hwnd       = GetHwnd();
+    bool                 shown      = hwnd != nullptr && IsWindowVisible (hwnd) && !IsIconic (hwnd);
+
+
+
+    m_timelineHost.Sync();
+
+    if (thumbnails == nullptr)
+    {
+        return;
+    }
+
+    thumbnails->SetVisible (shown && m_timeline.GetCellCount() > 0);
+    m_timeline.Sync();
+
+    //  History's start time appears once there is history, and the strip
+    //  makes room beside its pictures for it.
+    if (m_timeline.HasOutgrownLabelRoom())
+    {
+        LayoutWidgets();
+    }
+
+    MakePendingSeek();
+    SyncTimelineScrub();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::MakePendingSeek
+//
+//  A seek asked for while the machine ran, or a go live, is made once the
+//  machine has stopped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::MakePendingSeek()
+{
+    HistoryThumbnailCell  cell;
+
+
+
+    if (!m_pendingSeek.has_value() || m_latest.Get() == nullptr || !m_latest.Get()->isPaused)
+    {
+        return;
+    }
+
+    cell = *m_pendingSeek;
+    m_pendingSeek.reset();
+
+    OnTimelineSeek (cell);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::OnTimelineScrub
+//
+//  The playhead line dragged to the cycle under the pointer. The plan comes
+//  from HistoryTimelineScrub: a drag of a running machine stops it first;
+//  while the line moves, each frame seeks once, to where it is then, and
+//  not while the last seek is still on its way; when the line is let go,
+//  the machine lands exactly there at once, and one that was running runs on
+//  from there, replaying the recorded future, while one that was stopped
+//  stays stopped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OnTimelineScrub (
+    uint64_t  cycle,
+    bool      isFinal)
+{
+    bool  paused = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    ApplyTimelineScrub (m_timelineScrub.OnDragged (cycle, isFinal, paused, m_host->IsHistorySeekBusy()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::SyncTimelineScrub
+//
+//  Once a frame: the seek the line's drag is due, if any.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::SyncTimelineScrub()
+{
+    bool  paused = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
+
+
+
+    if (m_host == nullptr || !m_timelineScrub.IsScrubbing())
+    {
+        return;
+    }
+
+    ApplyTimelineScrub (m_timelineScrub.OnFrame (paused, m_host->IsHistorySeekBusy()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::ApplyTimelineScrub
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::ApplyTimelineScrub (const HistoryTimelineScrubStep & step)
+{
+    if (step.pauseFirst)
+    {
+        m_host->PauseDebugger();
+    }
+
+    //  Settled, the seek lands where the machine already is, which tells
+    //  what waits on the drag's end that it has ended.
+    if (step.seek || step.isSettled)
+    {
+        m_host->SeekHistoryCycle (step.cycle, step.isInterim);
+    }
+
+    if (step.run)
+    {
+        RunCommandBarEntry (DebuggerCommands::kRun);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::OnTimelineSeek
+//
+//  The plan comes from HistoryTimelineClick: a click while the machine runs
+//  stops it first and acts once it has; then the machine moves to the
+//  cycle clicked and stays stopped there. The seek and the go live cross to
+//  the CPU thread through one queue, so they land in order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::OnTimelineSeek (const HistoryThumbnailCell & cell)
+{
+    HistoryThumbnails         * thumbnails = (m_host != nullptr) ? m_host->GetHistoryThumbnails() : nullptr;
+    bool                        paused     = m_latest.Get() != nullptr && m_latest.Get()->isPaused;
+    bool                        behindLive = (thumbnails != nullptr) ? thumbnails->GetPlayhead().IsBehindLive() : m_latest.Get() != nullptr && m_latest.Get()->history.isBehindLive;
+    HistoryTimelineClickPlan    plan       = HistoryTimelineClick::Plan (cell, paused, behindLive);
+
+
+
+    if (m_host == nullptr)
+    {
+        return;
+    }
+
+    if (plan.pauseFirst)
+    {
+        m_pendingSeek = cell;
+        m_host->PauseDebugger();
+        return;
+    }
+
+    if (plan.seek)
+    {
+        m_host->SeekHistoryCycle (plan.cycle, false);
+    }
+
+    if (plan.goLive)
+    {
+        RunCommandBarEntry (DebuggerCommands::kGoLive);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::GoLiveFromBand
+//
+//  A history band's Go live link. The machine moves through its history
+//  only while it is stopped, and a machine running on from a point in its
+//  history is still behind live, with the link showing; a LIVE command sent
+//  then fails with "machine running". So while it runs, a click on the link
+//  does what one on the timeline's live end does: it stops the machine, and
+//  once it has, goes live and runs on. Stopped, it goes live and stays
+//  stopped, as Debug > Go live does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerWindow::GoLiveFromBand()
+{
+    HistoryThumbnailCell  live;
+
+
+
+    live.isLive = true;
+
+    if (m_latest.Get() != nullptr && !m_latest.Get()->isPaused)
+    {
+        OnTimelineSeek (live);
+    }
+    else
+    {
+        RunCommandBarEntry (DebuggerCommands::kGoLive);
+    }
+}
+
+
+
+
+

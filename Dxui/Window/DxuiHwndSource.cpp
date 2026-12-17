@@ -11,6 +11,10 @@
 #include "IDxuiHostClient.h"
 #include "Theme/DxuiDwm.h"
 #include "Theme/IDxuiTheme.h"
+#include "Core/DxuiThread.h"
+#include "Core/DxuiWindowFrame.h"
+#include "Core/DxuiEvents.h"
+#include "Core/WindowTrace.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -41,56 +45,265 @@ static constexpr LPCWSTR   s_kpszUnsavedMark    = L"\x25CF";
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  NudgeWindowOnScreen
+//  FitWindowToWorkArea
 //
-//  Pulls a window back onto the desktop if its saved placement puts it
-//  somewhere unreachable -- the classic case being a monitor that has since
-//  been unplugged.
+//  Brings a window inside its monitor's work area: no larger than it, then
+//  moved the minimum needed to sit within it. Both halves are needed, and in
+//  that order -- ClampToWorkArea can only keep a window inside the work area
+//  once it is no larger than it, and pins an oversized one to the work origin
+//  with the remainder hanging off the bottom right.
 //
-//  The work area, not the full monitor rect, is the target, so a restored
-//  window is never left under the taskbar.
+//  The work area, not the full monitor rect, is the target, so a window is
+//  never left under the taskbar, and a restored placement pointing at a
+//  monitor since unplugged comes back onto the desktop.
 //
 //  Fallbacks degrade in order: the window's nearest monitor, then the primary
 //  work area, then a 1920x1080 guess. The last is arbitrary but bounded, and
 //  it only matters if both system queries fail -- at which point ANY on-screen
 //  guess beats leaving the window where nobody can reach it.
 //
-//  The move is skipped when the clamp changes nothing, so a normally-placed
-//  window is never gratuitously repositioned. NOACTIVATE keeps the nudge from
-//  stealing focus, since this runs during window setup.
+//  One SetWindowPos, skipped entirely when neither half changes anything, so a
+//  window that already fits is never gratuitously resized or repositioned.
+//  NOACTIVATE keeps it from stealing focus, since this runs during window
+//  setup and again on a DPI change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void  DxuiHwndSource::NudgeWindowOnScreen (HWND hwnd)
+void  DxuiHwndSource::FitWindowToWorkArea (HWND hwnd, DxuiWorkAreaFit fit)
 {
+    HRESULT      hr      = S_OK;
     RECT         rect    = {};
+    RECT         visible = {};
     HMONITOR     monitor = nullptr;
     MONITORINFO  info    = { sizeof (info) };
     RECT         work    = { 0, 0, 1920, 1080 };
-    POINT        placed  = {};
+    RECT         target  = {};
+    BOOL         fOk     = FALSE;
 
 
 
-    if (hwnd != nullptr && GetWindowRect (hwnd, &rect) != FALSE)
+    BAIL_OUT_IF (hwnd == nullptr || IsZoomed (hwnd) || IsIconic (hwnd), S_OK);
+
+    fOk = GetWindowRect (hwnd, &rect);
+    CWR (fOk);
+
+    monitor = DxuiDisplay::Get().MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
+    if (monitor != nullptr && DxuiDisplay::Get().GetMonitorInfoW (monitor, &info) != FALSE)
     {
-        monitor = MonitorFromWindow (hwnd, MONITOR_DEFAULTTONEAREST);
-        if (monitor != nullptr && GetMonitorInfoW (monitor, &info) != FALSE)
-        {
-            work = info.rcWork;
-        }
-        else if (SystemParametersInfoW (SPI_GETWORKAREA, 0, &work, 0) == FALSE)
-        {
-            work = { 0, 0, 1920, 1080 };
-        }
+        //  Fullscreen: exactly the monitor, taskbar included, on purpose.
+        BAIL_OUT_IF (EqualRect (&rect, &info.rcMonitor), S_OK);
 
-        placed = DxuiHwndSource::ClampToWorkArea (rect, work);
-
-        if (placed.x != rect.left || placed.y != rect.top)
-        {
-            SetWindowPos (hwnd, nullptr, placed.x, placed.y, 0, 0,
-                          SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-        }
+        work = info.rcWork;
     }
+    else if (SystemParametersInfoW (SPI_GETWORKAREA, 0, &work, 0) == FALSE)
+    {
+        work = { 0, 0, 1920, 1080 };
+    }
+
+    //  THE VISIBLE FRAME, NOT THE WINDOW RECT. A window carries an invisible
+    //  resize border outside what the user sees, so one snapped to fill the
+    //  work area has a window rect wider and taller than it. Fitting the
+    //  window rect would shrink every such window by its own border.
+    visible = DxuiWindowFrame::GetVisibleRect (hwnd);
+    target  = DxuiWindowFrame::ToWindowRect (hwnd, FitVisibleRectToWorkArea (visible, work, fit));
+
+    BAIL_OUT_IF (EqualRect (&target, &rect), S_OK);
+
+    fOk = SetWindowPos (hwnd, nullptr, target.left, target.top,
+                        target.right - target.left, target.bottom - target.top,
+                        SWP_NOZORDER | SWP_NOACTIVATE);
+    CWR (fOk);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::GetWindowRectPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiHwndSource::GetWindowRectPx() const
+{
+    RECT  rect = m_syntheticRectPx;
+
+
+
+    if (m_hwnd != nullptr)
+    {
+        rect = {};
+        (void) GetWindowRect (m_hwnd, &rect);
+    }
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::SetWindowRectPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetWindowRectPx (const RECT & rectPx)
+{
+    bool  isResized = rectPx.right - rectPx.left != m_syntheticRectPx.right - m_syntheticRectPx.left ||
+                      rectPx.bottom - rectPx.top != m_syntheticRectPx.bottom - m_syntheticRectPx.top;
+
+
+
+    if (m_hwnd == nullptr)
+    {
+        m_syntheticRectPx = rectPx;
+
+        if (isResized)
+        {
+            LayoutSyntheticRoot();
+        }
+
+        return;
+    }
+
+    (void) SetWindowPos (m_hwnd, nullptr, rectPx.left, rectPx.top, rectPx.right - rectPx.left, rectPx.bottom - rectPx.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::FitToWorkArea
+//
+//  A host with no window has no invisible border, so its rect is the visible
+//  frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::FitToWorkArea (DxuiWorkAreaFit fit)
+{
+    RECT  work = { 0, 0, 1920, 1080 };
+
+
+
+    if (m_hwnd != nullptr)
+    {
+        FitWindowToWorkArea (m_hwnd, fit);
+        return;
+    }
+
+    if (m_readWorkArea)
+    {
+        work = m_readWorkArea (m_syntheticRectPx);
+    }
+
+    SetWindowRectPx (FitVisibleRectToWorkArea (m_syntheticRectPx, work, fit));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::LayoutSyntheticRoot
+//
+//  The content root of a host with no window, at the size of its rect.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::LayoutSyntheticRoot()
+{
+    RECT  boundsPx = { 0, 0, m_syntheticRectPx.right - m_syntheticRectPx.left, m_syntheticRectPx.bottom - m_syntheticRectPx.top };
+
+
+
+    if (m_rootRef != nullptr && m_synthetic && m_hwnd == nullptr)
+    {
+        m_rootRef->Layout (boundsPx, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::CaptureMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::CaptureMouse()
+{
+    m_hasSyntheticCapture = m_hwnd == nullptr;
+
+    if (m_hwnd != nullptr)
+    {
+        (void) SetCapture (m_hwnd);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::ReleaseMouse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ReleaseMouse()
+{
+    m_hasSyntheticCapture = false;
+
+    if (m_hwnd != nullptr && GetCapture() == m_hwnd)
+    {
+        (void) ReleaseCapture();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::HasMouseCapture
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::HasMouseCapture() const
+{
+    return (m_hwnd != nullptr) ? GetCapture() == m_hwnd : m_hasSyntheticCapture;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::GetDpiChangeRect
+//
+//  Windows suggests the old rect scaled by the ratio of the two DPIs, rounded,
+//  so a window that covered its monitor rarely arrives covering the new one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiHwndSource::GetDpiChangeRect (const RECT & window, const RECT & oldMonitor, const RECT & suggested, const RECT & newMonitor)
+{
+    return EqualRect (&window, &oldMonitor) != FALSE ? newMonitor : suggested;
 }
 
 
@@ -393,6 +606,41 @@ HICON DxuiHwndSource::GetDefaultAppIcon (bool big)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetExtendedStyle
+//
+//  An app window unless it is a tool window, which has no taskbar button
+//  and is left out of Alt+Tab. A composited-transparent window blends
+//  per-pixel over whatever is behind it via the desktop compositor, so it
+//  opts out of the redirection bitmap (there is no opaque surface to
+//  redirect) and drives its swap chain through DirectComposition.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD DxuiHwndSource::GetExtendedStyle (const CreateParams & params)
+{
+    DWORD  exStyle = params.toolWindow ? WS_EX_TOOLWINDOW : WS_EX_APPWINDOW;
+
+
+
+    if (params.createNoActivate)
+    {
+        exStyle |= WS_EX_NOACTIVATE;   // stripped right after creation (see CreateParams)
+    }
+
+    if (params.composited || params.drawOverBackdrop)
+    {
+        exStyle |= WS_EX_NOREDIRECTIONBITMAP;
+    }
+
+    return exStyle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Create
 //
 //  Registers a per-instance window class, calls CreateWindowEx with
@@ -499,24 +747,11 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
         style = WS_POPUP | WS_CLIPCHILDREN;
     }
 
-    exStyle = WS_EX_APPWINDOW;
-    if (params.createNoActivate)
-    {
-        exStyle |= WS_EX_NOACTIVATE;   // stripped right after creation (see CreateParams)
-    }
-
-    // Composited-transparent mode: the window blends per-pixel over
-    // whatever is behind it via the desktop compositor, so it must opt
-    // out of the redirection bitmap (there is no opaque surface to
-    // redirect) and drive its swap chain through DirectComposition.
-    if (params.composited || params.drawOverBackdrop)
-    {
-        exStyle |= WS_EX_NOREDIRECTIONBITMAP;
-    }
+    exStyle = GetExtendedStyle (params);
 
     // Initial DPI seed. WM_DPICHANGED will rescale later if the
     // window straddles or moves between monitors.
-    dpiAtCreate = GetDpiForSystem();
+    dpiAtCreate = DxuiDisplay::Get().GetDpiForSystem();
     if (dpiAtCreate == 0)
     {
         dpiAtCreate = s_kDefaultDpi;
@@ -535,7 +770,7 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
     // the two run at different scales.
     if (params.placement != DxuiWindowPlacement::Default && anchorHwnd != nullptr)
     {
-        ownerDpi = GetDpiForWindow (anchorHwnd);
+        ownerDpi = DxuiDisplay::Get().GetDpiForWindow (anchorHwnd);
         if (ownerDpi != 0)
         {
             dpiAtCreate = ownerDpi;
@@ -557,7 +792,7 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
     else
     {
         // Let the OS pick a cascade position (the window keeps its natural
-        // placement, not re-centered over the owner); NudgeWindowOnScreen
+        // placement, not re-centered over the owner); FitWindowToWorkArea
         // below only corrects it if it lands partly off-screen.
         windowX  = CW_USEDEFAULT;
         windowY  = CW_USEDEFAULT;
@@ -567,7 +802,10 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
         // Fit BEFORE placing, so the placement measures the size the window
         // will really have. A dialog that fits at 100% scale can outgrow a
         // 1080-line screen at 125%, before the taskbar is even counted.
-        if (params.fitToWorkArea && TryGetAnchorWorkArea (anchorHwnd, workArea))
+        // FitWindowToWorkArea below is the backstop that holds the rule for
+        // every window; this is what keeps a placement from measuring a
+        // frame that is about to be reduced under it.
+        if (TryGetAnchorWorkArea (anchorHwnd, workArea))
         {
             fittedSizePx = FitSizeToWorkArea (SIZE { widthPx, heightPx }, workArea);
             widthPx      = fittedSizePx.cx;
@@ -636,16 +874,13 @@ HRESULT DxuiHwndSource::Create (const CreateParams & params)
 
     // Re-seed scaler from the per-window DPI now that the HWND knows
     // which monitor it landed on.
-    m_scaler.SetDpi (GetDpiForWindow (m_hwnd));
+    m_scaler.SetDpi (DxuiDisplay::Get().GetDpiForWindow (m_hwnd));
 
-    // A CW_USEDEFAULT dialog can cascade with its lower edge — and button
-    // row — beneath the taskbar. Nudge the still-hidden window the minimum
-    // needed to sit fully within its monitor's work area (position only, no
-    // re-centering). The saved-RECT path places itself and is left as-is.
-    if (!params.useInitialWindowRectPx)
-    {
-        NudgeWindowOnScreen (m_hwnd);
-    }
+    // A CW_USEDEFAULT dialog can cascade with its lower edge -- and button
+    // row -- beneath the taskbar, and a saved RECT can be larger than the
+    // monitor it is restored to. Both come inside the work area here, the
+    // saved-RECT path included.
+    FitWindowToWorkArea (m_hwnd);
 
     // Apply app icons. Win32 MessageBox dialogs + the taskbar pick the icon
     // up via WM_GETICON, NOT WNDCLASS::hIcon, so the explicit WM_SETICON
@@ -775,6 +1010,97 @@ SIZE DxuiHwndSource::FitSizeToWorkArea (const SIZE & windowSizePx, const RECT & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiHwndSource::FitVisibleRectToWorkArea
+//
+//  Pure placement geometry (declared in the header). The clamp measures the
+//  frame at the size it is about to have, not the size it has now, or a frame
+//  reduced on one axis would be positioned as though it were still oversized
+//  on that axis.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiHwndSource::FitVisibleRectToWorkArea (const RECT & visible, const RECT & work, DxuiWorkAreaFit fit)
+{
+    SIZE   size   = { visible.right - visible.left, visible.bottom - visible.top };
+    SIZE   fitted = FitSizeToWorkArea (size, work);
+    RECT   result = { visible.left, visible.top, visible.left + fitted.cx, visible.top + fitted.cy };
+    POINT  placed = {};
+
+
+
+    if (fit == DxuiWorkAreaFit::SizeAndPosition)
+    {
+        placed = ClampToWorkArea (result, work);
+        result = RECT { placed.x, placed.y, placed.x + fitted.cx, placed.y + fitted.cy };
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::ClampMinTrackToWorkArea
+//
+//  Pure placement geometry (declared in the header). The minimum is a window
+//  rect, so the work area it is held to is widened by the invisible border
+//  the window carries outside its visible frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ClampMinTrackToWorkArea (MINMAXINFO & info, const RECT & work, const RECT & border)
+{
+    LONG  maxW = (work.right  - work.left) + border.left + border.right;
+    LONG  maxH = (work.bottom - work.top)  + border.top  + border.bottom;
+
+
+
+    if (maxW > 0) { info.ptMinTrackSize.x = (std::min) (info.ptMinTrackSize.x, maxW); }
+    if (maxH > 0) { info.ptMinTrackSize.y = (std::min) (info.ptMinTrackSize.y, maxH); }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHwndSource::ClampMinTrackToMonitor
+//
+//  The work area of the monitor the window is on now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ClampMinTrackToMonitor (MINMAXINFO & info) const
+{
+    HRESULT      hr      = S_OK;
+    HMONITOR     monitor = nullptr;
+    MONITORINFO  mi      = { sizeof (mi) };
+    BOOL         fOk     = FALSE;
+
+
+
+    monitor = DxuiDisplay::Get().MonitorFromWindow (m_hwnd, MONITOR_DEFAULTTONEAREST);
+    CWRA (monitor);
+
+    fOk = DxuiDisplay::Get().GetMonitorInfoW (monitor, &mi);
+    CWR (fOk);
+
+    ClampMinTrackToWorkArea (info, mi.rcWork, DxuiWindowFrame::GetBorder (m_hwnd));
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiHwndSource::TryGetAnchorWorkArea
 //
 //  The monitor is found from the anchor's RECT rather than its window for the
@@ -810,16 +1136,16 @@ bool DxuiHwndSource::TryGetAnchorWorkArea (HWND anchorHwnd, RECT & outWork)
 
         CWR (gotAnchor);
 
-        monitor = MonitorFromRect (&anchorRect, MONITOR_DEFAULTTONEAREST);
+        monitor = DxuiDisplay::Get().MonitorFromRect (&anchorRect, MONITOR_DEFAULTTONEAREST);
     }
     else
     {
-        monitor = MonitorFromPoint (POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+        monitor = DxuiDisplay::Get().MonitorFromPoint (POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
     }
 
     CWRA (monitor);
 
-    gotInfo = GetMonitorInfoW (monitor, &info);
+    gotInfo = DxuiDisplay::Get().GetMonitorInfoW (monitor, &info);
     CWR (gotInfo);
 
     outWork = info.rcWork;
@@ -1041,7 +1367,7 @@ bool DxuiHwndSource::TryGetWindowPlacement (HWND ownerHwnd, const SIZE & windowS
         // window itself is parked off-screen, so MonitorFromWindow would
         // answer for that parking spot rather than for the monitor the
         // restored window sits on. The two agree for a normal window.
-        monitor = MonitorFromRect (&ownerRect, MONITOR_DEFAULTTONEAREST);
+        monitor = DxuiDisplay::Get().MonitorFromRect (&ownerRect, MONITOR_DEFAULTTONEAREST);
     }
     else
     {
@@ -1052,7 +1378,7 @@ bool DxuiHwndSource::TryGetWindowPlacement (HWND ownerHwnd, const SIZE & windowS
         // near, the middle of the monitor beats the cascade's corner, and
         // at that point the dialog is the only thing on screen anyway.
         mode    = DxuiWindowPlacement::CenteredOnScreen;
-        monitor = MonitorFromPoint (POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+        monitor = DxuiDisplay::Get().MonitorFromPoint (POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
     }
 
     // An anchor rect is a control inside the owner, and it is the anchor's
@@ -1060,12 +1386,12 @@ bool DxuiHwndSource::TryGetWindowPlacement (HWND ownerHwnd, const SIZE & windowS
     // monitors can have the control on either.
     if (mode == DxuiWindowPlacement::BelowAnchorRect)
     {
-        monitor = MonitorFromRect (&anchorRectPx, MONITOR_DEFAULTTONEAREST);
+        monitor = DxuiDisplay::Get().MonitorFromRect (&anchorRectPx, MONITOR_DEFAULTTONEAREST);
     }
 
     CWRA (monitor);
 
-    gotInfo = GetMonitorInfoW (monitor, &info);
+    gotInfo = DxuiDisplay::Get().GetMonitorInfoW (monitor, &info);
     CWR (gotInfo);
 
     switch (mode)
@@ -1239,6 +1565,10 @@ void DxuiHwndSource::Destroy()
     m_popupActive.clear();
     m_popupPool.clear();
 
+    //  The typography lives here, so it is detached from a window this host
+    //  adopted and does not destroy.
+    DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
+
     if (m_hwnd != nullptr && m_ownsHwnd)
     {
         DestroyWindow (m_hwnd);
@@ -1303,7 +1633,7 @@ HRESULT DxuiHwndSource::CreateInAdoptMode (
     // pixel-to-DIP math is coherent before the first WM_DPICHANGED.
     if (existingHwnd != nullptr)
     {
-        dpi = GetDpiForWindow (existingHwnd);
+        dpi = DxuiDisplay::Get().GetDpiForWindow (existingHwnd);
     }
 
     if (dpi == 0)
@@ -1419,6 +1749,103 @@ void DxuiHwndSource::SetOverlayHooks (std::function<bool()> isActive,
 
     m_overlayActiveHook = std::move (isActive);
     m_overlayPaintHook  = std::move (paint);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetAnimationLayerHooks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetAnimationLayerHooks (std::function<bool()> isActive,
+                                             std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint)
+{
+    m_animationLayerActiveHook = std::move (isActive);
+    m_animationLayerPaintHook  = std::move (paint);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HasAnimationLayer
+//
+//  A drag layer or a modal overlay paints after the layer would, so with
+//  either up the layer is part of an ordinary frame.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::HasAnimationLayer() const
+{
+    bool  isCovered = (m_dragLayerActiveHook && m_dragLayerActiveHook()) || (m_overlayActiveHook && m_overlayActiveHook());
+
+
+
+    return !isCovered && m_animationLayerActiveHook && m_animationLayerActiveHook() && m_animationLayerPaintHook;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintAnimationLayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::PaintAnimationLayer (ID3D11RenderTargetView * target, int widthPx, int heightPx, const IDxuiTheme & theme)
+{
+    HRESULT  hr = PaintLayer (target, widthPx, heightPx, theme, m_animationLayerPaintHook);
+
+
+
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetTopLayerHooks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetTopLayerHooks (std::function<bool()> isActive,
+                                       std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)> paint)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_topLayerActiveHook = std::move (isActive);
+    m_topLayerPaintHook  = std::move (paint);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDragLayerHooks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::SetDragLayerHooks (
+    std::function<bool()>                                                         isActive,
+    std::function<void(IDxuiPainter &, IDxuiTextRenderer &, const IDxuiTheme &)>  paint)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    m_dragLayerActiveHook = std::move (isActive);
+    m_dragLayerPaintHook  = std::move (paint);
 }
 
 
@@ -1553,6 +1980,10 @@ bool DxuiHwndSource::HandleMessage (UINT msg, WPARAM wp, LPARAM lp, LRESULT & ou
 //
 //  SetTheme
 //
+//  The theme's typography is attached to the window before the root panel
+//  hears of the change, so a layout pass that follows measures in the new
+//  face. Without a theme, the window draws in the process default.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiHwndSource::SetTheme (const IDxuiTheme * theme)
@@ -1560,11 +1991,58 @@ void DxuiHwndSource::SetTheme (const IDxuiTheme * theme)
     DXUI_ASSERT_UI_THREAD();
 
     m_theme = theme;
+
+    if (theme != nullptr)
+    {
+        ApplyTypographySpec (theme->GetTypography(), m_typography);
+        DxuiTextRenderer::AttachTypography (m_hwnd, &m_typography);
+    }
+    else
+    {
+        DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
+    }
+
     m_focusManager.SetTheme (theme);
     if (GetRootPanel() != nullptr)
     {
         GetRootPanel()->OnThemeChanged();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyTypographySpec
+//
+//  Best-effort: when the face cannot be loaded, the system face is used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ApplyTypographySpec (const DxuiTypographySpec & spec, DxuiTextRenderer::Typography & typography)
+{
+    HRESULT  hr      = S_OK;
+    bool     hasFace = (spec.bodyFaceBytes != nullptr) && (spec.bodyFaceByteCount > 0);
+
+
+
+    DxuiTextRenderer::SetTextGlow               (typography, spec.glowAlpha, spec.glowRadiusEm);
+    DxuiTextRenderer::SetMonochromeGlyphsForced (typography, spec.monochromeGlyphs);
+
+    BAIL_OUT_IF (!hasFace, S_OK);
+
+    hr = DxuiTextRenderer::SetBodyFace (typography, spec.bodyFaceBytes, spec.bodyFaceByteCount, spec.bodyFaceScale);
+    CHR (hr);
+
+Error:
+    if (FAILED (hr) || !hasFace)
+    {
+        DxuiTextRenderer::ClearBodyFace (typography);
+    }
+
+    return;
 }
 
 
@@ -1734,6 +2212,14 @@ void DxuiHwndSource::SetContentRootRef (DxuiPanel * root)
     m_rootRef = root;
     m_focusManager.Attach (GetRootPanel());
 
+    //  The root of a host with no window is laid out at the host's rect, as a
+    //  window's root is at its client area.
+    if (m_rootRef != nullptr && m_hwnd == nullptr && m_synthetic)
+    {
+        LayoutSyntheticRoot();
+        return;
+    }
+
     if (m_rootRef != nullptr && m_hwnd != nullptr && GetClientRect (m_hwnd, &clientRectPx))
     {
         RECT  rootBounds = clientRectPx;
@@ -1838,14 +2324,33 @@ void DxuiHwndSource::BeginModalKeepAlive()
 {
     DXUI_ASSERT_UI_THREAD();
 
-    if (m_hwnd != nullptr)
-    {
-        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
-    }
+    ArmModalKeepAlive();
 
     if (m_client != nullptr)
     {
         m_client->OnModalLoopTick();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ArmModalKeepAlive
+//
+//  Arms the timer alone, its first tick a timer period away.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ArmModalKeepAlive()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_hwnd != nullptr)
+    {
+        ::SetTimer (m_hwnd, s_kModalLoopTimerId, USER_TIMER_MINIMUM, nullptr);
     }
 }
 
@@ -2191,6 +2696,10 @@ HRESULT DxuiHwndSource::CreateRenderResources()
     m_painter      = std::make_unique<DxuiPainter>();
     m_textRenderer = std::make_unique<DxuiTextRenderer>();
 
+    // The window's text is drawn in its theme's typography, or the nearest
+    // owner's.
+    m_textRenderer->SetTypographyWindow (m_hwnd);
+
     hr = m_painter->Initialize (m_device.Get(), m_context.Get());
     CHRA (hr);
 
@@ -2492,6 +3001,24 @@ void DxuiHwndSource::PaintContent (ID3D11RenderTargetView * target, int widthPx,
     textBegun = false;
     CHRA (hr);
 
+    // A non-modal top layer (a docked pane slid out over the others) gets a
+    // flush of its own for the same reason the modal overlay below does: its
+    // fills must cover the page's text.
+    if (m_topLayerActiveHook && m_topLayerActiveHook() && m_topLayerPaintHook)
+    {
+        hr = PaintLayer (target, widthPx, heightPx, theme, m_topLayerPaintHook);
+        CHRA (hr);
+    }
+
+    // What a drag shows -- a dock site's drop preview and guides -- lies over
+    // everything beneath it, a pane's pictures included, which the page's
+    // text pass draws after every one of its fills.
+    if (m_dragLayerActiveHook && m_dragLayerActiveHook() && m_dragLayerPaintHook)
+    {
+        hr = PaintLayer (target, widthPx, heightPx, theme, m_dragLayerPaintHook);
+        CHRA (hr);
+    }
+
     // A client modal overlay (e.g. the Settings color picker) paints as a
     // SEPARATE top layer with its OWN fill+text flush, so its dialog fill
     // covers the page's already-committed text and its own labels sit on top
@@ -2499,22 +3026,7 @@ void DxuiHwndSource::PaintContent (ID3D11RenderTargetView * target, int widthPx,
     // flushed last of all -- bleeding through the dialog.)
     if (m_overlayActiveHook && m_overlayActiveHook() && m_overlayPaintHook)
     {
-        hr = m_painter->Begin (widthPx, heightPx, target);
-        CHRA (hr);
-        painterBegun = true;
-
-        hr = m_textRenderer->BeginDrawDeferred();
-        CHRA (hr);
-        textBegun = true;
-
-        m_overlayPaintHook (*m_painter, *m_textRenderer, theme);
-
-        hr = m_painter->End (target);
-        painterBegun = false;
-        CHRA (hr);
-
-        hr = m_textRenderer->EndDrawDeferred();
-        textBegun = false;
+        hr = PaintLayer (target, widthPx, heightPx, theme, m_overlayPaintHook);
         CHRA (hr);
     }
 
@@ -2535,6 +3047,140 @@ Error:
     }
 
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintLayer
+//
+//  One layer over what is already on `target`, flushed on its own: the
+//  painter's fills first, then the recorded text and pictures. Its fills
+//  therefore cover the text and pictures of every flush before it, which no
+//  fill in those flushes could. Like PaintContent, it never leaves the
+//  painter or the text renderer mid-frame after a failure.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DxuiHwndSource::PaintLayer (
+    ID3D11RenderTargetView  * target,
+    int                       widthPx,
+    int                       heightPx,
+    const IDxuiTheme        & theme,
+    const LayerPaintFn      & paint)
+{
+    HRESULT  hr           = S_OK;
+    bool     painterBegun = false;
+    bool     textBegun    = false;
+
+
+
+    hr = m_painter->Begin (widthPx, heightPx);
+    CHRA (hr);
+    painterBegun = true;
+
+    hr = m_textRenderer->BeginDrawDeferred();
+    CHRA (hr);
+    textBegun = true;
+
+    paint (*m_painter, *m_textRenderer, theme);
+
+    hr = m_painter->End (target);
+    painterBegun = false;
+    CHRA (hr);
+
+    hr = m_textRenderer->EndDrawDeferred();
+    textBegun = false;
+    CHRA (hr);
+
+Error:
+    if (textBegun)
+    {
+        (void) m_textRenderer->EndDrawDeferred();
+    }
+
+    if (painterBegun)
+    {
+        (void) m_painter->End (target);
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteFrameStats
+//
+//  With the window trace on, every two seconds a line with the frames
+//  presented, the time between them, and the time from an input to the
+//  present after it, each as an average and the most.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::NoteFrameStats (long long nowQpc, long long frequency)
+{
+    constexpr double  kReportSeconds = 2.0;
+    double            toMs           = (frequency > 0) ? 1000.0 / (double) frequency : 0.0;
+    double            frameMs        = (m_lastPresentQpc != 0) ? (double) (nowQpc - m_lastPresentQpc) * toMs : 0.0;
+    double            inputMs        = (m_inputQpc != 0) ? (double) (nowQpc - m_inputQpc) * toMs : 0.0;
+    wchar_t           title[64]      = {};
+    char              name[192]      = {};
+
+
+
+    if (!WindowTrace::IsOn() || frequency <= 0)
+    {
+        return;
+    }
+
+    m_statsFromQpc = (m_statsFromQpc == 0) ? nowQpc : m_statsFromQpc;
+
+    if (frameMs > 0.0)
+    {
+        m_statsFrames++;
+        m_statsFrameSumMs += frameMs;
+        m_statsFrameMaxMs  = std::max (m_statsFrameMaxMs, frameMs);
+    }
+
+    if (m_inputQpc != 0)
+    {
+        m_statsInputs++;
+        m_statsInputSumMs += inputMs;
+        m_statsInputMaxMs  = std::max (m_statsInputMaxMs, inputMs);
+        m_inputQpc         = 0;
+    }
+
+    if ((double) (nowQpc - m_statsFromQpc) * toMs / 1000.0 < kReportSeconds || m_statsFrames == 0)
+    {
+        return;
+    }
+
+    if (m_hwnd != nullptr)
+    {
+        GetWindowTextW (m_hwnd, title, (int) std::size (title));
+        (void) WideCharToMultiByte (CP_UTF8, 0, title, -1, name, (int) std::size (name), nullptr, nullptr);
+    }
+
+    WindowTrace::Log ("frame.stats", "window",
+                      std::format ("{} frames, between {:.1f} ms avg {:.1f} max, input to present {:.1f} ms avg {:.1f} max over {}, {}",
+                                   m_statsFrames, m_statsFrameSumMs / (double) m_statsFrames, m_statsFrameMaxMs,
+                                   (m_statsInputs > 0) ? m_statsInputSumMs / (double) m_statsInputs : 0.0, m_statsInputMaxMs, m_statsInputs,
+                                   name));
+
+    m_statsFromQpc    = nowQpc;
+    m_statsFrames     = 0;
+    m_statsFrameSumMs = 0.0;
+    m_statsFrameMaxMs = 0.0;
+    m_statsInputs     = 0;
+    m_statsInputSumMs = 0.0;
+    m_statsInputMaxMs = 0.0;
 }
 
 
@@ -2580,6 +3226,7 @@ void DxuiHwndSource::PresentFrame()
                                        / (double) freq.QuadPart));
         }
 
+        NoteFrameStats (now.QuadPart, freq.QuadPart);
         m_lastPresentQpc = now.QuadPart;
     }
 
@@ -2750,6 +3397,13 @@ LRESULT CALLBACK DxuiHwndSource::s_WndProcThunk (HWND hwnd, UINT msg, WPARAM wp,
         if (pThis != nullptr)
         {
             pThis->m_hwnd = hwnd;
+
+            //  A theme set before the window existed has its typography
+            //  attached now, before anything is measured.
+            if (pThis->m_theme != nullptr)
+            {
+                DxuiTextRenderer::AttachTypography (hwnd, &pThis->m_typography);
+            }
         }
     }
     else
@@ -2785,6 +3439,14 @@ LRESULT DxuiHwndSource::WndProc (UINT msg, WPARAM wp, LPARAM lp)
 
     DXUI_ASSERT_UI_THREAD();
 
+    //  The first input since the last present starts a latency measure.
+    if (m_inputQpc == 0 && (msg == WM_KEYDOWN || msg == WM_CHAR || msg == WM_LBUTTONDOWN || msg == WM_MOUSEMOVE || msg == WM_MOUSEWHEEL) && WindowTrace::IsOn())
+    {
+        LARGE_INTEGER  now = {};
+
+        QueryPerformanceCounter (&now);
+        m_inputQpc = now.QuadPart;
+    }
 
     isHandled = DispatchHostMessage (msg, wp, lp, result);
 
@@ -2916,12 +3578,34 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
                 break;
             }
 
-            result = IsClaimed (m_client != nullptr
-                                  ? m_client->OnNcLButtonDown ((LRESULT) wp, ptScreen.x, ptScreen.y)
-                                  : DxuiMessageResult::NotHandled,
-                                RepaintOnClaim::No)
-                         ? 0
-                         : HandleNcMouse (msg, wp, lp);
+            WindowTrace::Log ("caption.press", "window", std::format ("hit {}", (int) wp));
+
+            if (IsClaimed (m_client != nullptr
+                             ? m_client->OnNcLButtonDown ((LRESULT) wp, ptScreen.x, ptScreen.y)
+                             : DxuiMessageResult::NotHandled,
+                           RepaintOnClaim::No))
+            {
+                result = 0;
+                break;
+            }
+
+            //  A press on the caption runs the system's wait for a drag, then
+            //  its move loop, inside DefWindowProc, before WM_ENTERSIZEMOVE
+            //  arms the modal loop's tick. The tick is armed at the press, so
+            //  the window's frames go on through the wait, and disarmed when
+            //  the press returns.
+            if (wp == HTCAPTION)
+            {
+                ArmModalKeepAlive();
+            }
+
+            result = HandleNcMouse (msg, wp, lp);
+
+            if (wp == HTCAPTION)
+            {
+                EndModalKeepAlive();
+            }
+
             break;
 
         case WM_NCLBUTTONUP:
@@ -2989,6 +3673,18 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
                 if (m_client != nullptr) { m_client->OnUserWindowStateCommand(); }
             }
 
+            //  A move started by command, as a torn-off pane's is, waits for
+            //  the drag the same way a caption press does, so the modal loop's
+            //  tick is armed for the whole command.
+            if ((wp & 0xFFF0) == SC_MOVE)
+            {
+                WindowTrace::Log ("move.command", "window", "");
+                ArmModalKeepAlive();
+                result = DefWindowProcW (m_hwnd, msg, wp, lp);
+                EndModalKeepAlive();
+                break;
+            }
+
             // A command the client added to the system menu.
             isHandled = m_client != nullptr && (wp & 0xFFF0) < SC_SIZE &&
                         m_client->OnSysCommand ((UINT) (wp & 0xFFF0)) == DxuiMessageResult::Handled;
@@ -3011,7 +3707,10 @@ bool DxuiHwndSource::DispatchHostMessage (UINT msg, WPARAM wp, LPARAM lp, LRESUL
             // which our outer pump stops. Arm the keep-alive tick so the
             // client can keep painting; report not-handled so the OS loop
             // still starts normally.
-            BeginModalKeepAlive();
+            //  Only the timer: a tick run here, before the loop, delayed the
+            //  start of a drag by a whole frame, 430 ms in Debug.
+            WindowTrace::Log ("move.enter", "window", "");
+            ArmModalKeepAlive();
 
             if (m_client != nullptr) { m_client->OnEnterSizeMove(); }
 
@@ -3183,13 +3882,37 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
         case WM_SETFOCUS:      isHandled = IsClaimed (m_client->OnSetFocus(),     RepaintOnClaim::No); break;
         case WM_KILLFOCUS:     isHandled = IsClaimed (m_client->OnKillFocus(),    RepaintOnClaim::No); break;
         case WM_CANCELMODE:    isHandled = IsClaimed (m_client->OnCancelMode(),   RepaintOnClaim::No); break;
-        case WM_CAPTURECHANGED: isHandled = IsClaimed (m_client->OnCaptureChanged (reinterpret_cast<HWND> (lp)), RepaintOnClaim::No); break;
+        case WM_ENABLE:        isHandled = IsClaimed (m_client->OnEnable (wp != 0), RepaintOnClaim::No); break;
+        case WM_CAPTURECHANGED:
+            isHandled = IsClaimed (m_client->OnCaptureChanged (reinterpret_cast<HWND> (lp)), RepaintOnClaim::No);
+            break;
+
         case WM_ENDSESSION:    isHandled = IsClaimed (m_client->OnEndSession (wp != 0), RepaintOnClaim::No); break;
         case WM_COPYDATA:      isHandled = IsClaimed (m_client->OnCopyData (wp, lp), RepaintOnClaim::No); break;
+        case WM_DROPFILES:     isHandled = IsClaimed (m_client->OnDropFiles (reinterpret_cast<HDROP> (wp)), RepaintOnClaim::Yes); break;
         case WM_NOTIFY:        isHandled = IsClaimed (m_client->OnNotify (wp, lp), RepaintOnClaim::No); break;
         case WM_PAINT:         isHandled = IsClaimed (m_client->OnPaint(),        RepaintOnClaim::No); break;
-        case WM_GETMINMAXINFO: isHandled = IsClaimed (m_client->OnGetMinMax (reinterpret_cast<MINMAXINFO *> (lp)),
-                                                      RepaintOnClaim::No); break;
+        case WM_GETMINMAXINFO:
+            //  THE DEFAULT RUNS FIRST. The OS fills MINMAXINFO for the PRIMARY
+            //  monitor with no frame adjustment, and DefWindowProc is what
+            //  corrects the maximized position and size for the monitor this
+            //  window is on and for its frame. A client that only clamps the
+            //  minimum track size still needs those corrected: the snap layout
+            //  picker sizes a window the way a maximize does, so an
+            //  uncorrected ptMaxSize left the window short of the region it
+            //  was dropped in by the width of its own invisible border.
+            DefWindowProcW (m_hwnd, msg, wp, lp);
+
+            (void) IsClaimed (m_client->OnGetMinMax (reinterpret_cast<MINMAXINFO *> (lp)), RepaintOnClaim::No);
+
+            //  Then no minimum larger than the work area, whoever set it.
+            //  WM_GETMINMAXINFO outranks SetWindowPos, so a minimum taller
+            //  than the screen kept a window taller than the screen however
+            //  it was fitted. Handled from here on: the default has run, and
+            //  a second pass could undo the clamp.
+            ClampMinTrackToMonitor (*reinterpret_cast<MINMAXINFO *> (lp));
+            isHandled = true;
+            break;
         case WM_COMMAND:       isHandled = IsClaimed (m_client->OnCommandEx (LOWORD (wp),
                                                                           HIWORD (wp),
                                                                           reinterpret_cast<HWND> (lp)),
@@ -3289,6 +4012,7 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
         // -- teardown happens in Destroy() / ~DxuiHwndSource(); this lets the
         // -- client persist state (window placement, etc.) before the HWND goes.
         case WM_DESTROY:
+            DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
             m_client->OnDestroy();
             isHandled = false;
             break;
@@ -3411,7 +4135,12 @@ LRESULT DxuiHwndSource::HandleNcCalcSize (WPARAM wp, LPARAM lp)
 
 
 
-    if (!m_params.borderless)
+    if (m_params.frameless)
+    {
+        // The proposed window rect, left as it is, is the client rect.
+        result = 0;
+    }
+    else if (!m_params.borderless)
     {
         // A framed window wants nothing but the default frame math.
         result = DefaultProc (WM_NCCALCSIZE, wp, lp);
@@ -3523,6 +4252,26 @@ LRESULT DxuiHwndSource::HandleNcHitTest (LPARAM lp)
                  && GetClientRect (m_hwnd, &rcClient);
 
     BAIL_OUT_IF (!haveClient, S_OK);
+
+    //  OUTSIDE THE CLIENT RECT IS THE OS's FRAME, AND ITS CLASSIFICATION.
+    //
+    //  A window that keeps the OS frame has a client rect inset from its
+    //  window rect by the resize border -- 11px a side at 150%. The
+    //  classifier below measures its bands from the CLIENT edge, so every
+    //  point in that border answered HTCLIENT and the band began 11px into
+    //  the window. Two of those pixels are the frame the user can see and
+    //  aim at, so grabbing the edge of a window against the side of a screen
+    //  did nothing until the pointer came inside it.
+    //
+    //  DefWindowProc answers for that border, which is what it is for. A
+    //  borderless window has no border to ask about: its client rect is its
+    //  window rect, so this never fires and the bands below are the whole
+    //  story, as before.
+    if (!PtInRect (&rcClient, ptClient))
+    {
+        result = DefaultProc (WM_NCHITTEST, 0, lp);
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     // Convert client-pixel point to client-DIP before running the
     // classifier — controls store bounds in DIPs.
@@ -3859,7 +4608,9 @@ void DxuiHwndSource::DispatchNcUpToTrackedButton (LPARAM lp)
 //  HandleDpiChanged
 //
 //  Updates the scaler, re-positions / -sizes the window per the
-//  suggested rect, and triggers a relayout pass on the root panel.
+//  suggested rect, or the rect the client puts in its place, and triggers
+//  a relayout pass on the root panel. The window is sized once, here, so
+//  the frame WM_SIZE renders is the frame the window keeps.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -3868,6 +4619,10 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
     UINT          newDpi      = HIWORD (wp);
     const RECT *  suggested   = reinterpret_cast<const RECT *> (lp);
     RECT          rcClient    = {};
+    RECT          rect        = {};
+    RECT          window      = {};
+    MONITORINFO   oldInfo     = { sizeof (oldInfo) };
+    MONITORINFO   newInfo     = { sizeof (newInfo) };
 
 
 
@@ -3880,13 +4635,35 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
 
     if (suggested != nullptr && m_hwnd != nullptr)
     {
+        rect = *suggested;
+
+        //  A fullscreen window covers the monitor it arrives on, which the
+        //  scaled suggested rect does not.
+        if (GetWindowRect (m_hwnd, &window) != FALSE &&
+            DxuiDisplay::Get().GetMonitorInfoW (DxuiDisplay::Get().MonitorFromWindow (m_hwnd, MONITOR_DEFAULTTONEAREST), &oldInfo) != FALSE &&
+            DxuiDisplay::Get().GetMonitorInfoW (DxuiDisplay::Get().MonitorFromRect (suggested, MONITOR_DEFAULTTONEAREST), &newInfo) != FALSE)
+        {
+            rect = GetDpiChangeRect (window, oldInfo.rcMonitor, *suggested, newInfo.rcMonitor);
+        }
+
+        if (m_client != nullptr)
+        {
+            m_client->OnDpiChanging (newDpi, rect);
+        }
+
         SetWindowPos (m_hwnd,
                       nullptr,
-                      suggested->left,
-                      suggested->top,
-                      suggested->right  - suggested->left,
-                      suggested->bottom - suggested->top,
+                      rect.left,
+                      rect.top,
+                      rect.right  - rect.left,
+                      rect.bottom - rect.top,
                       SWP_NOZORDER | SWP_NOACTIVATE);
+
+        //  The suggested rect is the old one scaled by the ratio of the two
+        //  DPIs, so a window that filled a 100% screen arrives on a 200% one
+        //  twice the size of it. Size only: this can arrive mid-drag, and the
+        //  user is the one deciding where the window goes.
+        FitWindowToWorkArea (m_hwnd, DxuiWorkAreaFit::SizeOnly);
     }
 
     if (m_hwnd != nullptr && m_root != nullptr && GetClientRect (m_hwnd, &rcClient))
@@ -3901,31 +4678,81 @@ void DxuiHwndSource::HandleDpiChanged (WPARAM wp, LPARAM lp)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetBufferExtent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+UINT DxuiHwndSource::GetBufferExtent (UINT clientPx)
+{
+    UINT  spare = (std::max) (clientPx / 4, kBufferSparePx);
+
+
+
+    return (clientPx + spare + 63u) & ~63u;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ResizeSwapChain
 //
-//  Resizes the swap chain's buffers to widthPx x heightPx and recreates the
-//  back-buffer RTV. The explicit size is passed rather than (0, 0), because a
-//  composition swap chain has no window to take its size from. A zero extent
-//  is skipped, so the buffers of a minimized window are not discarded, and
-//  so is one past the largest texture D3D11 creates.
+//  Resizes the swap chain's buffers for a widthPx x heightPx client and
+//  recreates the back-buffer RTV. The explicit size is passed rather than
+//  (0, 0), because a composition swap chain has no window to take its size
+//  from. A zero extent is skipped, so the buffers of a minimized window are
+//  not discarded, and so is one past the largest texture D3D11 creates.
+//
+//  THE BUFFERS GROW WITH ROOM TO SPARE, and shrink only once the window is
+//  well inside them. The compositor composes a window at its new size before
+//  the frame drawn for that size arrives, and the edge a drag exposes was
+//  black, or the desktop, until the frame arrived. In a buffer larger than
+//  the window, that edge has the last frame's background, which the clear
+//  filled to the buffer's edges, and most steps of a drag skip ResizeBuffers
+//  and its stall.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiHwndSource::ResizeSwapChain (UINT widthPx, UINT heightPx)
 {
-    HRESULT  hr = S_OK;
+    HRESULT  hr      = S_OK;
+    UINT     bufferW = GetBufferExtent (widthPx);
+    UINT     bufferH = GetBufferExtent (heightPx);
 
 
 
-    if (m_swapChain && widthPx  > 0 && widthPx  <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
-                    && heightPx > 0 && heightPx <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
+    if (m_swapChain && widthPx  > 0 && bufferW <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
+                    && heightPx > 0 && bufferH <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION
+                    && IsBufferResizeDue (GetBackBufferSizePx(), widthPx, heightPx))
     {
         ReleaseBackBufferRtv();
-        (void) m_swapChain->ResizeBuffers (0, widthPx, heightPx, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
+        (void) m_swapChain->ResizeBuffers (0, bufferW, bufferH, DXGI_FORMAT_UNKNOWN, m_swapChainFlags);
 
         hr = CreateBackBufferRtv();
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsBufferResizeDue
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::IsBufferResizeDue (SIZE buffersPx, UINT widthPx, UINT heightPx)
+{
+    bool  isOutgrown = (LONG) widthPx > buffersPx.cx || (LONG) heightPx > buffersPx.cy;
+    bool  isTooLarge = buffersPx.cx > (LONG) GetBufferExtent (widthPx) * 2 || buffersPx.cy > (LONG) GetBufferExtent (heightPx) * 2;
+
+
+
+    return isOutgrown || isTooLarge;
 }
 
 
@@ -4026,8 +4853,8 @@ Error:
 //  Resizes the swap chain, relayouts the panel tree, and re-renders -- the
 //  host-side counterpart to a client's own OnSize.
 //
-//  The explicit width and height from WM_SIZE are passed to ResizeBuffers
-//  rather than the usual (0, 0) "inherit from the window". A COMPOSITION swap
+//  Explicit widths and heights are passed to ResizeBuffers rather than the
+//  usual (0, 0) "inherit from the window". A COMPOSITION swap
 //  chain has no window to inherit from and fails outright with "a non-zero
 //  Width and Height must be specified for Composition SwapChains" -- and since
 //  passing the real size also works for an HWND swap chain, one call serves
@@ -4052,10 +4879,11 @@ Error:
 
 void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
 {
-    RECT  rcClient   = {};
-    UINT  widthPx    = LOWORD (lp);
-    UINT  heightPx   = HIWORD (lp);
-    bool  isPrepared = false;
+    HRESULT  hr         = S_OK;
+    RECT     rcClient   = {};
+    UINT     widthPx    = LOWORD (lp);
+    UINT     heightPx   = HIWORD (lp);
+    bool     isPrepared = false;
 
 
 
@@ -4103,6 +4931,16 @@ void DxuiHwndSource::HandleSize (WPARAM wp, LPARAM lp)
     {
         WaitForFrameSlot();
         RenderFrame (m_theme);
+    }
+
+    //  A composited window's frame is on screen once the compositor completes
+    //  the commit after the present. With the move loop resumed before that,
+    //  the window grew ahead of its content, and the desktop behind it was
+    //  visible in the gap along the dragged edge.
+    if (m_compDevice != nullptr)
+    {
+        hr = m_compDevice->WaitForCommitCompletion();
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
 
@@ -4972,11 +5810,12 @@ DxuiHitTestKind DxuiHwndSource::ClassifyHitInternal (POINT clientDip, RECT clien
         result  = claimed ? kind : result;
     }
 
-    //  Lay scrollbars out past the band (GetResizeBorderPx). Where a bar is
-    //  inside the band anyway, a point over it goes to the bar in the inner
-    //  half of a straight resize edge's band. The outer half and the corners
-    //  resize, so the edge can be grabbed beside the bar.
-    if (claimed && GetEdgeDistance (kind, clientDip, clientBoundsDip) >= borderPx / 2)
+    //  Over a scrollbar at the window's edge, the inner half of a straight
+    //  resize edge's band is the scrollbar's, since the band would otherwise
+    //  cover most of it. The outer half and the corners resize: with the whole
+    //  band given to the scrollbar, a floating console's right edge could be
+    //  grabbed at its last pixel only.
+    if (claimed && GetDistanceToEdge (kind, clientDip, clientBoundsDip) >= borderPx / 2)
     {
         n =(GetRootPanel() != nullptr) ? GetRootPanel()->GetChildCount() : 0;
 
@@ -5048,6 +5887,31 @@ DxuiHitTestKind DxuiHwndSource::ClassifyHitInternal (POINT clientDip, RECT clien
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetDistanceToEdge
+//
+//  How far a point is inside the window's edge that a straight resize edge
+//  `kind` is on, in DIPs; -1 for any other kind, which no scrollbar takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiHwndSource::GetDistanceToEdge (DxuiHitTestKind kind, POINT clientDip, const RECT & clientBoundsDip)
+{
+    switch (kind)
+    {
+    case DxuiHitTestKind::ResizeEdgeLeft:   return clientDip.x - clientBoundsDip.left;
+    case DxuiHitTestKind::ResizeEdgeRight:  return clientBoundsDip.right - 1 - clientDip.x;
+    case DxuiHitTestKind::ResizeEdgeTop:    return clientDip.y - clientBoundsDip.top;
+    case DxuiHitTestKind::ResizeEdgeBottom: return clientBoundsDip.bottom - 1 - clientDip.y;
+    default:                                return -1;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  NcMouseMayHitSystemButton
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -5061,34 +5925,6 @@ bool DxuiHwndSource::NcMouseMayHitSystemButton (bool resizable, WPARAM hitTest)
 
 
     return !(resizable && isResize);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetEdgeDistance
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DxuiHwndSource::GetEdgeDistance (DxuiHitTestKind kind, POINT clientDip, RECT clientBoundsDip)
-{
-    int  distance = -1;
-
-
-
-    switch (kind)
-    {
-        case DxuiHitTestKind::ResizeEdgeLeft:   distance = clientDip.x - clientBoundsDip.left;        break;
-        case DxuiHitTestKind::ResizeEdgeRight:  distance = clientBoundsDip.right - 1 - clientDip.x;   break;
-        case DxuiHitTestKind::ResizeEdgeTop:    distance = clientDip.y - clientBoundsDip.top;         break;
-        case DxuiHitTestKind::ResizeEdgeBottom: distance = clientBoundsDip.bottom - 1 - clientDip.y;  break;
-        default:                                                                                      break;
-    }
-
-    return distance;
 }
 
 
@@ -5441,7 +6277,61 @@ DxuiPopupHost * DxuiHwndSource::AcquirePopup()
 #endif
     }
 
+    // A size measured before the popup opens is in this window's typography,
+    // or in the one pinned for popups.
+    popup->SetTypographyWindow (m_hwnd);
+    popup->SetPinnedTypography (m_pinnedPopupTypography);
+
     return popup;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PinPopupTypography
+//
+//  The open popups, and each popup acquired until the pin is removed, are
+//  measured and drawn in the typography; with none, they go back to this
+//  window's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::PinPopupTypography (const DxuiTextRenderer::Typography * typography)
+{
+    m_pinnedPopupTypography = typography;
+
+    for (DxuiPopupHost * popup : m_popupActive)
+    {
+        if (popup != nullptr)
+        {
+            popup->SetPinnedTypography (typography);
+            popup->MarkDirty();
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MarkPopupsDirty
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::MarkPopupsDirty()
+{
+    for (DxuiPopupHost * popup : m_popupActive)
+    {
+        if (popup != nullptr)
+        {
+            popup->MarkDirty();
+        }
+    }
 }
 
 

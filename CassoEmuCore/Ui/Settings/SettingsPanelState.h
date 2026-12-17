@@ -5,10 +5,12 @@
 #include "Ui/Settings/SlotCards.h"
 #include "Config/NetworkCardSettings.h"
 #include "Controllers/ControllerTypes.h"
+#include "Core/DeviceDisplayNames.h"
 #include "Core/JsonValue.h"
 #include "Core/MachineConfig.h"
 #include "Machines/Apple2/Common/SscSwitches.h"
 #include "Ui/Settings/SettingsConnectors.h"
+#include "Ui/Settings/SerialAttachmentChoice.h"
 
 class IFileSystem;
 class UserConfigStore;
@@ -108,6 +110,9 @@ struct SettingsUiPrefs
     // //e family only: whether the no-slot clock is under the internal ROM.
     // Saved as the machine document's top-level "noSlotClock".
     bool               noSlotClock            = true;
+
+    // Saved as the machine document's top-level "accelerator".
+    bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -206,6 +211,7 @@ struct SettingsMachinePort
 {
     std::string  name;      // "disk", "serial1", "joystick"
     std::string  device;    // what is attached; empty for an unoccupied port
+    std::string  path;      // a serial port's host file
 
     // The port object's other keys, such as a disk port's `chain`, written
     // back as they were read.
@@ -242,6 +248,8 @@ struct SettingsMachineInfo
     // The most Apple 3.5 Drives and 5.25-inch drives the disk port takes.
     int                                  diskPortApple35         = 0;
     int                                  diskPortFloppies        = 0;
+
+    uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 };
 
 
@@ -304,7 +312,7 @@ public:
 //  IsDirty and RequiresReset are separate questions. Dirty indicates whether
 //  anything needs saving; RequiresReset is narrower -- only a hardware ENABLE
 //  change requires a machine rebuild -- and it relabels OK to warn about the
-//  reboot.
+//  power cycle.
 //
 //  HasDiskIIController drives the sheet's dynamic Disk tab (#84), and its
 //  banked-ROM special case is easy to mistake for a hack. The //c's drive is a
@@ -315,7 +323,7 @@ public:
 //
 //  It answers from the STAGED hardware, not the running machine, so the tab
 //  appears and disappears as the user toggles a controller rather than after a
-//  reboot.
+//  power cycle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -355,6 +363,8 @@ public:
     // takes effect after a restart.
     void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
     bool       IsNoSlotClockAvailable   () const;
+    void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
+    bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;
@@ -456,6 +466,13 @@ public:
     HRESULT                         RemovePortForward       (size_t index) { return m_connectors.RemovePortForward (index); }
     bool                            AreSerialPortsChanged   () const { return m_connectors.AreSerialPortsChanged(); }
 
+    // Every serial connector's attachment and file: the card's, and the
+    // //c's two, whose presence HasBuiltInSerialPorts reports. Setting one the
+    // staged machine does not have fails.
+    bool                    HasBuiltInSerialPorts () const;
+    SerialAttachmentChoice  GetSerialAttachment   (SerialPortId port) const;
+    HRESULT                 SetSerialAttachment   (SerialPortId port, const SerialAttachmentChoice & choice);
+
     HRESULT SetHardwareEnabled (size_t index, bool enabled);
 
     // A hard disk's real timing switch, by hardware entry and port. Fails on
@@ -485,8 +502,8 @@ public:
     // The Uthernet II. The machine's slot list places it and the Machine tab
     // turns it on; turned on with no MAC address, it gets a random locally
     // administered one.
-    static constexpr const char *  kpszNetworkCardDevice = "uthernet2";
-    static constexpr const char *  kpszNetworkCardName   = "Uthernet II (Ethernet)";
+    static constexpr const char *  kpszNetworkCardDevice = DeviceDisplayNames::kpszNetworkCardDevice;
+    static constexpr const char *  kpszNetworkCardName   = DeviceDisplayNames::kpszNetworkCardName;
 
     // Apply
 
@@ -520,6 +537,12 @@ private:
     static constexpr const char *  kpszCassoFirmwareKey = "cassoFirmware";
     static constexpr const char *  kpszPortBeforeKey = "beforePrinter";
     static constexpr const char *  kpszPortPathBeforeKey = "pathBeforePrinter";
+    static constexpr const char *  kpszComPortKey    = "comPort";
+    static constexpr const char *  kpszHostKey       = "host";
+    static constexpr const char *  kpszTcpPortKey    = "port";
+    static constexpr const char *  kpszListenKey     = "listen";
+    static constexpr const char *  kpszTelnetKey     = "telnet";
+    static constexpr const char *  kpszListenPortKey = "listenPort";
     static constexpr const char *  kpszSwitchesKey   = "switches";
     static constexpr const char *  kpszSw1Key        = "sw1";
     static constexpr const char *  kpszSw2Key        = "sw2";
@@ -538,6 +561,10 @@ private:
 
     static int          GetChainRank   (const std::string & device);
     static std::string  GetChainDevice (const JsonValue & entry);
+
+    static const SettingsMachinePort *  FindMachinePort (const std::vector<SettingsMachinePort> & ports, const std::string & name);
+
+    bool  AreSerialPortPathsChanged () const;
 
     static std::vector<std::string>  ReadDiskPortChain (const std::vector<SettingsMachinePort> & ports);
 

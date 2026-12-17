@@ -7,6 +7,9 @@
 #include "Core/ComponentRegistry.h"
 #include "Core/MemoryBus.h"
 #include "Core/MachineConfig.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Events/ICommEventSink.h"
 #include "ICpu.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -93,6 +96,69 @@ namespace Acia6551TestNs
         vector<Byte>    m_bytes;
     };
 
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  CommEventRecorder
+    //
+    //  The serial log entries a chip reports.
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    class CommEventRecorder : public ICommEventSink
+    {
+    public:
+        void  OnCommEvent (const IoEvent & event, std::span<const Byte> bytes) override
+        {
+            (void) bytes;
+            m_events.push_back (event);
+        }
+
+        bool  HasReceived (Byte value, Byte errors) const
+        {
+            return std::any_of (m_events.begin(), m_events.end(), [value, errors] (const IoEvent & event)
+            {
+                return event.kind == IoEventKind::SerialReceived && event.value == value && event.reg == errors;
+            });
+        }
+
+    private:
+        std::vector<IoEvent>  m_events;
+    };
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////
+    //
+    //  CopyState
+    //
+    //  One chip's machine state saved and loaded into another.
+    //
+    ////////////////////////////////////////////////////////////////////////////
+
+    static HRESULT CopyState (const Acia6551 & from, Acia6551 & to)
+    {
+        HRESULT      hr = S_OK;
+        StateWriter  writer;
+
+
+
+        hr = from.SaveState (writer);
+        CHR (hr);
+
+        {
+            StateReader  reader (writer.GetBytes());
+
+            hr = to.LoadState (reader);
+            CHR (hr);
+        }
+
+    Error:
+        return hr;
+    }
 
 
 
@@ -415,11 +481,102 @@ namespace Acia6551TestNs
             acia.Tick (charCycles);
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusOverrun) != 0,
                             L"a byte landing over an unread one sets overrun");
-            Assert::AreEqual<Byte> (0x22, acia.Read (kAddrData), L"the new byte replaces the unread one");
+            Assert::AreEqual<Byte> (0x11, acia.Read (kAddrData), L"the new byte is dropped; the register has the last valid byte");
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusOverrun) == 0,
                             L"reading the data register clears overrun");
         }
 
+
+        TEST_METHOD (ErroredByteSetsItsErrorBitsAndAGoodByteClearsThem)
+        {
+            Acia6551    acia (kBase);
+            uint32_t    charCycles = 0;
+
+
+
+            acia.Write (kAddrCtrl, kCtrl9600);
+            acia.Write (kAddrCmd,  kCmdPolled);
+            charCycles = static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles()));
+
+            acia.ReceiveFromHostNow (0x55, Acia6551::kRxErrorFraming | Acia6551::kRxErrorParity);
+            acia.ReceiveFromHostNow (0x66, 0);
+            acia.Tick (1);
+            acia.Tick (charCycles);
+
+            Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusFramingError) != 0, L"framing error with the byte");
+            Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusParityError)  != 0, L"parity error with the byte");
+            Assert::AreEqual<Byte> (0x55, acia.Read (kAddrData));
+
+            acia.Tick (charCycles);
+            Assert::IsTrue ((acia.GetStatus() & (Acia6551::kStatusFramingError | Acia6551::kStatusParityError)) == 0,
+                            L"a byte without errors clears both bits");
+            Assert::AreEqual<Byte> (0x66, acia.Read (kAddrData));
+        }
+
+
+        TEST_METHOD (HostOverrunSetsTheOverrunBitWithItsByte)
+        {
+            Acia6551    acia (kBase);
+            uint32_t    charCycles = 0;
+
+
+
+            acia.Write (kAddrCtrl, kCtrl9600);
+            acia.Write (kAddrCmd,  kCmdPolled);
+            charCycles = static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles()));
+
+            acia.ReceiveFromHostNow (0x31, Acia6551::kRxErrorOverrun);
+            acia.Tick (1);
+            acia.Tick (charCycles);
+
+            Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusOverrun) != 0, L"bytes lost on the PC side read as overrun");
+            Assert::AreEqual<Byte> (0x31, acia.Read (kAddrData));
+            Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusOverrun) == 0, L"reading the data register clears overrun");
+        }
+
+
+        TEST_METHOD (ReceiveErrorsAreInTheSerialLog)
+        {
+            Acia6551           acia (kBase);
+            CommEventRecorder  recorder;
+            uint32_t           charCycles = 0;
+
+
+
+            acia.SetCommEventSink (&recorder);
+            acia.Write (kAddrCtrl, kCtrl9600);
+            acia.Write (kAddrCmd,  kCmdPolled);
+            charCycles = static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles()));
+
+            acia.ReceiveFromHostNow (0x00, Acia6551::kRxErrorFraming);
+            acia.Tick (1);
+            acia.Tick (charCycles);
+
+            Assert::IsTrue (recorder.HasReceived (0x00, Acia6551::kRxErrorFraming));
+        }
+
+
+        TEST_METHOD (WaitingErrorsSurviveASaveAndLoad)
+        {
+            Acia6551    acia     (kBase);
+            Acia6551    restored (kBase);
+            uint32_t    charCycles = 0;
+            HRESULT     hr         = S_OK;
+
+
+
+            acia.Write (kAddrCtrl, kCtrl9600);
+            acia.Write (kAddrCmd,  kCmdPolled);
+            charCycles = static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles()));
+            acia.ReceiveFromHostNow (0x12, Acia6551::kRxErrorParity);
+
+            hr = CopyState (acia, restored);
+            Assert::IsTrue (SUCCEEDED (hr));
+
+            restored.Tick (1);
+            restored.Tick (charCycles);
+            Assert::IsTrue ((restored.GetStatus() & Acia6551::kStatusParityError) != 0);
+        }
 
         TEST_METHOD (DtrOffPausesDelivery)
         {
@@ -458,6 +615,26 @@ namespace Acia6551TestNs
             acia.Tick (static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles())));
 
             Assert::AreEqual<Byte> (0x7F, acia.Read (kAddrData));
+        }
+
+
+        //  Only the word's data bits are sent on the wire, so high-bit ASCII
+        //  sent at 7E1 arrives as plain ASCII.
+        TEST_METHOD (TransmittedByteIsMaskedToWordLength)
+        {
+            RecordingEndpoint  endpoint;
+            Acia6551           acia (kBase);
+
+
+
+            acia.SetEndpoint (&endpoint);
+            acia.Write (kAddrCtrl, static_cast<Byte> (kCtrl9600 | 0x20));   // 7 data bits
+            acia.Write (kAddrCmd,  kCmdPolled);
+            acia.Write (kAddrData, 0xC1);
+            acia.Tick (static_cast<uint32_t> (ceil (acia.GetTransmitCharacterCycles())) + 1);
+
+            Assert::AreEqual<size_t> (1, endpoint.Bytes().size());
+            Assert::AreEqual<Byte> (0x41, endpoint.Bytes().front());
         }
 
 
@@ -644,7 +821,7 @@ namespace Acia6551TestNs
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusOverrun) == 0, L"overrun is cleared");
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusRxFull) != 0,  L"RDRF is not");
             Assert::IsTrue ((acia.GetStatus() & Acia6551::kStatusTxEmpty) != 0, L"nor TDRE");
-            Assert::AreEqual<Byte> (0x22, acia.Read (kAddrData));
+            Assert::AreEqual<Byte> (0x11, acia.Read (kAddrData), L"the last valid byte");
         }
 
 

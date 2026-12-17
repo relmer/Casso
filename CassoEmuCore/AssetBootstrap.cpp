@@ -1126,52 +1126,35 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyThemeTypography
+//  GetBodyFaceBytes
 //
-//  Sets the process-wide body face and text glow from a theme. The face is
-//  read from the module image rather than from the extracted theme folder,
-//  for the same reason as RegisterSymbolFont: chrome text has to draw
-//  whatever became of the asset directory.
-//
-//  Non-asserting when the resource is missing: a test host links this code
-//  without Casso's resources. The body face is cleared, and the chrome is
-//  drawn in the system face.
+//  The face is read from the module image rather than from the extracted
+//  theme folder, for the same reason as RegisterSymbolFont: chrome text has
+//  to draw whatever became of the asset directory. The resource is looked
+//  for first, without the assertion ExtractResource has for a missing one,
+//  since a test host links this code without Casso's resources.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT AssetBootstrap::ApplyThemeTypography (HINSTANCE hInstance, const CassoTheme & theme)
+span<const Byte> AssetBootstrap::GetBodyFaceBytes (CassoTheme::BodyFace face)
 {
-    HRESULT           hr           = S_OK;
+    HRESULT           hr        = S_OK;
+    HINSTANCE         hInstance = GetModuleHandleW (nullptr);
+    bool              isVt323   = (face == CassoTheme::BodyFace::Vt323);
+    bool              embedded  = false;
     span<const Byte>  bytes;
-    bool              isSystemFace = (theme.bodyFace == CassoTheme::BodyFace::System);
-    bool              embedded     = false;
 
 
 
-    DxuiTextRenderer::SetTextGlow               (theme.textGlowAlpha, theme.textGlowRadiusEm);
-    DxuiTextRenderer::SetMonochromeGlyphsForced (theme.monochromeGlyphs);
+    CBR (isVt323);
 
-    if (isSystemFace)
-    {
-        DxuiTextRenderer::ClearBodyFace();
-    }
-
-    BAIL_OUT_IF (isSystemFace, S_OK);
-
-    bytes    = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
-    embedded = !bytes.empty();
+    embedded = FindResourceW (hInstance, MAKEINTRESOURCEW (IDR_THEME_PHOSPHOR_FONT_TTF), RT_RCDATA) != nullptr;
     CBR (embedded);
 
-    hr = DxuiTextRenderer::SetBodyFace (bytes.data(), bytes.size(), theme.bodyFaceScale);
-    CHR (hr);
+    bytes = ExtractResource (hInstance, IDR_THEME_PHOSPHOR_FONT_TTF);
 
 Error:
-    if (FAILED (hr))
-    {
-        DxuiTextRenderer::ClearBodyFace();
-    }
-
-    return hr;
+    return bytes;
 }
 
 
@@ -1226,6 +1209,31 @@ fs::path AssetBootstrap::GetDiskDirectory()
 
     fs::create_directories (disks, ec);
     return disks;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetStateDirectory
+//
+//  Returns <localAppData>\Casso\SavedState\ -- the default folder for machine
+//  state files, and the folder of the automatic states. Created on demand.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+fs::path AssetBootstrap::GetStateDirectory()
+{
+    fs::path     base   = GetAssetBaseDirectory();
+    error_code   ec;
+    fs::path     states = base / L"SavedState";
+
+
+
+    fs::create_directories (states, ec);
+    return states;
 }
 
 

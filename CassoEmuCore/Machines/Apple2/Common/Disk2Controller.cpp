@@ -1,16 +1,12 @@
 #include "Pch.h"
 
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Audio/IDriveAudioSink.h"
-#include "Machines/Apple2/Common/IDisk2EventSink.h"
+#include "Core/MachineConfig.h"
 #include "Core/Prng.h"
-
-
-
-
-//  The drive select, Q6 and Q7: the switches the IWM has whatever drive is
-//  enabled.
-static constexpr int  s_kFirstSelectSwitch = 0xA;
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
+#include "Machines/Apple2/Common/IDiskPortHook.h"
 
 
 
@@ -18,56 +14,15 @@ static constexpr int  s_kFirstSelectSwitch = 0xA;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Phase-mask → energized-phase resolution
-//
-//  Real Disk II steppers read the 4-bit phase mask and walk the head one
-//  quarter-track per energized neighbor. Phase 9 keeps the simpler
-//  "highest-set phase chooses direction" model from Phase 8 — sufficient
-//  for the tests; precise quarter-track stepping arrives
-//  with Phase 11.
+//  Disk2Controller::Disk2Controller
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static int FindHighestPhase (uint8_t phases)
+Disk2Controller::Disk2Controller (int slot) :
+    m_slot    (slot),
+    m_ioStart (static_cast<Word> (0xC080 + slot * 16)),
+    m_ioEnd   (static_cast<Word> (0xC08F + slot * 16))
 {
-    int   i      = 0;
-    int   result = -1;
-
-
-
-    for (i = 0; i < Disk2Controller::kPhaseCount; i++)
-    {
-        if (phases & (1 << i))
-        {
-            result = i;
-        }
-    }
-
-    return result;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Disk2Controller
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Disk2Controller::Disk2Controller (int slot)
-    : m_slot    (slot),
-      m_ioStart (static_cast<Word> (0xC080 + slot * 16)),
-      m_ioEnd   (static_cast<Word> (0xC08F + slot * 16))
-{
-    m_activeDisk[0] = &m_disks[0];
-    m_activeDisk[1] = &m_disks[1];
-    m_engine[0].SetDiskImage (m_activeDisk[0]);
-    m_engine[1].SetDiskImage (m_activeDisk[1]);
-    m_iwm.AttachDrive (0, &m_iwmDrives[0]);
-    m_iwm.AttachDrive (1, &m_iwmDrives[1]);
-
     SetDriveLag (true);
 }
 
@@ -77,25 +32,23 @@ Disk2Controller::Disk2Controller (int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetDriveLag
+//  Disk2Controller::SetDriveLag
 //
 //  Turns the drive lag on or off for both drives. The Disk II engines take
-//  it as a read lag; the IWM takes it through GetIwmCellNs.
+//  it as a read lag; the IWM takes it as a longer read cell.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::SetDriveLag (bool isOn)
 {
-    int  drive = 0;
-
-
-
     m_isDriveLagOn = isOn;
 
-    for (drive = 0; drive < kDriveCount; drive++)
+    for (Disk2Drive & drive : m_drives)
     {
-        m_engine[drive].SetReadLagCells (isOn ? kDriveLagCells : 0);
+        drive.GetEngine().SetReadLagCells (isOn ? kDriveLagCells : 0);
     }
+
+    m_iwmPort.SetDriveLag (isOn);
 }
 
 
@@ -104,20 +57,13 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetIwmCellNs
-//
-//  The IWM's cell length: nominal while writing or with the lag off, and
-//  longer by the lag while reading.
+//  Disk2Controller::GetIwmCellNs
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t Disk2Controller::GetIwmCellNs() const
 {
-    bool  isLagging = m_isDriveLagOn && !m_iwm.IsWriting();
-
-
-
-    return isLagging ? kIwmCellNs + kIwmLagNs : kIwmCellNs;
+    return m_iwmPort.GetCellNs();
 }
 
 
@@ -126,44 +72,25 @@ uint32_t Disk2Controller::GetIwmCellNs() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Read
+//  Disk2Controller::Read
 //
-//  Apply soft-switch side effects then dispatch the data path per Q6/Q7.
-//  With the drives not enabled, only the drive select, Q6 and Q7 change.
+//  The front end's byte, then the port hook's when the access is the
+//  hook's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Disk2Controller::Read (Word address)
 {
-    int   offset  = (address - m_ioStart) & 0x0F;
-    Byte  value   = 0;
-    Byte  port    = 0;
-    bool  enabled = false;
+    int   offset = (address - m_ioStart) & 0x0F;
+    Byte  value  = 0;
+    Byte  port   = 0;
 
 
 
-    if (m_iwmMode)
-    {
-        value = AccessIwm (offset, false, 0);
-    }
-    else
-    {
-        CatchUpToCpu();
+    value = m_iwmMode ? m_iwmPort.Access (offset, false, 0, m_portHook)
+                      : m_card.Read (offset, m_portHook);
 
-        enabled = PollFloppyEnable();
-
-        if (enabled || offset >= s_kFirstSelectSwitch)
-        {
-            HandleSwitch (offset);
-        }
-
-        if (enabled)
-        {
-            value = HandleReadDispatch();
-        }
-
-        NoteDataAccess (offset, enabled);
-    }
+    NoteAccess();
 
     if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
     {
@@ -179,50 +106,30 @@ Byte Disk2Controller::Read (Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Write
-//
-//  Soft-switch side effects fire on writes too. When Q7=1 + Q6=1, the
-//  written value loads the engine's write latch (data field write path).
+//  Disk2Controller::Write
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::Write (Word address, Byte value)
 {
     int   offset  = (address - m_ioStart) & 0x0F;
-    bool  enabled = false;
+    Byte  ignored = 0;
 
 
 
     if (m_iwmMode)
     {
-        (void) AccessIwm (offset, true, value);
+        (void) m_iwmPort.Access (offset, true, value, m_portHook);
     }
     else
     {
-        CatchUpToCpu();
-
-        enabled = PollFloppyEnable();
-
-        if (enabled || offset >= s_kFirstSelectSwitch)
-        {
-            HandleSwitch (offset);
-        }
-
-        if (enabled && m_q7 && m_q6)
-        {
-            m_engine[m_activeDrive].WriteLatch (value);
-            OnLatchLoad();
-        }
-
-        NoteDataAccess (offset, enabled);
+        m_card.Write (offset, value, m_portHook);
     }
+
+    NoteAccess();
 
     if (m_portHook != nullptr)
     {
-        Byte  ignored = 0;
-
-
-
         m_portHook->OnIwmAccess (offset, true, value, ignored);
     }
 }
@@ -233,167 +140,31 @@ void Disk2Controller::Write (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AccessIwm
+//  Disk2Controller::NoteAccess
 //
-//  An access to the //c's IWM. With the drives not enabled, only the drive
-//  select, Q6 and Q7 change, and a read returns 0. A write then goes to the
-//  device that has the port, so it doesn't load the mode register. A byte
-//  the IWM finished reading goes to the address mark watcher and the access
-//  log.
+//  Sets the activity flag for any access to the controller's switches with a
+//  floppy enabled and its motor on: a data read or write, a head step, a
+//  drive select or the motor switch. A motor left on with no access, and the
+//  spindown after the last one, don't set it. Neither does an empty drive,
+//  which the boot ROM reads forever while it waits for a disk, nor a drive
+//  set to load at real speed. On the IWM the motor switch counts, not the
+//  drive, which spins on for a second after the switch goes off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
+void Disk2Controller::NoteAccess()
 {
-    bool  enabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
-    Byte  result  = 0;
-    Byte  fresh   = 0;
+    bool                 isEnabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    int                  drive     = m_lines.GetActiveDrive();
+    const DiskImage    * disk      = m_drives[(size_t) drive].GetDisk();
+    bool                 hasDisk   = disk != nullptr && disk->IsLoaded();
+    bool                 isMotorOn = m_lines.IsMotorOn() && (!m_iwmMode || m_iwmPort.GetIwm().IsMotorSwitchOn());
 
 
 
-    if (!enabled && m_iwm.IsEnabled())
+    if (isEnabled && hasDisk && isMotorOn && !m_isRealSpeed[(size_t) drive])
     {
-        m_iwm.Disable();
-    }
-
-    if (enabled)
-    {
-        result = m_iwm.Access (offset, isWrite, value, GetIwmNow());
-    }
-    else if (offset >= s_kFirstSelectSwitch)
-    {
-        (void) m_iwm.Access (offset, false, 0, GetIwmNow());
-    }
-
-    m_activeDrive = m_iwm.GetDrive();
-    m_q6          = m_iwm.IsQ6();
-    m_q7          = m_iwm.IsWriting();
-
-    if (enabled && m_eventSink != nullptr)
-    {
-        if (offset == 0x8)
-        {
-            m_eventSink->OnMotorCommandOff();
-        }
-        else if (offset == 0x9)
-        {
-            m_eventSink->OnMotorCommandOn();
-        }
-        else if (offset == 0xA || offset == 0xB)
-        {
-            m_eventSink->OnDriveSelect (m_activeDrive);
-        }
-    }
-
-    SyncIwmMotor();
-    NoteDataAccess (offset, enabled && m_iwm.IsMotorSwitchOn());
-
-    if (enabled && isWrite && m_q6 && m_q7 && m_iwm.IsMotorSwitchOn())
-    {
-        m_engine[m_activeDrive].WriteLatch (value);
-        OnLatchLoad();
-    }
-
-    if (enabled && !isWrite && !m_q6 && !m_q7 && m_iwm.ConsumeFreshByte (fresh))
-    {
-        m_engine[m_activeDrive].CountReadNibble();
-        m_addrMarkWatcher.ObserveNibble (fresh);
-        m_access[m_activeDrive].ObserveRead (m_quarterTrack[m_activeDrive], fresh, static_cast<uint32_t> (m_engine[m_activeDrive].GetBitPosition()),
-                                             static_cast<uint32_t> (m_engine[m_activeDrive].GetCurrentTrackBits()));
-    }
-
-    return enabled ? result : 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetIwmNow
-//
-//  The IWM's time, moved on by the CPU's cycles since the last access. With
-//  no cycle source, Tick moves it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint64_t Disk2Controller::GetIwmNow()
-{
-    uint64_t  now = 0;
-
-
-
-    if (m_cpuCycleSource != nullptr)
-    {
-        now = *m_cpuCycleSource;
-
-        if (now > m_lastCpuSync)
-        {
-            m_iwmCycles += now - m_lastCpuSync;
-        }
-
-        m_lastCpuSync = now;
-    }
-
-    return m_iwmCycles * kIwmNsPerCycle;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  TickIwm
-//
-//  While a drive is enabled, its cells move with the CPU, so its motor stops
-//  when the IWM's timer runs out.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::TickIwm (uint32_t cpuCycles)
-{
-    if (m_cpuCycleSource == nullptr)
-    {
-        m_iwmCycles += cpuCycles;
-    }
-
-    if (m_iwm.IsEnabled())
-    {
-        m_iwm.AdvanceTo (GetIwmNow());
-        SyncIwmMotor();
-    }
-
-    PumpIdleCallback (cpuCycles);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnIwmPhases
-//
-//  Each phase line that changed steps the drive's head.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::OnIwmPhases (int drive, uint8_t phases)
-{
-    uint8_t  changed = static_cast<uint8_t> (phases ^ m_phases);
-
-
-
-    m_activeDrive = drive;
-
-    for (int phase = 0; phase < kPhaseCount; phase++)
-    {
-        if ((changed & (1 << phase)) != 0)
-        {
-            HandlePhase (phase, (phases & (1 << phase)) != 0);
-        }
+        m_hasActivity = true;
     }
 }
 
@@ -403,14 +174,21 @@ void Disk2Controller::OnIwmPhases (int drive, uint8_t phases)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnIwmEnable
+//  Disk2Controller::TryPeekIo
+//
+//  Read's byte with no switch thrown and no drive moved on. In IWM mode the
+//  peek is the //c's IWM as of its last access, with the port hook's byte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::OnIwmEnable (int drive, bool isEnabled)
+bool Disk2Controller::TryPeekIo (Word address, Byte & value)
 {
-    m_iwmEnabled[(size_t) drive] = isEnabled;
-    m_engine[drive].SetMotorOn (isEnabled);
+    int  offset = (address - m_ioStart) & 0x0F;
+
+
+
+    return m_iwmMode ? m_iwmPort.TryPeek (offset, m_portHook, value)
+                     : m_card.TryPeek (offset, value);
 }
 
 
@@ -419,591 +197,10 @@ void Disk2Controller::OnIwmEnable (int drive, bool isEnabled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SyncIwmMotor
+//  Disk2Controller::Tick
 //
-//  The motor runs while either drive is enabled. Checked after an access
-//  rather than at each enable, since a drive select disables one drive
-//  before it enables the other.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::SyncIwmMotor()
-{
-    bool  isOn = m_iwmEnabled[0] || m_iwmEnabled[1];
-
-
-
-    if (isOn && !m_motorOn)
-    {
-        m_motorOn = true;
-
-        if (m_audioSink != nullptr)
-        {
-            m_audioSink->OnMotorEngaged();
-        }
-
-        if (m_eventSink != nullptr)
-        {
-            m_eventSink->OnMotorEngaged();
-        }
-    }
-    else if (!isOn && m_motorOn)
-    {
-        m_motorOn = false;
-        m_access[0].EndRead();
-        m_access[1].EndRead();
-
-        if (m_audioSink != nullptr)
-        {
-            m_audioSink->OnMotorDisengaged();
-        }
-
-        if (m_eventSink != nullptr)
-        {
-            m_eventSink->OnMotorDisengaged();
-        }
-
-        if (m_motorOffFlushCallback)
-        {
-            m_motorOffFlushCallback();
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IwmDrive::SetPhases
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::IwmDrive::SetPhases (bool ph0, bool ph1, bool ph2, bool ph3)
-{
-    m_controller.OnIwmPhases (m_drive, static_cast<uint8_t> ((ph0 ? 1 : 0) | (ph1 ? 2 : 0) | (ph2 ? 4 : 0) | (ph3 ? 8 : 0)));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IwmDrive::GetSense
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Disk2Controller::IwmDrive::GetSense() const
-{
-    return m_controller.m_activeDisk[m_drive]->IsWriteProtected();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IwmDrive::ReadCell
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Byte Disk2Controller::IwmDrive::ReadCell (uint64_t cellEndNs)
-{
-    UNREFERENCED_PARAMETER (cellEndNs);
-
-    return m_controller.m_engine[m_drive].StepCell (false, 0);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IwmDrive::WriteCell
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
-{
-    UNREFERENCED_PARAMETER (cellEndNs);
-
-    (void) m_controller.m_engine[m_drive].StepCell (true, bit);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IwmDrive::SetEnabled
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::IwmDrive::SetEnabled (bool isEnabled)
-{
-    m_controller.OnIwmEnable (m_drive, isEnabled);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PollFloppyEnable
-//
-//  Whether the drives are enabled for this access: always, with no port
-//  hook. A drive whose enable drops stops at the next tick, without the
-//  spin-down a motor-off command starts.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Disk2Controller::PollFloppyEnable()
-{
-    bool  enabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
-
-
-
-    if (!enabled && m_motorOn)
-    {
-        m_motorSpindownCycles = 1;
-    }
-
-    return enabled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NoteDataAccess
-//
-//  Sets the data activity flag for an access that moves data: the Q6 and Q7
-//  switches, read or written, with a floppy enabled and its motor on. A
-//  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does an empty drive, which the boot ROM reads
-//  forever while it waits for a disk, nor a drive set to load at real speed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::NoteDataAccess (int offset, bool isEnabled)
-{
-    constexpr int        kFirstDataSwitch = 0xC;
-    bool                 isData           = offset >= kFirstDataSwitch;
-    const DiskImage    * disk             = m_activeDisk[(size_t) m_activeDrive];
-    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
-
-
-
-    if (isEnabled && isData && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
-    {
-        m_hasDataActivity = true;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HandleSwitch
-//
-//  Decode the 16-byte slot soft-switch page into the controller's state
-//  machine: phase magnets, motor, drive select, Q6/Q7 latches.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::HandleSwitch (int offset)
-{
-    switch (offset)
-    {
-        case 0x0: HandlePhase (0, false); break;
-        case 0x1: HandlePhase (0, true);  break;
-        case 0x2: HandlePhase (1, false); break;
-        case 0x3: HandlePhase (1, true);  break;
-        case 0x4: HandlePhase (2, false); break;
-        case 0x5: HandlePhase (2, true);  break;
-        case 0x6: HandlePhase (3, false); break;
-        case 0x7: HandlePhase (3, true);  break;
-        case 0x8:
-            // Motor-off command: real Disk II keeps the disk physically
-            // spinning for ~1 second after this so DOS RWTS retries and
-            // back-to-back command sequences don't lose rotational
-            // sync (UTAIIe ch. 9). Arm a spindown timer rather than
-            // killing the engine immediately; the visible m_motorOn
-            // flag flips once the timer expires in Tick().
-            if (m_motorOn && m_motorSpindownCycles == 0)
-            {
-                m_motorSpindownCycles = kMotorSpindownCycles;
-            }
-
-            UpdateEngineWriteMode();
-
-            // Spec-006 FR-006: every $C0E8 strobe is a logical
-            // "motor command off" event, including no-op strobes
-            // (when the motor is already off or already spinning
-            // down). OnMotorDisengaged fires later from Tick() when
-            // the spindown timer actually expires.
-            if (m_eventSink != nullptr)
-            {
-                m_eventSink->OnMotorCommandOff();
-            }
-
-            break;
-        case 0x9:
-            // Motor-on command: cancel any pending spindown so the
-            // engine keeps producing nibbles continuously across the
-            // motor-off / motor-on toggle DOS issues between sectors.
-            //
-            // Audio sink (FR-001): fire OnMotorEngaged only on the
-            // off->on edge so brief intra-sector toggles inside the
-            // spindown window don't restart the motor sound. (Renamed
-            // from OnMotorStart in spec-006 to align with the new
-            // four-event motor lifecycle on IDisk2EventSink.)
-            //
-            // Issue #67: on a true off->on edge (motor genuinely cold,
-            // not just inside the spindown window), arm the spin-up
-            // window so reads return zeros for ~70 ms while the
-            // physical disk reaches reading speed. During spindown
-            // the disk is still spinning at 300 RPM, so a motor-on
-            // that merely cancels a pending spindown does NOT need
-            // a fresh spin-up.
-            {
-                bool  edge = (!m_motorOn);
-
-                m_motorSpindownCycles = 0;
-                m_motorOn = true;
-                m_engine[m_activeDrive].SetMotorOn (true);
-                UpdateEngineWriteMode();
-
-                if (edge)
-                {
-                    m_motorSpinupRemaining = kMotorSpinupCycles;
-                }
-
-                if (edge && m_audioSink != nullptr)
-                {
-                    m_audioSink->OnMotorEngaged();
-                }
-
-                // Spec-006 FR-006: OnMotorCommandOn fires on every
-                // $C0E9 strobe (including no-op re-strobes on an
-                // already-engaged motor); OnMotorEngaged fires only
-                // on the off->on edge, co-located with the audio
-                // edge detector above.
-                if (m_eventSink != nullptr)
-                {
-                    m_eventSink->OnMotorCommandOn();
-
-                    if (edge)
-                    {
-                        m_eventSink->OnMotorEngaged();
-                    }
-                }
-            }
-
-            break;
-        case 0xA:
-            m_activeDrive = 0;
-            UpdateEngineSelection();
-
-            // Spec-006 FR-006: drive-select event fires after the
-            // engine selection has been propagated.
-            if (m_eventSink != nullptr)
-            {
-                m_eventSink->OnDriveSelect (m_activeDrive);
-            }
-
-            break;
-        case 0xB:
-            m_activeDrive = 1;
-            UpdateEngineSelection();
-
-            if (m_eventSink != nullptr)
-            {
-                m_eventSink->OnDriveSelect (m_activeDrive);
-            }
-
-            break;
-        case 0xC:
-            m_q6 = false;
-            m_engine[m_activeDrive].SetShiftLoadMode (false);
-            break;
-        case 0xD:
-            m_q6 = true;
-            m_engine[m_activeDrive].SetShiftLoadMode (true);
-            break;
-        case 0xE:
-            m_q7 = false;
-            UpdateEngineWriteMode();
-            break;
-        case 0xF:
-            m_q7 = true;
-            UpdateEngineWriteMode();
-            break;
-        default:
-            break;
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HandleReadDispatch
-//
-//  Q7=0, Q6=0: read data latch (returns next assembled nibble).
-//  Q7=0, Q6=1: sense write protect (bit 7 = WP state).
-//  Q7=1, Q6=0: shift-load (real HW prepares the write latch). Phase 9
-//              returns 0 — the LSS write path uses Q7=1+Q6=1 + Write().
-//  Q7=1, Q6=1: write mode read returns 0 (write-only path).
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Byte Disk2Controller::HandleReadDispatch()
-{
-    Byte     nibble = 0;
-    Byte     sense  = 0;
-    Byte     result = 0;      // Q7=1 (both shift-load and write mode) reads 0
-    uint8_t  fresh  = 0;
-
-
-
-    if (!m_q6 && !m_q7)
-    {
-        // Issue #67 deliverable 1: during the LSS-stability window
-        // after the motor's off->on edge, force the CPU-visible
-        // latch to 0x80 (MSB set, but data is garbage). The bit
-        // cursor and address-mark watcher still run normally so
-        // rotational position and sync detection stay correct;
-        // only the byte the CPU reads is overridden. Matches
-        // AppleWin's MOTOR_ON_UNTIL_LSS_STABLE_CYCLES path
-        // (GH#864).
-        nibble = m_engine[m_activeDrive].ReadLatch();
-
-        // Spec-006 T032 / FR-008: feed the passive watcher exactly
-        // one nibble per LSS "byte ready" rising edge -- NOT every
-        // CPU poll. ReadLatch is a pure sample with no consume
-        // side effect (the 6502 spins LDA $C0EC / BPL until MSB),
-        // so feeding its return value here would flood the
-        // address-mark state machine with repeated bytes and
-        // partial-assembly garbage, and zero real prologues would
-        // ever match. ConsumeFreshNibble gates on the engine's
-        // own rising-edge marker so each assembled nibble reaches
-        // the watcher exactly once, in order. Byte-identical for
-        // the CPU-visible read path.
-        if (m_engine[m_activeDrive].ConsumeFreshNibble (fresh))
-        {
-            m_addrMarkWatcher.ObserveNibble (fresh);
-            m_access[m_activeDrive].ObserveRead (m_quarterTrack[m_activeDrive], fresh, static_cast<uint32_t> (m_engine[m_activeDrive].GetBitPosition()),
-                                                 static_cast<uint32_t> (m_engine[m_activeDrive].GetCurrentTrackBits()));
-        }
-
-        // During the spin-up window the CPU sees 0x80 (MSB set, data garbage)
-        // while the real latch value above still drove the watcher.
-        result = (m_motorSpinupRemaining > 0) ? 0x80 : nibble;
-    }
-    else if (m_q6 && !m_q7)
-    {
-        sense  = m_activeDisk[m_activeDrive]->IsWriteProtected() ? 0x80 : 0x00;
-        result = sense;
-    }
-
-    return result;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HandlePhase
-//
-//  Update the phase mask, walk the head toward the newly-energized phase,
-//  clamp to legal range, then push the resulting quarter-track index into
-//  the active drive's engine.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::HandlePhase (int phase, bool on)
-{
-    // Stepper model ported clean-room from apple2js (MIT), disk2.ts
-    // setPhase + PHASE_DELTA. UTAIIe ch. 9 / Sather p. 9-12.
-    //
-    // Each drive's cog tracks its last-energized phase magnet (m_phase), NOT
-    // a position-derived magnet index. On each phase-ON event the selected
-    // drive's head moves PHASE_DELTA[m_phase][phase] half-tracks (= *2 quarter-tracks)
-    // toward the newly-energized magnet, then remembers the new phase.
-    // Phase-OFF events do not move the head -- the cog holds its detent.
-    //
-    // Because every delta is an even number of quarter-tracks, a normal
-    // two-phase DOS step lands the head on a whole- or half-track detent
-    // (quarter-track index even); it can never get marooned on an odd
-    // quarter-track between detents. The previous position-derived model
-    // (`(m_quarterTrack / 2) & 3`) could not distinguish qt N from qt N+1
-    // and would leave the head stuck one quarter-track off a real track,
-    // serving unformatted noise on narrow-band protected disks.
-    static constexpr int  kPhaseDelta[kPhaseCount][kPhaseCount] =
-    {
-        {  0,  1,  2, -1 },
-        { -1,  0,  1,  2 },
-        { -2, -1,  0,  1 },
-        {  1, -2, -1,  0 },
-    };
-
-
-
-    int  & quarterTrack = m_quarterTrack[m_activeDrive];
-    int  & cogPhase     = m_phase[m_activeDrive];
-    int    prevQt       = quarterTrack;
-    int    qtDelta      = 0;
-    int    postRaw      = prevQt;
-
-    if (on)
-    {
-        m_phases = static_cast<uint8_t> (m_phases | (1 << phase));
-    }
-    else
-    {
-        m_phases = static_cast<uint8_t> (m_phases & ~(1 << phase));
-    }
-
-    if (on)
-    {
-        qtDelta  = kPhaseDelta[cogPhase][phase] * 2;
-        cogPhase = phase;
-    }
-
-    postRaw       = prevQt + qtDelta;
-    quarterTrack += qtDelta;
-
-    if (quarterTrack < 0)
-    {
-        quarterTrack = 0;
-    }
-
-    if (quarterTrack > kMaxQuarterTrack)
-    {
-        quarterTrack = kMaxQuarterTrack;
-    }
-
-    m_engine[m_activeDrive].SetCurrentTrack (quarterTrack);
-
-    //  Each arrival at a quarter track counts once per drive, for the
-    //  inspector's Reads marks.
-    if (quarterTrack != prevQt)
-    {
-        m_visits[m_activeDrive][quarterTrack]++;
-    }
-
-    // Audio sink (FR-003 / FR-004). Fire only when the head actually
-    // moved (qtDelta != 0). Distinguish a normal step from a track-0 /
-    // max-track bump by checking the *unclamped* target position
-    // against the legal range -- if the raw move would have walked
-    // past a travel stop, the stepper is energized but the head can't
-    // move, producing the audible "thunk." Mutually exclusive: a
-    // single phase event produces either a step or a bump, never both.
-    if (qtDelta != 0 && m_audioSink != nullptr)
-    {
-        bool  bumped = (postRaw < 0) || (postRaw > kMaxQuarterTrack);
-
-        if (bumped)
-        {
-            m_audioSink->OnHeadBump();
-        }
-        else
-        {
-            m_audioSink->OnHeadStep (quarterTrack);
-        }
-    }
-
-    // Spec-006 FR-006: head-step / head-bump are mutually exclusive
-    // for any single HandlePhase invocation. Reuses the same bumped
-    // discriminator the audio sink uses above so the two sinks stay
-    // semantically aligned (a real bump is a bump for both).
-    if (qtDelta != 0 && m_eventSink != nullptr)
-    {
-        bool  bumped = (postRaw < 0) || (postRaw > kMaxQuarterTrack);
-
-        if (bumped)
-        {
-            m_eventSink->OnHeadBump (quarterTrack);
-        }
-        else
-        {
-            m_eventSink->OnHeadStep (prevQt, quarterTrack);
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdateEngineSelection
-//
-//  Drive select changes which engine sees motor-on. The non-selected
-//  engine freezes; the selected engine is set to the controller's motor
-//  state and to its own drive's head position. Each Disk II drive has its
-//  own stepper, so selecting a drive moves neither head.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::UpdateEngineSelection()
-{
-    int   other = m_activeDrive ^ 1;
-
-
-
-    m_engine[other].SetMotorOn (false);
-    m_engine[m_activeDrive].SetMotorOn (m_motorOn);
-    m_engine[m_activeDrive].SetCurrentTrack (m_quarterTrack[m_activeDrive]);
-    m_engine[m_activeDrive].SetShiftLoadMode (m_q6);
-    UpdateEngineWriteMode();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UpdateEngineWriteMode
-//
-//  Whether the selected drive takes the cells the data latch shifts out: Q7
-//  high. A Disk II card's drive is enabled through the spin-down, so it
-//  writes there.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::UpdateEngineWriteMode()
-{
-    m_engine[m_activeDrive].SetWriteMode (m_q7);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Tick
-//
-//  Pumps the active drive's engine. Inactive drive's engine sits idle
-//  (motor off via SetMotorOn (false)).
+//  The front end's timing, then a turn for the idle callback, which is busy
+//  during the card's spin-up.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1011,82 +208,14 @@ void Disk2Controller::Tick (uint32_t cpuCycles)
 {
     if (m_iwmMode)
     {
-        TickIwm (cpuCycles);
-        return;
+        m_iwmPort.Tick (cpuCycles);
     }
-
-    // Issue #67 deliverable 1: drain the spin-up counter before any
-    // other state advances. The bit cursor inside the per-drive
-    // engine still ticks normally (rotational position must be
-    // correct when the window closes) -- only the CPU-visible read
-    // dispatch suppresses real data during this window.
-    if (m_motorSpinupRemaining > 0)
+    else
     {
-        if (cpuCycles >= m_motorSpinupRemaining)
-        {
-            m_motorSpinupRemaining = 0;
-        }
-        else
-        {
-            m_motorSpinupRemaining -= cpuCycles;
-        }
+        m_card.Tick (cpuCycles);
     }
 
-    if (m_motorSpindownCycles > 0)
-    {
-        if (cpuCycles >= m_motorSpindownCycles)
-        {
-            m_motorSpindownCycles = 0;
-            m_motorOn             = false;
-            m_engine[0].SetMotorOn (false);
-            m_engine[1].SetMotorOn (false);
-            m_access[0].EndRead();
-            m_access[1].EndRead();
-
-            // FR-002: motor sound fades out only when the spindown
-            // timer actually expires -- NOT at the raw $C0E8 access.
-            // (Renamed from OnMotorStop in spec-006.)
-            if (m_audioSink != nullptr)
-            {
-                m_audioSink->OnMotorDisengaged();
-            }
-
-            // Spec-006 FR-006: OnMotorDisengaged fires on the
-            // true->false motor transition, which happens only here
-            // when the spindown counter actually expires.
-            if (m_eventSink != nullptr)
-            {
-                m_eventSink->OnMotorDisengaged();
-            }
-
-            // Motor-idle auto-flush: the operation is complete and this is
-            // the CPU thread that owns the disk writes, so it's a race-free
-            // moment to persist any dirty images (see
-            // SetMotorOffFlushCallback). Fires after the sinks so a
-            // debug-panel observer still records MotorDisengaged first.
-            if (m_motorOffFlushCallback)
-            {
-                m_motorOffFlushCallback();
-            }
-        }
-        else
-        {
-            m_motorSpindownCycles -= cpuCycles;
-        }
-    }
-
-    // When a CPU cycle source is attached, the engine bit cursor is
-    // driven exclusively via CatchUpToCpu at each $C0Ex access. Skip the
-    // per-instruction engine advance here to avoid double-counting
-    // cycles. Motor spin-up/spindown timers above still run off the bulk
-    // per-instruction count -- they're coarse-grained and don't need
-    // sub-instruction precision.
-    if (m_cpuCycleSource == nullptr)
-    {
-        AdvanceEngine (cpuCycles);
-    }
-
-    PumpIdleCallback (cpuCycles);
+    m_signals.PumpIdle (cpuCycles, m_card.GetMotorSpinupRemaining() > 0);
 }
 
 
@@ -1095,165 +224,26 @@ void Disk2Controller::Tick (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PumpIdleCallback
+//  Disk2Controller::MountDisk
 //
-//  Offers the CPU thread to whoever wants a quiet moment on it.
-//
-//  THE SPINDOWN HOOK CANNOT SERVE THIS. It fires on a motor-on to motor-off
-//  transition, so a guest that never touched the drive -- a machine sitting at
-//  a BASIC prompt, which is where a build loop leaves it -- reaches it never.
-//
-//  "NO OPERATION IN FLIGHT" IS SPIN-UP AND NOTHING ELSE. The controller has no
-//  notion of a transfer in progress; what it has is a window during which reads
-//  are suppressed because the drive has not come up to speed, and that window
-//  is precisely the moment when swapping the bytes under the guest would be
-//  seen. Between accesses with the motor running is otherwise as quiet a moment
-//  as the motor being off.
-//
-//  RATE-LIMITED, because Tick is pumped per instruction and the condition is
-//  nearly always true. Without the gate this would be an indirect call on
-//  essentially every instruction the machine executes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::PumpIdleCallback (uint32_t cpuCycles)
-{
-    bool  quiet = false;
-
-
-
-    //  Remembered across the whole window, not sampled at its end. Spin-up
-    //  lasts a few hundred cycles and the window is a frame, so a sample at
-    //  the boundary would nearly always find the drive quiet again and hand
-    //  out a turn in the middle of the very operation this avoids.
-    if (m_motorSpinupRemaining > 0)
-    {
-        m_busySinceIdleCallback = true;
-    }
-
-    m_cyclesSinceIdleCallback += cpuCycles;
-
-    if (m_cyclesSinceIdleCallback >= kIdleCallbackCycles)
-    {
-        quiet = !m_busySinceIdleCallback;
-
-        m_cyclesSinceIdleCallback = 0;
-        m_busySinceIdleCallback   = false;
-
-        if (quiet && m_idleCallback)
-        {
-            m_idleCallback();
-        }
-    }
-
-    return;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CatchUpToCpu
-//
-//  Issue #67. When a CPU cycle source is attached, pull the active
-//  drive's bit-stream engine forward to the CPU's current cycle count.
-//  Called from the top of Read/Write so by the time HandleSwitch /
-//  HandleReadDispatch run, the engine's m_bitPos reflects elapsed CPU
-//  time since the last access. The source is the sub-instruction bus
-//  cycle (Cpu6502::m_busCycle), current to the in-flight $C0Ex access
-//  rather than the instruction boundary -- matching AppleWin attributing
-//  the disk update to the exact bus cycle.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::CatchUpToCpu()
-{
-    uint64_t  now   = 0;
-    uint64_t  delta = 0;
-
-
-
-    // With no cycle source attached, Tick() drives the engine off the bulk
-    // per-instruction count instead and there is nothing to catch up to.
-    if (m_cpuCycleSource != nullptr)
-    {
-        now = *m_cpuCycleSource;
-
-        // A power cycle zeroes the CPU cycle counter (m_totalCycles, and
-        // hence the m_busCycle source this anchor tracks) but does NOT
-        // rewind m_lastCpuSync. Without re-anchoring, every catch-up after
-        // a power cycle sees now < m_lastCpuSync and bails, freezing the
-        // bit cursor until the counter climbs back past the stale anchor --
-        // a dead disk for as long as the prior session ran (the boot ROM
-        // spins on $C0EC reading a non-advancing latch the whole time).
-        // Re-anchor on any non-forward move so the next access resumes the
-        // normal forward advance. The == case is a same-cycle no-op.
-        if (now <= m_lastCpuSync)
-        {
-            m_lastCpuSync = now;
-        }
-        else
-        {
-            delta         = now - m_lastCpuSync;
-            m_lastCpuSync = now;
-
-            AdvanceEngine (static_cast<uint32_t> (delta));
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  AdvanceEngine
-//
-//  Moves the active drive's engine on by `cycles`, and with it the time
-//  since the CPU last loaded the write latch, which the IWM's HANDSHAKE
-//  register reports.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::AdvanceEngine (uint32_t cycles)
-{
-    m_engine[m_activeDrive].Tick (cycles);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MountDisk / EjectDisk / GetDisk
+//  Loads a file into the drive's empty disk. The insert goes to the sinks
+//  only after the load succeeds.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Disk2Controller::MountDisk (int drive, const string & path)
 {
-    HRESULT   hr = S_OK;
+    HRESULT  hr = S_OK;
 
 
 
     CBRAEx (drive >= 0 && drive < kDriveCount, E_INVALIDARG);
 
-    hr = m_disks[drive].Load (path);
+    hr = m_drives[(size_t) drive].Mount (path);
     CHR (hr);
 
-    m_activeDisk[drive] = &m_disks[drive];
-    m_engine[drive].SetDiskImage (m_activeDisk[drive]);
-
-    // Spec-006 FR-006: disk-insert event fires after the mount
-    // succeeds. Place before the Error label so we don't fire on a
-    // failed mount.
-    if (m_eventSink != nullptr)
-    {
-        m_eventSink->OnDiskInserted (drive);
-    }
+    m_recorder.NoteDiskChange (drive);
+    m_signals.OnDiskInserted (drive);
 
 Error:
     return hr;
@@ -1265,7 +255,7 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EjectDisk
+//  Disk2Controller::EjectDisk
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1276,16 +266,9 @@ void Disk2Controller::EjectDisk (int drive)
         return;
     }
 
-    m_disks[drive].Eject();
-    m_activeDisk[drive] = &m_disks[drive];
-    m_engine[drive].SetDiskImage (m_activeDisk[drive]);
-
-    // Spec-006 FR-006: disk-eject event fires after the slot has
-    // been physically detached and the engine repointed.
-    if (m_eventSink != nullptr)
-    {
-        m_eventSink->OnDiskEjected (drive);
-    }
+    m_drives[(size_t) drive].Eject();
+    m_recorder.NoteDiskChange (drive);
+    m_signals.OnDiskEjected (drive);
 }
 
 
@@ -1294,174 +277,23 @@ void Disk2Controller::EjectDisk (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetDisk
+//  Disk2Controller::SetExternalDisk
 //
-////////////////////////////////////////////////////////////////////////////////
-
-DiskImage * Disk2Controller::GetDisk (int drive)
-{
-    bool  inRange = (drive >= 0 && drive < kDriveCount);
-
-
-
-    return inRange ? m_activeDisk[drive] : nullptr;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SetExternalDisk
-//
-//  Phase 11 / T097. Re-points drive `drive` at an externally-owned
-//  DiskImage (typically owned by EmulatorShell's DiskImageStore so the
-//  store can drive auto-flush on eject / machine switch / power cycle /
-//  shutdown). Pass nullptr to restore the controller's internal disk.
+//  Points a drive at a disk the disk store has, so the store can write it
+//  back on an eject, a machine switch, a power cycle or a shutdown. Every
+//  call is a disk change for the recent nibbles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::SetExternalDisk (int drive, DiskImage * external)
 {
-    DiskImage *  next = nullptr;
-
-
-
-    if (drive >= 0 && drive < kDriveCount)
-    {
-        next = (external != nullptr) ? external : &m_disks[drive];
-
-        //  Every call is a bay change: another disk, an eject, or the same
-        //  file reloaded into the same image object at the same address.
-        //  Each starts the counts over.
-        m_visits[drive].fill (0);
-        m_access[drive].Clear();
-        m_isWriteBlocked[drive] = false;
-
-        m_activeDisk[drive] = next;
-        m_engine[drive].SetDiskImage (m_activeDisk[drive]);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  OnLatchLoad
-//
-//  The CPU loaded the write latch. With the motor running, spin-down
-//  included, the nibble goes to the record under the head and counts there;
-//  on a disk that cannot be written it goes nowhere, counts nothing, and
-//  the drive shows the write blocked. With the motor stopped nothing reaches
-//  the disk, and the //c's mode-register load never comes here.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::OnLatchLoad()
-{
-    DiskImage *  disk = m_activeDisk[m_activeDrive];
-
-
-
-    if (m_motorOn && disk != nullptr && disk->IsLoaded())
-    {
-        m_isWriteBlocked[m_activeDrive] = disk->IsWriteProtected();
-
-        if (!m_isWriteBlocked[m_activeDrive])
-        {
-            disk->CountGuestWrite (m_engine[m_activeDrive].GetSlot());
-            m_access[m_activeDrive].ObserveWrite (m_quarterTrack[m_activeDrive], static_cast<uint32_t> (m_engine[m_activeDrive].GetBitPosition()));
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetVisitCount
-//
-//  How many times the head arrived at a quarter track of a drive since its
-//  disk went in.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint32_t Disk2Controller::GetVisitCount (int drive, int quarterTrack) const
-{
-    bool  isIn = drive >= 0 && drive < kDriveCount && quarterTrack >= 0 && quarterTrack <= kMaxQuarterTrack;
-
-
-
-    return isIn ? m_visits[drive][quarterTrack] : 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsWriteBlocked
-//
-//  True once the guest's last write to the drive was dropped because the
-//  disk cannot be written.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Disk2Controller::IsWriteBlocked (int drive) const
-{
-    return drive >= 0 && drive < kDriveCount && m_isWriteBlocked[drive];
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  HasExternalDisk
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Disk2Controller::HasExternalDisk (int drive) const
-{
-    // An out-of-range drive has no disk at all, external or otherwise.
-    return drive >= 0
-        && drive < kDriveCount
-        && m_activeDisk[drive] != &m_disks[drive];
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NotifyDiskInserted / NotifyDiskEjected
-//
-//  Spec-006 bug 14b. Fires the IDisk2EventSink hooks without touching
-//  controller state. Used by EmulatorShell on the DiskImageStore +
-//  SetExternalDisk hot path so the debug window still sees user-facing
-//  insert / eject events on disks mounted outside MountDisk.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::NotifyDiskInserted (int drive)
-{
     if (drive < 0 || drive >= kDriveCount)
     {
         return;
     }
 
-    if (m_eventSink != nullptr)
-    {
-        m_eventSink->OnDiskInserted (drive);
-    }
+    m_drives[(size_t) drive].SetExternalDisk (external);
+    m_recorder.NoteDiskChange (drive);
 }
 
 
@@ -1470,21 +302,16 @@ void Disk2Controller::NotifyDiskInserted (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  NotifyDiskEjected
+//  Disk2Controller::SetEventSink
+//
+//  Safe to call from the UI thread between CPU slices.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::NotifyDiskEjected (int drive)
+void Disk2Controller::SetEventSink (ObserverSlot slot, IDisk2EventSink * sink) noexcept
 {
-    if (drive < 0 || drive >= kDriveCount)
-    {
-        return;
-    }
-
-    if (m_eventSink != nullptr)
-    {
-        m_eventSink->OnDiskEjected (drive);
-    }
+    m_signals.SetEventSink (slot, sink);
+    m_recorder.GetWatcher().SetEventSink (slot, sink);
 }
 
 
@@ -1493,34 +320,22 @@ void Disk2Controller::NotifyDiskEjected (int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Reset
+//  Disk2Controller::Reset
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::Reset()
 {
-    int   i = 0;
+    m_lines.Reset();
+    m_card.Reset();
+    m_iwmPort.Reset();
 
-
-
-    m_phases       = 0;
-    m_motorOn      = false;
-    m_motorSpindownCycles = 0;
-    m_motorSpinupRemaining = 0;
-    m_activeDrive  = 0;
-    m_q6           = false;
-    m_q7           = false;
-    m_iwmEnabled.fill (false);
-    m_iwm.Reset();
-
-    for (i = 0; i < kDriveCount; i++)
+    for (Disk2Drive & drive : m_drives)
     {
-        m_phase[i]        = 0;
-        m_quarterTrack[i] = 0;
-
-        m_engine[i].Reset();
-        m_engine[i].SetDiskImage (m_activeDisk[i]);
+        drive.Reset();
     }
+
+    m_recorder.GetWatcher().ResetState();
 }
 
 
@@ -1529,31 +344,18 @@ void Disk2Controller::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SoftReset
+//  Disk2Controller::SoftReset
 //
-//  Phase 4 / FR-034: //e soft reset clears the controller hardware state
-//  but PRESERVES the disk mounts. Dirty images flush back to host storage
-//  so a reset doesn't lose user writes (audit §10).
+//  A //e soft reset clears the controller's hardware state, and the disks
+//  stay in the drives. The disk store writes dirty images back first, from
+//  MachineHost::SoftReset, so every safeguard on a write applies, the
+//  reverse-execution pause and the replay flag among them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::SoftReset()
 {
-    HRESULT   hrFlush = S_OK;
-    int       drive   = 0;
-
-
-
     Reset();
-
-    for (drive = 0; drive < kDriveCount; drive++)
-    {
-        if (m_activeDisk[drive]->IsLoaded())
-        {
-            hrFlush = m_activeDisk[drive]->Flush();
-            IGNORE_RETURN_VALUE (hrFlush, S_OK);
-        }
-    }
 }
 
 
@@ -1562,30 +364,25 @@ void Disk2Controller::SoftReset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PowerCycle
+//  Disk2Controller::PowerCycle
 //
-//  Clears the controller hardware state and ejects the controller's internal
-//  disks, then selects them in both drives. A disk attached through
-//  SetExternalDisk is mounted in the DiskImageStore, which this call doesn't
-//  change; MachineHost::PowerCycle reconnects the drives to it afterward.
+//  Clears the hardware state and the recent nibbles, and puts each drive's
+//  empty disk back in it. A disk attached through SetExternalDisk is
+//  mounted in the disk store, which this call doesn't change;
+//  MachineHost::PowerCycle reconnects the drives to it afterward.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::PowerCycle (Prng & prng)
 {
-    int   drive = 0;
-
-
-
     UNREFERENCED_PARAMETER (prng);
 
     Reset();
+    m_recorder.GetNibbleRecord().Clear();
 
-    for (drive = 0; drive < kDriveCount; drive++)
+    for (Disk2Drive & drive : m_drives)
     {
-        m_disks[drive].Eject();
-        m_activeDisk[drive] = &m_disks[drive];
-        m_engine[drive].SetDiskImage (m_activeDisk[drive]);
+        drive.Eject();
     }
 }
 
@@ -1595,13 +392,14 @@ void Disk2Controller::PowerCycle (Prng & prng)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Create
+//  Disk2Controller::Create
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 unique_ptr<MemoryDevice> Disk2Controller::Create (const DeviceConfig & config, MemoryBus & bus)
 {
-    int   slot = config.hasSlot ? config.slot : 6;
+    constexpr int  kDefaultSlot = 6;
+    int            slot         = config.hasSlot ? config.slot : kDefaultSlot;
 
 
 
@@ -1616,24 +414,287 @@ unique_ptr<MemoryDevice> Disk2Controller::Create (const DeviceConfig & config, M
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetEventSink
+//  Disk2Controller::GetDiagnostics
 //
-//  Spec-006 FR-007: caller-owned IDisk2EventSink pointer (default
-//  nullptr). The controller never deletes it and never invokes
-//  anything on it from outside its own fire sites. Sink is also
-//  propagated to the embedded Disk2AddressMarkWatcher so the
-//  watcher fires its OnAddressMark / OnDataMarkRead notifications
-//  through the same sink, keeping the event stream chronologically
-//  interleaved on the dialog's ring.
-//
-//  Safe to call from the UI thread between CPU slices (mirrors the
-//  spec-005 audio-sink attach pattern). Pass nullptr to detach.
+//  Q6 and Q7 together select what the sequencer does: read, sense the write
+//  protect, shift out a write, or load the write latch. With the motor on,
+//  Q7 is whether the drive is reading or writing. The last address field is
+//  the one the watcher decoded last; a field not yet seen is "?".
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Disk2Controller::SetEventSink (IDisk2EventSink * sink) noexcept
+void Disk2Controller::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
 {
-    m_eventSink = sink;
-    m_addrMarkWatcher.SetEventSink (sink);
+    static constexpr const char * kModes[]   = { "read", "sense write protect", "write", "load write latch" };
+    constexpr int                    kQuarters  = 4;
+    constexpr int                    kHundredth = 25;   // hundredths of a track in a quarter
+    const Disk2Drive               & active     = m_lines.GetActive();
+    const Disk2NibbleEngine        & engine     = active.GetEngine();
+    const Disk2AddressMarkWatcher  & watcher    = m_recorder.GetWatcher();
+    int                              quarter    = m_lines.GetQuarterTrack();
+    int                              mode       = ((int) m_lines.IsQ7() << 1) | (int) m_lines.IsQ6();
+    const char                  * activity   = !m_lines.IsMotorOn() ? "idle" : (m_lines.IsQ7() ? "writing" : "reading");
+    DiagnosticsGroup              drive      { "Drive", {} };
+    DiagnosticsGroup              head       { "Head", {} };
+    DiagnosticsGroup              sequencer  { "Sequencer", {} };
+    auto                          field      = [] (char prefix, int value) { return (value < 0) ? std::format ("{}?", prefix) : std::format ("{}{}", prefix, value); };
+
+
+
+    drive.rows.push_back (MakeTextRow ("Active drive",   std::format ("{}", m_lines.GetActiveDrive() + 1)));
+    drive.rows.push_back (MakeTextRow ("Activity",       activity));
+
+    drive.rows.push_back (MakeFlagRow ("At speed",       m_card.IsMotorAtSpeed()));
+    drive.rows.push_back (MakeTextRow ("Spin-up left",   std::format ("{} cycles", m_card.GetMotorSpinupRemaining())));
+    drive.rows.push_back (MakeTextRow ("Spin-down left", std::format ("{} cycles", m_card.GetMotorSpindownCycles())));
+    drive.rows.push_back (MakeFlagRow ("Disk in drive",  active.HasDisk()));
+
+    head.rows.push_back (MakeTextRow ("Track",         std::format ("{}.{:02}", quarter / kQuarters, (quarter % kQuarters) * kHundredth)));
+    head.rows.push_back (MakeTextRow ("Quarter track", std::format ("{}", quarter)));
+    head.rows.push_back (MakeByteRow ("Phases",        m_lines.GetPhases(), { "", "", "", "", "PH3", "PH2", "PH1", "PH0" }));
+    head.rows.push_back (MakeTextRow ("Last address field", std::format ("{} {} {}", field ('T', watcher.GetCachedTrack()),
+                                                                                    field ('S', watcher.GetCachedSector()),
+                                                                                    field ('V', watcher.GetCachedVolume()))));
+
+    sequencer.rows.push_back (MakeTextRow ("Mode",            kModes[mode]));
+    sequencer.rows.push_back (MakeFlagRow ("Q6",              m_lines.IsQ6()));
+    sequencer.rows.push_back (MakeFlagRow ("Q7",              m_lines.IsQ7()));
+    sequencer.rows.push_back (MakeHexRow  ("Read latch",      engine.PeekReadLatch(), kByteDigits));
+    sequencer.rows.push_back (MakeTextRow ("Bit",             std::format ("{}", engine.GetBitPosition())));
+    sequencer.rows.push_back (MakeTextRow ("Nibbles read",    std::format ("{}", engine.GetReadNibbles())));
+    sequencer.rows.push_back (MakeTextRow ("Nibbles written", std::format ("{}", engine.GetWriteNibbles())));
+
+    snapshot.groups.push_back (std::move (drive));
+    snapshot.groups.push_back (std::move (head));
+    snapshot.groups.push_back (std::move (sequencer));
+    snapshot.visual = DiagnosticsDiskHead { quarter,
+                                            Disk2Drive::kMaxQuarterTrack,
+                                            m_lines.GetPhases(),
+                                            m_lines.IsMotorOn(),
+                                            m_lines.GetActiveDrive(),
+                                            { m_drives[0].GetQuarterTrack(), m_drives[1].GetQuarterTrack() } };
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SaveState
+//
+//  Each part's fields, in the order of the section's layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2Controller::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte   (m_lines.GetPhases());
+    writer.WriteByte   (static_cast<Byte> (m_lines.GetPhase()));
+    writer.WriteByte   (static_cast<Byte> (m_drives[0].GetQuarterTrack()));
+    writer.WriteByte   (static_cast<Byte> (m_drives[1].GetQuarterTrack()));
+    writer.WriteBool   (m_lines.IsMotorOn());
+    writer.WriteUInt32 (m_card.GetMotorSpindownCycles());
+    writer.WriteUInt32 (m_card.GetMotorSpinupRemaining());
+    writer.WriteByte   (static_cast<Byte> (m_lines.GetActiveDrive()));
+    writer.WriteBool   (m_lines.IsQ6());
+    writer.WriteBool   (m_lines.IsQ7());
+    writer.WriteBool   (m_iwmMode);
+    writer.WriteByte   (m_iwmPort.GetIwm().GetMode());
+    writer.WriteUInt32 (m_signals.GetCyclesSinceIdle());
+    writer.WriteBool   (m_signals.IsBusySinceIdle());
+    writer.WriteUInt64 (m_clock.GetLastSync());
+
+    for (const Disk2Drive & drive : m_drives)
+    {
+        hr = drive.GetEngine().SaveState (writer);
+        CHR (hr);
+    }
+
+    hr = m_recorder.GetWatcher().SaveState (writer);
+    CHR (hr);
+
+    hr = m_recorder.GetNibbleRecord().SaveState (writer);
+    CHR (hr);
+
+    m_iwmPort.SaveState (writer);
+
+    hr = writer.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::LoadState
+//
+//  Checks the phase mask, phase, head positions and drive select, and that
+//  the saved machine had the same IWM wiring, then sets each part. The
+//  engines, the watcher, the record and the IWM load inside this section
+//  (LoadParts). Before version 3 there was one head position for both
+//  drives, which each drive takes. Nothing goes through Reset or the switch
+//  handlers, so no motor or drive change goes to a sink and the motor-off
+//  flush does not run.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2Controller::LoadState (StateReader & reader)
+{
+    constexpr Byte  kPhaseMaskLimit = 1 << Disk2Drive::kPhaseCount;
+
+
+
+    HRESULT   hr                      = S_OK;
+    uint16_t  version                 = 0;
+    Byte      phases                  = 0;
+    Byte      phase                   = 0;
+    Byte      quarterTrack            = 0;     // drive 1's head, or both drives' before version 3
+    Byte      quarterTrack2           = 0;
+    bool      motorOn                 = false;
+    uint32_t  motorSpindownCycles     = 0;
+    uint32_t  motorSpinupRemaining    = 0;
+    Byte      activeDrive             = 0;
+    bool      q6                      = false;
+    bool      q7                      = false;
+    bool      iwmMode                 = false;
+    Byte      iwmModeReg              = 0;
+    uint32_t  cyclesSinceIdleCallback = 0;
+    bool      busySinceIdleCallback   = false;
+    uint64_t  lastCpuSync             = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    CBREx (version != kUnreleasedStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    reader.ReadByte (phases);
+    reader.ReadByte (phase);
+    reader.ReadByte (quarterTrack);
+
+    if (version >= kPerDriveHeadStateVersion)
+    {
+        reader.ReadByte (quarterTrack2);
+    }
+    else
+    {
+        quarterTrack2 = quarterTrack;
+    }
+
+    reader.ReadBool   (motorOn);
+    reader.ReadUInt32 (motorSpindownCycles);
+    reader.ReadUInt32 (motorSpinupRemaining);
+    reader.ReadByte   (activeDrive);
+    reader.ReadBool   (q6);
+    reader.ReadBool   (q7);
+    reader.ReadBool   (iwmMode);
+    reader.ReadByte   (iwmModeReg);
+    reader.ReadUInt32 (cyclesSinceIdleCallback);
+    reader.ReadBool   (busySinceIdleCallback);
+    reader.ReadUInt64 (lastCpuSync);
+
+    hr = LoadParts (reader, version, quarterTrack);
+    CHR (hr);
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+    CBREx (phases        <  kPhaseMaskLimit,              HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (phase         <  Disk2Drive::kPhaseCount,      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (quarterTrack  <= Disk2Drive::kMaxQuarterTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (quarterTrack2 <= Disk2Drive::kMaxQuarterTrack, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (activeDrive   <  kDriveCount,                  HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (iwmMode       == m_iwmMode,                    HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_lines.Restore (phases, phase, motorOn, activeDrive, q6, q7);
+    m_drives[0].SetQuarterTrack (quarterTrack);
+    m_drives[1].SetQuarterTrack (quarterTrack2);
+    m_card.Restore (motorSpindownCycles, motorSpinupRemaining);
+    m_signals.SetIdleWindow (cyclesSinceIdleCallback, busySinceIdleCallback);
+    m_clock.SetLastSync (lastCpuSync);
+
+    // The drive not selected when an older state was saved had its engine on
+    // whatever track it was last selected on; both heads are at the one saved
+    // position now.
+    if (version < kPerDriveHeadStateVersion)
+    {
+        m_drives[(size_t) (activeDrive ^ 1)].GetEngine().SetCurrentTrack (quarterTrack);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::LoadParts
+//
+//  The sections nested in the controller's: both engines, then from version
+//  2 the address-mark watcher (an older state starts it idle on the saved
+//  track), from version 3 the recent nibbles, and from version 4 the IWM.
+//  A //c state from before version 4 can't be put back, since it has no
+//  IWM; another machine's has no IWM to put back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Disk2Controller::LoadParts (StateReader & reader, uint16_t version, Byte quarterTrack)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    for (Disk2Drive & drive : m_drives)
+    {
+        hr = drive.GetEngine().LoadState (reader);
+        CHR (hr);
+    }
+
+    if (version >= kWatcherStateVersion)
+    {
+        hr = m_recorder.GetWatcher().LoadState (reader);
+        CHR (hr);
+    }
+    else
+    {
+        m_recorder.GetWatcher().ResetState();
+        m_recorder.GetWatcher().NoteHeadMoved (quarterTrack);
+    }
+
+    if (version >= kNibbleRecordStateVersion)
+    {
+        hr = m_recorder.GetNibbleRecord().LoadState (reader);
+        CHR (hr);
+    }
+    else
+    {
+        m_recorder.GetNibbleRecord().Clear();
+    }
+
+    CBREx (version >= kIwmStateVersion || !m_iwmMode, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    if (version >= kIwmStateVersion)
+    {
+        hr = m_iwmPort.LoadState (reader);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
+}

@@ -9,6 +9,7 @@
 
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "Devices/Printer/PngCodec.h"
+#include "Devices/Printer/RgbaImage.h"
 #include "Ui/InkWriter.h"
 
 
@@ -2367,4 +2368,19 @@ bool Win32ShellIcons::GetDriveInfo (const std::wstring & root, DriveInfo & outIn
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellIcons::IsFoundByType
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Win32ShellIcons::IsFoundByType (const std::wstring & path, bool isDirectory)
+{
+    return GetCacheKey (path, isDirectory).starts_with (kExtensionKeyPrefix);
 }

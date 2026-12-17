@@ -14,6 +14,7 @@
 #include "Core/Prng.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Core/JsonValue.h"
 
 
 

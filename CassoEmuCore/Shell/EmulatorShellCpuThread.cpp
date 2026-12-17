@@ -1,8 +1,10 @@
 #include "Pch.h"
+#include "Shell/Components/ShellInput.h"
 
 #include "Devices/Tape/TapeTurboGovernor.h"
 
 #include "Shell/EmulatorShell.h"
+#include "Shell/ShellDebugger.h"
 #include "Shell/ClipboardManager.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSerialCard.h"
@@ -14,6 +16,15 @@
 #include "Shell/TapeManager.h"
 #include "Shell/Components/ShellAudio.h"
 #include "Shell/EmulatorShellInternal.h"
+#include "Shell/CpuCommandDispatcher.h"
+#include "Debugger/CpuManagerRunDriver.h"
+#include "Debugger/DebugSession.h"
+#include "Debugger/DebuggerController.h"
+#include "Debugger/Reverse/ReverseHost.h"
+#include "Core/TextEncoding.h"
+#include "Debugger/Channel/PipeSecurity.h"
+#include "Debugger/Channel/Win32NamedPipeApi.h"
+#include "Debugger/Channel/Win32PipeTransport.h"
 #include "AssetBootstrap.h"
 #include "Config/MonitorCatalog.h"
 #include "Config/MachineInputPrefs.h"
@@ -47,6 +58,7 @@
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FloppyTurboGovernor.h"
+#include "Shell/FrameCycleBudget.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
 #include "Shell/Layout/DriveRowLayout.h"
@@ -74,6 +86,7 @@
 #include "Seams/Win32IntentChannel.h"
 #include "Devices/Disk/PreservedCopy.h"
 #include "Core/TextEncoding.h"
+#include "Shell/DiskManager.h"
 
 
 
@@ -108,9 +121,9 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
     // Here rather than with the chrome prefs because both read state that is
     // seeded earlier: the mouse device exists by now, and
     // ApplyPersistedChromePrefs has already applied mouseConnected.
-    AdoptInputModeForMachine (uiPrefs, m_machine.GetConfig().machineId);
-    ApplyDefaultPointerForMachine();
-    SyncSelectorState();
+    m_input->AdoptInputModeForMachine (uiPrefs, m_machine.GetConfig().machineId);
+    m_input->ApplyDefaultPointerForMachine();
+    m_input->GetControllers().SyncPaddleSourceList();
 
     BAIL_OUT_IF (uiPrefs == nullptr, S_OK);
 
@@ -162,7 +175,24 @@ Error:
 
 void EmulatorShell::OnCpuThreadStart()
 {
+    HRESULT  hr = S_OK;
+
+
+
     m_audio->Start (m_machine.GetRefs().mockingboard);
+
+    // Reverse execution records from here, on the thread that runs the
+    // machine, which is built and power cycled by now. The settings are read
+    // once, here, and hold for every machine built after.
+    m_debugger->GetHistory().LoadSettings();
+    m_debugger->GetHistory().StartRecording();
+
+    // On the CPU thread, which is where the debugger lives from here on.
+    if (m_openDebuggerAtStart)
+    {
+        hr = m_debugger->OpenDebugger();
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 
@@ -177,6 +207,10 @@ void EmulatorShell::OnCpuThreadStart()
 
 void EmulatorShell::OnCpuThreadStop()
 {
+    // First, so the disks' held writes reach their files at shutdown.
+    m_debugger->GetHistory().StopRecording();
+
+    m_debugger->CloseDebugger();
     m_audio->Stop();
 }
 
@@ -198,7 +232,29 @@ void EmulatorShell::OnCpuThreadStop()
 
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
-    CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck });
+    InputRecord  input;
+    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
+
+
+
+    // Journaled before it is applied, so the stamp is the boundary the
+    // machine was at when the reset, power cycle or disk change landed. A
+    // power cycle that discards history is not part of it.
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
+    {
+        m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
+    }
+
+    CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    // After the power cycle warning, the machine starts fresh: recording
+    // begins again at the new power-on, which drops the keyframes, the input
+    // journal and the timeline's pictures of the history before it.
+    if (isDiscard)
+    {
+        m_debugger->GetHistory().StopRecording();
+        m_debugger->GetHistory().StartRecording();
+    }
 }
 
 
@@ -212,14 +268,31 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 //  The first of the ICpuMachineCommands overrides: each one outcome, over the
 //  machine.
 //
+//  With the debugger attached this is the debugger's own step into, so the
+//  session starts it, the frame loop runs it as it runs any other step, and
+//  the stop is announced and drawn like one. Without it, one instruction runs
+//  here and the screen is redrawn, since a paused machine runs no frame that
+//  would draw it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::StepInstruction()
 {
-    if (m_machine.GetCpu() != nullptr)
+    if (m_debugger->StepSession())
     {
-        m_machine.StepOne();
+        return;
     }
+
+    if (m_machine.GetCpu() == nullptr)
+    {
+        return;
+    }
+
+    m_machine.GetHostInput().Sample();
+    m_machine.GetRunner().StepOne();
+
+    m_renderer->RenderFramebuffer();
+    m_renderer->PublishFramebuffer();
 }
 
 
@@ -333,8 +406,8 @@ void EmulatorShell::ReportUthernetListenFailures()
 
     for (const W5100SocketBridge::ListenFailure & failure : failures)
     {
-        serial   = m_machine.GetSerialPortOnTcp (failure.port);
-        sentence = TextEncoding::NarrowToWide (W5100SocketBridge::DescribeListenFailure (failure, serial, m_machine.IsSerialPortOnCard (serial)));
+        serial   = m_machine.GetConnectors().GetSerialPortOnTcp (failure.port);
+        sentence = TextEncoding::NarrowToWide (W5100SocketBridge::DescribeListenFailure (failure, serial, m_machine.GetConnectors().IsSerialPortOnCard (serial)));
         text    += (text.empty() ? L"" : L"\n") + sentence;
 
         if (serial != 0)
@@ -393,6 +466,21 @@ void EmulatorShell::HoldAppleKeysThroughReset (bool openApple, bool closedApple)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HoldEscapeThroughReset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::HoldEscapeThroughReset()
+{
+    m_machine.HoldEscapeThroughReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConnectSerialPort
 //
 //  A machine without the port returns an error the dispatcher ignores. A
@@ -408,11 +496,11 @@ HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, 
 
 
 
-    hr = m_machine.ConnectSerialPort (port, device, m_streamFactory.get(), m_serialLog.get(), path);
+    hr = m_machine.GetConnectors().ConnectSerialPort (port, device, path);
 
     if (card != nullptr && card->GetSlot() == port)
     {
-        card->SetAttachmentProblem (FAILED (hr) ? MachineHost::DescribeAttachmentFailure (device, path) : std::string());
+        card->SetAttachmentProblem (FAILED (hr) ? MachineConnectors::DescribeAttachmentFailure (device, path) : std::string());
         m_serialCard->NoteMachineBuilt();
     }
 
@@ -431,7 +519,7 @@ HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, 
 
 HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 {
-    return m_machine.ConnectParallelPrinter (slot, attached);
+    return m_machine.GetConnectors().ConnectParallelPrinter (slot, attached);
 }
 
 
@@ -477,18 +565,28 @@ void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::s
 //  RequestReset
 //
 //  UI thread. The keys are read here because GetKeyState answers for the
-//  calling thread's queue; the CPU thread has no queue to ask.
+//  calling thread's queue, and the CPU thread has no queue. They are read
+//  with any of the app's windows in front, so Ctrl+Shift+Alt+R in the
+//  debugger reboots as it does in the emulator window.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::RequestReset()
 {
-    bool         foreground  = (GetForegroundWindow() == m_hwnd);
-    bool         openApple   = foreground && (GetKeyState (VK_LMENU) & 0x8000) != 0;
-    bool         closedApple = foreground && (GetKeyState (VK_RMENU) & 0x8000) != 0;
+    DWORD        processId   = 0;
+    bool         foreground  = false;
+    bool         openApple   = false;
+    bool         closedApple = false;
+    bool         escape      = false;
     std::string  payload;
 
 
+
+    GetWindowThreadProcessId (GetForegroundWindow(), &processId);
+    foreground  = processId == GetCurrentProcessId();
+    openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
+    closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
     {
@@ -498,6 +596,11 @@ void EmulatorShell::RequestReset()
     if (closedApple)
     {
         payload += "closed";
+    }
+
+    if (escape)
+    {
+        payload += " escape";
     }
 
     PostCommand (IDM_MACHINE_RESET, payload);
@@ -536,7 +639,7 @@ void EmulatorShell::ApplyLoadTurbo()
     floppyTurbo.Observe (hadActivity, now);
 
     isFloppy = floppyTurbo.ShouldRunAtMaximum (isEnabled, now, clockHz);
-    isTape   = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(), m_machine.GetTapeDeck(), now, clockHz);
+    isTape   = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(), m_machine.GetTape().GetDeck(), now, clockHz);
     reason   = ChooseTurboReason (m_cpuManager.GetSpeedMode() == SpeedMode::Maximum, m_isInstallTurbo.load (std::memory_order_acquire), isFloppy, isTape);
 
     // Not silenced. At Maximum speed the audio path keeps only what fits in
@@ -546,6 +649,48 @@ void EmulatorShell::ApplyLoadTurbo()
     {
         m_cpuManager.SetTurboReason (reason);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateAcceleratorSlowdown
+//
+//  A frame is slow when most of its cycles ran at the machine's clock. The
+//  shown turbo reason is updated here too, since both set the status bar's
+//  speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateAcceleratorSlowdown()
+{
+    Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    AcceleratorSpeedSample    sample;
+
+
+
+    //  A new machine starts with a new governor. An accelerator turned off in
+    //  the settings is reported as off from the first frame.
+    if (accelerator != m_governedAccelerator)
+    {
+        m_governedAccelerator = accelerator;
+        m_slowdownGovernor.Reset ((accelerator != nullptr && !m_machine.GetConfig().accelerator) ? SlowdownReason::Off
+                                                                                                 : SlowdownReason::None);
+    }
+
+    if (accelerator != nullptr)
+    {
+        sample = accelerator->TakeSpeedSample();
+        m_slowdownGovernor.Observe (sample.slowCycles * 2 > sample.cycles, sample.reason);
+    }
+
+    m_cpuManager.SetSlowdownReason (m_slowdownGovernor.GetShownReason());
+
+    m_turboDisplay.Observe (m_cpuManager.GetTurboReason());
+    m_cpuManager.SetShownTurboReason (m_turboDisplay.GetShownReason());
 }
 
 
@@ -583,40 +728,15 @@ void EmulatorShell::RunOneFrame()
 
 void EmulatorShell::RunCpuThreadFrame()
 {
-    FrameSignature  current;
-    FrameSignature  lastRendered;
-    bool            needsRender = false;
-
-
+    // Running the machine from the past makes it live again.
+    m_debugger->GetHistory().RecordFrame();
 
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();
+    UpdateAcceleratorSlowdown();
     ReportUthernetListenFailures();
 
-    if (m_renderer->ShouldPublishFrame())
-    {
-        current.videoDirty = m_machine.GetMemoryBus().IsVideoDirty();
-        current.modeSig    = m_renderer->ComputeVideoModeSig();
-        current.flashOn    = m_renderer->ComputeFlashOn();
-        current.colorSig   = m_renderer->ComputeColorSig();
-
-        lastRendered.modeSig  = m_renderer->m_lastRenderModeSig;
-        lastRendered.flashOn  = m_renderer->m_lastRenderFlashOn;
-        lastRendered.colorSig = m_renderer->m_lastRenderColorSig;
-
-        needsRender = FramePacing::NeedsRender (current, lastRendered);
-    }
-
-    if (needsRender)
-    {
-        m_renderer->RenderFramebuffer();
-        m_renderer->PublishFramebuffer();
-
-        m_machine.GetMemoryBus().ClearVideoDirty();
-        m_renderer->m_lastRenderModeSig  = current.modeSig;
-        m_renderer->m_lastRenderFlashOn  = current.flashOn;
-        m_renderer->m_lastRenderColorSig = current.colorSig;
-    }
+    m_renderer->PublishFrameIfChanged();
 
     //  Publish each drive's head and counts for a visible disk inspector, and
     //  check any apply that waits for a safe point again.
@@ -630,51 +750,35 @@ void EmulatorShell::RunCpuThreadFrame()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TickKeyboardAutoRepeat
+//  RunWatchedSlice
 //
-//  Advances the //e keyboard's auto-repeat cadence by the real time since the
-//  previous CPU-thread frame.
-//
-//  The cadence used to be counted in guest cycles, ticked once per
-//  instruction. That reads as authentic and is not: the //e's repeat is
-//  generated in the keyboard encoder, off an oscillator that knows nothing
-//  about the 6502, and a typist's finger rests in real seconds either way. So
-//  the guest clock dragged it along -- Double repeated at twice the rate off
-//  half the delay, and Maximum, which runs uncapped at tens of times real,
-//  turned a held key into hundreds of characters a second and made the
-//  machine impossible to type on.
-//
-//  Once a frame is resolution enough for a 500 ms delay and a 15 cps rate,
-//  and the clock read replaces one call per instruction. The stamp is
-//  advanced by the whole microseconds handed over rather than set to now, so
-//  the sub-microsecond remainder is carried instead of being dropped every
-//  frame -- at Maximum speed the frames are short enough for that to matter.
+//  One slice. Behind live, with input held back, the devices report a read
+//  the held input would change for this slice only, so neither a reverse
+//  command's replay nor a debugger's look at the machine between slices can
+//  count as the guest reading it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::TickKeyboardAutoRepeat()
+uint32_t EmulatorShell::RunWatchedSlice (uint32_t sliceTarget, const DebuggerSliceHooks & hooks)
 {
-    uint32_t  elapsed = 0;
+    bool      isWatching = hooks.isBehindLive && hooks.heldInputWatch->Refresh();
+    uint32_t  actual     = 0;
 
 
 
-    if (m_machine.GetRefs().keyboard == nullptr)
+    if (isWatching)
     {
-        return;
+        m_machine.SetHeldInputWatch (hooks.heldInputWatch);
     }
 
-    // The first frame since the machine came up starts the interval rather
-    // than reporting the whole time since the epoch, and a stall is charged
-    // once at the device's initial delay: the device caps anything past it at
-    // one repeat anyway. Both rules are the clock's, and tested there.
-    elapsed = m_renderer->m_frameClock.TakeKeyRepeatElapsedUs (AppleKeyboard::kKeyRepeatDelayUs);
+    actual = static_cast<uint32_t> (m_machine.GetRunner().RunCycles (sliceTarget));
 
-    if (elapsed == 0)
+    if (isWatching)
     {
-        return;
+        m_machine.SetHeldInputWatch (nullptr);
     }
 
-    m_machine.GetRefs().keyboard->TickAutoRepeat (static_cast<uint32_t> (elapsed));
+    return actual;
 }
 
 
@@ -714,22 +818,31 @@ void EmulatorShell::TickKeyboardAutoRepeat()
 //  the audio and video cadence stay at their real rates and only the guest
 //  runs faster.
 //
+//  The target runs the cycle count to the next frame boundary rather than a
+//  fixed frame's worth past wherever the last pass ended. FrameCycleBudget
+//  says why: the last instruction's overshoot is repaid, and a pass a stop
+//  cut short is finished rather than restarted.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::ExecuteCpuSlices()
 {
-    static constexpr uint32_t kSliceCycles = 1023;
-
-
-
-    HRESULT   hr              = S_OK;
-    uint32_t  targetCycles    = m_cyclesPerFrame;
-    SpeedMode speed           = m_cpuManager.GetEffectiveSpeedMode();
-    bool      audioActive     = false;
-    double    cyclesPerSample = 0.0;
-    uint32_t  sliceTarget     = 0;
-    uint32_t  sliceActual     = 0;
-    uint32_t  numSamples      = 0;
+    HRESULT                   hr              = S_OK;
+    uint32_t                  nominalCycles   = m_cyclesPerFrame;
+    uint32_t                  targetCycles    = 0;
+    uint32_t                  executed        = 0;
+    SpeedMode                 speed           = m_cpuManager.GetEffectiveSpeedMode();
+    bool                      audioActive     = false;
+    bool                      isSilent        = false;
+    double                    cyclesPerSample = 0.0;
+    uint32_t                  sliceTarget     = 0;
+    uint32_t                  sliceActual     = 0;
+    uint32_t                  numSamples      = 0;
+    Byte                      pasted          = 0;
+    bool                      isPauseLanding  = false;
+    bool                      hasRunEnded     = false;
+    const DebuggerSliceHooks  hooks           = m_debugger->GetSliceHooks();   // the slices touch the debugger only through these
+    const bool                isBehindLive    = hooks.isBehindLive;
 
 
 
@@ -743,7 +856,12 @@ void EmulatorShell::ExecuteCpuSlices()
 
     // Real time, not the cycle budget below: the keyboard's repeat cadence is
     // the one thing in this frame that must not follow the emulated clock.
-    TickKeyboardAutoRepeat();
+    // Behind live the keyboard holds a recorded position, whose repeats the
+    // replay applies from the journal.
+    if (!isBehindLive)
+    {
+        m_input->TickKeyboardAutoRepeat();
+    }
 
     audioActive = (m_machine.GetRefs().speaker != nullptr && m_audio->IsOutputUp());
 
@@ -757,7 +875,23 @@ void EmulatorShell::ExecuteCpuSlices()
 
     if (speed == SpeedMode::Double)
     {
-        targetCycles *= 2;
+        nominalCycles *= 2;
+    }
+
+    if (m_machine.GetCpu() != nullptr)
+    {
+        targetCycles = FrameCycleBudget::GetTarget (nominalCycles, m_machine.GetCpu()->GetTotalCycles());
+
+        // A pending pause shortens this pass to the share of the frame that
+        // matches how far through the host tick it was asked for.
+        isPauseLanding = hooks.runDriver != nullptr && hooks.runDriver->IsPausePending();
+
+        if (isPauseLanding)
+        {
+            targetCycles = FrameCycleBudget::GetPauseTarget (nominalCycles,
+                                                             m_machine.GetCpu()->GetTotalCycles(),
+                                                             hooks.runDriver->GetPauseFraction());
+        }
     }
 
     if (audioActive)
@@ -767,25 +901,85 @@ void EmulatorShell::ExecuteCpuSlices()
         m_machine.GetRefs().speaker->BeginFrame();
     }
 
-    for (uint32_t executed = 0; executed < targetCycles; )
+    while (executed < targetCycles)
     {
+        // A pause asked for while this pass runs ends it here, on the
+        // instruction boundary RunCycles stopped the last slice at, rather
+        // than at the end of the frame. The pass after the resume runs the
+        // rest of the frame.
+        if (m_cpuManager.IsPaused())
+        {
+            break;
+        }
+
         sliceTarget = targetCycles - executed;
 
-        if (sliceTarget > kSliceCycles)
+        if (sliceTarget > FrameCycleBudget::kSliceCycles)
         {
-            sliceTarget = kSliceCycles;
+            sliceTarget = FrameCycleBudget::kSliceCycles;
+        }
+
+        if (hooks.runDriver != nullptr)
+        {
+            sliceTarget = hooks.runDriver->LimitSlice (sliceTarget);
         }
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
-        if (m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
+        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
         {
             m_isInstallTurbo.store (false, std::memory_order_release);
         }
 
-        m_clipboardManager->DrainPasteBuffer (sliceTarget);
+        pasted = isBehindLive ? 0 : m_clipboardManager->DrainPasteBuffer (sliceTarget);
 
-        sliceActual = static_cast<uint32_t> (m_machine.RunCycles (sliceTarget));
+        if (pasted != 0)
+        {
+            m_machine.GetHostInput().Record (InputKind::PasteChar, pasted, 0, {});
+        }
+
+        // Recording history: journal what the UI thread wrote since the last
+        // slice, here where the machine first holds it. Off, one bool test.
+        m_machine.GetHostInput().Sample();
+
+        sliceActual = RunWatchedSlice (sliceTarget, hooks);
+        executed   += sliceActual;
+
+        // Behind live, the slice ended after a read that input held back
+        // would change: the machine stops there and the user is asked.
+        if (hooks.heldInputWatch->HasHit())
+        {
+            m_debugger->GetDivergence().StopForHeldInputRead();
+            hasRunEnded = true;
+            break;
+        }
+
+        // A debugger run ends HERE, on the thread that ran it, because this is
+        // where a stop becomes observable: the hook stopped the CPU partway
+        // through the slice above, which is why RunCycles came back short.
+        // Carrying on with the rest of the frame would run the guest past the
+        // instruction the client was told it stopped on.
+        //
+        // AHEAD OF THE ZERO TEST BELOW: a stop before the slice's first
+        // instruction runs nothing, and a run told nothing of it never ends.
+        // The machine then stays running at the breakpoint.
+        //
+        // A debugger step is silent: whether this slice belonged to one is
+        // read before the run can end, and its speaker toggles are dropped
+        // rather than played, here or with the next run's first slice.
+        isSilent = hooks.runDriver != nullptr && hooks.runDriver->IsSilent();
+
+        if (audioActive && isSilent)
+        {
+            m_machine.GetRefs().speaker->ClearTimestamps();
+            m_machine.GetRefs().speaker->BeginFrame();
+        }
+
+        if (hooks.runDriver != nullptr && hooks.runDriver->OnSliceExecuted (sliceActual))
+        {
+            hasRunEnded = true;
+            break;
+        }
 
         // No CPU (a rebuild failed after teardown): nothing advances, so
         // leave rather than spin on a budget no one can consume.
@@ -793,8 +987,6 @@ void EmulatorShell::ExecuteCpuSlices()
         {
             break;
         }
-
-        executed += sliceActual;
 
         // The Apple keys held through a reset are held for a count of
         // emulated cycles, the firmware's own timeline.
@@ -805,16 +997,16 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // The recorder stops itself at the end of the tape and refreshes what
         // the deck shows, on emulated time like everything else here.
-        m_machine.GetTapeDeck().Update (*m_machine.GetCpu()->GetBusCyclePtr());
+        m_machine.GetTape().GetDeck().Update (*m_machine.GetCpu()->GetBusCyclePtr());
         ApplyLoadTurbo();
 
-        if (m_machine.GetTapeDeck().HasPendingRecording())
+        if (m_machine.GetTape().GetDeck().HasPendingRecording())
         {
-            hr = m_tapeDeck->GetManager()->CommitPendingRecording (m_machine.GetTapeDeck());
+            hr = m_tapeDeck->GetManager()->CommitPendingRecording (m_machine.GetTape().GetDeck());
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
 
-        if (audioActive)
+        if (audioActive && !isSilent)
         {
             numSamples = m_audio->TakeSamplesFor (sliceActual, cyclesPerSample);
 
@@ -829,5 +1021,12 @@ void EmulatorShell::ExecuteCpuSlices()
             m_machine.GetRefs().speaker->ClearTimestamps();
             m_machine.GetRefs().speaker->BeginFrame();
         }
+    }
+
+    // The shortened pass reached its landing point. A stop on the way, such
+    // as a breakpoint, ended the pass and the pause along with it.
+    if (isPauseLanding && !hasRunEnded)
+    {
+        hooks.runDriver->OnPausePointReached (executed);
     }
 }

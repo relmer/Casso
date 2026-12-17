@@ -606,6 +606,35 @@ public:
     }
 
 
+    //  A Private Use Area character in a label is an icon: it is drawn in the
+    //  icon face, between the runs of text on either side.
+    TEST_METHOD (Label_DrawsAnIconGlyphInTheIconFace)
+    {
+        Fixture                        f;
+        std::vector<RecordedTextCall>  runs;
+
+
+
+        f.alpha->label = L"4 MHz (\xE74E 1 MHz)";
+        f.Build();
+        f.LayoutAt (FullWidthWithAlpha (f, f.alpha->label.c_str()));
+        f.bar.Paint (f.painter, f.text, f.theme);
+
+        for (const RecordedTextCall & c : f.text.Calls())
+        {
+            if (c.text == L"4 MHz (" || c.text == L"\xE74E" || c.text == L" 1 MHz)")
+            {
+                runs.push_back (c);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 3, runs.size());
+        Assert::IsTrue   (runs[1].fontFamily != runs[0].fontFamily, L"the icon has its own face");
+        Assert::IsTrue   (runs[2].fontFamily == runs[0].fontFamily);
+        Assert::IsTrue   (runs[0].x < runs[1].x && runs[1].x < runs[2].x, L"left to right");
+    }
+
+
     TEST_METHOD (Dispatch_FiresOnceOnDownAndUpOnOneEntry)
     {
         Fixture  f;
@@ -890,6 +919,62 @@ public:
     }
 
 
+    //  With keyboard stops on, the bar is one control in a window's tab order:
+    //  Tab and the arrows step over a disabled button, Tab past the last
+    //  moves the focus out of the bar, and Enter presses the focused button.
+    TEST_METHOD (KeyboardStops_TabAndArrowsMoveBetweenEnabledButtons)
+    {
+        Fixture           f;
+        std::vector<int>  stops;
+        DxuiKeyEvent      tab      = { DxuiKeyEventKind::Down, VK_TAB,    false, false, false, false };
+        DxuiKeyEvent      backTab  = { DxuiKeyEventKind::Down, VK_TAB,    false, true,  false, false };
+        DxuiKeyEvent      left     = { DxuiKeyEventKind::Down, VK_LEFT,   false, false, false, false };
+        DxuiKeyEvent      right    = { DxuiKeyEventKind::Down, VK_RIGHT,  false, false, false, false };
+        DxuiKeyEvent      enter    = { DxuiKeyEventKind::Down, VK_RETURN, false, false, false, false };
+
+
+        f.gammaEnabled = false;
+        f.Build();
+        f.LayoutAt (f.FullWidth());
+        f.bar.SetKeyboardStops (true);
+
+        Assert::IsTrue (f.bar.IsFocusable(), L"the bar is a tab stop");
+
+        f.bar.OnFocusEntered (true);
+        stops.push_back (f.bar.GetFocusIndex());
+
+        while (f.bar.OnKey (tab) && stops.size() < 10)
+        {
+            stops.push_back (f.bar.GetFocusIndex());
+        }
+
+        Assert::IsTrue (stops.size() >= 4, L"Tab moves to each enabled button");
+        Assert::AreEqual (0, stops[0]);
+        Assert::AreEqual (1, stops[1]);
+        Assert::AreEqual (3, stops[2], L"Tab steps over the disabled button");
+        Assert::AreEqual (4, stops[3]);
+
+        f.bar.OnFocusEntered (true);
+        Assert::IsFalse (f.bar.OnKey (backTab), L"Shift+Tab before the first button moves the focus out of the bar");
+
+        Assert::IsTrue   (f.bar.OnKey (left));
+        Assert::AreEqual (0, f.bar.GetFocusIndex(), L"Left stops at the first button");
+        Assert::IsTrue   (f.bar.OnKey (right));
+        Assert::IsTrue   (f.bar.OnKey (right));
+        Assert::AreEqual (3, f.bar.GetFocusIndex(), L"Right steps over the disabled button");
+
+        f.bar.OnFocusEntered (false);
+        Assert::AreEqual (stops.back(), f.bar.GetFocusIndex(), L"Shift+Tab into the bar starts on the last button");
+
+        f.bar.OnFocusEntered (true);
+        Assert::IsTrue   (f.bar.OnKey (enter));
+        Assert::AreEqual (1, f.lastDispatched, L"Enter presses the focused button");
+
+        f.bar.OnFocusChanged (false);
+        Assert::AreEqual (-1, f.bar.GetFocusIndex(), L"the mark goes with the focus");
+    }
+
+
     TEST_METHOD (Keyboard_EnterOnDropDownOpensItsList)
     {
         Fixture  f;
@@ -1120,5 +1205,36 @@ public:
         Assert::IsFalse (f.bar.IsInSeeMore (1));
         Assert::IsTrue  (f.bar.IsInSeeMore (2), L"However wide the strip");
         Assert::IsFalse (f.bar.IsInSeeMore (DxuiToolbar::kSeeMoreId));
+    }
+
+
+
+    //  The grab handle is a narrow band of single dots in two alternating
+    //  columns, inside the margins at each end of the grip.
+    TEST_METHOD (TheGripIsANarrowBandOfAlternatingDots)
+    {
+        RECT                                grip  = { 0, 0, 12, 30 };
+        std::vector<DxuiToolbar::GripDot>   dots  = DxuiToolbar::GetGripDots (grip, false, 1.0f, 4.0f);
+        float                               left  = 1000.0f;
+        float                               right = -1000.0f;
+        std::set<float>                     rows;
+
+
+
+        Assert::IsFalse (dots.empty());
+
+        for (const DxuiToolbar::GripDot & each : dots)
+        {
+            left  = std::min (left,  each.x);
+            right = std::max (right, each.x + each.size);
+            rows.insert (each.y);
+
+            Assert::AreEqual (1.0f, each.size, L"a single dot");
+            Assert::IsTrue   (each.y >= 4.0f && each.y + each.size <= 26.0f, L"inside the margins");
+        }
+
+        Assert::AreEqual (3.0f, right - left, L"three dots wide, two columns a dot apart");
+        Assert::AreEqual (dots.size(), rows.size(), L"no two dots share a row: the columns alternate");
+        Assert::IsTrue   (DxuiToolbar::GetGripDots (grip, false, 0.0f, 4.0f).empty());
     }
 };

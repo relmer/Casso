@@ -946,12 +946,14 @@ public:
 
     TEST_METHOD (Paint_HoveredRowUsesHoverTextColors)
     {
+        //  Light on dark, past the menu's minimum text contrast, so each color
+        //  is drawn as given.
         constexpr uint32_t  kBg         = 0xFF000000;
-        constexpr uint32_t  kHover      = 0xFF505050;
-        constexpr uint32_t  kText       = 0xFF101010;
-        constexpr uint32_t  kHoverText  = 0xFF202020;
-        constexpr uint32_t  kAccel      = 0xFF303030;
-        constexpr uint32_t  kHoverAccel = 0xFF404040;
+        constexpr uint32_t  kHover      = 0xFF202020;
+        constexpr uint32_t  kText       = 0xFFF0F0F0;
+        constexpr uint32_t  kHoverText  = 0xFFE0E0E0;
+        constexpr uint32_t  kAccel      = 0xFFD0D0D0;
+        constexpr uint32_t  kHoverAccel = 0xFFC0C0C0;
         constexpr uint32_t  kBorder     = 0xFF606060;
         constexpr uint32_t  kDivider    = 0xFF707070;
         constexpr int       kGammaRow   = 3;

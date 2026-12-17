@@ -15,6 +15,7 @@
 Cpu6502::Cpu6502()
     : Cpu()
 {
+    m_trace.SetCycleSources (&m_totalCycles, &m_cycleBase);
 }
 
 

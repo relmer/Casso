@@ -24,6 +24,7 @@
 #include "../Ui/DriveWidgetState.h"
 #include "../resource.h"
 #include "CpuManager.h"
+#include "Devices/Disk/MountDiagnosis.h"
 
 
 
@@ -487,7 +488,7 @@ HRESULT DiskManager::MountFloppy (
     // sink, so re-pointing the controller, re-applying write protection, the
     // debug event, and the door and its sound all happen in OnBayChange,
     // from inside this call. Cold-boot suppression of the sound is there too.
-    hr = m_machine.InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
+    hr = m_machine.GetStorage().InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
     CHR (hr);
 
     // Persist this drive's mount path so the next launch / next time
@@ -588,8 +589,12 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
     //  Re-point the controller at what the store now holds -- the new image on
     //  an insert or a swap, null on an eject, which restores the internal disk.
-    //  This sink replaces MachineHost's, so it makes the same call.
-    m_machine.ConnectDiskToController (slot, drive);
+    //  This sink replaces MachineHost's, so it makes the same call. A
+    //  restored state has the same image in the bay.
+    if (change != BayChange::Restored)
+    {
+        m_machine.GetStorage().ConnectDiskToController (slot, drive);
+    }
 
     //  Re-assert the effective write protection on a disk that just arrived:
     //  the user's per-drive preference plus the backing file's read-only state.
@@ -605,11 +610,11 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
     {
         if (inserted)
         {
-            controller->NotifyDiskInserted (drive);
+            controller->GetSignals().OnDiskInserted (drive);
         }
         else
         {
-            controller->NotifyDiskEjected (drive);
+            controller->GetSignals().OnDiskEjected (drive);
         }
     }
 
@@ -687,6 +692,14 @@ void DiskManager::RemountSlot6Disks()
     int          drive   = 0;
 
 
+
+    // A remount flushes the disk and reads its file back. While reverse
+    // execution holds the disks, a reset and a power cycle write nothing and
+    // keep the disks as the machine has them.
+    if (m_diskStore.IsFlushHeld())
+    {
+        return;
+    }
 
     for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
     {
@@ -899,7 +912,7 @@ void DiskManager::UpdateDriveWidgets()
 
         if (controller != nullptr)
         {
-            auto &  engine = controller->GetEngine (drive);
+            auto &  engine = controller->GetDrive (drive).GetEngine();
             motorOn = engine.IsMotorOn();
             reads   = engine.GetReadNibbles();
             writes  = engine.GetWriteNibbles();

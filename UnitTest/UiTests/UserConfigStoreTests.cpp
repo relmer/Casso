@@ -7,6 +7,8 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "HResultAssert.h"
+#include "Config/GlobalUserPrefs.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -2415,6 +2417,34 @@ public:
     }
 
 
+    TEST_METHOD (Merge_EnablementForASlotTheMachineLacks_IsDropped)
+    {
+        JsonValue  m;
+
+
+
+        JsonValue d = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 4, "device": "mockingboard-c" },
+                { "slot": 6, "device": "disk-ii" }
+            ]
+        })JSON");
+
+        //  An enablement saved for a card in slot 3, which this machine's
+        //  config does not have, with no device or ROM of its own.
+        JsonValue u = ParseOrFail (R"JSON({
+            "slots": [
+                { "slot": 3, "enabled": true }
+            ]
+        })JSON");
+
+        m = UserConfigStore::MergeJson (d, u);
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (d, m),
+                        L"an enablement with no card must not become a slot entry");
+    }
+
+
     TEST_METHOD (Merge_ChangesToACardNoLongerShipped_AreDropped)
     {
         JsonValue  m;
@@ -2564,5 +2594,155 @@ public:
 
         Assert::IsTrue  (FAILED (hr));
         Assert::IsFalse (fs.Exists (store.GetUserPrefsFilePath()), L"a read writes nothing");
+    }
+
+
+    TEST_METHOD (AnUpdatesNewCardIsMergedWithTheUsersChange)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        std::string         text;
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", ParseOrFail (s_kpszStockWithSerial), fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false},{"slot":5,"device":"super-serial-card"}])"), GetSlotsText (merged));
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty(), L"no conflict");
+        }
+
+        hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", text);
+        AssertSucceeded (hr);
+        Assert::IsTrue (text.find ("super-serial-card") != std::string::npos, L"the merge is saved with the new stock cards");
+    }
+
+
+    TEST_METHOD (ASlotBothChangedIsAConflictUntilResolved)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        JsonValue           stock    = ParseOrFail (s_kpszStockWithSerialInSlot4);
+        std::string         before;
+        std::string         after;
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", before);
+        AssertSucceeded (hr);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false}])"), GetSlotsText (merged), L"the user's card until resolved");
+            Assert::AreEqual (size_t (1), store.GetCardConflicts ("Apple2e").size());
+
+            hr = fs.ReadAllText (L"C:\\Casso\\UserPrefs.json", after);
+            AssertSucceeded (hr);
+            Assert::AreEqual (before, after, L"nothing saved before the user picks");
+
+            hr = store.ResolveCards ("Apple2e", stock, { true }, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"super-serial-card"}])"), GetSlotsText (merged));
+        }
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"super-serial-card"}])"), GetSlotsText (merged), L"the pick is saved");
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty());
+        }
+    }
+
+
+    TEST_METHOD (AConflictResolvedWithNoPicksKeepsTheUsersCard)
+    {
+        InMemoryFileSystem  fs;
+        JsonValue           merged;
+        JsonValue           stock    = ParseOrFail (s_kpszStockWithSerialInSlot4);
+        HRESULT             hr       = S_OK;
+
+
+
+        SaveCardChange (fs);
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.ResolveCards ("Apple2e", stock, {}, fs, merged);
+            AssertSucceeded (hr);
+        }
+
+        {
+            UserConfigStore  store (L"C:\\Casso");
+
+
+
+            hr = store.Load ("Apple2e", stock, fs, merged);
+            AssertSucceeded (hr);
+
+            Assert::AreEqual (std::string (R"([{"slot":4,"device":"mockingboard","enabled":false}])"), GetSlotsText (merged));
+            Assert::IsTrue   (store.GetCardConflicts ("Apple2e").empty(), L"the conflict is settled");
+        }
+    }
+
+
+private:
+
+    static constexpr const char *  s_kpszStock                   = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard"}]})";
+    static constexpr const char *  s_kpszStockWithSerial         = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard"},{"slot":5,"device":"super-serial-card"}]})";
+    static constexpr const char *  s_kpszStockWithSerialInSlot4  = R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"super-serial-card"}]})";
+
+
+    //  The user turns off the stock Mockingboard in slot 4, and the change is
+    //  saved.
+    static void SaveCardChange (InMemoryFileSystem & fs)
+    {
+        UserConfigStore  store (L"C:\\Casso");
+        HRESULT          hr    = S_OK;
+
+
+
+        hr = store.SaveDelta ("Apple2e",
+                              ParseOrFail (R"({"$cassoMachineVersion":1,"slots":[{"slot":4,"device":"mockingboard","enabled":false}]})"),
+                              ParseOrFail (s_kpszStock),
+                              fs);
+        AssertSucceeded (hr);
+    }
+
+
+    static std::string GetSlotsText (const JsonValue & root)
+    {
+        const JsonValue  * slots = nullptr;
+
+
+
+        Assert::IsTrue (root.HasArray ("slots", slots), L"slots");
+
+        return JsonWriter::Write (*slots);
     }
 };

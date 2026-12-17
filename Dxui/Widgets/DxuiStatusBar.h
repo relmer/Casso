@@ -18,6 +18,10 @@
 //  into its neighbor. The band is as tall as the menu bar's strip, so a window
 //  with both reads as one set of chrome.
 //
+//  A field can also hold a meter at its right end, or be a meter itself,
+//  filled from its left with its text over the fill, and run an action when
+//  it is pressed, such as opening a popup above it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class DxuiStatusBar : public IDxuiControl
@@ -41,6 +45,34 @@ public:
         //  others, and the stretch field's text starts past it.
         bool          flow     = false;
 
+        //  A meter along the field's right end, meterWidthDip wide, filled
+        //  to meter (0 to 1) in meterArgb; the text takes the rest. A
+        //  negative meter draws none.
+        float         meter         = -1.0f;
+        uint32_t      meterArgb     = 0;
+        int           meterWidthDip = 0;
+
+        //  The whole field as a meter: its background filled from the left to
+        //  fill (0 to 1), blending from fillFromArgb at the left edge to
+        //  fillToArgb at the fill's end, with the text drawn over it in
+        //  white with a shadow so it reads over the fill and the band alike.
+        //  A negative fill draws none, and the text as usual.
+        float         fill          = -1.0f;
+        uint32_t      fillFromArgb  = 0;
+        uint32_t      fillToArgb    = 0;
+
+        //  A thin bar along the field's bottom, under its text, filled from
+        //  the left to bar (0 to 1), blending from barFromArgb at the left
+        //  edge to barToArgb at the bar's end. The text stays as usual. A
+        //  negative bar draws none.
+        float         bar           = -1.0f;
+        uint32_t      barFromArgb   = 0;
+        uint32_t      barToArgb     = 0;
+
+        //  Called with the field's rectangle, in the bounds' pixels, when the
+        //  field is pressed; a field without one ignores the mouse.
+        std::function<void (const RECT &)>  onClick;
+
         //  Painted over the field's cell after its text, as for an effect
         //  that marks work under way.
         std::function<void (IDxuiPainter &, const RECT &)>  overlay;
@@ -51,7 +83,19 @@ public:
 
     void  SetFields  (std::vector<Field> fields);
     void  SetText    (size_t index, std::wstring text);
+    void  SetMeter   (size_t index, float fraction, uint32_t argb);
+    void  SetFill    (size_t index, float fraction, uint32_t fromArgb, uint32_t toArgb);
+    void  SetBar     (size_t index, float fraction, uint32_t fromArgb, uint32_t toArgb);
     void  SetOverlay (size_t index, std::function<void (IDxuiPainter &, const RECT &)> overlay);
+    void  SetWidth   (size_t index, int widthDip);
+
+    //  The width in DIPs a fixed field needs to show the widest of texts
+    //  whole at the bar's font, padding included, or 0 when the renderer
+    //  cannot measure.
+    static int  MeasureFieldWidthDip (IDxuiTextRenderer & text, const std::vector<std::wstring> & texts);
+
+    //  The field under a point in the bounds' pixels, or -1.
+    int   FindFieldAt (POINT point) const;
 
     //  The line along the top and the lines between fields; on by default.
     void  SetDividers (bool dividers) { m_dividers = dividers; }
@@ -73,15 +117,25 @@ public:
 
     void                Layout            (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool                OnMouse           (const DxuiMouseEvent & ev) override;
+    LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Label; }
     std::wstring        GetAccessibleName () const override;
 
-    static constexpr int    kFieldPadDip = 8;
-    static constexpr float  kFlowGapDip  = 10.0f;   // text to divider, divider to the next field
-    static constexpr float  kFlowRuleDip = 12.0f;   // the divider's height
-    static constexpr float  kFontDip     = 12.0f;
+    static constexpr int       kFieldPadDip    = 8;
+    static constexpr float     kFlowGapDip     = 10.0f;   // text to divider, divider to the next field
+    static constexpr float     kFlowRuleDip    = 12.0f;   // the divider's height
+    static constexpr float     kFontDip        = 12.0f;
+    static constexpr int       kMeterHeightDip = 8;
+    static constexpr int       kShadowReachDip = 3;
+    static constexpr float     kBarHeightDip   = 3.0f;
+    static constexpr float     kBarInsetDip    = 2.0f;
+    static constexpr uint32_t  kFillTextArgb   = 0xFFFFFFFFu;
 
 private:
+    void   PaintMeter         (IDxuiPainter & painter, const Field & field, const RECT & fieldRect, const IDxuiTheme & theme) const;
+    void   PaintBar           (IDxuiPainter & painter, const Field & field, const RECT & fieldRect) const;
+
     //  The room the non-empty flowing fields after `index` take, each one's
     //  text and divider.
     float  MeasureFlowAfterPx (IDxuiTextRenderer & text, size_t index, float fontPx, float stepPx) const;

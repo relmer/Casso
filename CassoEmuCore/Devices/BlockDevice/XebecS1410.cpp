@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Devices/BlockDevice/XebecS1410.h"
 
 
@@ -867,4 +869,117 @@ void XebecS1410::Emit (BlockDeviceOp op, uint32_t sector, uint32_t count, Byte r
     event.result     = result;
 
     m_sink->OnBlockDeviceEvent (event);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte   (static_cast<Byte> (m_phase));
+    writer.WriteUInt32 (static_cast<uint32_t> (m_command.size()));
+    writer.WriteBytes  (m_command.data(), m_command.size());
+    writer.WriteUInt32 (static_cast<uint32_t> (m_buffer.size()));
+    writer.WriteBytes  (m_buffer.data(), m_buffer.size());
+    writer.WriteUInt64 (static_cast<uint64_t> (m_position));
+    writer.WriteByte   (m_status);
+    writer.WriteBytes  (m_sense, kSenseBytes);
+    writer.WriteWord   (m_parameters.cylinders);
+    writer.WriteByte   (m_parameters.heads);
+    writer.WriteWord   (m_parameters.reducedWriteCurrent);
+    writer.WriteWord   (m_parameters.precompensation);
+    writer.WriteByte   (m_parameters.eccBurst);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_sectorBuffer.size()));
+    writer.WriteBytes  (m_sectorBuffer.data(), m_sectorBuffer.size());
+    writer.WriteUInt32 (m_timing.GetCylinder());
+    writer.WriteUInt64 (m_readyCycle);
+
+    m_media.SaveState (writer);
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+//  A phase the controller doesn't have, or a place past the end of the
+//  transfer, is bad data.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT XebecS1410::LoadState (StateReader & reader)
+{
+    constexpr uint32_t  kMaxBytes = 64 * 1024;
+    HRESULT             hr        = S_OK;
+    Byte                phase     = 0;
+    uint32_t            length    = 0;
+    uint64_t            position  = 0;
+    uint32_t            cylinder  = 0;
+    bool                isInRange = false;
+
+
+
+    reader.ReadByte   (phase);
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    CBREx (phase <= static_cast<Byte> (SasiPhase::Message) && length <= kMaxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_phase = static_cast<SasiPhase> (phase);
+    m_command.assign (length, 0);
+    reader.ReadBytes  (m_command.data(), m_command.size());
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+    CBREx (length <= kMaxBytes, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_buffer.assign (length, 0);
+    reader.ReadBytes  (m_buffer.data(), m_buffer.size());
+    reader.ReadUInt64 (position);
+    reader.ReadByte   (m_status);
+    reader.ReadBytes  (m_sense, kSenseBytes);
+    reader.ReadWord   (m_parameters.cylinders);
+    reader.ReadByte   (m_parameters.heads);
+    reader.ReadWord   (m_parameters.reducedWriteCurrent);
+    reader.ReadWord   (m_parameters.precompensation);
+    reader.ReadByte   (m_parameters.eccBurst);
+    reader.ReadUInt32 (length);
+
+    hr = reader.GetResult();
+    CHR (hr);
+    isInRange = position <= m_buffer.size() && length <= kMaxBytes;
+    CBREx (isInRange, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_position = static_cast<size_t> (position);
+    m_sectorBuffer.assign (length, 0);
+    reader.ReadBytes  (m_sectorBuffer.data(), m_sectorBuffer.size());
+    reader.ReadUInt32 (cylinder);
+    reader.ReadUInt64 (m_readyCycle);
+
+    hr = reader.GetResult();
+    CHR (hr);
+
+    //  The geometry the guest set with Initialize Drive, then the head.
+    ApplyMechanics();
+    m_timing.SetCylinder (cylinder);
+
+    hr = m_media.LoadState (reader);
+
+Error:
+    return hr;
 }

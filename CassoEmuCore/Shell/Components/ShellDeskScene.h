@@ -19,27 +19,40 @@ struct MachineRefs;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ShellDeskScene
+//  ScenePointerContext
 //
+//  What the rest of the window made of a pointer event before the event is
+//  passed to the scene: whether a menu is open, whether the chrome took the
+//  event, and whether the guest mouse is live, which makes a drag pointing
+//  rather than framing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct ScenePointerContext
+{
+    bool  isMenuOpen      = false;
+    bool  isChromeTaken   = false;
+    bool  isGuestPointing = false;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDeskScene
+////
 //  The 3D desk: the scene renderer with its monitor, drives and recorder,
 //  the fullscreen drive strip, the baked labels and the chrome labels that
 //  stand in for them, the scene compass, the recorder's key and reel
 //  animation, the bezel tilt and the volume wheel, and the user's own
 //  framing of the scene.
 //
-//  The shell's mouse, wheel and gesture handlers still drive the framing and
-//  the drag state directly, so the shell is a friend; the handlers move here
-//  once the input routing they sit in has been taken apart. The renderer's
-//  present path composes each frame from the scene's strip, labels and
-//  framing, so it is a friend too.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ShellDeskScene
 {
-    friend class EmulatorShell;
-    friend class ShellRenderer;
-
 public:
     explicit ShellDeskScene (EmulatorShell & shell);
     ~ShellDeskScene();
@@ -48,6 +61,9 @@ public:
     // recorder's drop target.
     DeskScene &  GetScene () { return m_deskScene; }
 
+    // The fullscreen strip's rect while it is up, empty while it is down.
+    const RECT &  GetStripRectPx () const { return m_stripRectPx; }
+
     // Whether the scene came up, and whether the loaded models are the //c's.
     bool  IsReady    () const { return m_deskSceneReady; }
 
@@ -55,6 +71,15 @@ public:
     // changed. Called from the CPU thread when the machine is rebuilt.
     void  ResetViewOnReplan () { m_resetViewOnReplan = true; }
     bool  IsMachineC        () const { return m_deskSceneMachineIsC; }
+
+    // Whether the fullscreen strip, summoned by its hotkey in Mouse mode, has
+    // the guest mouse turned off.
+    bool  IsGuestMouseSuppressed () const { return m_stripSuppressGuestMouse; }
+
+    // The storage device under a point on the desk or the fullscreen strip,
+    // as the left-click chain finds it: a Drive target with its index, a
+    // Recorder target for the recorder or its labels, or None.
+    SceneHitResult  StorageHit (int x, int y) const;
 
     // Where each of the machine's drives goes (DeskDrivePlan), made when the
     // machine's models load; a class's place toggles between the desk and
@@ -82,7 +107,6 @@ public:
 
     // Whether the auto-hide strip is on the screen, at any point of its slide.
     bool  IsStripShowing    () const { return m_stripRectPx.bottom > m_stripRectPx.top; }
-    RECT  GetStripRectPx    () const { return m_stripRectPx; }
 
     // Whether a drive was active within `windowCycles` of `now`: a hard disk
     // after a command, a 3.5-inch drive while its motor runs.
@@ -134,6 +158,41 @@ public:
     DxuiShadowedText  & GetCompassHint () { return m_compassHint; }
     DxuiShadowedText  & GetViewReadout () { return m_sceneViewReadout; }
     DeskSceneView     & GetView        () { return m_sceneView; }
+
+    // The scene's chrome over the picture, added to the window's root panel,
+    // with the compass's handlers.
+    void  AdoptOverlays (DxuiPanel & root);
+
+    // The present path. With the monitor on, the CRT chain renders the
+    // picture offscreen at MeasurePictureHeightPx, GetDisplaySrv returns the
+    // texture drawn on the glass, RenderMonitor draws the scene, and in
+    // fullscreen RenderStripOverlay draws the drive strip; DrawLayoutDebug
+    // adds the CASSO_SCENE_DEBUG rects. With the monitor off, RenderDriveRow
+    // draws the windowed drives after the chrome, and RenderStripOverlay the
+    // fullscreen strip.
+    float                       MeasurePictureHeightPx (int framebufferW, int framebufferH);
+    ID3D11ShaderResourceView *  GetDisplaySrv          (ID3D11ShaderResourceView * pictureSrv, const RECT & fittedRect);
+    HRESULT                     RenderMonitor          (ID3D11RenderTargetView    * rtv,
+                                                        ID3D11ShaderResourceView  * displaySrv,
+                                                        const CrtUvRect           & uv,
+                                                        int                         framebufferW,
+                                                        int                         framebufferH);
+    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv);
+    void                        DrawLayoutDebug        (int backBufferW, int backBufferH);
+    HRESULT                     RenderDriveRow         (ID3D11RenderTargetView * rtv);
+
+    // Per UI frame: the drives', recorder's and labels' visuals, the
+    // fullscreen strip's state machine, and the compass's repeat, which is
+    // true while it requests presents. WantsAnimationTick is true while the
+    // compass repeats or its hint fades.
+    void  SyncDeviceVisuals  (bool badgeMoved);
+    void  TickStrip          ();
+    void  PlaceStripSlide    (int64_t nowMs);
+    bool  TickCompass        (int64_t nowMs);
+    bool  WantsAnimationTick () const;
+
+    // The composition the scene was last solved into.
+    const DeskSceneComposition &  GetComposition () const { return m_deskScene.Composition(); }
 
     // The fullscreen strip's hotkey: summons the strip on the next frame.
     void  RequestStripHotkey () { m_stripHotkeyPending = true; }
@@ -233,10 +292,51 @@ public:
     // drawn over the //c switch strip mid-slide. Always false off the strip.
     bool              IsBelowStripArea             (const RECT & labelPx, bool onStrip) const;
 
+    // Whether the drives are the row in the bottom band, without the monitor.
+    // That row is drawn like the strip, so it is labeled like the strip.
+    bool              IsDriveRowInBand             () const;
+
     // Zoom by `factor` about a client point, so whatever is under the cursor
     // stays under it. Zooming about the viewport CENTER instead would push
     // the thing being inspected off toward an edge exactly as it got big
     // enough to look at.
+    // The wheel and touchscreen gestures, framing the scene: zoom, pan and
+    // orbit. A one-finger drag is left alone while the guest is pointing.
+    DxuiMessageResult  OnMouseWheel (WPARAM wParam, LPARAM lParam, bool horizontal);
+    DxuiMessageResult  OnGesture    (WPARAM wParam, LPARAM lParam, bool isGuestPointing);
+
+    // The left button on the scene, given what the rest of the window made of
+    // the press.
+    DxuiMessageResult  OnLButtonDown (int x, int y, WPARAM keys, const ScenePointerContext & context);
+
+    // The left button's release. ReleaseRecorderKey raises a desk recorder key
+    // the press put down; EndLButtonDrag ends a drag the press began, and is
+    // true when the release ends one; OnLButtonUp is a click on the desk's
+    // drives and recorder, true when one took it.
+    void  ReleaseRecorderKey ();
+    bool  EndLButtonDrag     (int x, int y);
+    bool  OnLButtonUp        (int x, int y);
+
+    // The right button: a drag on the scene orbits it. Each is true when the
+    // press began an orbit or the release ended one.
+    bool  OnRButtonDown      (int x, int y);
+    bool  OnRButtonUp        (int x, int y);
+
+    // Pointer moves. OnDragMove is true when a drag the press began on the
+    // scene used the move; UpdateHover and ClearHover set and clear the
+    // desk's hover state; GetDriveTooltip returns the desk's or the strip's
+    // drive tooltip, empty when there is none; IsGrabbableAt is true where the
+    // left button can drag something, for the IDC_HAND cursor.
+    bool  OnDragMove         (int x, int y, WPARAM keys, int64_t nowMs);
+    void  UpdateHover        (int x, int y, int64_t nowMs);
+    void  ClearHover         (int64_t nowMs);
+    void  GetDriveTooltip    (int x, int y, std::wstring & outTip, RECT & outAnchor) const;
+    bool  IsGrabbableAt      (int x, int y) const;
+
+    // A browse opened from the fullscreen strip pins the strip while the
+    // dialog is up.
+    void  SetStripBrowseOpen (bool open) { m_stripBrowseOpen = open; }
+
     void               ZoomSceneAt      (POINT clientPt, float factor);
     DxuiMessageResult  PanSceneByNotch  (float notch, bool horizontal);
     void               OrbitSceneBy     (float yawRad, float pitchRad);
@@ -428,6 +528,13 @@ public:
                    "every baked label the shell makes needs a slot in the scene");
 
 private:
+    // Draws the 3D drive strip cropped to the picture area.
+    HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
+
+    // Crops the flat drive and recorder widgets' text; null clears it.
+    void     SetFlatStripTextClip     (const RECT * clipPx);
+    void     PlaceFullscreenStatusBar (bool isStripRunning);
+
     EmulatorShell  & m_shell;
 
     bool  m_sceneOrbitMoved = false;

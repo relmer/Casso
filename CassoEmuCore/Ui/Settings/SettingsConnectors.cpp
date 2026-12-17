@@ -697,7 +697,8 @@ Error:
 //  The //c's serial ports, each Super Serial Card's connector and each
 //  parallel card's printer. The connectors whose new device is not the
 //  ImageWriter II go first, and the one whose new device is the printer
-//  last, so the printer is free when it is attached.
+//  last, so the printer is free when it is attached. Every serial change is
+//  made live, with no reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -714,12 +715,17 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
 
         for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
         {
-            std::string  device  = GetSerialPortDevice (port);
-            bool         changed = device != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]);
+            const char                 * name    = SettingsPanelState::kpszSerialPortNames[port - 1];
+            const SettingsMachinePort  * now     = SettingsPanelState::FindMachinePort (m_owner.m_current.machinePorts,  name);
+            const SettingsMachinePort  * then    = SettingsPanelState::FindMachinePort (m_owner.m_original.machinePorts, name);
+            std::string                  device  = GetSerialPortDevice (port);
+            std::string                  was     = SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, name);
+            std::string                  path    = (now != nullptr) ? now->path : std::string();
+            bool                         changed = device != was || (then != nullptr && path != then->path);
 
             if (changed && (device == kpszImageWriterDevice) == printerPass)
             {
-                sink.ApplySerialPortDevice (port, device, std::string());
+                sink.ApplySerialPortDevice (port, device, path);
             }
         }
 

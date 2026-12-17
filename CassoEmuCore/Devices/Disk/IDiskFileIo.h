@@ -124,4 +124,9 @@ public:
     //  Payload bytes to the process's own output, byte-for-byte. See the note
     //  above on why this belongs to the seam rather than to the caller.
     virtual HRESULT  WritePayloadToStandardOutput (const std::vector<Byte> & bytes) = 0;
+
+    //  The file system the paths are on, so a path is attached to one drive
+    //  at a time on each file system: zero for the host's, which every
+    //  instance shares. Each file system in memory is a different one.
+    virtual uintptr_t  GetFileSystemId () const { return 0; }
 };

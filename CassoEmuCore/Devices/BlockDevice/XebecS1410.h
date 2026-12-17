@@ -7,6 +7,9 @@
 #include "Devices/BlockDevice/IBlockDeviceEventSink.h"
 #include "Devices/BlockDevice/ISasiController.h"
 
+class StateReader;
+class StateWriter;
+
 
 
 
@@ -106,6 +109,11 @@ public:
     //  The cycle of the last read, write, format or seek, for the desk's
     //  activity lamp; 0 before the first.
     uint64_t                  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
+
+    //  The bus phase, the transfer under way, the drive parameters, the
+    //  head's cylinder and the disk's writes.
+    HRESULT  SaveState (StateWriter & writer) const;
+    HRESULT  LoadState (StateReader & reader);
 
 private:
     struct Parameters

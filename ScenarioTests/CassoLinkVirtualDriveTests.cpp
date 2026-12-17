@@ -132,7 +132,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent += host.RunCycles (kSlice);
+            spent += host.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (host, rows);
@@ -182,7 +182,7 @@ public:
         GuestSession::BootToPrompt (machine, disk);
         GuestSession::CollectRows (machine, rows);
 
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, rig.machineEnd));
         rig.Serve();
 
         slot = FindSlot (rows);
@@ -241,15 +241,14 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
 
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, rig.machineEnd));
         rig.Serve();
 
         slot = FindSlot (rows);
@@ -309,15 +308,14 @@ public:
                                   config.slots.push_back (serial);
                               });
 
-        machine.SetVideoTiming (std::make_unique<VideoTiming>());
-        machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
+        machine.EnsureVideoTiming();
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
-        machine.RunCycles (kBootCycles);
+        machine.GetRunner().RunCycles (kBootCycles);
 
         Assert::IsTrue (GuestSession::TryPageToPrompt (machine, rows), L"The disk boots to BASIC.SYSTEM's prompt");
 
-        AssertSucceeded (machine.AttachSerialStream (kPort, rig.machineEnd));
+        AssertSucceeded (machine.GetConnectors().AttachSerialStream (kPort, rig.machineEnd));
         rig.Serve();
 
         slot = FindSlot (rows);

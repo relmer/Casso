@@ -9,6 +9,7 @@
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
+#include "Window/DxuiButtonRow.h"
 
 
 
@@ -675,6 +676,11 @@ void DxuiInfoBar::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
     // reads as a notice, not a button. A warning carries its own hue rather
     // than the theme accent -- caution should not depend on what the accent
     // happens to be.
+    if (m_isOverContent)
+    {
+        painter.FillRect (left, top, width, height, theme.Background());
+    }
+
     if (m_severity == Severity::Warning)
     {
         painter.FillRect    (left, top, width, height, theme.InfoBarWarningBackground());
@@ -856,8 +862,12 @@ float DxuiInfoBar::GetControlColumnPx (const DxuiDpiScaler & scaler) const
 
     if (!m_actions.empty() || m_dismissible)
     {
-        width = (scaler.ToPxf (m_actionWidthDip) + scaler.ToPxf (s_kActionGapDip)) * (float) m_actions.size()
-              + scaler.ToPxf (s_kEdgePadDip);
+        for (const std::unique_ptr<DxuiButton> & action : m_actions)
+        {
+            width += scaler.ToPxf (GetActionWidthDip (*action)) + scaler.ToPxf (s_kActionGapDip);
+        }
+
+        width += scaler.ToPxf (s_kEdgePadDip);
     }
 
     if (m_dismissible)
@@ -983,7 +993,7 @@ float DxuiInfoBar::GetControlHeightPx (const DxuiDpiScaler & scaler) const
 
 void DxuiInfoBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    float  actionW = scaler.ToPxf (m_actionWidthDip);
+    float  actionW = 0.0f;
     float  actionH = scaler.ToPxf (s_kActionHeightDip);
     float  gap     = scaler.ToPxf (s_kActionGapDip);
     float  closeW  = scaler.ToPxf (s_kCloseBoxDip);
@@ -1018,6 +1028,8 @@ void DxuiInfoBar::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
     //  from the edge and the buttons read left to right in the order given.
     for (i = m_actions.size(); i > 0; i--)
     {
+        actionW = scaler.ToPxf (GetActionWidthDip (*m_actions[i - 1]));
+
         RECT  slot = { (LONG) (right - actionW), (LONG) (midY - actionH * 0.5f), (LONG) right, (LONG) (midY + actionH * 0.5f) };
 
         m_actions[i - 1]->Layout (slot, scaler);
@@ -1116,4 +1128,31 @@ void DxuiInfoBar::PaintCloseBox (IDxuiPainter & painter, IDxuiTextRenderer & tex
                           m_scaler.ToPxf (s_kCloseGlyphDip), kMdl2Family,
                           DxuiTextHAlign::Center, DxuiTextVAlign::Center);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiInfoBar::GetActionWidthDip
+//
+//  A fixed width put a longer label such as "Show invocation" against the
+//  button's sides, so each is sized to its label as dialog buttons are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiInfoBar::GetActionWidthDip (const DxuiButton & action) const
+{
+    float  width = (float) DxuiButtonRow::GetWidthForLabel (action.GetAccessibleName());
+
+
+
+    if (m_isActionWidthSet)
+    {
+        return m_actionWidthDip;
+    }
+
+    return (width > s_kActionWidthDip) ? width : s_kActionWidthDip;
 }

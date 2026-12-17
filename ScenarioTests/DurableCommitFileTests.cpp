@@ -2,6 +2,7 @@
 #include "EhmTestHelper.h"
 #include "Devices/Disk/DurableCommit.h"
 #include "Seams/Win32DiskFileIo.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

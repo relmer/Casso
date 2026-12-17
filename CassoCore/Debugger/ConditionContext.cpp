@@ -1,0 +1,286 @@
+#include "Pch.h"
+
+#include "Debugger/ConditionContext.h"
+#include "Debugger/DebugExpressionEvaluator.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::ConditionContext
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ConditionContext::ConditionContext (
+    const IDebugExpressionContext  & inner,
+    std::optional<Word>              access,
+    std::optional<Byte>              value) :
+    m_inner  (inner),
+    m_access (access),
+    m_value  (value)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::IsMet
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::IsMet (
+    const Expression                & condition,
+    const IDebugExpressionContext   & inner,
+    std::optional<Word>               access,
+    std::optional<Byte>               value,
+    std::optional<int32_t>          & result)
+{
+    std::string  error;
+
+
+
+    return IsMet (condition, inner, access, value, result, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::IsMet
+//
+//  A condition with a C variable in it is evaluated as C. One that fails
+//  is met, so the program stops with the reason in error. A condition that
+//  only C's grammar accepts, with no C variable of the loaded program in it,
+//  is not met, as a classic condition that fails is not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::IsMet (
+    const Expression                & condition,
+    const IDebugExpressionContext   & inner,
+    std::optional<Word>               access,
+    std::optional<Byte>               value,
+    std::optional<int32_t>          & result,
+    std::string                     & error)
+{
+    ConditionContext  context   (inner, access, value);
+    int32_t           evaluated = 0;
+    HRESULT           hr        = S_OK;
+    bool              isC       = false;
+
+
+
+    result.reset();
+    error.clear();
+
+    if (condition.IsEmpty())
+    {
+        return true;
+    }
+
+    isC = inner.IsCExpression (condition.text);
+
+    if (condition.isC && !isC)
+    {
+        return false;
+    }
+
+    if (isC)
+    {
+        hr = inner.EvaluateC (condition.text, evaluated, error);
+
+        if (FAILED (hr))
+        {
+            return true;
+        }
+
+        result = evaluated;
+        return evaluated != 0;
+    }
+
+    hr = DebugExpressionEvaluator::Evaluate (condition, context, evaluated, error);
+
+    if (FAILED (hr))
+    {
+        error.clear();
+        return false;
+    }
+
+    result = evaluated;
+    return evaluated != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::Validate
+//
+//  Evaluated against the machine as it is now, with ACCESS and VALUE 0, to
+//  find an unknown name or an I/O read. A division by zero is not an error
+//  here: the divisor is whatever the machine holds when the condition is
+//  tested. A C expression is not evaluated, since its variables are in
+//  scope only where the breakpoint stops.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ConditionContext::Validate (
+    const Expression                & condition,
+    const IDebugExpressionContext   & inner,
+    bool                              hasAccess,
+    bool                              hasValue,
+    std::string                     & error)
+{
+    HRESULT              hr       = S_OK;
+    std::optional<Word>  access   = hasAccess ? std::optional<Word> (0) : std::nullopt;
+    std::optional<Byte>  value    = hasValue  ? std::optional<Byte> (0) : std::nullopt;
+    ConditionContext     context  (inner, access, value);
+    int32_t              result   = 0;
+    bool                 isIoRead = false;
+    bool                 isC      = condition.isC || inner.IsCExpression (condition.text);
+
+
+
+    BAIL_OUT_IF (isC, S_OK);
+
+    hr       = DebugExpressionEvaluator::Evaluate (condition, context, result, error, EvaluationMode::Check);
+    isIoRead = context.m_ioRead.has_value();
+
+    CBRFEx (!isIoRead, E_INVALIDARG,
+            error = std::format ("The condition reads ${:04X}, an I/O address. Reading it would change the machine.", *context.m_ioRead));
+    CHR    (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::TryGetRegister
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::TryGetRegister (const std::string & name, Word & value) const
+{
+    return m_inner.TryGetRegister (name, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::TryPeek
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::TryPeek (Word address, Byte & value) const
+{
+    if (address >= kIoFirst && address <= kIoLast)
+    {
+        if (!m_ioRead.has_value())
+        {
+            m_ioRead = address;
+        }
+
+        return false;
+    }
+
+    return m_inner.TryPeek (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::TryResolveSymbol
+//
+//  ACCESS and VALUE come first, where the hit provides them, so a program
+//  symbol of either name cannot hide them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::TryResolveSymbol (const std::string & name, Word & address) const
+{
+    if (m_access.has_value() && _stricmp (name.c_str(), "ACCESS") == 0)
+    {
+        address = *m_access;
+        return true;
+    }
+
+    if (m_value.has_value() && _stricmp (name.c_str(), "VALUE") == 0)
+    {
+        address = *m_value;
+        return true;
+    }
+
+    return m_inner.TryResolveSymbol (name, address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::GetSymbolRevision
+//
+//  ACCESS and VALUE change at every hit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ConditionContext::GetSymbolRevision (const std::string & name) const
+{
+    if (_stricmp (name.c_str(), "ACCESS") == 0 || _stricmp (name.c_str(), "VALUE") == 0)
+    {
+        return 0;
+    }
+
+    return m_inner.GetSymbolRevision (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::IsCExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::IsCExpression (const std::string & text) const
+{
+    return m_inner.IsCExpression (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::EvaluateC
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ConditionContext::EvaluateC (const std::string & text, int32_t & value, std::string & error) const
+{
+    return m_inner.EvaluateC (text, value, error);
+}

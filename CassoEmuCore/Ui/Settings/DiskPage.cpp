@@ -4,6 +4,7 @@
 #include "SettingsInfoTip.h"
 
 #include "Core/UnicodeSymbols.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 
 

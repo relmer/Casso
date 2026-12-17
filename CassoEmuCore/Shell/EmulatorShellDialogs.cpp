@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Ui/Dialogs/DialogDefinition.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/MachineManager.h"
@@ -342,6 +343,60 @@ int EmulatorShell::ShowModalDialog (const DialogDefinition & def)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::ChooseDialogOwner
+//
+//  A modal owned by the emulator window comes up behind a debugger window
+//  that fills the screen, and the debugger window stays enabled under it.
+//  Owned by the window the user is in, it comes up over that one and
+//  disables it. A floating pane's window is owned by the debugger window,
+//  so the root owner is the one taken. A window of another thread or
+//  process, or one a modal has already disabled, means the fallback.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HWND EmulatorShell::ChooseDialogOwner (const DialogOwnerCandidate & foreground, HWND fallback)
+{
+    bool  isOwner = foreground.isThisThread && foreground.rootOwner != nullptr && foreground.isEnabled;
+
+
+
+    return isOwner ? foreground.rootOwner : fallback;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::DescribeDialogOwner
+//
+////////////////////////////////////////////////////////////////////////////////
+
+EmulatorShell::DialogOwnerCandidate EmulatorShell::DescribeDialogOwner (HWND foreground)
+{
+    DialogOwnerCandidate  candidate;
+
+
+
+    if (foreground == nullptr)
+    {
+        return candidate;
+    }
+
+    candidate.isThisThread = GetWindowThreadProcessId (foreground, nullptr) == GetCurrentThreadId();
+    candidate.rootOwner    = GetAncestor (foreground, GA_ROOTOWNER);
+    candidate.isEnabled    = candidate.rootOwner != nullptr && IsWindowEnabled (candidate.rootOwner) != FALSE;
+
+    return candidate;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EmulatorShell::ShowSimpleDialogViaDxui
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -357,5 +412,5 @@ int EmulatorShell::ShowSimpleDialogViaDxui (const DialogDefinition & def)
 
 
 
-    return MessageDialog::ShowDefinition (def, m_hInstance, m_hwnd, &m_chrome->m_chromeTheme, loadIcon);
+    return MessageDialog::ShowDefinition (def, m_hInstance, m_hwnd, &m_chrome->GetTheme(), loadIcon);
 }

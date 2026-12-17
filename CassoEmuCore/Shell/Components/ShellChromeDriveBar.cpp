@@ -853,7 +853,7 @@ bool ShellChrome::SyncDriveBarViews()
 
             if (!view.diskII)
             {
-                Sony35Drive  * sony = m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
+                Sony35Drive  * sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
 
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();

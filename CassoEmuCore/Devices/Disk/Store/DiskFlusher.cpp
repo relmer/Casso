@@ -8,6 +8,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -188,6 +189,9 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
     // that wanted one was changing a write-protect flag, and rebuilding a
     // whole image to carry one bit is what SetImageWriteProtect exists to
     // avoid. An API that cannot be asked to do that cannot be misused into it.
+    //  A replay recomputes a past the host already saw; nothing it does
+    //  reaches a file.
+    BAIL_OUT_IF (m_bays.IsReplaying(), S_OK);
     BAIL_OUT_IF (!entry.mounted || entry.image == nullptr, S_OK);
 
     // A write still open on a flux track has not reached the image yet, so
@@ -481,6 +485,88 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
         {
             entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
         }
+
+        m_bays.NotifyMediaChanged();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SetImageRealSpeed
+//
+//  After the write, the bay's file identity is updated to match, as after a
+//  flush. A file already changed outside Casso is not written, since that
+//  would hide the change from the monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed)
+{
+    HRESULT        hr         = S_OK;
+    bool           bayOk      = false;
+    bool           isWritable = false;
+    bool           isCurrent  = false;
+    vector<Byte>   bytes;
+    WozMetadata    meta;
+    ImageIdentity  current;
+
+
+
+    bayOk = DiskBayTable::IsValidBay (slot, drive);
+    CBRAEx (bayOk, E_INVALIDARG);
+
+    {
+        DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+        isWritable = entry.mounted && entry.image != nullptr && entry.format == DiskFormat::Woz && !entry.path.empty();
+        CBR (isWritable);
+
+        isWritable = !entry.image->IsWriteProtected();
+        CBR (isWritable);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            current   = m_files.ReadIdentity (entry.path);
+            isCurrent = entry.sharedState.GetIdentity().Matches (current);
+            CBR (isCurrent);
+        }
+
+        hr = m_files.ReadImageFile (entry.path, bytes);
+        CHR (hr);
+
+        hr = WozRealSpeedTag::Write (bytes, isRealSpeed);
+        CHR (hr);
+
+        if (m_hooks.flushSink)
+        {
+            hr = m_hooks.flushSink (entry.path, bytes);
+        }
+        else
+        {
+            hr = DiskFileCommit::WriteFileAtomically (entry.path, bytes);
+        }
+
+        CHR (hr);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
+        }
+
+        //  The next flush re-serializes the image, so the image needs the key
+        //  too.
+        meta = entry.image->GetWozMetadata();
+        hr   = WozRealSpeedTag::CopyCassTo (bytes, meta);
+        CHR (hr);
+
+        entry.image->SetWozMetadata (meta);
     }
 
 Error:
@@ -555,3 +641,28 @@ HRESULT DiskFlusher::FlushEveryBay (FlushMoment moment)
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FlushAllUnlessHeld
+//
+//  The motor spinning down, a reset and a power cycle flush through here.
+//  While the machine is behind live in its recorded history, or a replay is
+//  running, the guest's writes are machine state that a step can still
+//  change, so these moments leave the file alone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::FlushAllUnlessHeld()
+{
+    HRESULT  hr = S_OK;
+
+
+
+    BAIL_OUT_IF (m_bays.IsFlushHeld() || m_bays.IsReplaying(), S_OK);
+
+    hr = FlushAll();
+    CHR (hr);
+
+Error:
+    return hr;
+}

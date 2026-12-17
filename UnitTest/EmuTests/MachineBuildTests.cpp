@@ -14,6 +14,7 @@
 #include "Machines/MachineDefinitions.h"
 
 #include "TestMachine.h"
+#include "Machines/MachineDefinition.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -154,13 +155,24 @@ public:
     }
 
 
+    //  `CassoCli debug --machine apple2e` builds the //e: the name is matched
+    //  to the shipped id without regard to case.
+    TEST_METHOD (AMachineNameInAnyCaseBuildsTheShippedMachine)
+    {
+        TestMachine  machine ("apple2e");
+
+        Assert::AreEqual (std::wstring (L"Apple2e"), machine.GetCurrentMachineName());
+        Assert::IsNotNull (machine.GetMmu(), L"//e MMU");
+    }
+
+
     TEST_METHOD (ABuiltMachineBootsItsRom)
     {
         TestMachine  machine ("Apple2e");
         uint64_t     spent = 0;
 
         machine.PowerCycle();
-        spent = machine.RunCycles (s_kBootCycles);
+        spent = machine.GetRunner().RunCycles (s_kBootCycles);
 
         Assert::IsTrue (spent >= s_kBootCycles, L"the cycles asked for were spent");
 
@@ -177,7 +189,7 @@ public:
         TestMachine  machine ("Apple2e");
 
         machine.PowerCycle();
-        machine.RunCycles (s_kBootCycles);
+        machine.GetRunner().RunCycles (s_kBootCycles);
 
         //  The reset routine puts the display back to 40-column text. These
         //  read the live bank rather than the latched mirror, which only the
@@ -201,6 +213,26 @@ public:
             machine.GetMemoryBus().WriteByte (addr, 0x5A);
             Assert::AreEqual<Byte> (0x5A, machine.GetMemoryBus().ReadByte (addr),
                 std::format (L"main RAM must answer at ${:04X}", addr).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AnIIeMapsTheMmusMainRamFromTheStart)
+    {
+        //  A load maps every page to the MMU's main RAM, so a read of a page
+        //  mapped to the CPU's own memory at build would return other bytes
+        //  after one.
+        TestMachine   machine ("Apple2e");
+        const Byte  * mainRam = machine.GetRefs().mainRamDev->GetData();
+
+        for (int page : { 0x00, 0x01, 0x02, 0x04, 0x20, 0xBF })
+        {
+            Word  addr = (Word) (page << 8);
+
+            Assert::IsTrue (machine.GetMemoryBus().GetShadowReadPage (addr) == mainRam + addr,
+                std::format (L"page ${:02X} must read the MMU's main RAM", page).c_str());
+            Assert::IsTrue (machine.GetMemoryBus().GetShadowWritePage (addr) == mainRam + addr,
+                std::format (L"page ${:02X} must write the MMU's main RAM", page).c_str());
         }
     }
 
@@ -340,7 +372,7 @@ public:
                 std::format (L"{} must build a speaker", name).c_str());
 
             machine.PowerCycle();
-            machine.RunCycles (s_kBootCycles);
+            machine.GetRunner().RunCycles (s_kBootCycles);
 
             Assert::IsTrue (machine.GetCpu()->GetPC() >= s_kRomSpaceStart,
                 std::format (L"{} must boot into ROM; PC was ${:04X}",

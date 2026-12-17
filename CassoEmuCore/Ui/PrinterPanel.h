@@ -2,13 +2,13 @@
 
 #include "Devices/Printer/PrinterViewport.h"
 #include "Devices/Printer/RgbaImage.h"
-#include "PrinterPaperView.h"
 
 
 struct CassoTheme;
 class  PrintRaster;
 class  PrinterWorker;
 class  Printer3DScene;
+class PrinterPaperView;
 
 
 
@@ -66,6 +66,9 @@ public:
     bool     IsOpen () const { return IsCreated (); }
     HRESULT  RenderFrame ();
     void     SetTheme (const CassoTheme * theme);
+
+    //  The toolbar's hover tip, which takes the theme's tooltip colors.
+    const DxuiTooltip &  GetTooltip () const { return m_tooltip; }
 
     // True while the panel needs a continuous animation cadence: the carriage
     // is still sweeping toward the guest's head position, or a pan/zoom is
@@ -220,6 +223,7 @@ private:
     // button's enabled state: feeding mid-print would interleave a page
     // break into the guest's stream, so it only arms once the print idles.
     DxuiTooltip         m_tooltip;
+    DxuiTipService      m_tips                 { m_tooltip };
     int64_t             m_lastActivityChangeMs = 0;
 
     // Live-viewport state (FR-033). m_renderedSpan/-Activity detect "something

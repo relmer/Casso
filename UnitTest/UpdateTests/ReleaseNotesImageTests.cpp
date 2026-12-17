@@ -11,6 +11,8 @@
 #include "MockHttpClient.h"
 #include "MockUpdateFileSystem.h"
 #include "RecordingResultPoster.h"
+#include "Devices/Printer/RgbaImage.h"
+#include "HResultAssert.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 

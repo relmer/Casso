@@ -247,6 +247,13 @@ namespace CliSwitchCoverageTests
               [] (const CommandLineOptions & o) { return o.verbose; },
               "-v is verbose" },
 
+            //  Asserted the way the listing row above is, and for the same
+            //  reason: `-g` records that one was asked for while leaving the
+            //  name to the object it will describe.
+            { "merlin", "g", { "CassoCli", "merlin", "p.s", "-g" },
+              [] (const CommandLineOptions & o) { return o.debugInfo && o.debugFile.empty(); },
+              "-g asks for a debug file beside each object" },
+
             { "merlin", "d", { "CassoCli", "merlin", "p.s", "-d", "HOURS=12" },
               [] (const CommandLineOptions & o)
               {
@@ -455,6 +462,76 @@ namespace CliSwitchCoverageTests
             { "disk", "json", { "CassoCli", "disk", "get-stamp", "d.woz", "--json" },
               [] (const CommandLineOptions & o) { return o.disk.isJson && o.disk.command == CommandLineOptions::DiskOptions::Command::GetStamp; },
               "--json writes the format stamp's JSON as the image stores it" },
+
+            //
+            //  debug
+            //
+            { "debug", "machine", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r" },
+              [] (const CommandLineOptions & o) { return o.debug.machine == "Apple2e"; },
+              "--machine names the machine to build" },
+
+            { "debug", "disk1", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--disk1", "a.dsk" },
+              [] (const CommandLineOptions & o) { return o.debug.disk1 == "a.dsk"; },
+              "--disk1 puts an image in drive 1" },
+
+            { "debug", "disk2", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--disk2", "b.dsk" },
+              [] (const CommandLineOptions & o) { return o.debug.disk2 == "b.dsk"; },
+              "--disk2 puts an image in drive 2" },
+
+            { "debug", "tape", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--tape", "t.wav" },
+              [] (const CommandLineOptions & o) { return o.debug.tape == "t.wav"; },
+              "--tape puts a recording in the cassette recorder" },
+
+            { "debug", "script", { "CassoCli", "debug", "--machine", "Apple2e", "--script", "s.txt" },
+              [] (const CommandLineOptions & o) { return o.debug.scriptPath == "s.txt"; },
+              "--script names the file of command lines" },
+
+            { "debug", "command", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "g" },
+              [] (const CommandLineOptions & o) { return o.debug.commands == std::vector<std::string> { "g" }; },
+              "--command gives one command line" },
+
+            { "debug", "mode", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--mode", "monitor" },
+              [] (const CommandLineOptions & o) { return o.debug.mode == "monitor"; },
+              "--mode picks the starting command mode" },
+
+            { "debug", "output", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--output", "gssquared" },
+              [] (const CommandLineOptions & o) { return o.debug.output == "gssquared"; },
+              "--output picks the starting output format" },
+
+            { "debug", "json", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--json" },
+              [] (const CommandLineOptions & o) { return o.debug.json; },
+              "--json prints JSON Lines instead of text" },
+
+            { "debug", "max-cycles", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--max-cycles", "5000" },
+              [] (const CommandLineOptions & o) { return o.debug.maxCycles == 5000; },
+              "--max-cycles bounds every run the script starts" },
+
+            { "debug", "seed", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--seed", "0x1234" },
+              [] (const CommandLineOptions & o) { return o.debug.seed == 0x1234; },
+              "--seed pins the DRAM power-on pattern" },
+
+            { "debug", "write-disks", { "CassoCli", "debug", "--machine", "Apple2e", "--command", "r", "--write-disks" },
+              [] (const CommandLineOptions & o) { return o.debug.writeDisks; },
+              "--write-disks persists what the guest writes" },
+
+            { "debug", "list", { "CassoCli", "debug", "--list" },
+              [] (const CommandLineOptions & o) { return o.debug.list; },
+              "--list describes the running instances" },
+
+            { "debug", "attach", { "CassoCli", "debug", "--attach", "1234", "--command", "r" },
+              [] (const CommandLineOptions & o) { return o.debug.isAttach && o.debug.attachPid == 1234; },
+              "--attach names the running Casso to use" },
+
+            { "debug", "timeout", { "CassoCli", "debug", "--attach", "1234", "--command", "r", "--timeout", "9" },
+              [] (const CommandLineOptions & o) { return o.debug.timeoutSeconds == 9; },
+              "--timeout bounds the wait for a run" },
+
+            //
+            //  mcp
+            //
+            { "mcp", "allow-path", { "CassoCli", "mcp", "--allow-path", "C:\\Work" },
+              [] (const CommandLineOptions & o) { return o.mcp.allowPaths == std::vector<std::string> { "C:\\Work" }; },
+              "--allow-path adds a folder the client's commands may use" },
             { "disk", "no-free-unowned", { "CassoCli", "disk", "repair", "d.dsk", "--no-free-unowned" },
               [] (const CommandLineOptions & o) { return o.disk.noFreeUnowned; },
               "--no-free-unowned keeps sectors not in any file marked as used in the copy" },
@@ -539,6 +616,20 @@ namespace CliSwitchCoverageTests
                 names.insert (Bare (option));
             }
         }
+        else if (mode == "debug")
+        {
+            for (const char * option : CommandLineParser::GetDebugLongOptions())
+            {
+                names.insert (Bare (option));
+            }
+        }
+        else if (mode == "mcp")
+        {
+            for (const char * option : CommandLineParser::GetMcpLongOptions())
+            {
+                names.insert (Bare (option));
+            }
+        }
 
         return names;
     }
@@ -546,7 +637,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "run", "disk" };
+    static const char *  kModes[] = { "as65", "merlin", "run", "disk", "debug", "mcp" };
 
 
 
@@ -582,8 +673,10 @@ namespace CliSwitchCoverageTests
             Assert::IsTrue (GrammarSwitches ("merlin").size() >= 5,  L"merlin");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
+            Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");
+            Assert::IsTrue (GrammarSwitches ("mcp").size()    >= 1,  L"mcp");
 
-            Assert::IsTrue (Cases().size() >= 45, L"and the case table is populated");
+            Assert::IsTrue (Cases().size() >= 55, L"and the case table is populated");
         }
 
         TEST_METHOD (EverySwitchTheGrammarTakes_IsExercisedByACase)
@@ -1396,6 +1489,12 @@ namespace CliSwitchCoverageTests
 
                 Assert::IsFalse (opts.refusalMessage.empty(),
                                  Widen (std::string (option) + " took a hex value").c_str());
+
+                //  A number too large for an int is an error, not an exception.
+                opts = ParseOf ({ "CassoCli", "disk", "sectorwrite", "d.dsk", "p.bin", option, "99999999999" });
+
+                Assert::IsFalse (opts.refusalMessage.empty(),
+                                 Widen (std::string (option) + " took a number too large for an int").c_str());
             }
 
             //  and its addresses are hex, written the way the message says.

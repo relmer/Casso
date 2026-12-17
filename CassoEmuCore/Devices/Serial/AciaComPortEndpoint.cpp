@@ -1,0 +1,488 @@
+#include "Pch.h"
+
+#include "Devices/Serial/AciaComPortEndpoint.h"
+#include "Devices/Acia6551.h"
+#include "Devices/Serial/SerialLinkReports.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::AciaComPortEndpoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AciaComPortEndpoint::AciaComPortEndpoint (
+    Acia6551           & acia,
+    IHostSerialPorts   * ports,
+    SerialLinkReports  & reports,
+    std::string          portTitle,
+    std::string          portName,
+    uint32_t             fixedBaud)
+    : m_acia      (acia),
+      m_ports     (ports),
+      m_reports   (reports),
+      m_portTitle (std::move (portTitle)),
+      m_portName  (std::move (portName)),
+      m_fixedBaud (fixedBaud)
+{
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::OnAttached
+//
+//  DCD and DSR are off until the port's lines are read on the first poll.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::OnAttached()
+{
+    HRESULT  hr      = S_OK;
+    bool     hasName = !m_portName.empty();
+
+
+
+    m_port.reset();
+    m_outgoing.clear();
+    m_isSet         = false;
+    m_reopenAt      = 0;
+    m_pendingErrors = 0;
+
+    m_acia.ApplyHostLinesNow (true, false, false);
+
+    CBRF (m_ports != nullptr, Report ("The PC's serial ports are not available."));
+    CBRF (hasName,            Report ("No COM port is selected."));
+
+    Open();
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::OnByteTransmitted
+//
+//  Written on the next poll; dropped while the port is closed, and once
+//  kOutgoingLimit bytes are waiting, which happens only when the guest sends
+//  faster than the port, as at more than normal speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::OnByteTransmitted (Byte value)
+{
+    if (m_port == nullptr)
+    {
+        return;
+    }
+
+    if (m_outgoing.size() >= kOutgoingLimit)
+    {
+        if (!m_isOverflowReported)
+        {
+            m_isOverflowReported = true;
+            Report (std::format ("{} is slower than the Apple's output, so some of the output was dropped.", m_portName));
+        }
+
+        return;
+    }
+
+    m_outgoing.push_back (value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::Poll
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AciaComPortEndpoint::Poll (uint64_t cycles)
+{
+    HRESULT  hr       = S_OK;
+    bool     isBusy   = false;
+    bool     isReopen = m_port == nullptr && m_reopenAt != 0 && cycles >= m_reopenAt;
+
+
+
+    if (isReopen)
+    {
+        m_reopenAt = 0;
+        Open();
+    }
+
+    BAIL_OUT_IF (m_port == nullptr, S_OK);
+
+    hr = ApplyControls();
+    CHRF (hr, Close (std::format ("{} was disconnected.", m_portName)));
+
+    hr = Transfer (isBusy);
+    CHRF (hr, Close (std::format ("{} was disconnected.", m_portName)));
+
+Error:
+    return isBusy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::Open
+//
+//  A port that cannot be opened is opened again kReopenSeconds later, so one
+//  plugged in, or closed by another program, is used once it is free.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::Open()
+{
+    HRESULT                           hr     = S_OK;
+    std::unique_ptr<IHostSerialPort>  port;
+    bool                              isGone = false;
+    bool                              isBusy = false;
+
+
+
+    hr     = m_ports->Open (m_portName, port);
+    isGone = hr == HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+    isBusy = hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED);
+
+    CBRF (!isGone, Report (std::format ("{} is not on this PC.", m_portName)));
+    CBRF (!isBusy, Report (std::format ("{} is in use by another program.", m_portName)));
+    CHRF (hr,      Report (std::format ("Cannot open {}.", m_portName)));
+
+    hr = port->GetBaudRates (m_rates, m_isAnyRate);
+    CHRF (hr, Report (std::format ("Cannot open {}.", m_portName)));
+
+    m_port               = std::move (port);
+    m_isSet              = false;
+    m_isOverflowReported = false;
+    Report ("");
+
+Error:
+    if (FAILED (hr))
+    {
+        m_reopenAt = m_acia.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_acia.GetCpuClockHz();
+    }
+
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::Close
+//
+//  The port failed: it is closed, DCD and DSR drop, and it is opened again
+//  later.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::Close (const std::string & problem)
+{
+    m_port.reset();
+    m_outgoing.clear();
+    m_isSet    = false;
+    m_reopenAt = m_acia.GetElapsedCycles() + (uint64_t) kReopenSeconds * m_acia.GetCpuClockHz();
+
+    Report (problem);
+    m_acia.SetHostLines (true, false, false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::ApplyControls
+//
+//  The chip's format, DTR, RTS and break, each set on the port when it
+//  differs from what the port was last given.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::ApplyControls()
+{
+    HRESULT           hr      = S_OK;
+    SerialLineFormat  format  = m_acia.GetLineFormat();
+    bool              dtr     = m_acia.IsDtrOn();
+    bool              rts     = m_acia.IsRtsOn();
+    bool              isBreak = (m_acia.GetCommand() & Acia6551::kCommandTicMask) == Acia6551::kCommandTicBreak;
+
+
+
+    if (!m_isSet || !(format == m_format))
+    {
+        m_format = format;
+        hr       = ApplyFormat();
+        CHR (hr);
+    }
+
+    if (!m_isSet || dtr != m_dtr || rts != m_rts)
+    {
+        m_dtr = dtr;
+        m_rts = rts;
+        hr    = m_port->SetControl (dtr, rts);
+        CHR (hr);
+    }
+
+    if (!m_isSet || isBreak != m_isBreak)
+    {
+        m_isBreak = isBreak;
+        hr        = m_port->SetBreak (isBreak);
+        CHR (hr);
+    }
+
+    m_isSet = true;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::ApplyFormat
+//
+//  The port runs at the fixed rate when there is one. Otherwise it runs at
+//  the nearest rate it has to the one the guest chose; one off the chip's
+//  rate by more than kRateTolerance is reported the first time the guest
+//  sets that rate.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::ApplyFormat()
+{
+    constexpr double  kHundredths = 100.0;
+    HRESULT           hr          = S_OK;
+    SerialLineFormat  applied     = m_format;
+    bool              isFixed     = m_fixedBaud != 0;
+    double            nominal     = GetNominalBaud (m_format.baud);
+    uint32_t          rate        = isFixed ? m_fixedBaud : ChooseRate (nominal, m_rates, m_isAnyRate);
+    uint32_t          key         = (uint32_t) llround (nominal * kHundredths);
+    bool              isOff       = !isFixed && std::abs (rate - m_format.baud) > m_format.baud * kRateTolerance;
+
+
+
+    if (isOff && !m_reportedRates.contains (key))
+    {
+        m_reportedRates.insert (key);
+        Report (std::format ("{:g} baud is not available on {}. It runs at {} baud.", nominal, m_portName, rate));
+    }
+
+    applied.baud = rate;
+
+    hr = m_port->Configure (applied);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::Transfer
+//
+//  Writes what the guest sent, reads what fits in the chip's receive queue,
+//  and passes the port's status lines to the chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT AciaComPortEndpoint::Transfer (bool & outIsBusy)
+{
+    HRESULT                                 hr      = S_OK;
+    std::array<Byte, kReceiveQueueLimit>    buffer  = {};
+    size_t                                  queued  = m_acia.GetQueuedReceiveCount();
+    size_t                                  room    = (queued < kReceiveQueueLimit) ? kReceiveQueueLimit - queued : 0;
+    size_t                                  written = 0;
+    size_t                                  read    = 0;
+    SerialPortErrors                        errors;
+    SerialPortLines                         lines;
+
+
+
+    if (!m_outgoing.empty())
+    {
+        hr = m_port->Write (m_outgoing, written);
+        CHR (hr);
+
+        m_outgoing.erase (m_outgoing.begin(), m_outgoing.begin() + written);
+    }
+
+    hr = m_port->Read (std::span<Byte> (buffer.data(), room), read, errors);
+    CHR (hr);
+
+    PassReceived (buffer.data(), read, errors);
+
+    hr = m_port->GetLines (lines);
+    CHR (hr);
+
+    m_acia.SetHostLines (lines.cts, lines.dsr, lines.dcd);
+
+    outIsBusy = written != 0 || read != 0;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::PassReceived
+//
+//  The driver does not report the position of a byte in error, so its errors
+//  go with the last byte read, the one arriving when they were latched. A
+//  break arrives as $00 with a framing error, as the 6551 receives one,
+//  after the bytes read with it. Errors latched with no byte wait for the
+//  next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::PassReceived (
+    const Byte               * bytes,
+    size_t                     count,
+    const SerialPortErrors   & errors)
+{
+    Byte    errorBits = m_pendingErrors;
+    size_t  i         = 0;
+
+
+
+    errorBits |= errors.isFraming ? Acia6551::kRxErrorFraming : 0;
+    errorBits |= errors.isParity  ? Acia6551::kRxErrorParity  : 0;
+    errorBits |= errors.isOverrun ? Acia6551::kRxErrorOverrun : 0;
+
+    m_pendingErrors = 0;
+
+    if (count == 0 && !errors.isBreak)
+    {
+        m_pendingErrors = errorBits;
+        return;
+    }
+
+    for (i = 0; i < count; i++)
+    {
+        m_acia.ReceiveFromHost (bytes[i], (i + 1 == count) ? errorBits : 0);
+    }
+
+    if (errors.isBreak)
+    {
+        m_acia.ReceiveFromHost (0, ((count == 0) ? errorBits : 0) | Acia6551::kRxErrorFraming);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::ChooseRate
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t AciaComPortEndpoint::ChooseRate (
+    double                          baud,
+    const std::vector<uint32_t>   & rates,
+    bool                            isAnyRate)
+{
+    uint32_t  chosen = (uint32_t) std::max (1LL, llround (baud));
+
+
+
+    if (isAnyRate || rates.empty())
+    {
+        return chosen;
+    }
+
+    chosen = rates.front();
+
+    for (uint32_t rate : rates)
+    {
+        double  distance = std::abs (rate - baud);
+        double  best     = std::abs (chosen - baud);
+
+        if (distance < best || (distance == best && rate > chosen))
+        {
+            chosen = rate;
+        }
+    }
+
+    return chosen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::GetNominalBaud
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double AciaComPortEndpoint::GetNominalBaud (double baud)
+{
+    static constexpr std::pair<double, double>  kNominal[] =
+    {
+        { 109.92, 110.0 },
+        { 134.58, 134.5 },
+    };
+
+
+
+    for (const auto & [actual, nominal] : kNominal)
+    {
+        if (baud == actual)
+        {
+            return nominal;
+        }
+    }
+
+    return baud;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AciaComPortEndpoint::Report
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AciaComPortEndpoint::Report (const std::string & text)
+{
+    m_reports.Post (m_portTitle, text);
+}

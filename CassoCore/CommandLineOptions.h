@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExternalChangeIntent.h"
+#include "SavedStateChoice.h"
 
 #include "AssemblerTypes.h"
 
@@ -55,7 +56,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Basic };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Debug, Mcp, Basic };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -100,7 +101,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Run };
+    enum class HelpPage      { General, Assemble, Merlin, Run, Debug, Mcp };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -406,6 +407,12 @@ struct CommandLineOptions
         //  a developer switch ends up in the interface.
         bool         noImageWatch = false;             // --no-image-watch
 
+        //  Open the debug channel as the machine starts. The machine is NOT
+        //  paused: a debugger attaching to a program that is already running
+        //  is the case this exists for, and stopping it at start would change
+        //  what the client came to watch.
+        bool         openDebugger = false;             // --debugger
+
         //  Text put in front of the window caption, so one window out of
         //  several can be told from the others at a glance.
         //
@@ -421,6 +428,10 @@ struct CommandLineOptions
         //  window readable while it runs, and a label that took the whole
         //  caption would buy identity at the cost of all of it.
         std::string  titlePrefix;                       // --title <text>
+
+        //  Whether closing replaces the automatic state of an earlier session
+        //  when this launch started with media from the command line.
+        SavedStateChoice  savedState = SavedStateChoice::Ask;  // --saved-state keep|replace|ask
 
         //  A file that every byte on a bridged serial port is written to, with
         //  its port, direction and machine cycle, for protocol captures. The
@@ -445,6 +456,57 @@ struct CommandLineOptions
     };
 
     DiskOptions   disk;
+
+    //
+    //  Everything the `debug` subcommand expresses: a machine, its disks, the
+    //  script and command lines to run against it, and how the run is paced
+    //  and printed. Nested for the reason DiskOptions is.
+    //
+    //  THE BUDGET AND THE SEED ARE WHAT MAKE A RUN REPEATABLE. Every run a
+    //  script starts carries the budget, so a missed stop ends rather than
+    //  hangs; the seed pins the DRAM power-on pattern, so two runs of one
+    //  script print the same bytes.
+    //
+    struct DebugOptions
+    {
+        static constexpr uint64_t  kDefaultMaxCycles = 100000000;
+        static constexpr uint64_t  kDefaultSeed      = 0xCA550001;
+        static constexpr uint32_t  kDefaultTimeout   = 120;
+
+        std::string               machine;                       // --machine <name>
+        std::string               disk1;                         // --disk1 <image>
+        std::string               disk2;                         // --disk2 <image>
+        std::string               tape;                          // --tape <file>
+        std::string               scriptPath;                    // --script <path>, or - for standard input
+        std::vector<std::string>  commands;                      // --command <line>, repeatable
+        std::string               mode          = "applewin";    // --mode applewin|monitor|gssquared|windbg
+        std::string               output;                        // --output applewin|monitor|gssquared|windbg; empty: the mode's own
+        bool                      json          = false;         // --json
+        uint64_t                  maxCycles     = kDefaultMaxCycles;
+        uint64_t                  seed          = kDefaultSeed;
+        bool                      writeDisks    = false;         // --write-disks
+
+        //  A running Casso instead of a machine built here. list prints the
+        //  instances with a debug channel open; `attachPid` runs the script
+        //  against one of them, waiting at most 	imeoutSeconds for a run.
+        bool                      list           = false;                 // --list
+        uint32_t                  attachPid      = 0;                     // --attach <pid>
+        bool                      isAttach       = false;
+        uint32_t                  timeoutSeconds = kDefaultTimeout;       // --timeout <seconds>
+    };
+
+    DebugOptions  debug;
+
+    //
+    //  What the `mcp` subcommand expresses: the host folders its client's
+    //  commands may read and write besides the default ones.
+    //
+    struct McpOptions
+    {
+        std::vector<std::string>  allowPaths;                    // --allow-path <folder>, repeatable
+    };
+
+    McpOptions    mcp;
 
     //
     //  The `basic` subcommand: a listing or a tokenized program in one file

@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -69,12 +71,15 @@ std::unique_ptr<MemoryDevice> ProFileCard::Create (const DeviceConfig & config, 
 //
 //  Read
 //
+//  PeekIo's byte. A read of the data in latch takes its byte off the
+//  drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte ProFileCard::Read (Word address)
 {
     Word  offset = (Word) (address - m_ioStart);
-    Byte  value  = m_bus.GetFloatingBusValue();
+    Byte  value  = PeekIo (offset);
 
 
 
@@ -84,7 +89,34 @@ Byte ProFileCard::Read (Word address)
     }
     else if (offset == s_kDataIn)
     {
-        value = m_drive->ReadData();
+        m_drive->TakeData();
+    }
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekIo
+//
+//  The byte a read of the card's I/O offset returns, without the read's
+//  change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ProFileCard::PeekIo (Word offset) const
+{
+    Byte  value = m_bus.GetFloatingBusValue();
+
+
+
+    if (offset == s_kDataIn)
+    {
+        value = m_drive->PeekData();
     }
     else if (offset == s_kStatus)
     {
@@ -92,6 +124,23 @@ Byte ProFileCard::Read (Word address)
     }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryPeekIo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ProFileCard::TryPeekIo (Word address, Byte & value)
+{
+    value = PeekIo ((Word) (address - m_ioStart));
+
+    return true;
 }
 
 
@@ -191,7 +240,28 @@ Byte ProFileCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
         OnLineAccess (offset);
     }
 
-    return m_rom.empty() ? m_bus.GetFloatingBusValue() : m_rom[kRomPageAt + offset];
+    return PeekSlotPage (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekSlotPage
+//
+//  The ROM's last page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ProFileCard::PeekSlotPage (Word address) const
+{
+    constexpr Word  kPageMask = 0xFF;
+
+
+
+    return m_rom.empty() ? m_bus.GetFloatingBusValue() : m_rom[kRomPageAt + (address & kPageMask)];
 }
 
 
@@ -205,6 +275,21 @@ Byte ProFileCard::OnSlotPageAccess (Word address, bool isWrite, Byte value)
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte ProFileCard::ReadExpansionRom (Word address)
+{
+    return PeekExpansionRom (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PeekExpansionRom
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ProFileCard::PeekExpansionRom (Word address) const
 {
     Word  offset = (Word) (address - kExpansionAt);
 
@@ -286,4 +371,83 @@ void ProFileCard::OnLineAccess (Byte offset)
     {
         m_drive->EndHandshake();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileCard::GetReplayMedia
+//
+//  The one drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProFileCard::GetReplayMedia (std::vector<IReplayMedia *> & outDrives)
+{
+    outDrives.push_back (&GetDrive().GetMedia());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileCard::SaveState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProFileCard::SaveState (StateWriter & writer) const
+{
+    HRESULT  hr = S_OK;
+
+
+
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteByte (m_lines);
+    writer.WriteBool (m_selected);
+
+    hr = m_drive->SaveState (writer);
+    CHR (hr);
+
+    hr = writer.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProFileCard::LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ProFileCard::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadByte (m_lines);
+    reader.ReadBool (m_selected);
+
+    hr = m_drive->LoadState (reader);
+    CHR (hr);
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
 }

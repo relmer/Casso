@@ -39,7 +39,7 @@ public:
     HRESULT  Write (const Byte * data, size_t count) override
     {
         m_state = m_state * 1664525u + 1013904223u;
-        m_machine.RunCycles ((m_state >> 8) % s_kMostCycles);
+        m_machine.GetRunner().RunCycles ((m_state >> 8) % s_kMostCycles);
 
         return m_inner->Write (data, count);
     }

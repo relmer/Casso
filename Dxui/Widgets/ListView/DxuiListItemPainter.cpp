@@ -219,7 +219,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
         {
             hr = text.PushClipRect (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
             IGNORE_RETURN_VALUE (hr, S_OK);
-            painter.PushClipRect (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
+            painter.PushClip (x, y + (float) slide.clipTop, (float) (m_list.m_boundsDip.right - m_list.m_boundsDip.left), (float) slide.clipH);
             clipped = true;
         }
 
@@ -635,7 +635,7 @@ void DxuiListItemPainter::PaintItems (IDxuiPainter & painter, IDxuiTextRenderer 
     {
         hr = text.PopClipRect();
         IGNORE_RETURN_VALUE (hr, S_OK);
-        painter.PopClipRect();
+        painter.PopClip();
     }
 
     m_list.m_band.Paint (painter, pal, x, y);

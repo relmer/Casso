@@ -145,7 +145,8 @@ HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip
         const DxuiVectorIconLayer     & layer    = icon.layers[i];
         ComPtr<ID2D1PathGeometry>       geometry;
         ComPtr<ID2D1SolidColorBrush>    brush;
-        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (layer.accent ? accent : foreground);
+        uint32_t                        argb     = (layer.color != 0 && accent != foreground) ? layer.color : (layer.accent ? accent : foreground);
+        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (argb);
         bool                            banded   = layer.bandTop != layer.bandBottom;
 
         hr = GetIconLayerGeometry (icon, layer, &geometry);
@@ -155,7 +156,7 @@ HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip
             continue;
         }
 
-        color.a *= m_renderer.m_globalAlpha;
+        color.a *= m_renderer.m_globalAlpha * layer.opacity;
         hr = m_renderer.m_d2dContext->CreateSolidColorBrush (color, &brush);
 
         if (FAILED (hr))

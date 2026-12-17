@@ -117,6 +117,13 @@ void ExternalChangeMonitor::ApplyPendingReload()
 
 
 
+    //  A replay must not take up a changed file: the disk it swaps in is not
+    //  the one history recorded. The change stays pending for the live run.
+    if (m_bays.IsReplaying())
+    {
+        return;
+    }
+
     //  ONE CLOCK READING AND ONE LOCK FOR THE WHOLE WALK, not one of each per
     //  bay. This runs sixty times a second forever, and asking the clock
     //  sixteen times and taking the lock sixteen times cost 695 ns a call --

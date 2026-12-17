@@ -83,6 +83,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -96,6 +97,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -107,6 +109,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -120,6 +123,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>.;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -130,6 +134,10 @@
     <ClCompile Include="CommandLineParser.cpp" />
     <ClCompile Include="UsageText.cpp" />
     <ClCompile Include="Cpu.cpp" />
+    <ClCompile Include="CpuTrace.cpp" />
+    <ClCompile Include="CpuFetchObservers.cpp" />
+    <ClCompile Include="CpuStepPrinter.cpp" />
+    <ClCompile Include="InstructionSetBuilder.cpp" />
     <ClCompile Include="CycleReference.cpp" />
     <ClCompile Include="Cpu6502.cpp" />
     <ClCompile Include="CpuOperations.cpp" />
@@ -144,6 +152,25 @@
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
     <ClCompile Include="Disassembler.cpp" />
+    <ClCompile Include="Md5.cpp" />
+    <ClCompile Include="Sha1.cpp" />
+    <ClCompile Include="Debugger\DebugFileReader.cpp" />
+    <ClCompile Include="Debugger\LineTable.cpp" />
+    <ClCompile Include="Debugger\CDebug\ByteCursor.cpp" />
+    <ClCompile Include="Debugger\CDebug\CDebugInfo.cpp" />
+    <ClCompile Include="Debugger\CDebug\CExpressionEvaluator.cpp" />
+    <ClCompile Include="Debugger\CDebug\CExpressionParser.cpp" />
+    <ClCompile Include="Debugger\CDebug\CRegisterMap.cpp" />
+    <ClCompile Include="Debugger\CDebug\Cc65Notice.cpp" />
+    <ClCompile Include="Debugger\CDebug\CTypeFormatter.cpp" />
+    <ClCompile Include="Debugger\CDebug\DwarfAbbrev.cpp" />
+    <ClCompile Include="Debugger\CDebug\DwarfInfoReader.cpp" />
+    <ClCompile Include="Debugger\CDebug\ElfDebugFileBuilder.cpp" />
+    <ClCompile Include="Debugger\CDebug\DwarfLineProgram.cpp" />
+    <ClCompile Include="Debugger\CDebug\DwarfLocation.cpp" />
+    <ClCompile Include="Debugger\CDebug\DwarfSections.cpp" />
+    <ClCompile Include="Debugger\CDebug\ElfImage.cpp" />
+    <ClCompile Include="Debugger\DebugFileWriter.cpp" />
     <ClCompile Include="PCodeDisassembler.cpp" />
     <ClCompile Include="IntegerBasicDetokenizer.cpp" />
     <ClCompile Include="IntegerBasicTokenizer.cpp" />
@@ -158,7 +185,34 @@
     <ClCompile Include="DialectReporting.cpp" />
     <ClCompile Include="DiagnosticFormatter.cpp" />
     <ClCompile Include="DiskMarkPattern.cpp" />
+    <ClCompile Include="CLexer.cpp" />
     <ClCompile Include="InstructionSetProvider.cpp" />
+    <ClCompile Include="Debugger\LineAssembler.cpp" />
+    <ClCompile Include="Debugger\ConditionContext.cpp" />
+    <ClCompile Include="Debugger\DebugExpressionEvaluator.cpp" />
+    <ClCompile Include="Debugger\AppleWinCommandTable.cpp" />
+    <ClCompile Include="Debugger\AppleWinParser.cpp" />
+    <ClCompile Include="Debugger\AppleWinArgumentForms.cpp" />
+    <ClCompile Include="Debugger\AppleWinMemoryParser.cpp" />
+    <ClCompile Include="Debugger\AppleWinRunParser.cpp" />
+    <ClCompile Include="Debugger\AppleWinShorthand.cpp" />
+    <ClCompile Include="Debugger\AppleWinViewParser.cpp" />
+    <ClCompile Include="Debugger\AppleWinBreakpointParser.cpp" />
+    <ClCompile Include="Debugger\AppleWinBreakpointParserDefinition.cpp" />
+    <ClCompile Include="Debugger\AppleWinBreakpointParserDisk.cpp" />
+    <ClCompile Include="Debugger\AppleWinText.cpp" />
+    <ClCompile Include="Debugger\CassoCommandReference.cpp" />
+    <ClCompile Include="Debugger\DebugCommandPayload.cpp" />
+    <ClCompile Include="Debugger\DiskBreakSpecText.cpp" />
+    <ClCompile Include="Debugger\MonitorParser.cpp" />
+    <ClCompile Include="Debugger\GSSquaredParser.cpp" />
+    <ClCompile Include="Debugger\CommandModeNames.cpp" />
+    <ClCompile Include="Debugger\CommandModeHelp.cpp" />
+    <ClCompile Include="Debugger\InstructionSemantics.cpp" />
+    <ClCompile Include="Debugger\EffectiveAddress.cpp" />
+    <ClCompile Include="Debugger\SymbolFileReader.cpp" />
+    <ClCompile Include="Debugger\WinDbgExpressionContext.cpp" />
+    <ClCompile Include="Debugger\WinDbgParser.cpp" />
     <ClCompile Include="Directive.cpp" />
     <ClCompile Include="Parser.cpp" />
     <ClCompile Include="Pch.cpp">
@@ -176,10 +230,16 @@
     <ClInclude Include="AssemblerTypes.h" />
     <ClInclude Include="CommandLineOptions.h" />
     <ClInclude Include="ExternalChangeIntent.h" />
+    <ClInclude Include="SavedStateChoice.h" />
     <ClInclude Include="CommandLineHelp.h" />
     <ClInclude Include="CommandLineParser.h" />
     <ClInclude Include="UsageText.h" />
     <ClInclude Include="Cpu.h" />
+    <ClInclude Include="CpuTrace.h" />
+    <ClInclude Include="CpuFetchObservers.h" />
+    <ClInclude Include="CpuStepPrinter.h" />
+    <ClInclude Include="CpuOperandInfo.h" />
+    <ClInclude Include="InstructionSetBuilder.h" />
     <ClInclude Include="Cpu6502.h" />
     <ClInclude Include="ICpu.h" />
     <ClInclude Include="I6502DebugInfo.h" />
@@ -203,6 +263,31 @@
     <ClInclude Include="BasicRenumber.h" />
     <ClInclude Include="BasicCommandRunner.h" />
     <ClInclude Include="Disassembler.h" />
+    <ClInclude Include="Md5.h" />
+    <ClInclude Include="Sha1.h" />
+    <ClInclude Include="Debugger\DebugFile.h" />
+    <ClInclude Include="Debugger\DebugFileReader.h" />
+    <ClInclude Include="Debugger\LineTable.h" />
+    <ClInclude Include="Debugger\CDebug\ByteCursor.h" />
+    <ClInclude Include="Debugger\CDebug\CDebugInfo.h" />
+    <ClInclude Include="Debugger\CDebug\CExpressionEvaluator.h" />
+    <ClInclude Include="Debugger\CDebug\CExpressionParser.h" />
+    <ClInclude Include="Debugger\CDebug\CValue.h" />
+    <ClInclude Include="Debugger\CDebug\ICExpressionContext.h" />
+    <ClInclude Include="Debugger\CDebug\CLocation.h" />
+    <ClInclude Include="Debugger\CDebug\CRegisterMap.h" />
+    <ClInclude Include="Debugger\CDebug\Cc65Notice.h" />
+    <ClInclude Include="Debugger\CDebug\CTypeFormatter.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfAbbrev.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfConstants.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfInfoReader.h" />
+    <ClInclude Include="Debugger\CDebug\ElfDebugFileBuilder.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfLineProgram.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfLocation.h" />
+    <ClInclude Include="Debugger\CDebug\DwarfSections.h" />
+    <ClInclude Include="Debugger\CDebug\ElfImage.h" />
+    <ClInclude Include="Debugger\CDebug\ICLocationContext.h" />
+    <ClInclude Include="Debugger\DebugFileWriter.h" />
     <ClInclude Include="PCodeDisassembler.h" />
     <ClInclude Include="IntegerBasicDetokenizer.h" />
     <ClInclude Include="IntegerBasicTokenizer.h" />
@@ -220,7 +305,38 @@
     <ClInclude Include="DiagnosticFormatter.h" />
     <ClInclude Include="DiskFieldKind.h" />
     <ClInclude Include="DiskMarkPattern.h" />
+    <ClInclude Include="CLexer.h" />
     <ClInclude Include="InstructionSetProvider.h" />
+    <ClInclude Include="Debugger\LineAssembler.h" />
+    <ClInclude Include="Debugger\ConditionContext.h" />
+    <ClInclude Include="Debugger\DebugExpressionEvaluator.h" />
+    <ClInclude Include="Debugger\IDebugExpressionContext.h" />
+    <ClInclude Include="Debugger\DebugCommand.h" />
+    <ClInclude Include="Debugger\BreakpointDefinition.h" />
+    <ClInclude Include="Debugger\DiskBreakSpec.h" />
+    <ClInclude Include="Debugger\DiskBreakSpecText.h" />
+    <ClInclude Include="Debugger\AppleWinCommandTable.h" />
+    <ClInclude Include="Debugger\AppleWinBreakpointParser.h" />
+    <ClInclude Include="Debugger\AppleWinParser.h" />
+    <ClInclude Include="Debugger\AppleWinArguments.h" />
+    <ClInclude Include="Debugger\AppleWinArgumentForms.h" />
+    <ClInclude Include="Debugger\AppleWinMemoryParser.h" />
+    <ClInclude Include="Debugger\AppleWinRunParser.h" />
+    <ClInclude Include="Debugger\AppleWinShorthand.h" />
+    <ClInclude Include="Debugger\AppleWinViewParser.h" />
+    <ClInclude Include="Debugger\AppleWinText.h" />
+    <ClInclude Include="Debugger\CassoCommandReference.h" />
+    <ClInclude Include="Debugger\DebugCommandPayload.h" />
+    <ClInclude Include="Debugger\MonitorParser.h" />
+    <ClInclude Include="Debugger\GSSquaredParser.h" />
+    <ClInclude Include="Debugger\CommandModeNames.h" />
+    <ClInclude Include="Debugger\CommandModeHelp.h" />
+    <ClInclude Include="Debugger\InstructionSemantics.h" />
+    <ClInclude Include="Debugger\MonitorState.h" />
+    <ClInclude Include="Debugger\EffectiveAddress.h" />
+    <ClInclude Include="Debugger\SymbolFileReader.h" />
+    <ClInclude Include="Debugger\WinDbgExpressionContext.h" />
+    <ClInclude Include="Debugger\WinDbgParser.h" />
     <ClInclude Include="Directive.h" />
     <ClInclude Include="Parser.h" />
     <ClInclude Include="Pch.h" />

@@ -182,6 +182,14 @@ public:
         "    2  Error: bad command line or error opening file\n"
         "    3  Error: execution encountered an illegal instruction";
 
+    //  `debug` in batch mode. Status 1 takes precedence over 3 when a command
+    //  failed and the last run also ended on its budget.
+    static constexpr const char *  kDebugExitStatusHelpText =
+        "    0  Every command returned ok or not available\n"
+        "    1  At least one command returned error or unknown\n"
+        "    2  Usage error, or the machine or a disk could not be loaded\n"
+        "    3  The last run the script started ended on its cycle budget";
+
     //  The status `run` and `disk` both spend on a command line they refused.
     //  Named here rather than written as a 2 at the point of use, so it sits
     //  beside the tables that document it.
@@ -335,6 +343,9 @@ public:
     //  arguments it tolerates, which it reads as a disk, and which it refuses.
     static CommandLineOptions::EmulatorOptions  ParseEmulator (int argc, char * argv[]);
 
+    //  A --saved-state value: keep, replace or ask, in any case.
+    static bool  TryParseSavedStateChoice (const std::string & text, SavedStateChoice & choice);
+
     //  One documented option of the emulator GUI, as data. The usage text is
     //  composed from these, so the program cannot describe an option it does
     //  not take or take one it does not describe.
@@ -410,7 +421,7 @@ public:
     //  not an error at startup.
     static size_t  ParseTraceSize (const std::string & text);
 
-    //  A --seed value, decimal or 0x-prefixed hex. False for anything else,
+    //  A --seed value, decimal or hex after 0x or $. False for anything else,
     //  including a value too large for 64 bits.
     static bool    TryParseSeed   (const std::string & text, uint64_t & seed);
 
@@ -471,6 +482,8 @@ public:
     // assembler's rather than a dialect's.
     static void                           RefuseImageOptionsWithoutAnImage (CommandLineOptions & options);
     static std::span<const char * const>  GetRunLongOptions                ();
+    static std::span<const char * const>  GetDebugLongOptions              ();
+    static std::span<const char * const>  GetMcpLongOptions                ();
     static std::span<const char * const>  GetDiskOptionNames               ();
 
     //  Every option the `disk` grammar takes, comma-separated and in their `--` form,
@@ -531,8 +544,9 @@ public:
     //  Whether an argument is an option that grammar HAS and which takes a
     //  value, so an option that merely ran out of command line is not reported
     //  as one that does not exist.
-    static bool  IsDiskOptionNeedingValue (const std::string & arg);
-    static bool  IsRunOptionNeedingValue  (const std::string & arg);
+    static bool  IsDiskOptionNeedingValue  (const std::string & arg);
+    static bool  IsRunOptionNeedingValue   (const std::string & arg);
+    static bool  IsDebugOptionNeedingValue (const std::string & arg);
     // Every accepted subcommand name, so tests can sweep the whole table
     // instead of a hand-picked sample.
     static std::span<const SubcommandName>  GetAllSubcommands();
@@ -606,6 +620,11 @@ private:
     static void  ApplySeed               (const std::string & text,
                                           CommandLineOptions::EmulatorOptions & parsed);
 
+    //  Records a --saved-state choice, or refuses the command line over a bad
+    //  one.
+    static void  ApplySavedState         (const std::string & text,
+                                          CommandLineOptions::EmulatorOptions & parsed);
+
     //  Records a --cleanup-old process id, or refuses the command line over a
     //  bad one.
     static void  ApplyCleanupPid         (const std::string & text,
@@ -614,6 +633,7 @@ private:
     static HRESULT  ParseBoundedHex (const char * text, long maxValue, long & outValue);
     static HRESULT  ParseAddress    (const char * text, Word & address);
     static HRESULT  ParseDecimal    (const char * text, uint32_t & value);
+    static HRESULT  ParseDecimal    (const char * text, uint64_t & value);
 
     //  The digits glued to a numeric AS65 flag, and how many characters they
     //  occupied -- which is where the flag ends and the next one in the group
@@ -661,6 +681,8 @@ private:
     static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyMerlinDefaults  (CommandLineOptions & options, const FileExistsFn & fileExists);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+    static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+    static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
 
     static bool  RefuseCpuFlagWhereSelectedInSource (CommandLineOptions & options);
     static bool  RefuseSourceWithoutDialect         (CommandLineOptions & options);

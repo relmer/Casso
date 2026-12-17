@@ -1,0 +1,149 @@
+#pragma once
+
+#include "Pch.h"
+
+class Acia6551;
+class AciaBridgeEndpoint;
+class AciaPrinterEndpoint;
+class IAciaEndpoint;
+class IByteStream;
+class IHostNetwork;
+class IHostSerialPorts;
+class PrinterByteRing;
+class PrinterCard;
+class RunningCassoRegistry;
+class SerialLinkReports;
+class SerialTrafficLog;
+struct MachineConfig;
+struct MachineRefs;
+struct SerialPortDevice;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors
+//
+//  The machine's serial connectors and parallel cards, and what is plugged
+//  into each: a loopback plug, a file, TCP, a modem, a COM port, or the
+//  ImageWriter II, which is on one connector at a time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class MachineConnectors
+{
+public:
+    static constexpr int  kPortCount = 7;
+
+    using ParallelCards = std::array<PrinterCard *, kPortCount + 1>;
+
+    //  What the serial attachments reach on the PC, and where they report
+    //  problems. A null network or serial port list leaves those attachments
+    //  with no PC connectivity, which they report; a null traffic log
+    //  captures nothing.
+    struct HostServices
+    {
+        IHostNetwork      * network     = nullptr;
+        IHostSerialPorts  * serialPorts = nullptr;
+        SerialTrafficLog  * trafficLog  = nullptr;
+    };
+
+    MachineConnectors (MachineRefs & refs, PrinterByteRing & printerRing, const MachineConfig & config, SerialLinkReports & reports);
+    ~MachineConnectors ();
+
+    MachineConnectors (const MachineConnectors &)             = delete;
+    MachineConnectors & operator= (const MachineConnectors &) = delete;
+
+    void  SetHostServices (const HostServices & services) { m_services = services; }
+
+    //  The serial ports, by number: a //c's built-in ports 1 and 2, or a
+    //  Super Serial Card's slot.
+    //
+    //  ConnectSerialPort plugs a port's device in while the machine runs, as
+    //  a cable is: the old device's connection is closed first, so a TCP port
+    //  can be opened again at once. The device is a SerialPortDevice string,
+    //  or one of the two file attachments, whose file is `path`. A port is
+    //  empty when the new device is empty or cannot be attached. TCP, the
+    //  modem and a COM port report problems in their connections to the
+    //  machine's SerialLinkReports as they occur.
+    //  The ImageWriter II is attached to one connector at a time, so it
+    //  fails with ERROR_BUSY on a port while another connector has it.
+    //  Called on the CPU thread.
+    void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false);
+    HRESULT  ConnectSerialPort  (int port, const std::string & device, const std::string & path = std::string());
+
+    //  The text a port reports for a device ConnectSerialPort could not
+    //  attach.
+    static std::string  DescribeAttachmentFailure (const std::string & device, const std::string & path);
+
+    //  The serial port whose connector listens on `tcpPort`, 0 for none, and
+    //  whether a port is a Super Serial Card's. Called on the CPU thread.
+    int   GetSerialPortOnTcp (uint16_t tcpPort) const;
+    bool  IsSerialPortOnCard (int port) const;
+
+    //  The parallel card in each slot, and the ImageWriter II attached to the
+    //  card in `slot` or taken off it while the machine runs. Attaching fails
+    //  with ERROR_BUSY while another connector has the printer. Called on the
+    //  CPU thread.
+    void     SetParallelCard        (int slot, PrinterCard * card);
+    HRESULT  ConnectParallelPrinter (int slot, bool attached);
+    HRESULT  AttachSerialStream     (int port, std::shared_ptr<IByteStream> stream, AciaBridgeEndpoint ** outBridge = nullptr);
+    void     DetachSerialPorts      ();
+
+    //  Where a file for each port listening on TCP is written for Casso
+    //  Explorer: written when the port starts listening, deleted when it is
+    //  connected elsewhere or detached. With null, no file is written.
+    void  SetRunningRegistry  (RunningCassoRegistry * registry) { m_runningRegistry = registry; }
+    void  WithdrawSerialPorts ();
+
+    //  The machine is live again at a point in the past: the connection on
+    //  each port Casso Explorer finds in the registry is closed, so Casso
+    //  Explorer connects again and starts its session over. Other
+    //  connections stay open. Emulation thread.
+    void  DropPublishedConnections ();
+
+    //  The bridges and the printer endpoint, after every instruction.
+    void  Tick (Byte cycles);
+
+    const ParallelCards  & GetParallelCards () const noexcept { return m_parallelCards; }
+
+private:
+    //  Puts `endpoint` on the port in place of whatever was there, closing
+    //  the old bridge's stream. `bridge` is the endpoint when it is one.
+    void  InstallSerialEndpoint (int port, std::unique_ptr<IAciaEndpoint> endpoint, AciaBridgeEndpoint * bridge);
+
+    //  The kinds of device ConnectSerialPort attaches: the ImageWriter II,
+    //  a loopback plug or file, and TCP, the modem or a COM port.
+    HRESULT  AttachSerialPrinter (int port);
+    HRESULT  AttachCardEndpoint  (int port, const std::string & device, const std::string & path);
+    void     AttachHostLink      (int port, const SerialPortDevice & device);
+
+    //  "Serial port 2" or "Super Serial Card, slot 2", for reports.
+    std::string  GetPortTitle (int port) const;
+
+    MachineRefs           & m_refs;
+    PrinterByteRing       & m_printerRing;
+    const MachineConfig   & m_config;
+    SerialLinkReports     & m_reports;
+    HostServices            m_services;
+
+    std::array<Acia6551 *, kPortCount + 1>                        m_serialPorts     = {};
+    std::array<std::unique_ptr<IAciaEndpoint>, kPortCount + 1>   m_serialEndpoints;
+    std::array<AciaBridgeEndpoint *, kPortCount + 1>              m_serialBridges   = {};
+    std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};
+    std::array<uint16_t, kPortCount + 1>                          m_serialTcpPorts  = {};   // each connector's TCP port, 0 for none
+
+    //  The serial port the ImageWriter II is attached to, or 0, and its
+    //  endpoint, ticked with the bridges.
+    int                                  m_printerPort     = 0;
+    AciaPrinterEndpoint                * m_printerEndpoint = nullptr;
+
+    //  The parallel cards by slot, and the slot whose card has the printer,
+    //  or 0.
+    ParallelCards                        m_parallelCards   = {};
+    int                                  m_printerSlot     = 0;
+
+    RunningCassoRegistry  * m_runningRegistry = nullptr;
+};

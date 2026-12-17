@@ -192,3 +192,16 @@ uint64_t DiskBayTable::TakeNextMediaId()
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NotifyMediaChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskBayTable::NotifyMediaChanged() const
+{
+    if (m_mediaChangeListener && !m_isReplaying)
+    {
+        m_mediaChangeListener();
+    }
+}

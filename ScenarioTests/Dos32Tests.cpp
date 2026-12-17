@@ -450,7 +450,7 @@ public:
 
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "C:/disks/master.nib", DiskFormat::Nib, bytes));
         machine.PowerCycle();
-        machine.RunCycles (kBootCap);
+        machine.GetRunner().RunCycles (kBootCap);
 
         Assert::AreEqual (kJmp, machine.GetMemoryBus().ReadByte (0x03D0), L"DOS's warm start vector");
         Assert::AreEqual (kJmp, machine.GetMemoryBus().ReadByte (0x03D3), L"DOS's cold start vector");

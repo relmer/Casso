@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Pch.h"
+#include "Core/IMachineState.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 
 class AppleSpeaker;
@@ -42,11 +44,12 @@ class Apple2eKeyboard : public AppleKeyboard
 public:
     Apple2eKeyboard (MemoryBus * bus = nullptr);
 
-    Byte Read    (Word address) override;
-    void Write   (Word address, Byte value) override;
-    Word GetEnd  () const override { return 0xC063; }
-    void Reset   () override;
-    void SoftReset () override;
+    Byte  Read      (Word address) override;
+    void  Write     (Word address, Byte value) override;
+    bool  TryPeekIo (Word address, Byte & value) override;
+    Word  GetEnd    () const override { return 0xC063; }
+    void  Reset     () override;
+    void  SoftReset () override;
 
     // Modifier-key state (set from UI thread via HostShell key events).
     // Open Apple <-> left Alt, Closed Apple <-> right Alt, Shift <-> Shift
@@ -67,6 +70,11 @@ public:
 
     void HoldAppleKeysThroughReset (bool openApple, bool closedApple);
     void TickResetHold             (uint32_t cycles);
+
+    // Presses Esc and keeps it down for the same window. Called after the
+    // reset, which clears the latch. The //c Plus firmware turns its
+    // accelerator off when it finds Esc down.
+    void HoldEscapeThroughReset    ();
 
     // Soft-switch sibling — owns $C00C-$C00F, $C011-$C01F status reads,
     // and $C050-$C05F display switches (T061 ownership split).
@@ -101,8 +109,8 @@ public:
 
     // The game-port adapter, asked first for every $C061-$C063 read. Null on
     // the //c, which has no annunciators to drive one.
-    void SetJoyport (const class SiriusJoyport * joyport) { m_joyport = joyport; }
-    void SetCassettePort (class CassettePort * port) { m_cassettePort = port; }
+    void  SetJoyport      (const class SiriusJoyport * joyport) { m_joyport = joyport; }
+    void  SetCassettePort (class CassettePort * port) { m_cassettePort = port; }
 
     // Apple //c case switches (two latching pushbuttons on the top of the
     // case). SetApple2cMode enables the //c-only behaviors below; on the //e
@@ -147,6 +155,10 @@ public:
     // Phase 6 / FR-013 read-only modifier accessors used by the soft-switch
     // bank when sourcing bit 7 of $C061/$C062/$C063 status reads.
     bool IsOpenApplePressed   () const { return m_openApple.load   (memory_order_acquire); }
+
+    // Whether $C061 reads Open Apple as down: the key is pressed, or
+    // HoldAppleKeysThroughReset set it for a reset.
+    bool IsOpenAppleDown      () const { return m_openApple.load (memory_order_acquire) || m_holdOpenApple.load (memory_order_acquire); }
     bool IsClosedApplePressed () const { return m_closedApple.load (memory_order_acquire); }
     bool IsShiftPressed       () const { return m_shift.load       (memory_order_acquire); }
 
@@ -154,10 +166,26 @@ public:
 
     Byte MapSpecialKey (AppleSpecialKey key) const override;
 
+    // Replay: the base keyboard's records plus Open Apple, Closed Apple,
+    // Shift and the //c 80/40 switch.
+    bool ApplyInput       (const InputRecord & record) override;
+    void SampleHostInputs () override;
+
+    // IMachineState: the base keyboard's section, the modifier keys, the
+    // reset hold, and the //c case switches. Whether the machine is a //c and
+    // the host layout are wiring and host settings, not saved.
+    HRESULT  SaveState (StateWriter & writer) const override;
+    HRESULT  LoadState (StateReader & reader) override;
+
+    //  Version 2 adds the buttons' read edges (ReadEdges).
+    static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('K', 'B', 'D', 'E');
+    static constexpr uint16_t  kStateVersion      = 2;
+    static constexpr uint16_t  kReadEdgesVersion  = 2;
+
 protected:
     Byte TranslateTypedChar (Byte ch) const override;
 
-private:
+protected:
     static constexpr Word kFirstButtonAddress = 0xC061;
     static constexpr int  kButtonCount        = 3;     // $C061-$C063
     static constexpr int  kHostButtonCount    = 2;     // Open / Closed Apple
@@ -176,25 +204,36 @@ private:
     // button: fires only when that button's returned byte changed.
     void EmitButtonRead (Word address, Byte value);
     void EmitHostButton (int index, bool pressed);
-    Byte ReadButton     (Word address) const;
+    Byte ReadButton     (Word address);
+    Byte PeekButton     (Word address) const;
 
-    MemoryBus *                    m_bus               = nullptr;
-    const class SiriusJoyport *    m_joyport           = nullptr;
-    class Apple2eSoftSwitchBank *  m_softSwitchSibling = nullptr;
-    AppleSpeaker *                 m_speakerSibling    = nullptr;
-    class Apple2eMmu *             m_mmu               = nullptr;
-    class LanguageCard *           m_lc                = nullptr;
-    class IVideoTiming *           m_videoTiming       = nullptr;
-    class AppleMouse *             m_mouse             = nullptr;
-    class CassettePort *           m_cassettePort      = nullptr;
-    atomic<bool>                   m_openApple   {false};
-    atomic<bool>                   m_closedApple {false};
+    // The host-written switches a read can see, in InputLine order up to the
+    // 80/40 switch. ObserveLine runs with a journal attached only.
+    static constexpr int  kObservedLineCount = static_cast<int> (InputLine::EightyColumnSwitch) + 1;
+
+    void ObserveLine        (InputLine line, bool isOn);
+    void SyncObservedInputs () override;
+
+    bool  m_observedLine[kObservedLineCount] = {};
+
+    MemoryBus                    * m_bus               = nullptr;
+    const class SiriusJoyport    * m_joyport           = nullptr;
+    class Apple2eSoftSwitchBank  * m_softSwitchSibling = nullptr;
+    AppleSpeaker                 * m_speakerSibling    = nullptr;
+    class Apple2eMmu             * m_mmu               = nullptr;
+    class LanguageCard           * m_lc                = nullptr;
+    class IVideoTiming           * m_videoTiming       = nullptr;
+    class AppleMouse             * m_mouse             = nullptr;
+    class CassettePort           * m_cassettePort      = nullptr;
+    atomic<bool>                   m_openApple         {false};
+    atomic<bool>                   m_closedApple       {false};
 
     // The keys captured for a reset, read as down while the hold has cycles left.
-    atomic<bool>                   m_holdOpenApple   {false};
-    atomic<bool>                   m_holdClosedApple {false};
-    atomic<uint32_t>               m_resetHoldCycles {0};
-    atomic<bool>                   m_shift       {false};
+    atomic<bool>      m_holdOpenApple   {false};
+    atomic<bool>      m_holdClosedApple {false};
+    atomic<uint32_t>  m_resetHoldCycles {0};
+    atomic<bool>      m_holdEscape      {false};
+    atomic<bool>      m_shift           {false};
 
     // Apple //c case-switch state. m_apple2cMode gates the //c-only behaviors
     // (the //e leaves these dormant). See the setters above.

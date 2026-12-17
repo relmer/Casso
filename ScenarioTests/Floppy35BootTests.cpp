@@ -8,11 +8,14 @@
 #include "TestMachine.h"
 #include "Woz35Builder.h"
 #include "CassoLink/LinkProgram.h"
+#include "Config/LaunchPlacement.h"
+#include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
+#include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Devices/Floppy35/Gcr35Track.h"
@@ -21,6 +24,7 @@
 #include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Machines/Apple2/Common/StockDisk800K.h"
 #include "Machines/Apple2/Common/WozLoader.h"
+#include "Shell/FloppyTurboGovernor.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -116,7 +120,7 @@ public:
 
         while (!onScreen && spent < cycleCap)
         {
-            spent += host.RunCycles (kSlice);
+            spent += host.GetRunner().RunCycles (kSlice);
 
             rows.clear();
             GuestSession::CollectRows (host, rows);
@@ -139,7 +143,7 @@ public:
 
         while (ran < cycles)
         {
-            ran += host.RunCycles (std::min (kFrameCycles, cycles - ran));
+            ran += host.GetRunner().RunCycles (std::min (kFrameCycles, cycles - ran));
         }
     }
 
@@ -170,7 +174,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsTrue (machine.GetRefs().lironCards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
         Assert::AreEqual ((size_t) 1, machine.GetRefs().lironCards[0]->GetDriveCount(), L"the drive's ROM is in the fixtures");
 
@@ -200,7 +204,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
@@ -231,7 +235,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", internal, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
@@ -392,7 +396,7 @@ public:
 
         //  The firmware's motor timeout deselects the drive about 2.3 seconds
         //  after its last command.
-        machine.RunCycles (kDeselectCycles);
+        machine.GetRunner().RunCycles (kDeselectCycles);
 
         AssertSucceeded (ProDosVolume (Take140K (io.files[kDiskPath])).Enumerate (listing));
 
@@ -428,7 +432,7 @@ public:
         }
 
         KeystrokeInjector::InjectLine (machine, "CALL 768");
-        machine.RunCycles (4'000'000);
+        machine.GetRunner().RunCycles (4'000'000);
 
         Assert::IsFalse (card.GetDrive (0).GetMechanism().HasDisk(), L"the CONTROL call ejects the disk");
     }
@@ -452,7 +456,7 @@ public:
 
         TestMachine  machine ("Apple2c", diskPort, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsNotNull (machine.GetRefs().apple2cSmartPort);
         Assert::AreEqual ((size_t) 1, machine.GetRefs().apple2cSmartPort->GetPort().GetDriveCount());
 
@@ -481,7 +485,7 @@ public:
 
         TestMachine  machine ("Apple2c", diskPort, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::AreEqual ((size_t) 1, machine.GetRefs().apple2cSmartPort->GetPort().GetDriveCount(), L"the UniDisk is on the chain");
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "second.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
 
@@ -537,7 +541,7 @@ public:
         machine.PowerCycle();
         Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"the banner is on the screen after the first power-on");
 
-        machine.RunCycles (kRanFirst);
+        machine.GetRunner().RunCycles (kRanFirst);
         machine.PowerCycle();
 
         Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"and as soon after the second");
@@ -561,7 +565,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", internal, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsNotNull (machine.GetRefs().apple2cPlusDiskPort);
         Assert::IsNotNull (machine.GetAccelerator());
         Assert::IsTrue (machine.GetRefs().apple2cPlusDiskPort->GetInternalDrive().HasDisk());
@@ -620,6 +624,150 @@ public:
             GuestSession::StartFromPowerOn (machine);
             Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"the stock disk boots from the //e's 3.5 controller card");
         }
+    }
+
+
+    //  A fast load, slice by slice, as the shell runs it: the floppy activity
+    //  is read, and Max is turned on or off, after each slice of at most
+    //  1,023 cycles.
+    struct FastLoadTrace
+    {
+        uint64_t  longestUncovered = 0;   // slices in a row slowed for a disk access while Max is off, once Max has started
+        uint64_t  maxSlices        = 0;
+        uint64_t  quietSlices      = 0;   // slices in a row at the end with Max off
+        bool      isDone           = false;
+    };
+
+
+    static void TraceFastLoad (MachineHost & host, FloppyTurboGovernor & governor, FastLoadTrace & trace, const std::function<bool()> & isDone, uint64_t cycleCap)
+    {
+        constexpr uint64_t  kSlice      = 1'023;
+        constexpr uint64_t  kCheckEvery = 100'000;
+
+        MachineRefs  & refs      = host.GetRefs();
+        double         clockHz   = (double) host.GetConfig().clockSpeed;
+        uint64_t       spent     = 0;
+        uint64_t       sinceDone = 0;
+        uint64_t       uncovered = 0;
+
+
+
+        trace.isDone = false;
+
+        while (spent < cycleCap && !trace.isDone)
+        {
+            uint64_t  ran    = host.GetRunner().RunCycles (kSlice);
+            uint64_t  now    = *host.GetCpu()->GetCycleCounterPtr();
+            bool      isMax  = false;
+            bool      isSlow = false;
+
+
+
+            governor.Observe (FloppyTurboGovernor::ConsumeActivity (refs.diskControllers, refs.floppy35Drives), now);
+            isMax  = governor.ShouldRunAtMaximum (true, now, clockHz);
+            isSlow = host.GetAccelerator()->GetSlowdownReason() == SlowdownReason::Disk;
+
+            uncovered               = (isSlow && !isMax && trace.maxSlices > 0) ? uncovered + 1 : 0;
+            trace.longestUncovered  = std::max (trace.longestUncovered, uncovered);
+            trace.maxSlices        += isMax ? 1 : 0;
+            trace.quietSlices       = isMax ? 0 : trace.quietSlices + 1;
+
+            spent     += ran;
+            sinceDone += ran;
+
+            if (sinceDone >= kCheckEvery)
+            {
+                sinceDone    = 0;
+                trace.isDone = isDone();
+            }
+        }
+    }
+
+
+    //  Through the load until a second passes with Max off, then five idle
+    //  seconds: the drive goes quiet, and Max doesn't start again.
+    static void AssertFastLoadCoversTheSlowdown (MachineHost & host, const std::function<bool()> & isLoaded)
+    {
+        constexpr uint64_t  kSecondSlices = 1'000;
+        constexpr uint64_t  kFrameSlices  = 16;
+        constexpr uint64_t  kIdleCycles   = 5'200'000;
+
+        FloppyTurboGovernor  governor;
+        FastLoadTrace        load;
+        FastLoadTrace        idle;
+
+
+
+        TraceFastLoad (host, governor, load, isLoaded, kBootCap);
+        Assert::IsTrue (load.isDone, L"the load finishes");
+
+        TraceFastLoad (host, governor, load, [&load] () { return load.quietSlices >= kSecondSlices; }, kBootCap);
+        Assert::IsTrue (load.isDone, L"the drive goes quiet after the load");
+
+        Assert::IsTrue (load.maxSlices > 0, L"the load runs at Max");
+        Assert::IsTrue (load.longestUncovered < kFrameSlices, std::format (L"slowed for the disk with Max off for {} slices in a row", load.longestUncovered).c_str());
+
+        TraceFastLoad (host, governor, idle, [] () { return false; }, kIdleCycles);
+        Assert::AreEqual<uint64_t> (0, idle.maxSlices, L"Max stays off at the idle prompt");
+    }
+
+
+    //  ON THE //C PLUS, MAX COVERS EVERY SLOWDOWN FOR THE DISK during a fast
+    //  load from the internal 3.5-inch drive: the accelerator slows for any
+    //  access to the drive, and so Max starts on any access with the motor on.
+    TEST_METHOD (Apple2cPlus_FastLoad_MaxCoversTheSlowdown_InternalDrive)
+    {
+        FakeDiskFileIo           io;
+        std::vector<PortConfig>  scratch;
+        std::vector<PortConfig>  ports (1);
+
+
+
+        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), scratch);
+        ports[0].name   = "internal";
+        ports[0].device = kpszApple35DriveDevice;
+        ports[0].image  = kDiskPath;
+
+        TestMachine  machine ("Apple2cPlus", ports, io);
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+
+        AssertFastLoadCoversTheSlowdown (machine, [&machine] ()
+        {
+            std::vector<std::string>  rows;
+
+            GuestSession::CollectRows (machine, rows);
+            return GuestSession::AnyRowContains (rows, "PLEASE SELECT ONE OF THE ABOVE");
+        });
+    }
+
+
+    //  The same from a 5.25-inch drive on the //c Plus's disk port, as the
+    //  launch places a .dsk: DOS 3.3 boots and runs HELLO.
+    TEST_METHOD (Apple2cPlus_FastLoad_MaxCoversTheSlowdown_DiskPort525)
+    {
+        constexpr const char *  kDskPath = "C:\\disks\\a.dsk";
+
+        FakeDiskFileIo     io;
+        std::vector<Byte>  disk = GuestSession::RequireDos33Master();
+        MachineConfig      stock;
+        LaunchPlan         plan;
+
+
+
+        io.files[kDskPath]  = disk;
+        io.stamps[kDskPath] = FileStamp { disk.size(), 1 };
+
+        TestMachine::LoadConfig ("Apple2cPlus", stock);
+        plan = LaunchPlacement::Place (DiskImageFacts::Read (io, kDskPath), kDskPath, *StockMachines::Find ("Apple2cPlus"), stock);
+
+        TestMachine  machine ("Apple2cPlus", plan.config.ports, io);
+
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, kDskPath, DiskFormat::Dsk, disk));
+        machine.PowerCycle();
+
+        AssertFastLoadCoversTheSlowdown (machine, [&machine] () { return GuestSession::IsAtBarePrompt (machine); });
     }
 
 
@@ -769,7 +917,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsNotNull (machine.GetRefs().diskController, L"the 5.25-inch drive has a controller");
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
 
@@ -798,7 +946,7 @@ public:
         TestMachine  machine ("Apple2cPlus", ports, io);
 
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
-        machine.GetRefs().diskController->GetDisk (0)->SetUserWriteProtected (true);
+        machine.GetRefs().diskController->GetDrive (0).GetDisk()->SetUserWriteProtected (true);
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
@@ -937,7 +1085,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::AreEqual ((size_t) 1, machine.GetRefs().apple2cPlusDiskPort->GetPort().GetDriveCount(), L"the UniDisk is on the chain");
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
 
@@ -969,7 +1117,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::AreEqual (1, machine.GetRefs().apple2cPlusDiskPort->GetExternalCount());
         Assert::IsTrue (machine.GetRefs().apple2cPlusDiskPort->GetExternalDrive (0).HasDisk());
 
@@ -1010,7 +1158,7 @@ public:
         TestMachine  machine ("Apple2cPlus", ports, io);
         SmartPortHost  & port = machine.GetRefs().apple2cPlusDiskPort->GetPort();
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::AreEqual ((size_t) 1, port.GetDriveCount(), L"the UniDisk is on the chain");
 
         machine.PowerCycle();
@@ -1039,7 +1187,7 @@ public:
 
         TestMachine  machine ("Apple2cPlus", ports, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "master.dsk", DiskFormat::Dsk, GuestSession::RequireDos33Master()));
 
         machine.PowerCycle();
@@ -1062,7 +1210,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsTrue (machine.GetRefs().apple35Cards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
 
         machine.PowerCycle();
@@ -1128,7 +1276,7 @@ public:
 
         TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
         Assert::IsTrue (machine.GetRefs().apple35Cards[0]->GetCardMemory().GetDrive (0).IsWoz());
 
         machine.PowerCycle();
@@ -1164,7 +1312,7 @@ public:
 
         TestMachine  machine ("Apple2e", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
 
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
+        Assert::IsTrue (machine.GetStorage().GetBlockMediaProblems().empty());
 
         machine.PowerCycle();
         GuestSession::StartFromPowerOn (machine);
@@ -1215,7 +1363,7 @@ public:
 
         while (!isThere && spent < cycleCap)
         {
-            spent  += host.RunCycles (kSlice);
+            spent  += host.GetRunner().RunCycles (kSlice);
             isThere = GetHiResHash (host) == hash;
         }
 

@@ -18,8 +18,8 @@
 //  The bar is drawn at the window's scale rather than the scene's: the scene
 //  zooms out to fit the desk, and a bar zoomed with it was too small to
 //  read. The bar is zoomed separately instead, with Ctrl+wheel over it, and
-//  the band grows with it. The band is the closed row's height, so the //c's
-//  switch strip sits right above the row and an open class fans out over it.
+//  the band grows with it. The band is the closed row's height, and an open
+//  class fans out over the picture.
 //  With auto-hide on, the drives slide up over the picture from the bottom
 //  edge, so the band collapses too. A recorder in the dock makes the row as
 //  tall as the recorder. Otherwise the band zooms with the scene so it hugs the
@@ -92,4 +92,28 @@ ChromeBandHeightsPx ChromeBandLayout::Compute (const ChromeBandInputs & inputs, 
     px.status   = inputs.showStatusBar ? scaler.ToPx (inputs.statusBandDp) : 0;
 
     return px;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetBottomBands
+//
+//  The status bar is at the very bottom of the window. The //c switch strip is
+//  directly above it, and the drive band is above the strip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ChromeBandLayout::GetBottomBands (
+    IDxuiControl  & status,
+    IDxuiControl  & switches,
+    IDxuiControl  & drive,
+    IDxuiControl * (& outBands)[kBottomBandCount])
+{
+    outBands[0] = &status;
+    outBands[1] = &switches;
+    outBands[2] = &drive;
 }
