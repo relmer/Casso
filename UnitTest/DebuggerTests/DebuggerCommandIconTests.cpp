@@ -148,9 +148,6 @@ namespace DebuggerCommandIconTests
                 { DebuggerCommands::kStepInto,     &DebuggerIcons::s_kStepInto     },
                 { DebuggerCommands::kStepOver,     &DebuggerIcons::s_kStepOver     },
                 { DebuggerCommands::kStepOut,      &DebuggerIcons::s_kStepOut      },
-                { DebuggerCommands::kStepBackInto, &DebuggerIcons::s_kStepBackInto },
-                { DebuggerCommands::kStepBackOver, &DebuggerIcons::s_kStepBackOver },
-                { DebuggerCommands::kStepBackOut,  &DebuggerIcons::s_kStepBackOut  },
             };
 
 
@@ -164,6 +161,37 @@ namespace DebuggerCommandIconTests
                 Assert::AreEqual (size_t (1), CountLayers (*each.icon, true));
                 Assert::AreEqual (size_t (0), CountLayers (*each.icon, false));
             }
+        }
+
+
+
+        //  Each reverse button is its forward icon inside a faint violet rewind
+        //  circle that fills the button.
+        TEST_METHOD (ReverseStepsAreBlueArrowsInARewindCircle)
+        {
+            struct Case { int id; const DxuiVectorIcon * icon; };
+
+            Case  cases[] =
+            {
+                { DebuggerCommands::kStepBackInto,    &DebuggerIcons::s_kStepBackInto },
+                { DebuggerCommands::kStepBackOver,    &DebuggerIcons::s_kStepBackOver },
+                { DebuggerCommands::kStepBackOut,     &DebuggerIcons::s_kStepBackOut  },
+                { DebuggerCommands::kReverseContinue, &DebuggerIcons::s_kReverseRun   },
+            };
+
+
+
+            for (const Case & each : cases)
+            {
+                DxuiToolbar::Entry  entry = FindEntry (each.id);
+
+                Assert::IsTrue   (IsIcon (entry.vectorIcon, *each.icon));
+                Assert::IsTrue   (entry.fillsButton);
+                Assert::AreEqual (size_t (2), CountLayers (*each.icon, true));
+                Assert::AreEqual (0xFFA78BFAu, each.icon->layers[0].color);
+            }
+
+            Assert::AreEqual (s_kDarkBlue, FindEntry (DebuggerCommands::kStepBackInto).getAccent());
         }
 
 

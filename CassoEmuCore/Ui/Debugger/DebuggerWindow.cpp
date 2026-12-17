@@ -392,6 +392,7 @@ void DebuggerWindow::ConfigureCommandBar()
     m_tooltip.SetMonospace        (false);
     m_tooltip.ApplyVisualStudioLook();
     m_commandBar->SetIconFace     (DxuiToolbar::kMdl2IconFace);
+    m_commandBar->SetIconDip      (DebuggerCommands::kBarIconDip);
     m_commandBar->EnableSeeMore   (s_kpszMdl2More, L"See more");
     m_commandBar->SetGrabHandle   (true);
     m_commandBar->SetEntries      (m_runControls.CreateEntries());

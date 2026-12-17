@@ -151,6 +151,10 @@ std::vector<DxuiToolbar::Entry> DebuggerCommands::BuildEntries() const
         entry.group    = row.group;
         entry.iconOnly = row.iconOnly;
 
+        //  A reverse command's rewind circle fills its button, around the
+        //  forward icon drawn at the bar's icon size.
+        entry.fillsButton = row.id == kStepBackInto || row.id == kStepBackOver || row.id == kStepBackOut || row.id == kReverseContinue;
+
         if (row.id != kTrace)
         {
             bool  isRun = (row.id == kRunOrPause || row.id == kReverseContinue);
