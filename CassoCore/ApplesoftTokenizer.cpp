@@ -1263,7 +1263,7 @@ HRESULT ApplesoftTokenizer::Detokenize (
 
     if (ok && lines == 0)
     {
-        reason = "holds no program lines at all";
+        reason = kEmptyProgramReason;
         ok     = false;
     }
 

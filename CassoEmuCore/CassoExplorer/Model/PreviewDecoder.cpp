@@ -1068,12 +1068,18 @@ HRESULT PreviewDecoder::RenderByType (
                     outContent.warning = DescribeCutOff (applesoftError);
                     hr                 = S_OK;
                 }
+                else if (FAILED (hr) && applesoftError.reason == ApplesoftTokenizer::kEmptyProgramReason)
+                {
+                    outContent.kind = PreviewContent::Kind::Text;
+                    text            = "This program is empty.";
+                    hr              = S_OK;
+                }
                 else if (FAILED (hr))
                 {
                     outContent.kind    = PreviewContent::Kind::Error;
-                    outContent.message = std::format (L"Line {}: {}",
-                                                      (unsigned) applesoftError.lineNumber,
-                                                      TextEncoding::NarrowToWide (applesoftError.reason));
+                    outContent.message = applesoftError.hasLineNumber
+                                       ? std::format (L"Line {}: {}", (unsigned) applesoftError.lineNumber, TextEncoding::NarrowToWide (applesoftError.reason))
+                                       : TextEncoding::NarrowToWide (applesoftError.reason);
                     hr = S_OK;
                 }
 
