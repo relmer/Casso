@@ -508,4 +508,167 @@ public:
         RawWriteArcs::Split (low, arcs, turn);
         Assert::AreEqual ((size_t) 4, arcs.size());
     }
+
+
+    //  The first bytes of a ring's sectors, in order around the turn: two at
+    //  the lower position, two at the upper, and again, as Lode Runner has.
+    static constexpr Byte    kRingKeys[]     = { 0x96, 0x9A, 0x9E, 0x97, 0x9D, 0x9F, 0xCB, 0x9B };
+    static constexpr size_t  kRingBytes      = 520;
+    static constexpr size_t  kRingGapSyncs   = 200;
+    static constexpr size_t  kRingLeadSyncs  = 8;
+    static constexpr size_t  kRingGoodBytes  = 40;
+
+    static bool IsUpperKey (size_t index) { return (index / 2) % 2 == 1; }
+
+
+    //  A ring's turn: each sector after sync bytes and one 8-bit $FF, with
+    //  sync bytes between. A sector of the other position, read off center,
+    //  turns to bad bytes after kRingGoodBytes when `isOffCenterBad`.
+    static RawWriteStream MakeRingTrack (bool isUpper, bool isOffCenterBad, uint32_t seed)
+    {
+        Bits            bits;
+        RawWriteStream  stream;
+
+
+
+        for (size_t i = 0; i < std::size (kRingKeys); i++)
+        {
+            std::vector<Byte>  data   = MakeData (seed + (uint32_t) i);
+            bool               isBad  = isOffCenterBad && IsUpperKey (i) != isUpper;
+
+            for (size_t s = 0; s < kRingLeadSyncs; s++)
+            {
+                AppendByte (0xFF, kSyncCells - 8, bits);
+            }
+
+            AppendByte (0xFF,         0, bits);
+            AppendByte (kRingKeys[i], 0, bits);
+
+            for (size_t at = 0; at < kRingBytes; at++)
+            {
+                AppendByte (isBad && at >= kRingGoodBytes ? (Byte) 0x80 : data[at % data.size()], 0, bits);
+            }
+
+            for (size_t s = 0; s < kRingGapSyncs; s++)
+            {
+                AppendByte (0xFF, kSyncCells - 8, bits);
+            }
+        }
+
+        RawWriteStream::FromBits (bits, stream);
+
+        return stream;
+    }
+
+
+    //  The first byte of an arc after its sync bytes.
+    static Byte GetArcKey (const RawWriteArcPlan::Arc & arc)
+    {
+        auto  key = std::find_if (arc.stream.values.begin(), arc.stream.values.end(), [] (Byte value) { return value != 0xFF; });
+
+        return key == arc.stream.values.end() ? (Byte) 0 : *key;
+    }
+
+
+    //  Each sector of a ring is written at the position that reads all of it,
+    //  two sectors to an arc, and a ring whose positions read alike is split
+    //  the same way. No arc is at the angle of one at the other position.
+    TEST_METHOD (PlanRings_WritesEachSectorAtThePositionThatReadsItWhole)
+    {
+        RawWriteStream                     lowA  = MakeRingTrack (false, true,  100);
+        RawWriteStream                     highA = MakeRingTrack (true,  true,  100);
+        RawWriteStream                     lowB  = MakeRingTrack (false, false, 200);
+        RawWriteStream                     highB = MakeRingTrack (true,  false, 200);
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+
+
+
+        sources = { { 52, &lowA }, { 54, &highA }, { 58, &lowB }, { 60, &highB } };
+
+        RawWriteArcs::PlanRings (sources, plans);
+
+        Assert::AreEqual ((size_t) 2, plans.size());
+
+        for (const RawWriteArcPlan & plan : plans)
+        {
+            int  lower = plan.positions.front();
+
+            Assert::AreEqual ((size_t) 4, plan.arcs.size());
+            Assert::IsTrue (plan.erased == std::vector<int> { lower, lower + 2 });
+
+            for (const RawWriteArcPlan::Arc & arc : plan.arcs)
+            {
+                size_t  index = (size_t) (std::find (std::begin (kRingKeys), std::end (kRingKeys), GetArcKey (arc)) - std::begin (kRingKeys));
+
+                Assert::IsTrue (index < std::size (kRingKeys));
+                Assert::AreEqual (IsUpperKey (index) ? lower + 2 : lower, arc.position);
+
+                for (const RawWriteArcPlan::Arc & other : plan.arcs)
+                {
+                    size_t  after = (other.start + plan.turn - arc.start) % plan.turn;
+
+                    Assert::IsTrue (&other == &arc || after >= arc.cells, L"An arc starts inside another");
+                }
+            }
+        }
+    }
+
+
+    //  Positions a track apart, or a ring with one turn's data, aren't rings.
+    TEST_METHOD (PlanRings_HasNoPlans_ForTracksATrackApart)
+    {
+        RawWriteStream                     low  = MakeRingTrack (false, true, 100);
+        RawWriteStream                     high = MakeRingTrack (true,  true, 100);
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+
+
+
+        sources = { { 52, &low }, { 56, &high } };
+
+        RawWriteArcs::PlanRings (sources, plans);
+        Assert::IsTrue (plans.empty());
+
+        sources = { { 52, &low }, { 54, &low } };
+
+        RawWriteArcs::PlanRings (sources, plans);
+        Assert::IsTrue (plans.empty());
+    }
+
+
+    //  A long arc and a part of another arc at its angle, the part found at
+    //  more positions, as at Lode Runner's track 30: the part is dropped.
+    TEST_METHOD (Plan_DropsAPartOfAnArc_ForAWholeArcAtItsAngle)
+    {
+        RawWriteArcGroup  group;
+        RawWriteArcPlan   plan;
+
+
+
+        group.turn      = 50000;
+        group.positions = { 118, 119, 120, 121, 122 };
+        group.arcs.resize (3);
+
+        group.arcs[0].start     = 40000;
+        group.arcs[0].cells     = 8600;
+        group.arcs[0].positions = { 118, 119 };
+        group.arcs[1].start     = 46000;
+        group.arcs[1].cells     = 2400;
+        group.arcs[1].positions = { 120, 121, 122 };
+        group.arcs[2].start     = 10000;
+        group.arcs[2].cells     = 8600;
+        group.arcs[2].positions = { 120, 121, 122 };
+
+        for (RawWriteArc & arc : group.arcs)
+        {
+            arc.stream.values = MakeData (kFirstLow);
+            arc.stream.values.resize (std::min (arc.stream.values.size(), arc.cells / 8));
+            arc.stream.zeros.assign (arc.stream.values.size(), 0);
+        }
+
+        Assert::IsTrue (RawWriteArcs::Plan (group, 0.0, plan));
+        Assert::AreEqual ((size_t) 2, plan.arcs.size());
+        Assert::AreEqual ((size_t) 40000, plan.arcs.front().start);
+    }
 };
