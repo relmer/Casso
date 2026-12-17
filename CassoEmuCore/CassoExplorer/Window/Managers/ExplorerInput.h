@@ -38,6 +38,7 @@ public:
     void                      StepToolbarFocus   (bool preview, bool forward);
     IDxuiControl            * GetFocusedControl  () const;
     bool                      RouteCommandBarKey (const DxuiKeyEvent & ev);
+    static bool               IsToolbarPane      (ExplorerPane pane);
 
     bool     HandleMouse       (const DxuiMouseEvent & ev);
 
@@ -67,6 +68,7 @@ private:
     ExplorerContext  & m_context;
     bool               m_hasInput         = false;
     ExplorerPane       m_focus            = ExplorerPane::Tree;
+    ExplorerPane       m_focusBeforeBar   = ExplorerPane::List;   // where Esc on a toolbar returns the keyboard
     IDxuiControl     * m_pressed          = nullptr;   // the control with the press from RouteToControls, until the release
     bool               m_overControl      = false;     // the pointer was over one of those controls at the last move
     IDxuiControl     * m_overChild        = nullptr;   // the topmost of those controls the pointer was over at the last move

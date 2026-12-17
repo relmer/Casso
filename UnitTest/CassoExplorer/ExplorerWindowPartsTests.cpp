@@ -1895,6 +1895,31 @@ public:
     }
 
 
+    //  F10 moves the keyboard to the command bar's first button, +New, and
+    //  Esc returns it to the list.
+    TEST_METHOD (HandleKey_F10_FocusesNew_AndEscReturns)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->input.SetFocusPane (ExplorerPane::List);
+
+        PressKey (rig, VK_F10);
+
+        Assert::IsTrue   (rig.parts->input.GetFocusPane() == ExplorerPane::CommandBar);
+        Assert::AreEqual ((int) CassoExplorerCommands::kNew, rig.parts->toolbars.GetCommandBar().GetEntryCommandId (rig.parts->toolbars.GetCommandBar().GetFocusIndex()));
+
+        PressKey (rig, VK_ESCAPE);
+
+        Assert::IsTrue (rig.parts->input.GetFocusPane() == ExplorerPane::List, L"Esc returns the keyboard to the list");
+    }
+
+
     //  A press in the list or the tree moves focus to it, through the
     //  window's input with no routing in the pane.
     TEST_METHOD (HandleMouse_PressInTheListOrTreeMovesFocusToIt)

@@ -329,22 +329,30 @@ bool ExplorerTreePane::HandleTreeMouse (const DxuiMouseEvent & ev)
         m_context.input.SetFocusPane (ExplorerPane::Tree);
     }
 
-    if (press && ev.button == DxuiMouseButton::Right && row < 0)
+    if (m_menuPress.armed && ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right)
     {
-        m_context.input.ReleasePressed();
-        ShowTreeEmptyMenu (point.x, point.y);
+        m_menuPress.armed = false;
+
+        if (m_menuPress.id.empty())
+        {
+            ShowTreeEmptyMenu (point.x, point.y);
+        }
+        else
+        {
+            ShowTreeContextMenu (point.x, point.y, m_menuPress.id);
+        }
+
         return true;
     }
 
     if (press && ev.button == DxuiMouseButton::Right)
     {
-        m_context.input.ReleasePressed();
+        m_menuPress = MenuPress { row < 0 || node != nullptr, node != nullptr ? node->id : std::wstring() };
 
         if (node != nullptr)
         {
             m_tree->SetHoverRow (row);
             m_context.window.Invalidate();
-            ShowTreeContextMenu (point.x, point.y, node->id);
         }
 
         return true;
@@ -369,9 +377,9 @@ bool ExplorerTreePane::HandleTreeMouse (const DxuiMouseEvent & ev)
 //
 //  ExplorerTreePane::TryShortcutKey
 //
-//  File Explorer's keys for Copy as path and Properties, on the selected
-//  node. Returns whether the keys are those two; outHandled is whether the
-//  node had a path to act on.
+//  The Menu key and Shift+F10, and File Explorer's keys for Copy as path and
+//  Properties, on the selected node. Returns whether the keys are one of
+//  those; outHandled is whether the node had a menu or a path to act on.
 //
 //  Keys, and focus.
 //
@@ -382,8 +390,25 @@ bool ExplorerTreePane::TryShortcutKey (const DxuiKeyEvent & ev, bool & outHandle
     const DxuiTreeNode  * node     = nullptr;
     Location              location;
     bool                  copyable = false;
+    POINT                 at       = {};
 
 
+
+    //  The Menu key and Shift+F10 open the selected node's menu below its
+    //  label.
+    if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift && !ev.ctrl && !ev.alt)))
+    {
+        node       = m_tree->GetNodeAt (m_tree->GetHighlight());
+        outHandled = node != nullptr && m_tree->GetKeyboardMenuPoint (at);
+
+        if (outHandled)
+        {
+            m_context.window.Invalidate();
+            ShowTreeContextMenu (at.x, at.y, node->id);
+        }
+
+        return true;
+    }
 
     if (ev.kind != DxuiKeyEventKind::Down || !((ev.ctrl && ev.shift && !ev.alt && ev.vk == 'C') || (ev.alt && !ev.ctrl && ev.vk == VK_RETURN)))
     {

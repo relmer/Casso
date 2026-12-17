@@ -708,9 +708,10 @@ bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
 {
     if ((ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift)) && m_context.input.GetFocusPane() == ExplorerPane::List)
     {
-        RECT  bounds = m_list->GetBounds();
+        POINT  at = m_list->GetKeyboardMenuPoint();
 
-        m_menus.ShowListContextMenu (bounds.left + m_context.scaler.ToPx (24), bounds.top + m_context.scaler.ToPx (40));
+        m_context.window.Invalidate();
+        m_menus.ShowListContextMenu (at.x, at.y);
         return true;
     }
 

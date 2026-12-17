@@ -282,6 +282,10 @@ public:
     // Scroll just enough to bring `row` into the visible window, without
     // changing selection (SetSelectedRow does the same but also selects).
     void  EnsureVisible         (int row);
+    // Where the Menu key or Shift+F10 opens a menu: the bottom left of the
+    // selected row's name, scrolled into view, or the top left of the rows
+    // with nothing selected.
+    POINT GetKeyboardMenuPoint  ();
     // Scroll so `row` sits as close to the middle of the visible window as
     // the ends of the list allow, without changing selection.
     void  CenterOnRow           (int row);

@@ -1014,6 +1014,31 @@ public:
     }
 
 
+    //  GetKeyboardMenuPoint returns the place the keyboard menu opens, and
+    //  false with nothing selected.
+    TEST_METHOD (KeyboardMenuPoint_IsTheKeyboardMenusPlace)
+    {
+        DxuiTreeView                    tv;
+        std::vector<std::wstring>       asked;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           menuAt = {};
+        POINT                           at     = {};
+
+
+        MakeMenuTree (tv, asked);
+        Assert::IsFalse (tv.GetKeyboardMenuPoint (at), L"nothing selected");
+
+        tv.SelectRow (2);
+
+        request.isKeyboard = true;
+        Assert::IsTrue   (tv.TryGetContextMenu (request, items, menuAt));
+        Assert::IsTrue   (tv.GetKeyboardMenuPoint (at));
+        Assert::AreEqual (menuAt.x, at.x);
+        Assert::AreEqual (menuAt.y, at.y);
+    }
+
+
     //  A tree without a menu ignores the right button and has no menu.
     TEST_METHOD (ContextMenu_None_LeavesTheRightButtonAlone)
     {

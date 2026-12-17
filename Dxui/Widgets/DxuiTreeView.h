@@ -127,6 +127,11 @@ public:
     //  and for the Menu key and Shift+F10 at the selected row's label.
     void  SetOnContextMenu  (ContextMenuFn fn)   { m_contextMenu    = std::move (fn); }
 
+    //  Where the Menu key or Shift+F10 opens a menu: the bottom left of the
+    //  selected node's label, scrolled into view. False with nothing
+    //  selected.
+    bool  GetKeyboardMenuPoint (POINT & outAt);
+
     //  Rows can be dragged onto other rows. `canDrag` returns whether a row
     //  can be picked up; `dropOn` returns the id of the row a drop over a
     //  row lands on, which can be that row or another, such as its parent,

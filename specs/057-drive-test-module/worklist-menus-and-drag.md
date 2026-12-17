@@ -108,7 +108,9 @@ One window at a time, with a build and a real-input check after each.
       `DriveTestTreeEditor::HandleMouse`. Its comment that a menu opened on the
       press is closed by the release is wrong; the explorer tree opens on the
       press and works.
-- [ ] Explorer list and tree.
+- [x] Explorer list and tree: the tree opens on release, the Menu key and
+      Shift+F10 open both menus under the selected name, and both views
+      have `GetKeyboardMenuPoint`. Not checked with real input yet.
 - [ ] Explorer tabs, address bar, toolbars, and preview panes.
 - [ ] Full Send dialog, Disk Inspector, and block view.
 - [ ] Emulator window drives and toolbar. The emulator routes keys separately,

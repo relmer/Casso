@@ -621,6 +621,40 @@ void DxuiListView::PruneSelection()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::GetKeyboardMenuPoint
+//
+//  The selected row's name in Details, or its label in an icon view. A row
+//  not yet laid out, or none selected, has the rows' top left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT DxuiListView::GetKeyboardMenuPoint()
+{
+    int    row  = m_selectedRow;
+    RECT   name = {};
+    POINT  at   = { m_boundsDip.left, m_boundsDip.top + GetHeaderHeightPx() };
+
+
+
+    if (row >= 0 && row < GetRowCount())
+    {
+        EnsureVisible (row);
+
+        if (GetCellTextRectPx (row, 0, name))
+        {
+            at = { m_boundsDip.left + (std::max) (name.left, 0L), m_boundsDip.top + name.bottom };
+        }
+    }
+
+    return at;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  EnsureVisible
 //
 //  Scroll the minimum needed to bring `row` into the visible window. Unlike

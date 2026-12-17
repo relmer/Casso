@@ -2695,9 +2695,8 @@ void CALLBACK DxuiTreeView::OnSlideTimer (HWND hwnd, UINT msg, UINT_PTR id, DWOR
 
 bool DxuiTreeView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
 {
-    int                   row   = request.isKeyboard ? m_highlight : HitTestRow (request.pointPx.x, request.pointPx.y);
-    const DxuiTreeNode  * node  = GetNodeAt (row);
-    RECT                  label = {};
+    int                   row  = request.isKeyboard ? m_highlight : HitTestRow (request.pointPx.x, request.pointPx.y);
+    const DxuiTreeNode  * node = GetNodeAt (row);
 
 
 
@@ -2710,18 +2709,49 @@ bool DxuiTreeView::TryGetContextMenu (const DxuiContextMenuRequest & request, st
 
     if (request.isKeyboard)
     {
-        EnsureRowVisible (row);
-        outAt = { m_boundsDip.left + GetLeftPadPx(), m_boundsDip.top + (row - m_topRow + 1) * m_rowHeightPx };
-
-        if (GetLabelTextRect (row, label))
-        {
-            outAt = { label.left, label.bottom };
-        }
+        GetKeyboardMenuPoint (outAt);
     }
 
     outItems = m_contextMenu (node->id);
 
     return !outItems.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetKeyboardMenuPoint
+//
+//  The bottom left of the selected node's label, or of its row before the
+//  label is measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::GetKeyboardMenuPoint (POINT & outAt)
+{
+    int   row   = m_highlight;
+    RECT  label = {};
+
+
+
+    if (GetNodeAt (row) == nullptr)
+    {
+        return false;
+    }
+
+    EnsureRowVisible (row);
+
+    outAt = { m_boundsDip.left + GetLeftPadPx(), m_boundsDip.top + (row - m_topRow + 1) * m_rowHeightPx };
+
+    if (GetLabelTextRect (row, label))
+    {
+        outAt = { label.left, label.bottom };
+    }
+
+    return true;
 }
 
 

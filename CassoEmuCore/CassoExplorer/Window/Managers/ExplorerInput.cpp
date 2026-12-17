@@ -62,6 +62,11 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
         pane = ExplorerPane::Tree;
     }
 
+    if (IsToolbarPane (pane) && !IsToolbarPane (m_focus))
+    {
+        m_focusBeforeBar = m_focus;
+    }
+
     m_focus = pane;
 
     m_context.treePane.HandleFocusChanged     (pane == ExplorerPane::Tree);
@@ -76,6 +81,23 @@ void ExplorerInput::SetFocusPane (ExplorerPane pane)
     m_context.preview.HandleFocusChanged  (pane);
 
     m_context.window.Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerInput::IsToolbarPane
+//
+//  The navigation toolbar and the command bar.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerInput::IsToolbarPane (ExplorerPane pane)
+{
+    return pane == ExplorerPane::Toolbar || pane == ExplorerPane::CommandBar;
 }
 
 
@@ -768,6 +790,15 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  Esc on a toolbar button with no menu open returns the keyboard to
+    //  where it was before the toolbar.
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && IsToolbarPane (m_focus)
+        && !m_context.toolbars.GetCommandBar().OwnsKeyboard() && !m_context.toolbars.GetNavToolbar().OwnsKeyboard())
+    {
+        SetFocusPane (m_focusBeforeBar);
+        return true;
+    }
+
     //  A rename in place has every key.
     if (m_context.rename.IsRenaming())
     {
@@ -894,6 +925,22 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
     if (m_context.toolbars.TryMenuBarKey (ev, handled))
     {
         return handled;
+    }
+
+    //  F10 moves the keyboard to the command bar's first button, +New, as
+    //  File Explorer does.
+    if (ev.vk == VK_F10 && !ev.shift && !ev.ctrl && !ev.alt)
+    {
+        for (int entry = 0; entry < m_context.toolbars.GetCommandBar().GetEntryCount(); entry++)
+        {
+            if (m_context.commandManager.IsCommandBarEntryAvailable (entry))
+            {
+                SetFocusStop (FocusStop { FocusStop::Kind::CommandBarEntry, entry });
+                break;
+            }
+        }
+
+        return true;
     }
 
     if (m_focus == ExplorerPane::List && m_context.listPane.HandleShortcutKey (ev))

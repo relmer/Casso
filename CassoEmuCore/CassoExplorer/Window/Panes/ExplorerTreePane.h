@@ -104,6 +104,14 @@ private:
         Location  location;
     };
 
+    //  A right press, whose menu opens as the button comes up, as Explorer's
+    //  does. An empty id is the space below the nodes.
+    struct MenuPress
+    {
+        bool          armed = false;
+        std::wstring  id;
+    };
+
     bool  HandleTreeMouse      (const DxuiMouseEvent & ev);
     void  ScrollTreeToRow      (int row);
     int   WalkTreeLabels       (int row, const std::wstring & path);
@@ -125,6 +133,7 @@ private:
     DxuiInPlaceTip     m_labelTip;   // a name the splitter cuts off, shown whole over its row
     bool               m_revealPending = false;   // a node to scroll into view once the tree has a height
     TreeDrag           m_drag;
+    MenuPress          m_menuPress;
     std::wstring       m_treeTipId;   // the broken image whose reason is in m_treeTipText
     std::wstring       m_treeTipText;
 };
