@@ -815,6 +815,10 @@ Error:
 //  s_kSlowMs or more is logged with its position, and so is a wait that
 //  long for the rest of a packet after it.
 //
+//  With an Apple that runs only while the host reads, the work runs on this
+//  thread: the Apple's time doesn't pass during it, so the next read starts
+//  where it would whatever the PC's speed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkCapture::Analyze (Run & run, const std::function<void()> & work)
@@ -823,20 +827,33 @@ HRESULT CassoLinkCapture::Analyze (Run & run, const std::function<void()> & work
     std::atomic<bool>       finished { false };
     ULONGLONG               began    = GetTickCount64();
     std::atomic<ULONGLONG>  doneAt   { 0 };
-    std::thread             worker   ([&work, &finished, &doneAt] () { work(); doneAt = GetTickCount64(); finished = true; });
+    std::thread             worker;
     ULONGLONG               worked   = 0;
     ULONGLONG               waited   = 0;
 
 
 
-    while (!finished)
+    if (run.host.IsClockedByReads())
     {
-        hr = run.host.AnswerBusy (s_kBusyPollMs);
-        CHR (hr);
+        work();
+        doneAt = GetTickCount64();
+    }
+    else
+    {
+        worker = std::thread ([&work, &finished, &doneAt] () { work(); doneAt = GetTickCount64(); finished = true; });
+
+        while (!finished)
+        {
+            hr = run.host.AnswerBusy (s_kBusyPollMs);
+            CHR (hr);
+        }
     }
 
 Error:
-    worker.join();
+    if (worker.joinable())
+    {
+        worker.join();
+    }
 
     worked = doneAt - began;
     waited = GetTickCount64() - doneAt;

@@ -278,6 +278,9 @@ public:
     //  How long since the last byte arrived from the Apple.
     DWORD    GetSilenceMs () const;
 
+    //  Whether the Apple runs only while the host reads (IByteStream::IsClockedByReads).
+    bool     IsClockedByReads () const;
+
     void     SetActivitySink   (ActivityFn sink) { m_adtProServer.m_activity = std::move (sink); }
     void     ReportActivity    (const std::string & text) { if (m_adtProServer.m_activity) { m_adtProServer.m_activity (text); } }
     void     ReportVirtualDrop (bool sized) { if (!sized) { ReportActivity ("Dropped a virtual drive request: damaged, the Apple sends it again"); } }
