@@ -371,6 +371,8 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         RECT                         cell     = { rowCell.left + cellX * cellW, rowCell.top, rowCell.left + (cellX + valueW) * cellW, rowCell.bottom };
         std::wstring                 shown;
         DxuiHexViewTypes::ByteStyle  style;
+        bool                         onFill   = true;
+        bool                         onHost   = false;
 
         for (int index = 0; index < present; index++)
         {
@@ -414,6 +416,18 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         else if (m_byteFill && m_byteFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetValueSelectionRect (offset, cell), m_byteFill (offset));
+            onHost = true;
+        }
+        else
+        {
+            onFill = false;
+        }
+
+        //  On the host's fill, the box replaces the mark's ink. The other
+        //  fills set the ink themselves.
+        if (onFill && QueueOutline (m_view.m_layout.GetValueSelectionRect (offset, cell), m_rowMarks[(size_t) first]) && onHost)
+        {
+            argb = GetByteColor (theme, 0);
         }
 
         shown = FormatValue (value, present);
@@ -452,6 +466,8 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         uint32_t                     argb    = GetByteColor (theme, m_rowMarks[(size_t) index]);
         wchar_t                      charOf  = GetCharFor (m_rowBytes[(size_t) index]);
         DxuiHexViewTypes::ByteStyle  style;
+        bool                         onFill  = true;
+        bool                         onHost  = false;
 
         //  A byte the host styles is drawn its way. Otherwise selected bytes
         //  are drawn in the full foreground, over the selection.
@@ -489,6 +505,16 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
         else if (m_byteFill && m_byteFill (offset) != 0)
         {
             QueueFill (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_byteFill (offset));
+            onHost = true;
+        }
+        else
+        {
+            onFill = false;
+        }
+
+        if (onFill && QueueOutline (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_rowMarks[(size_t) index]) && onHost)
+        {
+            argb = GetByteColor (theme, 0);
         }
 
         PutRunCells (firstCell, textCell + index, std::wstring_view (&charOf, 1), argb);
@@ -778,6 +804,42 @@ void DxuiHexPainter::QueueFill (const RECT & rect, uint32_t argb)
     }
 
     m_rowFills.emplace_back (rect, argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::QueueOutline
+//
+//  A box just inside `rect` in the mark's color, when `mark` is the outlined
+//  mark. The four edges are queued as fills, over the byte's fill. Returns
+//  whether the box was queued.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexPainter::QueueOutline (const RECT & rect, uint8_t mark)
+{
+    uint32_t  argb = 0;
+    LONG      edge = 0;
+
+
+
+    if (m_outlinedMark == 0 || mark != m_outlinedMark || !m_markColor || !m_markColor (mark, argb))
+    {
+        return false;
+    }
+
+    edge = s_kOutlinePx;
+
+    QueueFill (RECT { rect.left,         rect.top,            rect.right, rect.top + edge }, argb);
+    QueueFill (RECT { rect.left,         rect.bottom - edge,  rect.right, rect.bottom     }, argb);
+    QueueFill (RECT { rect.left,         rect.top,            rect.left + edge, rect.bottom }, argb);
+    QueueFill (RECT { rect.right - edge, rect.top,            rect.right, rect.bottom     }, argb);
+
+    return true;
 }
 
 

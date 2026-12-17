@@ -196,7 +196,7 @@ struct CassoTheme : public DxuiTheme
         theme.tooltipText               = 0xFFF0F0F0;
         theme.errorText                 = 0xFFFF6B6B;
         theme.resultText                = 0xFF4EC9E0;
-        theme.changedText               = 0xFFFF6B68;
+        theme.changedText               = 0xFFFF9F9D;
         theme.romText                   = 0xFF7FB2E5;
         theme.ioText                    = 0xFF909090;
         theme.diskInspector             = DiskInspectorColors::MakeDark();
@@ -255,7 +255,7 @@ struct CassoTheme : public DxuiTheme
         theme.tooltipText               = 0xFFB7FCB9;
         theme.errorText                 = 0xFFFF6B6B;
         theme.resultText                = 0xFFFFC857;
-        theme.changedText               = 0xFFFF6B68;
+        theme.changedText               = 0xFFFF9F9D;
         theme.romText                   = 0xFF7FD8E5;
         theme.ioText                    = 0xFF6DA875;
         theme.diskInspector                 = DiskInspectorColors::MakeDark();

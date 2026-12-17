@@ -288,6 +288,11 @@ public:
 
     void  SetMarkColor     (MarkColorFn fn)   { m_painter.m_markColor = std::move (fn); }
 
+    //  Bytes with this mark that are drawn on a fill get a box in the mark's
+    //  color and the ordinary ink in place of the mark's, so the mark is easy
+    //  to see on a fill near its color. Zero turns the box off.
+    void  SetOutlinedMark  (uint8_t mark)     { m_painter.m_outlinedMark = mark; }
+
     //  A byte's fill in the value and text columns, under the selection and
     //  the caret, which are drawn over it.
     void  SetByteFill      (ByteFillFn fn)    { m_painter.m_byteFill = std::move (fn); }

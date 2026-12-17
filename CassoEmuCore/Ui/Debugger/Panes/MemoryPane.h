@@ -206,7 +206,7 @@ private:
     int                    m_grouping    = 1;
     int                    m_columns     = kDefaultColumns;
     std::optional<Word>    m_requested;
-    uint32_t               m_changedArgb = 0xFFFF6B68;
+    uint32_t               m_changedArgb = 0xFFFF9F9D;
     uint32_t               m_romArgb     = 0xFF7FB2E5;
     uint32_t               m_ioArgb      = 0xFF909090;
     uint32_t               m_unreadArgb  = 0xFF707070;

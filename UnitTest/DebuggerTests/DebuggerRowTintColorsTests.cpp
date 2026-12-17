@@ -44,7 +44,7 @@ public:
 
 
 
-        return DebuggerTextColors::GetReadable (dark ? 0xFFFF6B68 : 0xFFD00000, dark ? background : DebuggerTextColors::GetRowShade (background));
+        return DebuggerTextColors::GetReadable (dark ? 0xFFFF9F9D : 0xFFD00000, dark ? background : DebuggerTextColors::GetRowShade (background));
     }
 
 

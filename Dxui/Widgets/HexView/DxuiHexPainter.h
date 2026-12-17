@@ -42,12 +42,16 @@ public:
 
     //  The addresses' strength as a fraction of the bytes'.
     static constexpr float  s_kAddressStrength  = 0.55f;
+
+    //  The width of the box around an outlined mark on a fill.
+    static constexpr LONG   s_kOutlinePx        = 2;
     std::wstring  FormatValue  (uint64_t value, int present) const;
     uint32_t      GetByteColor (const IDxuiTheme & theme, uint8_t mark) const;
     void          PaintLineRow (IDxuiTextRenderer & text, const IDxuiTheme & theme, uint64_t row);
     static void   FillCell     (IDxuiTextRenderer & text, const RECT & rect, uint32_t argb);
     void          FillStyled   (const RECT & rect, const DxuiHexViewTypes::ByteStyle & style);
     void          QueueFill    (const RECT & rect, uint32_t argb);
+    bool          QueueOutline (const RECT & rect, uint8_t mark);
     void          DrawQueued   (IDxuiTextRenderer & text, const DxuiFontHandle & font);
     bool          IsKeysColumn (DxuiHexViewTypes::Column column) const;
     bool          GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const;
@@ -75,6 +79,7 @@ private:
     float                          m_cellFontPx   = 0.0f;   // the font size the cell was measured at, 0 when set by the caller
     std::wstring                   m_cellFontFace;
     DxuiHexViewTypes::MarkColorFn  m_markColor;
+    uint8_t                        m_outlinedMark = 0;
     DxuiHexViewTypes::ByteStyleFn  m_byteStyle;
     DxuiHexViewTypes::ByteFillFn   m_byteFill;
     DxuiHexViewTypes::ByteFillFn   m_matchFill;

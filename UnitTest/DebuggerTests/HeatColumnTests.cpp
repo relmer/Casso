@@ -245,19 +245,24 @@ namespace DebuggerTests
 
 
 
-        //  A memory window's byte is tinted halfway from the page toward its
-        //  heat map color, and a byte nothing touched is not tinted.
-        TEST_METHOD (AMemoryBytesTintIsHalfwayToItsColor)
+        //  A memory window's byte is tinted at most halfway from the page
+        //  toward its heat map color, and a byte nothing touched is not tinted.
+        TEST_METHOD (AMemoryBytesTintIsAtMostHalfwayToItsColor)
         {
             DebuggerViewSnapshot::HeatColumnLevels  levels  = MakeLevels();
             HeatMapView::Palette                    palette = MakePalette();
+            uint32_t                                heat    = 0;
+            uint32_t                                fill    = 0;
 
 
 
             palette.background   = 0xFF000000;
             levels.write[0x0400] = 255;
+            heat                 = HeatStrip::GetScaleColor (HeatStrip::Kind::Write, 255, palette);
+            fill                 = MemoryPane::GetHeatFill (levels, 0x0400, palette);
 
-            Assert::AreEqual (DxuiColor::Mix (0xFF000000, HeatStrip::GetScaleColor (HeatStrip::Kind::Write, 255, palette), 0.5f) | 0xFF000000u, MemoryPane::GetHeatFill (levels, 0x0400, palette));
+            Assert::AreNotEqual (palette.background, fill, L"a tint is left");
+            Assert::IsTrue (DxuiColor::ComputeRelativeLuminance (fill) <= DxuiColor::ComputeRelativeLuminance (DxuiColor::Mix (0xFF000000, heat, 0.5f) | 0xFF000000u), L"no more than halfway");
             Assert::AreEqual (0u, MemoryPane::GetHeatFill (levels, 0x0401, palette));
         }
 
@@ -282,6 +287,30 @@ namespace DebuggerTests
 
             Assert::IsTrue (DxuiColor::ComputeContrastRatio (fill, 0xFF000000) >= 10.0f, L"black reads over it");
             Assert::AreNotEqual (0xFFFFFFFFu, fill, L"a tint is left");
+        }
+
+
+
+        //  On a dark page, a byte run hot in a bright blue is tinted darkly
+        //  enough to stay within 2:1 of the page, so the changed red reads
+        //  over it, and has some tint.
+        TEST_METHOD (OnADarkPageTheTintIsDarkEnoughForTheChangedRed)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels  levels  = MakeLevels();
+            HeatMapView::Palette                    palette = MakePalette();
+            uint32_t                                fill    = 0;
+
+
+
+            palette.background  = 0xFF1B2230;
+            palette.cold        = 0xFF808080;
+            palette.read        = 0xFF6EA8FF;
+            levels.read[0x0400] = 255;
+
+            fill = MemoryPane::GetHeatFill (levels, 0x0400, palette);
+
+            Assert::IsTrue (DxuiColor::ComputeContrastRatio (fill, palette.background) <= 2.0f, L"within 2:1 of the page");
+            Assert::AreNotEqual (palette.background, fill, L"a tint is left");
         }
 
 

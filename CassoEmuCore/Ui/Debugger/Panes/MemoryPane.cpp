@@ -91,6 +91,10 @@ void MemoryPane::Configure (HWND hwnd)
         return mark != MemoryEditModel::kMarkNone;
     });
 
+    //  Red text on a blue heat tint is hard to pick out, so a changed byte on
+    //  a fill also gets a red box.
+    m_view->SetOutlinedMark (MemoryEditModel::kMarkChanged);
+
     m_view->GetSourceEdit().SetOnWriteRefused ([this] (uint64_t offset) { NoteRefusal (offset); });
 
     //  A find's hits, the selected one in the current-match color.
@@ -175,9 +179,10 @@ HeatStrip::Tip MemoryPane::GetHeatTip (uint64_t offset) const
 //
 //  MemoryPane::GetHeatFill
 //
-//  Halfway from the page to the heat color. On a light page, the dark heat
-//  colors are mixed in less, until the fill is within kMostContrast of the
-//  page, so the dark byte text reads over it.
+//  Halfway from the page to the heat color, mixed in less until the fill is
+//  within kMostContrast of the page. On a light page the dark heat
+//  colors stay light enough for the dark byte text; on a dark page the
+//  bright ones stay dark enough for the changed red.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -187,7 +192,6 @@ uint32_t MemoryPane::GetHeatFill (const DebuggerViewSnapshot::HeatColumnLevels &
     constexpr float  kStep         = 0.05f;
     constexpr float  kLeastTint    = 0.1f;
     constexpr float  kMostContrast = 2.0f;
-    constexpr float  kLightPage    = 0.5f;
     uint32_t         page          = palette.background | 0xFF000000u;
     uint32_t         heat          = 0;
     uint32_t         fill          = 0;
@@ -214,11 +218,6 @@ uint32_t MemoryPane::GetHeatFill (const DebuggerViewSnapshot::HeatColumnLevels &
 
     heat = HeatMapCells::GetColor (HeatMapView::Mode::All, execute, read, write, palette);
     fill = DxuiColor::Mix (page, heat, tint) | 0xFF000000u;
-
-    if (DxuiColor::ComputeRelativeLuminance (page) < kLightPage)
-    {
-        return fill;
-    }
 
     while (tint > kLeastTint && DxuiColor::ComputeContrastRatio (fill, page) > kMostContrast)
     {
