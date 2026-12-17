@@ -626,6 +626,47 @@ public:
 
 
     //
+    //  A menu in a popup runs its submenu delays on the popup's ticks alone.
+    //  The window that shows the menu doesn't call Tick.
+    //
+    TEST_METHOD (HostedMenu_ClosesItsSubmenuOnThePopupsTicks)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        DxuiHwndSource        host;
+        MockDxuiTextRenderer  text;
+        uint64_t              now   = 1000;
+        const int             delay = 400;
+
+
+        menu.SetClock ([&] () { return now; });
+        menu.SetSubmenuDelayMs (delay);
+        menu.SetPopupHost (&host);
+        menu.ShowAt (0, 0, f.NestedList(), text, MakeHost (800, 600));
+
+        Assert::IsNotNull (menu.GetActivePopup(), L"hosted");
+        Assert::IsTrue    ((bool) menu.GetActivePopup()->GetParams().onTick, L"root is ticked");
+
+        menu.MovePopupPointerForTest (POINT { 5, 5 });
+        menu.MovePopupPointerForTest (POINT { 5, RowPx (menu) + 5 });
+        Assert::IsTrue (menu.HasOpenChild(), L"submenu opens");
+
+        //  The submenu is ticked through its parent.
+        Assert::IsFalse ((bool) menu.GetChild()->GetActivePopup()->GetParams().onTick, L"child is not ticked twice");
+
+        menu.MovePopupPointerForTest (POINT { 5, 5 });
+        menu.GetActivePopup()->GetParams().onTick();
+        Assert::IsTrue (menu.HasOpenChild(), L"delay not up");
+
+        now += delay;
+        menu.GetActivePopup()->GetParams().onTick();
+        Assert::IsFalse (menu.HasOpenChild(), L"delay up");
+
+        menu.Hide();
+    }
+
+
+    //
     //  A pointer headed for an open child can cross another row on the way.
     //  A move into the child before the delay ends cancels the close and moves
     //  the highlight back to the row it opened from.

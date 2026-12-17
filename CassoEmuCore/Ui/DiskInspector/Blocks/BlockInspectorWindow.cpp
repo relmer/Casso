@@ -247,7 +247,7 @@ void BlockInspectorWindow::TransferRaw (bool isSave)
 //
 //  Whether the shimmer's band can be drawn in the top layer over the rest of
 //  the window, with the marquee. A flight moves the map, so its frames are
-//  painted whole, as are the image tabs' swap and an opening context menu.
+//  painted whole, as is the image tabs' swap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -258,7 +258,7 @@ bool BlockInspectorWindow::CanSweepOnTop() const
 
 
     return GetPopupHost() != nullptr && GetPopupHost()->HasTopLayerHook() && (map.HasShimmer() || map.HasMarquee()) && !map.IsFlying()
-           && !m_panel->GetImageTabs().IsAnimating() && !GetPopupHost()->GetContextMenu().WantsTick();
+           && !m_panel->GetImageTabs().IsAnimating();
 }
 
 
@@ -359,7 +359,6 @@ void BlockInspectorWindow::RenderIfChanged()
     m_edits->RecompareAfterEdits ((int64_t) GetTickCount64());
     m_session.UpdateTitle();
     DxuiPanel::Tick ((int64_t) GetTickCount64());
-    m_menus.Tick ((int64_t) GetTickCount64());
     //  The cursor is read once for the frame: each read waits on the window
     //  manager.
     isCursor = GetCursorPos (&cursor) && ScreenToClient (GetHwnd(), &cursor);
@@ -375,14 +374,6 @@ void BlockInspectorWindow::RenderIfChanged()
     }
 
     m_tips->Tick ((int64_t) GetTickCount64());
-
-    //  The window's context menus open with an animation each frame
-    //  advances, as the disk inspector's do.
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick ((int64_t) GetTickCount64());
-        m_isDirty = true;
-    }
 
     if (m_panel->GetMap().IsFlying())
     {

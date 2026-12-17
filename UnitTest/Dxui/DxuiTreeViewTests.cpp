@@ -931,4 +931,299 @@ public:
         Assert::AreEqual (3, tv.FindRowById (L"a4"));
         Assert::AreEqual (std::wstring (L"a4"), tv.GetNodeAt (3)->id);
     }
+
+
+    //  A tree of three rows, 20 pixels each, whose menu has one row named
+    //  for the node it was asked for.
+    static void  MakeMenuTree (DxuiTreeView & tv, std::vector<std::wstring> & asked)
+    {
+        tv.SetRect      (RECT { 0, 0, 200, 220 });
+        tv.SetRowHeight (20);
+        tv.SetNodes     ({ MakeUnread (L"a"), MakeUnread (L"b"), MakeUnread (L"c") });
+        tv.SetOnContextMenu ([&asked] (const std::wstring & id)
+        {
+            std::shared_ptr<DxuiCommand>    command = std::make_shared<DxuiCommand>();
+            std::vector<DxuiPopupMenuItem>  items;
+
+            asked.push_back (id);
+            command->label = id;
+            items.push_back (DxuiPopupMenuItem::ForCommand (command));
+            return items;
+        });
+    }
+
+
+    static DxuiMouseEvent  MakePress (DxuiMouseEventKind kind, DxuiMouseButton button, int x, int y)
+    {
+        DxuiMouseEvent  ev;
+
+        ev.kind        = kind;
+        ev.button      = button;
+        ev.positionDip = { x, y };
+        return ev;
+    }
+
+
+    //  A right-press selects the row under it; the menu is asked for that
+    //  node, at the pointer.
+    TEST_METHOD (ContextMenu_RightClick_SelectsTheRowAndAsksForItsMenu)
+    {
+        DxuiTreeView                    tv;
+        std::vector<std::wstring>       asked;
+        std::wstring                    selected;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at = {};
+
+
+        MakeMenuTree (tv, asked);
+        tv.SetOnSelect ([&selected] (const std::wstring & id) { selected = id; });
+
+        Assert::IsTrue  (tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Right, 10, 25)), L"the press is used");
+        Assert::AreEqual (std::wstring (L"b"), selected);
+        Assert::IsFalse (tv.OnMouse (MakePress (DxuiMouseEventKind::Up, DxuiMouseButton::Right, 10, 25)), L"the release is left to the window");
+
+        request.pointPx = { 10, 25 };
+        Assert::IsTrue  (tv.TryGetContextMenu (request, items, at));
+        Assert::AreEqual (size_t (1), items.size());
+        Assert::AreEqual (std::wstring (L"b"), asked.back());
+        Assert::AreEqual (25L, at.y, L"at the pointer");
+
+        request.pointPx = { 10, 150 };
+        Assert::IsFalse (tv.TryGetContextMenu (request, items, at), L"no menu below the rows");
+    }
+
+
+    //  The Menu key asks for the selected node, at the bottom of its label.
+    TEST_METHOD (ContextMenu_Keyboard_AsksForTheSelectedNode)
+    {
+        DxuiTreeView                    tv;
+        std::vector<std::wstring>       asked;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at = {};
+
+
+        MakeMenuTree (tv, asked);
+        tv.SelectRow (2);
+
+        request.isKeyboard = true;
+        Assert::IsTrue   (tv.TryGetContextMenu (request, items, at));
+        Assert::AreEqual (std::wstring (L"c"), asked.back());
+        Assert::IsTrue   (at.y > 40 && at.y <= 60, L"under the third row's label");
+    }
+
+
+    //  A tree without a menu ignores the right button and has no menu.
+    TEST_METHOD (ContextMenu_None_LeavesTheRightButtonAlone)
+    {
+        DxuiTreeView                    tv;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at = {};
+
+
+        tv.SetRect  (RECT { 0, 0, 200, 220 });
+        tv.SetRowHeight (20);
+        tv.SetNodes ({ MakeUnread (L"a") });
+
+        Assert::IsFalse (tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Right, 10, 5)));
+
+        request.pointPx = { 10, 5 };
+        Assert::IsFalse (tv.TryGetContextMenu (request, items, at));
+    }
+
+
+    //  The window asks the control under the point, inside its panels.
+    TEST_METHOD (ContextMenu_Router_FindsTheTreeInsideAPanel)
+    {
+        DxuiPanel                       panel;
+        DxuiTreeView                  * tv    = panel.CreateChild<DxuiTreeView>();
+        std::vector<std::wstring>       asked;
+        DxuiContextMenuRequest          request;
+        std::vector<DxuiPopupMenuItem>  items;
+        POINT                           at    = {};
+
+
+        panel.SetBounds (RECT { 0, 0, 400, 400 });
+        MakeMenuTree (*tv, asked);
+
+        request.pointPx = { 10, 5 };
+        Assert::IsTrue   (DxuiMouseRouter::TryGetContextMenuIn (panel, request, items, at));
+        Assert::AreEqual (std::wstring (L"a"), asked.back());
+
+        request.pointPx = { 300, 300 };
+        Assert::IsFalse  (DxuiMouseRouter::TryGetContextMenuIn (panel, request, items, at), L"outside the tree");
+    }
+
+
+    //  A node with leaf children.
+    static DxuiTreeNode  MakeParent (const wchar_t * id, std::initializer_list<const wchar_t *> children)
+    {
+        DxuiTreeNode  n;
+
+        n.id    = id;
+        n.label = id;
+
+        for (const wchar_t * child : children)
+        {
+            DxuiTreeNode  c;
+
+            c.id    = child;
+            c.label = child;
+            n.children.push_back (c);
+        }
+
+        return n;
+    }
+
+
+    //  A drive drags; a drop on a drive counts as a drop on its computer.
+    static void  MakeDragTree (DxuiTreeView & tv, int64_t & nowMs, std::vector<std::wstring> & drops)
+    {
+        tv.SetRect              (RECT { 0, 0, 200, 220 });
+        tv.SetRowHeight         (20);
+        tv.SetNodes             ({ MakeParent (L"c1", { L"d1", L"d2" }), MakeParent (L"c2", { L"d3" }) });
+        tv.SetAnimationsEnabled (true);
+        tv.SetClock             ([&nowMs]() { return nowMs; });
+        tv.SetDragHandlers ([] (const std::wstring & id) { return id[0] == L'd'; },
+                            [] (const std::wstring & dragged, const std::wstring & over)
+                            {
+                                std::wstring  target = (over == L"d3" || over == L"c2") ? L"c2" : (over == L"c1" || over == L"d1" || over == L"d2") ? L"c1" : L"";
+
+                                (void) dragged;
+                                return target;
+                            },
+                            [&tv, &drops] (const std::wstring & dragged, const std::wstring & target)
+                            {
+                                drops.push_back (dragged + L">" + target);
+                                tv.SetNodes ({ MakeParent (L"c1", { L"d2" }), MakeParent (L"c2", { L"d1", L"d3" }) });
+                            });
+    }
+
+
+    //  A press and a move past the drag distance pick the row up and select
+    //  it. Over a row, the drop row is the place it lands; below the rows
+    //  there is none, and the no-drop cursor shows.
+    TEST_METHOD (Drag_PicksUpTheRowAndMarksWhereItLands)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+        std::wstring               selected;
+
+
+        MakeDragTree (tv, nowMs, drops);
+        tv.SetOnSelect ([&selected] (const std::wstring & id) { selected = id; });
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 25));
+        Assert::IsFalse  (tv.IsDragging(), L"a press alone is a click");
+
+        Assert::IsTrue   (tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90)), L"the move is the drag's");
+        Assert::IsTrue   (tv.IsDragging());
+        Assert::AreEqual (std::wstring (L"d1"), selected);
+        Assert::AreEqual (3, tv.GetDropRow(), L"d3's computer, c2");
+        Assert::IsNull   (tv.GetCursorForPoint (POINT { 50, 90 }));
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 150));
+        Assert::AreEqual (-1, tv.GetDropRow(), L"nothing below the rows");
+        Assert::IsTrue   (tv.GetCursorForPoint (POINT { 50, 150 }) == IDC_NO);
+    }
+
+
+    //  A press on a row that can't be dragged never starts a drag.
+    TEST_METHOD (Drag_RowThatCannotBeDragged_IsNeverPickedUp)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+
+
+        MakeDragTree (tv, nowMs, drops);
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 5));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90));
+        Assert::IsFalse (tv.IsDragging());
+    }
+
+
+    //  The release drops the row on the place it lands, and the rows slide
+    //  from where they were drawn: the dropped row from its copy under the
+    //  pointer, the others from their old rows. The slides end after
+    //  their time.
+    TEST_METHOD (Drag_Release_DropsAndSlidesTheRows)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+
+
+        MakeDragTree (tv, nowMs, drops);
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 25));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90));
+        Assert::IsTrue   (tv.OnMouse (MakePress (DxuiMouseEventKind::Up, DxuiMouseButton::Left, 50, 90)));
+
+        Assert::IsFalse  (tv.IsDragging());
+        Assert::AreEqual (size_t (1), drops.size());
+        Assert::AreEqual (std::wstring (L"d1>c2"), drops[0]);
+        Assert::IsTrue   (tv.IsSliding());
+
+        //  d1 is row 3 now, at y 60. Its copy was at y 85: the pointer's 90
+        //  less the 5 it was taken below its row's top.
+        Assert::AreEqual (25L, tv.GetSlideOffset (tv.FindRowById (L"d1")).y);
+        Assert::AreEqual (20L, tv.GetSlideOffset (tv.FindRowById (L"d2")).y, L"d2 moved up a row");
+        Assert::AreEqual (0L,  tv.GetSlideOffset (tv.FindRowById (L"c1")).y);
+
+        nowMs += 80;
+        Assert::IsTrue   (tv.GetSlideOffset (tv.FindRowById (L"d2")).y > 0 && tv.GetSlideOffset (tv.FindRowById (L"d2")).y < 20, L"part way");
+
+        nowMs += 80;
+        Assert::IsFalse  (tv.IsSliding());
+        Assert::AreEqual (0L, tv.GetSlideOffset (tv.FindRowById (L"d1")).y);
+    }
+
+
+    //  Escape puts the row back: nothing is dropped.
+    TEST_METHOD (Drag_Escape_DropsNothing)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+        DxuiKeyEvent               escape;
+
+
+        MakeDragTree (tv, nowMs, drops);
+        escape.vk = VK_ESCAPE;
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 25));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90));
+        Assert::IsTrue  (tv.OnKey (escape));
+        Assert::IsFalse (tv.IsDragging());
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Up, DxuiMouseButton::Left, 50, 90));
+        Assert::IsTrue  (drops.empty());
+        Assert::AreEqual (-1, tv.GetDropRow());
+    }
+
+
+    //  With animations off, rows go straight to their places.
+    TEST_METHOD (Drag_AnimationsOff_DoesNotSlide)
+    {
+        DxuiTreeView               tv;
+        int64_t                    nowMs = 1000;
+        std::vector<std::wstring>  drops;
+
+
+        MakeDragTree (tv, nowMs, drops);
+        tv.SetAnimationsEnabled (false);
+
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Down, DxuiMouseButton::Left, 50, 25));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Move, DxuiMouseButton::Left, 50, 90));
+        tv.OnMouse (MakePress (DxuiMouseEventKind::Up, DxuiMouseButton::Left, 50, 90));
+
+        Assert::AreEqual (size_t (1), drops.size());
+        Assert::IsFalse  (tv.IsSliding());
+        Assert::AreEqual (0L, tv.GetSlideOffset (tv.FindRowById (L"d1")).y);
+    }
 };

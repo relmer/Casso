@@ -1186,17 +1186,6 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
         Invalidate();
     }
 
-    //  Menus slide open and submenus wait out a delay, both on ticks the host
-    //  supplies; Casso supplies them from its frame loop, and this window from
-    //  its timer.
-    if (m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick() || GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        m_parts->toolbars.TickMenus (GetNowMs());
-        m_parts->preview.GetToolbar().TickMenus (GetNowMs());
-        GetPopupHost()->GetContextMenu().Tick (GetNowMs());
-        Invalidate();
-    }
-
     //  Scrollbars widen and narrow over a few frames as the pointer comes and
     //  goes.
     barsMoved = ((int) m_parts->preview.TickScrollbars (GetNowMs())
@@ -1354,9 +1343,6 @@ void CassoExplorerWindow::EndFastClock()
 bool CassoExplorerWindow::IsTickWanted() const
 {
     return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding()
-        || m_parts->toolbars.IsMenuOpen() || m_parts->preview.GetToolbar().IsMenuOpen()
-        || m_parts->toolbars.WantsTick() || m_parts->preview.GetToolbar().WantsTick()
-        || GetPopupHost()->GetContextMenu().IsVisible() || GetPopupHost()->GetContextMenu().WantsTick()
         || m_parts->input.HasCaretFocus() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
         || m_parts->preview.GetPicture().IsAnimating() || m_parts->walkthroughs.WantsTick();
 }

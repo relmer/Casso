@@ -652,13 +652,6 @@ HRESULT DiskInspectorWindow::RenderFrame()
     m_tooltip.Tick     (nowMs);
     m_zoomNote.Tick    (static_cast<int64_t> (GetTickCount64()));
 
-    //  The window's own context menu opens with an animation each frame
-    //  advances, as the main window's does.
-    if (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick())
-    {
-        GetPopupHost()->GetContextMenu().Tick (static_cast<int64_t> (GetTickCount64()));
-    }
-
     m_session.views.tracks->Tick   (static_cast<int64_t> (GetTickCount64()));
     m_session.views.issues->Tick (static_cast<int64_t> (GetTickCount64()));
 
@@ -688,8 +681,7 @@ HRESULT DiskInspectorWindow::RenderFrame()
                || m_session.model.IsFlying()
                || antStep != m_antStep
                || dashStep != m_dashStep
-               || pulseStep != m_pulseStep
-               || (GetPopupHost() != nullptr && GetPopupHost()->GetContextMenu().WantsTick());
+               || pulseStep != m_pulseStep;
 
     //  The shimmer moves only during a sweep, plus one frame to clear it.
     //  Where the band is drawn in its own pass, a sweep's frame is the

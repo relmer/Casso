@@ -293,6 +293,13 @@ protected:
     DxuiFocusManager &  GetFocusManager () { return m_focus; }
 
     //
+    //  The control the keyboard acts on, whose menu the Menu key and
+    //  Shift+F10 open: the focused control. A window that tracks its focus
+    //  without the focus manager returns its own.
+    //
+    virtual IDxuiControl *  GetKeyboardControl () const { return m_focus.GetFocusedControl(); }
+
+    //
     //  Subclass hooks. OnCreate fires once the backend + HWND exist
     //  (populate children here). OnWindowClose fires on the caption
     //  close box / WM_CLOSE (default hides -- non-modal); override to
@@ -415,19 +422,20 @@ private:
     HWND               GetMouseHwnd        () const override                      { return GetHwnd(); }
     bool               RouteOverlayMouse   (const DxuiMouseEvent & ev) override;
     void               FocusPressedControl (POINT clientPx) override;
-    void               TickDialogMenu      () override;
     void               BeginMouseBatch     () override                            { BeginPaintBatch(); }
     void               EndMouseBatch       () override                            { EndPaintBatch(); }
     void               InvalidateForMouse  () override                            { Invalidate(); }
+    void               ShowContextMenu     (std::vector<DxuiPopupMenuItem> items, POINT atPx) override;
 
     //  IDxuiKeyRouterHost
-    HWND               GetKeyHwnd          () const override                      { return GetHwnd(); }
-    bool               RouteOverlayKey     (WPARAM vk) override;
-    bool               RouteOverlayChar    (wchar_t ch) override;
-    DxuiPopupMenu *    GetOpenContextMenu  () override;
-    bool               RouteKeyToControls  (const DxuiKeyEvent & ev) override     { return OnKey (ev); }
-    void               BeginKeyBatch       () override                            { BeginPaintBatch(); }
-    void               EndKeyBatch         () override                            { EndPaintBatch(); }
+    HWND               GetKeyHwnd              () const override                  { return GetHwnd(); }
+    bool               RouteOverlayKey         (WPARAM vk) override;
+    bool               RouteOverlayChar        (wchar_t ch) override;
+    DxuiPopupMenu *    GetOpenContextMenu      () override;
+    bool               ShowKeyboardContextMenu () override;
+    bool               RouteKeyToControls      (const DxuiKeyEvent & ev) override { return OnKey (ev); }
+    void               BeginKeyBatch           () override                        { BeginPaintBatch(); }
+    void               EndKeyBatch             () override                        { EndPaintBatch(); }
 
     //  IDxuiDialogRunnerHost
     DxuiHwndSource    * GetDialogSource     () const override                      { return m_source.get(); }

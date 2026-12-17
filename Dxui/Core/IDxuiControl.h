@@ -35,6 +35,7 @@ class IDxuiTextRenderer;
 class IDxuiTheme;
 class IDxuiControl;
 class IDxuiLayout;
+struct DxuiPopupMenuItem;
 
 
 
@@ -108,6 +109,27 @@ enum class DxuiAccessibleRole
     Viewport,
     Custom,
 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiContextMenuRequest
+//
+//  A right-click at a point, or the Menu key or Shift+F10 on the control
+//  with the keyboard.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct DxuiContextMenuRequest
+{
+    POINT  pointPx    = {};      // the right-click, in client pixels
+    bool   isKeyboard = false;   // the Menu key or Shift+F10
+};
+
+
 
 
 
@@ -188,6 +210,18 @@ public:
     //  client pixels, is on one of the control's scrollbars. Returns whether
     //  it was.
     virtual bool  ShowScrollbarMenu (HWND hwnd, POINT clientPx)                { (void) hwnd; (void) clientPx; return false; }
+
+    //  The rows of the control's context menu, and where it opens in client
+    //  pixels. A right-click asks the control under it; the Menu key and
+    //  Shift+F10 ask the control with the keyboard, which opens the menu
+    //  under what it acts on. Returns false for no menu.
+    virtual bool  TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+    {
+        (void) request;
+        (void) outItems;
+        (void) outAt;
+        return false;
+    }
 
     // True when this container hides its children at a client point, as a
     // scrolled page does past its viewport. A press there must not reach or

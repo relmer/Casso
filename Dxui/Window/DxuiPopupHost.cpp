@@ -21,6 +21,10 @@
 //  what is behind it through a host backdrop brush.
 static constexpr DWORD    s_kDwmUseHostBackdropBrush = 17;
 
+//  The timer behind ShowParams::onTick.
+static constexpr UINT_PTR s_kTickTimerId             = 1;
+static constexpr UINT     s_kTickMs                  = 16;
+
 
 
 
@@ -485,6 +489,13 @@ HRESULT DxuiPopupHost::Show (ShowParams params)
         SetWindowPos (m_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 
+    if (m_params.onTick)
+    {
+        UINT_PTR  timer = SetTimer (m_hwnd, s_kTickTimerId, s_kTickMs, nullptr);
+
+        CWRA (timer != 0);
+    }
+
     ShowWindow (m_hwnd, SW_SHOWNOACTIVATE);
 
     // Click-outside dismiss: capture so off-popup clicks route to
@@ -585,6 +596,8 @@ void DxuiPopupHost::Close (int resultCode)
 
     if (!m_testMode && m_hwnd != nullptr)
     {
+        KillTimer (m_hwnd, s_kTickTimerId);
+
         if (GetCapture() == m_hwnd)
         {
             ReleaseCapture();
@@ -1441,6 +1454,19 @@ LRESULT DxuiPopupHost::WndProc (UINT msg, WPARAM wp, LPARAM lp)
                     result  = HTTRANSPARENT;
                     claimed = true;
                 }
+            }
+
+            break;
+
+        case WM_TIMER:
+            if (wp == s_kTickTimerId)
+            {
+                if (m_open && m_params.onTick)
+                {
+                    m_params.onTick();
+                }
+
+                claimed = true;
             }
 
             break;

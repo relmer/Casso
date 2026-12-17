@@ -59,9 +59,7 @@ public:
     bool                  RouteToolbarMouse      (DxuiToolbar & toolbar, const DxuiMouseEvent & ev);
     bool                  HandleBarMouse         (DxuiToolbar & bar, const DxuiMouseEvent & ev);
     bool                  TryMenuBarKey          (const DxuiKeyEvent & ev, bool & outHandled);
-    bool                  WantsTick              () const;
     bool                  IsMenuOpen             () const;
-    void                  TickMenus              (int64_t nowMs);
 
     //  The bars, for keyboard focus on their buttons.
     DxuiToolbar &  GetNavToolbar () const { return *m_toolbar; }

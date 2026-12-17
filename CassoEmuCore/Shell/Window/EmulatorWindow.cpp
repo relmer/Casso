@@ -1314,10 +1314,6 @@ void EmulatorShell::WaitForFrameOrMessage()
         m_chrome->m_captionTooltip.WantsTick()   ||
         m_scene->m_sceneCompass.WantsTick()     ||
         m_scene->m_compassHintOpacity != (m_scene->m_sceneCompass.IsHovered() ? 1.0f : 0.0f) ||
-        m_chrome->m_mainMenu.WantsTick()         ||
-        (m_host != nullptr && m_host->GetContextMenu().WantsTick()) ||
-        m_chrome->m_toolbar.WantsTick()          ||
-        m_chrome->m_status.GetBar().WantsTick()  ||
         m_chrome->m_statusTooltip.WantsTick())
     {
         timeout = s_kIdleAnimationTickMs;

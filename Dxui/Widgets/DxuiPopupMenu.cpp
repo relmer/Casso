@@ -568,6 +568,12 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.onClosed         = [this] () { Hide(); };
     params.onClickOutside   = m_onClickOutside;
 
+    //  The root ticks the whole chain of open submenus.
+    if (m_parent == nullptr)
+    {
+        params.onTick = [this] () { Tick ((int64_t) GetTickCount64()); };
+    }
+
     switch (anchoring)
     {
     case Anchoring::Below:   params.placement = DxuiPopupPlacement::Below;    break;
@@ -1327,10 +1333,9 @@ void DxuiPopupMenu::DisarmChild()
 //
 //  DxuiPopupMenu::WantsTick
 //
-//  Asked by a host whose idle loop parks when no input arrives. A submenu
-//  waiting out its delay is precisely the case where no input is coming --
-//  the pointer is resting -- so the host has to keep ticking until this goes
-//  false or the child will never open.
+//  True while the open animation runs or a submenu's open or close delay is
+//  pending. The menu's popup ticks it while it is open, so a window that
+//  shows a menu has nothing to tick.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

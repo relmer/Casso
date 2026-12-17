@@ -371,21 +371,6 @@ bool ExplorerToolbars::TryMenuBarKey (const DxuiKeyEvent & ev, bool & outHandled
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ExplorerToolbars::WantsTick
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool ExplorerToolbars::WantsTick() const
-{
-    return m_menuBar->WantsTick() || m_toolbar->WantsTick() || m_commandBar->WantsTick();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ExplorerToolbars::IsMenuOpen
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -393,26 +378,6 @@ bool ExplorerToolbars::WantsTick() const
 bool ExplorerToolbars::IsMenuOpen() const
 {
     return m_menuBar->IsOpen() || m_toolbar->IsMenuOpen() || m_commandBar->IsMenuOpen();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ExplorerToolbars::TickMenus
-//
-//  Menus slide open and submenus wait out a delay, both on ticks the host
-//  supplies.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void ExplorerToolbars::TickMenus (int64_t nowMs)
-{
-    m_menuBar->TickMenus    (nowMs);
-    m_toolbar->TickMenus    (nowMs);
-    m_commandBar->TickMenus (nowMs);
 }
 
 

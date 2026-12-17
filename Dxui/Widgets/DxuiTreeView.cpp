@@ -9,6 +9,7 @@
 
 #include "Theme/DxuiColor.h"
 #include "Core/DxuiUnicodeSymbols.h"
+#include "Core/DxuiTextElide.h"
 #include "Widgets/ListView/DxuiListIcons.h"
 
 
@@ -1247,6 +1248,10 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     float    twistyPad    = m_scaler.ToPxf (4.0f);
     float    dividerInset = m_scaler.ToPxf (8.0f);
     float    dividerThick = (std::max) (1.0f, std::floor (m_scaler.ToPxf (1.0f)));
+    float    painterAlpha = painter.GetGlobalAlpha();
+    float    textAlpha    = text.GetGlobalAlpha();
+    int      copyRow      = -1;
+    POINT    copyAt       = {};
 
 
 
@@ -1339,11 +1344,13 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     //  well: a row half below the pane drew its chevron under the tree.
     painter.PushClipRect ((float) m_boundsDip.left, (float) m_boundsDip.top, (float) GetContentWidthPx(), (float) GetContentHeightPx());
 
-    for (i = first; i < last; ++i)
+    //  One row, at its place; a shifted row is drawn with the painters'
+    //  origin moved.
+    auto  paintRow = [&] (int row, bool isCopy)
     {
-        const FlatRow       & fr          = m_flatRows[(size_t) i];
-        const DxuiTreeNode  * node        = GetNodeAt (i);
-        float                 rowY        = (float) (m_boundsDip.top + (i - m_topRow) * m_rowHeightPx);
+        const FlatRow       & fr          = m_flatRows[(size_t) row];
+        const DxuiTreeNode  * node        = GetNodeAt (row);
+        float                 rowY        = (float) (m_boundsDip.top + (row - m_topRow) * m_rowHeightPx);
         float                 rowHeight   = (float) m_rowHeightPx;
         float                 twistyX     = (float) (m_boundsDip.left + GetLeftPadPx() + fr.depth * m_indentPx - m_leftPx);
         float                 checkboxX   = twistyX + (float) m_twistyPx;
@@ -1352,12 +1359,18 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         uint32_t              boxColor    = 0;
         uint32_t              glyphCol    = 0;
         uint32_t              textCol     = 0;
-        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, i == m_highlight, i == m_highlight, i == m_hoverRow, m_focused);
+        DxuiRowLook           look        = DxuiRowLook::Resolve (theme, row == m_highlight, row == m_highlight, row == m_hoverRow, m_focused);
 
-        if (i == m_dropRow)
+        if (row == m_dropRow)
         {
             look.fill = theme.ContentSelectionMulti();
             look.edge = theme.ContentSelectionMultiEdge();
+        }
+
+        //  The dragged copy is drawn as the selected row is.
+        if (isCopy)
+        {
+            look = DxuiRowLook::Resolve (theme, true, true, false, true);
         }
 
         hasChildren = (node != nullptr) && CanExpand (*node);
@@ -1386,7 +1399,7 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
         {
             painter.FillRect ((float) m_boundsDip.left + dividerInset, std::floor (rowY + rowHeight * 0.5f),
                               contentW - dividerInset * 2.0f, dividerThick, theme.Divider());
-            continue;
+            return;
         }
 
         //  Square, as Explorer's are. The outline marks the row the keyboard
@@ -1486,7 +1499,8 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
             textX += glyphPx + m_scaler.ToPxf (m_iconGapDip);
         }
 
-        float  labelRight = (float) m_boundsDip.left + contentW;
+        float         labelRight = (float) m_boundsDip.left + contentW;
+        std::wstring  label;
 
         //  A status dot at the row's right edge, which the label stops short of.
         if (node != nullptr && node->statusDot != 0 && m_dotColorFn)
@@ -1527,12 +1541,23 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
             labelRight = DxuiListIcons::PaintCountBadge (text, labelRight - m_scaler.ToPxf (s_kPinRightDip), rowY, rowHeight, node->countBadge, m_scaler.ToPxf (m_fontDip) * 0.85f, theme.Accent(), theme.Background());
         }
 
+        //  A tree that doesn't scroll sideways cuts a long label with an
+        //  ellipsis short of what is at the row's right, such as its dot.
+        if (node != nullptr && !m_hScrollEnabled && m_labelWidths[(size_t) row].width > labelRight - textX - textGap)
+        {
+            label = DxuiTextElide::ToWidth (text, node->label, fontDip, DxuiTheme::kBodyFace, (std::max) (labelRight - textX - textGap, 0.0f), DxuiElide::Tail);
+        }
+        else if (node != nullptr)
+        {
+            label = node->label;
+        }
+
         if (node != nullptr)
         {
-            hr = text.DrawString (node->label.c_str(),
+            hr = text.DrawString (label.c_str(),
                                   textX,
                                   rowY,
-                                  (std::max) (labelRight - textX, (float) m_rowsExtentPx),
+                                  m_hScrollEnabled ? (std::max) (labelRight - textX, (float) m_rowsExtentPx) : labelRight - textX,
                                   rowHeight,
                                   textCol,
                                   fontDip,
@@ -1543,7 +1568,61 @@ void DxuiTreeView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
                                   false);   // a row is one line: a long name is cut off, never wrapped
             IGNORE_RETURN_VALUE (hr, S_OK);
         }
+    };
+
+    if (!IsSliding())
+    {
+        m_slideFrom.clear();
     }
+
+    //  Rows on their way into view or out of it are drawn while they slide.
+    if (!m_slideFrom.empty())
+    {
+        first = 0;
+        last  = (int) n;
+    }
+
+    for (i = first; i < last; ++i)
+    {
+        POINT  shift    = GetSlideOffset (i);
+        float  rowY     = (float) (GetRowOrigin (i).y + shift.y);
+        bool   isShown  = rowY + (float) m_rowHeightPx > (float) m_boundsDip.top && rowY < (float) m_boundsDip.bottom;
+        bool   isLifted = IsLifted (i);
+
+        if (!isShown)
+        {
+            continue;
+        }
+
+        painter.SetOrigin ((float) shift.x, (float) shift.y);
+        text.SetOrigin    ((float) shift.x, (float) shift.y);
+        painter.SetGlobalAlpha (isLifted ? painterAlpha * s_kLiftedAlpha : painterAlpha);
+        text.SetGlobalAlpha    (isLifted ? textAlpha    * s_kLiftedAlpha : textAlpha);
+
+        paintRow (i, false);
+    }
+
+    //  The dragged row's copy, under the pointer where it was taken.
+    copyRow = m_drag.isDragging ? FindRowById (m_drag.id) : -1;
+
+    if (copyRow >= 0)
+    {
+        copyAt = GetRowOrigin (copyRow);
+
+        painter.SetOrigin ((float) (m_drag.pointPx.x - m_drag.grabPx.x - copyAt.x), (float) (m_drag.pointPx.y - m_drag.grabPx.y - copyAt.y));
+        text.SetOrigin    ((float) (m_drag.pointPx.x - m_drag.grabPx.x - copyAt.x), (float) (m_drag.pointPx.y - m_drag.grabPx.y - copyAt.y));
+        painter.SetGlobalAlpha (painterAlpha * s_kDragCopyAlpha);
+        text.SetGlobalAlpha    (textAlpha    * s_kDragCopyAlpha);
+
+        paintRow (copyRow, true);
+    }
+
+    //  The tree is drawn in a window whose painters have no origin of their
+    //  own: a popup's, which does, has no tree.
+    painter.SetOrigin      (0.0f, 0.0f);
+    text.SetOrigin         (0.0f, 0.0f);
+    painter.SetGlobalAlpha (painterAlpha);
+    text.SetGlobalAlpha    (textAlpha);
 
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
@@ -1996,10 +2075,11 @@ void DxuiTreeView::SetLeftPx (int px)
 //  framework events.
 //
 //  A move only updates hover and is reported UNHANDLED, so passing the pointer
-//  across the tree does not consume moves other widgets may want. The tree
-//  takes no drag, so there is no drag state to route around.
+//  across the tree does not consume moves other widgets may want, unless a
+//  row is being dragged.
 //
-//  Only the left button acts; a right-click belongs to the host.
+//  The left button acts on rows. With a context menu set, a right-press
+//  selects the row under it, and the window opens its menu on the release.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2007,8 +2087,14 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
 {
     bool  handled = false;
     int   steps   = 0;
+    int   row     = -1;
 
 
+
+    if (HandleDragMouse (ev))
+    {
+        return true;
+    }
 
     switch (ev.kind)
     {
@@ -2045,6 +2131,16 @@ bool DxuiTreeView::OnMouse (const DxuiMouseEvent & ev)
         else if (ev.button == DxuiMouseButton::Left)
         {
             handled = OnLButtonDown (ev.positionDip.x, ev.positionDip.y);
+        }
+        else if (ev.button == DxuiMouseButton::Right && m_contextMenu && m_enabled)
+        {
+            row = HitTestRow (ev.positionDip.x, ev.positionDip.y);
+
+            if (row >= 0 && !m_flatRows[(size_t) row].divider)
+            {
+                SelectRow (row);
+                handled = true;
+            }
         }
 
         break;
@@ -2109,12 +2205,523 @@ bool DxuiTreeView::OnKey (const DxuiKeyEvent & ev)
 
 
 
-    if (ev.kind == DxuiKeyEventKind::Down)
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE && m_drag.isDragging)
+    {
+        CancelDrag();
+        handled = true;
+    }
+    else if (ev.kind == DxuiKeyEventKind::Down)
     {
         handled = OnKey (ev.vk);
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::~DxuiTreeView
+//
+//  The slide timer is stopped with the tree.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTreeView::~DxuiTreeView()
+{
+    if (m_hwnd != nullptr)
+    {
+        (void) KillTimer (m_hwnd, (UINT_PTR) this);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::SetDragHandlers
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::SetDragHandlers (CanDragFn canDrag, DropOnFn dropOn, DropFn drop)
+{
+    m_canDrag = std::move (canDrag);
+    m_dropOn  = std::move (dropOn);
+    m_drop    = std::move (drop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::SetHwnd
+//
+//  The window repainted while rows slide.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::SetHwnd (HWND hwnd)
+{
+    if (m_hwnd != nullptr)
+    {
+        (void) KillTimer (m_hwnd, (UINT_PTR) this);
+    }
+
+    m_hwnd = hwnd;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::CancelDrag
+//
+//  The copy slides back to its row, and nothing moves.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::CancelDrag()
+{
+    if (m_drag.isDragging)
+    {
+        EndDrag (false);
+    }
+
+    m_drag.armedId.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::EndDrag
+//
+//  The dragged row slides from its copy, and the others from where they
+//  are, to where the drop puts them. A drop on no row moves nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::EndDrag (bool isDropped)
+{
+    std::wstring  id     = m_drag.id;
+    std::wstring  target = (isDropped && m_dropRow >= 0) ? GetRowId (m_dropRow) : std::wstring();
+
+
+
+    BeginRowSlides();
+
+    m_drag    = DragState();
+    m_dropRow = -1;
+
+    if (!target.empty() && m_drop)
+    {
+        m_drop (id, target);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::HandleDragMouse
+//
+//  A press on a row that can be dragged arms a drag, and moving past the
+//  system's drag distance picks the row up and selects it. While it is
+//  dragged, the row it would land on is the drop row, and the tree scrolls
+//  with the pointer near its top or bottom edge. The release drops it. The
+//  press itself goes on to select as a click does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::HandleDragMouse (const DxuiMouseEvent & ev)
+{
+    const DxuiTreeNode  * node      = nullptr;
+    POINT                 point     = ev.positionDip;
+    POINT                 origin    = {};
+    int                   row       = -1;
+    int                   edgePx    = m_rowHeightPx / 2;
+    bool                  isFar     = false;
+    bool                  isHandled = false;
+
+
+
+    if (!m_canDrag)
+    {
+        return false;
+    }
+
+    switch (ev.kind)
+    {
+    case DxuiMouseEventKind::Down:
+        //  A drag whose release never arrived ends here.
+        if (m_drag.isDragging)
+        {
+            EndDrag (false);
+        }
+
+        m_drag.armedId.clear();
+        node = (ev.button == DxuiMouseButton::Left && !IsOverScrollbar (point)) ? GetNodeAt (HitTestRow (point.x, point.y)) : nullptr;
+
+        if (node != nullptr && m_canDrag (node->id))
+        {
+            m_drag.armedId = node->id;
+            m_drag.pressPx = point;
+        }
+
+        break;
+
+    case DxuiMouseEventKind::Move:
+        isFar = std::abs (point.x - m_drag.pressPx.x) >= GetSystemMetrics (SM_CXDRAG)
+                || std::abs (point.y - m_drag.pressPx.y) >= GetSystemMetrics (SM_CYDRAG);
+        row   = FindRowById (m_drag.armedId);
+
+        if (!m_drag.isDragging && !m_drag.armedId.empty() && ev.button == DxuiMouseButton::Left && isFar && row >= 0)
+        {
+            origin = GetRowOrigin (row);
+
+            m_drag.id         = m_drag.armedId;
+            m_drag.grabPx     = { m_drag.pressPx.x - origin.x, m_drag.pressPx.y - origin.y };
+            m_drag.isDragging = true;
+            m_pressedRow      = -1;
+
+            SelectRow (row);
+        }
+
+        if (m_drag.isDragging)
+        {
+            m_drag.pointPx = point;
+
+            if (point.y < m_boundsDip.top + edgePx)
+            {
+                ScrollRows (-1);
+            }
+            else if (point.y > m_boundsDip.top + GetContentHeightPx() - edgePx)
+            {
+                ScrollRows (1);
+            }
+
+            node      = GetNodeAt (HitTestRow (point.x, point.y));
+            m_dropRow = (node != nullptr && m_dropOn) ? FindRowById (m_dropOn (m_drag.id, node->id)) : -1;
+            isHandled = true;
+        }
+
+        break;
+
+    case DxuiMouseEventKind::Up:
+        if (ev.button == DxuiMouseButton::Left && m_drag.isDragging)
+        {
+            m_drag.pointPx = point;
+
+            EndDrag (true);
+            isHandled = true;
+        }
+
+        m_drag.armedId.clear();
+        break;
+
+    default:
+        break;
+    }
+
+    return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetCursorForPoint  (IDxuiControl override)
+//
+//  The no-drop cursor while a dragged row is over no place it can land.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LPCWSTR DxuiTreeView::GetCursorForPoint (POINT clientPx) const
+{
+    (void) clientPx;
+
+    return (m_drag.isDragging && m_dropRow < 0) ? IDC_NO : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::BeginRowSlides
+//
+//  Each row's place as it is drawn now, part way through an earlier slide
+//  included, and the dragged row's copy for that row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::BeginRowSlides()
+{
+    POINT  origin = {};
+    POINT  shift  = {};
+
+
+
+    if (!m_animationsEnabled)
+    {
+        m_slideFrom.clear();
+        return;
+    }
+
+    std::unordered_map<std::wstring, POINT>  from;
+
+    for (int row = 0; row < (int) m_flatRows.size(); row++)
+    {
+        origin = GetRowOrigin (row);
+        shift  = GetSlideOffset (row);
+
+        if (!m_flatRows[(size_t) row].divider)
+        {
+            from[GetRowId (row)] = POINT { origin.x + shift.x, origin.y + shift.y };
+        }
+    }
+
+    if (m_drag.isDragging)
+    {
+        from[m_drag.id] = POINT { m_drag.pointPx.x - m_drag.grabPx.x, m_drag.pointPx.y - m_drag.grabPx.y };
+    }
+
+    m_slideFrom    = std::move (from);
+    m_slideStartMs = GetNowMs();
+
+    StartSlideTimer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::IsSliding
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::IsSliding() const
+{
+    return !m_slideFrom.empty() && GetNowMs() - m_slideStartMs < s_kSlideMs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetSlideOffset
+//
+//  Eased out: quick at first, settling into place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT DxuiTreeView::GetSlideOffset (int flatRow) const
+{
+    POINT   offset   = {};
+    POINT   origin   = {};
+    float   progress = 0.0f;
+    float   left     = 0.0f;
+
+
+
+    if (m_slideFrom.empty() || flatRow < 0 || flatRow >= (int) m_flatRows.size() || !IsSliding())
+    {
+        return offset;
+    }
+
+    auto  found = m_slideFrom.find (GetRowId (flatRow));
+
+    if (found == m_slideFrom.end())
+    {
+        return offset;
+    }
+
+    origin   = GetRowOrigin (flatRow);
+    progress = std::clamp ((float) (GetNowMs() - m_slideStartMs) / (float) s_kSlideMs, 0.0f, 1.0f);
+    left     = (1.0f - progress) * (1.0f - progress) * (1.0f - progress);
+    offset   = { (LONG) std::lround ((float) (found->second.x - origin.x) * left),
+                 (LONG) std::lround ((float) (found->second.y - origin.y) * left) };
+
+    return offset;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetRowOrigin
+//
+//  The row's top left, at its place, in client pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+POINT DxuiTreeView::GetRowOrigin (int flatRow) const
+{
+    return POINT { m_boundsDip.left, m_boundsDip.top + (flatRow - m_topRow) * m_rowHeightPx };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::IsLifted
+//
+//  The dragged row and the rows under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::IsLifted (int flatRow) const
+{
+    int   dragRow = m_drag.isDragging ? FindRowById (m_drag.id) : -1;
+    bool  lifted  = dragRow >= 0 && flatRow == dragRow;
+
+
+
+    for (int row = dragRow + 1; dragRow >= 0 && !lifted && row <= flatRow && row < (int) m_flatRows.size(); row++)
+    {
+        if (m_flatRows[(size_t) row].depth <= m_flatRows[(size_t) dragRow].depth)
+        {
+            break;
+        }
+
+        lifted = row == flatRow;
+    }
+
+    return lifted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::GetNowMs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int64_t DxuiTreeView::GetNowMs() const
+{
+    return m_clock ? m_clock() : (int64_t) GetTickCount64();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::StartSlideTimer
+//
+//  A timer of the tree's, on its window, repaints it each frame until the
+//  slides end. The window needs no timer of its own for them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTreeView::StartSlideTimer()
+{
+    if (m_hwnd != nullptr)
+    {
+        (void) SetTimer (m_hwnd, (UINT_PTR) this, s_kSlideFrameMs, &DxuiTreeView::OnSlideTimer);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::OnSlideTimer
+//
+//  The timer's id is the tree.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CALLBACK DxuiTreeView::OnSlideTimer (HWND hwnd, UINT msg, UINT_PTR id, DWORD timeMs)
+{
+    DxuiTreeView  * tree = reinterpret_cast<DxuiTreeView *> (id);
+
+
+
+    (void) msg;
+    (void) timeMs;
+
+    (void) InvalidateRect (hwnd, nullptr, FALSE);
+
+    if (!tree->IsSliding())
+    {
+        (void) KillTimer (hwnd, id);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTreeView::TryGetContextMenu  (IDxuiControl override)
+//
+//  A right-click asks for the node under it; the keyboard asks for the
+//  selected node, scrolled into view, and the menu opens at the bottom left
+//  of its label, or of its row before the label is measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTreeView::TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt)
+{
+    int                   row   = request.isKeyboard ? m_highlight : HitTestRow (request.pointPx.x, request.pointPx.y);
+    const DxuiTreeNode  * node  = GetNodeAt (row);
+    RECT                  label = {};
+
+
+
+    if (!m_contextMenu || !m_enabled || node == nullptr || m_flatRows[(size_t) row].divider)
+    {
+        return false;
+    }
+
+    outAt = request.pointPx;
+
+    if (request.isKeyboard)
+    {
+        EnsureRowVisible (row);
+        outAt = { m_boundsDip.left + GetLeftPadPx(), m_boundsDip.top + (row - m_topRow + 1) * m_rowHeightPx };
+
+        if (GetLabelTextRect (row, label))
+        {
+            outAt = { label.left, label.bottom };
+        }
+    }
+
+    outItems = m_contextMenu (node->id);
+
+    return !outItems.empty();
 }
 
 

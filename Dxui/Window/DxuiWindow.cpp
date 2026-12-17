@@ -5,11 +5,8 @@
 #include "Core/DxuiEvents.h"
 #include "Core/DxuiIconImage.h"
 #include "Widgets/DxuiInfoTip.h"
+#include "Widgets/DxuiContextMenu.h"
 #include "Widgets/DxuiPopupMenu.h"
-
-
-static constexpr UINT_PTR  s_kMenuTimerId     = 2;      // advances a dialog's context menu
-static constexpr UINT      s_kMenuTickMs      = 16;
 
 
 
@@ -695,24 +692,6 @@ DxuiMessageResult DxuiWindow::OnTimer (UINT_PTR timerId)
         result = DxuiMessageResult::Handled;
     }
 
-    //  A dialog's context menu slides open, and opens its submenus, on these
-    //  ticks while it is up; the dialog's own tick is far too slow for that.
-    if (timerId == s_kMenuTimerId && m_source != nullptr)
-    {
-        DxuiPopupMenu  & menu = m_source->GetContextMenu();
-
-        menu.Tick ((int64_t) GetTickCount64());
-
-        if (!menu.IsVisible() && !menu.WantsTick())
-        {
-            HRESULT  hr = m_source->KillTimer (s_kMenuTimerId);
-
-            IGNORE_RETURN_VALUE (hr, S_OK);
-        }
-
-        result = DxuiMessageResult::Handled;
-    }
-
     return result;
 }
 
@@ -832,29 +811,6 @@ void DxuiWindow::FocusPressedControl (POINT clientPx)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TickDialogMenu
-//
-//  A context menu open in a dialog is ticked from here; otherwise only an
-//  application window ticks one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DxuiWindow::TickDialogMenu()
-{
-    if (m_dialog.IsActive() && m_source != nullptr && m_source->GetContextMenu().IsVisible())
-    {
-        HRESULT  hr = m_source->SetTimer (s_kMenuTimerId, s_kMenuTickMs);
-
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  RouteOverlayKey
 //
 //  A modal overlay swallows every key, routing the ones it wants to its own
@@ -914,6 +870,61 @@ DxuiPopupMenu * DxuiWindow::GetOpenContextMenu()
 
 
     return (host != nullptr && host->GetContextMenu().IsVisible()) ? &host->GetContextMenu() : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowContextMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ShowContextMenu (std::vector<DxuiPopupMenuItem> items, POINT atPx)
+{
+    DxuiHwndSource  * host = GetPopupHost();
+
+
+
+    if (host != nullptr && !items.empty())
+    {
+        DxuiContextMenu::Show (*host, atPx.x, atPx.y, std::move (items));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowKeyboardContextMenu
+//
+//  The menu of the control the keyboard acts on, under what it acts on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::ShowKeyboardContextMenu()
+{
+    IDxuiControl                    * control = GetKeyboardControl();
+    DxuiContextMenuRequest            request;
+    std::vector<DxuiPopupMenuItem>    items;
+    POINT                             at      = {};
+    bool                              isShown = false;
+
+
+
+    request.isKeyboard = true;
+
+    if (control != nullptr && control->IsVisible() && GetPopupHost() != nullptr && control->TryGetContextMenu (request, items, at) && !items.empty())
+    {
+        ShowContextMenu (std::move (items), at);
+        isShown = true;
+    }
+
+    return isShown;
 }
 
 

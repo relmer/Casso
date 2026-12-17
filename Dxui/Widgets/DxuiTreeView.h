@@ -3,6 +3,7 @@
 #include "Pch.h"
 #include "Core/IDxuiControl.h"
 #include "Core/DxuiIconImage.h"
+#include "Core/DxuiSystemSettings.h"
 #include "Widgets/DxuiScrollbar.h"
 
 
@@ -106,6 +107,11 @@ public:
     using SelectFn        = std::function<void (const std::wstring & id)>;
     using ExpandFn        = std::function<void (const std::wstring & id, bool expanded)>;
     using DotColorFn      = std::function<uint32_t (int statusDot, const IDxuiTheme & theme)>;
+    using ContextMenuFn   = std::function<std::vector<DxuiPopupMenuItem> (const std::wstring & id)>;
+    using CanDragFn       = std::function<bool (const std::wstring & id)>;
+    using DropOnFn        = std::function<std::wstring (const std::wstring & draggedId, const std::wstring & overId)>;
+    using DropFn          = std::function<void (const std::wstring & draggedId, const std::wstring & targetId)>;
+    using ClockFn         = std::function<int64_t ()>;
 
     void  SetShowCheckboxes (bool show)          { m_showCheckboxes = show; }
     void  SetChildProvider  (ChildProviderFn fn) { m_childProvider  = std::move (fn); }
@@ -115,6 +121,39 @@ public:
     //  The color of a row's status dot, from the node's statusDot and the
     //  theme at paint time.
     void  SetDotColorFn     (DotColorFn fn)      { m_dotColorFn     = std::move (fn); }
+
+    //  The rows of a node's context menu. With it set, a right-press selects
+    //  the row under it, and the window opens the node's menu on the release,
+    //  and for the Menu key and Shift+F10 at the selected row's label.
+    void  SetOnContextMenu  (ContextMenuFn fn)   { m_contextMenu    = std::move (fn); }
+
+    //  Rows can be dragged onto other rows. `canDrag` returns whether a row
+    //  can be picked up; `dropOn` returns the id of the row a drop over a
+    //  row lands on, which can be that row or another, such as its parent,
+    //  or empty for none; `drop` moves it. During a drag a copy of the row
+    //  follows the pointer, the row and its children are dimmed, and the row
+    //  it would land on is drawn as a drop row. After a drop the rows slide
+    //  to their new places; Escape, or a drop on nothing, slides the copy
+    //  back to its row.
+    void  SetDragHandlers (CanDragFn canDrag, DropOnFn dropOn, DropFn drop);
+    bool  IsDragging      () const { return m_drag.isDragging; }
+    void  CancelDrag      ();
+
+    //  The rows slide from where they are drawn now to the places the next
+    //  change of the nodes puts them, as they do after a drop. Call it just
+    //  before a change that moves rows. Slides run only while animations are
+    //  enabled, which follows the Windows setting. With SetHwnd, the window
+    //  is repainted each frame until they end. SetAnimationsEnabled and
+    //  SetClock are for tests.
+    void  BeginRowSlides       ();
+    bool  IsSliding            () const;
+    void  SetHwnd              (HWND hwnd);
+    void  SetClock             (ClockFn fn) { m_clock = std::move (fn); }
+    void  SetAnimationsEnabled (bool on)    { m_animationsEnabled = on; }
+
+    //  How far a row has slid from its place at this moment, in pixels; zero
+    //  for a row that isn't sliding. For tests.
+    POINT  GetSlideOffset (int flatRow) const;
 
     //  A Ctrl+click on a row's label calls this instead of selecting the row.
     void  SetOnCtrlClick    (SelectFn fn)        { m_onCtrlClick    = std::move (fn); }
@@ -162,7 +201,7 @@ public:
     static constexpr int  kIndentDip = 18;
 
     DxuiTreeView() { m_focusable = true; }
-    ~DxuiTreeView() override = default;
+    ~DxuiTreeView() override;
 
     void  SetRect          (const RECT & rect) { SetBounds (rect); }
     void  SetRowHeight     (int px) { m_rowHeightPx = px; }
@@ -293,6 +332,8 @@ public:
     std::vector<DxuiPopupMenuItem>  GetScrollbarMenu  (POINT pt);
     bool                            ShowScrollbarMenu (HWND hwnd, POINT pt) override { return DxuiScrollbar::ShowMenu (hwnd, pt, GetScrollbarMenu (pt)); }
     bool                            OnKey             (const DxuiKeyEvent   & ev) override;
+    bool                            TryGetContextMenu (const DxuiContextMenuRequest & request, std::vector<DxuiPopupMenuItem> & outItems, POINT & outAt) override;
+    LPCWSTR                         GetCursorForPoint (POINT clientPx) const override;
     void                            OnFocusChanged    (bool focused) override { SetFocused (focused); }
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::TreeView; }
 
@@ -309,6 +350,34 @@ private:
         m_checkboxPx  = m_scaler.ToPx (16);
         m_twistyPx    = m_scaler.ToPx (16);
     }
+
+    //  A drag: the row pressed and where, then, once the pointer moves far
+    //  enough, the row picked up, where in it the pointer took it, and where
+    //  the pointer is.
+    struct DragState
+    {
+        std::wstring  armedId;
+        POINT         pressPx    = {};
+        std::wstring  id;
+        POINT         grabPx     = {};
+        POINT         pointPx    = {};
+        bool          isDragging = false;
+    };
+
+
+    static constexpr int    s_kSlideMs          = 160;     // a row's slide to its new place, as a tab's
+    static constexpr int    s_kSlideFrameMs     = 16;
+    static constexpr float  s_kLiftedAlpha      = 0.45f;   // the dragged row and its children, left behind
+    static constexpr float  s_kDragCopyAlpha    = 0.8f;    // the copy under the pointer
+
+    static void CALLBACK  OnSlideTimer (HWND hwnd, UINT msg, UINT_PTR id, DWORD timeMs);
+
+    bool     HandleDragMouse (const DxuiMouseEvent & ev);
+    void     EndDrag         (bool isDropped);
+    POINT    GetRowOrigin    (int flatRow) const;
+    bool     IsLifted        (int flatRow) const;
+    int64_t  GetNowMs        () const;
+    void     StartSlideTimer ();
 
     struct FlatRow
     {
@@ -384,6 +453,7 @@ private:
     ExpandFn                   m_onExpand;
     DotColorFn                 m_dotColorFn;
     SelectFn                   m_onCtrlClick;
+    ContextMenuFn              m_contextMenu;
     std::wstring               m_openWhenFilled;   // asked open before its children were read
     int                        m_rowHeightPx    = 22;
     int                        m_indentDip      = kIndentDip;
@@ -421,4 +491,18 @@ private:
     float                      m_labelFontDip   = 0.0f;   // the font size m_labelWidths was measured at
     mutable DxuiScrollbar      m_vertScroll;
     mutable DxuiScrollbar      m_horzScroll;
+
+    CanDragFn                  m_canDrag;
+    DropOnFn                   m_dropOn;
+    DropFn                     m_drop;
+    DragState                  m_drag;
+
+    //  Where each row was drawn when the slides began, by node id, and when
+    //  they began.
+    std::unordered_map<std::wstring, POINT>  m_slideFrom;
+    int64_t                                  m_slideStartMs = 0;
+
+    bool                       m_animationsEnabled = DxuiSystemSettings::Instance().AreAnimationsEnabled();
+    HWND                       m_hwnd              = nullptr;
+    ClockFn                    m_clock;
 };

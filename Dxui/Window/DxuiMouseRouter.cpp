@@ -4,6 +4,7 @@
 #include "Core/IDxuiControl.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiMenuBar.h"
+#include "Widgets/DxuiPopupMenu.h"
 
 
 
@@ -119,9 +120,13 @@ void DxuiMouseRouter::OnLeave()
 
 DxuiMessageResult DxuiMouseRouter::Dispatch (DxuiMouseEventKind kind, DxuiMouseButton button, int x, int y, float wheelDelta, bool wheelHorizontal)
 {
-    DxuiMouseEvent     ev;
-    DxuiMessageResult  result  = DxuiMessageResult::NotHandled;
-    bool               isRight = false;
+    DxuiMouseEvent                  ev;
+    DxuiMessageResult               result    = DxuiMessageResult::NotHandled;
+    bool                            isRight   = false;
+    bool                            isRightUp = false;
+    DxuiContextMenuRequest          request;
+    std::vector<DxuiPopupMenuItem>  items;
+    POINT                           at        = {};
 
 
 
@@ -134,6 +139,8 @@ DxuiMessageResult DxuiMouseRouter::Dispatch (DxuiMouseEventKind kind, DxuiMouseB
     ev.ctrl            = m_wheelCtrl || (GetKeyState (VK_CONTROL) & 0x8000) != 0;
     ev.alt             = (GetKeyState (VK_MENU)    & 0x8000) != 0;
     isRight            = kind == DxuiMouseEventKind::Down && button == DxuiMouseButton::Right;
+    isRightUp          = kind == DxuiMouseEventKind::Up && button == DxuiMouseButton::Right;
+    request.pointPx    = { x, y };
 
     m_host.BeginMouseBatch();
 
@@ -184,8 +191,14 @@ DxuiMessageResult DxuiMouseRouter::Dispatch (DxuiMouseEventKind kind, DxuiMouseB
             result = DxuiMessageResult::Handled;
             m_host.InvalidateForMouse();
         }
-
-        m_host.TickDialogMenu();
+        else if (isRightUp && TryGetContextMenuIn (m_host.GetMouseRoot(), request, items, at))
+        {
+            //  A right-click opens the menu of the control under it on the
+            //  release, as Windows' menus open, when no control took the
+            //  release itself.
+            m_host.ShowContextMenu (std::move (items), at);
+            result = DxuiMessageResult::Handled;
+        }
     }
 
     m_host.EndMouseBatch();
@@ -226,4 +239,49 @@ bool DxuiMouseRouter::ShowScrollbarMenuIn (IDxuiControl & control, HWND hwnd, PO
     }
 
     return shown;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMouseRouter::TryGetContextMenuIn
+//
+//  The visible child under the point first, down to the deepest control,
+//  then the control itself. A container that clips its children there is
+//  not searched below.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiMouseRouter::TryGetContextMenuIn (
+    IDxuiControl                   & control,
+    const DxuiContextMenuRequest   & request,
+    std::vector<DxuiPopupMenuItem> & outItems,
+    POINT                          & outAt)
+{
+    bool    found = false;
+    size_t  count = control.GetChildCount();
+
+
+
+    for (size_t i = 0; !found && !control.IsPointClipped (request.pointPx) && i < count; i++)
+    {
+        IDxuiControl  * child = control.GetChild (i);
+        RECT            rc    = (child != nullptr) ? child->GetBounds() : RECT {};
+
+        if (child != nullptr && child->IsVisible() && PtInRect (&rc, request.pointPx))
+        {
+            found = TryGetContextMenuIn (*child, request, outItems, outAt);
+        }
+    }
+
+    if (!found)
+    {
+        outItems.clear();
+        found = control.TryGetContextMenu (request, outItems, outAt) && !outItems.empty();
+    }
+
+    return found;
 }

@@ -176,6 +176,11 @@ public:
         // than it shows scrolls by it.
         std::function<void (int wheelDelta)>                       onWheel;
 
+        // Called on a timer of the popup's window for as long as the popup
+        // is open, whether or not its owner has a frame loop. A menu
+        // advances its open animation and its submenu delays here.
+        std::function<void ()>                                     onTick;
+
         // Fired when a click OUTSIDE the popup dismisses it, after the
         // dismissal, in SCREEN pixels.
         //

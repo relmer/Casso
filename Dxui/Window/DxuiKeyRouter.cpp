@@ -17,7 +17,8 @@
 //  A modal overlay swallows every key, handled or not, so dialog navigation
 //  can't reach the page behind it. An open context menu is where the
 //  keyboard is, as a Windows menu's is: arrows, Enter, Escape and mnemonics
-//  act on it, not the page.
+//  act on it, not the page. The Menu key and Shift+F10 open the menu of the
+//  control with the keyboard, when it has one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +39,10 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
         {
             (void) menu->OnKey (vk);
         }
+        else if (IsContextMenuKey (vk) && m_host.ShowKeyboardContextMenu())
+        {
+            result = DxuiMessageResult::Handled;
+        }
         else
         {
             result = m_dialog.IsActive() ? DispatchDialogKey (vk) : DispatchKey (DxuiKeyEventKind::Down, vk);
@@ -47,6 +52,29 @@ DxuiMessageResult DxuiKeyRouter::OnKeyDown (WPARAM vk)
     m_host.EndKeyBatch();
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiKeyRouter::IsContextMenuKey
+//
+//  The Menu key, or Shift+F10 with no other modifier.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiKeyRouter::IsContextMenuKey (WPARAM vk)
+{
+    bool  shift = (GetKeyState (VK_SHIFT)   & 0x8000) != 0;
+    bool  ctrl  = (GetKeyState (VK_CONTROL) & 0x8000) != 0;
+    bool  alt   = (GetKeyState (VK_MENU)    & 0x8000) != 0;
+
+
+
+    return vk == VK_APPS || (vk == VK_F10 && shift && !ctrl && !alt);
 }
 
 
