@@ -2233,6 +2233,75 @@ public:
     }
 
 
+    //  A position's data fields with a prologue DOS 3.3 doesn't read, as a
+    //  protected track's are, so the checksums can't vouch for the stream.
+    static void  HideDataFields (CassoLinkCapture::Position & ioPosition)
+    {
+        for (std::vector<Byte> & read : ioPosition.reads)
+        {
+            for (size_t at = 2; at < read.size(); at++)
+            {
+                if (read[at - 2] == 0xD5 && read[at - 1] == 0xAA && read[at] == 0xAD)
+                {
+                    read[at] = 0xAE;
+                }
+            }
+        }
+    }
+
+
+    //  Whether a WOZ's track 0 has the bits of another's, turned by any
+    //  amount.
+    static bool  IsTurnedTrack (const DiskImage & woz, const DiskImage & other)
+    {
+        int          track      = woz.ResolveQuarterTrack (0);
+        int          otherTrack = other.ResolveQuarterTrack (0);
+        size_t       bits       = woz.GetTrackBitCount (track);
+        std::string  mine;
+        std::string  theirs;
+
+
+
+        for (size_t at = 0; at < bits; at++)
+        {
+            mine.push_back (woz.ReadBit (track, at) ? '1' : '0');
+        }
+
+        for (size_t at = 0; at < other.GetTrackBitCount (otherTrack); at++)
+        {
+            theirs.push_back (other.ReadBit (otherTrack, at) ? '1' : '0');
+        }
+
+        return mine.size() == theirs.size() && (mine + mine).find (theirs) != std::string::npos;
+    }
+
+
+    //  The WOZ of a standard track 0 whose data fields are hidden
+    //  (HideDataFields), with the reads at `bad` replaced by reads of other
+    //  tracks, as reads that skipped bytes align with no other.
+    static void  BuildWithBadReads (std::initializer_list<size_t> bad, CassoLinkCapture::Result & outResult, DiskImage & outWoz)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeStandardPosition (0, 22) };
+        int                                      other     = 17;
+
+
+
+        HideDataFields (positions[0]);
+
+        for (size_t read : bad)
+        {
+            positions[0].reads[read] = MakeStandardPosition (other++, 22).reads[read];
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-16T00:00:00Z", 1, outResult));
+
+        if (!outResult.woz.empty())
+        {
+            AssertSucceeded (WozLoader::Load (outResult.woz, outWoz));
+        }
+    }
+
+
     //  A capture's WOZ has a format stamp, with each track's marks and the
     //  capture's facts.
     TEST_METHOD (ACapturesWoz_HasAFormatStamp)
@@ -2375,6 +2444,60 @@ public:
         {
             Assert::AreEqual (plainWoz.ReadBit (plainTrack, at), zeroBitsWoz.ReadBit (zeroBitsTrack, at), std::format (L"And has the same bits: bit {} of {}", at, bits).c_str());
         }
+    }
+
+
+    //  A first read that aligns with no other, as a read that skipped bytes
+    //  does, is passed over: the track is made from the reads that align, and
+    //  has their bits.
+    TEST_METHOD (ABadFirstRead_IsPassedOver)
+    {
+        CassoLinkCapture::Result  goodResult;
+        CassoLinkCapture::Result  badResult;
+        DiskImage                 goodWoz;
+        DiskImage                 badWoz;
+
+
+
+        BuildWithBadReads ({}, goodResult, goodWoz);
+        BuildWithBadReads ({ 0 }, badResult, badWoz);
+
+        Assert::IsTrue (goodResult.unstable.empty(), L"The track of good reads is stable");
+        Assert::IsTrue (badResult.unstable.empty(),  L"So is the one with a bad first read");
+        Assert::IsTrue (IsTurnedTrack (badWoz, goodWoz), L"And has the good reads' bits");
+    }
+
+
+    //  So is a bad read after the first.
+    TEST_METHOD (ABadMiddleRead_IsPassedOver)
+    {
+        CassoLinkCapture::Result  goodResult;
+        CassoLinkCapture::Result  badResult;
+        DiskImage                 goodWoz;
+        DiskImage                 badWoz;
+
+
+
+        BuildWithBadReads ({}, goodResult, goodWoz);
+        BuildWithBadReads ({ 1 }, badResult, badWoz);
+
+        Assert::IsTrue (badResult.unstable.empty(), L"The track with a bad middle read is stable");
+        Assert::IsTrue (IsTurnedTrack (badWoz, goodWoz), L"And has the good reads' bits");
+    }
+
+
+    //  With two bad reads of three, no read has most of the others aligned to
+    //  it, so the track is reported unstable.
+    TEST_METHOD (TwoBadReadsOfThree_LeaveTheTrackUnstable)
+    {
+        CassoLinkCapture::Result  result;
+        DiskImage                 woz;
+
+
+
+        BuildWithBadReads ({ 0, 1 }, result, woz);
+
+        Assert::AreEqual ((size_t) 1, result.unstable.size(), L"The track is unstable");
     }
 
 

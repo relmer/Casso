@@ -121,6 +121,12 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
             CHR (hr);
         }
 
+        if (!plain)
+        {
+            hr = ReadUnsettled (run, read);
+            CHR (hr);
+        }
+
         run.isIwm = run.isIwm || needsZeroBits;
 
         standard.push_back (isStandard);
@@ -1282,6 +1288,87 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::ReadUnsettled
+//
+//  kWholeReads more reads of a whole track whose reads don't settle its
+//  stream (IsUnsettled), up to s_kRereads times: a read that skipped bytes
+//  aligns with no other, and with more reads, most of them align to one
+//  (BuildStream).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkCapture::ReadUnsettled (Run & run, Position & ioPosition)
+{
+    HRESULT  hr        = S_OK;
+    bool     unsettled = true;
+
+
+
+    for (int again = 0; unsettled && again < s_kRereads; again++)
+    {
+        hr = Analyze (run, [&] () { unsettled = IsUnsettled (ioPosition); });
+        CHR (hr);
+
+        if (unsettled)
+        {
+            run.planned += kWholeReads;
+
+            hr = ReadMore (run, kWholeReads, ioPosition);
+            CHR (hr);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsUnsettled
+//
+//  Whether a whole track's stream is unstable and doesn't decode every
+//  sector, as BuildWoz reports a track, or a read other than the first
+//  repeats when the first doesn't: the first read then skipped bytes. A
+//  track none of whose reads repeat is unformatted, and more reads don't
+//  change that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsUnsettled (const Position & position)
+{
+    Stream  stream;
+    bool    unstable  = false;
+    bool    thirteen  = false;
+    int     addressed = 0;
+    size_t  start     = 0;
+    size_t  length    = 0;
+    bool    made      = MakeStream (position, stream, unstable);
+    bool    unsettled = false;
+
+
+
+    if (made)
+    {
+        unsettled = unstable && CountSectors (stream.bytes, position.position / 4, thirteen, addressed) != (thirteen ? 13 : 16);
+    }
+    else
+    {
+        unsettled = std::any_of (position.reads.begin(), position.reads.end(), [&start, &length] (const std::vector<Byte> & read) { return FindReference (read, start, length); });
+    }
+
+    return unsettled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::ReadUnsure
 //
 //  s_kTimingReads more reads of an unsure position, and s_kTimingReads more
@@ -1626,8 +1713,9 @@ double CassoLinkCapture::TimeRevolution (const std::vector<Position> & positions
 //  the read's first byte s_kSyncCycles later, a revolution being the
 //  drive's measured cycles (TimeRevolution), or the track's bits at
 //  s_kBitCycles each when it wasn't measured, and the stream's first byte
-//  the bits of the read's bytes before it after that. A track without one starts at angle 0, and the
-//  tracks aren't synchronized.
+//  the bits of the read's bytes before it after that. A track without one,
+//  or whose first read doesn't align to its stream (BuildStream), starts at
+//  angle 0, and the tracks aren't synchronized.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1652,7 +1740,7 @@ void CassoLinkCapture::PlaceTracks (const std::vector<Position> & positions, con
             continue;
         }
 
-        if (position.syncFrom >= 0 && position.syncFrom != position.position && previous != streams.end() && placed != angles.end())
+        if (position.syncFrom >= 0 && position.syncFrom != position.position && previous != streams.end() && placed != angles.end() && mine->second.placed)
         {
             const Stream                 & before = previous->second;
             const Stream                 & stream = mine->second;
