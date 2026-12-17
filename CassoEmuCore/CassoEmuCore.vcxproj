@@ -83,7 +83,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
@@ -97,7 +97,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
@@ -109,7 +109,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
@@ -123,7 +123,7 @@
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;.\Core;.\Ui\Chrome;..\CassoCore;$(IntDir)Shaders;$(IntDir)Generated;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
@@ -173,6 +173,12 @@
     <ClCompile Include="Devices\Tape\TapeRecorder.cpp" />
     <ClCompile Include="Audio\TapeAudioSource.cpp" />
     <ClCompile Include="Devices\Tape\TapeTurboGovernor.cpp" />
+    <ClCompile Include="Shell\FloppyTurboGovernor.cpp" />
+    <ClCompile Include="Shell\AcceleratorSlowdownGovernor.cpp" />
+    <ClCompile Include="Shell\TurboDisplayHold.cpp" />
+    <ClCompile Include="Config\RealSpeedDiskList.cpp" />
+    <ClCompile Include="Devices\Disk\WozRealSpeedTag.cpp" />
+    <ClCompile Include="Devices\Disk\Stamp\CassSettings.cpp" />
     <ClCompile Include="Shell\EmulatorShellStorage.cpp" />
     <ClCompile Include="Shell\Components\ShellDrivePickers.cpp" />
     <ClCompile Include="Shell\Components\ShellTapeDeck.cpp" />
@@ -212,6 +218,8 @@
     <ClCompile Include="Update\ReleaseNotesExtractor.cpp" />
     <ClCompile Include="Update\ReleaseNotesFormatter.cpp" />
     <ClCompile Include="Update\ReleaseVersion.cpp" />
+    <ClCompile Include="Assets\AssetCatalog.cpp" />
+    <ClCompile Include="Assets\AssetFetcher.cpp" />
     <ClCompile Include="Update\Sha256Digest.cpp" />
     <ClCompile Include="Update\UpdateSchedule.cpp" />
     <ClCompile Include="Update\UpdateService.cpp" />
@@ -228,6 +236,7 @@
     <ClCompile Include="Update\ZipUpdateInstaller.cpp" />
     <ClCompile Include="Core\JsonValue.cpp" />
     <ClCompile Include="Core\JsonWriter.cpp" />
+    <ClCompile Include="Core\MachineCards.cpp" />
     <ClCompile Include="Core\MachineConfig.cpp" />
     <ClCompile Include="Core\MachineConfigSource.cpp" />
     <ClCompile Include="Core\MachineConfigUpgrade.cpp" />
@@ -258,6 +267,7 @@
     <ClCompile Include="Ui\Debugger\CodeAnnotations.cpp" />
     <ClCompile Include="Ui\Debugger\CodeViews.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerCommandLines.cpp" />
+    <ClCompile Include="Ui\Debugger\ConsoleUndo.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerViewCommands.cpp" />
     <ClCompile Include="Ui\Debugger\DevicePanelViews.cpp" />
     <ClCompile Include="Ui\Debugger\HeatMapReader.cpp" />
@@ -314,6 +324,7 @@
     <ClCompile Include="Ui\Debugger\Panes\ProfileTimeline.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\BreakpointsPane.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\CallStackController.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\TraceFindView.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\TracePaneController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\BasicProgramController.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\DevicePanelController.cpp" />
@@ -397,7 +408,7 @@
     <ClCompile Include="Ui\Debugger\Panes\SoundBoardInk.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\SoundVoiceCard.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerLayout.cpp" /><ClCompile Include="Ui\Debugger\DebuggerCommands.cpp" /><ClCompile Include="Ui\Debugger\MemoryBarCommands.cpp" /><ClCompile Include="Ui\Debugger\HeatMapBarCommands.cpp" /><ClCompile Include="Ui\Debugger\MemoryAddressEntry.cpp" /><ClCompile Include="Ui\Debugger\FlagsDialog.cpp" /><ClCompile Include="Ui\Debugger\BreakpointDialog.cpp" />
-    <ClCompile Include="Ui\Debugger\DisassemblyOptions.cpp" /><ClCompile Include="Ui\Debugger\ToolbarCheckEntry.cpp" /><ClCompile Include="Ui\Debugger\ToolbarLabelEntry.cpp" /><ClCompile Include="Ui\Debugger\KeyHintLine.cpp" /><ClCompile Include="Ui\Debugger\HistoryBand.cpp" /><ClCompile Include="Ui\Debugger\DebuggerStatusText.cpp" /><ClCompile Include="Ui\Debugger\ColorLegend.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyButton.cpp" /><ClCompile Include="Ui\Debugger\GutterGlyph.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyPopup.cpp" /><ClCompile Include="Ui\Debugger\PaneColorKeys.cpp" /><ClCompile Include="Ui\Debugger\DebuggerWindowStatusBar.cpp" /><ClCompile Include="Ui\Debugger\ReverseBudget.cpp" /><ClCompile Include="Ui\Debugger\HistoryOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DisassemblyOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DebuggerOptionsSheet.cpp" /><ClCompile Include="Ui\Debugger\WholeWordButton.cpp" />
+    <ClCompile Include="Ui\Debugger\DisassemblyOptions.cpp" /><ClCompile Include="Ui\Debugger\ToolbarCheckEntry.cpp" /><ClCompile Include="Ui\Debugger\ToolbarLabelEntry.cpp" /><ClCompile Include="Ui\Debugger\KeyHintLine.cpp" /><ClCompile Include="Ui\Debugger\HistoryBand.cpp" /><ClCompile Include="Ui\Debugger\DebuggerStatusText.cpp" /><ClCompile Include="Ui\Debugger\ColorLegend.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyButton.cpp" /><ClCompile Include="Ui\Debugger\GutterGlyph.cpp" /><ClCompile Include="Ui\Debugger\ColorKeyPopup.cpp" /><ClCompile Include="Ui\Debugger\PaneColorKeys.cpp" /><ClCompile Include="Ui\Debugger\DebuggerWindowStatusBar.cpp" /><ClCompile Include="Ui\Debugger\ReverseBudget.cpp" /><ClCompile Include="Ui\Debugger\HistoryOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DisassemblyOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\DebuggerOptionsSheet.cpp" /><ClCompile Include="Ui\Debugger\Panes\AutosPane.cpp" /><ClCompile Include="Ui\Debugger\Panes\LocalsPane.cpp" /><ClCompile Include="Ui\Debugger\CDebuggingOptionsPage.cpp" /><ClCompile Include="Ui\Debugger\WholeWordButton.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindow.cpp" />
     <ClCompile Include="Ui\Debugger\PaneContentMouse.cpp" />
     <ClCompile Include="Ui\Debugger\CommandBarController.cpp" />
@@ -414,6 +425,23 @@
     <ClCompile Include="Debugger\SynchronousRunDriver.cpp" />
     <ClCompile Include="Debugger\BreakpointTable.cpp" />
     <ClCompile Include="Debugger\WatchpointTable.cpp" />
+    <ClCompile Include="Debugger\CSessionWatches.cpp" />
+    <ClCompile Include="Debugger\CFrameUnwinder.cpp" />
+    <ClCompile Include="Debugger\CSoftRegisters.cpp" />
+    <ClCompile Include="Debugger\SoftRegisterText.cpp" />
+    <ClCompile Include="Debugger\CSoftStackRows.cpp" />
+    <ClCompile Include="Ui\Debugger\SoftRegisterRows.cpp" />
+    <ClCompile Include="Ui\Debugger\SoftRegisterLayout.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SoftRegisterGrid.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SoftRegistersPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\SoftStackPane.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
+    <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
+    <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWindowNotice.cpp" />
+    <ClCompile Include="Debugger\CWatchContext.cpp" />
+    <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
+    <ClCompile Include="Debugger\CWatchTipText.cpp" />
     <ClCompile Include="Debugger\WatchTable.cpp" />
     <ClCompile Include="Debugger\WinDbgFormatter.cpp" />
     <ClCompile Include="Debugger\DebugSession.cpp" />
@@ -464,6 +492,9 @@
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
+    <ClCompile Include="Debugger\TraceFindProgress.cpp" />
+    <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
     <ClCompile Include="Debugger\Reverse\KeyframeCodec.cpp" />
@@ -567,6 +598,7 @@
     <ClCompile Include="Shell\HeadlessMachineFactory.cpp" />
     <ClCompile Include="Shell\ScratchMachineRenderer.cpp" />
     <ClCompile Include="Shell\ScratchHeatReplayer.cpp" />
+    <ClCompile Include="Shell\LiveCallRecord.cpp" />
     <ClCompile Include="Shell\ScratchCallReplayer.cpp" />
     <ClCompile Include="Shell\ScratchReplayMachine.cpp" />
     <ClCompile Include="Core\EmuCpu.cpp" />
@@ -621,6 +653,7 @@
     <ClCompile Include="Seams\InProcessByteStream.cpp" />
     <ClCompile Include="Seams\ByteStreamSettings.cpp" />
     <ClCompile Include="Seams\Win32TcpStream.cpp" />
+    <ClCompile Include="Seams\UdpServerByteStream.cpp" />
     <ClCompile Include="Seams\Win32UdpStream.cpp" />
     <ClCompile Include="Seams\RawDevice\RawDeviceClient.cpp" />
     <ClCompile Include="Seams\RawDevice\RawDeviceProtocol.cpp" />
@@ -642,6 +675,7 @@
     <ClCompile Include="CassoLink\CassoLinkClient.cpp" />
     <ClCompile Include="CassoLink\CassoLinkCodec.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFolder.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkOfferFolder.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHost.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostBlocks.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostModules.cpp" />
@@ -668,6 +702,7 @@
     <ClCompile Include="CassoLink\Session\CaptureTurn.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockDevices.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkBlockTransfer.cpp" />
+    <ClCompile Include="CassoLink\Session\CassoLinkPartitionIo.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCapture.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureAlign.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkCaptureNoise.cpp" />
@@ -676,6 +711,11 @@
     <ClCompile Include="CassoLink\Session\CassoLinkResume.cpp" />
     <ClCompile Include="CassoLink\Session\LinkImageSource.cpp" />
     <ClCompile Include="CassoLink\Session\CassoLinkThirteenSector.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReport.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportBlockIo.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportFolderOutput.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportLink.cpp" />
+    <ClCompile Include="CassoLink\Session\SiderReportStore.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
@@ -767,6 +807,7 @@
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockMapBuilder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockRepair.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BootLoaderId.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Blocks\CpmBlockLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\Dos33SectorLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\HfsBlockLayout.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\PascalBlockLayout.cpp" />
@@ -837,6 +878,7 @@
     <ClCompile Include="Machines\Apple2\Common\Dos33SectorAccess.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NativeListing.cpp" />
     <ClCompile Include="Machines\Apple2\Common\PascalVolume.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\CpmDiskParameters.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CpmVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\GutenbergVolume.cpp" />
     <ClCompile Include="Machines\Apple2\Common\RdosVolume.cpp" />
@@ -864,6 +906,7 @@
     <ClCompile Include="CassoExplorer\Actions\ActionsAppleDrive.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsCopy.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsArchive.cpp" />
+    <ClCompile Include="CassoExplorer\Actions\ActionsSiderReport.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsTape.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsLinkDisk.cpp" />
     <ClCompile Include="CassoExplorer\Actions\ActionsDriveImage.cpp" />
@@ -922,6 +965,7 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDragDrop.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDragDropAppleDrive.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerClipboard.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerBusyWork.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerTransferPrompts.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerDeletion.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerUndo.cpp" />
@@ -941,6 +985,8 @@
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListPane.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListColumns.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerListBars.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerListMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerMenus.cpp" />
@@ -966,11 +1012,29 @@
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerPickerMode.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerThemes.cpp" />
     <ClCompile Include="CassoExplorer\Window\Managers\ExplorerTips.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\ExplorerWalkthroughs.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerToolbars.cpp" />
     <ClCompile Include="CassoExplorer\Window\Panes\ExplorerTreePane.cpp" />
     <ClCompile Include="CassoExplorer\Model\BrowserModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoTargeting.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoExplorerPrefs.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ExplorerWalkthroughTopics.cpp" />
+    <ClCompile Include="CassoExplorer\Model\ExplorerHelpTopics.cpp" />
+    <ClCompile Include="CassoExplorer\ExplorerHelpWindow.cpp" />
+    <ClCompile Include="CassoExplorer\CassoLinkWizard.cpp" />
+    <ClCompile Include="CassoExplorer\Window\Managers\CassoLinkWizardManager.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardPageBase.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardIntroPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardChecklistPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardConnectionPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardRoutePage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardSavePage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardAdtProPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardSetupPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardWritePage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardBootPage.cpp" />
+    <ClCompile Include="CassoExplorer\LinkWizard\LinkWizardFinishPage.cpp" />
+    <ClCompile Include="Ui\Dialogs\MarkdownPane.cpp" />
     <ClCompile Include="CassoExplorer\Model\NewFileMarks.cpp" />
     <ClCompile Include="CassoExplorer\Model\GroupChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\RowGrouping.cpp" />
@@ -1059,6 +1123,8 @@
     <ClCompile Include="CassoExplorer\Model\CassoLinkShimBuilder.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkBootstrapChoices.cpp" />
     <ClCompile Include="CassoExplorer\Model\LinkDiskChoices.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkWizardChecklist.cpp" />
+    <ClCompile Include="CassoExplorer\Model\LinkWizardRoutes.cpp" />
     <ClCompile Include="CassoExplorer\Model\CassoLinkLogFile.cpp" />
     <ClCompile Include="Machines\Apple2\Common\VolumeImage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SectorDecodeCache.cpp" />
@@ -1452,6 +1518,16 @@
     <ClCompile Include="Devices\Disk\Archives\AppleLinkArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\BinaryTwoArchive.cpp" />
     <ClCompile Include="Devices\Disk\Archives\GzipFile.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdBitReader.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdBitWriter.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdHuffman.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdImage.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\FlacDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\LzmaDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\LzmaRangeDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\Sha1Digest.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ZstdDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Chd\ChdDiskFile.cpp" />
     <ClCompile Include="Devices\Disk\Archives\ArchiveVolume.cpp" />
     <ClCompile Include="Devices\Disk\MemoryBlockStore.cpp" />
     <ClCompile Include="Devices\Disk\MemoryImageFileIo.cpp" />
@@ -1477,6 +1553,8 @@
     <ClCompile Include="Devices\Disk\Partitions\PhysicalCardFileIo.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PartitionLayout.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\PpmLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderLayout.cpp" />
+    <ClCompile Include="Devices\Disk\Partitions\SiderDefaultImage.cpp" />
     <ClCompile Include="Devices\Disk\Partitions\UniDosLayout.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozCompatibility.cpp" />
     <ClCompile Include="Machines\Apple2\Common\WozLoader.cpp" />
@@ -1556,6 +1634,9 @@
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eKeyboard.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
@@ -1573,6 +1654,9 @@
     <ClCompile Include="Video\BeamOverlay.cpp" />
     <ClCompile Include="Video\ImageShrink.cpp" />
     <ClCompile Include="Shell\AutoStatePolicy.cpp" />
+    <ClCompile Include="Shell\PendingExitChoice.cpp" />
+    <ClCompile Include="Shell\CardReconciler.cpp" />
+    <ClCompile Include="Ui\Dialogs\CardChoicesDialog.cpp" />
     <ClCompile Include="Shell\StateThumbnail.cpp" />
     <ClCompile Include="Video\MachineFrameRenderer.cpp" />
     <ClCompile Include="Audio\AudioEndpointNotifier.cpp" />
@@ -1630,6 +1714,7 @@
     <ClCompile Include="Ui\PickerDialog.cpp" />
     <ClCompile Include="Ui\ThemeManager.cpp" />
     <ClCompile Include="Ui\Chrome\CassoBranding.cpp" />
+    <ClCompile Include="Ui\Chrome\CassoTheme.cpp" />
     <ClCompile Include="Ui\Chrome\DriveWidget.cpp" />
     <ClCompile Include="Ui\Chrome\DriveBarFanControl.cpp" />
     <ClCompile Include="Ui\Chrome\EmulatorCommands.cpp" />
@@ -1680,6 +1765,8 @@
     <ClCompile Include="Ui\Dialogs\AttributionsText.cpp" />
     <ClCompile Include="Ui\Dialogs\KeyboardMapText.cpp" />
     <ClCompile Include="Ui\Dialogs\DialogBodyContent.cpp" />
+    <ClCompile Include="Ui\Debugger\HistoryTimelineControl.cpp" />
+    <ClCompile Include="Ui\Dialogs\HistoryTimelineView.cpp" />
     <ClCompile Include="Ui\Dialogs\MessageDialog.cpp" />
     <ClCompile Include="Ui\Dialogs\SalvageDialogContent.cpp" />
     <ClCompile Include="Ui\Dialogs\ReleaseNotesLayout.cpp" />
@@ -1758,7 +1845,6 @@
     <ClCompile Include="Ui\DiskInspector\Components\SelectionPart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\ViewTables.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\ScreenNotes.cpp" />
-    <ClCompile Include="Ui\DiskInspector\Components\WalkthroughPart.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\InspectorStatusBar.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\StatusBand.cpp" />
     <ClCompile Include="Ui\DiskInspector\Components\StripControls.cpp" />
@@ -1844,7 +1930,6 @@
     <ClCompile Include="Shell\MachineTape.cpp" />
     <ClCompile Include="Shell\MachineStateFile.cpp" />
     <ClCompile Include="Shell\MachineConnectors.cpp" />
-    <ClCompile Include="Shell\MachineHardwareIdentity.cpp" />
     <ClCompile Include="Shell\MachineRomIdentity.cpp" />
     <ClCompile Include="Shell\MachineStateStream.cpp" />
     <ClCompile Include="Shell\MachineManager.cpp" />
@@ -1959,6 +2044,9 @@
     <ClCompile Include="Devices\BlockDevice\StockHardDiskImage.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileDrive.cpp" />
     <ClCompile Include="Devices\BlockDevice\ProFileCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\SiderCard.cpp" />
+    <ClCompile Include="Devices\BlockDevice\DriveTiming.cpp" />
+    <ClCompile Include="Devices\BlockDevice\XebecS1410.cpp" />
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
@@ -2040,6 +2128,12 @@
     <ClInclude Include="Devices\Tape\TapeRecorder.h" />
     <ClInclude Include="Audio\TapeAudioSource.h" />
     <ClInclude Include="Devices\Tape\TapeTurboGovernor.h" />
+    <ClInclude Include="Shell\FloppyTurboGovernor.h" />
+    <ClInclude Include="Shell\AcceleratorSlowdownGovernor.h" />
+    <ClInclude Include="Shell\TurboDisplayHold.h" />
+    <ClInclude Include="Config\RealSpeedDiskList.h" />
+    <ClInclude Include="Devices\Disk\WozRealSpeedTag.h" />
+    <ClInclude Include="Devices\Disk\Stamp\CassSettings.h" />
     <ClInclude Include="Ui\TapeDeckState.h" />
     <ClInclude Include="Ui\Chrome\TapeDeckWidget.h" />
     <ClInclude Include="Shell\TapeManager.h" />
@@ -2094,6 +2188,8 @@
     <ClInclude Include="Update\ReleaseNotesExtractor.h" />
     <ClInclude Include="Update\ReleaseNotesFormatter.h" />
     <ClInclude Include="Update\ReleaseVersion.h" />
+    <ClInclude Include="Assets\AssetCatalog.h" />
+    <ClInclude Include="Assets\AssetFetcher.h" />
     <ClInclude Include="Update\Sha256Digest.h" />
     <ClInclude Include="Update\UpdateFailure.h" />
     <ClInclude Include="Update\UpdateSchedule.h" />
@@ -2146,6 +2242,7 @@
     <ClInclude Include="Ui\Debugger\CodeAnnotations.h" />
     <ClInclude Include="Ui\Debugger\CodeViews.h" />
     <ClInclude Include="Ui\Debugger\DebuggerCommandLines.h" />
+    <ClInclude Include="Ui\Debugger\ConsoleUndo.h" />
     <ClInclude Include="Ui\Debugger\DebuggerViewCommands.h" />
     <ClInclude Include="Ui\Debugger\DevicePanelViews.h" />
     <ClInclude Include="Ui\Debugger\HeatMapReader.h" />
@@ -2254,6 +2351,7 @@
     <ClInclude Include="Ui\Debugger\Panes\MemoryWindows.h" />
     <ClInclude Include="Ui\Debugger\Panes\BreakpointsPane.h" />
     <ClInclude Include="Ui\Debugger\Panes\CallStackController.h" />
+    <ClInclude Include="Ui\Debugger\Panes\TraceFindView.h" />
     <ClInclude Include="Ui\Debugger\Panes\TracePaneController.h" />
     <ClInclude Include="Ui\Debugger\Panes\BasicProgramController.h" />
     <ClInclude Include="Ui\Debugger\Panes\DevicePanelController.h" />
@@ -2286,7 +2384,7 @@
     <ClInclude Include="Ui\Debugger\Panes\SoundBoardInk.h" />
     <ClInclude Include="Ui\Debugger\Panes\SoundVoiceCard.h" />
     <ClInclude Include="Ui\Debugger\DebuggerLayout.h" /><ClInclude Include="Ui\Debugger\DebuggerCommands.h" /><ClInclude Include="Ui\Debugger\MemoryBarCommands.h" /><ClInclude Include="Ui\Debugger\HeatMapBarCommands.h" /><ClInclude Include="Ui\Debugger\MemoryAddressEntry.h" /><ClInclude Include="Ui\Debugger\FlagsDialog.h" /><ClInclude Include="Ui\Debugger\BreakpointDialog.h" /><ClInclude Include="Ui\Debugger\ProjectSettingsDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ToolPanes.h" /><ClInclude Include="Ui\Debugger\Panes\ProfilerPane.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileRows.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileTimelineNavigator.h" /><ClInclude Include="Ui\Debugger\Panes\AddSymbolDialog.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileZoom.h" /><ClInclude Include="Shell\TraceHistory.h" /><ClInclude Include="Shell\ProfileHistory.h" /><ClInclude Include="Ui\Debugger\Panes\ProfileProgress.h" /><ClInclude Include="Debugger\Events\ProfileEventProbe.h" /><ClInclude Include="Debugger\Events\TraceEventProbe.h" /><ClInclude Include="Debugger\ITraceHistory.h" />
-    <ClInclude Include="Ui\Debugger\DisassemblyOptions.h" /><ClInclude Include="Ui\Debugger\ToolbarCheckEntry.h" /><ClInclude Include="Ui\Debugger\ToolbarLabelEntry.h" /><ClInclude Include="Ui\Debugger\KeyHintLine.h" /><ClInclude Include="Ui\Debugger\HistoryBand.h" /><ClInclude Include="Ui\Debugger\DebuggerStatusText.h" /><ClInclude Include="Ui\Debugger\ColorLegend.h" /><ClInclude Include="Ui\Debugger\ColorKeyButton.h" /><ClInclude Include="Ui\Debugger\GutterGlyph.h" /><ClInclude Include="Ui\Debugger\ColorKeyPopup.h" /><ClInclude Include="Ui\Debugger\ReverseBudget.h" /><ClInclude Include="Ui\Debugger\HistoryOptionsPage.h" /><ClInclude Include="Ui\Debugger\DisassemblyOptionsPage.h" /><ClInclude Include="Ui\Debugger\DebuggerOptionsSheet.h" /><ClInclude Include="Ui\Debugger\WholeWordButton.h" />
+    <ClInclude Include="Ui\Debugger\DisassemblyOptions.h" /><ClInclude Include="Ui\Debugger\ToolbarCheckEntry.h" /><ClInclude Include="Ui\Debugger\ToolbarLabelEntry.h" /><ClInclude Include="Ui\Debugger\KeyHintLine.h" /><ClInclude Include="Ui\Debugger\HistoryBand.h" /><ClInclude Include="Ui\Debugger\DebuggerStatusText.h" /><ClInclude Include="Ui\Debugger\ColorLegend.h" /><ClInclude Include="Ui\Debugger\ColorKeyButton.h" /><ClInclude Include="Ui\Debugger\GutterGlyph.h" /><ClInclude Include="Ui\Debugger\ColorKeyPopup.h" /><ClInclude Include="Ui\Debugger\ReverseBudget.h" /><ClInclude Include="Ui\Debugger\HistoryOptionsPage.h" /><ClInclude Include="Ui\Debugger\DisassemblyOptionsPage.h" /><ClInclude Include="Ui\Debugger\DebuggerOptionsSheet.h" /><ClInclude Include="Ui\Debugger\Panes\AutosPane.h" /><ClInclude Include="Ui\Debugger\Panes\LocalsPane.h" /><ClInclude Include="Ui\Debugger\CDebuggingOptionsPage.h" /><ClInclude Include="Ui\Debugger\WholeWordButton.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWindow.h" />
     <ClInclude Include="Ui\Debugger\PaneContentMouse.h" />
     <ClInclude Include="Ui\Debugger\CommandBarController.h" />
@@ -2305,6 +2403,25 @@
     <ClInclude Include="Debugger\SynchronousRunDriver.h" />
     <ClInclude Include="Debugger\BreakpointTable.h" />
     <ClInclude Include="Debugger\WatchpointTable.h" />
+    <ClInclude Include="Debugger\CSessionWatches.h" />
+    <ClInclude Include="Debugger\CFrameUnwinder.h" />
+    <ClInclude Include="Debugger\CSoftRegisters.h" />
+    <ClInclude Include="Debugger\SoftRegisterText.h" />
+    <ClInclude Include="Debugger\CSoftStackRows.h" />
+    <ClInclude Include="Ui\Debugger\SoftRegisterRows.h" />
+    <ClInclude Include="Ui\Debugger\SoftRegisterLayout.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SoftRegisterGrid.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SoftRegistersPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\SoftStackPane.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CInfoVisibility.h" />
+    <ClInclude Include="Ui\Debugger\CVariableTips.h" />
+    <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
+    <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
+    <ClInclude Include="Debugger\CallRegisters.h" />
+    <ClInclude Include="Debugger\CWatchContext.h" />
+    <ClInclude Include="Debugger\CWatchEvaluator.h" />
+    <ClInclude Include="Debugger\CWatchRow.h" />
+    <ClInclude Include="Debugger\CWatchTipText.h" />
     <ClInclude Include="Debugger\WatchTable.h" />
     <ClInclude Include="Debugger\WinDbgFormatter.h" />
     <ClInclude Include="Debugger\DebugSession.h" />
@@ -2357,6 +2474,9 @@
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
+    <ClInclude Include="Debugger\TraceFindProgress.h" />
+    <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />
     <ClInclude Include="Debugger\Reverse\KeyframeCodec.h" />
@@ -2466,6 +2586,7 @@
     <ClInclude Include="Shell\HeadlessMachineFactory.h" />
     <ClInclude Include="Shell\ScratchMachineRenderer.h" />
     <ClInclude Include="Shell\ScratchHeatReplayer.h" />
+    <ClInclude Include="Shell\LiveCallRecord.h" />
     <ClInclude Include="Shell\ScratchCallReplayer.h" />
     <ClInclude Include="Shell\ScratchReplayMachine.h" />
     <ClInclude Include="Shell\IRomSource.h" />
@@ -2480,6 +2601,7 @@
     <ClInclude Include="Core\ICycleSink.h" />
     <ClInclude Include="Core\IFloatingBusSource.h" />
     <ClInclude Include="Core\MemoryBusCpu.h" />
+    <ClInclude Include="Core\MachineCards.h" />
     <ClInclude Include="Core\MachineConfig.h" />
     <ClInclude Include="Core\MachineConfigSource.h" />
     <ClInclude Include="Core\MachineConfigUpgrade.h" />
@@ -2555,6 +2677,7 @@
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockMapBuilder.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockRepair.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BootLoaderId.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Blocks\CpmBlockLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\Dos33SectorLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\HfsBlockLayout.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\PascalBlockLayout.h" />
@@ -2637,6 +2760,7 @@
     <ClInclude Include="Machines\Apple2\Common\Dos33SectorAccess.h" />
     <ClInclude Include="Machines\Apple2\Common\NativeListing.h" />
     <ClInclude Include="Machines\Apple2\Common\PascalVolume.h" />
+    <ClInclude Include="Machines\Apple2\Common\CpmDiskParameters.h" />
     <ClInclude Include="Machines\Apple2\Common\CpmVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\GutenbergVolume.h" />
     <ClInclude Include="Machines\Apple2\Common\RdosVolume.h" />
@@ -2662,6 +2786,7 @@
     <ClInclude Include="CassoExplorer\Actions\ActionsAppleDrive.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsCopy.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsArchive.h" />
+    <ClInclude Include="CassoExplorer\Actions\ActionsSiderReport.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsTape.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsLinkDisk.h" />
     <ClInclude Include="CassoExplorer\Actions\ActionsDriveImage.h" />
@@ -2732,6 +2857,7 @@
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerVerbs.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerDragDrop.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerClipboard.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerBusyWork.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerTransferPrompts.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerDeletion.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerUndo.h" />
@@ -2754,6 +2880,8 @@
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListPane.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListColumns.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerListBars.h" />
+    <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkConnectPicture.h" />
+    <ClInclude Include="CassoExplorer\Window\Panes\CassoLinkEmptyState.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerListMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMenus.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerPane.h" />
@@ -2780,11 +2908,31 @@
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerPickerMode.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerThemes.h" />
     <ClInclude Include="CassoExplorer\Window\Managers\ExplorerTips.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\ExplorerWalkthroughs.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerToolbars.h" />
     <ClInclude Include="CassoExplorer\Window\Panes\ExplorerTreePane.h" />
     <ClInclude Include="CassoExplorer\Model\BrowserModel.h" />
     <ClInclude Include="CassoExplorer\Model\CassoTargeting.h" />
     <ClInclude Include="CassoExplorer\Model\CassoExplorerPrefs.h" />
+    <ClInclude Include="CassoExplorer\Model\ExplorerWalkthroughTopics.h" />
+    <ClInclude Include="CassoExplorer\Model\ExplorerHelpTopics.h" />
+    <ClInclude Include="CassoExplorer\ExplorerHelpWindow.h" />
+    <ClInclude Include="CassoExplorer\CassoLinkWizard.h" />
+    <ClInclude Include="CassoExplorer\Window\Managers\CassoLinkWizardManager.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardPageBase.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardIntroPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardChecklistPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardConnectionPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardRoutePage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardSavePage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardAdtProPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardSetupPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardWritePage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardBootPage.h" />
+    <ClInclude Include="CassoExplorer\LinkWizard\LinkWizardFinishPage.h" />
+    <ClInclude Include="CassoExplorer\IExplorerHelp.h" />
+    <ClInclude Include="CassoExplorer\ILinkWizardHost.h" />
+    <ClInclude Include="Ui\Dialogs\MarkdownPane.h" />
     <ClInclude Include="CassoExplorer\Model\NewFileMarks.h" />
     <ClInclude Include="CassoExplorer\Model\GroupChoices.h" />
     <ClInclude Include="CassoExplorer\Model\RowGrouping.h" />
@@ -2885,6 +3033,8 @@
     <ClInclude Include="CassoExplorer\Model\CassoLinkShimBuilder.h" />
     <ClInclude Include="CassoExplorer\Model\LinkBootstrapChoices.h" />
     <ClInclude Include="CassoExplorer\Model\LinkDiskChoices.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkWizardChecklist.h" />
+    <ClInclude Include="CassoExplorer\Model\LinkWizardRoutes.h" />
     <ClInclude Include="CassoExplorer\Model\CassoLinkLogFile.h" />
     <ClInclude Include="Devices\Disk\IDiskFileIo.h" />
     <ClInclude Include="Machines\Apple2\Common\VolumeImage.h" />
@@ -2971,6 +3121,16 @@
     <ClInclude Include="Devices\Disk\Archives\AppleLinkArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\BinaryTwoArchive.h" />
     <ClInclude Include="Devices\Disk\Archives\GzipFile.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdBitReader.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdBitWriter.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdHuffman.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdImage.h" />
+    <ClInclude Include="Devices\Disk\Chd\FlacDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\LzmaDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\LzmaRangeDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\Sha1Digest.h" />
+    <ClInclude Include="Devices\Disk\Chd\ZstdDecoder.h" />
+    <ClInclude Include="Devices\Disk\Chd\ChdDiskFile.h" />
     <ClInclude Include="Devices\Disk\Archives\ArchiveVolume.h" />
     <ClInclude Include="Devices\Disk\IBlockStore.h" />
     <ClInclude Include="Devices\Disk\MemoryBlockStore.h" />
@@ -2997,6 +3157,8 @@
     <ClInclude Include="Devices\Disk\Partitions\PhysicalCardFileIo.h" />
     <ClInclude Include="Devices\Disk\Partitions\PartitionLayout.h" />
     <ClInclude Include="Devices\Disk\Partitions\PpmLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderLayout.h" />
+    <ClInclude Include="Devices\Disk\Partitions\SiderDefaultImage.h" />
     <ClInclude Include="Devices\Disk\Partitions\UniDosLayout.h" />
     <ClInclude Include="Machines\Apple2\Common\WozCompatibility.h" />
     <ClInclude Include="Machines\Apple2\Common\WozLoader.h" />
@@ -3105,6 +3267,7 @@
     <ClInclude Include="Seams\InProcessByteStream.h" />
     <ClInclude Include="Seams\ByteStreamSettings.h" />
     <ClInclude Include="Seams\Win32TcpStream.h" />
+    <ClInclude Include="Seams\UdpServerByteStream.h" />
     <ClInclude Include="Seams\Win32UdpStream.h" />
     <ClInclude Include="Seams\ILinkAnnouncements.h" />
     <ClInclude Include="Seams\RawDevice\IRawDevice.h" />
@@ -3127,6 +3290,7 @@
     <ClInclude Include="CassoLink\CassoLinkClient.h" />
     <ClInclude Include="CassoLink\CassoLinkCodec.h" />
     <ClInclude Include="CassoLink\CassoLinkFolder.h" />
+    <ClInclude Include="CassoLink\CassoLinkOfferFolder.h" />
     <ClInclude Include="CassoLink\CassoLinkHost.h" />
     <ClInclude Include="CassoLink\CassoLinkPacketText.h" />
     <ClInclude Include="CassoLink\Host\BlockStrideTuner.h" />
@@ -3150,10 +3314,18 @@
     <ClInclude Include="CassoLink\Session\CaptureTurn.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockDevices.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkBlockTransfer.h" />
+    <ClInclude Include="CassoLink\Session\CassoLinkPartitionIo.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkCapture.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkResume.h" />
     <ClInclude Include="CassoLink\Session\LinkImageSource.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkThirteenSector.h" />
+    <ClInclude Include="CassoLink\Session\SiderReport.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportBlockIo.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportFolderOutput.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\SiderReportStore.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportLink.h" />
+    <ClInclude Include="CassoLink\Session\ISiderReportOutput.h" />
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
@@ -3232,6 +3404,9 @@
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eKeyboard.h" />
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
+    <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
+    <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
     <ClInclude Include="Machines\Apple2\Common\SlotRomPage.h" />
@@ -3252,6 +3427,9 @@
     <ClInclude Include="Video\BeamOverlay.h" />
     <ClInclude Include="Video\ImageShrink.h" />
     <ClInclude Include="Shell\AutoStatePolicy.h" />
+    <ClInclude Include="Shell\PendingExitChoice.h" />
+    <ClInclude Include="Shell\CardReconciler.h" />
+    <ClInclude Include="Ui\Dialogs\CardChoicesDialog.h" />
     <ClInclude Include="Shell\StateThumbnail.h" />
     <ClInclude Include="Video\MachineFrameRenderer.h" />
     <ClInclude Include="Video\MonochromeTint.h" />
@@ -3324,6 +3502,10 @@
     <ClInclude Include="Ui\Dialogs\KeyboardMapText.h" />
     <ClInclude Include="Ui\Dialogs\DialogDefinition.h" />
     <ClInclude Include="Ui\Dialogs\DialogBodyContent.h" />
+    <ClInclude Include="Ui\Debugger\HistoryTimelineControl.h" />
+    <ClInclude Include="Ui\Debugger\ViewOnlyStripSource.h" />
+    <ClInclude Include="Ui\Dialogs\HistoryTimelineView.h" />
+    <ClInclude Include="Ui\Dialogs\IDialogBodyExtra.h" />
     <ClInclude Include="Ui\Dialogs\MessageDialog.h" />
     <ClInclude Include="Ui\Dialogs\SalvageDialogContent.h" />
     <ClInclude Include="Ui\Dialogs\ReleaseNotesLayout.h" />
@@ -3465,7 +3647,6 @@
     <ClInclude Include="Ui\DiskInspector\Components\SelectionPart.h" />
     <ClInclude Include="Ui\DiskInspector\Components\ViewTables.h" />
     <ClInclude Include="Ui\DiskInspector\Components\ScreenNotes.h" />
-    <ClInclude Include="Ui\DiskInspector\Components\WalkthroughPart.h" />
     <ClInclude Include="Ui\DiskInspector\Components\InspectorStatusBar.h" />
     <ClInclude Include="Ui\DiskInspector\Components\StatusBand.h" />
     <ClInclude Include="Ui\DiskInspector\Components\StripControls.h" />
@@ -3565,7 +3746,6 @@
     <ClInclude Include="Shell\MachineTape.h" />
     <ClInclude Include="Shell\MachineStateFile.h" />
     <ClInclude Include="Shell\MachineConnectors.h" />
-    <ClInclude Include="Shell\MachineHardwareIdentity.h" />
     <ClInclude Include="Shell\MachineRomIdentity.h" />
     <ClInclude Include="Shell\MachineStateStream.h" />
     <ClInclude Include="Shell\MachineRefs.h" />
@@ -3702,6 +3882,10 @@
     <ClInclude Include="Ui\Scene\DeskSceneHardDiskLabels.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileDrive.h" />
     <ClInclude Include="Devices\BlockDevice\ProFileCard.h" />
+    <ClInclude Include="Devices\BlockDevice\ISasiController.h" />
+    <ClInclude Include="Devices\BlockDevice\SiderCard.h" />
+    <ClInclude Include="Devices\BlockDevice\DriveTiming.h" />
+    <ClInclude Include="Devices\BlockDevice\XebecS1410.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
@@ -3742,12 +3926,14 @@
     <None Include="CassoLink\Apple\Modules\Block.s" />
     <None Include="CassoLink\Apple\Modules\RawWrite.s" />
     <None Include="CassoLink\Apple\Modules\ThirteenSector.s" />
+    <None Include="CassoLink\Apple\Modules\Sider.s" />
     <None Include="CassoLink\Apple\VirtualDrive.s" />
     <None Include="CassoLink\Apple\Modules\Capture.s" />
     <None Include="CassoLink\Apple\SosInterp.s" />
     <None Include="CassoLink\Apple\AppleSources.targets" />
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
+    <None Include="Machines\Apple2\Common\CassoNsc.s" />
   </ItemGroup>
   <ItemGroup>
     <!-- Casso's block firmware, embedded by AppleSources.targets as the
@@ -3771,6 +3957,15 @@
   </ItemGroup>
     <Import Project="Shaders\Shaders.targets" />
     <Import Project="CassoLink\Apple\AppleSources.targets" />
+  <ItemGroup>
+    <CustomBuild Include="..\Resources\AssetCatalog.json">
+      <FileType>Document</FileType>
+      <Command>pwsh -NoProfile -ExecutionPolicy Bypass -File "$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1" -In "%(FullPath)" -Out "$(IntDir)Generated\AssetCatalogJson.h"</Command>
+      <Outputs>$(IntDir)Generated\AssetCatalogJson.h</Outputs>
+      <AdditionalInputs>$(MSBuildProjectDirectory)\..\scripts\EmbedAssetCatalog.ps1</AdditionalInputs>
+      <Message>Embedding AssetCatalog.json</Message>
+    </CustomBuild>
+  </ItemGroup>
 <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

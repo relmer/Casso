@@ -254,6 +254,10 @@ public:
     //  verbs, so File Explorer's list changes with it.
     virtual HRESULT  SetPinnedToQuickAccess (HWND owner, const std::wstring & folder, bool pinned)    { (void) owner; (void) folder; (void) pinned; return E_NOTIMPL; }
 
+    //  Removes a frequent folder from Quick access, as File Explorer's Remove
+    //  from Quick access does.
+    virtual HRESULT  RemoveFromQuickAccess (HWND owner, const std::wstring & folder)                 { (void) owner; (void) folder; return E_NOTIMPL; }
+
     //  Whether the shell opens this file as a folder, as File Explorer opens a
     //  zip: an item that is both a folder and a stream.
     virtual bool     IsArchive (const std::wstring & path)                                           { (void) path; return false; }

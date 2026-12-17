@@ -94,8 +94,12 @@ bool BrowserRowPaths::TryGetRowLocation (const Listing & listing, int row, Locat
     }
     else if (location.kind == Location::Kind::Root && location.path == TreeModel::kCassoRootId)
     {
-        //  The Casso node's images, each by its own path.
-        found = listing.rows[row].isDiskImage && !listing.rows[row].hostPath.empty() && listing.canListImage (listing.rows[row].hostPath);
+        //  The Casso node's images, each opened by its path. An image opens
+        //  here even when no single volume lists, as in a folder: the
+        //  partitions of a partitioned image such as a Sider are listed, and
+        //  for an unreadable one the reason is displayed, instead of another
+        //  program opening it.
+        found = listing.rows[row].isDiskImage && !listing.rows[row].hostPath.empty();
 
         if (found)
         {

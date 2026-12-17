@@ -279,6 +279,32 @@ public:
     }
 
 
+    //  Flux time stops for a read lag's extra clock. 800 clocks of 10-cell
+    //  groups make nine extra clocks.
+    TEST_METHOD (ReadLagHoldsFluxTimeForItsExtraClock)
+    {
+        constexpr int       kLagCells    = 10;
+        constexpr uint32_t  kCycles      = 400;
+        constexpr uint64_t  kClocks      = 2 * kCycles;
+        constexpr uint64_t  kExtraClocks = 9;
+
+        DiskImage          disk;
+        Disk2NibbleEngine  eng;
+        vector<Byte>       flux (1000, 32);
+        vector<Byte>       packed (1, 0);
+        uint64_t           start = 0;
+
+        MakeDisk (disk, packed, 8, flux);
+        StartOn (eng, disk, kFluxQt);
+        eng.SetReadLagCells (kLagCells);
+
+        start = eng.GetFluxTime();
+        eng.Tick (kCycles);
+
+        Assert::AreEqual (start + (kClocks - kExtraClocks) * Disk2NibbleEngine::kFluxUnitsPerLssClock, eng.GetFluxTime());
+    }
+
+
     TEST_METHOD (LongGapReadsAsNoiseThatChangesEachRevolution)
     {
         DiskImage          disk;

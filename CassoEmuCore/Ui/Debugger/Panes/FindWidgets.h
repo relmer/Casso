@@ -227,6 +227,7 @@ private:
     void         RecordHistory           ();
     void         SearchAsTyped           ();
     void         RefindAfterOptionChange ();
+    bool         TryCancelSearch         ();
 
     static std::wstring  GetStatusText  (DxuiFindResult result, int index, int count);
     static uint32_t      GetMatchArgb   (uint32_t currentArgb);

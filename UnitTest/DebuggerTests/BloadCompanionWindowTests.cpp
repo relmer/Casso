@@ -66,7 +66,7 @@ namespace DebuggerTests
             all   = Joined (reply);
 
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, Widen (all).c_str());
-            Assert::IsTrue   (all.find ("Loaded 1 symbols into user from C:\\Work\\prog.sym.") != std::string::npos, Widen (all).c_str());
+            Assert::IsTrue   (all.find ("Loaded 1 symbol into user from C:\\Work\\prog.sym.") != std::string::npos, Widen (all).c_str());
         }
 
         TEST_METHOD (EveryMode_ConsoleShowsSymbolLoad)

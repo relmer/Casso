@@ -76,17 +76,51 @@ public:
     }
 
 
-    TEST_METHOD (AGroupEndsAtWholeEveryOnceItsDifferencesCostAWhole)
+    TEST_METHOD (AGroupEndsAtWholeEveryOnceItsDifferencesGrowByAWhole)
     {
         KeyframeSettings  settings;
-        size_t            slots = 1000;
+        size_t            slots  = 100000;
+        size_t            length = settings.wholeEvery;
+        size_t            whole  = 20000;
 
 
 
-        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, settings.wholeEvery - 1, slots, 100, 10), L"short of wholeEvery");
-        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, settings.wholeEvery,     slots, 5,   10), L"its differences cost less than a whole");
-        Assert::IsTrue  (KeyframeLayout::IsGroupDone (settings, settings.wholeEvery,     slots, 10,  10), L"they cost a whole");
-        Assert::IsTrue  (KeyframeLayout::IsGroupDone (settings, settings.longestGroup,   slots, 0,   10), L"the longest group");
+        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, length - 1,            slots, 0, whole, whole), L"short of wholeEvery");
+        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, length,                slots, 0, 0,     whole), L"differences that have not grown");
+        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, length,                slots, 0, 10,    whole), L"growth that costs less than a whole");
+        Assert::IsTrue  (KeyframeLayout::IsGroupDone (settings, length,                slots, 0, (whole + length - 1) / length, whole), L"growth that costs a whole");
+        Assert::IsFalse (KeyframeLayout::IsGroupDone (settings, length,                slots, whole * 7, 0, whole), L"steady differences short of 8 whole snapshots");
+        Assert::IsTrue  (KeyframeLayout::IsGroupDone (settings, length,                slots, whole * 8, 0, whole), L"steady differences that pack to 8 whole snapshots");
+        Assert::IsTrue  (KeyframeLayout::IsGroupDone (settings, settings.longestGroup, slots, 0, 0,     whole), L"the longest group");
+    }
+
+
+    //  Differences that stay the same size leave the drift at zero; once they
+    //  pack larger than the group's first ones, the drift is the difference.
+    TEST_METHOD (TheDriftIsHowMuchLargerRecentDifferencesPack)
+    {
+        KeyframeArena  arena;
+
+
+
+        arena.NoteGroupPacked (20000, true);
+
+        for (int i = 0; i < 100; i++)
+        {
+            arena.NoteGroupPacked (150, false);
+        }
+
+        Assert::AreEqual<size_t> (0, arena.GetGroupDrift(), L"steady differences");
+
+        for (int i = 0; i < 200; i++)
+        {
+            arena.NoteGroupPacked (650, false);
+        }
+
+        Assert::AreEqual (500.0, (double) arena.GetGroupDrift(), 2.0, L"grown by 500 bytes");
+
+        arena.NoteGroupPacked (20000, true);
+        Assert::AreEqual<size_t> (0, arena.GetGroupDrift(), L"a whole snapshot starts over");
     }
 
 

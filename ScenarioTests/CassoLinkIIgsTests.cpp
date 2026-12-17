@@ -33,7 +33,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  - "mame" runs MAME's apple2gs, installed with its ROMs, through
 //    scripts\EmuTargets\Mame.ps1. MAME fails the read-back check of a
 //    whole-disk write, which DOS 3.3's INIT, KEGS and GSplus pass, so the
-//    write is skipped on MAME.
+//    write is skipped on MAME. MAME runs unthrottled.
 //  - "mame-ssc" runs it with a Super Serial Card in slot 7. The card's
 //    socket listens, and a TCP serial connection to it prompts until the
 //    universal disk answers.
@@ -132,7 +132,7 @@ public:
         emulator.stopCommand = EmulatorLink::MakeTargetCommand (script, std::format (L"-Target {} -Stop", target));
         emulator.Start (EmulatorLink::MakeTargetCommand (script, std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {}{}", target,
                                                                               (folder / "d1.dsk").wstring(), (folder / "d2.dsk").wstring(), kPort,
-                                                                              isMame ? L" -Headless" : L"")),
+                                                                              isSsc ? L" -Headless" : isMame ? L" -Headless -Unthrottled" : L"")),
                         folder);
 
         //  The card's connection is started once MAME runs, and prompts until

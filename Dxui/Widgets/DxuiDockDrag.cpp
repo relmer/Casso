@@ -109,6 +109,11 @@ void DxuiDockDrag::Begin (const std::vector<std::wstring> & panes, const std::ws
         std::erase_if (m_zones, [&] (const DxuiDockDropZone & zone) { return dragged (zone.targetPane); });
     }
 
+    if (m_tabsOnly)
+    {
+        std::erase_if (m_zones, [] (const DxuiDockDropZone & zone) { return zone.kind != DxuiDockDropZone::Kind::Tab; });
+    }
+
     for (DxuiDockDropZone & zone : m_zones)
     {
         SetDropPreview (zone);
@@ -580,7 +585,7 @@ bool DxuiDockDrag::TryGetCompass (int group, DxuiDockGuideKind & kind, POINT & o
         return false;
     }
 
-    kind   = split ? DxuiDockGuideKind::LargeCross : DxuiDockGuideKind::SmallCross;
+    kind   = m_tabsOnly ? DxuiDockGuideKind::Tab : split ? DxuiDockGuideKind::LargeCross : DxuiDockGuideKind::SmallCross;
     origin = DxuiDockGuide::GetOrigin (kind, POINT { (found->groupRect.left + found->groupRect.right) / 2,
                                                      (found->groupRect.top + found->groupRect.bottom) / 2 }, m_scaler);
     return true;

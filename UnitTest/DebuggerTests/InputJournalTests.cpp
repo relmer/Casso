@@ -158,6 +158,30 @@ public:
     }
 
 
+    TEST_METHOD (ARebootIsAResetInputThatReboots)
+    {
+        EmulatorCommand  cmd   = { IDM_MACHINE_REBOOT, "" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input));
+        Assert::IsTrue (input.kind == InputKind::Reset, L"a reboot keeps memory, so it is a reset, not a power cycle");
+        Assert::AreEqual<uint16_t> (CpuCommandDispatcher::kResetReboots, input.detail);
+    }
+
+
+    //  A hard disk image change is journaled with its payload, so history
+    //  has the image in the drive on each side of it.
+    TEST_METHOD (AHardDiskImageChangeIsAnInputWithItsPayload)
+    {
+        EmulatorCommand  cmd   = { IDM_HARDDISK_ATTACH, "7 0 C:\\disks\\big.hdv" };
+        InputRecord      input;
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (cmd, input));
+        Assert::IsTrue (input.kind == InputKind::HardDiskAttach);
+        Assert::AreEqual (cmd.payload, input.payload);
+    }
+
+
     TEST_METHOD (DiskChangesAreInputsWithTheirDriveAndPath)
     {
         EmulatorCommand  mount   = { IDM_DISK_INSERT2, "C:\\disks\\game.woz" };

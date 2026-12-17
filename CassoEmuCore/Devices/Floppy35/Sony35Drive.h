@@ -69,6 +69,8 @@ public:
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
     bool  IsWoz            () const { return m_disk != nullptr && m_disk->IsWoz(); }
 
+    DiskImage *  GetWozImage () { return (m_disk != nullptr) ? m_disk->GetWozImage() : nullptr; }
+
     const std::string &  GetImagePath () const;
     int                  GetSides     () const { return m_sides; }
 
@@ -91,6 +93,14 @@ public:
     void      SetSel    (bool sel);
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
+
+    //  Whether the drive was accessed since the last call, with the disk
+    //  turning and the drive not set to load at real speed: a cell read or
+    //  written, a command, a change of the phase lines or a status read.
+    //  Clears the flag.
+    bool  ConsumeActivity     ();
+    void  SetRealSpeed        (bool isOn) { m_isRealSpeed.store (isOn); }
+    bool  IsRealSpeed         () const    { return m_isRealSpeed.load(); }
 
     //  Nothing changes with time alone: the motor is off and no step or
     //  eject is under way.
@@ -129,6 +139,7 @@ private:
     void                 TurnUnread   ();
     size_t               GetTurnBits  ();
     bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
+    void                 NoteAccess   () const;
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
@@ -143,6 +154,8 @@ private:
     bool                                        m_motorOn    = false;
     bool                                        m_enabled    = true;
     bool                                        m_diskSwitched = true;
+    std::atomic<bool>                           m_isRealSpeed  { false };
+    mutable bool                                m_hasActivity  = false;   // set by GetSense, a status read
     int                                         m_track      = 0;
     uint64_t                                    m_stepLeftNs = 0;
     uint64_t                                    m_spinLeftNs = 0;

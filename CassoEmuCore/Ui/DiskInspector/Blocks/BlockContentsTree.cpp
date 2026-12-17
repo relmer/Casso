@@ -1623,6 +1623,7 @@ std::wstring BlockContentsTree::GetFileSystemName (BlockFileSystem fileSystem)
         case BlockFileSystem::Pascal: return L"Apple Pascal";
         case BlockFileSystem::Hfs:    return L"HFS";
         case BlockFileSystem::Dos33:  return L"DOS 3.3";
+        case BlockFileSystem::Cpm:    return L"CP/M";
         case BlockFileSystem::None:   break;
     }
 
@@ -1732,6 +1733,7 @@ LPCWSTR BlockContentsTree::GetStructureName (BlockStructure structure, uint32_t 
         case BlockStructure::HfsNode:                     return tree == kCatalogTree ? L"Catalog file" : tree == kExtentsTree ? L"Extents file" : L"B-tree nodes";
         case BlockStructure::Dos33Vtoc:                   return L"VTOC";
         case BlockStructure::Dos33Catalog:                return L"Catalog";
+        case BlockStructure::CpmDirectory:                return L"Directory";
         default:                                          break;
     }
 

@@ -8,6 +8,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -486,6 +487,86 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
         }
 
         m_bays.NotifyMediaChanged();
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SetImageRealSpeed
+//
+//  After the write, the bay's file identity is updated to match, as after a
+//  flush. A file already changed outside Casso is not written, since that
+//  would hide the change from the monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed)
+{
+    HRESULT        hr         = S_OK;
+    bool           bayOk      = false;
+    bool           isWritable = false;
+    bool           isCurrent  = false;
+    vector<Byte>   bytes;
+    WozMetadata    meta;
+    ImageIdentity  current;
+
+
+
+    bayOk = DiskBayTable::IsValidBay (slot, drive);
+    CBRAEx (bayOk, E_INVALIDARG);
+
+    {
+        DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+        isWritable = entry.mounted && entry.image != nullptr && entry.format == DiskFormat::Woz && !entry.path.empty();
+        CBR (isWritable);
+
+        isWritable = !entry.image->IsWriteProtected();
+        CBR (isWritable);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            current   = m_files.ReadIdentity (entry.path);
+            isCurrent = entry.sharedState.GetIdentity().Matches (current);
+            CBR (isCurrent);
+        }
+
+        hr = m_files.ReadImageFile (entry.path, bytes);
+        CHR (hr);
+
+        hr = WozRealSpeedTag::Write (bytes, isRealSpeed);
+        CHR (hr);
+
+        if (m_hooks.flushSink)
+        {
+            hr = m_hooks.flushSink (entry.path, bytes);
+        }
+        else
+        {
+            hr = DiskFileCommit::WriteFileAtomically (entry.path, bytes);
+        }
+
+        CHR (hr);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
+        }
+
+        //  The next flush re-serializes the image, so the image needs the key
+        //  too.
+        meta = entry.image->GetWozMetadata();
+        hr   = WozRealSpeedTag::CopyCassTo (bytes, meta);
+        CHR (hr);
+
+        entry.image->SetWozMetadata (meta);
     }
 
 Error:

@@ -1,0 +1,125 @@
+#include "Pch.h"
+
+#include "Ui/Dialogs/HistoryTimelineView.h"
+
+#include "Debugger/Reverse/HistoryThumbnails.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::HistoryTimelineView
+//
+//  A strip's pictures are drawn only while it is marked visible.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HistoryTimelineView::HistoryTimelineView (HistoryThumbnails & thumbnails) :
+    m_strip (thumbnails.OpenStrip())
+{
+    m_strip->SetVisible (true);
+
+    m_timeline.SetSource        (m_strip.get());
+    m_timeline.SetViewOnly      (true);
+    m_timeline.SetLabelsOutside (true);
+    m_timeline.SetEndLabelsBelow (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::~HistoryTimelineView
+//
+//  The strip closes as the member is destroyed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HistoryTimelineView::~HistoryTimelineView()
+{
+    m_timeline.HidePreview();
+    m_timeline.SetPopupHost (nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::AttachToWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::AttachToWindow (DxuiWindow & window)
+{
+    m_timeline.SetPopupHost    (window.GetPopupHost());
+    m_timeline.SetTextRenderer (window.GetTextRenderer());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::DetachFromWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::DetachFromWindow()
+{
+    m_timeline.HidePreview();
+    m_timeline.SetPopupHost    (nullptr);
+    m_timeline.SetTextRenderer (nullptr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::Layout
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
+{
+    SetBounds (boundsPx);
+    m_timeline.Layout (boundsPx, scaler);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::Paint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    m_timeline.Paint (painter, text, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryTimelineView::Tick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryTimelineView::Tick (int64_t nowMs)
+{
+    m_timeline.Tick (nowMs);
+}

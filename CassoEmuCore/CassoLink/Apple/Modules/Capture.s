@@ -68,7 +68,7 @@
 ; marks apart from the values let the copies run on. Its runs are several
 ; times RUNBUF, so its marks are sent as bits with no runs built first.
 ;
-; The build with CARD defined is version 17, for a machine whose language
+; The build with CARD defined is version 24, for a machine whose language
 ; card is free. The program reports one (Program.s, lccheck), and the PC then
 ; loads this build. Its read is shorter, and the card's bank 2 has the stored
 ; turn: STPAGES pages of an earlier read of the position, each byte with its
@@ -100,12 +100,12 @@
 ; CMDCAPTURE and CMDCAPDATA are assigned ahead of this source by
 ; LinkProgram, from CassoLinkCodec::kCommands.
         ifdef CARD
-CAPBUF     = $5B00              ; 53 pages, 13,568 bytes
-CAPCODE    = $56A0              ; the loop, a copy of 21 bytes for each page and an RTS, up to CAPBUF
+CAPBUF     = $5C00              ; 52 pages, 13,312 bytes
+CAPCODE    = $56E0              ; the loop, a copy of up to 23 bytes for each page and an RTS, up to CAPBUF
 DELAYMASK  = $1F                ; the delay byte's bits for the delay
         else
-CAPBUF     = $5A00              ; 54 pages, 13,824 bytes
-CAPCODE    = $5590              ; the loop, a copy of 21 bytes for each page and an RTS, up to CAPBUF
+CAPBUF     = $5B00              ; 53 pages, 13,568 bytes
+CAPCODE    = $5590              ; the loop, a copy of up to 23 bytes for each page and an RTS, up to CAPBUF
 DELAYMASK  = $7F
         endif
 CAPEND     = $9000
@@ -144,9 +144,9 @@ LCROM      = $C082              ; the ROM read, the card not written
 
         .org $5000
         ifdef CARD
-        .byte 'C', 'M', 1, 17   ; capture for a language card, version 17
+        .byte 'C', 'M', 1, 24   ; capture for a language card, version 24
         else
-        .byte 'C', 'M', 1, 15   ; capture, version 15
+        .byte 'C', 'M', 1, 23   ; capture, version 23
         endif
         .word PROGVER
         .word modend - $5000
@@ -419,14 +419,41 @@ cdpad0: .byte $EA, $2C, $EA     ; 12, 10 and 11 cycles
 cdpad1: .byte $EA, $EA, $24
 
 ; capbuild: the loop's copy for each page at CAPCODE, each storing to its
-; page, then an RTS. The latch's address is the slot's.
+; page, then an RTS. The latch's address is the slot's. A branch taken to
+; another page of memory takes a cycle more, and a copy across two pages
+; has up to two of them in each byte's loop: at 12 cycles that is 33 cycles
+; a byte against the disk's 32, and the read misses bytes all through that
+; copy's page of CAPBUF. So a copy that would end in the page's last two
+; bytes or past them starts at the next page instead, after a JMP there.
+; The two bytes are the room for a JMP or the RTS after the copy, and they
+; put the address after the copy's last branch in the copy's page.
 capbuild: lda #<CAPCODE
         sta p_ptr
         lda #>CAPCODE
         sta p_ptr+1
         lda #>CAPBUF
         sta cpage
-cbpage: ldy #0
+cbpage: lda p_ptr
+        clc
+        adc clen
+        bcs cbskip
+        cmp #254
+        bcc cbfits
+cbskip: ldy #0
+        lda #$4C                ; JMP
+        sta (p_ptr),y
+        iny
+        lda #0
+        sta (p_ptr),y
+        iny
+        lda p_ptr+1
+        clc
+        adc #1
+        sta (p_ptr),y
+        sta p_ptr+1
+        lda #0
+        sta p_ptr
+cbfits: ldy #0
 cbbyte: lda (ctempl),y
         sta (p_ptr),y
         iny
@@ -458,14 +485,20 @@ cbnext: inc cpage
         rts
 
 ; The loop, with the second read 8 cycles after the first: the BPL not
-; taken, a NOP and the CMP's four.
+; taken, a NOP and the CMP's four. The marked and unmarked paths after the
+; second read are kept the same length, 5 cycles each, so a read's next
+; poll is the same time after a byte either way. With paths of different
+; lengths, a mark shifts the poll against the next bytes and the reads of a
+; track catch a byte at the same moment, instead of at moments spread over
+; the poll.
 copy8:
 cpoll8: lda $C000               ; patched: the slot's latch
         bpl cpoll8
         nop
 cmp8:   cmp $C000               ; patched: the slot's latch
-        bne cplain8
-        and #$7F                ; zero bits followed it
+        beq cmark8              ; marked: 3 and 2 for the AND, as long as not marked
+        bne cplain8             ; not marked: 2 and 3 for the BNE, as long as marked
+cmark8: and #$7F                ; zero bits followed it
 cplain8:
 sta8:   sta CAPBUF,y            ; patched: the copy's page
         iny
@@ -473,7 +506,8 @@ sta8:   sta CAPBUF,y            ; patched: the copy's page
 copy8end:
 
 ; And 12 cycles after it, with three NOPs. From the read that finds a byte
-; to the next poll is 26 cycles, under the 32 of the next byte.
+; to the next poll is 27 cycles, under the 32 of the next byte. The marked
+; and unmarked paths are kept the same length, as in the loop for 8 cycles.
 copy12:
 cpoll12: lda $C000              ; patched: the slot's latch
         bpl cpoll12
@@ -481,8 +515,9 @@ cpad12: nop                     ; patched: the delay's three bytes (cpdelay)
         nop
         nop
 cmp12:  cmp $C000               ; patched: the slot's latch
-        bne cplain12
-        and #$7F                ; zero bits followed it
+        beq cmark12             ; marked: 3 and 2 for the AND, as long as not marked
+        bne cplain12            ; not marked: 2 and 3 for the BNE, as long as marked
+cmark12: and #$7F               ; zero bits followed it
 cplain12:
 sta12:  sta CAPBUF,y            ; patched: the copy's page
         iny

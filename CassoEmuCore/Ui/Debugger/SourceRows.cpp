@@ -19,24 +19,150 @@
 //
 //  One fill of the hottest byte's color in the gutter's heat band, as the
 //  disassembly fills its heat cell. A line without code, whose bytes nothing
-//  touched, or whose bytes in memory are other code's now, has no fill.
+//  touched, or whose bytes in memory are other code's now, has no fill. A
+//  line with code in several places has the fill of the hottest of them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceRows::AddHeatStrips (std::vector<DxuiTextView::Row> & rows, int fileId,
                                 const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges,
                                 const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette,
-                                const std::set<std::pair<int, int>> * unmatched)
+                                const std::set<std::pair<int, int>> * unmatched,
+                                const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>> * moreRanges)
 {
     for (size_t i = 0; i < rows.size(); i++)
     {
-        auto  found = lineRanges.find ({ fileId, (int) i + 1 });
+        std::pair<int, int>  place = { fileId, (int) i + 1 };
+        auto                 found = lineRanges.find (place);
 
-        if (found != lineRanges.end() && (unmatched == nullptr || !unmatched->contains ({ fileId, (int) i + 1 })))
+        if (found != lineRanges.end() && (unmatched == nullptr || !unmatched->contains (place)))
         {
-            rows[i].gutterFill = HeatStrip::Get (levels, found->second.first, (size_t) (found->second.second - found->second.first) + 1, palette, false).hottest;
+            auto                   more   = (moreRanges != nullptr) ? moreRanges->find (place) : std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>::const_iterator();
+            bool                   isMore = moreRanges != nullptr && more != moreRanges->end();
+            std::pair<Word, Word>  range  = GetHottestRange (found->second, isMore ? &more->second : nullptr, levels, palette);
+
+            rows[i].gutterFill = HeatStrip::Get (levels, range.first, (size_t) (range.second - range.first) + 1, palette, false).hottest;
         }
     }
+
+    AddHeatBlends (rows, fileId, lineRanges);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceRows::IsBlendRow
+//
+//  A row with a gutter fill and no code is between two heated lines.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceRows::IsBlendRow (const std::vector<DxuiTextView::Row> & rows, size_t row, int fileId,
+                             const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges)
+{
+    return row < rows.size() && rows[row].gutterFill != 0 && !lineRanges.contains ({ fileId, (int) row + 1 });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceRows::AddHeatBlends
+//
+//  A run of lines without code between two lines with heat, such as the
+//  statements of optimized code whose instructions are counted on another
+//  line, has a faint fill shading from the color above to the color below.
+//  A line whose text starts in the first column is the edge of a function,
+//  so a run with one has no fill.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceRows::AddHeatBlends (std::vector<DxuiTextView::Row> & rows, int fileId,
+                                const std::map<std::pair<int, int>, std::pair<Word, Word>> & lineRanges)
+{
+    size_t  above = 0;
+    size_t  below = 0;
+
+
+
+    while (above < rows.size())
+    {
+        bool  isInside = true;
+
+
+
+        if (rows[above].gutterFill == 0)
+        {
+            above++;
+            continue;
+        }
+
+        below = above + 1;
+
+        while (below < rows.size() && !lineRanges.contains ({ fileId, (int) below + 1 }))
+        {
+            const DxuiTextView::Row  & row = rows[below];
+
+            isInside = isInside && row.cells.size() > (size_t) kTextCell &&
+                       (row.cells[kTextCell].empty() || row.cells[kTextCell][0] == L' ');
+            below++;
+        }
+
+        if (below < rows.size() && below > above + 1 && isInside && rows[below].gutterFill != 0)
+        {
+            for (size_t i = above + 1; i < below; i++)
+            {
+                float     t     = (float) (i - above) / (float) (below - above);
+                uint32_t  color = DxuiColor::Mix (rows[above].gutterFill, rows[below].gutterFill, t);
+                uint32_t  alpha = (uint32_t) ((float) (color >> 24) * kBlendAlpha);
+
+                rows[i].gutterFill = (color & 0x00FFFFFFu) | (alpha << 24);
+            }
+        }
+
+        above = below;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceRows::GetHottestRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::pair<Word, Word> SourceRows::GetHottestRange (const std::pair<Word, Word> & first,
+                                                   const std::vector<std::pair<Word, Word>> * more,
+                                                   const DebuggerViewSnapshot::HeatColumnLevels & levels, const HeatMapView::Palette & palette)
+{
+    std::pair<Word, Word>  best      = first;
+    int                    bestLevel = HeatStrip::Get (levels, first.first, (size_t) (first.second - first.first) + 1, palette, false).hottestLevel;
+
+
+
+    if (more != nullptr)
+    {
+        for (const std::pair<Word, Word> & range : *more)
+        {
+            int  level = HeatStrip::Get (levels, range.first, (size_t) (range.second - range.first) + 1, palette, false).hottestLevel;
+
+            if (level > bestLevel)
+            {
+                best      = range;
+                bestLevel = level;
+            }
+        }
+    }
+
+    return best;
 }
 
 

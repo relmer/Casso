@@ -151,6 +151,27 @@ public:
 
 
 
+    //  With no hint row, the grid lists the host's rows and no more, and an
+    //  edit cannot begin past them.
+    TEST_METHOD (AGridWithNoHintRowListsOnlyTheHostsRows)
+    {
+        Host  host;
+        int   past = (int) host.rows.size();
+
+
+
+        Assert::AreEqual (past + 1, host.grid.GetRowCount(), L"the hint row is on by default");
+        Assert::IsTrue   (host.grid.IsAddRow (past));
+
+        host.grid.SetHasAddRow (false);
+
+        Assert::AreEqual (past, host.grid.GetRowCount());
+        Assert::IsFalse  (host.grid.IsAddRow (past));
+        Assert::IsFalse  (host.grid.BeginEdit (past, 1));
+    }
+
+
+
     //  A Tab from the hint row's Start to its End adds nothing, though Start
     //  is the only required column; the row goes to the add callback once
     //  the edit moves out of the row.

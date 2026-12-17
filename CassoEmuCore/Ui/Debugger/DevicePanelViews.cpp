@@ -120,21 +120,5 @@ void DevicePanelViews::RunPanelCommand (DebugSession & session, const DebugComma
 
 const IDiagnosticsProvider * DevicePanelViews::FindProvider (const std::vector<const IDiagnosticsProvider *> & providers, const std::string & name)
 {
-    auto  isSame = [] (const std::string & a, const std::string & b)
-    {
-        return a.size() == b.size() &&
-               std::equal (a.begin(), a.end(), b.begin(), [] (char x, char y) { return tolower ((unsigned char) x) == tolower ((unsigned char) y); });
-    };
-
-
-
-    for (const IDiagnosticsProvider * provider : providers)
-    {
-        if (isSame (provider->GetDiagnosticsId(), name) || isSame (provider->GetDiagnosticsTitle(), name))
-        {
-            return provider;
-        }
-    }
-
-    return nullptr;
+    return IDiagnosticsProvider::Find (providers, name);
 }

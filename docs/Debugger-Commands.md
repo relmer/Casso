@@ -52,6 +52,7 @@ AppleWin commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -105,7 +106,7 @@ AppleWin commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -181,7 +182,7 @@ AppleWin commands:
     X addr[,len|:last]        Make a data block code again
   Symbols and source
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -260,8 +261,8 @@ Casso commands:
     BASICOUT                  Run to the Applesoft statement after the active GOSUB returns
     BASICSTEP                 Run to the start of the next Applesoft statement
     BUDGET cycles             Stop each run after a number of cycles, in decimal; 0 removes the limit
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     PASTE ["text"]            Type text as Edit > Paste does; \n is a return. With no text, the characters left to type
     PAUSE                     Stop the running machine
     PROFILE [ON|OFF|RESET|LIST [ADDR|ROUTINES|TREE]|SAVE [file]|HISTORY [seconds|ALL|CYCLES first last]]
@@ -289,14 +290,14 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOLOG [CLEAR|LIST [n]|SAVE [file]]
                               List video mode changes with the frame and beam position
   Session and settings
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     MODE [mode]               Show or set the command mode, which sets the output too
     OUTPUT [format]           Show or set the format replies are written in
@@ -355,8 +356,8 @@ Casso commands:
     /GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     /GU-                      Step back out to the JSR that called the current subroutine
-    /HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    /HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     /JSR addr                 Call a subroutine and run until it returns
     /KEY byte [byte ...]      Queue key codes for the machine to read
     /LBR                      Show the last branch taken
@@ -399,6 +400,7 @@ Casso commands:
     /BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     /BPL                      List the breakpoints
+    /BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     /BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     /BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -524,7 +526,7 @@ Casso commands:
     /BASICVARS                List the Applesoft program's variables and arrays with their values
     /SRC [ON|OFF|CLEAR]       Show the source line at PC, step by source lines, or unload the debug file
     /SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     /SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     /SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -575,8 +577,8 @@ Casso commands:
     /PAGEUP                   Move the code pane up a page
     /PAGEUP256                Move the code pane back $100 bytes
     /PAGEUP4K                 Move the code pane back $1000 bytes
-    /PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    /PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     /RET                      Move the code pane to the return address
     /SCREEN                   Show the text screen as displayed
     /SCREENSHOT [file]        Save the machine's picture as a PNG file
@@ -589,7 +591,7 @@ Casso commands:
     /CALC expr                Evaluate an expression
     /CD dir                   Change the current directory
     /ECHO text                Print text
-    /EXIT                     Close Casso, as File > Exit does
+    /EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     /HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     /LOAD file                Run a script of commands, such as one SAVE wrote
@@ -662,8 +664,8 @@ Casso commands:
     FRAME [count]             Run one video frame, or count of them
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
@@ -698,6 +700,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -826,8 +829,8 @@ Casso commands:
     TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
     VIDEOINFO                 Show the video scanner's position
@@ -836,7 +839,7 @@ Casso commands:
   Session and settings
     CALC expr                 Evaluate an expression
     ECHO text                 Print text
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     LOADSTATE file            Replace the whole machine, disks included, with one a state file holds
     LOG [level]               Show or set which notifications print
     MODE [mode]               Show or set the command mode, which sets the output too
@@ -915,8 +918,8 @@ Casso commands:
     !FRAME [count]            Run one video frame, or count of them
     !GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
-    !HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    !HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     !JSR addr                 Call a subroutine and run until it returns
     !KEY byte [byte ...]      Queue key codes for the machine to read
     !LBR                      Show the last branch taken
@@ -949,6 +952,7 @@ Casso commands:
     !BPEDIT # definition      Replace a breakpoint with a new definition
     !BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
+    !BPLOAD file              Replace the breakpoints with the ones a BPSAVE script sets
     !BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     !BPLOGS [n]               List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -994,7 +998,7 @@ Casso commands:
   Memory
     !@                        Show the last search's results
     !BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     !BSAVE file addr[,len|:last]
                               Save memory to a file
     !IN, !INPUT addr          Read an I/O address
@@ -1090,8 +1094,8 @@ Casso commands:
     !TAPE [INFO|INSERT file|PLAY|STOP|REWIND|EJECT]
                               Report the cassette deck, or insert, start, stop, rewind or eject a tape
   Display and panels
-    !PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    !PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     !SCREEN                   Show the text screen as displayed
     !SCREENSHOT [file]        Save the machine's picture as a PNG file
     !VIDEOINFO                Show the video scanner's position
@@ -1100,7 +1104,7 @@ Casso commands:
   Session and settings
     !CD dir                   Change the current directory
     !ECHO text                Print text
-    !EXIT                     Close Casso, as File > Exit does
+    !EXIT [KEEP|REPLACE|ASK]  Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     !LOAD file                Run a script of commands, such as one SAVE wrote
     !LOADSTATE file           Replace the whole machine, disks included, with one a state file holds
     !LOG [level]              Show or set which notifications print
@@ -1140,8 +1144,8 @@ Casso commands:
     GG [addr [skip[,len|:last]]]
                               Run at full speed, stopping as G does
     GU-                       Step back out to the JSR that called the current subroutine
-    HISTORY [ON|OFF|SAVE file|cycle [n]]
-                              List the instruction trace, turn it on or off, or save it
+    HISTORY [ON|OFF|SAVE file [span]|FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT s] text|cycle [n]]
+                              List the instruction trace, turn it on or off, save it, or find text in it
     JSR addr                  Call a subroutine and run until it returns
     KEY byte [byte ...]       Queue key codes for the machine to read
     LBR                       Show the last branch taken
@@ -1185,6 +1189,7 @@ Casso commands:
     BPGROUP [name #[,#...]|! #[,#...]|cmd name]
                               List breakpoint groups, put breakpoints in one or take them out, or act on one
     BPL                       List the breakpoints
+    BPLOAD file               Replace the breakpoints with the ones a BPSAVE script sets
     BPLOG # [GO] "text {expr}" | CLEAR
                               Write a message at each hit, {expr} evaluated; GO runs on instead of stopping
     BPLOGS [n]                List the last n messages logging breakpoints wrote, 20 by default, up to 1000
@@ -1241,7 +1246,7 @@ Casso commands:
   Memory
     @                         Show the last search's results
     BLOAD file [addr[,len|:last]]
-                              Load a file into memory
+                              Load a file into memory; an ELF file loads as a program, with C debug info, at the addresses in the file
     BSAVE file addr[,len|:last]
                               Save memory to a file
     D, MDB [addr[,len|:last]]
@@ -1326,7 +1331,7 @@ Casso commands:
     BASICVARS                 List the Applesoft program's variables and arrays with their values
     SRC [ON|OFF|CLEAR]        Show the source line at PC, step by source lines, or unload the debug file
     SYM [name|addr|name=addr|! name|cmd]
-                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
+                              Find or add a symbol in any table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol; SYM LOAD also reads an ELF file as a debug file
     SYMASM [name|addr|name=addr|! name|cmd]
                               Find or add a symbol in the assembler table; cmd is LOAD, SAVE, CLEAR, ON or OFF; ! name removes a symbol
     SYMBASIC [name|addr|name=addr|! name|cmd]
@@ -1377,8 +1382,8 @@ Casso commands:
     PAGEUP                    Move the code pane up a page
     PAGEUP256                 Move the code pane back $100 bytes
     PAGEUP4K                  Move the code pane back $1000 bytes
-    PANEL [LIST|[OPEN|CLOSE] name [OPEN|CLOSE]]
-                              List the device panels, or open or close one
+    PANEL [LIST|SHOW name|[OPEN|CLOSE] name [OPEN|CLOSE]]
+                              List the device panels, print one, or open or close one
     RET                       Move the code pane to the return address
     SCREEN                    Show the text screen as displayed
     SCREENSHOT [file]         Save the machine's picture as a PNG file
@@ -1391,7 +1396,7 @@ Casso commands:
     CALC expr                 Evaluate an expression
     CD dir                    Change the current directory
     ECHO text                 Print text
-    EXIT                      Close Casso, as File > Exit does
+    EXIT [KEEP|REPLACE|ASK]   Close Casso, as File > Exit does. KEEP or REPLACE skips the saved state prompt
     HELP [all|section|command|text]
                               List the help sections, one section, every command, one command or the matches for text
     LOAD file                 Run a script of commands, such as one SAVE wrote

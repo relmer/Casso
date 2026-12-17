@@ -4,6 +4,7 @@
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
+#include "Shell/LiveCallRecord.h"
 #include "Shell/ScratchCallReplayer.h"
 #include "Shell/ScratchHeatReplayer.h"
 #include "Shell/ScratchMachineRenderer.h"
@@ -59,11 +60,12 @@ public:
     void            StartRecording     ();
     void            StopRecording      ();
     void            ApplyOptions       (bool isRecording, int budgetMb);
-    void            RecordFrame        (bool isUserMaximumSpeed);
+    void            RecordFrame        ();
 
     bool                  HasReverseHost   () const { return m_reverseHost != nullptr; }
     bool                  IsRecording      () const;
     bool                  IsBehindLive     () const;
+    bool                  HasHistory       ();
     const ReverseHost   * GetReverseHost   () const { return m_reverseHost.get(); }
     void                  SyncInputGate    ();
     HRESULT               Diverge          ();
@@ -106,6 +108,9 @@ public:
     void                  ReportCuts        ();
     ScratchCallReplayer & GetCallReplayer   () { return m_callReplayer; }
 
+    //  The call record while history is on and no debugger exists.
+    LiveCallRecord      & GetLiveCalls      () { return m_liveCalls; }
+
 private:
     bool            TryPublishPlayhead ();
     std::string     GetLandingText     (ReverseOutcome outcome);
@@ -139,6 +144,7 @@ private:
     ScratchHeatReplayer             m_heatReplayer;
     ScratchHeatReplayer             m_heatFinder;
     ScratchCallReplayer             m_callReplayer;
+    LiveCallRecord                  m_liveCalls             { m_machine };
 
     std::atomic<bool>               m_isReplayingHistory    { false };          // set by the CPU thread while a reverse command runs
     std::atomic<bool>               m_isLandingReplyDue     { false };          // a SEEK or LIVE typed at the console: its landing is reported there

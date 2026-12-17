@@ -452,7 +452,7 @@ void CpuManager::SetSpeedMode (
 
 SpeedMode CpuManager::GetEffectiveSpeedMode() const noexcept
 {
-    return IsMaximumOverride() ? SpeedMode::Maximum : GetSpeedMode();
+    return (GetTurboReason() != TurboReason::None) ? SpeedMode::Maximum : GetSpeedMode();
 }
 
 

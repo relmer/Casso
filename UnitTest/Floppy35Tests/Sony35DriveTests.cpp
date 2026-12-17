@@ -109,6 +109,78 @@ public:
     }
 
 
+    TEST_METHOD (Activity_SetByACellOnATurningDisk)
+    {
+        FakeDiskFileIo  io;
+        Sony35Drive     drive (0);
+
+
+
+        (void) drive.ReadCell (0);
+        Assert::IsFalse (drive.ConsumeActivity(), L"no disk, nothing turns");
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdMotorOn);
+        (void) drive.ConsumeActivity();
+        (void) drive.ReadCell (0);
+
+        Assert::IsTrue  (drive.ConsumeActivity());
+        Assert::IsFalse (drive.ConsumeActivity(), L"the flag clears once read");
+
+        drive.SetRealSpeed (true);
+        (void) drive.ReadCell (0);
+        Assert::IsFalse (drive.ConsumeActivity(), L"a drive set to load at real speed");
+    }
+
+
+    //  A head step, the motor-on command and a status read count, as on the
+    //  //c Plus the accelerator slows for each of them.
+    TEST_METHOD (Activity_SetByACommandOrAStatusRead)
+    {
+        FakeDiskFileIo  io;
+        Sony35Drive     drive (0);
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+
+        Command (drive, kCmdMotorOn);
+        Assert::IsTrue (drive.ConsumeActivity(), L"motor on");
+
+        Command (drive, kCmdStep);
+        Assert::IsTrue (drive.ConsumeActivity(), L"a head step");
+
+        (void) drive.GetSense();
+        Assert::IsTrue (drive.ConsumeActivity(), L"a status read");
+    }
+
+
+    TEST_METHOD (Activity_NotSetWhenEmptyStoppedOrAtRealSpeed)
+    {
+        FakeDiskFileIo  io;
+        Sony35Drive     empty (0);
+        Sony35Drive     drive (0);
+
+
+
+        Command (empty, kCmdMotorOn);
+        Command (empty, kCmdStep);
+        (void) empty.GetSense();
+        Assert::IsFalse (empty.ConsumeActivity(), L"an empty drive");
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides);
+        Command (drive, kCmdStep);
+        (void) drive.GetSense();
+        Assert::IsFalse (drive.ConsumeActivity(), L"the motor is off");
+
+        drive.SetRealSpeed (true);
+        Command (drive, kCmdMotorOn);
+        Command (drive, kCmdStep);
+        (void) drive.GetSense();
+        Assert::IsFalse (drive.ConsumeActivity(), L"a drive set to load at real speed");
+    }
+
+
     TEST_METHOD (DiskInPlace_FollowsInsertAndEject)
     {
         FakeDiskFileIo  io;

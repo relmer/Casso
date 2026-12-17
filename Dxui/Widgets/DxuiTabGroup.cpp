@@ -4,6 +4,7 @@
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/IDxuiTheme.h"
+#include "Theme/DxuiTheme.h"
 #include "Theme/DxuiColor.h"
 #include "Core/DxuiPaneMetrics.h"
 #include "Core/DxuiUnicodeSymbols.h"
@@ -1064,6 +1065,17 @@ void DxuiTabGroup::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, cons
     }
 
     DxuiPaneFrame::Paint (painter, parts, DxuiPaneFramePhase::Joins, colors);
+
+    //  The keyboard's part, while the keyboard put the focus here.
+    if (m_kbStop >= 0 && IsFocusCueVisible() && IsStopShown (m_kbStop))
+    {
+        RECT   cue = GetStopRect (m_kbStop);
+        float  pen = (float) (std::max) (1, m_scaler.ToPx (1));
+
+        painter.OutlineRoundedRect ((float) cue.left + pen, (float) cue.top + pen,
+                                    (float) (cue.right - cue.left) - pen * 2.0f, (float) (cue.bottom - cue.top) - pen * 2.0f,
+                                    m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip), pen, theme.FocusRing());
+    }
 }
 
 
@@ -1390,15 +1402,211 @@ bool DxuiTabGroup::OnMouse (const DxuiMouseEvent & ev)
 
 bool DxuiTabGroup::OnKey (const DxuiKeyEvent & ev)
 {
-    int  count = (int) m_tabs.size();
+    static constexpr TitleButton  kButtons[] = { TitleButton::Menu, TitleButton::Pin, TitleButton::Close };
 
 
 
-    if (ev.kind != DxuiKeyEventKind::Down || ev.vk != VK_TAB || !ev.ctrl || count < 2)
+    int   count = (int) m_tabs.size();
+    int   next  = -1;
+    RECT  rect  = {};
+
+
+
+    if (ev.kind != DxuiKeyEventKind::Down)
     {
         return false;
     }
 
-    SetActive ((m_active + (ev.shift ? count - 1 : 1)) % count);
-    return true;
+    if (ev.vk == VK_TAB && ev.ctrl)
+    {
+        if (count < 2)
+        {
+            return false;
+        }
+
+        SetActive ((m_active + (ev.shift ? count - 1 : 1)) % count);
+        return true;
+    }
+
+    if (!m_keyboardStops || ev.ctrl || ev.alt)
+    {
+        return false;
+    }
+
+    if (ev.vk == VK_TAB)
+    {
+        next = GetNextStop (m_kbStop, ev.shift ? -1 : 1);
+
+        if (next < 0)
+        {
+            return false;
+        }
+
+        SetKeyboardStop (next);
+        return true;
+    }
+
+    if (m_kbStop == 0 && count > 1 && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT || ev.vk == VK_HOME || ev.vk == VK_END))
+    {
+        next = (ev.vk == VK_HOME) ? 0
+             : (ev.vk == VK_END)  ? count - 1
+             : (std::clamp) (m_active + ((ev.vk == VK_RIGHT) ? 1 : -1), 0, count - 1);
+
+        SetActive (next);
+        return true;
+    }
+
+    if (m_kbStop >= 1 && m_kbStop <= 4 && (ev.vk == VK_RETURN || ev.vk == VK_SPACE) && m_onTitleButton)
+    {
+        rect = GetStopRect (m_kbStop);
+        m_onTitleButton ((m_kbStop == 4) ? TitleButton::Extra : kButtons[m_kbStop - 1], m_active, POINT { rect.left, rect.bottom });
+        return true;
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::IsStopShown
+//
+//  Whether a keyboard stop's part is on screen: the tabs while the strip is
+//  visible, and a title bar button while it is drawn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTabGroup::IsStopShown (int stop) const
+{
+    RECT  rect = GetStopRect (stop);
+
+
+
+    return rect.right > rect.left && rect.bottom > rect.top;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::GetNextStop
+//
+//  The visible stop `step` (1 or -1) from `from`, or -1 past either end. A
+//  `from` of -1 with a step of -1 starts from the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTabGroup::GetNextStop (int from, int step) const
+{
+    static constexpr int  kOrder[] = { 0, 4, 1, 2, 3 };
+    constexpr int         kCount   = (int) std::size (kOrder);
+    auto                  at       = std::ranges::find (kOrder, from);
+    int                   i        = (from < 0) ? ((step < 0) ? kCount - 1 : 0) : (int) (at - std::begin (kOrder)) + step;
+
+
+
+    for ( ; i >= 0 && i < kCount; i += step)
+    {
+        if (IsStopShown (kOrder[i]))
+        {
+            return kOrder[i];
+        }
+    }
+
+    return -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::SetKeyboardStop
+//
+//  Moves the keyboard's part, and calls the title extra focus function when
+//  the keyboard moves onto the title extra's room or off it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabGroup::SetKeyboardStop (int stop)
+{
+    bool  wasExtra = m_kbStop == 4;
+
+
+
+    m_kbStop = stop;
+
+    if (m_onTitleExtraFocus && wasExtra != (stop == 4) && m_active >= 0)
+    {
+        m_onTitleExtraFocus (m_active, stop == 4);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::GetStopRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTabGroup::GetStopRect (int stop) const
+{
+    switch (stop)
+    {
+    case 0:  return HasStrip() ? GetTabRect (m_active) : RECT {};
+    case 1:  return GetTitleButtonRect (TitleButton::Menu);
+    case 2:  return GetTitleButtonRect (TitleButton::Pin);
+    case 3:  return GetTitleButtonRect (TitleButton::Close);
+    case 4:  return m_onTitleExtraFocus ? GetTitleExtraRect() : RECT {};
+    default: return RECT {};
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::OnFocusEntered
+//
+//  Tab puts the focus on the first visible part, and Shift+Tab on the last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabGroup::OnFocusEntered (bool forward)
+{
+    if (m_keyboardStops)
+    {
+        SetKeyboardStop (GetNextStop (-1, forward ? 1 : -1));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTabGroup::OnFocusChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTabGroup::OnFocusChanged (bool focused)
+{
+    if (!m_keyboardStops)
+    {
+        return;
+    }
+
+    SetKeyboardStop (focused ? GetNextStop (-1, 1) : -1);
 }

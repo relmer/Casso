@@ -320,8 +320,9 @@ public:
     static constexpr int  kCaptionIconPx = 32;
     void                SetAppIcon         (HICON icon);
 
-    int                 GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
-    UINT                GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    int                    GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
+    UINT                   GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    const DxuiDpiScaler  * GetScaler          () const { return m_source != nullptr ? &m_source->GetScaler() : nullptr; }
 
     //
     //  Popup backend for DxuiPopupMenu / DxuiTooltip owned by content
@@ -426,6 +427,12 @@ protected:
     //  brings it into view here. Default no-op.
     //
     void  OnDialogKeyHandled (IDxuiControl * focused) override { UNREFERENCED_PARAMETER (focused); }
+
+    //  The window's caption text.
+    std::wstring  GetDialogTitle () const override;
+
+    //  The clipboard takes the text, and the caption flashes once.
+    void  CopyDialogText (const std::wstring & text) override;
 
     //
     //  The largest client size the user can drag a resizable window to, in

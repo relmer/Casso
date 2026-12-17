@@ -3,6 +3,7 @@
 #include "Config/GlobalUserPrefs.h"
 #include "Config/Win32FileSystem.h"
 #include "Debugger/Source/SourceService.h"
+#include "Md5.h"
 #include "Sha1.h"
 #include "UiTests/InMemoryFileSystem.h"
 
@@ -135,6 +136,66 @@ namespace DebuggerTests
 
             Assert::IsTrue   (found.match == SourceMatch::Exact);
             Assert::AreEqual (std::wstring (L"C:\\Work\\main.a65"), found.path);
+        }
+
+
+        //  A DWARF line table records an MD5 and no size. A CRLF checkout of
+        //  the LF text it was taken over is the same file.
+        TEST_METHOD (ACrlfCheckoutMatchesARecordOfLfTextByMd5)
+        {
+            Rig              rig;
+            SourceLookup     found;
+            std::string      lf     = Sha1::NormalizeLineEndings (s_kSource);
+            DebugSourceFile  record;
+
+
+
+            record.name = "main.c";
+            record.md5  = Md5::ComputeTextHex (lf);
+            rig.files.WriteAllText (L"C:\\Work\\main.c", s_kSource);
+
+            found = rig.service.Find (record, L"C:\\Work\\main.sys.elf", s_kProgram);
+
+            Assert::IsTrue   (found.match == SourceMatch::Exact);
+            Assert::AreEqual (std::wstring (L"C:\\Work\\main.c"), found.path);
+        }
+
+
+        TEST_METHOD (AnEditedFileIsAMismatchByMd5)
+        {
+            Rig              rig;
+            SourceLookup     found;
+            DebugSourceFile  record;
+
+
+
+            record.name = "main.c";
+            record.md5  = Md5::ComputeTextHex (s_kSource);
+            rig.files.WriteAllText (L"C:\\Work\\main.c", s_kEdited);
+
+            found = rig.service.Find (record, L"C:\\Work\\main.sys.elf", s_kProgram);
+
+            Assert::IsTrue (found.match == SourceMatch::Mismatch);
+        }
+
+
+        TEST_METHOD (ADroppedCrlfFileMatchesAnMd5Record)
+        {
+            Rig                           rig;
+            SourceLookup                  found;
+            std::vector<DebugSourceFile>  records (1);
+            int                           index = -1;
+
+
+
+            records[0].name = "main.c";
+            records[0].md5  = Md5::ComputeTextHex (s_kSource);
+            rig.files.WriteAllText (L"C:\\Drop\\main.c", s_kSource);
+
+            found = rig.service.MatchDropped (records, L"C:\\Drop\\main.c", s_kProgram, index);
+
+            Assert::AreEqual (0, index);
+            Assert::IsTrue   (found.match == SourceMatch::Exact);
         }
 
 

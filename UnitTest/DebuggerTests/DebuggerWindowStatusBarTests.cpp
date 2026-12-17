@@ -102,6 +102,7 @@ namespace DebuggerStatusBarTests
         using DebuggerWindow::kStatusReplay;
         using DebuggerWindow::kStatusHistory;
         using DebuggerWindow::kStatusZoom;
+        using DebuggerWindow::kStatusStep;
 
         void  Build()
         {
@@ -177,6 +178,7 @@ namespace DebuggerStatusBarTests
             Assert::AreEqual (840L,  window.GetStatusBar()->GetBounds().bottom);
             Assert::AreEqual (1100L, window.GetStatusBar()->GetFieldRect (window.kStatusZoom).right);
             Assert::AreEqual (std::wstring (L"100%"), window.GetStatusBar()->GetField (window.kStatusZoom).text);
+            Assert::AreEqual (std::wstring (L"Step by instruction"), window.GetStatusBar()->GetField (window.kStatusStep).text, L"steps go by instruction with no source");
         }
 
 

@@ -150,6 +150,43 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (CSymbolRecordsSetHasCSymbols)
+        {
+            std::string  text = std::string (s_kSample) +
+                                "csym\tid=0,name=\"x\",scope=0,type=0,sc=auto,offs=0\n"
+                                "csym\tid=1,name=\"y\",scope=0,type=0,sc=auto,offs=2\n";
+            DebugFile    file = ReadOk (text);
+
+
+
+            Assert::IsTrue (file.hasCSymbols);
+        }
+
+
+        TEST_METHOD (NoCSymbolRecordsLeavesHasCSymbolsOff)
+        {
+            DebugFile  file = ReadOk (s_kSample);
+
+
+
+            Assert::IsFalse (file.hasCSymbols);
+        }
+
+
+        TEST_METHOD (TheInfoRecordCountDoesNotSetHasCSymbols)
+        {
+            std::string  text = s_kSample;
+            DebugFile    file;
+
+
+
+            text.replace (text.find ("csym=0"), 6, "csym=9");
+            file = ReadOk (text);
+
+            Assert::IsFalse (file.hasCSymbols);
+        }
+
+
         TEST_METHOD (CrLfLineEndingsRead)
         {
             std::string  text = s_kSample;

@@ -162,7 +162,7 @@ void ReleaseNotesLayout::FlowRun (
 //  Lays every line out top to bottom and returns the total height. A blank
 //  line is a short gap rather than a full line; a heading after other text
 //  gets a gap above it; a bullet is indented by its nesting depth with its
-//  mark in the gutter to its left.
+//  mark, or its number, in the gutter to its left.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -301,10 +301,14 @@ float ReleaseNotesLayout::Flow (
         }
 
         indent = 0.0f;
+        bullet = {};
 
         if (line.kind == FormattedLineKind::Bullet)
         {
-            indent = metrics.indentPx * (float) (line.indentLevel + 1);
+            bullet.text  = (line.number > 0) ? std::to_wstring (line.number) + L"." : std::wstring (1, s_kchBullet);
+            bullet.width = (line.number > 0) ? std::max (metrics.bulletGapPx, measure (bullet.text, bulletStyle) + metrics.bulletGapPx / 2.0f)
+                                             : metrics.bulletGapPx;
+            indent       = std::max (metrics.indentPx * (float) (line.indentLevel + 1), bullet.width);
         }
 
         if (line.kind == FormattedLineKind::Heading && y > 0.0f)
@@ -326,11 +330,8 @@ float ReleaseNotesLayout::Flow (
 
         if (line.kind == FormattedLineKind::Bullet)
         {
-            bullet        = {};
-            bullet.text   = std::wstring (1, s_kchBullet);
-            bullet.x      = indent - metrics.bulletGapPx;
+            bullet.x      = indent - bullet.width;
             bullet.y      = y;
-            bullet.width  = metrics.bulletGapPx;
             bullet.height = cursor.lineHeight;
             bullet.style  = bulletStyle;
             outRuns.push_back (bullet);

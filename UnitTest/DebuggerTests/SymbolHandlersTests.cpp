@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/CDebug/Cc65Notice.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/ReplyJson.h"
 #include "HandlerTestRig.h"
@@ -115,6 +116,27 @@ namespace DebuggerTests
 
 
 
+        //  The src table is off until a load: loading symbols into it turns
+        //  it on, so its names resolve in commands.
+        TEST_METHOD (SYMSRC_Load_TurnsTheTableOn)
+        {
+            Rig   rig;
+            Word  address = 0;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.sym", "6053 WAIT_TICK\n");
+            Assert::IsFalse  (rig.session.GetSymbols().IsEnabled (SymbolTableId::Src), L"off before a load");
+
+            rig.RunOk ("SYMSRC LOAD prog.sym");
+
+            Assert::IsTrue   (rig.session.GetSymbols().IsEnabled (SymbolTableId::Src), L"on after it");
+            Assert::IsTrue   (rig.session.TryResolveSymbol ("wait_tick", address), L"the name resolves in commands");
+            Assert::AreEqual ((Word) 0x6053, address);
+        }
+
+
+
         TEST_METHOD (SYM_Load_Cc65DebugFile_GivesLinesAndSymbols)
         {
             Rig  rig;
@@ -130,7 +152,7 @@ namespace DebuggerTests
                 "sym\tid=0,name=\"start\",addrsize=absolute,scope=0,val=0x0300,seg=0,type=lab\n"
                 "scope\tid=0,name=\"\",mod=0\n");
 
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user and 1 source lines from C:\\Work\\prog.dbg."),
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user and 1 source line from C:\\Work\\prog.dbg."),
                               rig.RunOk ("SYMUSER LOAD \"prog.dbg\"").text.at (0));
             Assert::IsTrue   (rig.session.GetFiles().HasDebugFile());
             Assert::AreEqual (4, rig.session.GetFiles().GetLineTable().GetPositionsAt (0x0302).at (0).line);
@@ -141,6 +163,64 @@ namespace DebuggerTests
             Assert::IsTrue   (rig.session.GetFiles().GetLineTable().GetPositionsAt (0x0302).empty());
             Assert::AreEqual ((uint32_t) 0x1300, rig.session.GetFiles().GetDebugFile().symbols.at (0).value,
                               L"the offset moves the file's labels, which the call stack reads, too");
+        }
+
+
+
+        static constexpr const char *  kpszDebugFileWithCSymbols =
+            "version\tmajor=2,minor=0\n"
+            "file\tid=0,name=\"prog.c\",size=10,mtime=0,mod=0\n"
+            "seg\tid=0,name=\"CODE\",start=0x0300,size=3,addrsize=absolute,type=rw\n"
+            "span\tid=0,seg=0,start=0,size=3\n"
+            "line\tid=0,file=0,line=4,span=0\n"
+            "sym\tid=0,name=\"start\",addrsize=absolute,scope=0,val=0x0300,seg=0,type=lab\n"
+            "csym\tid=0,name=\"x\",scope=0,type=0,sc=auto,offs=0\n"
+            "scope\tid=0,name=\"\",mod=0\n";
+
+
+
+        //  The notice is the last line of the reply to a load, every time the
+        //  file loads, with the file's name and no folders.
+        TEST_METHOD (SYM_Load_Cc65DebugFileWithCSymbols_ReplyEndsWithTheNotice)
+        {
+            Rig                       rig;
+            std::vector<std::string>  first;
+            std::vector<std::string>  second;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.dbg", kpszDebugFileWithCSymbols);
+
+            first  = rig.RunOk ("SYMUSER LOAD \"prog.dbg\"").text;
+            second = rig.RunOk ("SYMUSER LOAD \"prog.dbg\"").text;
+
+            Assert::AreEqual ((size_t) 2, first.size());
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user and 1 source line from C:\\Work\\prog.dbg."), first.at (0));
+            Assert::AreEqual (Cc65Notice::GetText ("prog.dbg"), first.at (1));
+            Assert::IsTrue (first == second, L"the notice comes with every load");
+        }
+
+
+
+        TEST_METHOD (SYM_Load_Cc65DebugFileWithoutCSymbols_ReplyHasNoNotice)
+        {
+            Rig                       rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.files.WriteAllText (L"C:\\Work\\prog.dbg",
+                "version\tmajor=2,minor=0\n"
+                "file\tid=0,name=\"prog.a65\",size=10,mtime=0,mod=0\n"
+                "seg\tid=0,name=\"CODE\",start=0x0300,size=3,addrsize=absolute,type=rw\n"
+                "span\tid=0,seg=0,start=0,size=3\n"
+                "line\tid=0,file=0,line=4,span=0\n"
+                "scope\tid=0,name=\"\",mod=0\n");
+
+            lines = rig.RunOk ("SYMUSER LOAD \"prog.dbg\"").text;
+
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::IsTrue   (lines.at (0).starts_with ("Loaded "));
         }
 
 

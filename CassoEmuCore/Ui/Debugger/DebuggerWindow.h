@@ -39,6 +39,7 @@
 #include "Ui/Debugger/OpenViewsKeeper.h"
 #include "Ui/Debugger/OperandResultTip.h"
 #include "Debugger/Reverse/HistoryThumbnails.h"
+#include "Ui/Debugger/HistoryTimelineControl.h"
 #include "Debugger/Reverse/HistoryTimelineScrub.h"
 #include "Ui/Debugger/DebuggerOptionsSheet.h"
 #include "Ui/Debugger/MemoryFileDialog.h"
@@ -97,6 +98,7 @@ class DisassemblyGroup;
 class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
+class Cc65NoticeInfobar;
 class TracePaneController;
 
 
@@ -154,13 +156,14 @@ protected:
     //  from whichever message loop is running, a modal dialog's included.
     static constexpr UINT  s_kFrameMessage = WM_APP + 1;
 
-    void     OnCreate                 () override;
-    void     OnWindowPlaced           () override;
-    void     OnWindowClose            () override;
-    void     Layout                   (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
-    bool     OnMouse                  (const DxuiMouseEvent & ev) override;
-    bool     OnKey                    (const DxuiKeyEvent   & ev) override;
-    bool     OnMappedCommand          (int commandId) override;
+    void               OnCreate        () override;
+    void               OnWindowPlaced  () override;
+    void               OnWindowClose   () override;
+    void               Layout          (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
+    bool               OnMouse         (const DxuiMouseEvent & ev) override;
+    bool               OnKey           (const DxuiKeyEvent   & ev) override;
+    DxuiMessageResult  OnKeyUp         (WPARAM vk, LPARAM lParam) override;
+    bool               OnMappedCommand (int commandId) override;
 
     //  ICommandBarHost.
     const DebuggerViewSnapshot * GetCommandBarSnapshot () const override { return m_latest.Get(); }
@@ -210,9 +213,8 @@ protected:
     void                 ApplyTheme   (const std::string & name);
     const std::string  & GetThemeName () const { return m_themeName; }
 
-    //  The typography the window's text is drawn in, for a test. The
-    //  emulator's theme is the process default.
-    const DxuiTextRenderer::Typography &  GetTypography () const { return *m_typographyInForce; }
+    //  The typography the window's text is drawn in.
+    const DxuiTextRenderer::Typography &  GetTypography () const;
 
     //  The colors the system themes take, given by a test in place of the
     //  ones Windows holds.
@@ -232,6 +234,7 @@ protected:
 
     //  Protected so a test can see which pane a control is in.
     std::wstring     GetPaneOfControl (const IDxuiControl * control) const;
+    int              GetTabRank       (const IDxuiControl * control) const;
 
     //  Protected so a test can apply a snapshot's disassembly as a frame does.
     void            ApplyCodeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> snapshot, int view) { m_latest.Set (std::move (snapshot)); ApplyCodeView (view); }
@@ -322,11 +325,15 @@ protected:
     //  Protected so a test can apply the breakpoints and the open views as a
     //  snapshot does, set a snapshot without applying it, and read a pane's
     //  content.
-    void             ApplyBreakpoints      ();
-    void             KeepOpenViews         ();
-    void             SetSnapshotForTest    (std::shared_ptr<const DebuggerViewSnapshot> snapshot) { m_latest.Set (std::move (snapshot)); }
-    IDxuiControl   * GetPaneContentForTest (const std::wstring & pane) const { return GetPaneContent (pane); }
-    IDebuggerPane  * FindPaneForTest       (const std::wstring & pane) const { return FindPane (pane); }
+    void                      ApplyBreakpoints       ();
+    void                      KeepOpenViews          ();
+    void                      SetSnapshotForTest     (std::shared_ptr<const DebuggerViewSnapshot> snapshot) { m_latest.Set (std::move (snapshot)); }
+    IDxuiControl            * GetPaneContentForTest  (const std::wstring & pane) const { return GetPaneContent (pane); }
+    IDebuggerPane           * FindPaneForTest        (const std::wstring & pane) const { return FindPane (pane); }
+    void                      FocusPaneForTest       (const std::wstring & pane)       { FocusPane (pane); }
+    const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
+
+    Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
 
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
@@ -341,7 +348,6 @@ protected:
     static constexpr int  kFindEntry    = 2;
 
     void                                  SetWindowMenus  ();
-    void                                  ApplyTypography ();
     void                                  Detach          ();
     const std::vector<DxuiMenuBarItem>  & GetMenuBarItems () const { return m_menuBarItems; }
     DxuiToolbar                         * GetCommandBar   () const { return m_commandBar; }
@@ -366,10 +372,12 @@ protected:
     //  Protected so a test can read the status bar as a frame leaves it, and
     //  work its zoom popup as a click does.
     static constexpr size_t  kStatusReplay  = 0;
-    static constexpr size_t  kStatusBeam    = 1;
-    static constexpr size_t  kStatusHistory = 2;
-    static constexpr size_t  kStatusSpeed   = 3;
-    static constexpr size_t  kStatusZoom    = 4;
+    static constexpr size_t  kStatusCursor  = 1;     // the source cursor's line and column
+    static constexpr size_t  kStatusBeam    = 2;
+    static constexpr size_t  kStatusHistory = 3;
+    static constexpr size_t  kStatusStep    = 4;     // steps by source line or by instruction
+    static constexpr size_t  kStatusSpeed   = 5;
+    static constexpr size_t  kStatusZoom    = 6;
 
     DxuiStatusBar      * GetStatusBar     () const { return m_statusBar; }
     HeatMapZoomWidget  & GetWindowZoom    ()       { return m_windowZoom; }
@@ -378,9 +386,13 @@ protected:
     RECT                 GetZoomResetRect () const { return m_windowZoom.GetResetRect(); }
 
     void             UpdateStatusBar     ();
-    void             SyncReplayDialog    (const ReplayProgress & progress);
-    bool             RouteStatusBarMouse (const DxuiMouseEvent & ev);
-    void             FitHistoryField     (IDxuiTextRenderer & text);
+
+    //  The line and column of the cursor in the last source document used,
+    //  none while it is closed or has no row focused.
+    std::optional<std::pair<int, int>>  GetSourceCursor     () const;
+    void                                SyncReplayDialog    (const ReplayProgress & progress);
+    bool                                RouteStatusBarMouse (const DxuiMouseEvent & ev);
+    void                                FitHistoryField     (IDxuiTextRenderer & text);
 
     //  The legend's colors.
     ColorLegend::Palette  GetColorPalette  () const override { return m_look.GetColorPalette(); }
@@ -519,7 +531,10 @@ private:
     bool                          RouteRightPressMouse (const DxuiMouseEvent & ev);
     bool                          RouteContentMouse    (const DxuiMouseEvent & ev);
     bool                          RouteMenuBarKey      (const DxuiKeyEvent & ev, bool & handled);
-    DxuiMessageResult             OnKeyUp              (WPARAM vk, LPARAM lParam) override;
+    bool                          RouteFocusedMenuKey  (const DxuiKeyEvent & ev);
+    bool                          RouteKey             (const DxuiKeyEvent & ev);
+    void                          ShowCaretTip         ();
+    bool                          StepToolbarFocus     (bool forward);
     std::shared_ptr<DxuiCommand>  MakeKeyedMenuCommand (int id, const std::wstring & label);
     std::shared_ptr<DxuiCommand>  MakeEditMenuCommand  (DxuiStandardCommand command, const std::wstring & label, const std::wstring & accelerator);
     void                          ResetPaneLayout      ();
@@ -553,31 +568,41 @@ private:
     bool                IsFixedPane         (const std::wstring & pane) const;
     void                ShowPendingPane     ();
     void                ShowDockToMenu      (const std::wstring & pane, POINT clientPx) override;
+    void                PressTitleKey       (const std::wstring & pane) override { if (m_colorKeys != nullptr) { m_colorKeys->PressTitleKey (pane); } }
+    void                FocusTitleKey       (const std::wstring & pane, bool focused) override { if (m_colorKeys != nullptr) { m_colorKeys->FocusTitleKey (pane, focused); } }
 
     //  The floating panes' host calls (IFloatingPanesHost).
-    HWND                                         GetFloatOwner          () const override { return GetHwnd(); }
-    HINSTANCE                                    GetFloatInstance       () const override { return m_hInstance; }
-    DxuiDockSite                               * GetFloatDockSite       () const override { return m_dockSite; }
-    const DxuiKeyMap                           * GetFloatKeyMap         () const override { return &DebuggerKeySchemes::GetMap (m_keyScheme); }
-    const DxuiDpiScaler                        & GetFloatScaler         () const override { return m_scaler; }
-    std::unique_ptr<IDxuiControl>                DetachFloatControl     (IDxuiControl * control) override { return DetachChild (control); }
-    void                                         AttachFloatControl     (std::unique_ptr<IDxuiControl> control) override { (void) AttachChild (std::move (control)); }
-    bool                                         RouteFloatedMouse      (const DxuiMouseEvent & ev) override { return OnMouse (ev); }
-    bool                                         RouteFloatedKey        (const DxuiKeyEvent & ev) override { return OnKey (ev); }
-    bool                                         RunFloatedCommand      (int commandId) override { return OnMappedCommand (commandId); }
-    bool                                         DropFloatedFiles       (const std::vector<std::wstring> & paths) override { return OnFilesDropped (paths); }
-    void                                         OnFloatFocusChanged    (const std::wstring & pane, bool focused) override;
-    void                                         OnFloatDocked          (const std::wstring & pane, DxuiDockedWindow * window) override;
-    void                                         OnFloatsSynced         () override;
-    void                                         OnFloatTipErased       (const DxuiTooltip * tip) override { m_operandTips->ForgetColorTip (tip); }
-    void                                         RequestFloatSync       () override;
-    void                                         PumpFloatFrame         () override { RunModalLoopTick(); }
-    bool                                         ShowContentMenu        (const std::wstring & pane, POINT clientPx);
-    void                                         HoldCodeView           (int view);
-    bool                                         IsOverPaneContent      (const std::wstring & pane, POINT clientPx) const;
-    bool                                         IsCodeList             (const DxuiListView * list) const;
-    std::vector<DxuiPopupMenuItem>               MakePaneMenuRows       (const PaneMenuItems & items);
-    void                                         ShowEditMenu           (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra);
+    HWND                              GetFloatOwner       () const override { return GetHwnd(); }
+    HINSTANCE                         GetFloatInstance    () const override { return m_hInstance; }
+    DxuiDockSite                    * GetFloatDockSite    () const override { return m_dockSite; }
+    const DxuiKeyMap                * GetFloatKeyMap      () const override { return &DebuggerKeySchemes::GetMap (m_keyScheme); }
+    const DxuiDpiScaler             & GetFloatScaler      () const override { return m_scaler; }
+    std::unique_ptr<IDxuiControl>     DetachFloatControl  (IDxuiControl * control) override { return DetachChild (control); }
+    void                              AttachFloatControl  (std::unique_ptr<IDxuiControl> control) override { (void) AttachChild (std::move (control)); }
+    bool                              RouteFloatedMouse   (const DxuiMouseEvent & ev) override { return OnMouse (ev); }
+    bool                              RouteFloatedKey     (const DxuiKeyEvent & ev) override { return OnKey (ev); }
+    bool                              RunFloatedCommand   (int commandId) override { return OnMappedCommand (commandId); }
+    bool                              DropFloatedFiles    (const std::vector<std::wstring> & paths) override { return OnFilesDropped (paths); }
+    void                              OnFloatFocusChanged (const std::wstring & pane, bool focused) override;
+    void                              OnFloatDocked       (const std::wstring & pane, DxuiDockedWindow * window) override;
+    void                              OnFloatsSynced      () override;
+    void                              OnFloatTipErased    (const DxuiTooltip * tip) override { m_operandTips->ForgetColorTip (tip); }
+    void                              RequestFloatSync    () override;
+    void                              PumpFloatFrame      () override { RunModalLoopTick(); }
+    bool                              ShowContentMenu     (const std::wstring & pane, POINT clientPx);
+    void                              HoldCodeView        (int view);
+    bool                              IsOverPaneContent   (const std::wstring & pane, POINT clientPx) const;
+    bool                              IsCodeList          (const DxuiListView * list) const;
+    std::vector<DxuiPopupMenuItem>    MakePaneMenuRows    (const PaneMenuItems & items);
+    void                              ShowEditMenu        (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget = nullptr);
+    bool                              RouteConsolePaste   (const DxuiKeyEvent & ev);
+    bool                              TryTabToClickedPane (const DxuiKeyEvent & ev);
+    static const DxuiToolbar        * FindHostingToolbar  (const IDxuiControl * control, const IDxuiControl & node);
+
+    //  A pane's span of tab ranks: a row and a column of up to kPaneRankRow
+    //  pixels each from the pane's top left.
+    static constexpr int                         kPaneRankRow           = 4096;
+    static constexpr int                         kPaneRankSpan          = kPaneRankRow * kPaneRankRow;
     std::vector<std::shared_ptr<DxuiCommand>>    GetConsoleMenuCommands ();
     void                                         AddListMenuItems       (DxuiListView * list, int row, int column, std::vector<std::pair<std::wstring, std::function<void()>>> & items);
     bool                                         RouteDockKey           (const DxuiKeyEvent & ev);
@@ -627,6 +652,8 @@ private:
     void                                                 ClipPaneControls   ();
     void                                                 NoteViewFocus      (bool isSource);
     void                                                 NoteTabFocus       (POINT pointDip);
+    void                                                 NoteCodeFocus      ();
+    bool                                                 IsCodeControl      (const IDxuiControl * control) const;
     int                                                  GetSourceSlotOf    (const std::wstring & pane) const;
     bool                                                 IsRestoringViews   () const override;
     void                                                 ShowCode           (std::optional<Word> address);
@@ -673,9 +700,9 @@ private:
     bool         IsChildHitTestable    (const IDxuiControl & child) const override;
     void         ConfigureTips         ();
     bool         TryGetCodeTip         (const DxuiListView & list, POINT clientPx, DxuiTip & tip) const;
-    static bool  MarkImmediate         (bool isFound, DxuiTip & tip);
     bool         TryGetBranchTip       (POINT clientPx, DxuiTip & tip) const;
     bool         TryGetSourceSymbolTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip);
+    bool         TryGetCVariableTip    (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const;
     bool         TryGetGraphicTip      (POINT clientPx, DxuiTip & tip) const;
 
     //  The anchor of a tip that follows the pointer: the pointer's own pixel.
@@ -707,14 +734,12 @@ private:
     std::string                             m_themeName;
     std::optional<std::string>              m_themeBeforePreview;
     CassoTheme                              m_ownTheme;
-    DxuiTextRenderer::Typography            m_typography;
 
     //  While a theme is previewed, the menus open when it began are drawn in
     //  a copy of the typography they opened with, so their text fits the rows
     //  measured in it, and whether that copy is in use.
     DxuiTextRenderer::Typography            m_menuTypography;
     bool                                    m_isMenuFontPinned   = false;
-    const DxuiTextRenderer::Typography    * m_typographyInForce  = &DxuiTextRenderer::GetDefaultTypography();
     DxuiLightTheme                          m_lightTheme;
     DxuiDarkTheme                           m_darkTheme;
 
@@ -754,6 +779,7 @@ private:
     TextZoomLevels                        m_textZooms;
     DxuiTooltip                           m_tooltip;
     DxuiTipService                        m_tipService          { m_tooltip };
+    bool                                  m_isCaretTipUp        = false;
 
     //  A disassembly row's operand and result that the pane cuts off, shown
     //  whole over their cell.
@@ -774,6 +800,11 @@ private:
     //  The console, on the pane list.
     ConsolePane                           * m_consolePane = nullptr;
 
+    //  The infobar under the menu bar for a cc65 debug file with C symbols.
+    std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    void                                    ApplyCc65Notice      ();
+    void                                    OnCc65NoticeChanged  ();
+
     //  The window's parts the find widgets reach (IFindWidgetHost).
     IDxuiFindTarget      * GetFindView      (const std::wstring & pane) const override;
     DebuggerPaneFrame    * GetFindFrame     (const std::wstring & pane) const override;
@@ -792,7 +823,9 @@ private:
     //  The status bar along the bottom, and the zoom popup its zoom field
     //  opens above it, drawn on the top layer.
     static constexpr int                  kStatusZoomDip        = 64;
+    static constexpr int                  kStatusCursorDip      = 96;
     static constexpr int                  kStatusSpeedDip       = 90;
+    static constexpr int                  kStatusStepDip        = 150;
     static constexpr int                  kStatusHistoryDip     = 480;
     static constexpr int                  kStatusBeamDip        = 220;
     DxuiStatusBar                       * m_statusBar           = nullptr;
@@ -874,43 +907,47 @@ private:
     IDebuggerPane      * FindPane               (const std::wstring & pane) const;
 
     //  The window's calls the panes make (PaneHostInterfaces.h).
-    void                                    GoToCode             (std::optional<Word> address) override { ShowCode (address); }
-    bool                                    IsPaneOpen           (const std::wstring & pane) const override { return IsPaneShown (pane); }
-    IDxuiControl                          * GetFocusedControl    () const override { return GetFocused(); }
-    void                                    FocusDefault         () override { m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox()); }
-    void                                    HideTooltip          () override { GetRoutedTooltip().HideImmediate(); }
-    void                                    AddSkipItem          (const std::string & name, Word address, PaneMenuItems & items) override;
-    void                                    ShowSkipNotice       (const std::string & routine);
-    void                                    GoLive               () override { GoLiveFromBand(); }
-    POINT                                   GetLastPressPx       () const override { return m_lastPressPx; }
-    void                                    ActivatePaneTab      (const std::wstring & pane) override;
-    bool                                    IsSameTabGroup       (const std::wstring & a, const std::wstring & b) const override;
-    void                                    RelayoutDock         () override;
-    void                                    RelayoutWindow       () override { LayoutWidgets(); }
-    void                                    SyncHeatRecording    () override { SyncHeatMapRecording(); }
-    void                                    MoveSharedControls   (const std::vector<IDxuiControl *> & controls, DxuiWindow * from, DxuiWindow * to) override;
-    void                                    OpenPane             (const std::wstring & pane, bool isFocused) override { ShowPane (pane, isFocused); }
-    void                                    ShowMemoryAddress    (Word address) override;
-    IHostDialogs                          * GetHostDialogs       () override { return (m_host != nullptr) ? &m_host->GetHostDialogs() : nullptr; }
-    void                                    UpdatePaneTooltip    (const std::wstring & pane, POINT clientPx) override;
-    bool                                    IsPaneTooltipVisible (const std::wstring & pane) const override;
-    void                                    OpenFiles            (const std::vector<std::wstring> & paths) override { (void) OnFilesDropped (paths); }
-    const DxuiTheme                       * GetTheme             () const override { return m_look.GetTheme(); }
-    void                                    RepaintLater         () override { RequestPaint(); }
-    HWND                                    GetOwnerHwnd         () const override { return GetRoutingHwnd(); }
-    DxuiWindow                            * GetPaneWindow        (const std::wstring & pane) override { return GetPaneHost (pane); }
-    bool                                    IsBarRouted          (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
-    void                                    Repaint              () override { Invalidate(); }
-    void                                    OpenSource           (int fileId, int line) override;
-    void                                    SetPaneTitle         (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
-    void                                    SetPaneTabMark       (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
-    void                                    UpdateWindowMenus    () override { SetWindowMenus(); }
-    void                                    ShowListAbove        (const PaneMenuItems & items, const RECT & anchorPx, const DxuiContextMenu::ListLook & look) override;
-    void                                    MarkPaneTab          (const std::wstring & pane) override;
-    DxuiToolbar::Entry                      GetFindEntry         (const std::wstring & pane) override { return MakeFindEntry (pane); }
-    void                                    SaveOpenViews        () override { KeepOpenViews(); }
-    bool                                    IsCodeHeatOn         () const override;
-    bool                                    RunKeyAction         (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
+    void                  GoToCode                (std::optional<Word> address) override { ShowCode (address); }
+    bool                  IsPaneOpen              (const std::wstring & pane) const override { return IsPaneShown (pane); }
+    IDxuiControl        * GetFocusedControl       () const override { return GetFocused(); }
+    void                  FocusDefault            () override { m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox()); }
+    void                  HideTooltip             () override { GetRoutedTooltip().HideImmediate(); }
+    void                  AddSkipItem             (const std::string & name, Word address, PaneMenuItems & items) override;
+    void                  ShowSkipNotice          (const std::string & routine);
+    void                  GoLive                  () override { GoLiveFromBand(); }
+    POINT                 GetLastPressPx          () const override { return m_lastPressPx; }
+    void                  ActivatePaneTab         (const std::wstring & pane) override;
+    bool                  IsSameTabGroup          (const std::wstring & a, const std::wstring & b) const override;
+    void                  RelayoutDock            () override;
+    void                  RelayoutWindow          () override { LayoutWidgets(); }
+    void                  SyncHeatRecording       () override { SyncHeatMapRecording(); }
+    void                  MoveSharedControls      (const std::vector<IDxuiControl *> & controls, DxuiWindow * from, DxuiWindow * to) override;
+    void                  OpenPane                (const std::wstring & pane, bool isFocused) override { ShowPane (pane, isFocused); }
+    void                  ShowMemoryAddress       (Word address) override;
+    IHostDialogs        * GetHostDialogs          () override { return (m_host != nullptr) ? &m_host->GetHostDialogs() : nullptr; }
+    void                  UpdatePaneTooltip       (const std::wstring & pane, POINT clientPx) override;
+    bool                  IsPaneTooltipVisible    (const std::wstring & pane) const override;
+    void                  OpenFiles               (const std::vector<std::wstring> & paths) override { (void) OnFilesDropped (paths); }
+    const DxuiTheme     * GetTheme                () const override { return m_look.GetTheme(); }
+    void                  RepaintLater            () override { RequestPaint(); }
+    HWND                  GetOwnerHwnd            () const override { return GetRoutingHwnd(); }
+    DxuiWindow          * GetPaneWindow           (const std::wstring & pane) override { return GetPaneHost (pane); }
+    bool                  IsBarRouted             (const std::wstring & pane) const override { return m_floating->GetRoutingPane() == GetBarRoutingPane (pane); }
+    void                  Repaint                 () override { Invalidate(); }
+    void                  OpenSource              (int fileId, int line) override;
+    void                  SetPaneTitle            (const std::wstring & pane, const std::wstring & title) override { m_dockSite->SetTitle (pane, title); }
+    void                  SetPaneTabMark          (const std::wstring & pane, const DxuiTabGroup::LeadingMark & mark, const std::wstring & tip) override;
+    void                  UpdateWindowMenus       () override { SetWindowMenus(); }
+    void                  ShowListAbove           (const PaneMenuItems & items, const RECT & anchorPx, const DxuiContextMenu::ListLook & look) override;
+    void                  MarkPaneTab             (const std::wstring & pane) override;
+    DxuiToolbar::Entry    GetFindEntry            (const std::wstring & pane) override { return MakeFindEntry (pane); }
+    void                  SaveOpenViews           () override { KeepOpenViews(); }
+    bool                  IsCodeHeatOn            () const override;
+    bool                  IsSourceHeatOn          () const override;
+    bool                  IsSourceLineNumbersOn   () const override;
+    void                  ToggleSourceHeat        () override;
+    void                  ToggleSourceLineNumbers () override;
+    bool                  RunKeyAction            (DebuggerKeySchemes::Action action) override { return OnMappedCommand ((int) action); }
 
     Word                 GetCursorAddress       () const;
     void                 ToggleBookmarkAtCursor ();
@@ -938,12 +975,14 @@ private:
     RECT                   GetBarStrip          (const std::wstring & pane, const RECT & slot) override { return m_colorKeys->GetBarStrip (pane, slot); }
     const DxuiDpiScaler  & GetPaneScaler        () const override { return m_scaler; }
 
-    std::string                                                   m_machine;
-    std::wstring                                                  m_slidPane;
-    std::unique_ptr<SourceDocumentGroup>                          m_sources;
-    MemoryFileDialog::Fields                                      m_loadFileFields;
-    MemoryFileDialog::Fields                                      m_saveFileFields;
-    bool                                                          m_showSourceCode      = true;
+    std::string                             m_machine;
+    std::wstring                            m_slidPane;
+    std::wstring                            m_clickedPane;   // the pane the last press focused, for the next Tab
+    const IDxuiControl                    * m_lastCode       = nullptr;   // the source, disassembly or BASIC view last focused
+    std::unique_ptr<SourceDocumentGroup>    m_sources;
+    MemoryFileDialog::Fields                m_loadFileFields;
+    MemoryFileDialog::Fields                m_saveFileFields;
+    bool                                    m_showSourceCode = true;
 
     //  The fixed panes closed from their close buttons, which the View menu
     //  shows again where the layout still keeps them, and a pane the View
@@ -973,7 +1012,7 @@ private:
     //  of thumbnails, its own dock, a seek asked for while the machine ran,
     //  made once it stops, and the drag of its playhead line.
     DxuiToolbar                          * m_timelineBar           = nullptr;
-    DxuiImageStrip                         m_timelineStrip;
+    HistoryTimelineControl                 m_timeline;
     DxuiToolbarHost                        m_timelineHost;
     std::shared_ptr<DxuiCommand>           m_timelineCommand;
     std::optional<HistoryThumbnailCell>    m_pendingSeek;

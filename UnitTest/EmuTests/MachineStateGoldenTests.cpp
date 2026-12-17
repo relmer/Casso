@@ -8,6 +8,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "FakeDiskFileIo.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -51,15 +52,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x353086CB11AF65C3, 0x2B0D8C51518587DA, 0x8BF00804635E1724 } },
-        { "Apple2Plus",      { 0xD03874ABAF96B73E, 0xE7B776F7B9FF91BC, 0x973BF0F1123BAE14 } },
-        { "Apple2e",         { 0x945264BBFF39149F, 0xFC4875442F60747F, 0x88EBB24588994E54 } },
-        { "Apple2eEnhanced", { 0x07AEC39B637A7787, 0xFE692F9ED0399BE1, 0xEEB2BE6BEB32989F } },
-        { "Apple2c",         { 0xC65BAFFBC73D4C64, 0x33A7A6A5A90B0CBD, 0xA571C907879FD082 } },
-        { "Apple2cPlus",     { 0xB7BE0423CF516FDE, 0x3084D5D4F0A710CA, 0xC88154120FA8B5BF } },
+        { "Apple2",          { 0x8CAB78BE8EBED0D4, 0x86EDE2CBED8DA31B, 0xFCDA0F6B7063FBD9 } },
+        { "Apple2Plus",      { 0xCDFDAD7FBF1529C1, 0xD7F9B96944B9BE6E, 0xAC9243B3E48CC70C } },
+        { "Apple2e",         { 0x8EFA6F2F9E6451CB, 0x350F7FF6F57358EE, 0xAD2358D16BC8556B } },
+        { "Apple2eEnhanced", { 0xED95699E294F96F3, 0xABF148A4D2364C8B, 0x5D124EA9C72A789A } },
+        { "Apple2c",         { 0xA6F8AE94AD77E3E6, 0xCFCABAA55B69EA3B, 0x5F66336F81421F11 } },
+        { "Apple2cPlus",     { 0x5DC83065843AF819, 0xEF14A24A4330E709, 0x5E39332AAD12852B } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x733493F0928369C8, 0x767E0FC56B727621, 0x4084B60C7277A33E };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x79D12E67E8057010, 0xDBA4CED9D2CC039D, 0x35E610977F64C316 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -88,6 +89,7 @@ public:
         std::vector<TestMachine::BlockCard>  cards;
         std::vector<Byte>                    floppy (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
         std::wstring                         error;
+        MountDiagnosis                       diagnosis;
         size_t                               i = 0;
 
 
@@ -115,8 +117,8 @@ public:
 
         machine.PowerCycle();
 
-        AssertSucceeded (machine.GetStorage().InsertFloppy35 (5, 0, "unidisk.po", error), L"the UniDisk 3.5's disk");
-        AssertSucceeded (machine.GetStorage().InsertFloppy35 (4, 0, "apple35.po", error), L"the 3.5 drive's disk");
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "unidisk.po", diagnosis, error), L"the UniDisk 3.5's disk");
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "apple35.po", diagnosis, error), L"the 3.5 drive's disk");
 
         Assert::AreEqual (std::wstring(), CheckRun (machine, kEveryCard, L"every storage card"));
     }

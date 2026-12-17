@@ -696,22 +696,48 @@ void HeatMapPainter::PaintOutlines (IDxuiTextRenderer & text, const std::vector<
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapPainter::IsCenterOnMap
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapPainter::IsCenterOnMap (const RECT & cell) const
+{
+    const RECT  & map = m_grid.GetMapRect();
+    long          x   = (cell.left + cell.right) / 2;
+    long          y   = (cell.top + cell.bottom) / 2;
+
+
+
+    return x >= map.left && x < map.right && y >= map.top && y < map.bottom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapPainter::PaintHover
 //
 //  A frame around the cell the mouse picks, drawn in the streets around it,
 //  so a snap to a busier cell shows where it went. An instruction drawn as
-//  one cell is framed whole, a piece on each row it is on.
+//  one cell is framed whole, a piece on each row it is on. A cell framed by
+//  the keys is also ringed in the focus color, no smaller than
+//  kKeyRingDip square, so it is clear when the cells are small. A cell
+//  scrolled off the map gets no ring.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HeatMapPainter::PaintHover (IDxuiTextRenderer & text, const IDxuiTheme & theme) const
+void HeatMapPainter::PaintHover (IDxuiTextRenderer & text, const IDxuiTheme & theme, bool isKeyFrame) const
 {
+    constexpr int                         kKeyRingDip    = 14;
+    constexpr int                         kKeyRingPenDip = 2;
     std::optional<HeatMapPicker::Merged>  merged;
     std::vector<RECT>                     rects;
-    float                                 tall   = (float) (m_grid.GetCellPx() + 2 * HeatMapSections::kStreetPx);
-    float                                 line   = (float) HeatMapSections::kStreetPx;
-    uint32_t                              color  = theme.Foreground();
-    HRESULT                               hr     = S_OK;
+    float                                 tall           = (float) (m_grid.GetCellPx() + 2 * HeatMapSections::kStreetPx);
+    float                                 line           = (float) HeatMapSections::kStreetPx;
+    uint32_t                              color          = theme.Foreground();
+    HRESULT                               hr             = S_OK;
 
 
 
@@ -743,6 +769,25 @@ void HeatMapPainter::PaintHover (IDxuiTextRenderer & text, const IDxuiTheme & th
         hr = text.FillRect (left,               top,               line, tall, color);
         IGNORE_RETURN_VALUE (hr, S_OK);
         hr = text.FillRect (left + wide - line, top,               line, tall, color);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    if (isKeyFrame && !rects.empty() && IsCenterOnMap (rects.front()))
+    {
+        const RECT  & first = rects.front();
+        float         pen   = (float) m_grid.GetScaler().ToPx (kKeyRingPenDip);
+        float         side  = (float) std::max ((long) m_grid.GetScaler().ToPx (kKeyRingDip), m_grid.GetCellPx() + 2 * HeatMapSections::kStreetPx + 2 * (long) pen);
+        float         left  = (float) (first.left + first.right) / 2.0f - side / 2.0f;
+        float         top   = (float) (first.top + first.bottom) / 2.0f - side / 2.0f;
+        uint32_t      ring  = theme.FocusRing() | 0xFF000000u;
+
+        hr = text.FillRect (left,              top,              side, pen,  ring);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        hr = text.FillRect (left,              top + side - pen, side, pen,  ring);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        hr = text.FillRect (left,              top,              pen,  side, ring);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        hr = text.FillRect (left + side - pen, top,              pen,  side, ring);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }

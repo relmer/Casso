@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Config/GlobalUserPrefs.h"
+#include "Config/RealSpeedDiskList.h"
 
 
 #include "Config/MachineInputPrefs.h"
@@ -76,6 +77,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "colorMonitorTextCustom",
     "recentDisks",
     "recentDiskLoadedAt",
+    "realSpeedDisks",
     "crt",                        // legacy v1 block; consumed by the conversion, no longer emitted
     "crtOverrides",
     "monitorTilt",
@@ -96,6 +98,7 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "reverseRecording",
     "reverseBudgetMb",
     "reverseIntervalFrames",
+    "traceWindowEntries",
     "autoUpdateCheck",
     "autoSaveMachineState",
     "lastUpdateCheckUtc",
@@ -129,8 +132,11 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerEchoActions",
     "debuggerLinksInFileExplorer",
     "debuggerSkipNotice",
+    "debuggerCc65NoticeShownPaths",
+    "debuggerCc65NoticeHidden",
     "debuggerOpenViews",
     "debuggerTextZoomPercent",
+    "debuggerSoftRegisterView",
     "debuggerSourceFolders",
     "debuggerProgramSourceFolders",
     "debuggerWindowState",
@@ -1305,6 +1311,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     // DiskMru itself before we get here.
     root.emplace_back ("recentDisks", RecentDisksToJson (recentDisks));
     root.emplace_back ("recentDiskLoadedAt", RecentDiskTimesToJson (recentDiskLoadedAt));
+    root.emplace_back ("realSpeedDisks", RealSpeedDiskList::EntriesToJson (realSpeedDisks));
 
     // Printing (host print services, FR-011).
     root.emplace_back ("printOutputDpi",   JsonValue ((double) printOutputDpi));
@@ -1339,8 +1346,11 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerEchoActions",        JsonValue (debugger.echoActions));
     root.emplace_back ("debuggerLinksInFileExplorer", JsonValue (debugger.linksInFileExplorer));
     root.emplace_back ("debuggerSkipNotice",         JsonValue (debugger.skipNoticeShown));
+    root.emplace_back ("debuggerCc65NoticeShownPaths", RecentDisksToJson (debugger.cc65NoticeShownPaths));
+    root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
     root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
     root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
+    root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
     root.emplace_back ("debuggerSourceFolders",        RecentDisksToJson (debugger.sourceFolders));
     root.emplace_back ("debuggerProgramSourceFolders", FolderMapToJson (debugger.programSourceFolders));
 
@@ -1376,6 +1386,7 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("reverseRecording",      JsonValue (debugger.reverseRecording));
     root.emplace_back ("reverseBudgetMb",       JsonValue ((double) debugger.reverseBudgetMb));
     root.emplace_back ("reverseIntervalFrames", JsonValue ((double) debugger.reverseIntervalFrames));
+    root.emplace_back ("traceWindowEntries",    JsonValue ((double) debugger.traceWindowEntries));
 
     // The update check.
     root.emplace_back ("autoUpdateCheck",    JsonValue (autoUpdateCheck));
@@ -1452,6 +1463,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * loadedArr        = nullptr;
     const JsonValue  * sourceFolderArr  = nullptr;
     const JsonValue  * programFolderObj = nullptr;
+    const JsonValue  * realSpeedArr     = nullptr;
     const JsonValue  * inspectorObj     = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
@@ -1609,6 +1621,12 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
         RecentDiskTimesFromJson (*loadedArr, recentDiskLoadedAt);
     }
 
+    realSpeedDisks.clear();
+    if (v.HasArray ("realSpeedDisks", realSpeedArr))
+    {
+        RealSpeedDiskList::EntriesFromJson (*realSpeedArr, realSpeedDisks);
+    }
+
     // Printing (host print services, FR-011); absent keys keep struct defaults.
     printOutputDpi   = GetIntOpt    (v, "printOutputDpi",   printOutputDpi);
     printDotStyle    = GetStringOpt (v, "printDotStyle",    printDotStyle);
@@ -1643,9 +1661,18 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.echoActions     = TryGetBoolOpt (v, "debuggerEchoActions", debugger.echoActions);
     debugger.linksInFileExplorer = TryGetBoolOpt (v, "debuggerLinksInFileExplorer", debugger.linksInFileExplorer);
     debugger.skipNoticeShown = TryGetBoolOpt (v, "debuggerSkipNotice",  debugger.skipNoticeShown);
+    debugger.isCc65NoticeHidden = TryGetBoolOpt (v, "debuggerCc65NoticeHidden", debugger.isCc65NoticeHidden);
 
     debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
                                           DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
+
+    debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
+
+    debugger.cc65NoticeShownPaths.clear();
+    if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.cc65NoticeShownPaths);
+    }
 
     debugger.sourceFolders.clear();
     if (v.HasArray ("debuggerSourceFolders", sourceFolderArr))
@@ -1697,6 +1724,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.reverseRecording      = TryGetBoolOpt (v, "reverseRecording", debugger.reverseRecording);
     debugger.reverseBudgetMb       = std::clamp (GetIntOpt (v, "reverseBudgetMb",       debugger.reverseBudgetMb),       DebuggerSettings::kMinReverseBudgetMb, DebuggerSettings::kMaxReverseBudgetMb);
     debugger.reverseIntervalFrames = std::clamp (GetIntOpt (v, "reverseIntervalFrames", debugger.reverseIntervalFrames), 1,                   DebuggerSettings::kMaxReverseIntervalFrames);
+    debugger.traceWindowEntries    = std::clamp (GetIntOpt (v, "traceWindowEntries",    debugger.traceWindowEntries),    DebuggerSettings::kMinTraceWindowEntries, DebuggerSettings::kMaxTraceWindowEntries);
 
     // The update check; absent keys keep struct defaults.
     autoUpdateCheck    = TryGetBoolOpt (v, "autoUpdateCheck", autoUpdateCheck);

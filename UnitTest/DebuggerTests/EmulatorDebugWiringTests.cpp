@@ -1165,8 +1165,9 @@ namespace EmulatorDebugWiringTests
         //  time the guest clears the strobe, not only during debugger runs.
         TEST_METHOD (KeysQueuedWhileFreeRunningAreAllDelivered)
         {
-            Rig    rig;
-            Reply  reply;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Reply                   reply;
 
 
 
@@ -1270,8 +1271,9 @@ namespace EmulatorDebugWiringTests
         //  JSR changes the stack and the PC, so a running machine is left alone.
         TEST_METHOD (JsrWhileFreeRunningChangesNothing)
         {
-            Rig               rig;
-            Cpu6502Registers  before = rig.target.GetRegisters();
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Cpu6502Registers        before   = rig.target.GetRegisters();
             Reply             reply  = rig.session.ExecuteLine ("JSR 310");
 
 
@@ -1288,11 +1290,12 @@ namespace EmulatorDebugWiringTests
         //  profile holds no more cycles than the run took.
         TEST_METHOD (APowerCycleDuringAProfiledRunBillsNoWrappedCount)
         {
-            Rig                  rig;
-            Reply                reply;
-            const ProfileData  * data    = nullptr;
-            uint64_t             start   = 0;
-            uint64_t             elapsed = 0;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Reply                   reply;
+            const ProfileData     * data     = nullptr;
+            uint64_t                start    = 0;
+            uint64_t                elapsed  = 0;
 
 
 
@@ -1323,8 +1326,9 @@ namespace EmulatorDebugWiringTests
         //  left alone, as it is for JSR.
         TEST_METHOD (RunFromAddressWhileFreeRunningChangesNothing)
         {
-            Rig               rig;
-            Cpu6502Registers  before = rig.target.GetRegisters();
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Cpu6502Registers        before   = rig.target.GetRegisters();
             Reply             reply  = rig.session.ExecuteLine ("310G");
 
 
@@ -1597,8 +1601,9 @@ namespace EmulatorDebugWiringTests
         //  points at PAUSE as Monitor mode reaches it, through `/`.
         TEST_METHOD (ASecondMonitorRunWhileSteppingPointsAtSlashPause)
         {
-            Rig    rig;
-            Reply  reply;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            Reply                   reply;
 
 
 
@@ -1815,7 +1820,8 @@ namespace EmulatorDebugWiringTests
         //  The UI thread runs nothing: the step goes to the CPU thread's queue.
         TEST_METHOD (StepIsPostedToTheCpuThread)
         {
-            Rig  rig;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
 
 
 
@@ -1833,8 +1839,9 @@ namespace EmulatorDebugWiringTests
         //  instruction.
         TEST_METHOD (StepWithTheDebuggerAttachedIsTheSessionsStepInto)
         {
-            Rig               rig;
-            EmulatorCommand   step;
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+            Rig                   & rig      = *rigOwner;
+            EmulatorCommand         step;
 
 
 

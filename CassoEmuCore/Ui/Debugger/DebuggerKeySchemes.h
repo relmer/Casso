@@ -76,11 +76,12 @@ public:
         NextBookmark,
         PreviousBookmark,
 
-        //  The emulator window's Reset and Power cycle. Alt with Reset is the
-        //  Open Apple key down through the reset, a reboot. Each runs a paused
-        //  machine.
+        //  The emulator window's Reset, Power cycle and Reboot. Alt with Reset
+        //  is the Open Apple key down through the reset, a reboot. Each runs a
+        //  paused machine.
         Reset,
         PowerCycle,
+        Reboot,
 
         //  Each opens its pane, or brings it forward, and focuses it.
         ShowDisassembly,
@@ -105,8 +106,12 @@ public:
         //  history: the one button on the command bar, and Pause/Break.
         RunOrPause,
 
+        //  The code panes brought to the PC: the disassembly, and the source
+        //  line when the PC has one.
+        ShowNextStatement,
+
         First = Run,
-        Last  = RunOrPause,
+        Last  = ShowNextStatement,
     };
 
     static constexpr DebuggerKeyScheme  kDefault = DebuggerKeyScheme::VisualStudio;

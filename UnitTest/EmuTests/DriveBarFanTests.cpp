@@ -35,8 +35,8 @@ public:
     }
 
 
-    //  Three floppies and two hard disks on the bar: a floppy class (from the
-    //  bottom of its stack up) and a hard disk class.
+    //  Three floppies and two hard disks on the bar: a hard disk class at 100,
+    //  then a floppy class (from the bottom of its stack up) at 320.
     static DriveBarFan  MakeFan()
     {
         std::vector<DeskDrivePlacement>  plan;
@@ -61,19 +61,20 @@ public:
     }
 
 
-    TEST_METHOD (Group_OneListPerClass_FloppiesFirst_FromTheBottomUp)
+    TEST_METHOD (Group_OneListPerClass_HardDisksFirst_FromTheBottomUp)
     {
         DriveBarFan  fan = MakeFan();
 
 
 
         Assert::AreEqual (2, fan.GetClassCount());
-        Assert::AreEqual (3, fan.GetEntryCount (0), L"the Disk II on the desk is left out");
-        Assert::IsTrue (fan.GetDrive (0, 0).model == DeskDriveModel::DiskII);
-        Assert::IsTrue (fan.GetDrive (0, 1).model == DeskDriveModel::Apple35Drive);
-        Assert::IsTrue (fan.GetDrive (0, 2).model == DeskDriveModel::UniDisk35);
-        Assert::AreEqual (2, fan.GetEntryCount (1));
-        Assert::IsTrue (fan.GetDrive (1, 0).model == DeskDriveModel::HardDisk20SC);
+        Assert::AreEqual (2, fan.GetEntryCount (0));
+        Assert::IsTrue (fan.GetDrive (0, 0).model == DeskDriveModel::HardDisk20SC);
+        Assert::IsTrue (fan.GetDrive (0, 1).model == DeskDriveModel::ProFile);
+        Assert::AreEqual (3, fan.GetEntryCount (1), L"the Disk II on the desk is left out");
+        Assert::IsTrue (fan.GetDrive (1, 0).model == DeskDriveModel::DiskII);
+        Assert::IsTrue (fan.GetDrive (1, 1).model == DeskDriveModel::Apple35Drive);
+        Assert::IsTrue (fan.GetDrive (1, 2).model == DeskDriveModel::UniDisk35);
     }
 
 
@@ -87,17 +88,17 @@ public:
 
 
 
-        fan.UpdateHover (POINT { 150, 510 });
+        fan.UpdateHover (POINT { 370, 510 });
 
         head0 = fan.GetSlotRect (0, 0);
         head1 = fan.GetSlotRect (1, 0);
-        fan1  = fan.GetSlotRect (0, 1);
-        fan2  = fan.GetSlotRect (0, 2);
+        fan1  = fan.GetSlotRect (1, 1);
+        fan2  = fan.GetSlotRect (1, 2);
 
         Assert::AreEqual (100L, head0.left);
         Assert::AreEqual (500L, head0.top);
         Assert::AreEqual (320L, head1.left, L"one slot and a gap to the right");
-        Assert::AreEqual (100L, fan1.left,  L"directly above its widget");
+        Assert::AreEqual (320L, fan1.left,  L"directly above its widget");
         Assert::AreEqual (456L, fan1.top,   L"one slot and a gap up");
         Assert::AreEqual (412L, fan2.top);
         Assert::AreEqual (440, DriveBarFan::GetRowWidth (2, 200, 40));
@@ -111,24 +112,24 @@ public:
 
 
 
-        Assert::IsFalse (fan.IsSlotShown (0, 1), L"closed at first");
-        Assert::IsTrue  (fan.IsSlotShown (0, 0), L"the widget is always visible");
+        Assert::IsFalse (fan.IsSlotShown (1, 1), L"closed at first");
+        Assert::IsTrue  (fan.IsSlotShown (1, 0), L"the widget is always visible");
 
-        Assert::IsTrue (fan.UpdateHover (POINT { 150, 510 }));
-        Assert::AreEqual (0, fan.GetOpenClass());
-        Assert::IsTrue (fan.IsSlotShown (0, 2));
+        Assert::IsTrue (fan.UpdateHover (POINT { 370, 510 }));
+        Assert::AreEqual (1, fan.GetOpenClass());
+        Assert::IsTrue (fan.IsSlotShown (1, 2));
 
-        panel = fan.GetPanelRect (0);
+        panel = fan.GetPanelRect (1);
         Assert::AreEqual (546L, panel.bottom, L"the box takes in the widget");
         Assert::AreEqual (406L, panel.top);
-        Assert::AreEqual (316L, panel.right, L"the arrow's room remains, so the box does not change width");
+        Assert::AreEqual (536L, panel.right, L"the arrow's room remains, so the box does not change width");
 
-        Assert::IsFalse (fan.UpdateHover (POINT { 150, 498 }), L"between a fan slot and the widget");
-        Assert::IsFalse (fan.UpdateHover (POINT { 150, 420 }), L"on the top fan slot");
+        Assert::IsFalse (fan.UpdateHover (POINT { 370, 498 }), L"between a fan slot and the widget");
+        Assert::IsFalse (fan.UpdateHover (POINT { 370, 420 }), L"on the top fan slot");
 
-        Assert::IsTrue (fan.UpdateHover (POINT { 150, 300 }), L"off the panel");
+        Assert::IsTrue (fan.UpdateHover (POINT { 370, 300 }), L"off the panel");
         Assert::AreEqual (-1, fan.GetOpenClass());
-        Assert::IsFalse (fan.IsClassOpen (0));
+        Assert::IsFalse (fan.IsClassOpen (1));
     }
 
 
@@ -138,21 +139,21 @@ public:
 
 
 
-        Assert::IsTrue   (fan.UpdateHover (POINT { 310, 520 }), L"right of the widget, on the arrow");
-        Assert::AreEqual (0, fan.GetOpenClass());
+        Assert::IsTrue   (fan.UpdateHover (POINT { 530, 520 }), L"right of the widget, on the arrow");
+        Assert::AreEqual (1, fan.GetOpenClass());
     }
 
 
     TEST_METHOD (Panel_ClosedClass_BoxesItsWidget_WithRoomForTheArrow)
     {
         DriveBarFan  fan   = MakeFan();
-        RECT         panel = fan.GetPanelRect (0);
+        RECT         panel = fan.GetPanelRect (1);
 
 
 
         Assert::AreEqual (494L, panel.top,    L"the widget's top less the margin");
         Assert::AreEqual (546L, panel.bottom);
-        Assert::AreEqual (316L, panel.right,  L"the margin and the arrow's room");
+        Assert::AreEqual (536L, panel.right,  L"the margin and the arrow's room");
     }
 
 
@@ -162,18 +163,18 @@ public:
 
 
 
-        fan.UpdateHover (POINT { 150, 510 });
+        fan.UpdateHover (POINT { 370, 510 });
 
         fan.SetFanProgress (0.0f);
-        Assert::AreEqual (500L, fan.GetSlotRect (0, 2).top, L"behind the widget at the start");
+        Assert::AreEqual (500L, fan.GetSlotRect (1, 2).top, L"behind the widget at the start");
 
         fan.SetFanProgress (0.5f);
-        Assert::AreEqual (456L, fan.GetSlotRect (0, 2).top, L"halfway up");
-        Assert::AreEqual (500L, fan.GetSlotRect (0, 1).top, L"the stack rises at its full spacing, so the drive below is behind the widget");
-        Assert::AreEqual (450L, fan.GetPanelRect (0).top,   L"the box grows with it");
+        Assert::AreEqual (456L, fan.GetSlotRect (1, 2).top, L"halfway up");
+        Assert::AreEqual (500L, fan.GetSlotRect (1, 1).top, L"the stack rises at its full spacing, so the drive below is behind the widget");
+        Assert::AreEqual (450L, fan.GetPanelRect (1).top,   L"the box grows with it");
 
         fan.SetFanProgress (1.0f);
-        Assert::AreEqual (412L, fan.GetSlotRect (0, 2).top);
+        Assert::AreEqual (412L, fan.GetSlotRect (1, 2).top);
     }
 
 
@@ -187,7 +188,7 @@ public:
 
         Assert::IsTrue  (fan.IsClassOpen (0));
         Assert::IsTrue  (fan.IsClassOpen (1));
-        Assert::IsTrue  (fan.IsSlotShown (1, 1));
+        Assert::IsTrue  (fan.IsSlotShown (0, 1));
         Assert::IsFalse (fan.UpdateHover (POINT { 150, 300 }), L"the pointer does not close it");
         Assert::IsTrue  (fan.IsClassOpen (0));
         Assert::AreEqual (134, fan.GetExpandedHeight(), L"three drives, two gaps and the margin");
@@ -218,15 +219,15 @@ public:
 
 
 
-        Assert::IsFalse (fan.HitTest (POINT { 150, 420 }, c, entry), L"a closed fan is not hit");
+        Assert::IsFalse (fan.HitTest (POINT { 370, 420 }, c, entry), L"a closed fan is not hit");
 
-        Assert::IsTrue (fan.HitTest (POINT { 330, 510 }, c, entry));
-        Assert::AreEqual (1, c);
+        Assert::IsTrue (fan.HitTest (POINT { 110, 510 }, c, entry));
+        Assert::AreEqual (0, c);
         Assert::AreEqual (0, entry);
 
-        fan.UpdateHover (POINT { 150, 510 });
-        Assert::IsTrue (fan.HitTest (POINT { 150, 420 }, c, entry));
-        Assert::AreEqual (0, c);
+        fan.UpdateHover (POINT { 370, 510 });
+        Assert::IsTrue (fan.HitTest (POINT { 370, 420 }, c, entry));
+        Assert::AreEqual (1, c);
         Assert::AreEqual (2, entry);
     }
 
@@ -247,11 +248,11 @@ public:
         classes = DriveBarFan::Group (plan);
         DriveBarFan::PutFirst (classes, { DeskDrive { DeskDriveModel::UniDisk35, 5, 0 }, DeskDrive { DeskDriveModel::ProFile, 2, 0 } });
 
-        Assert::IsTrue (classes[0][0].model == DeskDriveModel::UniDisk35, L"the last floppy clicked is shown while the stack is closed");
-        Assert::IsTrue (classes[0][1].model == DeskDriveModel::DiskII);
-        Assert::IsTrue (classes[0][2].model == DeskDriveModel::Apple35Drive);
-        Assert::IsTrue (classes[1][0].model == DeskDriveModel::ProFile);
-        Assert::IsTrue (classes[1][1].model == DeskDriveModel::HardDisk20SC);
+        Assert::IsTrue (classes[1][0].model == DeskDriveModel::UniDisk35, L"the last floppy clicked is shown while the stack is closed");
+        Assert::IsTrue (classes[1][1].model == DeskDriveModel::DiskII);
+        Assert::IsTrue (classes[1][2].model == DeskDriveModel::Apple35Drive);
+        Assert::IsTrue (classes[0][0].model == DeskDriveModel::ProFile);
+        Assert::IsTrue (classes[0][1].model == DeskDriveModel::HardDisk20SC);
     }
 
 
@@ -277,18 +278,26 @@ public:
     {
         // Three 200 px boxes, 10 px in from each edge and 5 px apart, across
         // 1000 px: 970 px of room for 600 px of boxes.
-        Assert::AreEqual (970.0f / 600.0f, DriveBarFan::GetFittingZoom (3, 200, 1000, 10, 5), 0.001f);
-        Assert::AreEqual (DriveBarFan::kMaxZoom, DriveBarFan::GetFittingZoom (0, 200, 1000, 10, 5), 0.001f, L"no boxes");
+        Assert::AreEqual (970.0f / 600.0f, DriveBarFan::GetFittingZoom (3, 200, 0, 1000, 10, 5), 0.001f);
+        Assert::AreEqual (DriveBarFan::kMaxZoom, DriveBarFan::GetFittingZoom (0, 200, 0, 1000, 10, 5), 0.001f, L"no boxes");
+
+        // A docked 100 px recorder is a fourth box, 5 px past the third.
+        Assert::AreEqual (965.0f / 700.0f, DriveBarFan::GetFittingZoom (3, 200, 100, 1000, 10, 5), 0.001f);
+        Assert::AreEqual (980.0f / 100.0f, DriveBarFan::GetFittingZoom (0, 200, 100, 1000, 10, 5), 0.001f, L"the recorder alone");
     }
 
 
     TEST_METHOD (GetFittingGap_NarrowsTheGapsBeforeTheZoom)
     {
         // Three 180 px widgets with 20 px of margin and arrow each.
-        Assert::AreEqual (300, DriveBarFan::GetFittingGap (3, 180, 20, 300, 2000, 10, 5), L"room for the full gap");
-        Assert::AreEqual (85,  DriveBarFan::GetFittingGap (3, 180, 20, 300, 750,  10, 5), L"the boxes 65 px apart");
-        Assert::AreEqual (25,  DriveBarFan::GetFittingGap (3, 180, 20, 300, 600,  10, 5), L"no closer than the minimum");
-        Assert::AreEqual (300, DriveBarFan::GetFittingGap (1, 180, 20, 300, 100,  10, 5), L"one widget has no gap");
+        Assert::AreEqual (300, DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 2000, 10, 5), L"room for the full gap");
+        Assert::AreEqual (85,  DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 750,  10, 5), L"the boxes 65 px apart");
+        Assert::AreEqual (25,  DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 600,  10, 5), L"no closer than the minimum");
+        Assert::AreEqual (300, DriveBarFan::GetFittingGap (1, 180, 20, 0, 300, 100,  10, 5), L"one widget has no gap");
+
+        // A docked 100 px recorder after the widgets takes its room and a gap.
+        Assert::AreEqual (30,  DriveBarFan::GetFittingGap (3, 180, 20, 100, 300, 750, 10, 5), L"four boxes 10 px apart");
+        Assert::AreEqual (50,  DriveBarFan::GetFittingGap (1, 180, 20, 100, 300, 350, 10, 5), L"one widget and the recorder 30 px apart");
     }
 
 

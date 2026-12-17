@@ -1,0 +1,7 @@
+The C sources in this folder (bounce.c, calls.c, area.c) are original to
+Casso and use the repository license.
+
+bounce.sys, calls.sys, and their .elf files are built by
+scripts/BuildCFixtures.ps1 with llvm-mos-sdk v23.4.0. The runtime code linked
+into each of them is from llvm-mos-sdk, which is licensed under Apache 2.0 with
+the LLVM exception: https://github.com/llvm-mos/llvm-mos-sdk

@@ -361,6 +361,23 @@ namespace DebuggerTests
         }
 
 
+        //  Alt+Down in the Address box opens its list, as in a combo box.
+        TEST_METHOD (AltDownInTheAddressBoxOpensItsList)
+        {
+            CassoTheme       theme   = CassoTheme::MakeSkeuomorphic();
+            MemoryBarHost    host;
+            MemoryBarWindow  window (theme, host);
+            DxuiKeyEvent     altDown = { DxuiKeyEventKind::Down, VK_DOWN, false, false, false, true };
+
+
+
+            window.Build();
+            window.FocusControl (window.GetMemoryGroup().GetBox());
+
+            Assert::IsTrue (window.OnKey (altDown), L"the box takes Alt+Down");
+        }
+
+
         //  Over a byte the memory window's tip has its address after the open
         //  delay, as other tips do, in either column, and a press that starts
         //  a selection takes the tip away.
@@ -408,6 +425,45 @@ namespace DebuggerTests
             press.positionDip = POINT { hex.left + 1, hex.top + 1 };
             (void) window.OnMouse (press);
             Assert::IsFalse  (window.GetTooltip().IsVisible(), L"a press hides it");
+        }
+
+
+        //  In a view focused by the keyboard, the tip of the byte at the caret
+        //  opens after the same delay as the pointer's, and a move of the
+        //  focus off the view closes it.
+        TEST_METHOD (TheByteAtTheKeyboardCaretShowsItsTipAfterTheDelay)
+        {
+            constexpr int      kCellWidthDip  = 8;
+            constexpr int      kCellHeightDip = 16;
+            constexpr int64_t  kPastDwellMs   = 60000;
+            CassoTheme         theme          = CassoTheme::MakeSkeuomorphic();
+            MemoryBarHost      host;
+            MemoryBarWindow    window (theme, host);
+            DxuiTooltip      & tooltip        = const_cast<DxuiTooltip &> (window.GetTooltip());   // the window has only a const accessor
+            DxuiHexView      * view           = nullptr;
+            DxuiKeyEvent       right          = { DxuiKeyEventKind::Down, VK_RIGHT, false, false, false, false };
+
+
+
+            window.Build();
+            view = window.GetFirstHexView();
+            Assert::IsNotNull (view);
+
+            view->SetCellSizeDip (kCellWidthDip, kCellHeightDip);
+            window.Relayout();
+            window.FocusControl (view);
+
+            (void) window.OnKey (right);
+            Assert::IsFalse  (window.GetTooltip().IsVisible(), L"the open delay first");
+
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs);
+            Assert::IsTrue   (window.GetTooltip().IsVisible(), L"up once the delay passes");
+            Assert::IsTrue   (window.GetTooltip().GetText().starts_with (L"$"), window.GetTooltip().GetText().c_str());
+
+            window.FocusControl (window.GetMemoryGroup().GetBox());
+            (void) window.OnKey (right);
+            tooltip.Tick ((int64_t) GetTickCount64() + kPastDwellMs * 2);
+            Assert::IsFalse  (window.GetTooltip().IsVisible(), L"a move of the focus off the view closes it");
         }
 
 

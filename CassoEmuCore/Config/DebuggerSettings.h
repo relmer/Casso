@@ -34,6 +34,13 @@ struct DebuggerSettings
     int          reverseBudgetMb          = 64;
     int          reverseIntervalFrames    = 10;
 
+    // THE INSTRUCTION TRACE'S WINDOW: the most entries in memory, live and
+    // rebuilt from history. The rest of history is rebuilt on request.
+    static constexpr int  kMinTraceWindowEntries = 1000;
+    static constexpr int  kMaxTraceWindowEntries = 100'000'000;
+
+    int          traceWindowEntries       = 1'000'000;
+
     // The debugger window's keyboard scheme, by name: "VisualStudio",
     // "AppleWin" or "GSSquared". Stored as the name so a reordering of the
     // schemes never repoints a saved choice; the window reads an unknown name
@@ -113,6 +120,12 @@ struct DebuggerSettings
     // when a menu adds it; the notice's check box turns it off.
     bool         skipNoticeShown          = true;
 
+    // The cc65 debug files whose notice infobar was shown, by full path, and
+    // whether the infobar's "Don't show again" button turned it off for every
+    // file.
+    std::vector<std::string>  cc65NoticeShownPaths;
+    bool                      isCc65NoticeHidden   = false;
+
     // Which of the debugger's optional views were open, so a restart brings
     // them back where they were: disassembly views 2 to 4 and the one
     // following the PC, memory windows 2 to 4, and device panels. The layout
@@ -125,6 +138,10 @@ struct DebuggerSettings
     static constexpr int  kMaxTextZoomPercent = 300;
 
     int          textZoomPercent          = 100;
+
+    // The Imaginary registers pane's choice of registers, as its segmented
+    // control numbers them: RC, RS or both. -1 until the user chooses.
+    int          softRegisterView         = -1;
 
     // Folders where the debugger found source files, most-recent-first: for
     // every program, and for each program by its debug file's SHA-1. A

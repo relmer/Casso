@@ -65,8 +65,9 @@ namespace SerialPortsPageTestNs
 
         TEST_METHOD (EachPortShowsItsStagedAttachment)
         {
-            SettingsPanelState  state;
-            SerialPortsPage     page;
+            SettingsPanelState                  state;
+            std::unique_ptr<SerialPortsPage>    pageOwner = std::make_unique<SerialPortsPage>();   // heap: the page overflows the frame (C6262)
+            SerialPortsPage                   & page      = *pageOwner;
 
 
 
@@ -81,9 +82,10 @@ namespace SerialPortsPageTestNs
 
         TEST_METHOD (APickIsStagedForItsPort)
         {
-            SettingsPanelState   state;
-            SerialPortsPage      page;
-            DxuiComboBox       * combo        = nullptr;
+            SettingsPanelState                  state;
+            std::unique_ptr<SerialPortsPage>    pageOwner = std::make_unique<SerialPortsPage>();   // heap: the page overflows the frame (C6262)
+            SerialPortsPage                   & page      = *pageOwner;
+            DxuiComboBox                      * combo     = nullptr;
 
 
 
@@ -110,13 +112,14 @@ namespace SerialPortsPageTestNs
         //  inside the page and none over another, port 2 below port 1.
         TEST_METHOD (EveryAttachmentLaysOutWithoutOverlap)
         {
-            constexpr int        kWidth  = 720;
-            constexpr int        kHeight = 600;
-            SettingsPanelState   state;
-            SerialPortsPage      page;
-            DxuiDpiScaler        scaler;
-            RECT                 rect    = { 0, 0, kWidth, kHeight };
-            size_t               choice  = 0;
+            constexpr int                       kWidth    = 720;
+            constexpr int                       kHeight   = 600;
+            SettingsPanelState                  state;
+            std::unique_ptr<SerialPortsPage>    pageOwner = std::make_unique<SerialPortsPage>();   // heap: the page overflows the frame (C6262)
+            SerialPortsPage                   & page      = *pageOwner;
+            DxuiDpiScaler                       scaler;
+            RECT                                rect      = { 0, 0, kWidth, kHeight };
+            size_t                              choice    = 0;
 
 
 
@@ -173,10 +176,11 @@ namespace SerialPortsPageTestNs
 
         TEST_METHOD (TheComPortListComesFromThePc)
         {
-            SettingsPanelState    state;
-            SerialPortsPage       page;
-            FakeHostSerialPorts   ports;
-            DxuiComboBox        * combo          = nullptr;
+            SettingsPanelState                  state;
+            std::unique_ptr<SerialPortsPage>    pageOwner = std::make_unique<SerialPortsPage>();   // heap: the page overflows the frame (C6262)
+            SerialPortsPage                   & page      = *pageOwner;
+            FakeHostSerialPorts                 ports;
+            DxuiComboBox                      * combo     = nullptr;
 
 
 

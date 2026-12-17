@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/DebugFileReader.h"
 #include "Debugger/LineTable.h"
 
@@ -76,6 +77,27 @@ namespace DebuggerTests
         }
 
 
+        //  cc65 lists each address under the C line and under a line of the
+        //  assembly file it wrote for it, in either order. The C line comes
+        //  first.
+        TEST_METHOD (AnAddressGivesItsCLineFirst)
+        {
+            LineTable  table = Build (
+                "version\tmajor=2,minor=0\n"
+                "file\tid=0,name=\"prog.s\",size=100,mtime=0,mod=0\n"
+                "file\tid=1,name=\"prog.c\",size=50,mtime=0,mod=0\n"
+                "seg\tid=0,name=\"CODE\",start=0x0300,size=2,addrsize=absolute,type=rw\n"
+                "span\tid=0,seg=0,start=0,size=2\n"
+                "line\tid=0,file=0,line=40,span=0\n"
+                "line\tid=1,file=1,line=7,type=1,span=0\n");
+
+
+
+            Assert::AreEqual (1, table.GetPositionsAt (0x0300).at (0).file);
+            Assert::AreEqual (7, table.GetPositionsAt (0x0301).at (0).line);
+        }
+
+
         TEST_METHOD (AnAddressNoLineProducedHasNone)
         {
             Assert::IsTrue (Build (s_kLines).GetPositionsAt (0x0310).empty());
@@ -149,6 +171,77 @@ namespace DebuggerTests
             }
 
             Assert::AreEqual ((size_t) 10, checked, L"five bytes for main.a65's lines and the same five for the macro body");
+        }
+    
+
+        //  A C program's lines from DWARF: prog.c line 5 at $2000-$2001 starts
+        //  a statement, line 6 at $2002-$2003 does not, and $2002-$2003 is
+        //  inside one inlined call of main, $2000-$200F.
+        static DebugFile MakeCFile()
+        {
+            auto          info = std::make_shared<CDebugInfo>();
+            DebugFile     file;
+            CFunction     main;
+            CBlock        body;
+            CInlinedCall  call;
+
+
+
+            file.files    = { { .id = 0, .name = "prog.c" } };
+            file.segments = { { .id = 0, .name = "ELF", .start = 0, .size = 0x10000 } };
+            file.spans    = { { .id = 0, .segment = 0, .start = 0x2000, .size = 2 },
+                              { .id = 1, .segment = 0, .start = 0x2002, .size = 2 } };
+            file.lines    = { { .id = 0, .file = 0, .line = 5, .type = DebugLineType::External, .spans = { 0 }, .isStatement = true },
+                              { .id = 1, .file = 0, .line = 6, .type = DebugLineType::External, .spans = { 1 }, .isStatement = false } };
+
+            call.ranges   = { { 0x2002, 0x2004 } };
+            body.inlinedCalls = { 0 };
+            main.name     = "main";
+            main.ranges   = { { 0x2000, 0x2010 } };
+            main.block    = 0;
+            info->functions.push_back (main);
+            info->blocks.push_back (body);
+            info->inlinedCalls.push_back (call);
+            file.cDebugInfo = info;
+            return file;
+        }
+
+
+        TEST_METHOD (AnAsmLineIsAStatementAtDepthZero)
+        {
+            LineTable               table    = Build (s_kLines);
+            const SourcePosition  & position = table.GetPositionsAt (0x0300).at (0);
+
+
+
+            Assert::IsTrue   (position.isStatement);
+            Assert::AreEqual (0, position.inlineDepth);
+        }
+
+
+        TEST_METHOD (ACLineHasItsStatementFlag)
+        {
+            LineTable  table;
+
+
+
+            table.Build (MakeCFile());
+
+            Assert::IsTrue  (table.GetPositionsAt (0x2001).at (0).isStatement);
+            Assert::IsFalse (table.GetPositionsAt (0x2002).at (0).isStatement);
+        }
+
+
+        TEST_METHOD (ACLineInsideAnInlinedCallHasItsDepth)
+        {
+            LineTable  table;
+
+
+
+            table.Build (MakeCFile());
+
+            Assert::AreEqual (0, table.GetPositionsAt (0x2001).at (0).inlineDepth, L"main's own body");
+            Assert::AreEqual (1, table.GetPositionsAt (0x2003).at (0).inlineDepth, L"inside the inlined call");
         }
     };
 }

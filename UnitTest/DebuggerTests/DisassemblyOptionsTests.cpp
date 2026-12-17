@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "ControllerRig.h"
 #include "Config/GlobalUserPrefs.h"
@@ -67,7 +69,7 @@ namespace DisassemblyOptionsTests
 
         IHostDialogs &  GetHostDialogs()         noexcept override { return m_dialogs; }
         std::string     GetDebuggerKeyScheme()            override { return {}; }
-        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerLayout()               override { return ClassicDebuggerLayout::MakeText(); }
         std::string     GetDebuggerOpenViews()            override { return {}; }
         std::string     GetDebuggerDisassemblyOptions()   override { return options; }
 
@@ -210,7 +212,7 @@ namespace DisassemblyOptionsTests
 
             options.Toggle (Option::CodeBytes);
             options.Toggle (Option::LineNumbers);
-            Assert::AreEqual (std::string ("address -bytes source symbols -lines values pointers arrow -colon -heat dim=code"), options.ToText());
+            Assert::AreEqual (std::string ("address -bytes source symbols -lines values pointers arrow -colon -heat source-heat source-lines dim=code"), options.ToText());
             Assert::IsTrue   (DisassemblyOptions::FromText (options.ToText()) == options);
 
             for (int i = 0; i < DisassemblyOptions::kOptionCount; i++)
@@ -466,7 +468,7 @@ namespace DisassemblyOptionsTests
             window.GetCodeGroup().ToggleOption (Option::Addresses);
 
             Assert::IsFalse  (window.GetCodeList (0)->IsColumnVisible (DisassemblyCells::kAddressColumn), L"no address column");
-            Assert::AreEqual (std::string ("-address bytes -source symbols -lines values pointers arrow -colon -heat dim=code"), host.options, L"the choice is saved");
+            Assert::AreEqual (std::string ("-address bytes -source symbols -lines values pointers arrow -colon -heat source-heat source-lines dim=code"), host.options, L"the choice is saved");
             Assert::IsNotNull (window.GetCodeGroup().GetView (0).GetBar(), L"each view has its options bar");
         }
 
@@ -1209,7 +1211,8 @@ namespace DisassemblyOptionsTests
             OptionsHost                     host;
             DxuiDpiScaler                   scaler;
             OptionsWindow                   window (theme, host);
-            ControllerRig                          rig;
+            std::unique_ptr<ControllerRig>         rigOwner = std::make_unique<ControllerRig>();   // heap: more than a function's stack allows (C6262)
+            ControllerRig                        & rig      = *rigOwner;
             Cpu6502Registers                       r        = rig.controller.GetSession().GetTarget().GetRegisters();
             MockDxuiPainter                        painter;
             MockDxuiTextRenderer                   text;

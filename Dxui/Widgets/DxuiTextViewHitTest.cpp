@@ -24,7 +24,7 @@ DxuiTextViewHitTest::Position DxuiTextViewHitTest::HitTest (POINT point) const
     int                        topLine   = m_viewport.topLine;
     Position                   pos;
     int                        y         = point.y - (int) m_viewport.bounds.top - m_viewport.padPx;
-    int                        x         = point.x - m_viewport.textLeft;
+    int                        x         = point.x - GetOriginPx (point.x);
     int                        lineIndex = 0;
     int                        column    = 0;
     int                        last      = 0;
@@ -106,7 +106,7 @@ bool DxuiTextViewHitTest::TryGetCharAt (POINT point, int & outLine, int & outFla
     const std::vector<Line>  & lines     = m_layout.GetLines();
     const RECT               & bounds    = m_viewport.bounds;
     int                        y         = point.y - (int) bounds.top - m_viewport.padPx;
-    int                        x         = point.x - m_viewport.textLeft;
+    int                        x         = point.x - GetOriginPx (point.x);
     int                        lineIndex = m_viewport.topLine;
     int                        column    = 0;
     bool                       inside    = point.x >= bounds.left && point.x < bounds.right && point.y >= bounds.top && point.y < bounds.bottom;
@@ -179,6 +179,7 @@ bool DxuiTextViewHitTest::TryGetLinkAt (POINT point, int & outRow, int & outSpan
     int            flat      = 0;
     int            column    = 0;
     int            top       = 0;
+    int            origin    = 0;
     const Line   * line      = nullptr;
     const Row    * row       = nullptr;
 
@@ -214,9 +215,10 @@ bool DxuiTextViewHitTest::TryGetLinkAt (POINT point, int & outRow, int & outSpan
         end     = (std::min) (spanFlat + span.length, partFlat + length);
         outRow  = line->row;
         outSpan = s;
-        outRect = RECT { (LONG) ((float) m_viewport.textLeft + m_layout.GetPartPx (line->row, span.cell, cellFrom, first - partFlat)),
+        origin  = (span.cell < m_viewport.fixedCells) ? m_viewport.textBaseLeft : m_viewport.textLeft;
+        outRect = RECT { (LONG) ((float) origin + m_layout.GetPartPx (line->row, span.cell, cellFrom, first - partFlat)),
                          (LONG) top,
-                         (LONG) ((float) m_viewport.textLeft + m_layout.GetPartPx (line->row, span.cell, cellFrom, end - partFlat)),
+                         (LONG) ((float) origin + m_layout.GetPartPx (line->row, span.cell, cellFrom, end - partFlat)),
                          (LONG) (top + m_layout.GetLineHeightPx (lineIndex)) };
         return true;
     }

@@ -47,6 +47,10 @@ public:
     static constexpr int  kGoLive          = 103;
     static constexpr int  kLoadFile        = 104;
 
+    //  The bar's icon size. Its buttons are 32 DIP tall, so icons of
+    //  DxuiToolbar::kIconDip fill little of each button.
+    static constexpr float  kBarIconDip    = 18.0f;
+
     struct Handlers
     {
         std::function<void (int id)>  dispatch;

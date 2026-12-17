@@ -20,7 +20,7 @@ DisassemblyOptionsPage::DisassemblyOptionsPage (std::wstring title)
 
 
 
-    for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+    for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
     {
         Adopt (m_checks[(size_t) i]);
 
@@ -63,13 +63,14 @@ void DisassemblyOptionsPage::SetOptions (const DisassemblyOptions & options)
 
 
 
-    for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+    for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
     {
         m_checks[(size_t) i].SetChecked (options.IsOn ((DisassemblyOptions::Option) i));
     }
 
     m_dim.SetSelected    ((int) options.GetDim());
     m_preview.SetOptions (options);
+    m_loaded = options;
 }
 
 
@@ -84,12 +85,12 @@ void DisassemblyOptionsPage::SetOptions (const DisassemblyOptions & options)
 
 DisassemblyOptions DisassemblyOptionsPage::GetOptions() const
 {
-    DisassemblyOptions  options;
+    DisassemblyOptions  options = m_loaded;
     int                 i       = 0;
 
 
 
-    for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+    for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
     {
         options.Set ((DisassemblyOptions::Option) i, m_checks[(size_t) i].IsChecked());
     }
@@ -152,7 +153,7 @@ void DisassemblyOptionsPage::Layout (const RECT & rect, const DxuiDpiScaler & sc
 
 
 
-    for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+    for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
     {
         column = (i < DisassemblyOptions::kFirstTextOptionCount) ? 0 : 1;
         row    = (column == 0) ? i : i - DisassemblyOptions::kFirstTextOptionCount;

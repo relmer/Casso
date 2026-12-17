@@ -312,8 +312,9 @@ public:
     static constexpr const wchar_t *  s_kHostTreeKey = L"hosttree:";
 
     //  Quick access as the shell keeps it, read again after a pin changes.
-    bool  IsPinnedToQuickAccess (const std::wstring & folder) const { return m_tree.IsPinnedFolder (folder); }
-    void  RefreshShellRoots     ()                                  { m_tree.RefreshShellRoots(); }
+    bool  IsPinnedToQuickAccess   (const std::wstring & folder) const { return m_tree.IsPinnedFolder (folder); }
+    bool  IsFrequentInQuickAccess (const std::wstring & folder) const { return m_tree.IsFrequentFolder (folder); }
+    void  RefreshShellRoots       ()                                  { m_tree.RefreshShellRoots(); }
 
     //  Which hidden items the tree and the list show, and whether compressed
     //  items are colored. The next listing follows them.
@@ -325,7 +326,6 @@ public:
 
 private:
     //  IBrowserSelectionSource, for the selection.
-    bool      TryGetSelectedCassoLinkPaths (std::vector<std::wstring> & outPaths) const override { return m_loader.TryGetSelectedCassoLinkPaths (outPaths); }
     void      UpdatePreviewAndStatus       () override                                         { m_previewer.UpdatePreview(); m_cells.UpdateStatus(); }
 
     //  IBrowserListing, for the navigator.

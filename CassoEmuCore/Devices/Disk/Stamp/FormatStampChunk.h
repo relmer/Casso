@@ -41,6 +41,17 @@ public:
     static HRESULT     GetStampFromFile  (std::span<const Byte> file, std::string & outText, StampState & outState, FormatStamp & outStamp);
     static HRESULT     SetStampInFile    (vector<Byte> & ioFile, const FormatStamp & stamp);
 
+    //  The first CASS chunk's text, a stamp, settings, or both. False when
+    //  there is no CASS chunk.
+    static bool        TryGetText        (const WozMetadata & meta, std::string & outText);
+    static bool        TryGetTextInFile  (std::span<const Byte> file, std::string & outText);
+
+    //  Replace the first CASS chunk's text, or add the chunk. In a file, the
+    //  rules are SetStampInFile's.
+    static HRESULT     SetText           (WozMetadata & ioMeta, const std::string & text);
+    static HRESULT     SetTextInFile     (vector<Byte> & ioFile, const std::string & text);
+
 private:
     static bool        IsWozFile         (std::span<const Byte> file);
+    static HRESULT     WriteStampText    (const FormatStamp & stamp, const std::string & oldText, std::string & outText);
 };

@@ -329,6 +329,13 @@ public:
     //  listings match.
     virtual void  SyncHeatRecording () = 0;
     virtual bool  IsCodeHeatOn      () const = 0;
+
+    //  The source documents' heat and line numbers, on by default and saved
+    //  with the disassembly options; a toggle applies to every document.
+    virtual bool  IsSourceHeatOn          () const = 0;
+    virtual bool  IsSourceLineNumbersOn   () const = 0;
+    virtual void  ToggleSourceHeat        () = 0;
+    virtual void  ToggleSourceLineNumbers () = 0;
 };
 
 

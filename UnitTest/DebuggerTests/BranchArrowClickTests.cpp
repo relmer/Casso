@@ -1,7 +1,10 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/BranchArrow.h"
 #include "Ui/Debugger/DebuggerWindow.h"
@@ -31,6 +34,9 @@ namespace BranchArrowClickTests
     class ArrowHost : public NullDebuggerWindowHost
     {
     public:
+        std::string  GetDebuggerLayout() override { return ClassicDebuggerLayout::MakeText(); }
+
+    public:
         static constexpr int  kSourceLines = 200;
 
         void  SetDebuggerCodeAddress (std::optional<Word> address, int) override { addresses.push_back (address); }
@@ -53,6 +59,32 @@ namespace BranchArrowClickTests
         }
 
         std::vector<std::optional<Word>>  addresses;
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  CArrowHost
+    //
+    //  The same long source, in a C file.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    class CArrowHost : public ArrowHost
+    {
+    public:
+        SourceLookup  FindDebuggerSource (const DebugSourceFile & file, const std::wstring & path, const std::string & key) override
+        {
+            SourceLookup  lookup = ArrowHost::FindDebuggerSource (file, path, key);
+
+
+
+            lookup.path = L"C:\\Work\\main.c";
+            return lookup;
+        }
     };
 
 
@@ -415,6 +447,164 @@ namespace BranchArrowClickTests
             Click (window, *at);
             Assert::AreEqual (0, view->GetTopLine(), L"the next click scrolls back to the PC's line");
             Assert::IsTrue   (host.addresses.empty());
+        }
+
+
+        //  A line the user goes to, as from a call stack frame, is put in the
+        //  middle of the view; a document reopened at its saved line has
+        //  that line at the top.
+        TEST_METHOD (ALineGoneToIsCentered)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            ArrowHost        host;
+            ArrowWindow      window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, theme, 0x0400);
+            int              cap    = view->GetLineCap();
+
+
+
+            window.GetSourceGroup().Open (0, 150, true);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"line 150 in the middle");
+
+            window.GetSourceGroup().Open (0, 150, false);
+            Assert::AreEqual (149, view->GetTopLine(), L"a saved line at the top");
+
+            window.GetSourceGroup().Open (0, 2, true);
+            Assert::AreEqual (0, view->GetTopLine(), L"a line near the start goes as near the middle as it can");
+
+            window.GetSourceGroup().ShowLine (0, 150);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"a code row's line out of view, in the middle");
+
+            window.GetSourceGroup().ShowLine (0, 149);
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"a line in view stays put");
+        }
+
+
+        //  The snapshot of OpenDocument's program stopped at another line.
+        static std::shared_ptr<DebuggerViewSnapshot>  MakeStopAt (int line, bool isLoad = false)
+        {
+            std::shared_ptr<DebuggerViewSnapshot>  snapshot = MakeSourceSnapshot (0x0400);
+
+
+
+            snapshot->source->line = line;
+            snapshot->cInfo        = isLoad ? std::make_shared<CDebugInfo>() : nullptr;
+            return snapshot;
+        }
+
+
+        //  A step in a C file to a line near the top or bottom of the view
+        //  puts the line in the middle, as one off screen does; one well
+        //  inside the view does not scroll it.
+        TEST_METHOD (AStepInACFileCentersALineNearAnEdge)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            CArrowHost       host;
+            ArrowWindow      window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, theme, 0x0400);
+            int              cap    = view->GetLineCap();
+            int              middle = 0;
+
+
+
+            window.TakeSnapshot (MakeStopAt (cap));
+            middle = (cap - 1) - (cap - 1) / 2;
+            Assert::AreEqual (middle, view->GetTopLine(), L"the bottom line in view goes to the middle");
+
+            window.TakeSnapshot (MakeStopAt (middle + 1 + cap / 2));
+            Assert::AreEqual (middle, view->GetTopLine(), L"a line well inside the view does not scroll it");
+
+            window.TakeSnapshot (MakeStopAt (middle + 1));
+            Assert::AreEqual (std::max (0, middle - (cap - 1) / 2), view->GetTopLine(), L"the top line in view goes to the middle");
+
+            window.TakeSnapshot (MakeStopAt (150));
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"a line off screen goes to the middle");
+        }
+
+
+        //  In an assembly file a line in view does not scroll, and one off
+        //  screen goes a third of the way down.
+        TEST_METHOD (AStepInAnAssemblyFileLeavesALineNearAnEdge)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            ArrowHost        host;
+            ArrowWindow      window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, theme, 0x0400);
+            int              cap    = view->GetLineCap();
+
+
+
+            window.TakeSnapshot (MakeStopAt (cap));
+            Assert::AreEqual (0, view->GetTopLine(), L"a line in view stays");
+
+            window.TakeSnapshot (MakeStopAt (150));
+            Assert::AreEqual (149 - cap / 3, view->GetTopLine(), L"a line off screen goes a third of the way down");
+        }
+
+
+        //  A C program that loads with the PC in startup code, which has no
+        //  line, opens its source with `main`'s line in the middle.
+        TEST_METHOD (ALoadedCProgramWithNoPcLineCentersMain)
+        {
+            CassoTheme                   theme    = CassoTheme::MakeSkeuomorphic();
+            CArrowHost                   host;
+            ArrowWindow                  window (theme, host);
+            auto                         snapshot = MakeSourceSnapshot (0x0400);
+            std::shared_ptr<CDebugInfo>  info     = std::make_shared<CDebugInfo>();
+            CFunction                    main;
+            DxuiDpiScaler                scaler;
+            MockDxuiPainter              painter;
+            MockDxuiTextRenderer         text;
+            DxuiTextView               * view     = nullptr;
+            int                          cap      = 0;
+
+
+
+            main.name = "main";
+            main.file = 0;
+            main.line = 150;
+            info->functions.push_back (main);
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (std::make_shared<DebuggerViewSnapshot>());
+            window.TakeSnapshot (snapshot);
+
+            scaler.SetDpi (96);
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            view = window.GetSourceGroup().GetDocument (0).GetView();
+            view->SetCellSize (8, kCellPx);
+            view->Paint (painter, text, theme);
+            window.GetSourceGroup().FollowMarkedLines();
+            cap  = view->GetLineCap();
+
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"main's line is in the middle");
+        }
+
+
+        //  A C program that loads puts the PC's line in the middle of its
+        //  document, and `main`'s when the PC has no line.
+        TEST_METHOD (ALoadedCProgramCentersThePcsLine)
+        {
+            CassoTheme            theme  = CassoTheme::MakeSkeuomorphic();
+            CArrowHost            host;
+            ArrowWindow           window (theme, host);
+            DxuiTextView        * view   = OpenDocument (window, theme, 0x0400);
+            int                   cap    = view->GetLineCap();
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+
+
+
+            window.TakeSnapshot (MakeStopAt (150, true));
+            window.GetSourceGroup().FollowMarkedLines();
+            view->Paint (painter, text, theme);
+            window.GetSourceGroup().FollowMarkedLines();
+
+            Assert::AreEqual (149 - (cap - 1) / 2, view->GetTopLine(), L"the PC's line is in the middle");
         }
 
 

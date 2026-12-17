@@ -40,6 +40,11 @@ public:
     ActionsTypes::Outcome  SaveLinkSosDisk         (const std::wstring & usersDisk, const std::wstring & imagePath, const CassoLinkSettings & settings);
     ActionsTypes::Outcome  SaveLinkSosToDisk       (const std::string & link, int drive, const std::wstring & usersDisk, std::function<void()> onNoDisk = {});
 
+    //  The boot disk of the size, or the SOS disk made from usersDisk, in
+    //  memory, in the file type fileName's extension indicates.
+    ActionsTypes::Outcome  MakeLinkDiskImage       (LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, const CassoLinkSettings & settings, const std::wstring & usersDisk,
+                                                    const std::wstring & fileName, std::vector<Byte> & outFile);
+
     //  A 140K disk in DOS 3.3 sector order, or a larger one in ProDOS block
     //  order, as the file type imagePath's extension indicates.
     //  ERROR_BAD_FORMAT for an extension that can't store the disk's size.

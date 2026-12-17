@@ -50,6 +50,10 @@ public:
     static constexpr const wchar_t * kStepFilters    = L"stepfilters";
     static constexpr const wchar_t * kProfiler       = L"profiler";
     static constexpr const wchar_t * kDataBlocks     = L"datablocks";
+    static constexpr const wchar_t * kAutos          = L"autos";
+    static constexpr const wchar_t * kLocals         = L"locals";
+    static constexpr const wchar_t * kSoftRegisters  = L"softregisters";
+    static constexpr const wchar_t * kSoftStack      = L"softstack";
 
     //  The Symbols, Bookmarks, Profiler and data ranges panes.
     static std::vector<std::wstring>  GetToolPaneIds ();
@@ -100,6 +104,7 @@ public:
     static std::wstring                       GetDiagnosticsPaneId (const std::string & id);
     static bool                               TryGetDiagnosticsId  (const std::wstring & pane, std::string & id);
     static DxuiPaneLayout                     MakeDefault          ();
+    static void                               AddMissing           (DxuiPaneLayout & layout);
 
     //  A saved arrangement: panes this version does not have are dropped and
     //  panes it has that the text lacks are added, so a layout saved by an
@@ -128,4 +133,10 @@ private:
 
     //  The pane a restored layout tabs a missing pane with, or none.
     static std::wstring  GetDefaultTabHost (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    //  The pane a missing pane goes ahead of in its tab group, or none.
+    static std::wstring  GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane);
+
+    //  Watches, Locals, Autos from an older saved layout, put back in order.
+    static bool          FixVariableTabOrder    (DxuiPaneLayout & layout);
 };

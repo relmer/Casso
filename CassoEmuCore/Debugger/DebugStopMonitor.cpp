@@ -688,6 +688,7 @@ void DebugStopMonitor::AttachCondition (StopEvent & event) const
     {
         event.condition      = breakpoint.condition.text;
         event.conditionValue = m_breakpoints.GetLastConditionValue();
+        event.conditionError = m_breakpoints.GetLastConditionError();
     }
     else if (event.watch.has_value() && m_watchpoints.TryFind (event.watch->id, watchpoint))
     {
@@ -703,6 +704,7 @@ void DebugStopMonitor::AttachCondition (StopEvent & event) const
     if (event.condition.empty())
     {
         event.conditionValue.reset();
+        event.conditionError.clear();
     }
 }
 

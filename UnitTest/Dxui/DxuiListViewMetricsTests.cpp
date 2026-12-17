@@ -433,6 +433,49 @@ public:
     }
 
 
+    //  A cell's text starts past a wide icon's right edge, as the trace's
+    //  PC marker is twice as wide as it is tall.
+    TEST_METHOD (ACellsTextStartsPastAWideIcon)
+    {
+        DxuiDpiScaler                    scaler;
+        DxuiListView                     list;
+        MockDxuiPainter                  painter;
+        MockDxuiTextRenderer             text;
+        MockDxuiTheme                    theme;
+        auto                             image = std::make_shared<DxuiIconImage>();
+        std::vector<DxuiListView::Cell>  cells (1);
+        float                            right = 0.0f;
+        float                            start = -1.0f;
+
+
+
+        scaler.SetDpi (96);
+
+        image->width  = 8;
+        image->height = 4;
+        image->bgraPremul.assign (32, 0xFF0000FFu);
+
+        cells[0].icon = image;
+        cells[0].text = L"next";
+
+        list.SetColumns    ({ DxuiListView::Column { L"Cycles", 0 } });
+        list.SetShowHeader (false);
+        list.SetRows       ({ cells });
+        list.Layout        (RECT { 0, 0, 400, 300 }, scaler);
+        list.Paint         (painter, text, theme);
+
+        Assert::AreEqual ((size_t) 1, text.IconCalls().size());
+        right = text.IconCalls()[0].x + text.IconCalls()[0].width;
+
+        for (const RecordedTextCall & call : text.Calls())
+        {
+            start = (call.text == L"next") ? call.x : start;
+        }
+
+        Assert::IsTrue (start >= right, std::format (L"text at {}, icon to {}", start, right).c_str());
+    }
+
+
     //  A list of code takes a text view's background for its rows, where any
     //  other list takes the content color.
     TEST_METHOD (ATextViewSurfaceFillsTheRowsInTheTextViewColor)

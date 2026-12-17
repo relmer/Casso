@@ -3,6 +3,7 @@
 #include "FakeDiskFileIo.h"
 #include "CassoExplorer/Browser/BrowserCells.h"
 #include "CassoExplorer/CassoExplorerActions.h"
+#include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/Model/AppleFileProperties.h"
 #include "CassoExplorer/Model/BasicConversion.h"
 #include "CassoExplorer/Model/CassoExplorerPrefs.h"
@@ -1569,5 +1570,313 @@ public:
 
             AssertSucceeded (disk.Write ([&] (const IVolume & volume, std::vector<Byte> & outBuffer) { return volume.Write (FilePath::Parse ("A.COM"), payload, outBuffer); }, sent));
         }
+    }
+
+
+
+    //  Geometry from a disk parameter block.
+
+    //  A Sider's 2K-block volume: 608 blocks, so 16-bit block numbers, and a
+    //  512-entry directory in blocks 0 to 7.
+    static CpmDiskParameters  MakeSider2K()
+    {
+        CpmDiskParameters  cpm;
+
+        cpm.spt = 64;
+        cpm.bsh = 4;
+        cpm.blm = 15;
+        cpm.exm = 0;
+        cpm.dsm = 0x025F;
+        cpm.drm = 0x01FF;
+        cpm.al0 = 0xFF;
+        cpm.off = 0x0276;
+
+        return cpm;
+    }
+
+    //  A Sider's 4K-block volume: 908 blocks, two extents to an entry, and a
+    //  512-entry directory in blocks 0 to 3.
+    static CpmDiskParameters  MakeSider4K()
+    {
+        CpmDiskParameters  cpm;
+
+        cpm.spt = 64;
+        cpm.bsh = 5;
+        cpm.blm = 31;
+        cpm.exm = 1;
+        cpm.dsm = 0x038B;
+        cpm.drm = 0x01FF;
+        cpm.al0 = 0xF0;
+        cpm.off = 0x0312;
+
+        return cpm;
+    }
+
+    //  2K blocks and 256 of them: 8-bit block numbers, 16 to an entry, so two
+    //  extents to an entry, and a 128-entry directory in blocks 0 and 1.
+    static CpmDiskParameters  MakeNarrow2K()
+    {
+        CpmDiskParameters  cpm;
+
+        cpm.spt = 64;
+        cpm.bsh = 4;
+        cpm.blm = 15;
+        cpm.exm = 1;
+        cpm.dsm = 0x00FF;
+        cpm.drm = 0x007F;
+        cpm.al0 = 0xC0;
+
+        return cpm;
+    }
+
+    static std::vector<Byte>  BuildBlankVolume (const CpmDiskParameters & cpm)
+    {
+        return std::vector<Byte> ((size_t) cpm.GetBlockCount() * cpm.GetBlockBytes(), CpmVolume::kFree);
+    }
+
+    //  Writes, lists, reads, renames and deletes a file of several blocks.
+    static void  RoundTrip (const CpmDiskParameters & cpm)
+    {
+        std::vector<Byte>  image   = BuildBlankVolume (cpm);
+        std::vector<Byte>  written;
+        std::vector<Byte>  renamed;
+        std::vector<Byte>  deleted;
+        FilePayload        payload = MakePayload (3 * cpm.GetBlockBytes() + 100, 7);
+        FilePayload        read;
+        VolumeListing      listing;
+
+        AssertSucceeded (CpmVolume (image, cpm).Write (FilePath::Parse ("DATA.BIN"), payload, written));
+
+        AssertSucceeded (CpmVolume (written, cpm).Enumerate (listing));
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+        Assert::AreEqual (std::string ("DATA.BIN"), listing.entries[0].name);
+        Assert::AreEqual ((uint32_t) 4, listing.entries[0].sizeUnits);
+        Assert::AreEqual (cpm.GetBlockCount(), listing.totalUnits);
+        Assert::AreEqual (cpm.GetBlockCount() - (uint32_t) cpm.GetDirectoryBlocks() - 4, listing.freeUnits);
+
+        AssertSucceeded (CpmVolume (written, cpm).Read (FilePath::Parse ("DATA.BIN"), read));
+        Assert::IsTrue (std::equal (payload.bytes.begin(), payload.bytes.end(), read.bytes.begin()));
+
+        AssertSucceeded (CpmVolume (written, cpm).Rename (FilePath::Parse ("DATA.BIN"), "OTHER.BIN", renamed));
+        AssertSucceeded (CpmVolume (renamed, cpm).Read (FilePath::Parse ("OTHER.BIN"), read));
+        Assert::IsTrue (std::equal (payload.bytes.begin(), payload.bytes.end(), read.bytes.begin()));
+
+        AssertSucceeded (CpmVolume (renamed, cpm).Delete (FilePath::Parse ("OTHER.BIN"), deleted));
+        AssertSucceeded (CpmVolume (deleted, cpm).Enumerate (listing));
+        Assert::IsTrue (listing.entries.empty());
+        Assert::AreEqual (cpm.GetBlockCount() - (uint32_t) cpm.GetDirectoryBlocks(), listing.freeUnits);
+    }
+
+
+    TEST_METHOD (TheDerivedValuesComeFromTheParameters)
+    {
+        CpmDiskParameters  floppy = CpmDiskParameters::kFloppy140K;
+        CpmDiskParameters  sider  = MakeSider2K();
+
+        Assert::AreEqual ((uint32_t) 1024, floppy.GetBlockBytes());
+        Assert::AreEqual ((uint32_t) 128,  floppy.GetBlockCount());
+        Assert::AreEqual (64,              floppy.GetEntryCount());
+        Assert::AreEqual (2,               floppy.GetDirectoryBlocks());
+        Assert::IsFalse  (floppy.HasWideBlockNumbers());
+        Assert::AreEqual ((uint64_t) 96,   floppy.GetDataStartRecord());
+
+        Assert::AreEqual ((uint32_t) 2048, sider.GetBlockBytes());
+        Assert::AreEqual ((uint32_t) 608,  sider.GetBlockCount());
+        Assert::AreEqual (512,             sider.GetEntryCount());
+        Assert::AreEqual (8,               sider.GetDirectoryBlocks());
+        Assert::IsTrue   (sider.HasWideBlockNumbers());
+        Assert::AreEqual ((uint64_t) 0x0276 * 64, sider.GetDataStartRecord());
+    }
+
+
+    TEST_METHOD (A2KBlockVolumeListsReadsWritesDeletesAndRenames)
+    {
+        RoundTrip (MakeSider2K());
+    }
+
+
+    TEST_METHOD (A4KBlockVolumeListsReadsWritesDeletesAndRenames)
+    {
+        RoundTrip (MakeSider4K());
+    }
+
+
+    //  Free space and size on disk are the volume's blocks times its block size,
+    //  not the 140K floppy's 1K.
+    static void  CheckSizes (const CpmDiskParameters & cpm)
+    {
+        std::vector<Byte>                           image   = BuildBlankVolume (cpm);
+        std::vector<Byte>                           written;
+        uint64_t                                    block   = cpm.GetBlockBytes();
+        FilePayload                                 payload = MakePayload (3 * cpm.GetBlockBytes() + 100, 7);
+        VolumeListing                               listing;
+        BrowserStatus                               status;
+        std::vector<CassoExplorerProperties::Row>   rows;
+        std::wstring                                onDisk;
+
+        AssertSucceeded (CpmVolume (image, cpm).Write (FilePath::Parse ("DATA.BIN"), payload, written));
+        AssertSucceeded (CpmVolume (written, cpm).Enumerate (listing));
+
+        Assert::AreEqual (block, CatalogModel::GetUnitBytes (listing, VolumeKind::Cpm));
+        Assert::AreEqual (block, CatalogModel::GetUnitBytes (listing.entries[0], VolumeKind::Cpm));
+
+        BrowserCells::DescribeVolumeSpace (L"C:\\disks\\sider.hdv", listing, VolumeKind::Cpm, status);
+        Assert::AreEqual (BrowserCells::FormatSize (listing.freeUnits * block) + L" free of " + BrowserCells::FormatSize (listing.totalUnits * block), status.freeSpace);
+
+        rows = CassoExplorerProperties::DescribeEntry (listing.entries[0], VolumeKind::Cpm, L"C:\\disks\\sider.hdv");
+
+        for (const CassoExplorerProperties::Row & row : rows)
+        {
+            if (row.label == L"Size on disk:")
+            {
+                onDisk = row.value;
+            }
+        }
+
+        Assert::AreEqual (CassoExplorerProperties::FormatBytes (4 * block) + L", 4 blocks", onDisk);
+    }
+
+
+    TEST_METHOD (A2KBlockVolumeReportsSizesInItsBlocks)
+    {
+        CheckSizes (MakeSider2K());
+    }
+
+
+    TEST_METHOD (A4KBlockVolumeReportsSizesInItsBlocks)
+    {
+        CheckSizes (MakeSider4K());
+    }
+
+
+    TEST_METHOD (AVolumeOfNarrowBlocksListsReadsWritesDeletesAndRenames)
+    {
+        RoundTrip (MakeNarrow2K());
+    }
+
+
+    //  Past 255 blocks, each block number is two bytes, low byte first, and
+    //  the blocks are in order from the start of the buffer with no skew.
+    TEST_METHOD (AVolumeOfMoreThan256BlocksHas16BitBlockNumbersAndNoSkew)
+    {
+        CpmDiskParameters  cpm     = MakeSider2K();
+        std::vector<Byte>  image   = BuildBlankVolume (cpm);
+        std::vector<Byte>  edited;
+        FilePayload        payload = MakePayload (3 * 2048, 9);
+
+        AssertSucceeded (CpmVolume (image, cpm).Write (FilePath::Parse ("WIDE.DAT"), payload, edited));
+
+        Assert::AreEqual ((int) 'W', (int) edited[1]);
+        Assert::AreEqual ((int) 8,   (int) edited[16]);
+        Assert::AreEqual ((int) 0,   (int) edited[17]);
+        Assert::AreEqual ((int) 9,   (int) edited[18]);
+        Assert::AreEqual ((int) 0,   (int) edited[19]);
+        Assert::AreEqual ((int) 10,  (int) edited[20]);
+        Assert::AreEqual ((int) 0,   (int) edited[21]);
+        Assert::AreEqual ((int) 0,   (int) edited[22]);
+
+        //  Block 9 starts at 9 * 2K in the buffer.
+        Assert::IsTrue (std::equal (payload.bytes.begin() + 2048, payload.bytes.begin() + 4096, edited.begin() + 9 * 2048));
+    }
+
+
+    TEST_METHOD (AVolumeOf256BlocksHas8BitBlockNumbers)
+    {
+        CpmDiskParameters  cpm     = MakeNarrow2K();
+        std::vector<Byte>  image   = BuildBlankVolume (cpm);
+        std::vector<Byte>  edited;
+
+        AssertSucceeded (CpmVolume (image, cpm).Write (FilePath::Parse ("NARROW.DAT"), MakePayload (3 * 2048, 9), edited));
+
+        Assert::AreEqual ((int) 2, (int) edited[16]);
+        Assert::AreEqual ((int) 3, (int) edited[17]);
+        Assert::AreEqual ((int) 4, (int) edited[18]);
+        Assert::AreEqual ((int) 0, (int) edited[19]);
+    }
+
+
+    //  With EXM 1, an entry covers two 16K extents. Its extent number is the
+    //  last extent with records in it, and its record count is that extent's.
+    TEST_METHOD (TheExtentMaskSetsTheExtentsOfAnEntry)
+    {
+        CpmDiskParameters  cpm     = MakeSider4K();
+        std::vector<Byte>  image   = BuildBlankVolume (cpm);
+        std::vector<Byte>  edited;
+        FilePayload        payload = MakePayload (40 * 1024, 4);
+        FilePayload        read;
+        VolumeListing      listing;
+
+        AssertSucceeded (CpmVolume (image, cpm).Write (FilePath::Parse ("LARGE.DAT"), payload, edited));
+
+        //  Eight 4K blocks, 32K, in the first entry, and two in the second.
+        Assert::AreEqual ((int) 1,   (int) edited[12]);
+        Assert::AreEqual ((int) 128, (int) edited[15]);
+        Assert::AreEqual ((int) 2,   (int) edited[kEntryBytes + 12]);
+        Assert::AreEqual ((int) 64,  (int) edited[kEntryBytes + 15]);
+
+        AssertSucceeded (CpmVolume (edited, cpm).Read (FilePath::Parse ("LARGE.DAT"), read));
+        Assert::IsTrue (read.bytes == payload.bytes);
+
+        AssertSucceeded (CpmVolume (edited, cpm).Enumerate (listing));
+        Assert::AreEqual ((uint32_t) 320, listing.entries[0].records);
+        Assert::IsTrue (listing.damage.empty(), L"Extents 1 and 2 are entries 0 and 1, not a gap");
+    }
+
+
+    //  A file is in every one of the DRM + 1 slots, and no slot is free.
+    TEST_METHOD (TheDirectoryHasDrmPlusOneEntries)
+    {
+        CpmDiskParameters  cpm   = MakeSider2K();
+        std::vector<Byte>  image = BuildBlankVolume (cpm);
+        std::vector<Byte>  edited;
+        VolumeListing      listing;
+
+        for (int slot = 0; slot < cpm.GetEntryCount(); slot++)
+        {
+            std::string  name = std::format ("F{:07}   ", slot);
+            size_t       at   = (size_t) slot * kEntryBytes;
+
+            std::fill_n (image.begin() + (ptrdiff_t) at, kEntryBytes, (Byte) 0);
+            std::copy_n (name.begin(), 11, image.begin() + (ptrdiff_t) (at + 1));
+        }
+
+        AssertSucceeded (CpmVolume (image, cpm).Enumerate (listing));
+        Assert::AreEqual ((size_t) 512, listing.entries.size());
+        Assert::AreEqual (std::string ("F0000511"), listing.entries[511].name);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_DISK_FULL), CpmVolume (image, cpm).Write (FilePath::Parse ("ONEMORE"), MakePayload (10, 0), edited));
+    }
+
+
+    //  A volume built from the 140K disk's parameters matches one built
+    //  without them.
+    TEST_METHOD (The140KDiskWorksThroughItsParameters)
+    {
+        std::vector<Byte>  image   = BuildSample();
+        std::vector<Byte>  edited;
+        VolumeListing      byDefault;
+        VolumeListing      byParameters;
+        FilePayload        read;
+        FilePayload        payload = MakePayload (2500, 1);
+
+        AssertSucceeded (CpmVolume (image).Enumerate (byDefault));
+        AssertSucceeded (CpmVolume (image, CpmDiskParameters::kFloppy140K).Enumerate (byParameters));
+
+        Assert::AreEqual (byDefault.entries.size(), byParameters.entries.size());
+        Assert::AreEqual (byDefault.freeUnits,      byParameters.freeUnits);
+        Assert::AreEqual (byDefault.totalUnits,     byParameters.totalUnits);
+
+        for (size_t i = 0; i < byDefault.entries.size(); i++)
+        {
+            Assert::AreEqual (byDefault.entries[i].name,    byParameters.entries[i].name);
+            Assert::AreEqual (byDefault.entries[i].records, byParameters.entries[i].records);
+        }
+
+        AssertSucceeded (CpmVolume (image, CpmDiskParameters::kFloppy140K).Write (FilePath::Parse ("NEW.COM"), payload, edited));
+        AssertSucceeded (CpmVolume (edited).Read (FilePath::Parse ("NEW.COM"), read));
+        Assert::IsTrue (std::equal (payload.bytes.begin(), payload.bytes.end(), read.bytes.begin()));
+
+        //  The skew: the new entry's first block is where the measured table puts it.
+        Assert::AreEqual ((int) 24, (int) edited[GetOffset (0, 5 * kEntryBytes + 16)]);
     }
 };

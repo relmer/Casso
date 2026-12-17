@@ -205,7 +205,7 @@ bool DebuggerWindow::ShowContentMenu (const std::wstring & pane, POINT clientPx)
 
     if (GetPaneOfControl (m_consolePane->GetOutput().GetView()) == pane && m_consolePane->GetOutput().GetView()->IsVisible() && DxuiDockSite::Contains (m_consolePane->GetOutput().GetView()->GetBounds(), clientPx))
     {
-        ShowEditMenu (m_consolePane->GetOutput().GetView(), clientPx, GetConsoleMenuCommands());
+        ShowEditMenu (m_consolePane->GetOutput().GetView(), clientPx, GetConsoleMenuCommands(), m_consolePane->GetCommandLine().GetBox());
         return true;
     }
 
@@ -789,10 +789,12 @@ std::vector<std::shared_ptr<DxuiCommand>> DebuggerWindow::GetConsoleMenuCommands
 //
 //  Cut, Copy, Paste and Select all, as far as the control does them, each
 //  dimmed when it has nothing to act on; then the extra rows after a line.
+//  Paste on a control that doesn't take it goes to `pasteTarget`, which
+//  takes the focus, when there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DebuggerWindow::ShowEditMenu (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra)
+void DebuggerWindow::ShowEditMenu (IDxuiControl * control, POINT clientPx, std::vector<std::shared_ptr<DxuiCommand>> extra, IDxuiControl * pasteTarget)
 {
     static constexpr std::tuple<DxuiStandardCommand, const wchar_t *, const wchar_t *>  s_kEdits[] =
     {
@@ -811,14 +813,32 @@ void DebuggerWindow::ShowEditMenu (IDxuiControl * control, POINT clientPx, std::
 
     for (const auto & [command, label, accelerator] : s_kEdits)
     {
-        if (!control->QueryCommand (command, enabled))
+        IDxuiControl  * target = control;
+
+
+
+        if (!target->QueryCommand (command, enabled) && command == DxuiStandardCommand::Paste && pasteTarget != nullptr)
+        {
+            target = pasteTarget;
+        }
+
+        if (!target->QueryCommand (command, enabled))
         {
             continue;
         }
 
-        m_menuCommands.push_back (DebuggerMenuCommand::Make (label, [this, control, command] { (void) control->InvokeCommand (command); Invalidate(); }));
+        m_menuCommands.push_back (DebuggerMenuCommand::Make (label, [this, control, target, command]
+        {
+            if (target != control)
+            {
+                SetFocusedControl (target);
+            }
+
+            (void) target->InvokeCommand (command);
+            Invalidate();
+        }));
         m_menuCommands.back()->accelerator = accelerator;
-        m_menuCommands.back()->isEnabled   = [control, command] { bool on = false; return control->QueryCommand (command, on) && on; };
+        m_menuCommands.back()->isEnabled   = [target, command] { bool on = false; return target->QueryCommand (command, on) && on; };
         menu.push_back (DxuiPopupMenuItem::ForCommand (m_menuCommands.back()));
     }
 

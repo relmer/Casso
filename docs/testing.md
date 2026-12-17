@@ -177,6 +177,35 @@ the folder from the test assembly in the checkout's output folder, the same
 `%LOCALAPPDATA%\Casso\HarteTests`, since no build reads them at run time and
 every checkout shares them.
 
+## Testing an MSIX update
+
+Windows only upgrades a signed MSIX, so an update to an MSIX install otherwise
+gets its first run on a live release. `scripts/TestMsixUpdate.ps1` runs one in
+Windows Sandbox instead:
+
+```powershell
+scripts\TestMsixUpdate.ps1
+```
+
+It builds Release x64, signs the binaries with a test certificate, and packs
+two bundles from them: the version in `CassoCore/Version.h` and the next patch
+version. The sandbox trusts the certificate, installs the older bundle, sets
+`CASSO_UPDATE_FEED` to a feed that offers the newer one, and starts Casso. Check
+for updates and choose **Update now**.
+
+The certificate has the real publisher's subject, because Casso and Windows
+both compare it. Only the sandbox trusts it. The script deletes it from this
+machine's certificate store after exporting it.
+
+The offered bundle is built with `VERSION_PATCH` bumped in `Version.h`, which
+the script restores afterward, so the relaunched copy reports the new
+version. The feed's CHANGELOG is the tree's, with `[Unreleased]` renamed to
+the offered version so that release notes appear in the dialog. The
+sandbox discards everything when it closes, so each run starts from a clean
+install. Pass `-SkipBuild` to pack the last Release build into both bundles
+(the relaunched copy then offers the update again), or `-NoLaunch` to
+prepare `artifacts\MsixUpdateTest` without starting the sandbox.
+
 ## What the suite is made of
 
 | Layer | What it proves |
@@ -270,6 +299,10 @@ any `ERROR: AddressSanitizer` line in the output even when vstest exits 0.
 
 **What changes in these builds.** `/RTC` is off in Debug, because it is
 incompatible with AddressSanitizer.
+
+**Fixtures.** `RunTests.ps1` runs `scripts/EnsureTestFixtures.ps1` first, which downloads any ROM, disk image or test file the run needs and the checkout lacks. A scenario run needs more than a unit run, and a filtered one fetches the CiderPress, Asimov and network files only when the filter matches a class listed for them in `scripts/TestFixtures.json`. The merge gate runs it once before its test steps.
+
+**Shard balance.** `RunTestShards.ps1` deals classes to shards longest first by the per-test seconds of the last passing run, saved in `%TEMP%\CassoTestTimes\<Dll>-<Config>.csv`. Without a record it balances by test count. A filtered run does not replace the record.
 
 **Cost and when to run it.** Measured 2026-11-30 on one machine, the unit
 suite in 12 shards:

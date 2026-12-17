@@ -1,0 +1,14 @@
+{
+  "FetchCiderPressTestFiles.ps1": [
+    "ArchiveTests", "BlockModeTests", "CassoLinkCaptureTests", "CassoLinkThirteenSectorTests",
+    "Dos32Tests", "FileTypeFixtureTests", "FormatStampRealDiskTests", "GuestVisiblePascalTests",
+    "ImageClassifierScenarioTests", "LargeVolumeTests", "NestedContainerTests", "PartitionTests",
+    "RdosTests", "ResourceForkTests", "SosTests"
+  ],
+  "FetchAsimovSamples.ps1": [
+    "FileTypeFixtureTests", "VisiCalcTests"
+  ],
+  "FetchNetworkDisks.ps1": [
+    "FileSystemVerdictTests", "UthernetLoopbackTests", "UthernetSoftwareTests"
+  ]
+}

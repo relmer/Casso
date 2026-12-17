@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Browser/Preview/CassoLinkPreviewer.h"
-#include "CassoExplorer/Browser/BrowserLoader.h"
 #include "CassoExplorer/Browser/Preview/PictureMonitorChoice.h"
 #include "CassoExplorer/Browser/Preview/PreviewViewState.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -94,46 +93,14 @@ bool CassoLinkPreviewer::PreviewAppleDrive (const CatalogRow & row)
 
 void CassoLinkPreviewer::PreviewCassoLinkItem (const CatalogRow & row)
 {
-    bool          help = row.cassoLinkItem == CatalogRow::CassoLinkItem::Help || row.cassoLinkItem == CatalogRow::CassoLinkItem::AdtProHelp;
-    std::wstring  text = help                                                          ? std::wstring (BrowserLoader::GetHelpText (row.cassoLinkItem))
-                       : (row.cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine) ? std::wstring (L"Open it to add a connection to an Apple: a serial cable, a Wi-Fi modem, or a Casso on TCP.\r\n")
-                       : std::wstring (L"The CassoLink boot disk.\r\n\r\nBooting it starts CassoLink on the Apple, on each of its serial ports "
-                                       L"at 115,200 baud and on an Uthernet II, which gets its address by DHCP. The link is made on the "
-                                       L"first one this PC connects to. Drag it into Casso or onto a folder, or write it to a floppy.\r\n");
-    size_t        start = 0;
-    size_t        end   = 0;
-
-
-
-    std::string   bytes = TextEncoding::WideToNarrow (BrowserLoader::GetHelpText (row.cassoLinkItem));
-    HRESULT       hr    = S_OK;
-
-
+    if (row.cassoLinkItem != CatalogRow::CassoLinkItem::AddMachine)
+    {
+        return;
+    }
 
     m_previewParts.preview      = PreviewContent();
     m_previewParts.preview.kind = PreviewContent::Kind::Text;
-
-    //  The help is written out for the Windows Markdown preview, where one
-    //  is installed; otherwise the preview has the text as it is.
-    if (help && m_parts.sources.shellVerbs != nullptr && !row.hostPath.empty())
-    {
-        hr = m_parts.operations.GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (row.hostPath), std::vector<Byte> (bytes.begin(), bytes.end()));
-
-        if (SUCCEEDED (hr) && m_parts.sources.shellVerbs->HasShellPreview (row.hostPath))
-        {
-            m_previewParts.preview.kind     = PreviewContent::Kind::Shell;
-            m_previewParts.preview.hostPath = row.hostPath;
-            return;
-        }
-    }
-
-    while (start < text.size())
-    {
-        end = text.find (L"\r\n", start);
-        end = (end == std::wstring::npos) ? text.size() : end;
-        m_previewParts.preview.lines.push_back (text.substr (start, end - start));
-        start = end + 2;
-    }
+    m_previewParts.preview.lines.push_back (L"Open it to add a connection to an Apple: a serial cable, a Wi-Fi modem, or a Casso on TCP.");
 }
 
 

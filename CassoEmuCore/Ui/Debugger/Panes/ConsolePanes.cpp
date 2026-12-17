@@ -9,6 +9,7 @@
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/Source/SourcePathList.h"
+#include "Debugger/TraceFindProgress.h"
 #include "Ui/Debugger/ConsoleLinks.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
@@ -154,6 +155,37 @@ void ConsoleOutput::Append (const std::vector<std::string> & lines, const SYSTEM
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConsoleOutput::SetStatus
+//
+//  A row after the last line that is replaced in place, as a long command's
+//  progress is, and is not saved with the text; empty for none. A console
+//  at its end remains at its end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::SetStatus (const std::string & text)
+{
+    bool  atEnd = m_view->IsAtEnd();
+    int   top   = m_view->GetTopLine();
+
+
+
+    if (text == m_status)
+    {
+        return;
+    }
+
+    m_status = text;
+    m_view->UpdateRows (GetRows());
+    m_view->SetTopLine (atEnd ? m_view->GetLineCount() : top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConsoleOutput::Reflow
 //
 //  A console at its end remains at its end; otherwise the top line is the same.
@@ -219,7 +251,7 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
     {
         size_t  end = start + 1;
 
-        while (end < m_lines.size() && !DebuggerViewCommands::IsCommandGap (m_lines[end].text))
+        while (end < m_lines.size() && !DebuggerViewCommands::IsCommandGap (m_lines[end].text) && !IsRunRule (m_lines[end].text) && !IsRunRule (m_lines[end - 1].text))
         {
             end++;
         }
@@ -245,7 +277,14 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
 
 
 
-            if (DebuggerViewCommands::IsCommandGap (text))
+            if (IsRunRule (text))
+            {
+                row.cells  = { std::wstring() };
+                row.height = DebuggerViewCommands::kCommandGapHeight;
+                row.rule   = true;
+                m_rowLines.push_back (-1);
+            }
+            else if (DebuggerViewCommands::IsCommandGap (text))
             {
                 row.cells  = { std::wstring() };
                 row.height = DebuggerViewCommands::kCommandGapHeight;
@@ -271,6 +310,13 @@ std::vector<DxuiTextView::Row> ConsoleOutput::GetRows()
         start = end;
     }
 
+    if (!m_status.empty())
+    {
+        rows.push_back (DxuiTextView::Row { .cells = { std::wstring(), TextEncoding::NarrowToWide (m_status) } });
+        m_rowLines.push_back (-1);
+        m_rowLinks.emplace_back();
+    }
+
     return rows;
 }
 
@@ -292,6 +338,11 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
 
 
 
+    size_t  first  = line.find_first_not_of (' ');
+    int     gaps   = 0;
+
+
+
     for (i = 0; i < limit; i++)
     {
         bool  isGap = line[i] == ' ' && (i == 0 || (i + 1 < line.size() && line[i + 1] == ' ') || line[i - 1] == ' ');
@@ -301,10 +352,17 @@ int ConsoleOutput::GetWrapIndent (const std::string & line)
         if (isGap && i + 1 < line.size() && line[i + 1] != ' ')
         {
             indent = i + 1;
+            gaps  += (i > first) ? 1 : 0;
         }
     }
 
-    return (int) indent;
+    //  A line of several fields, as R's reply, wraps to the left edge.
+    for (; i + 1 < line.size(); i++)
+    {
+        gaps += (line[i] == ' ' && line[i + 1] == ' ' && (i + 2 >= line.size() || line[i + 2] != ' ') && i > first) ? 1 : 0;
+    }
+
+    return (gaps > 1) ? 0 : (int) indent;
 }
 
 
@@ -359,10 +417,87 @@ std::string ConsoleOutput::FormatSaved() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConsoleOutput::GetRunStart
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SYSTEMTIME ConsoleOutput::GetRunStart()
+{
+    FILETIME    created = {};
+    FILETIME    exited  = {};
+    FILETIME    kernel  = {};
+    FILETIME    user    = {};
+    FILETIME    local   = {};
+    SYSTEMTIME  start   = {};
+    BOOL        isRead  = GetProcessTimes (GetCurrentProcess(), &created, &exited, &kernel, &user);
+
+
+
+    //  Without the start time, every saved line is from an earlier run.
+    IGNORE_RETURN_VALUE (isRead, TRUE);
+    isRead = isRead && FileTimeToLocalFileTime (&created, &local) && FileTimeToSystemTime (&local, &start);
+
+    if (!isRead)
+    {
+        GetLocalTime (&start);
+    }
+
+    start.wMilliseconds = 0;
+    return start;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsoleOutput::InsertRunRule
+//
+//  Times compare to the second, as the saved lines have them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ConsoleOutput::InsertRunRule()
+{
+    SYSTEMTIME  start  = m_runStart.value_or (GetRunStart());
+    SYSTEMTIME  now    = {};
+    auto        toTick = [] (const SYSTEMTIME & time) -> uint64_t
+    {
+        FILETIME    file  = {};
+        SYSTEMTIME  whole = time;
+
+
+
+        whole.wMilliseconds = 0;
+        return SystemTimeToFileTime (&whole, &file) ? ((uint64_t) file.dwHighDateTime << 32) | file.dwLowDateTime : 0;
+    };
+    uint64_t    from   = toTick (start);
+    auto        at     = std::ranges::find_if (m_lines, [&] (const Line & line) { return toTick (line.time) >= from; });
+
+
+
+    if (at == m_lines.begin() || (at != m_lines.end() && IsRunRule (at->text)) || IsRunRule (std::prev (at)->text))
+    {
+        return;
+    }
+
+    GetLocalTime (&now);
+    m_lines.insert (at, Line { kRunRule, now, GetTimeStamp (now) });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConsoleOutput::RestoreSaved
 //
 //  A line whose time cannot be read is passed over. With `keepCurrent`, the
-//  lines written since the window opened follow the saved ones.
+//  lines written since the window opened follow the saved ones. A rule goes
+//  ahead of the first line written in this run, or after the saved lines
+//  when none is, unless a rule is there or no earlier run's line is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -402,6 +537,8 @@ void ConsoleOutput::RestoreSaved (const std::string & text, bool keepCurrent)
 
         m_lines.push_back (Line { ConsoleLinks::LinkPaths (line.substr (tab + 1)), time, GetTimeStamp (time) });
     }
+
+    InsertRunRule();
 
     m_lines.insert (m_lines.end(), std::make_move_iterator (current.begin()), std::make_move_iterator (current.end()));
 
@@ -755,6 +892,19 @@ void CommandLine::Configure()
     m_box->SetMaxLength    (256);
     m_box->SetPrompt       (ConsoleModeBar::GetPromptText (CommandMode::AppleWin));
     m_box->SetPlaceholder  (L"Command (Enter to run, HELP for help)");
+
+    //  The gray text follows each key typed, not the next frame, or it shows
+    //  for a frame against the text before the key.
+    m_box->SetPasteKeepsBreaks (true);
+    m_box->SetOnChange ([this] (const std::wstring & text)
+    {
+        if (text.find_first_of (L"\r\n") != std::wstring::npos)
+        {
+            RunPastedLines (text);
+        }
+
+        RefreshGhost();
+    });
 }
 
 
@@ -877,6 +1027,56 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::RunPastedLines
+//
+//  Text pasted with line breaks runs a line at a time, each as if typed and
+//  submitted; what follows the last break is left in the box to finish. The
+//  text is a copy, since each line replaces the box's text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::RunPastedLines (std::wstring text)
+{
+    size_t        start = 0;
+    size_t        end   = 0;
+    std::wstring  rest;
+
+
+
+    while ((end = text.find (L'\n', start)) != std::wstring::npos)
+    {
+        std::wstring  line = text.substr (start, end - start);
+
+
+
+        if (!line.empty() && line.back() == L'\r')
+        {
+            line.pop_back();
+        }
+
+        start = end + 1;
+
+        if (line.find_first_not_of (L" \t") == std::wstring::npos)
+        {
+            continue;
+        }
+
+        m_box->SetText (line);
+        Submit();
+    }
+
+    rest = text.substr (start);
+    std::erase (rest, L'\r');
+    m_box->SetText (rest);
+    m_box->SetSelection (rest.size(), rest.size());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::IsClearCommand
 //
 //  CLS or CLEAR, in either case, alone on the line, with or without a mode's
@@ -917,6 +1117,9 @@ bool CommandLine::IsClearCommand (const std::string & line)
 //
 //  CommandLine::RouteCompletionKey
 //
+//  A Tab that completes nothing is not taken, so it moves the focus to the
+//  next stop, as it does from an empty box.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
@@ -933,7 +1136,7 @@ bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
     case VK_TAB:
         isChanged = (!ev.shift && m_completion.TryAcceptSuggestion (text, result)) || m_completion.TryComplete (text, !ev.shift, result);
 
-        if (!isChanged && text.empty())
+        if (!isChanged)
         {
             return false;
         }
@@ -956,6 +1159,17 @@ bool CommandLine::RouteCompletionKey (const DxuiKeyEvent & ev)
     case VK_F7:
         ShowHistoryList();
         return true;
+
+    //  Escape empties the line; with the line empty it goes on, and
+    //  Shift+Escape closes the pane.
+    case VK_ESCAPE:
+        if (ev.shift || text.empty())
+        {
+            return false;
+        }
+
+        isChanged = true;
+        break;
 
     default:
         return false;
@@ -1487,6 +1701,7 @@ std::vector<IDxuiControl *> ConsolePane::GetControls() const
 void ConsolePane::Apply (const DebuggerViewSnapshot & snapshot)
 {
     m_commandLine.Apply (snapshot);
+    m_findProgress = snapshot.findProgress;
 }
 
 
@@ -1512,10 +1727,22 @@ void ConsolePane::SetTextZoom (float zoom)
 //
 //  ConsolePane::Tick
 //
+//  While HISTORY FIND runs, its progress is the status row under the text.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ConsolePane::Tick (int64_t nowMs)
 {
+    std::string  status;
+
+
+
+    if (m_findProgress != nullptr)
+    {
+        (void) m_findProgress->TryGetStatusText (status);
+    }
+
+    m_output.SetStatus (status);
     m_output.Reflow();
     m_output.SaveIfChanged (nowMs);
     return false;
@@ -1532,7 +1759,8 @@ bool ConsolePane::Tick (int64_t nowMs)
 //  The command line's own keys: Ctrl+C with nothing selected in it copies
 //  what is selected in the text above, since a click in the text puts the
 //  focus in the command line; Ctrl+L, which clears the output; the
-//  completion keys; and Up and Down, which walk the lines run before.
+//  completion keys; Escape, which empties the line; and Up and Down, which
+//  walk the lines run before.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1578,6 +1806,24 @@ bool ConsolePane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConsolePane::TryCancelFind
+//
+//  A cancel for a HISTORY FIND typed in the console; false with none
+//  running.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConsolePane::TryCancelFind()
+{
+    return m_findProgress != nullptr && m_findProgress->TryRequestCancel();
 }
 
 

@@ -155,6 +155,7 @@ private:
     uint64_t                                     m_recordFrom   = 0;
     uint64_t                                     m_jobStart     = 0;
     uint64_t                                     m_jobEnd       = 0;
+    std::optional<Word>                          m_softStackAddress;
     size_t                                       m_copyNext     = 0;         // the job's next keyframe to copy the record at
     std::vector<CallRecordCopy>                  m_madeCopies;
     std::vector<Byte>                            m_packed;

@@ -559,7 +559,7 @@ bool CassoLinkListActions::IsStoppedServer (const std::string & name) const
 
     return !m_context.app.links->IsStarted (name) && std::any_of (links.begin(), links.end(), [&name] (const CassoLinkSettings & settings)
     {
-        return settings.name == name && settings.transport == LinkTransport::AdtProServer;
+        return settings.name == name && settings.IsAdtProServer();
     });
 }
 

@@ -182,6 +182,7 @@ public:
         AssertClass (B::ClassifyRaw (L".po",  B::k800K),         ImageFormFactor::Floppy35,  ImageLayout::Raw, B::k800K,         L"800K .po");
         AssertClass (B::ClassifyRaw (L".dsk", B::k800K),         ImageFormFactor::Floppy35,  ImageLayout::Raw, B::k800K,         L"800K .dsk");
         AssertClass (B::ClassifyRaw (L".hdv", B::k32M),          ImageFormFactor::HardDisk,  ImageLayout::Raw, B::k32M,          L"32 MB .hdv");
+        AssertClass (B::ClassifyRaw (L".sider", 20054016),       ImageFormFactor::HardDisk,  ImageLayout::Raw, 20054016,         L"20 MB .sider");
         AssertClass (B::ClassifyRaw (L".po",  100 * B::kBlock),  ImageFormFactor::HardDisk,  ImageLayout::Raw, 100 * B::kBlock,  L"100 blocks");
         AssertClass (B::ClassifyRaw (L".img", 2880 * B::kBlock), ImageFormFactor::HardDisk,  ImageLayout::Raw, 2880 * B::kBlock, L"2,880 blocks");
         AssertClass (B::ClassifyRaw (L".hdv", B::k140K),         ImageFormFactor::Floppy525, ImageLayout::Raw, B::k140K,         L"140K .hdv is raw, not sectors");
@@ -240,6 +241,8 @@ public:
         Assert::AreEqual (std::wstring (L"5 MB"),   ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", 9728 * B::kBlock)), L"a 5 MB ProFile");
         Assert::AreEqual (std::wstring (L"10 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", 19456 * B::kBlock)), L"a 10 MB ProFile");
         Assert::AreEqual (std::wstring (L"32 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".hdv", B::k32M)));
+        Assert::AreEqual (std::wstring (L"20 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".sider", 20'054'016)), L"a 20 MB Sider");
+        Assert::AreEqual (std::wstring (L"10 MB"),  ImageClassifier::FormatSize (B::ClassifyRaw (L".sider", 10'027'008)), L"a 10 MB Sider");
     }
 
 
@@ -282,7 +285,7 @@ public:
     {
         static constexpr const wchar_t * kCandidates[] =
         {
-            L".dsk", L".do", L".po", L".woz", L".nib", L".nb2", L".hdv", L".2mg", L".2img", L".img", L".dc", L".dc42",
+            L".dsk", L".do", L".po", L".woz", L".nib", L".nb2", L".hdv", L".sider", L".2mg", L".2img", L".img", L".dc", L".dc42",
             L".image", L".iso", L".hd", L".wav", L".aif", L".aiff", L".aifc", L".mp3", L".flac", L".ogg", L".d13",
             L".txt", L".zip", L".gz", L".sdk", L".shk", L".bin", L".DSK", L".Po", L".WAV",
         };

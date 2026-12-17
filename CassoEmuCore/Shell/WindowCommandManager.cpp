@@ -58,7 +58,9 @@
 
 //  A command's case in a handler's switch. While IsHandled probes, the case
 //  returns before its body, so a command with a case is found without
-//  running it.
+//  running it. In a group of labels with one body, write the macro for the
+//  last label only and plain case labels for the others, so no statement
+//  falls through into the next label.
 #define COMMAND_CASE(id)  case id: if (m_isProbing) { return true; }
 
 
@@ -196,7 +198,7 @@ WindowCommandRoute WindowCommandManager::GetCommandRoute (int id)
     if      (id >= IDM_EDIT_COPY_TEXT && id <= IDM_EDIT_PASTE)              { route = WindowCommandRoute::Edit; }
     else if (id >= IDM_FILE_OPEN      && id <= IDM_FILE_EXIT)               { route = WindowCommandRoute::File; }
     else if (id == IDM_FILE_SAVE_STATE || id == IDM_FILE_LOAD_STATE)        { route = WindowCommandRoute::File; }
-    else if (id >= IDM_MACHINE_RESET  && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
+    else if (id >= IDM_MACHINE_REBOOT && id <= IDM_MACHINE_ARROWS_PADDLE)   { route = WindowCommandRoute::Machine; }
     else if (id >= IDM_DISK_INSERT1   && id <= IDM_DISK_WP2)                { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_SALVAGE1  || id == IDM_DISK_SALVAGE2)           { route = WindowCommandRoute::Disk; }
     else if (id == IDM_DISK_OPEN_CASSO_EXPLORER)                            { route = WindowCommandRoute::Disk; }
@@ -544,6 +546,31 @@ bool WindowCommandManager::OnEditCommand (int id)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetMachineRestart
+//
+//  The toolbar's Reboot, Ctrl+Shift+B and the debugger's Reboot all send
+//  IDM_MACHINE_REBOOT here. Memory, cards and disks survive a reboot, so no
+//  power cycle warning appears for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+MachineRestart WindowCommandManager::GetMachineRestart (int id)
+{
+    switch (id)
+    {
+        case IDM_MACHINE_RESET:      return MachineRestart::Reset;
+        case IDM_MACHINE_REBOOT:     return MachineRestart::Reboot;
+        case IDM_MACHINE_POWERCYCLE: return MachineRestart::PowerCycle;
+        default:                     return MachineRestart::None;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OnMachineCommand
 //
 //  The Machine menu: reset, power cycle, pause, step, speed, and the input
@@ -571,16 +598,23 @@ bool WindowCommandManager::OnMachineCommand (int id)
 {
     switch (id)
     {
-        COMMAND_CASE (IDM_MACHINE_RESET)
+        case IDM_MACHINE_RESET:
+        case IDM_MACHINE_REBOOT:
         COMMAND_CASE (IDM_MACHINE_POWERCYCLE)
         {
-            if (id == IDM_MACHINE_RESET)
+            MachineRestart  restart = GetMachineRestart (id);
+
+            if (restart == MachineRestart::Reset)
             {
                 m_shell.RequestReset();
             }
-            else
+            else if (restart == MachineRestart::Reboot)
             {
                 m_shell.PostCommand (static_cast<WORD> (id));
+            }
+            else if (!m_shell.TryPowerCycle())
+            {
+                break;
             }
 
             //  A restart runs the machine: a paused CPU thread drains its
@@ -808,12 +842,10 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        // Either one changes what is on the desk and how much room the scene
-        // has, so the scene is reset to frame it, as Ctrl+0 does.
+        // The setter posts the Ctrl+0 reset.
         COMMAND_CASE (IDM_VIEW_AUTOHIDE_DRIVES)
         {
             m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
-            m_shell.m_scene->ResetSceneView();
             break;
         }
 
@@ -827,6 +859,7 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
+        // The setter posts the Ctrl+0 reset.
         COMMAND_CASE (IDM_VIEW_MONITOR_FRAME)
         {
             m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
@@ -841,7 +874,7 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_FLOPPIES_ON_DESK)
+        case IDM_VIEW_FLOPPIES_ON_DESK:
         COMMAND_CASE (IDM_VIEW_HARD_DISKS_ON_DESK)
         {
             // A move changes what the scene has to fit, so the view and the
@@ -880,11 +913,11 @@ bool WindowCommandManager::OnViewCommand (int id)
 
             if (!m_shell.m_renderer->GetD3D().IsFullscreen())
             {
-                SIZE  desired = m_shell.m_window->GetClientSizeForFramebufferPx (
-                                    kFramebufferWidthPx,
-                                    kFramebufferHeightPx);
-
-                SetWindowClientSize ((int) desired.cx, (int) desired.cy);
+                ResizeClientUntilSettled ([this] (SIZE & outTarget)
+                {
+                    outTarget = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx, kFramebufferHeightPx);
+                    return true;
+                });
             }
 
             break;
@@ -908,7 +941,7 @@ bool WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_VIEW_DISK2_LOG)
+        case IDM_VIEW_DISK2_LOG:
         COMMAND_CASE (IDM_VIEW_INPUT_LOG)
         {
             m_shell.m_debugger->OpenDebuggerLog ((id == IDM_VIEW_DISK2_LOG) ? DebugLogKind::Disk : DebugLogKind::Input);
@@ -969,12 +1002,14 @@ bool WindowCommandManager::OnViewCommand (int id)
 //
 //  TryGetZoomGeometry
 //
-//  The picture's size at 100%, the chrome around it, and the current zoom,
-//  read from the client width relative to the 100% client size. The chrome
-//  bands around the picture are a fixed size, so only the picture is scaled.
-//  The difference between the client sizes for the framebuffer and twice the
-//  framebuffer is the size of the picture, and the rest is chrome. False
-//  while fullscreen.
+//  The picture's size at 100%, the chrome around it, and the current zoom.
+//  The chrome bands around the picture are a fixed size, so only the picture
+//  is scaled. The difference between the client sizes for the framebuffer
+//  and twice the framebuffer is the size of the picture, and the rest is
+//  chrome. Those sizes are measured without widening the window to the drive
+//  row, which would make the two widths equal. The picture keeps its aspect
+//  ratio, so the zoom is the smaller of the zooms its width and height allow.
+//  False while fullscreen.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -998,8 +1033,8 @@ bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
         return false;
     }
 
-    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx);
-    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2);
+    fullClient       = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx,     kFramebufferHeightPx,     false);
+    doubleClient     = m_shell.m_window->GetClientSizeForFramebufferPx (kFramebufferWidthPx * 2, kFramebufferHeightPx * 2, false);
     out.framebufferW = (int) (doubleClient.cx - fullClient.cx);
     out.framebufferH = (int) (doubleClient.cy - fullClient.cy);
     out.insetW       = (int) fullClient.cx - out.framebufferW;
@@ -1010,7 +1045,8 @@ bool WindowCommandManager::TryGetZoomGeometry (ZoomGeometry & out)
         return false;
     }
 
-    out.percent = MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW);
+    out.percent = std::min (MulDiv (rcClient.right - rcClient.left - out.insetW, kFullZoomPercent, out.framebufferW),
+                            MulDiv (rcClient.bottom - rcClient.top - out.insetH, kFullZoomPercent, out.framebufferH));
 
     return true;
 }
@@ -1052,23 +1088,66 @@ int WindowCommandManager::GetZoomPercent()
 
 void WindowCommandManager::SetZoomPercent (int percent)
 {
-    ZoomGeometry  geometry;
-    SIZE          targetClient = {};
-    int           target       = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
+    int  target = std::clamp (percent, kMinZoomPercent, kMaxZoomPercent);
 
 
 
-    if (!TryGetZoomGeometry (geometry))
+    ResizeClientUntilSettled ([this, target] (SIZE & outTarget)
     {
-        return;
-    }
+        ZoomGeometry  geometry;
+        bool          hasTarget = TryGetZoomGeometry (geometry);
 
-    targetClient.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
-    targetClient.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
 
-    if (!IsBelowMinimumClient (targetClient))
+
+        if (hasTarget)
+        {
+            outTarget.cx = geometry.insetW + MulDiv (geometry.framebufferW, target, kFullZoomPercent);
+            outTarget.cy = geometry.insetH + MulDiv (geometry.framebufferH, target, kFullZoomPercent);
+            hasTarget    = !IsBelowMinimumClient (outTarget);
+        }
+
+        return hasTarget;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResizeClientUntilSettled
+//
+//  The chrome around the picture is laid out for the window's width: the
+//  toolbar and the drive bar change height as the window narrows. A target
+//  worked out at one width is a little off at another, so the target is
+//  worked out again at the new size, and the window resized again, until it
+//  holds. getTarget returns false when there is no size to go to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WindowCommandManager::ResizeClientUntilSettled (const std::function<bool (SIZE & outTarget)> & getTarget)
+{
+    SIZE  target    = {};
+    RECT  client    = {};
+    bool  isSettled = false;
+
+
+
+    for (int pass = 0; pass < kMaxResizePasses && !isSettled; pass++)
     {
-        SetWindowClientSize ((int) targetClient.cx, (int) targetClient.cy);
+        if (!getTarget (target))
+        {
+            break;
+        }
+
+        isSettled = GetClientRect (m_shell.m_hwnd, &client) &&
+                    client.right - client.left == target.cx && client.bottom - client.top == target.cy;
+
+        if (!isSettled)
+        {
+            SetWindowClientSize ((int) target.cx, (int) target.cy);
+        }
     }
 }
 
@@ -1337,8 +1416,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
 
     switch (id)
     {
-        COMMAND_CASE (IDM_DISK_INSERT1)
-        COMMAND_CASE (IDM_DISK_INSERT2)
+        case IDM_DISK_INSERT1:
+        case IDM_DISK_INSERT2:
         COMMAND_CASE (IDM_DISK_INSERT3)
         {
             if (target.isBuiltIn35 && m_shell.m_scene)
@@ -1353,8 +1432,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_EJECT1)
-        COMMAND_CASE (IDM_DISK_EJECT2)
+        case IDM_DISK_EJECT1:
+        case IDM_DISK_EJECT2:
         COMMAND_CASE (IDM_DISK_EJECT3)
         {
             if (target.isBuiltIn35)
@@ -1369,8 +1448,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_WP1)
-        COMMAND_CASE (IDM_DISK_WP2)
+        case IDM_DISK_WP1:
+        case IDM_DISK_WP2:
         COMMAND_CASE (IDM_DISK_WP3)
         {
             // The toggle runs on the CPU thread (like mount / eject) so its
@@ -1383,8 +1462,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_SALVAGE1)
-        COMMAND_CASE (IDM_DISK_SALVAGE2)
+        case IDM_DISK_SALVAGE1:
+        case IDM_DISK_SALVAGE2:
         COMMAND_CASE (IDM_DISK_SALVAGE3)
         {
             // Stays on the UI thread: the flow opens Dxui modals.
@@ -1411,8 +1490,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_INSPECT1)
-        COMMAND_CASE (IDM_DISK_INSPECT2)
+        case IDM_DISK_INSPECT1:
+        case IDM_DISK_INSPECT2:
         COMMAND_CASE (IDM_DISK_INSPECT3)
         {
             if (target.IsDiskIi())
@@ -1423,8 +1502,8 @@ bool WindowCommandManager::OnDiskCommand (int id)
             break;
         }
 
-        COMMAND_CASE (IDM_DISK_THUMBNAIL1)
-        COMMAND_CASE (IDM_DISK_THUMBNAIL2)
+        case IDM_DISK_THUMBNAIL1:
+        case IDM_DISK_THUMBNAIL2:
         COMMAND_CASE (IDM_DISK_THUMBNAIL3)
         {
             if (target.IsDiskIi())

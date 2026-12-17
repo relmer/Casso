@@ -215,6 +215,8 @@ HRESULT Disk2AudioSource::LoadSamples (
 
     CBRAEx (devicesDir != nullptr && mechanism != nullptr && targetSampleRate != 0, E_INVALIDARG);
 
+    m_minRestartSamples = targetSampleRate / 100;
+
     baseDir = fs::path (devicesDir);
     mechDir = baseDir / mechanism;
 
@@ -515,9 +517,14 @@ void Disk2AudioSource::OnHeadStep (int newQt)
         // OR a seek burst whose previous sample already ran out.
         // In both cases restart from sample 0 so the listener hears
         // a continuous buzz, not silence-with-occasional-clicks.
+        // A step less than 10 ms into the running click doesn't restart it.
         m_seekMode = withinSeekWindow;
-        m_headBuf  = &m_stepBuf;
-        m_headPos  = 0;
+
+        if (!previousStillPlaying || m_headPos >= m_minRestartSamples)
+        {
+            m_headBuf = &m_stepBuf;
+            m_headPos = 0;
+        }
     }
 
     m_lastStepCycle = m_currentCycle;

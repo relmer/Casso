@@ -6,6 +6,7 @@
 #include "Devices/Disk/Store/ExternalChangeMonitor.h"
 #include "Devices/Disk/Store/ExternalChangeActions.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -102,6 +103,33 @@ public:
             L"the user's own write-protect must not come back as somebody else's edit");
         Assert::AreEqual ((size_t) 0, rig.questions.size(),
             L"and it must not raise the question either");
+    }
+
+
+
+    TEST_METHOD (SettingRealSpeedOnAWozIsNotReportedAsAChangeFromOutside)
+    {
+        SharedImageRig  rig;
+        std::string     wozPath = "C:\\work\\Loader.woz";
+        bool            isOn    = false;
+
+
+
+        rig.files[wozPath] = MakeWoz();
+        rig.Stamp (wozPath);
+
+        AssertSucceeded (rig.store.Mount (kSlot, kDrive, wozPath));
+
+        //  With unsaved guest writes, a change from outside raises the question.
+        rig.store.GetImage (kSlot, kDrive)->WriteBit (0, 0, 1);
+
+        AssertSucceeded (rig.store.GetFlusher().SetImageRealSpeed (kSlot, kDrive, true));
+
+        rig.FireAndSettle (wozPath);
+
+        Assert::IsTrue (WozRealSpeedTag::TryRead (rig.files[wozPath], isOn) && isOn, L"the key is in the file");
+        Assert::AreEqual ((size_t) 0, rig.reports.size(), L"Casso's write is not somebody else's edit");
+        Assert::AreEqual ((size_t) 0, rig.questions.size(), L"and it must not raise the question");
     }
 
 

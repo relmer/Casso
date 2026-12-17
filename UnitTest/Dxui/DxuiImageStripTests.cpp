@@ -343,6 +343,62 @@ public:
     }
 
 
+    //  With the labels outside, each balloon is centered on the playhead,
+    //  and near an end it moves in just far enough to stay over the pictures.
+    TEST_METHOD (OutsideBalloonsStayOverThePictures)
+    {
+        DxuiImageStrip         strip;
+        RecordingStripSource   source;
+        MockDxuiTextRenderer   text;
+        MockDxuiPainter        painter;
+        MockDxuiTheme          theme;
+        DxuiDpiScaler          scaler;
+        RECT                   pictures = {};
+        RECT                   top      = {};
+        RECT                   bottom   = {};
+        LONG                   line     = 0;
+
+
+
+        source.hasPlayhead    = true;
+        source.playheadTop    = L"6:41:47 PM";
+        source.playheadBottom = L"(Power + 1:00:00.000)";
+
+        strip.SetSource        (&source);
+        strip.SetAspect        (s_kStripAspect);
+        strip.SetTextRenderer  (&text);
+        strip.SetLabelsOutside (true);
+        strip.Layout           (RECT { 0, 100, 600, 134 }, true, scaler);
+
+        pictures = strip.GetPicturesRect();
+
+        source.playhead = (float) source.cells / 2.0f;
+        strip.Paint (painter, text, theme, false, false, true);
+
+        line = (LONG) std::lround (strip.GetLineAlong (source.playhead));
+        top  = strip.GetTopBalloon().GetPlacementAnchor();
+
+        Assert::IsTrue (top.right > top.left, L"the balloon is measured");
+        Assert::IsTrue (std::abs ((top.left + top.right) / 2 - line) <= 1, L"centered on the line in the middle");
+
+        source.playhead = (float) source.cells - 0.01f;
+        strip.Paint (painter, text, theme, false, false, true);
+
+        top    = strip.GetTopBalloon().GetPlacementAnchor();
+        bottom = strip.GetBottomBalloon().GetPlacementAnchor();
+
+        Assert::AreEqual (pictures.right, top.right,    L"at the end, moved in to the pictures' right edge");
+        Assert::AreEqual (pictures.right, bottom.right, L"both of them");
+
+        source.playhead = 0.01f;
+        strip.Paint (painter, text, theme, false, false, true);
+
+        top = strip.GetTopBalloon().GetPlacementAnchor();
+
+        Assert::AreEqual (pictures.left, top.left, L"at the start, moved in to the left edge");
+    }
+
+
     //  With the labels outside, the preview's anchor takes in the balloon
     //  above the strip and the one below, so a preview placed either way
     //  covers neither.

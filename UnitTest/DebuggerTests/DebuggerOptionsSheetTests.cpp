@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Ui/Debugger/CDebuggingOptionsPage.h"
 #include "Ui/Debugger/DebuggerOptionsSheet.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/DisassemblyOptionsPage.h"
@@ -45,6 +46,29 @@ public:
         Assert::IsNotNull (sheet.GetDisassemblyPage());
         Assert::AreEqual  (std::wstring (L"History"),     sheet.GetHistoryPage()->GetTitle());
         Assert::AreEqual  (std::wstring (L"Disassembly"), sheet.GetDisassemblyPage()->GetTitle());
+    }
+
+
+    TEST_METHOD (TheCDebuggingPageShowsAndReturnsTheNoticeSetting)
+    {
+        DebuggerOptionsSheet  sheet;
+        DebuggerOptions       current;
+        ReverseBudgetRange    range   = { 1, 1000, 99 };
+
+
+
+        current.isCc65NoticeShown = false;
+        sheet.BuildForTest (current, range);
+
+        Assert::IsNotNull (sheet.GetCDebuggingPage());
+        Assert::AreEqual  (std::wstring (L"C debugging"),                      sheet.GetCDebuggingPage()->GetTitle());
+        Assert::AreEqual  (std::wstring (L"Show the cc65 debug file notice"),  std::wstring (CDebuggingOptionsPage::kpszNoticeLabel));
+        Assert::IsFalse   (sheet.GetCDebuggingPage()->GetNoticeCheckbox().IsChecked());
+        Assert::IsFalse   (sheet.GetOptions().isCc65NoticeShown);
+
+        sheet.GetCDebuggingPage()->GetNoticeCheckbox().SetChecked (true);
+
+        Assert::IsTrue (sheet.GetOptions().isCc65NoticeShown);
     }
 
 
@@ -103,7 +127,7 @@ public:
         current.disassembly.Set (Option::CodeBytes, false);
         sheet.BuildForTest (current, range);
 
-        for (i = 0; i < DisassemblyOptions::kOptionCount; i++)
+        for (i = 0; i < DisassemblyOptions::kPageOptionCount; i++)
         {
             Assert::AreEqual (current.disassembly.IsOn ((Option) i),
                               sheet.GetDisassemblyPage()->GetCheckbox ((Option) i).IsChecked(),

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Reverse/HistoryPlayhead.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 
 
 
@@ -49,6 +50,31 @@ void HistoryPlayhead::SetTime (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HistoryPlayhead::LabelTime
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryPlayhead::LabelTime (
+    uint64_t        cycle,
+    uint64_t        wallTime,
+    std::wstring  & outTop,
+    std::wstring  & outBottom)
+{
+    outTop    = DebuggerStatusText::FormatWallClock (wallTime, LOCALE_NAME_USER_DEFAULT);
+    outBottom = DebuggerStatusText::GetPowerText (cycle, LOCALE_NAME_USER_DEFAULT);
+
+    if (outTop.empty())
+    {
+        outTop.swap (outBottom);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HistoryPlayhead::SetBegin
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -59,6 +85,7 @@ void HistoryPlayhead::SetBegin (
 {
     m_beginCycle.store (cycle,    std::memory_order_release);
     m_beginWall.store  (wallTime, std::memory_order_release);
+    m_hasBegun.store   (true,     std::memory_order_release);
 }
 
 
@@ -226,6 +253,31 @@ bool HistoryPlayhead::LabelAt (
     std::wstring  & outBottom) const
 {
     return Label (cycle, m_wallTimes.GetWallTimeAt (cycle), outTop, outBottom);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryPlayhead::GetEndLabel
+//
+//  Where history ends, by the labeler's top line, in the format of
+//  GetLeadingLabel.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HistoryPlayhead::GetEndLabel() const
+{
+    std::wstring  top;
+    std::wstring  bottom;
+
+
+
+    (void) LabelAt (m_endCycle.load (std::memory_order_acquire), top, bottom);
+
+    return top;
 }
 
 

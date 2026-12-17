@@ -13,6 +13,7 @@
 #include "Seams/IShellIcons.h"
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
 
 //  The Theme menu's rows, in order, by the theme each one selects: Casso's
 //  themes in Casso's order, then Windows' dark and light and Follow system.
@@ -135,13 +136,17 @@ void ExplorerThemes::AdoptSystemColors()
 
 void ExplorerThemes::Apply()
 {
+    bool  isCassoTheme = IsCassoThemeName (m_context.prefs.theme);
+
+
+
     AdoptSystemColors();
 
     m_context.theme = &CassoExplorerShell::ChooseTheme (m_context.prefs.theme, DxuiWindowsThemeColors::Instance().IsDarkMode(), m_lightTheme, m_darkTheme);
 
-    //  Casso's own themes lend their chrome colors; the skeuomorphic one has
-    //  no scene to draw here, so it is colors only.
-    if (IsCassoThemeName (m_context.prefs.theme))
+    //  A Casso theme supplies the chrome colors and the typography. The
+    //  skeuomorphic one has no scene to draw here.
+    if (isCassoTheme)
     {
         m_cassoTheme = CassoTheme::MakeByName (m_context.prefs.theme);
         m_context.theme      = &m_cassoTheme;
@@ -161,6 +166,7 @@ void ExplorerThemes::Apply()
     }
 
     m_context.tabManager.ApplyTheme (*m_context.theme);
+    m_context.linkWizard.ApplyTheme (m_context.theme);
 
     //  An icon with a version for each surface, as a partition's, is drawn
     //  for the theme's.

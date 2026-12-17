@@ -57,6 +57,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/MachineDefinitions.h"
+#include "Shell/FloppyTurboGovernor.h"
 #include "Shell/FrameCycleBudget.h"
 #include "Shell/FramePacing.h"
 #include "Shell/Input/AppleKeyMapping.h"
@@ -232,17 +233,28 @@ void EmulatorShell::OnCpuThreadStop()
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
+    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
 
 
 
     // Journaled before it is applied, so the stamp is the boundary the
-    // machine was at when the reset, power cycle or disk change landed.
-    if (m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
+    // machine was at when the reset, power cycle or disk change landed. A
+    // power cycle that discards history is not part of it.
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }
 
     CpuCommandDispatcher::Dispatch (cmd, { *this, *m_disks, *m_audio, *m_tapeDeck, *m_debugger });
+
+    // After the power cycle warning, the machine starts fresh: recording
+    // begins again at the new power-on, which drops the keyframes, the input
+    // journal and the timeline's pictures of the history before it.
+    if (isDiscard)
+    {
+        m_debugger->GetHistory().StopRecording();
+        m_debugger->GetHistory().StartRecording();
+    }
 }
 
 
@@ -281,6 +293,41 @@ void EmulatorShell::StepInstruction()
 
     m_renderer->RenderFramebuffer();
     m_renderer->PublishFramebuffer();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartFromSlotOnce
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::StartFromSlotOnce (int slot)
+{
+    m_machine.StartFromSlotOnce (slot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelInstall
+//
+//  A reset, a power cycle or another machine ends the SiderWare installer,
+//  so its closing text never appears. The install's speed and remaining
+//  typing steps are cleared here instead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::CancelInstall()
+{
+    m_isInstallTurbo.store (false, std::memory_order_release);
+    m_clipboardManager->CancelTypingSteps();
 }
 
 
@@ -419,6 +466,21 @@ void EmulatorShell::HoldAppleKeysThroughReset (bool openApple, bool closedApple)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HoldEscapeThroughReset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::HoldEscapeThroughReset()
+{
+    m_machine.HoldEscapeThroughReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConnectSerialPort
 //
 //  A machine without the port returns an error the dispatcher ignores. A
@@ -515,6 +577,7 @@ void EmulatorShell::RequestReset()
     bool         foreground  = false;
     bool         openApple   = false;
     bool         closedApple = false;
+    bool         escape      = false;
     std::string  payload;
 
 
@@ -523,6 +586,7 @@ void EmulatorShell::RequestReset()
     foreground  = processId == GetCurrentProcessId();
     openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
     closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
     {
@@ -534,6 +598,11 @@ void EmulatorShell::RequestReset()
         payload += "closed";
     }
 
+    if (escape)
+    {
+        payload += " escape";
+    }
+
     PostCommand (IDM_MACHINE_RESET, payload);
 }
 
@@ -543,31 +612,85 @@ void EmulatorShell::RequestReset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ApplyTapeTurbo
+//  ApplyLoadTurbo
 //
-//  Runs a tape load at Maximum speed while the governor returns true, and
-//  restores the user's own speed as soon as it returns false. Only a change is
-//  written.
+//  Runs a floppy or tape load at Maximum speed while its governor returns
+//  true, or a SiderWare install while m_isInstallTurbo is set, and
+//  restores the user's speed when all of them end. Only a change is written.
+//  The clock is the CPU's cycle count, not the bus cycle, which advances only
+//  on an I/O access and stops in a loop that doesn't touch I/O.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::ApplyTapeTurbo()
+void EmulatorShell::ApplyLoadTurbo()
 {
-    uint64_t  now    = *m_machine.GetCpu()->GetBusCyclePtr();
-    bool      isFast = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(),
-                                                              m_machine.GetTape().GetDeck(),
-                                                              now,
-                                                              (double) m_machine.GetConfig().clockSpeed);
+    MachineRefs          & refs        = m_machine.GetRefs();
+    FloppyTurboGovernor  & floppyTurbo = m_disks->GetFloppyTurbo();
+    uint64_t               now         = *m_machine.GetCpu()->GetCycleCounterPtr();
+    double                 clockHz     = (double) m_machine.GetConfig().clockSpeed;
+    bool                   isEnabled   = m_disks->IsFastFloppyLoading() && m_machine.GetConfig().fastFloppies;
+    bool                   hadActivity = FloppyTurboGovernor::ConsumeActivity (refs.diskControllers, refs.floppy35Drives);
+    bool                   isFloppy    = false;
+    bool                   isTape      = false;
+    TurboReason            reason      = TurboReason::None;
 
 
+
+    floppyTurbo.Observe (hadActivity, now);
+
+    isFloppy = floppyTurbo.ShouldRunAtMaximum (isEnabled, now, clockHz);
+    isTape   = TapeTurboGovernor::ShouldRunAtMaximum (m_tapeDeck->IsFastTapeLoading(), m_machine.GetTape().GetDeck(), now, clockHz);
+    reason   = ChooseTurboReason (m_cpuManager.GetSpeedMode() == SpeedMode::Maximum, m_isInstallTurbo.load (std::memory_order_acquire), isFloppy, isTape);
 
     // Not silenced. At Maximum speed the audio path keeps only what fits in
-    // real time and drops the rest, faded at each cut, so the load plays as
-    // slices of the tape at its true pitch -- the data's rasp, not a chirp.
-    if (isFast != m_cpuManager.IsMaximumOverride())
+    // real time and drops the rest, faded at each cut, so the sound of a load
+    // is slices of the tape or the drive at true pitch, not a chirp.
+    if (reason != m_cpuManager.GetTurboReason())
     {
-        m_cpuManager.SetMaximumOverride (isFast);
+        m_cpuManager.SetTurboReason (reason);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UpdateAcceleratorSlowdown
+//
+//  A frame is slow when most of its cycles ran at the machine's clock. The
+//  shown turbo reason is updated here too, since both set the status bar's
+//  speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateAcceleratorSlowdown()
+{
+    Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    AcceleratorSpeedSample    sample;
+
+
+
+    //  A new machine starts with a new governor. An accelerator turned off in
+    //  the settings is reported as off from the first frame.
+    if (accelerator != m_governedAccelerator)
+    {
+        m_governedAccelerator = accelerator;
+        m_slowdownGovernor.Reset ((accelerator != nullptr && !m_machine.GetConfig().accelerator) ? SlowdownReason::Off
+                                                                                                 : SlowdownReason::None);
+    }
+
+    if (accelerator != nullptr)
+    {
+        sample = accelerator->TakeSpeedSample();
+        m_slowdownGovernor.Observe (sample.slowCycles * 2 > sample.cycles, sample.reason);
+    }
+
+    m_cpuManager.SetSlowdownReason (m_slowdownGovernor.GetShownReason());
+
+    m_turboDisplay.Observe (m_cpuManager.GetTurboReason());
+    m_cpuManager.SetShownTurboReason (m_turboDisplay.GetShownReason());
 }
 
 
@@ -605,12 +728,12 @@ void EmulatorShell::RunOneFrame()
 
 void EmulatorShell::RunCpuThreadFrame()
 {
-    // Recording pauses at a Maximum speed the user chose, and running the
-    // machine from the past makes it live again.
-    m_debugger->GetHistory().RecordFrame (m_cpuManager.IsUserMaximumSpeed());
+    // Running the machine from the past makes it live again.
+    m_debugger->GetHistory().RecordFrame();
 
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();
+    UpdateAcceleratorSlowdown();
     ReportUthernetListenFailures();
 
     m_renderer->PublishFrameIfChanged();
@@ -803,6 +926,11 @@ void EmulatorShell::ExecuteCpuSlices()
 
         // Feed the next paste character if available; the slice budget is
         // the guest-time currency the settle pacing is measured in.
+        if (!isBehindLive && m_clipboardManager->AdvanceTypingSteps (GetMainRamBuffer(), GetAuxRamBuffer(), sliceTarget) == ClipboardManager::TypingStepAction::ClearInstallTurbo)
+        {
+            m_isInstallTurbo.store (false, std::memory_order_release);
+        }
+
         pasted = isBehindLive ? 0 : m_clipboardManager->DrainPasteBuffer (sliceTarget);
 
         if (pasted != 0)
@@ -870,7 +998,7 @@ void EmulatorShell::ExecuteCpuSlices()
         // The recorder stops itself at the end of the tape and refreshes what
         // the deck shows, on emulated time like everything else here.
         m_machine.GetTape().GetDeck().Update (*m_machine.GetCpu()->GetBusCyclePtr());
-        ApplyTapeTurbo();
+        ApplyLoadTurbo();
 
         if (m_machine.GetTape().GetDeck().HasPendingRecording())
         {

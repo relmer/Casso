@@ -126,6 +126,7 @@ enum class DebugVerb
     EditBreakpoint,
     ChangeBreakpoint,
     SaveBreakpoints,
+    LoadBreakpoints,
     SetBreakpointName,
     SetBreakpointLog,
     ListBreakpointLogs,
@@ -262,9 +263,11 @@ enum class DebugVerb
     ShowHistory,
     SetHistory,
     SaveHistory,
+    FindHistory,
     ListPanels,
     OpenPanel,
     ClosePanel,
+    ShowPanel,
     ShowOutputFormat,
     SetOutputFormat,
 
@@ -302,6 +305,7 @@ struct DebugCommand
 
     std::vector<Byte>        values;
     std::vector<Byte>        mask;   // per byte of values: bits a search must match
+    std::vector<Word>        moreAddresses;   // BP: the addresses after a1, for one breakpoint at each
     Expression               expression;
     std::string              text;
     std::string              symbolTable;
@@ -312,6 +316,11 @@ struct DebugCommand
     uint32_t                 count              = 0;
     std::optional<uint64_t>  budget;
     std::optional<uint64_t>  fromCycle;   // HISTORY: the window starts at the first entry at or after this cycle
+    std::optional<uint64_t>  toCycle;     // HISTORY SAVE: the span ends before the first entry at or after this cycle
+    bool                     isFromLastStop     = false;   // HISTORY SAVE: the span is from the stop before the last to now
+    bool                     isBackward         = false;   // HISTORY FIND: toward older entries
+    bool                     isCaseMatched      = false;   // HISTORY FIND: case matters
+    std::optional<uint32_t>  timeLimit;                    // HISTORY FIND: the most seconds to search for
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 

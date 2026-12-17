@@ -111,6 +111,7 @@ namespace DebuggerTests
         using DebuggerWindow::GetTextZooms;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::FindPaneForTest;
+        using DebuggerWindow::FocusPaneForTest;
         using DebuggerWindow::GetMemoryGroup;
         using DebuggerWindow::GetConsolePane;
         using DebuggerWindow::FocusControl;
@@ -171,6 +172,23 @@ namespace DebuggerTests
 
 
             GetWatchesPane().GetList()->Paint (painter, text, theme);
+        }
+
+        //  The Autos pane, which lists what the instruction touches.
+        WatchesPane & GetAutosPane()
+        {
+            return *static_cast<WatchesPane *> (FindPaneForTest (DebuggerLayout::kAutos));
+        }
+
+        void  PaintAutos()
+        {
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+
+
+
+            GetAutosPane().GetList()->Paint (painter, text, theme);
         }
     };
 
@@ -408,6 +426,7 @@ namespace DebuggerTests
 
 
             Assert::IsNotNull (found, pane.c_str());
+            Logger::WriteMessage (std::format (L"active={} shown={} b={},{},{},{}", window.GetDockSite()->GetPaneLayout().ToText(), over->IsVisible(), bounds.left, bounds.top, bounds.right, bounds.bottom).c_str());
             Assert::IsTrue    (over->IsVisible() && bounds.right > bounds.left && bounds.bottom > bounds.top, L"the pane is on screen");
 
             for (IDxuiControl * control : found->GetControls())
@@ -465,6 +484,18 @@ namespace DebuggerTests
 
 
 
+        //  A pane brought to the front of its group, as the default layout
+        //  can have it behind another tab.
+        static void ShowPane (TextSizeWindow & window, const std::wstring & pane)
+        {
+            DxuiPaneLayout  layout = window.GetDockSite()->GetPaneLayout();
+
+            (void) layout.Activate (pane);
+            window.GetDockSite()->SetPaneLayout (layout);
+        }
+
+
+
         TEST_METHOD (CtrlWheelOverTheDisassemblyZoomsOnlyTheDisassembly)
         {
             CassoTheme          theme  = CassoTheme::MakeSkeuomorphic();
@@ -476,6 +507,8 @@ namespace DebuggerTests
 
             scaler.SetDpi (96);
             window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            ShowPane (window, DebuggerLayout::GetCodePaneId (0));
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
 
             CheckZoomsOnlyThePane (window, DebuggerLayout::GetCodePaneId (0), window.GetCodeList (0));
@@ -494,6 +527,8 @@ namespace DebuggerTests
 
             scaler.SetDpi (96);
             window.OnCreate();
+            window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            ShowPane (window, DebuggerLayout::kRegisters);
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
 
             CheckZoomsOnlyThePane (window, DebuggerLayout::kRegisters, window.FindPaneForTest (DebuggerLayout::kRegisters)->GetLists().front());
@@ -985,10 +1020,24 @@ namespace DebuggerTests
 
             for (size_t i = 0; i < window.GetChildCount(); i++)
             {
+                DxuiDockSite  * site = dynamic_cast<DxuiDockSite *> (window.GetChild (i));
+
                 CollectShown (window.GetChild (i), shown);
+
+                //  A docked group's tabs and title bar buttons are stops,
+                //  though the site paints the groups rather than keeping
+                //  them as children.
+                for (size_t g = 0; site != nullptr && g < site->GetGroupCount(); g++)
+                {
+                    if (site->GetGroup (g)->IsVisible() && site->GetGroup (g)->GetActiveContent() != nullptr)
+                    {
+                        shown.insert (site->GetGroup (g));
+                    }
+                }
             }
 
-            for (size_t i = 0; i < shown.size() * 2; i++)
+            //  A group or a toolbar is several stops in a row.
+            for (size_t i = 0; i < shown.size() * 8; i++)
             {
                 window.Press (VK_TAB);
                 reached.insert (window.GetFocused());
@@ -1063,13 +1112,14 @@ namespace DebuggerTests
 
             Build (window);
             window.TakeSnapshot (before);
-            window.PaintWatches();
+            window.FocusPaneForTest (DebuggerLayout::kAutos);
+            window.PaintAutos();
 
             //  Row 0 is register A.
-            window.GetWatchesPane().BeginEdit (0, 1);
+            window.GetAutosPane().BeginEdit (0, 1);
             window.TakeSnapshot (after);
             window.Type (L"42");
-            window.GetWatchesPane().EndEdit (true);
+            window.GetAutosPane().EndEdit (true);
 
             Assert::AreEqual ((size_t) 1, host.commands.size(), L"one line runs");
             Assert::AreEqual (std::string ("R A 42"), host.commands.front(), L"the value goes to A, where the edit began");
@@ -1125,6 +1175,7 @@ namespace DebuggerTests
 
         static void  EditWatch (TextSizeWindow & window)
         {
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.PaintWatches();
             window.FocusControl (window.GetWatchesPane().GetList());
             window.GetWatchesPane().GetList()->ClickRow (0, false, false);
@@ -1154,7 +1205,8 @@ namespace DebuggerTests
             scaler.SetDpi (96);
             window.OnCreate();
             layout = window.GetDockSite()->GetPaneLayout();
-            Assert::IsTrue (layout.TabWith (DebuggerLayout::kConsole, DebuggerLayout::kCode), L"the console is a tab of the disassembly's group");
+            (void) layout.TabWith (DebuggerLayout::kConsole, DebuggerLayout::kCode);
+            Assert::IsTrue (layout.GetGroup (DebuggerLayout::kCode) == layout.GetGroup (DebuggerLayout::kConsole), L"the console is a tab of the disassembly's group");
             (void) layout.Activate (DebuggerLayout::kConsole);
             window.GetDockSite()->SetPaneLayout (layout);
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);

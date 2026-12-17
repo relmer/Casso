@@ -310,7 +310,7 @@ namespace DebuggerMenuBarTests
 
             window.OnCreate();
 
-            for (const wchar_t * label : { L"Reset", L"Power cycle" })
+            for (const wchar_t * label : { L"Reset", L"Power cycle", L"Reboot" })
             {
                 const DxuiPopupMenuItem  * row = MenuRows::GetRow (window.GetMenuBarItems(), L"&Machine", label);
 
@@ -320,9 +320,10 @@ namespace DebuggerMenuBarTests
                 row->command->dispatch();
             }
 
-            Assert::AreEqual (2, (int) host.emulatorCommands.size());
+            Assert::AreEqual (3, (int) host.emulatorCommands.size());
             Assert::AreEqual ((int) IDM_MACHINE_RESET,      host.emulatorCommands[0]);
             Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, host.emulatorCommands[1]);
+            Assert::AreEqual ((int) IDM_MACHINE_REBOOT,     host.emulatorCommands[2]);
         }
 
 

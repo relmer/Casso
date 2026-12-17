@@ -71,6 +71,9 @@ public:
     //  newest keyframes.
     void     RecountNewestGroup();
 
+    //  The newest group's counts after one of its keyframes is packed.
+    void     NoteGroupPacked   (size_t packedBytes, bool isWhole);
+
     void     Clear  ();
     void     Free   ();
 
@@ -99,16 +102,21 @@ public:
     size_t   GetArenaBytes     () const { return m_arenaBytes; }
 
     //  The newest group: its keyframes, the unpacked size of its whole
-    //  snapshot, and the packed sizes of its whole snapshot and of the
-    //  differences placed against it.
+    //  snapshot, the packed sizes of its whole snapshot and of the
+    //  differences placed against it, and how many bytes larger its recent
+    //  differences pack than its first ones.
     size_t   GetGroupLength    () const { return m_groupLength; }
     size_t   GetWholeBytes     () const { return m_wholeBytes; }
     size_t   GetGroupWhole     () const { return m_groupWhole; }
     size_t   GetGroupDiffs     () const { return m_groupDiffs; }
+    size_t   GetGroupDrift     () const;
 
     static constexpr size_t  GetEntryBytes() { return sizeof (Entry); }
 
 private:
+    static constexpr size_t  kFirstDiffs   = 8;     // differences averaged for the group's first size
+    static constexpr double  kRecentWeight = 8.0;   // a new difference moves the recent average 1/8 of the way
+
     struct ArenaFree
     {
         void  operator() (Byte * arena) const noexcept { VirtualFree (arena, 0, MEM_RELEASE); }
@@ -146,6 +154,9 @@ private:
     size_t              m_wholeBytes  = 0;
     size_t              m_groupWhole  = 0;
     size_t              m_groupDiffs  = 0;
+    size_t              m_diffCount   = 0;      // differences placed in the newest group
+    double              m_recentDiff  = 0;      // their packed size, averaged toward the newest
+    double              m_firstDiffs  = 0;      // that average once the first kFirstDiffs were placed
     bool                m_isFull      = false;  // the oldest were dropped for room since the arena last had room to spare
     DropCallback        m_onDrop;
 };

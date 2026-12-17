@@ -33,6 +33,8 @@ public:
     virtual bool                           CanClosePane      (const std::wstring & pane) const = 0;
     virtual void                           ClosePane         (const std::wstring & pane) = 0;
     virtual void                           ShowDockToMenu    (const std::wstring & pane, POINT clientPx) = 0;
+    virtual void                           PressTitleKey     (const std::wstring & pane) { (void) pane; }
+    virtual void                           FocusTitleKey     (const std::wstring & pane, bool focused) { (void) pane; (void) focused; }
     virtual void                           SaveLayout        () = 0;
     virtual void                           Repaint           () = 0;
 
@@ -193,7 +195,10 @@ private:
     void          Dock                (const std::wstring & window);
     void          PlaceUnderGrab      (const std::wstring & pane);
     void          OnDrag              (const std::wstring & window, POINT screenPx, bool ended);
-    bool          IsOverAnotherWindow (const std::wstring & window, POINT screenPx) const;
+    std::wstring  FindWindowUnder     (const std::wstring & window, POINT screenPx) const;
+    void          TrackDropWindow     (const std::wstring & window, const std::wstring & target, POINT screenPx);
+    void          EndDropWindow       ();
+    bool          DropIntoWindow      (const std::wstring & window);
     void          ActivateIfFloating  (const std::wstring & window);
     void          RememberPlace       (const std::wstring & window);
     void          ShowDragMarks       ();
@@ -216,6 +221,7 @@ private:
     DxuiDragOverlay                                              m_dragOverlay;
     std::wstring                                                 m_routingPane;
     std::wstring                                                 m_tornOffPane;
+    std::wstring                                                 m_dropWindow;    // the floating window a drag is over, whose tabs it targets
     std::wstring                                                 m_movedPane;     // floated by Move to new window, to activate once its window is up
     std::map<std::wstring, RECT>                                 m_lastFloat;     // each pane's floating place when it last came to rest, by pane
     POINT                                                        m_tearGrab    = {};

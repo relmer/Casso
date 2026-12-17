@@ -4,6 +4,8 @@
 #include "MachineManager.h"
 
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
+#include "Shell/Components/ShellChrome.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/Components/ShellWindow.h"
@@ -25,6 +27,7 @@
 #include "Core/CpuFactory.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
 #include "Core/Prng.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
@@ -198,7 +201,7 @@ void MachineManager::ShowMachinePicker()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
+HRESULT MachineManager::SwitchMachine (const std::wstring & machineName, const std::string & cards)
 {
     HRESULT                hr                = S_OK;
     std::vector<fs::path>  searchPaths;
@@ -211,6 +214,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     std::string            machineNameNarrow = fs::path (machineName).string();
     JsonValue              defaultJson;
     JsonValue              mergedJson;
+    JsonValue              splicedJson;
     JsonParseError         parseErr;
     WORD                   speedCmd          = 0;
     bool                   foundConfig       = false;
@@ -348,10 +352,10 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
 
                     m_shell.m_input->SetMouseConnected (mouseConn);
 
-                    // The cassette recorder: the switched-to machine's own
-                    // setting, connected unless it was disconnected.
+                    // The cassette recorder: the switched-to machine's
+                    // setting, disconnected unless it was connected.
                     {
-                        bool  recorder = true;
+                        bool  recorder = false;
 
                         if (extPrefs != nullptr)
                         {
@@ -373,15 +377,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
         }
     }
 
-    romSearchPaths.push_back (configPath.parent_path().parent_path().parent_path());
-
-    for (const auto & p : searchPaths)
-    {
-        if (p != romSearchPaths[0])
-        {
-            romSearchPaths.push_back (p);
-        }
-    }
+    romSearchPaths = GetRomSearchPaths (configPath, searchPaths);
 
     // Build the machine from the user-delta-merged config, not the base config
     // text, so machine-level edits -- e.g. a slot the user disabled in
@@ -389,7 +385,20 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     // switch/reboot instead of only the live-applied speed/color. Falls back to
     // the base text when there is no merged result (no user delta). The extra
     // $cassoUiPrefs / version keys the merge carries are ignored by the loader.
-    if (mergedJson.GetType() == JsonType::Object)
+    //
+    // Saved cards go into a copy: the input block above points into
+    // mergedJson. A card that can't be built fails the load below, before
+    // anything changes.
+    if (!cards.empty())
+    {
+        splicedJson = (mergedJson.GetType() == JsonType::Object) ? mergedJson : defaultJson;
+
+        hr = MachineCards::Splice (cards, splicedJson);
+        CHR (hr);
+
+        jsonText = JsonWriter::Write (splicedJson);
+    }
+    else if (mergedJson.GetType() == JsonType::Object)
     {
         jsonText = JsonWriter::Write (mergedJson);
     }
@@ -573,7 +582,7 @@ HRESULT MachineManager::SwitchMachine (const std::wstring & machineName)
     //
     // If the new machine has no Disk II controller at slot 6 (future
     // non-Apple-II family), drop the carry rather than silently relying
-    // on MountDiskInSlot6's nullptr CBR. The disk in DiskImageStore
+    // on MountFloppy's nullptr CBR. The disk in DiskImageStore
     // was already flushed above, so no user data is lost.
     if (!m_shell.m_disks->GetManager()->HasSlot6Controller())
     {
@@ -631,6 +640,213 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CheckCards
+//
+//  The config SwitchMachine would load, without cards and then with them,
+//  loaded the same way and discarded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::CheckCards (
+    const std::wstring  & machineName,
+    const std::string   & cards,
+    std::string         & outCurrentCards,
+    std::string         & outError)
+{
+    HRESULT                hr                = S_OK;
+    std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::string            machineNameNarrow = fs::path (machineName).string();
+    fs::path               configPath;
+    std::string            jsonText;
+    JsonValue              defaultJson;
+    JsonValue              mergedJson;
+    JsonParseError         parseErr;
+    MachineConfig          current;
+    MachineConfig          config;
+    bool                   foundConfig       = false;
+    HRESULT                hrMerge           = S_OK;
+
+
+
+    outCurrentCards.clear();
+    outError.clear();
+
+    configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineNameNarrow / (machineNameNarrow + ".json"));
+    foundConfig = !configPath.empty();
+    CBRFEx (foundConfig, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), outError = "The machine's config was not found.");
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHRF (hr, outError = "The machine's config could not be read.");
+
+    hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
+    CHRF (hr, outError = "The machine's config could not be read.");
+
+    mergedJson = defaultJson;
+
+    if (m_shell.m_settings->GetConfigStore() != nullptr)
+    {
+        hrMerge = m_shell.m_settings->GetConfigStore()->Load (machineNameNarrow, defaultJson, m_shell.m_settings->GetFileSystem(), mergedJson);
+
+        if (FAILED (hrMerge) || mergedJson.GetType() != JsonType::Object)
+        {
+            mergedJson = defaultJson;
+        }
+    }
+
+    hr = MachineConfigLoader::Load (JsonWriter::Write (mergedJson),
+                                    machineNameNarrow,
+                                    GetRomSearchPaths (configPath, searchPaths),
+                                    current,
+                                    outError);
+    CHR (hr);
+
+    outCurrentCards = MachineCards::Write (current);
+
+    hr = MachineCards::Splice (cards, mergedJson);
+    CHRF (hr, outError = "The state's list of cards could not be read.");
+
+    hr = MachineConfigLoader::Load (JsonWriter::Write (mergedJson),
+                                    machineNameNarrow,
+                                    GetRomSearchPaths (configPath, searchPaths),
+                                    config,
+                                    outError);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  A switch to load a state file isn't made through here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::ReconcileCards (const std::wstring & machineName)
+{
+    HRESULT                hr                = S_OK;
+    std::vector<fs::path>  searchPaths       = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(), PathResolver::GetWorkingDirectory());
+    std::string            machineNameNarrow = fs::path (machineName).string();
+    fs::path               configPath;
+    std::string            jsonText;
+    JsonValue              defaultJson;
+    JsonParseError         parseErr;
+    UserConfigStore      * store             = m_shell.m_settings->GetConfigStore();
+    bool                   foundConfig       = false;
+
+
+
+    BAIL_OUT_IF (store == nullptr, S_OK);
+
+    configPath  = PathResolver::FindFile (searchPaths, fs::path ("Machines") / machineNameNarrow / (machineNameNarrow + ".json"));
+    foundConfig = !configPath.empty();
+    BAIL_OUT_IF (!foundConfig, S_OK);
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineName, configPath, jsonText);
+    CHR (hr);
+
+    hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (m_shell.m_hwnd,
+                                        &m_shell.m_chrome->GetTheme(),
+                                        machineNameNarrow,
+                                        defaultJson,
+                                        *store,
+                                        m_shell.m_settings->GetFileSystem());
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRunningCardChanges
+//
+//  UI thread. The running cards are read under the machine's lifetime lock,
+//  since a rebuild on the CPU thread replaces them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineManager::GetRunningCardChanges (std::vector<MachineCardChange> & outChanges)
+{
+    HRESULT       hr       = S_OK;
+    std::wstring  machineName;
+    std::string   running;
+    std::string   settings;
+    std::string   error;
+
+
+
+    outChanges.clear();
+
+    {
+        std::shared_lock<std::shared_mutex>  lifetime (m_shell.m_machine.GetLifetimeLock());
+
+        machineName = m_shell.m_machine.GetCurrentMachineName();
+        running     = MachineCards::Write (m_shell.m_machine.GetConfig());
+    }
+
+    hr = CheckCards (machineName, running, settings, error);
+    CHR (hr);
+
+    hr = MachineCards::Compare (running, settings, outChanges);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetRomSearchPaths
+//
+//  The data folder the config was found under, then the other search paths.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<fs::path> MachineManager::GetRomSearchPaths (
+    const fs::path               & configPath,
+    const std::vector<fs::path>  & searchPaths)
+{
+    std::vector<fs::path>  romSearchPaths;
+
+
+
+    romSearchPaths.push_back (configPath.parent_path().parent_path().parent_path());
+
+    for (const fs::path & p : searchPaths)
+    {
+        if (p != romSearchPaths[0])
+        {
+            romSearchPaths.push_back (p);
+        }
+    }
+
+    return romSearchPaths;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SoftReset
 //
 //  Drives the //e /RESET path: every device clears its reset-sensitive
@@ -660,6 +876,24 @@ void MachineManager::PowerCycle()
 {
     m_shell.m_machine.PowerCycle();
     m_shell.m_debugger->NotifyDebugReset (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reboot
+//
+//  A reset to the debugger, since memory survives it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineManager::Reboot()
+{
+    m_shell.m_machine.Reboot();
+    m_shell.m_debugger->NotifyDebugReset (false);
 }
 
 

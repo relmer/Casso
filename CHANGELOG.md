@@ -10,22 +10,255 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
-- Machine states: File > Save state and Load state, and an automatic save at
-  exit that resumes at the next start, on by default (Settings > General).
-- Show a warning in the activity log when writing a WOZ file with variable
-  nibble timing to disk
-- A cassette icon for tape recordings in Casso Explorer. In the large icon
-  views, the recording's name is handwritten on the label.
+#### Casso
+
+- Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
+  machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
+- Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
+
+#### Casso Explorer
+
+- Record the Casso version, its build commit and the CassoLink versions in a
+  raw capture's WOZ metadata.
+- List a WOZ disk's Load at real speed setting in its preview.
+
+#### Debugger
+
+- Debug C programs built with llvm-mos. Set breakpoints on C lines, step
+  into, over, and out by C statement, and see each variable's value with its
+  type, including structs, arrays, and pointers.
+- See parameters, locals, and globals in Autos, Locals, and Watches, and
+  type C expressions such as `p->x == 11` in watches and breakpoint
+  conditions.
+- Inlined functions appear on the call stack at the line each one is on.
+- Add the Imaginary registers pane for llvm-mos's RC0-RC31 and the Soft stack
+  pane for its stack frames.
+- Load cc65 debug files for C source lines, breakpoints, and stepping. When
+  one loads, an infobar lists the C features cc65 debug files don't have.
+
+### Changed
+
+#### Casso
+
+- Press a dialog button's letter to choose it, without Alt, in a dialog with
+  no text box.
 
 ### Fixed
 
-- Convert flux tracks to nibbles when writing a WOZ file to disk
-- Write the data on half tracks when writing a WOZ file that uses them to
-  disk
-- Disk images at Casso Explorer's Casso node have their screen pictures as
-  icons instead of the floppy.
+#### Casso
+
+- Show the //c Plus's speeds as 4 MHz and 8 MHz.
+- Keep a fast floppy load at maximum speed while the head moves.
+- Show in the status bar, beside the selected speed, when the //c Plus is
+  slowed or a disk or tape loads at maximum speed, with an icon for the reason.
+- Start the machine without a disk when the boot disk picker is closed with
+  Escape, Cancel or its close box, instead of quitting.
+- Put the //c switch bar at the bottom of the window, below the drives.
+- Draw each drive's disk label below it when the monitor frame is hidden.
+- Remove the empty gap below the drives when the monitor frame is hidden.
+- Hide the view compass when the monitor frame is hidden.
+- Close right-click menus with Esc.
+- Add the boot disk picker's folder to the Casso disk folders.
+- Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
+  auto-hide drives, or where the drives sit.
+- Turn Load at real speed on or off for a WOZ disk without a warning that
+  the disk was modified outside Casso.
+
+#### Casso Explorer
+
+- Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
+  that came out with the wrong zero bits and didn't boot. Capture such a disk
+  again to fix its image.
+- Fix raw captures that came out with a track missing two sectors after one
+  read of the track went wrong.
+- Fix raw captures that skipped bytes in one read of every track when the
+  drive turned at full speed, which made tracks come out unstable.
+
+## [1.34.1] - 2026-12-12
+
+### Added
+
+#### Casso Explorer
+
+- Add Remove from Quick access to the right-click menu of a Quick access
+  folder.
+
+### Changed
+
+#### Casso Explorer
+
+- Use cassowary icons for the Casso folder commands.
+
+### Fixed
+
+#### Casso
+
+- Halt the 6502 on a JAM opcode until a reset.
+
+#### Casso Explorer
+
+- Fix a crash in the Disk Inspector's Nibbles tab on a WOZ sector that wraps
+  the track end.
+
+## [1.34.0] - 2026-12-11: The one with the wizard
+
+### Added
+
+#### Casso
+
+- Machine states: File > Save state and Load state, and an automatic save at
+  exit that resumes at the next start, on by default (Settings > General).
+- Fast floppies: floppy reads and writes run at Maximum speed, on by
+  default. The status bar reads Max with a floppy or cassette icon during a
+  fast load.
+- A switch for fast floppy loading on the Disk page in Settings, and a
+  `fastFloppies` key in machine configs.
+- Load at real speed, in a floppy drive's right-click menu, for
+  copy-protected disks that check drive timing. A writable WOZ disk also
+  stores the choice in its metadata.
+- Add the First Class Peripherals Sider hard drive, in 10 MB and 20 MB. It
+  uses the Sider's Multi-OS ROM and has a full 3D model.
+- Create a new Sider disk image instantly using SiderWare's defaults, or
+  customize it.
+- List the SiderWare disks with the Disk ][ picker's stock disks when the
+  machine has a Sider.
+- Support for MAME's CHD hard drive image containers.
+- Show hard drive sizes in the right-click menu.
+- Choose a partition of a hard disk image with `--partition` on the command
+  line, or list the image's partitions.
+- A no-slot clock in the //e, Enhanced //e, //c, and //c Plus, set to your
+  PC's time and on by default. Turn it off on the Hardware page in Settings.
+- CASSONSC.SYSTEM, a ProDOS clock driver, on the ProDOS 2.4.3 and ProDOS
+  1.0.1 disks Casso downloads and on new bootable ProDOS disks. ProDOS dates
+  the files it saves with the clock's date and time.
+
+#### Casso Explorer
+
+- Support for browsing Sider's unique partition and volume structure, in an
+  image file or on a real Sider linked by CassoLink.
+- Copy a Sider partition to a disk image, or replace a partition with an
+  image of the same size.
+- Back up a whole Sider from a linked Apple to an image file, and restore it
+  from one.
+- Show CP/M blocks in the Block Inspector.
+- Add Getting started with CassoLink, a wizard that gets your Apple connected
+  for the first time. Check off what you have, and the wizard picks the
+  quickest way to get a CassoLink boot disk onto your Apple: save it for a
+  floppy emulator, storage card or disk writer; send it with ADTPro; or type
+  one command on your Apple and write the disk over the cable. It ends with a
+  saved connection open in a new tab.
+- Start the wizard from the CassoLink menu, or from Get started on the CassoLink
+  page when you have no connections.
+- Add help pages for Casso Explorer and CassoLink, in a separate window.
+- Add Help and Save CassoLink disk image to the CassoLink menu.
+- Serve ADTPro's Ethernet client.
+
+### Changed
+
+#### Casso
+
+- Casso downloads ROMs and disks from a backup site when the first site is
+  down or has the wrong file. The site in use appears in the download dialog.
+- More realistic 5.25-inch drive speed. No real drive turns at exactly 300
+  rpm, so the emulated drives read about 0.2% slow, well within Apple's
+  tolerance. Disk capture and copy software that relies on that drift
+  works as it does on real hardware.
+
+#### Casso Explorer
+
+- Run CassoLink at 115,200 baud on an Apple /// and a IIgs.
+- Remove 230,400 baud from the speed list. No Apple ran at it.
+- Match the spacing of the checkboxes and choices in Options.
+- No thanks on the welcome card turns off all the walkthroughs that open by
+  themselves, not just the first one.
+- Press Esc to stop a walkthrough while it moves the pointer and clicks.
+- Make the thumbnail of the disk in the preview pane ahead of the others
+  waiting.
+
+### Fixed
+
+#### Casso
+
+- Fix buzzing Disk II seek sounds at Maximum speed.
 - No window is larger than its screen's work area, including a window restored
   from a larger screen or moved to a more scaled one.
+- Fix the Settings OK button wrapping its longer label onto two lines.
+
+#### Casso Explorer
+
+- Fix a raw capture from an emulated Apple taking many extra reads of some
+  tracks.
+- The Phosphor theme draws text in its font and with its glow.
+- Hide the status bar's zoom unless a text, hex or picture preview is up.
+- Use the arrow pointer over the zoom panel.
+- A CP/M `.TXT` file copied to the PC no longer includes CP/M's `$1A` sector
+  fill bytes.
+- Fix sending a disk to ADTPro over an audio cable.
+- Report a COM port that another program is using.
+- Count random-bit cells in the Nibbles tab's +N label.
+- Keep the Nibbles tab's +N label from clipping.
+- Fix the Disk Inspector jumping in front of Casso Explorer when the pointer
+  crosses its platter.
+- Open the Disk Inspector from the preview's platter only on a click that
+  starts there.
+
+## [1.33.2] - 2026-12-08: The one with a guided tour
+
+### Added
+
+#### Casso Explorer
+
+- Walkthroughs: a welcome card and a tour of the window on first launch, and
+  a short one for each feature the first time it's used. On cards about a
+  menu or a disk, a pointer makes the clicks. See more > Walkthroughs opens
+  any of them, and Options can turn the automatic ones off.
+- Sample disks under the Casso node.
+- Show a warning in the activity log when writing a WOZ file with variable
+  nibble timing to disk
+- A cassette icon for tape recordings. In the large icon views, the
+  recording's name is handwritten on the label.
+- Ctrl+click a folder in the tree, or Ctrl+double-click one in the list, to
+  open it in a new tab. New tabs open next to the current tab.
+
+### Changed
+
+#### Casso
+
+- Removed the red drive activity box from the corner in fullscreen.
+
+#### Casso Explorer
+
+- The first window opens on the Casso folder.
+
+### Fixed
+
+#### Casso
+
+- Resolved an MSIX updater deadlock causing a 90-second timeout before the
+  update was applied.
+- The Super Serial Card settings left the right side of the Slots tab
+  empty.
+- The theme picker's rows wrapped while previewing Phosphor.
+- Auto-hidden drives slid into view when the mouse passed over Casso while
+  another window was in front.
+- The drive bar didn't fit in 2D themes with more than one kind of drive.
+  Hard disks are now on the left, so the floppies are in the middle.
+- The docked cassette recorder went blank after it was detached and
+  docked again.
+- The zoom in the status bar read 100% at the minimum window size, and it
+  took two presses of Ctrl+0 to set 100% zoom.
+
+#### Casso Explorer
+
+- Writing a WOZ file to disk skipped tracks stored only as flux.
+- Writing a WOZ file to disk skipped half tracks without adjacent whole
+  tracks, as on Bandits.
+- Disk images under the Casso node had the stock disk icon instead of their
+  thumbnails.
+- The preview pane stayed blank when Casso Explorer reopened with a file
+  selected that used a Windows in-box previewer.
+- Making a thumbnail of a disk that writes while it boots left a
+  `probe.dsk` file in the current folder.
 
 ## [1.33.1] - 2026-12-05: The one with the disk format and syntax highlighting that time forgot
 

@@ -1029,15 +1029,19 @@ cfgend:
         else
 ; getbto: getb with a time limit of about a second: 65,536 polls of 16
 ; cycles, or through a card's firmware 8,192 polls of its status call. The
-; carry is set when no byte comes. Y is restored.
+; carry is set when no byte comes. Y is restored. A IIgs's port is polled
+; here as a 6551 is, with sccspd setting the reads and the bits for its
+; 8530: the firmware calls take about 130 cycles a byte at 1 MHz, and a byte
+; comes every 89 at 115,200 baud.
 getbto: lda #0
         sta tmolo
         sta tmohi
         bit pascal
+        bvs gtwait
         bmi gtpas
 gtwait:
 gtstat: lda ACIASTAT
-        and #RDRF
+gtmask: and #RDRF
         bne gtgot
         inc tmolo
         bne gtwait
@@ -1051,11 +1055,13 @@ gtdata: lda ACIADATA
         rts
 
 putb:   bit pascal
+        bvs pbdirect
         bmi pbpas
+pbdirect:
         pha
 putwait:
 pbstat: lda ACIASTAT
-        and #TDRE
+pbmask: and #TDRE
         beq putwait
         pla
 pbdata: sta ACIADATA
@@ -1196,8 +1202,8 @@ swd:    sta SCCBDATA
 ; starting speed. A speed with no time constant here changes nothing. The
 ; IIgs's 8530 is clocked by a 3.6864 MHz crystal at RTxC: the baud rate
 ; generator divides it by twice the time constant plus 2, and the channel
-; by 16 after that, or straight from RTxC by 32 for 115,200 baud and by 16
-; for 230,400. A 6551 control byte of rate 1, 50 baud, indicates 230,400.
+; by 16 after that, or straight from RTxC by 32 for 115,200 baud. A 6551
+; control byte of rate 1, 50 baud, indicates 230,400, which runs at 115,200.
 sccspd: pha
         ldx #1
         lda slotx
@@ -1210,8 +1216,16 @@ sschan: stx schan
         adc #<SCCBCMD
         sta swr1+1
         sta swr2+1
+        sta gtstat+1            ; getbto and putb's reads, register 0
+        sta pbstat+1
         adc #2
         sta swd+1
+        sta gtdata+1
+        sta pbdata+1
+        lda #$01                ; register 0, bit 0: a byte received
+        sta gtmask+1
+        lda #$04                ; and bit 2: the transmit buffer empty
+        sta pbmask+1
         ldx schan
         lda SCCBCMD,x           ; register 0 selected
 sssent: ldx #1
@@ -1268,9 +1282,10 @@ swr1:   stx SCCBCMD
         rts
 
 sbits:  .byte $04, $01          ; register 0: the transmit buffer empty, a byte received
-; Each 6551 rate's time constant: $FF for 115,200 baud and $FE for 230,400,
-; straight from RTxC.
-srates: .byte $00, $FF, $01, $FE, $0F, 4, $0E, 10, $0C, 22, $0A, 46, $08, 94
+; Each 6551 rate's time constant: $FF for 115,200 baud, straight from RTxC,
+; and for 230,400, which runs at 115,200 as on a 6551: a byte comes every 44
+; cycles at 230,400, and getbto takes about 50 at 1 MHz.
+srates: .byte $00, $FF, $01, $FF, $0F, 4, $0E, 10, $0C, 22, $0A, 46, $08, 94
 ; Each register and its value, for 115,200 baud and then for the others: the
 ; clock mode, the generator off or the time constant and the generator on,
 ; the clocks' source, no interrupts, and the receiver and transmitter on.
@@ -1359,16 +1374,8 @@ acinit: lda slotx
         sta gtstat+1
         sta pbstat+1
         pla
-        jsr fixctl
-        cmp ctlop+1
-        beq acspeed
-        sta ctlop+1             ; 230,400 baud runs at 115,200 on a 6551, and
-        ldx #5                  ; 115200 is drawn on the waiting screen
-acstext: lda s115200,x
-        sta speedtxt,x
-        dex
-        bpl acstext
-acspeed: lda ctlop+1
+        jsr fixspd
+        lda ctlop+1
         ldx slotx
         sta ACIACTL,x
         lda #$0B                ; DTR on, no parity, no interrupts
@@ -1411,6 +1418,20 @@ modemreply: jsr getb               ; the modem's reply line, such as CONNECT,
 sudone: jmp ready
 
 s115200: .text "115200"
+
+; fixspd: the control byte in A run through fixctl and stored as the
+; starting speed: 230,400 baud runs at 115,200 on a 6551 and on a IIgs's
+; port, and 115200 is drawn on the waiting screen. X is changed.
+fixspd: jsr fixctl
+        cmp ctlop+1
+        beq fsdone
+        sta ctlop+1
+        ldx #5
+fstext: lda s115200,x
+        sta speedtxt,x
+        dex
+        bpl fstext
+fsdone: rts
 
 ; is6551: the carry set when the 6551 control register at Y, slot * 16,
 ; reads back two values written to it, as a 6551's does; it is then put back.
@@ -1499,6 +1520,8 @@ pijump: lda scjumps,x
         sta hstat,x
         dex
         bpl pijump
+        lda ctlop+1
+        jsr fixspd
         lda ctlop+1
         jsr sccspd
         sec

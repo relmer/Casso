@@ -8,6 +8,7 @@
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/Window/Managers/ExplorerCassoTarget.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/Model/PreviewSteps.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewOutput.h"
 #include "CassoExplorer/Model/PreviewText.h"
@@ -484,6 +485,13 @@ void ExplorerPreviewManager::FillContent()
 
     m_lastKind = preview.kind;
 
+    //  The preview's walkthrough opens the first time the pane draws a file
+    //  on a disk, or a disk image.
+    if (visible && !error && (m_context.browser.IsVolumeLocation() || m_context.browser.GetSelection().AreSelectedRowsImages()))
+    {
+        m_context.walkthroughs.NoteReached (ExplorerTopic::Preview);
+    }
+
     //  A disk with a saved game has the switch between the two, and the
     //  disk's thumbnail only with the disk.
     if (m_sections->IsVisible() != (visible && preview.hasSavedGame))
@@ -601,6 +609,9 @@ void ExplorerPreviewManager::FillContent()
     m_listing.SetVisible (visible && columns);
     m_text.SetVisible    (visible && !picture && !shell && !error && !hex && !columns);
     m_hex.SetVisible     (visible && hex);
+
+    //  The status bar's zoom is visible only for the views it applies to.
+    m_context.statusBar.Fill();
 
     //  Opened or closed for the file, so the list is resized around the pane.
     if (toggled)
@@ -1473,6 +1484,24 @@ void ExplorerPreviewManager::RestoreTabState()
 int ExplorerPreviewManager::GetShownZoom() const
 {
     return m_picture.IsVisible() ? m_pictureZoom : m_context.prefs.previewZoom;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::CanZoom
+//
+//  Whether the preview on screen is one SetPreviewZoom applies to: text,
+//  bytes or a picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPreviewManager::CanZoom() const
+{
+    return IsShown() && (m_text.IsShowing() || m_hex.IsShowing() || m_picture.IsVisible());
 }
 
 

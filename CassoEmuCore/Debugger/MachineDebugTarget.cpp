@@ -1255,6 +1255,23 @@ void MachineDebugTarget::GetTraceWindow (size_t first, size_t count, std::vector
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::StartTraceSearch
+//
+//  Each entry is matched as a record, the way the trace's windows return it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineDebugTarget::StartTraceSearch (size_t first, bool isForward, const TraceMatchFn & matches)
+{
+    m_trace.StartSearch (first, isForward, [matches] (const CpuTrace::Entry & entry) { return matches (TraceController::MakeRecord (entry)); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::GetDiagnosticsProviders
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/Window/Managers/DiskReportSender.h"
 #include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerImageTools.h"
@@ -310,6 +311,8 @@ void FullSendWindowManager::ShowFullSendWindow (bool activate)
     {
         ShowConnectionWindow (FillFullSendView (ended) ? ended.connection : std::wstring(), activate);
     }
+
+    m_context.walkthroughs.NoteReached (ExplorerTopic::FullSend);
 }
 
 

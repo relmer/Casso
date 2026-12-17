@@ -261,6 +261,23 @@ public:
 
         TallPage *  AddPage (int heightPx) { return CreatePage<TallPage> (L"Page", heightPx); }
 
+        void  CreateButtons() { OnCreate(); }
+
+        int  GetButtonWidthPx (const std::wstring & label)
+        {
+            for (size_t i = 0; i < GetChildCount(); i++)
+            {
+                DxuiButton * button = dynamic_cast<DxuiButton *> (GetChild (i));
+
+                if (button != nullptr && button->GetAccessibleName() == label)
+                {
+                    return button->GetBounds().right - button->GetBounds().left;
+                }
+            }
+
+            return 0;
+        }
+
         void  LayOut()
         {
             DxuiDpiScaler  scaler;
@@ -279,6 +296,26 @@ public:
     static constexpr int   kTallPagePx    = 1000;
     static constexpr int   kFarDownPx     = 100000;
     static constexpr int   kOverhangPx    = 50;
+    static constexpr int   kWideOkPx      = 160;
+
+
+    TEST_METHOD (OkWidth_SetAfterLayoutResizesTheButton)
+    {
+        ScrollSheet  sheet;
+
+
+
+        sheet.AddPage (kShortPagePx);
+        sheet.CreateButtons();
+        sheet.LayOut();
+        Assert::AreEqual (DxuiButtonRow::kButtonWidthDip, sheet.GetButtonWidthPx (L"OK"));
+
+        sheet.SetOkWidthDip (kWideOkPx);
+        Assert::AreEqual (kWideOkPx, sheet.GetButtonWidthPx (L"OK"));
+
+        sheet.SetOkWidthDip (0);
+        Assert::AreEqual (DxuiButtonRow::kButtonWidthDip, sheet.GetButtonWidthPx (L"OK"));
+    }
 
 
     TEST_METHOD (PageScroll_ContentThatFitsDoesNotScroll)

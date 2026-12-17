@@ -35,16 +35,7 @@ std::vector<std::pair<int, int>> DxuiTextFind::FindAll (const std::wstring & tex
         {
             std::wregex  pattern (needle, matchCase ? std::regex::ECMAScript : (std::regex::ECMAScript | std::regex::icase));
 
-            for (std::wsregex_iterator it (text.begin(), text.end(), pattern), end; it != end; ++it)
-            {
-                size_t  start  = (size_t) it->position();
-                size_t  length = (size_t) it->length();
-
-                if (length > 0 && (!wholeWord || IsWholeWord (text, start, length)))
-                {
-                    found.push_back ({ (int) start, (int) (start + length) });
-                }
-            }
+            found = FindAll (text, pattern, wholeWord);
         }
         catch (const std::regex_error &)
         {
@@ -70,6 +61,38 @@ std::vector<std::pair<int, int>> DxuiTextFind::FindAll (const std::wstring & tex
         else
         {
             at++;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextFind::FindAll (compiled expression)
+//
+//  Empty matches are skipped.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::pair<int, int>> DxuiTextFind::FindAll (const std::wstring & text, const std::wregex & pattern, bool wholeWord)
+{
+    std::vector<std::pair<int, int>>  found;
+
+
+
+    for (std::wsregex_iterator it (text.begin(), text.end(), pattern), end; it != end; ++it)
+    {
+        size_t  start  = (size_t) it->position();
+        size_t  length = (size_t) it->length();
+
+        if (length > 0 && (!wholeWord || IsWholeWord (text, start, length)))
+        {
+            found.push_back ({ (int) start, (int) (start + length) });
         }
     }
 

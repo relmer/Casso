@@ -538,6 +538,8 @@ public:
 
 
 
+        // The test counts exact cycles at the nominal cell.
+        disk->SetDriveLag (false);
         disk->GetDrive (0).GetDisk()->ResizeTrack (0, kTrackBits);
 
         disk->Read (s_kMotorOn);
@@ -560,6 +562,85 @@ public:
 
         Assert::AreEqual (kExpect, advanced,
             L"Two reads N cycles apart must see N / kCyclesPerBit bits advance");
+    }
+
+    TEST_METHOD (DriveLag_ReadsTurnSlowerByDefault)
+    {
+        unique_ptr<Disk2Controller>   disk       = make_unique<Disk2Controller> (6);
+        size_t                        posFirst   = 0;
+        size_t                        advanced   = 0;
+        constexpr uint32_t            kGap       = 6200;
+        constexpr size_t              kNominal   = kGap / Disk2NibbleEngine::kCyclesPerBit;
+        constexpr size_t              kTrackBits = 8192;
+
+
+
+        disk->GetDrive (0).GetDisk()->ResizeTrack (0, kTrackBits);
+
+        Assert::IsTrue (disk->IsDriveLagOn(), L"A controller's drives must lag by default");
+
+        disk->Read (s_kMotorOn);
+        disk->Read (s_kQ7Off);
+        disk->Read (s_kQ6Off);
+        disk->Tick (Disk2CardSequencer::kMotorSpinupCycles);
+
+        posFirst = disk->GetDrive (0).GetEngine().GetBitPosition();
+        disk->Tick (kGap);
+        advanced = (disk->GetDrive (0).GetEngine().GetBitPosition() + kTrackBits - posFirst) % kTrackBits;
+
+        // About 0.2% of 1,550 cells.
+        Assert::IsTrue (advanced < kNominal && advanced + 5 > kNominal,
+            L"A read through the controller must turn about 0.2% slow");
+    }
+
+    TEST_METHOD (DriveLag_OffReadsAtTheNominalCell)
+    {
+        unique_ptr<Disk2Controller>   disk       = make_unique<Disk2Controller> (6);
+        size_t                        posFirst   = 0;
+        size_t                        advanced   = 0;
+        constexpr uint32_t            kGap       = 6200;
+        constexpr size_t              kNominal   = kGap / Disk2NibbleEngine::kCyclesPerBit;
+        constexpr size_t              kTrackBits = 8192;
+
+
+
+        disk->GetDrive (0).GetDisk()->ResizeTrack (0, kTrackBits);
+        disk->SetDriveLag (false);
+
+        disk->Read (s_kMotorOn);
+        disk->Read (s_kQ7Off);
+        disk->Read (s_kQ6Off);
+        disk->Tick (Disk2CardSequencer::kMotorSpinupCycles);
+
+        posFirst = disk->GetDrive (0).GetEngine().GetBitPosition();
+        disk->Tick (kGap);
+        advanced = (disk->GetDrive (0).GetEngine().GetBitPosition() + kTrackBits - posFirst) % kTrackBits;
+
+        Assert::AreEqual (kNominal, advanced, L"With the lag off a read must use the nominal cell");
+        Assert::AreEqual (0, disk->GetDrive (1).GetEngine().GetReadLagCells(), L"SetDriveLag must set both drives");
+    }
+
+    TEST_METHOD (DriveLag_IwmCellIsLongerOnlyWhileReading)
+    {
+        unique_ptr<Disk2Controller>   disk     = make_unique<Disk2Controller> (6);
+        uint32_t                      readNs   = 0;
+        uint32_t                      writeNs  = 0;
+        uint32_t                      offNs    = 0;
+
+
+
+        disk->SetIwmMode (true);
+        readNs = disk->GetIwmCellNs();
+
+        disk->Read (s_kQ7On);
+        writeNs = disk->GetIwmCellNs();
+
+        disk->Read (s_kQ7Off);
+        disk->SetDriveLag (false);
+        offNs = disk->GetIwmCellNs();
+
+        Assert::AreEqual (offNs, writeNs, L"An IWM write must use the nominal cell");
+        Assert::IsTrue   (readNs > offNs, L"An IWM read must use a longer cell");
     }
 
     TEST_METHOD (WriteProtectedDiskRejectsWrite)
@@ -606,6 +687,8 @@ public:
         Byte                           value = 0;
         int                            i     = 0;
 
+        // The test counts exact cycles at the nominal cell.
+        disk->SetDriveLag (false);
         img->ResizeTrack (0, s_kSyntheticTrackBytes * s_kBitsPerNibble);
 
         disk->Read (s_kMotorOn);

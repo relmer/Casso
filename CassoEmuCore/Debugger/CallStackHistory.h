@@ -117,6 +117,10 @@ public:
     //  The copies of the record kept at keyframes.
     const CallRecordCopies & GetCopies () const { return m_copies; }
 
+    //  The copies of a whole record the session's record just adopted
+    //  (LiveCallRecord): the record is whole, and is not rebuilt.
+    void      AdoptCopies  (CallRecordCopies && copies);
+
     //  The job that rebuilds the record up to target: from the newest copy
     //  of the record, or the newest point the record would start again
     //  from, or, continuing, from where the last job stopped. False in
@@ -185,6 +189,7 @@ private:
     //  record generation m_wholeRecord; and the history replayer's keyframe
     //  loads accounted for, past which the record was fed across a load.
     bool                             m_isWhole        = false;
+    bool                             m_isAdoptedWhole = false;   // set by AdoptCopies, taken by OnRecordChanged
     uint64_t                         m_wholeRecord    = 0;
     size_t                           m_restoresSeen   = 0;
 

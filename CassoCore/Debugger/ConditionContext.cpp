@@ -40,24 +40,76 @@ bool ConditionContext::IsMet (
     std::optional<Byte>               value,
     std::optional<int32_t>          & result)
 {
+    std::string  error;
+
+
+
+    return IsMet (condition, inner, access, value, result, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::IsMet
+//
+//  A condition with a C variable in it is evaluated as C. One that fails
+//  is met, so the program stops with the reason in error. A condition that
+//  only C's grammar accepts, with no C variable of the loaded program in it,
+//  is not met, as a classic condition that fails is not.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::IsMet (
+    const Expression                & condition,
+    const IDebugExpressionContext   & inner,
+    std::optional<Word>               access,
+    std::optional<Byte>               value,
+    std::optional<int32_t>          & result,
+    std::string                     & error)
+{
     ConditionContext  context   (inner, access, value);
     int32_t           evaluated = 0;
-    std::string       error;
     HRESULT           hr        = S_OK;
+    bool              isC       = false;
 
 
 
     result.reset();
+    error.clear();
 
-    if (condition.postfix.empty())
+    if (condition.IsEmpty())
     {
         return true;
+    }
+
+    isC = inner.IsCExpression (condition.text);
+
+    if (condition.isC && !isC)
+    {
+        return false;
+    }
+
+    if (isC)
+    {
+        hr = inner.EvaluateC (condition.text, evaluated, error);
+
+        if (FAILED (hr))
+        {
+            return true;
+        }
+
+        result = evaluated;
+        return evaluated != 0;
     }
 
     hr = DebugExpressionEvaluator::Evaluate (condition, context, evaluated, error);
 
     if (FAILED (hr))
     {
+        error.clear();
         return false;
     }
 
@@ -76,7 +128,8 @@ bool ConditionContext::IsMet (
 //  Evaluated against the machine as it is now, with ACCESS and VALUE 0, to
 //  find an unknown name or an I/O read. A division by zero is not an error
 //  here: the divisor is whatever the machine holds when the condition is
-//  tested.
+//  tested. A C expression is not evaluated, since its variables are in
+//  scope only where the breakpoint stops.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,8 +146,11 @@ HRESULT ConditionContext::Validate (
     ConditionContext     context  (inner, access, value);
     int32_t              result   = 0;
     bool                 isIoRead = false;
+    bool                 isC      = condition.isC || inner.IsCExpression (condition.text);
 
 
+
+    BAIL_OUT_IF (isC, S_OK);
 
     hr       = DebugExpressionEvaluator::Evaluate (condition, context, result, error, EvaluationMode::Check);
     isIoRead = context.m_ioRead.has_value();
@@ -197,4 +253,34 @@ uint64_t ConditionContext::GetSymbolRevision (const std::string & name) const
     }
 
     return m_inner.GetSymbolRevision (name);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::IsCExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ConditionContext::IsCExpression (const std::string & text) const
+{
+    return m_inner.IsCExpression (text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ConditionContext::EvaluateC
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ConditionContext::EvaluateC (const std::string & text, int32_t & value, std::string & error) const
+{
+    return m_inner.EvaluateC (text, value, error);
 }

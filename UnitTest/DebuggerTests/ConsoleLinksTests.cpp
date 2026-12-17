@@ -35,13 +35,13 @@ namespace DebuggerTests
 
 
 
-            line  = ConsoleLinks::LinkFiles ("Loaded 1 symbols into user from C:\\Work\\prog.sym.", { "C:\\Work\\prog.sym" });
+            line  = ConsoleLinks::LinkFiles ("Loaded 1 symbol into user from C:\\Work\\prog.sym.", { "C:\\Work\\prog.sym" });
             shown = ConsoleLinks::Parse (line, links);
 
-            Assert::AreEqual (std::wstring (L"Loaded 1 symbols into user from prog.sym."), shown);
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user from prog.sym."),   ConsoleLinks::GetShownText (line), L"the narrow text is the same");
+            Assert::AreEqual (std::wstring (L"Loaded 1 symbol into user from prog.sym."), shown);
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user from prog.sym."),   ConsoleLinks::GetShownText (line), L"the narrow text is the same");
             Assert::AreEqual ((size_t) 1,                       links.size());
-            Assert::AreEqual (32,                               links[0].start, L"the link is the file's name");
+            Assert::AreEqual (31,                               links[0].start, L"the link is the file's name");
             Assert::AreEqual (8,                                links[0].length);
             Assert::AreEqual (std::wstring (L"C:\\Work\\prog.sym"), links[0].path, L"for the file's full path");
         }
@@ -162,7 +162,7 @@ namespace DebuggerTests
             reply = rig.RunOk ("SYM LOAD prog.sym");
             json  = ReplyJson::WriteReply (reply, std::nullopt);
 
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user from C:\\Work\\prog.sym."), reply.text.at (0), L"the text, as batch writes it");
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user from C:\\Work\\prog.sym."), reply.text.at (0), L"the text, as batch writes it");
             Assert::IsTrue   (reply.files == std::vector<std::string> { "C:\\Work\\prog.sym" }, L"the file it writes out");
             Assert::IsTrue   (json.find ("C:\\\\Work\\\\prog.sym") != std::string::npos, L"the channel's text has the full path");
             Assert::IsTrue   (json.find (ConsoleLinks::kOpen) == std::string::npos, L"and no link");
@@ -182,7 +182,7 @@ namespace DebuggerTests
             lines = view.GetCommands().ExecuteConsoleLine (rig.session, "SYM LOAD prog.sym", std::nullopt);
 
             Assert::AreEqual ((size_t) 2, lines.size(), L"the command, then its reply");
-            Assert::AreEqual (std::wstring (L"Loaded 1 symbols into user from prog.sym."), ConsoleLinks::Parse (lines[1], links));
+            Assert::AreEqual (std::wstring (L"Loaded 1 symbol into user from prog.sym."), ConsoleLinks::Parse (lines[1], links));
             Assert::AreEqual ((size_t) 1, links.size());
             Assert::AreEqual (std::wstring (L"C:\\Work\\prog.sym"), links[0].path);
         }
@@ -201,7 +201,7 @@ namespace DebuggerTests
             rig.files.WriteAllText (L"C:\\Work\\prog.sym", "0300 START\n");
             lines = view.GetCommands().ExecuteConsoleLine (rig.session, "SYM LOAD C:\\Work\\prog.sym", std::nullopt);
 
-            Assert::AreEqual (std::wstring (L"Loaded 1 symbols into user."), ConsoleLinks::Parse (lines.at (1), links));
+            Assert::AreEqual (std::wstring (L"Loaded 1 symbol into user."), ConsoleLinks::Parse (lines.at (1), links));
             Assert::AreEqual ((size_t) 0, links.size());
         }
     };

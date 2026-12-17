@@ -83,9 +83,10 @@ void CassoLinkConnections::ProbeDrives()
 
 void CassoLinkConnections::ProbeBlockDevices (Link & link)
 {
-    HRESULT  hr     = S_OK;
-    auto     listed = link.requests.find (s_kBlockListKey);
-    size_t   count  = 0;
+    HRESULT                            hr     = S_OK;
+    auto                               listed = link.requests.find (s_kBlockListKey);
+    std::vector<CassoLinkBlockDevice>  devices;
+    size_t                             count  = 0;
 
 
 
@@ -97,14 +98,17 @@ void CassoLinkConnections::ProbeBlockDevices (Link & link)
 
     BAIL_OUT_IF (listed->second->state != LinkOperationState::Done, S_OK);
 
-    count = link.session->GetBlockDevices().size();
+    devices = link.session->GetBlockDevices();
+    count   = devices.size();
 
+    //  A Sider's partitions are read when one is opened: a DOS 3.3, CP/M or
+    //  Pascal volume's catalog reads the whole volume.
     for (size_t each = 0; each < count; each++)
     {
         int          drive = CassoLinkBlockDevices::kFirstDrive + (int) each;
         std::string  key   = MakeKey (drive, std::string(), false);
 
-        if (link.requests.find (key) == link.requests.end())
+        if (!devices[each].isWholeDrive && link.requests.find (key) == link.requests.end())
         {
             link.requests[key] = link.session->Enumerate (drive, FilePath());
         }
@@ -168,6 +172,8 @@ void CassoLinkConnections::AddBlockDevices (const Link & link, LinkTreeEntry & i
         row.blocks        = devices[each].blocks;
         row.volume        = devices[each].volume.empty() ? std::wstring() : L"/" + TextEncoding::NarrowToWide (devices[each].volume);
         row.device        = TextEncoding::NarrowToWide (devices[each].device);
+        row.isWholeDrive  = devices[each].isWholeDrive;
+        row.partition     = devices[each].partition;
 
         row.empty = catalog != link.requests.end() && catalog->second->state == LinkOperationState::Failed
                     && catalog->second->result == HRESULT_FROM_WIN32 (ERROR_NOT_READY);

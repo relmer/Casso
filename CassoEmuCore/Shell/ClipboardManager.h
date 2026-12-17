@@ -74,6 +74,37 @@ public:
     size_t  GetPasteLength    (Byte & outFirst) const;
     void    TruncatePaste     (size_t length);
 
+    //  Keys typed when a text appears on the screen, for a program the user
+    //  is walked into. A step is plain data, so a history of the steps can
+    //  be saved and replayed. `action` is returned to the caller when the
+    //  text appears. When a later step's text appears first, the steps
+    //  before it are dropped: a program can skip a question it already has
+    //  the answer to.
+    enum class TypingStepAction
+    {
+        None,
+        ClearInstallTurbo,
+    };
+
+    struct TypingStep
+    {
+        std::wstring      waitFor;
+        std::string       keys;
+        TypingStepAction  action = TypingStepAction::None;
+    };
+
+    //  Replaces any steps not yet typed.
+    void  QueueTypingSteps   (std::vector<TypingStep> steps);
+
+    //  Removes every step not yet typed, without returning its action.
+    void  CancelTypingSteps  ();
+
+    //  On the CPU thread, before the paste buffer drains: queues the next
+    //  step's keys once its text has been on the screen for two checks in a
+    //  row, so the program has finished drawing it. Returns that step's
+    //  action, or None when no step was taken.
+    TypingStepAction  AdvanceTypingSteps (const Byte * mainRam, const Byte * auxRam, uint32_t cyclesElapsed);
+
     // Screen-text scrape, factored out of CopyScreenText so it can be unit
     // tested without the Win32 clipboard. Returns CRLF-terminated rows with
     // trailing spaces trimmed.
@@ -104,6 +135,8 @@ private:
     static constexpr Byte  kPrintableLow     = 0x20;
     static constexpr Byte  kPrintableHigh    = 0x7E;
     static constexpr int   kBitsPerByte      = 8;
+    static constexpr Word  kRd80Store        = 0xC018;   // 80STORE status
+    static constexpr Word  kRdPage2          = 0xC01C;   // PAGE2 status
     static constexpr Word  kRd80Vid          = 0xC01F;   // 80-column display status
     static constexpr Word  kRdAltChar        = 0xC01E;   // alternate character set status
 
@@ -123,4 +156,11 @@ private:
     // processing it (screen-wrap and scroll paths do), so a send fired on
     // the first clear reading races into that window and gets discarded.
     uint32_t                 m_strobeClearCycles = 0;
+
+    //  The typing steps, guarded by m_cmdMutex, and the cycles and sightings
+    //  since the screen was last checked for the first one.
+    std::deque<TypingStep>   m_typingSteps;
+    uint32_t                 m_typingCycles      = 0;
+    int                      m_typingSightings   = 0;
+    size_t                   m_typingSightedStep = 0;
 };

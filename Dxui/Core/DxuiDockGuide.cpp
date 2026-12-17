@@ -132,7 +132,8 @@ bool DxuiDockGuide::IsInside (DxuiDockGuideKind kind, POINT originPx, POINT poin
 //  DxuiDockGuide::GetButtons
 //
 //  A small cross has the center and four dock buttons, a large one the split
-//  buttons too, and an edge guide the one dock button for its edge.
+//  buttons too, an edge guide the one dock button for its edge, and a tab
+//  guide the center button alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -142,6 +143,9 @@ std::vector<DxuiDockGuideButton> DxuiDockGuide::GetButtons (DxuiDockGuideKind ki
     {
     case DxuiDockGuideKind::Edge:
         return { GetDockButton (edge) };
+
+    case DxuiDockGuideKind::Tab:
+        return { DxuiDockGuideButton::Center };
 
     case DxuiDockGuideKind::LargeCross:
         return { DxuiDockGuideButton::Center,
@@ -239,7 +243,7 @@ DxuiIconImage DxuiDockGuide::Render (DxuiDockGuideKind kind, DxuiDockSide edge, 
     DxuiCoverageRaster::FillPolygon     (image, outline, colors.fill);
     DxuiCoverageRaster::FillPolygonRing (image, outline, inner, colors.border);
 
-    if (kind == DxuiDockGuideKind::Edge)
+    if (kind == DxuiDockGuideKind::Edge || kind == DxuiDockGuideKind::Tab)
     {
         PaintButtons (image, kind, buttons, colors, scaler);
 
@@ -285,7 +289,7 @@ std::vector<DxuiPointF> DxuiDockGuide::GetOutline (DxuiDockGuideKind kind, const
 
 
 
-    if (kind == DxuiDockGuideKind::Edge)
+    if (kind == DxuiDockGuideKind::Edge || kind == DxuiDockGuideKind::Tab)
     {
         return { DxuiPointF { 0.0f, 0.0f }, DxuiPointF { size, 0.0f }, DxuiPointF { size, size }, DxuiPointF { 0.0f, size } };
     }
@@ -478,6 +482,7 @@ int DxuiDockGuide::GetSlots (DxuiDockGuideKind kind)
     {
     case DxuiDockGuideKind::LargeCross: return kLargeSlots;
     case DxuiDockGuideKind::Edge:       return kEdgeSlots;
+    case DxuiDockGuideKind::Tab:        return kEdgeSlots;
     default:                            return kSmallSlots;
     }
 }
@@ -525,6 +530,7 @@ bool DxuiDockGuide::TryGetButtonDip (DxuiDockGuideKind kind, DxuiDockGuideButton
     switch (kind)
     {
     case DxuiDockGuideKind::Edge:       isValid = isDock;   break;
+    case DxuiDockGuideKind::Tab:        isValid = button == DxuiDockGuideButton::Center; break;
     case DxuiDockGuideKind::LargeCross: isValid = true;     break;
     default:                            isValid = !isSplit; break;
     }

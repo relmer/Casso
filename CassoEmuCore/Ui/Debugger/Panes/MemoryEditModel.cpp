@@ -30,7 +30,7 @@ void MemoryEditModel::SetContents (Word first, std::vector<std::optional<Byte>> 
         }
     }
 
-    m_changes.Update (m_isPaused, seen);
+    m_changes.Update (m_isPaused, m_cycles, seen);
 
     if (m_keptBytes.empty())
     {

@@ -77,6 +77,9 @@ public:
     //  Whether the machine is stopped, which holds the changed marks.
     void  SetPaused (bool isPaused) { m_model.SetPaused (isPaused); }
 
+    //  The machine's cycle count at the snapshot.
+    void  SetCycles (uint64_t cycles) { m_model.SetCycles (cycles); }
+
     //  The card in each slot, which labels the slot's outlined ranges, and
     //  the model's directory name, which labels the parts of its ROM.
     void  SetSlotCards (const MemoryRegionKeys::SlotCards & cards) { m_model.SetSlotCards (cards); }
@@ -203,7 +206,7 @@ private:
     int                    m_grouping    = 1;
     int                    m_columns     = kDefaultColumns;
     std::optional<Word>    m_requested;
-    uint32_t               m_changedArgb = 0xFFFF6B68;
+    uint32_t               m_changedArgb = 0xFFFF9F9D;
     uint32_t               m_romArgb     = 0xFF7FB2E5;
     uint32_t               m_ioArgb      = 0xFF909090;
     uint32_t               m_unreadArgb  = 0xFF707070;

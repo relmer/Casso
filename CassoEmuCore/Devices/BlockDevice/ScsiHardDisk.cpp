@@ -210,7 +210,7 @@ ScsiStatus ScsiHardDisk::FinishDataOut (std::span<const Byte> data, uint64_t now
         result = kSenseMediumError;
     }
 
-    outDelayCycles = GetAccessDelay();
+    outDelayCycles = GetAccessDelay (m_writeLba, m_writeCount, now);
     Emit (BlockDeviceOp::Write, m_writeLba, m_writeCount, result, now);
 
     m_writeCount = 0;
@@ -264,9 +264,23 @@ void ScsiHardDisk::RecordFastAccess (BlockDeviceOp op, uint32_t block, Byte resu
 
 void ScsiHardDisk::SetRealTiming (bool isOn, uint32_t cpuClockHz, uint64_t powerOnCycle)
 {
+    DriveMechanics  mechanics;
+
+
+
     m_realTiming   = isOn;
     m_clockHz      = cpuClockHz;
     m_powerOnCycle = powerOnCycle;
+
+    mechanics.cylinders       = 615;
+    mechanics.heads           = 4;
+    mechanics.sectorsPerTrack = 17;
+    mechanics.rpm             = 3600;
+    mechanics.trackToTrackMs  = 20;
+    mechanics.averageSeekMs   = 65;
+    mechanics.overheadMs      = 2;
+
+    m_timing.SetMechanics (mechanics, cpuClockHz);
 }
 
 
@@ -355,19 +369,17 @@ bool ScsiHardDisk::IsSpunUp (uint64_t now) const
 //
 //  GetAccessDelay
 //
-//  An average seek and half a revolution at 3,600 RPM, with real timing on.
+//  The seek and the wait for each block to pass under the head, with real
+//  timing on. The HD 20SC is a Seagate ST-225N: 615 cylinders, 4 heads and
+//  17 sectors a track at 3,600 RPM, 20 ms track to track and 65 ms average,
+//  from Seagate's ST-225 manual. The SCSI controller's overhead isn't
+//  documented, so it is an estimate.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t ScsiHardDisk::GetAccessDelay() const
+uint64_t ScsiHardDisk::GetAccessDelay (uint32_t lba, uint32_t count, uint64_t now)
 {
-    constexpr uint64_t  kSeekMs        = 65;
-    constexpr uint64_t  kHalfTurnMs    = 8;
-    constexpr uint64_t  kMsPerSecond   = 1000;
-
-
-
-    return m_realTiming ? (kSeekMs + kHalfTurnMs) * m_clockHz / kMsPerSecond : 0;
+    return m_realTiming ? m_timing.GetAccessCycles (now, lba, count) : 0;
 }
 
 
@@ -441,7 +453,7 @@ void ScsiHardDisk::Read (uint32_t lba, uint32_t count, uint64_t now, ScsiCommand
         }
     }
 
-    outResult.delayCycles = GetAccessDelay();
+    outResult.delayCycles = GetAccessDelay (lba, count, now);
     Emit (BlockDeviceOp::Read, lba, count, 0, now);
 }
 

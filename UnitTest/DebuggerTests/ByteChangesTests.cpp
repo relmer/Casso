@@ -174,8 +174,8 @@ namespace DebuggerTests
 
 
 
-            changes.Update (true, ByteChanges::ParseRowBytes (0x0300, "A9 05"));
-            changes.Update (true, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
+            changes.Update (true, 0, ByteChanges::ParseRowBytes (0x0300, "A9 05"));
+            changes.Update (true, 0, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
 
             ranges = changes.GetChangedRanges (0x0300, "A9 07");
             Assert::AreEqual ((size_t) 1, ranges.size());
@@ -183,8 +183,28 @@ namespace DebuggerTests
             Assert::AreEqual (5, ranges[0].second);
 
             //  Shown again unchanged, as another snapshot of a stopped machine.
-            changes.Update (true, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
+            changes.Update (true, 0, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
             Assert::AreEqual ((size_t) 1, changes.GetChangedRanges (0x0300, "A9 07").size());
+        }
+
+
+        //  A run too short for any snapshot of it: the stop's read comes with
+        //  a later cycle count and no byte differs.
+        TEST_METHOD (AStopAfterARunWithNoWriteHasNoMarks)
+        {
+            ByteChanges  changes;
+
+
+
+            changes.Update (true, 100, ByteChanges::ParseRowBytes (0x0300, "A9 05"));
+            changes.Update (true, 100, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
+            Assert::IsTrue (changes.IsChanged (0x0301), L"the first stop's change");
+
+            changes.Update (true, 5000, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
+            Assert::IsFalse (changes.IsChanged (0x0301), L"the next stop wrote nothing");
+
+            changes.Update (true, 5000, ByteChanges::ParseRowBytes (0x0300, "A9 07"));
+            Assert::IsFalse (changes.IsChanged (0x0301));
         }
 
 
@@ -194,8 +214,8 @@ namespace DebuggerTests
 
 
 
-            changes.Update (true, ByteChanges::ParseRowBytes (0x0300, "A9 05"));
-            changes.Update (true, ByteChanges::ParseRowBytes (0x0400, "EA -- 60"));
+            changes.Update (true, 0, ByteChanges::ParseRowBytes (0x0300, "A9 05"));
+            changes.Update (true, 0, ByteChanges::ParseRowBytes (0x0400, "EA -- 60"));
 
             Assert::IsFalse (changes.IsChanged (0x0400));
             Assert::IsFalse (changes.IsChanged (0x0401));

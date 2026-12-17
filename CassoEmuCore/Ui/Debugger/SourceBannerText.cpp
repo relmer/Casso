@@ -34,7 +34,7 @@ std::wstring SourceBannerText::GetStaleText (const std::wstring & debugFilePath)
 
 std::wstring SourceBannerText::GetBannerText (SourceMatch match, const std::string & fileName, bool hasText,
                                               int depth, bool showingBody, const std::string & bodyName, int bodyLine,
-                                              const std::string & invokedByName, int invokedByLine)
+                                              const std::string & invokedByName, int invokedByLine, const std::wstring & cSymbolFile)
 {
     std::string  text;
     std::string  invokedBy;
@@ -51,7 +51,9 @@ std::wstring SourceBannerText::GetBannerText (SourceMatch match, const std::stri
     switch (match)
     {
     case SourceMatch::Mismatch:
-        text = std::format ("{} is not the file that was assembled, so lines may not match.", fileName);
+        text = cSymbolFile.empty() ? std::format ("{} is not the file that was assembled, so lines may not match.", fileName)
+                                   : std::format ("{} doesn't match the symbols loaded from {}, so the lines may not match.", fileName,
+                                                  SourcePathList::WideToUtf8 (fs::path (cSymbolFile).filename().wstring()));
         break;
 
     case SourceMatch::Unverified:

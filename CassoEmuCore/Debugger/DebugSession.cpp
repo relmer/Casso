@@ -4,6 +4,9 @@
 
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CSessionWatches.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskCallVector.h"
@@ -15,6 +18,7 @@
 #include "Debugger/MonitorFormatter.h"
 #include "Debugger/MonitorRun.h"
 #include "Debugger/RomSymbols.h"
+#include "Debugger/RunStopHook.h"
 #include "Debugger/WinDbgFormatter.h"
 
 
@@ -48,6 +52,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_watchpoints.SetTarget           (&m_target);
     m_diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
+    m_callRecords.SetSoftStackLocator ([this] { return m_files.GetSoftStackAddress(); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -674,6 +679,7 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
+    NoteStopCycle();
     UpdateHookInstalled();
     m_callRecords.Settle();
 
@@ -682,7 +688,26 @@ void DebugSession::OnUserPaused()
     stop.pc        = stop.registers.pc;
 
     m_files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+    stop.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (stop);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::NoteStopCycle
+//
+//  The machine stopped here, so the stop before becomes the previous one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::NoteStopCycle()
+{
+    m_previousStopCycle = m_lastStopCycle;
+    m_lastStopCycle     = m_target.GetHistoryCycleCount();
 }
 
 
@@ -779,10 +804,12 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
     m_stops.ReportStop (event);
     m_files.CheckProgram();
+    event.notes = m_files.TakeNotices();
     m_files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
 
     m_lastStopReason     = event.reason;
     m_lastStopBreakpoint = event.breakpointId;
+    NoteStopCycle();
     m_callRecords.NoteStopPc (event.pc);
 
     m_stops.OnStopped();
@@ -797,6 +824,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
         m_instructionObserver->OnRunStopped (*this, event);
     }
 
+    event.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (event);
 }
 
@@ -958,12 +986,15 @@ void DebugSession::ResolveDiskCalls()
 //
 //  DebugSession::TryGetRegister
 //
+//  RC0-RC31 and RS0-RS15 are registers while llvm-mos debug info is loaded.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 {
-    Cpu6502Registers  registers = m_target.GetRegisters();
-    bool              isKnown   = true;
+    Cpu6502Registers                   registers = m_target.GetRegisters();
+    std::shared_ptr<const CDebugInfo>  info      = m_files.GetCDebugInfo();
+    bool                               isKnown   = true;
 
 
 
@@ -973,7 +1004,7 @@ bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
     else if (name == "P")  { value = registers.p;  }
     else if (name == "S")  { value = registers.sp; }
     else if (name == "PC") { value = registers.pc; }
-    else                   { isKnown = false;     }
+    else                   { isKnown = info != nullptr && CSoftRegisters::TryReadNamed (m_target, info->registerMap, name, value); }
 
     return isKnown;
 }
@@ -1101,6 +1132,38 @@ bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsCExpression
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsCExpression (const std::string & text) const
+{
+    return CSessionWatches::IsCExpression (*this, text);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::EvaluateC
+//
+//  At the innermost frame, at the live PC.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DebugSession::EvaluateC (const std::string & text, int32_t & value, std::string & error) const
+{
+    return CSessionWatches::EvaluateNumber (*this, m_target, text, value, error);
 }
 
 
@@ -1461,7 +1524,7 @@ void DebugSession::FillRunRequest (
 
     m_runNotice.clear();
 
-    if (request.kind == RunKind::StepOut)
+    if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
     {
         m_callRecords.SetStepOutFrame (request, m_runNotice);
 

@@ -233,6 +233,11 @@ HRESULT KeyframeCapturer::CaptureBoundary (
         m_keyframes.MarkNewestBoundary();
     }
 
+    if (m_observer != nullptr && m_keyframes.GetArena().GetCount() > 0)
+    {
+        m_observer->OnBoundaryTaken (m_keyframes.GetArena().GetInfo (m_keyframes.GetArena().GetCount() - 1).position);
+    }
+
     NotifyKeyframe (m_machine.GetRunner().GetPosition());
 
     m_span.NotePause (m_machine.GetRunner().GetPosition());
@@ -301,7 +306,8 @@ void KeyframeCapturer::NotifyKeyframe (uint64_t position)
 //  KeyframeCapturer::PruneRetainedMedia
 //
 //  The disk store frees the disks that left their bays before every
-//  keyframe stored.
+//  keyframe stored, and the hard disks free the images that history no
+//  longer has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -310,5 +316,6 @@ void KeyframeCapturer::PruneRetainedMedia()
     if (m_keyframes.GetArena().GetCount() > 0)
     {
         m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
+        m_machine.GetStorage().PruneRetainedHardDisks (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
     }
 }

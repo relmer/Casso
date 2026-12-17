@@ -69,4 +69,12 @@ public:
     //  How far down from the top of the find bounds the find box covers, so
     //  a match brought into view is placed below it; 0 with the box closed.
     virtual void            SetFindCoveredPx (int coveredPx) { (void) coveredPx; }
+
+    //  For a search that runs on after SelectMatch returns: the text the
+    //  find box shows in place of the count, false for none; where the text
+    //  goes when it changes later; and the search stopped, true when one was
+    //  running.
+    virtual bool            TryGetFindStatus  (std::wstring & outStatus) const { (void) outStatus; return false; }
+    virtual void            SetFindStatusSink (std::function<void (const std::wstring &)> sink) { (void) sink; }
+    virtual bool            TryCancelFind     () { return false; }
 };

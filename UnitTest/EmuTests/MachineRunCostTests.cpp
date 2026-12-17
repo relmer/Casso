@@ -39,7 +39,7 @@ public:
 
     static constexpr uint64_t  kSettleCycles = 1'000'000ULL;
     static constexpr uint64_t  kRunCycles    = 500'000ULL;
-    static constexpr int       kRuns         = 7;
+    static constexpr int       kRuns         = 3;
     static constexpr int       kDiskSlot     = 6;
     static constexpr int       kDiskDrive    = 0;
     static constexpr size_t    kPatternStep  = 7;

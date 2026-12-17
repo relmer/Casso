@@ -7,6 +7,7 @@
 
 class DebuggerPaneFrame;
 class ToolbarLabelEntry;
+class TraceFindProgress;
 
 
 
@@ -47,6 +48,10 @@ public:
     void                 Clear          ();
     void                 ScrollToEnd    ();
 
+    //  The status row after the last line, replaced in place and not saved;
+    //  empty for none.
+    void                 SetStatus      (const std::string & text);
+
     //  Over a line's time stamp: the time stamp's rect, and the date and the
     //  time in full for the tip.
     bool                 TryGetTimeTip  (POINT point, RECT & anchor, std::wstring & text) const;
@@ -60,7 +65,8 @@ public:
     //  its text; and the text put back from it, ahead of the lines written
     //  so far or in place of them. SaveIfChanged writes it to the project
     //  kSaveDelayMs after the last change, so a burst of output is written
-    //  once.
+    //  once. A rule ahead of the first line written in this run of Casso sets
+    //  the earlier runs' lines apart.
     std::string          FormatSaved    () const;
     void                 RestoreSaved   (const std::string & text, bool keepCurrent);
     void                 SaveIfChanged  (int64_t nowMs);
@@ -81,8 +87,19 @@ public:
 
     //  Where a wrapped line continues: under the field after the line's last
     //  gap of two or more spaces within kWrapIndentLimit characters, as a
-    //  help row's description and a listing's last column are; 0 for none.
+    //  help row's description and a listing's last column are; 0 for none,
+    //  and for a line with more than two fields, as a register line.
     static int           GetWrapIndent  (const std::string & line);
+
+    //  When this run of Casso started, in local time, to the second; and a
+    //  start in its place, for a test.
+    static SYSTEMTIME    GetRunStart    ();
+    void                 SetRunStart    (const SYSTEMTIME & start) { m_runStart = start; }
+
+    //  A line of its own the console draws as a rule across the text, where
+    //  a run of Casso starts after the lines of an earlier one.
+    static bool          IsRunRule      (const std::string & line) { return line == kRunRule; }
+    static constexpr const char * kRunRule = "\x1D";
 
 private:
     static constexpr int      kLineLimit       = 2000;
@@ -104,6 +121,9 @@ private:
     //  A click on a row's link: its file opened through the window's host.
     void                 OpenLink       (int row, int span);
 
+    //  The rule ahead of this run's first line, in m_lines.
+    void                 InsertRunRule  ();
+
     IDebuggerWindowHost * const             & m_windowHost;
     DxuiWindow                              & m_paneWindow;
     IPaneLayout                             & m_paneLayout;
@@ -115,7 +135,9 @@ private:
     std::vector<int>                          m_rowLines;   // -1 for a row with no time stamp
     std::vector<std::vector<std::wstring>>    m_rowLinks;   // by span: a console row's spans are its links
     int                                       m_columns     = 0;   // the view's width the rows were laid out for
+    std::optional<SYSTEMTIME>                 m_runStart;      // GetRunStart's when empty
     int64_t                                   m_changedMs   = 0;   // when the text last changed and was not yet saved; 0 for saved
+    std::string                               m_status;
 };
 
 
@@ -154,6 +176,9 @@ public:
     //  first, and after backing out of the picker the line remains in the box,
     //  unrun.
     void                 Submit         ();
+
+    //  Pasted lines, each run as a command.
+    void                 RunPastedLines (std::wstring text);
 
     //  Whether a line is CLS or CLEAR, which clears the output.
     static bool          IsClearCommand (const std::string & line);
@@ -297,10 +322,12 @@ public:
     void                             PlaceBar       () override { m_modeBar.GetSlot().Place(); }
     bool                             RouteBarMouse  (const DxuiMouseEvent & ev) override { return m_modeBar.GetSlot().RouteMouse (ev); }
     bool                             TryGetTipAt    (POINT clientPx, DxuiTip & tip);
+    bool                             TryCancelFind  ();
 
 private:
     ConsoleOutput                         m_output;
     CommandLine                           m_commandLine;
     ConsoleModeBar                        m_modeBar;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
+    std::shared_ptr<TraceFindProgress>    m_findProgress;   // HISTORY FIND's, from the last snapshot
 };

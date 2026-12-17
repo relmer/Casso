@@ -33,7 +33,7 @@ class DxuiPopupHost;
 class DxuiTooltip : public IDxuiControl
 {
 public:
-    ~DxuiTooltip() override = default;
+    ~DxuiTooltip() override;
 
     // How long a tip with a lifetime stays up before dismissing itself.
     // Matches the OS default: long enough to read two lines.
@@ -179,7 +179,15 @@ public:
     void  SetDpi             (UINT dpi) { m_scaler.SetDpi (dpi); }
     UINT  GetDpi             () const   { return m_scaler.GetDpi(); }
     void  SetViewportSize    (int widthPx, int heightPx) { m_viewportWPx = widthPx; m_viewportHPx = heightPx; }
-    void  SetTheme           (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); }
+    void  SetTheme           (const IDxuiTheme & theme)  { m_bgArgb = theme.TooltipBackground(); m_borderArgb = theme.TooltipBorder(); m_textArgb = theme.TooltipForeground(); m_linkArgb = theme.Accent(); }
+
+    //  A link under the text, in the accent color, for a tip that leads to
+    //  more help. A tip with a link takes clicks, and stays up while the
+    //  pointer is on it, so the pointer can move from the control to the
+    //  link. Empty text clears the link. The change takes effect when the next tip opens.
+    using LinkFn = std::function<void ()>;
+    void  SetLink            (const std::wstring & text, LinkFn onClick);
+    bool  HasLink            () const { return !m_linkText.empty(); }
 
     //  The colors SetTheme took.
     uint32_t  GetBackgroundArgb () const { return m_bgArgb;     }
@@ -223,6 +231,11 @@ public:
     //  The same switch as SetHasLifetime, for a tip such as an info tip's
     //  that is up until RequestHide or HideImmediate takes it down.
     void  SetExpires      (bool expires) { m_hasLifetime = expires; }
+    //  A balloon ShowAt opens stays between left and right, in the host's
+    //  client pixels: centered on its anchor, or moved in as far as it takes
+    //  to fit. text measures the balloon before one is up.
+    void  SetSpan         (LONG left, LONG right, IDxuiTextRenderer * text = nullptr) { m_hasSpan = true; m_spanLeft = left; m_spanRight = right; m_spanText = text; }
+
     //  Which side of its anchor a balloon opens on; below unless set.
     void  SetPlacement    (DxuiPopupPlacement placement) { m_placement = placement; }
 
@@ -328,6 +341,15 @@ private:
     //  one is measured or drawn.
     DxuiTooltipBody  GetShownBody () const { return DxuiTooltipBody (m_shownLook, m_text, m_scaler, m_fontDip, { m_bgArgb, m_borderArgb, m_textArgb }); }
 
+    //  How long a tip with a link stays up after a hide request: time for the
+    //  pointer to cross from the control to the tip.
+    static constexpr int  kLinkGraceMs = 400;
+
+    bool  IsPointerOverPopup () const;
+    void  OnPopupMove        (POINT localPx);
+    void  OnPopupClick       (POINT localPx);
+    bool  IsOverLink         (POINT localPx) const;
+
     //  The system's tip lifetime: ten double-click times, as Windows sets
     //  a tooltip control's auto-pop delay.
     static int  GetSystemVisibleMs ();
@@ -407,6 +429,10 @@ private:
     uint32_t                              m_textArgb           = 0xFFE8EEF4;
     float                                 m_cornerDip          = DxuiTheme::kOverlayCornerRadiusDip;
     bool                                  m_isWholePixelFrame  = false;
+    bool                                  m_hasSpan            = false;
+    LONG                                  m_spanLeft           = 0;
+    LONG                                  m_spanRight          = 0;
+    IDxuiTextRenderer                   * m_spanText           = nullptr;
     DxuiShadow::Style                     m_shadowOnDark;
     DxuiShadow::Style                     m_shadowOnLight;
     int                                   m_viewportWPx        = 0;
@@ -430,5 +456,12 @@ private:
     DxuiTooltipLook                       m_shownLook;                    // the tip that is up
     mutable bool                          m_isTooSmall         = false;
     mutable SIZE                          m_neededPx           = {};
-    mutable D2D1_SIZE_F                   m_instantMaxPx       = {};   // the largest size of a tip that follows the pointer, since it opened
+    mutable D2D1_SIZE_F                   m_instantMaxPx       = {};   // the largest width of a tip that follows the pointer, since it opened
+    std::wstring                          m_linkText;
+    LinkFn                                m_onLink;
+    uint32_t                              m_linkArgb           = 0xFF4CC2FF;
+    mutable float                         m_linkTopPx          = 0.0f;
+    mutable float                         m_linkWPx            = 0.0f;
+    mutable float                         m_linkHPx            = 0.0f;
+    bool                                  m_isLinkHot          = false;
 };

@@ -109,6 +109,13 @@ struct PickerRequest
     bool                           verify           = false;
     std::wstring                   verifyLabel;
 
+    //  A labeled choice in the bar, such as "Partitions:" between Default and
+    //  Custom, and the segment it starts on. Its segment on confirm is
+    //  PickerOutcome::option.
+    std::wstring                   optionLabel;
+    std::vector<std::wstring>      optionChoices;
+    int                            option           = 0;
+
     bool  IsSave     () const { return form == PickerForm::ModalSave; }
     bool  IsForDrive () const { return receivingDrive.has_value(); }
 };
@@ -130,5 +137,6 @@ struct PickerOutcome
     bool          isConfirmed = false;
     bool          isClosed    = false;
     bool          verified    = false;   // the Verify check box was checked
+    int           option      = 0;       // the segment of the bar's choice
     std::wstring  path;
 };

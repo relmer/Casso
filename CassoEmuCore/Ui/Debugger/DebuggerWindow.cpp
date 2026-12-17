@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DebuggerWindow.h"
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/OpenViewsText.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
@@ -111,10 +112,8 @@ DebuggerWindow::DebuggerWindow() :
 
 DebuggerWindow::~DebuggerWindow()
 {
-    //  The operand tip's popup goes back to its window before the window goes,
-    //  and the window's typography is detached before it is destroyed.
+    //  The operand tip's popup goes back to its window before the window goes.
     m_operandTips->Hide();
-    DxuiTextRenderer::AttachTypography (GetHwnd(), nullptr);
     DestroyBackend();
 }
 
@@ -235,6 +234,11 @@ void DebuggerWindow::OnCreate()
     m_menuBar           = CreateChild<DxuiMenuBar>   ();
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
+    m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnCc65NoticeChanged(); });
+
+    m_commandBar->SetKeyboardStops  (true);
+    m_timelineBar->SetKeyboardStops (true);
+
     CreateStatusBar();
 
     CreatePanes();
@@ -323,8 +327,25 @@ void DebuggerWindow::ConfigureWidgets()
     //  time find opens there. Hidden until find opens.
     (void) m_finds->Activate (DebuggerLayout::kConsole);
 
-    m_focusMgr.Attach   (this);
-    m_focusMgr.SetTheme (m_look.GetTheme());
+    m_focusMgr.Attach    (this);
+    m_focusMgr.SetTheme  (m_look.GetTheme());
+    m_focusMgr.SetRankFn ([this] (const IDxuiControl * ctl) { return GetTabRank (ctl); });
+
+    //  Each docked group's tabs and title bar buttons are stops ahead of its
+    //  pane's controls.
+    m_dockSite->SetChromeStops (true);
+    m_focusMgr.SetExtraStopsFn ([this] (std::vector<IDxuiControl *> & stops)
+    {
+        for (size_t i = 0; i < m_dockSite->GetGroupCount(); i++)
+        {
+            DxuiTabGroup  * group = m_dockSite->GetGroup (i);
+
+            if (group->IsVisible() && group->GetActiveContent() != nullptr)
+            {
+                stops.push_back (group);
+            }
+        }
+    });
     m_focusMgr.Rebuild();
     m_focusMgr.SetFocused (m_consolePane->GetCommandLine().GetBox());
 
@@ -371,6 +392,7 @@ void DebuggerWindow::ConfigureCommandBar()
     m_tooltip.SetMonospace        (false);
     m_tooltip.ApplyVisualStudioLook();
     m_commandBar->SetIconFace     (DxuiToolbar::kMdl2IconFace);
+    m_commandBar->SetIconDip      (DebuggerCommands::kBarIconDip);
     m_commandBar->EnableSeeMore   (s_kpszMdl2More, L"See more");
     m_commandBar->SetGrabHandle   (true);
     m_commandBar->SetEntries      (m_runControls.CreateEntries());
@@ -395,8 +417,8 @@ void DebuggerWindow::ConfigureCommandBar()
 //
 //  DebuggerWindow::GetMenuState
 //
-//  What the drop-downs list: the command mode, each panel and whether it is
-//  open, and each symbol file loaded.
+//  What the drop-downs list: the command mode, whether C debug info is
+//  loaded, each panel and whether it is open, and each symbol file loaded.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -412,6 +434,10 @@ std::string DebuggerWindow::GetMenuState() const
     }
 
     state = CommandModeNames::GetName (m_latest.Get()->mode);
+
+    //  The View menu has rows for the panes that show while llvm-mos debug
+    //  info is loaded.
+    state += std::format ("|c={}", m_latest.Get()->cInfo != nullptr ? 1 : 0);
 
     for (const DebuggerViewSnapshot::PanelInfo & panel : m_latest.Get()->panels)
     {
@@ -819,7 +845,7 @@ void DebuggerWindow::OnWindowClose()
 
     //  OnMouseLeave clears the hover with the preview; with the hover set,
     //  the next frame's Sync opens the preview again for that cell.
-    m_timelineStrip.OnMouseLeave();
+    m_timeline.OnMouseLeave();
 
     if (m_host != nullptr && m_host->GetHistoryThumbnails() != nullptr)
     {
@@ -911,6 +937,10 @@ void DebuggerWindow::LayoutWidgets()
     m_menuBar->Layout                    (RECT { 0, rowY, width, rowY + menuH }, m_scaler);
 
     rowY += menuH;
+
+    //  The cc65 notice, when it is up, takes a band across the top, and
+    //  everything below it moves down.
+    rowY += m_cc65Notice->Place (RECT { 0, rowY, width, height }, m_scaler);
 
     //  The command bar takes a band along the edge it is docked to, sharing
     //  it with the dock site's auto-hide tabs, and the panes fill the rest;
@@ -1432,7 +1462,7 @@ void DebuggerWindow::SyncHeatMapRecording()
 
 bool DebuggerWindow::IsAnyHeatColumnOn() const
 {
-    return (m_code != nullptr && m_code->GetOptions().IsOn (DisassemblyOptions::Option::Heat)) ||
+    return (m_code != nullptr && (m_code->GetOptions().IsOn (DisassemblyOptions::Option::Heat) || m_code->GetOptions().IsOn (DisassemblyOptions::Option::SourceHeat))) ||
            (m_memoryGroup != nullptr && m_memoryGroup->IsAnyHeatOn());
 }
 
@@ -1468,6 +1498,7 @@ void DebuggerWindow::ApplySnapshot()
 
     ApplyUndoHistories();
     m_sources->Apply();
+    ApplyCc65Notice();
     UpdateLiveTrace();
     KeepOpenViews();
     ShowPendingPane();

@@ -6,6 +6,7 @@
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/ReplyJson.h"
+#include "Debugger/SoftRegisterText.h"
 
 
 
@@ -38,6 +39,32 @@ void AppleWinFormatter::Format (Reply & reply)
 //
 //  AppleWinFormatter::FormatStop
 //
+//  The stop's description, then each of its notes on a line of its own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
+{
+    std::string  text = DescribeStop (stop);
+
+
+
+    for (const std::string & note : stop.notes)
+    {
+        text += "\n" + note;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::DescribeStop
+//
 //  A watchpoint stop says who touched what: the access, the value, the byte
 //  a write replaced when it is known, and the instruction that did it. A
 //  before-mode stop has no value yet. A read before written says so, with
@@ -47,7 +74,7 @@ void AppleWinFormatter::Format (Reply & reply)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
+std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
     static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
                                                  "BASIC step", "BASIC error" };
@@ -224,12 +251,18 @@ std::string AppleWinFormatter::JoinDiskReport (const StopEvent & stop)
 //
 //  AppleWinFormatter::FormatCondition
 //
-//  The IF expression that let the stop through and its value, or nothing.
+//  The IF expression that let the stop through and its value, or the
+//  reason it couldn't be evaluated, or nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatCondition (const StopEvent & stop)
 {
+    if (!stop.condition.empty() && !stop.conditionError.empty())
+    {
+        return std::format (", IF {} can't be evaluated: {}", stop.condition, stop.conditionError);
+    }
+
     if (stop.condition.empty() || !stop.conditionValue.has_value())
     {
         return std::string();
@@ -284,15 +317,25 @@ std::string AppleWinFormatter::FormatFlags (Byte p)
 //
 //  AppleWinFormatter::FormatAddress
 //
-//  A single address or an inclusive range.
+//  A single address or an inclusive range, then the other addresses of a
+//  source line breakpoint.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::FormatAddress (const BreakpointInfo & breakpoint)
 {
-    return (breakpoint.last > breakpoint.address)
-         ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
-         : std::format ("${:04X}", breakpoint.address);
+    std::string  text = (breakpoint.last > breakpoint.address)
+                      ? std::format ("${:04X}-${:04X}", breakpoint.address, breakpoint.last)
+                      : std::format ("${:04X}", breakpoint.address);
+
+
+
+    for (Word address : breakpoint.moreAddresses)
+    {
+        text += std::format (", ${:04X}", address);
+    }
+
+    return text;
 }
 
 
@@ -361,6 +404,7 @@ void AppleWinFormatter::FormatData (const ReplyData & data, Lines & lines)
         lines.push_back ("File: " + v->file);
     }
     else if (auto * v = std::get_if<TextScreenData>     (&data)) { lines.insert (lines.end(), v->rows.begin(), v->rows.end()); }
+    else if (auto * v = std::get_if<PanelData>          (&data)) { FormatPanel (*v, lines); }
     else if (auto * v = std::get_if<ScreenshotData>     (&data)) { lines.push_back (std::format ("Saved a {}x{} screenshot to {}", v->width, v->height, v->path)); }
     else if (auto * v = std::get_if<CallStackModeData>  (&data)) { lines.push_back (std::format ("Call stack: {}", CallStack::GetMechanismName (v->mechanism))); }
     else if (auto * v = std::get_if<MessageData>        (&data)) { lines.insert (lines.end(), v->lines.begin(), v->lines.end()); }
@@ -395,8 +439,19 @@ void AppleWinFormatter::FormatRegisters (const RegistersData & data, Lines & lin
 
 
 
-    lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
-                                  r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+    if (!SoftRegisterText::IsRegisterName (data.only))
+    {
+        lines.push_back (std::format ("A:{:02X} X:{:02X} Y:{:02X} P:{:02X} S:{:02X} PC:{:04X}  {}",
+                                      r.a, r.x, r.y, r.p, r.sp, r.pc, FormatFlags (r.p)));
+    }
+
+    if (data.softRegisters.has_value())
+    {
+        for (const std::string & line : SoftRegisterText::GetLines (*data.softRegisters, data.only, ':', false))
+        {
+            lines.push_back (line);
+        }
+    }
 }
 
 
@@ -785,9 +840,19 @@ void AppleWinFormatter::FormatFileIo (const FileIoData & data, Lines & lines)
 
     lines.push_back (text);
 
-    if (!data.companion.empty())
+    if (data.entry.has_value())
     {
-        lines.push_back (data.companion);
+        lines.push_back (std::format ("PC set to the entry point, ${:04X}.", *data.entry));
+    }
+
+    for (size_t at = 0; at < data.companion.size(); )
+    {
+        size_t  end = (std::min) (data.companion.find ('\n', at), data.companion.size());
+
+
+
+        lines.push_back (data.companion.substr (at, end - at));
+        at = end + 1;
     }
 
     //  Only a save that read aux RAM lists its regions; an all-main save
@@ -889,13 +954,19 @@ void AppleWinFormatter::FormatStepFilter (const StepFilterData & data, Lines & l
 //
 //  AppleWinFormatter::FormatTrace
 //
-//  A line for the state and the count retained, then one per entry.
+//  A line for the state and the count retained, one for where history starts
+//  when the window starts before it, then one per entry.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 {
     lines.push_back (std::format ("Trace {}, {} {} retained.", data.isOn ? "on" : "off", data.total, data.total == 1 ? "entry" : "entries"));
+
+    if (data.historyStart.has_value())
+    {
+        lines.push_back (std::format ("History starts at cycle {}.", *data.historyStart));
+    }
 
     for (const TraceRecord & record : data.entries)
     {
@@ -1136,6 +1207,46 @@ void AppleWinFormatter::FormatBasicStack (const BasicStackData & data, Lines & l
         lines.push_back ((frame.kind == BasicFrameKind::Gosub)
                          ? std::format ("GOSUB in line {}", frame.line)
                          : std::format ("FOR {} TO {} STEP {} in line {}", frame.variable, frame.limit, frame.step, frame.line));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::FormatPanel
+//
+//  The panel's title, then each group's title over its rows, with the values
+//  lined up past the group's longest label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::FormatPanel (const PanelData & data, Lines & lines)
+{
+    lines.push_back (data.title);
+
+    for (const PanelGroup & group : data.groups)
+    {
+        size_t  width = 0;
+
+
+
+        for (const PanelRow & row : group.rows)
+        {
+            width = std::max (width, row.label.size());
+        }
+
+        if (!group.title.empty())
+        {
+            lines.push_back ("  " + group.title);
+        }
+
+        for (const PanelRow & row : group.rows)
+        {
+            lines.push_back (std::format ("    {:<{}}  {}", row.label, width, row.value));
+        }
     }
 }
 

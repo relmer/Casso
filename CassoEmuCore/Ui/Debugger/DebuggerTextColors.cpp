@@ -78,7 +78,7 @@ DebuggerTextColors::Set DebuggerTextColors::Make (
     //  the dark page's coral or the light page's red. It need only read on
     //  the page, or on a light page's darkest row shade: a row fill lifts it
     //  where it sits on one, by GetChangedOn.
-    set.changed = GetReadable (changedText != 0 ? changedText : (dark ? 0xFFFF6B68 : 0xFFD00000), dark ? background : GetRowShade (background));
+    set.changed = GetReadable (changedText != 0 ? changedText : (dark ? 0xFFFF9F9D : 0xFFD00000), dark ? background : GetRowShade (background));
 
     //  A memory window's ROM and I/O bytes take the theme's own colors, or,
     //  for a theme with none, a blue and a gray for the page's darkness, held

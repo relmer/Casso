@@ -383,6 +383,29 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: Should the disassembly start a row at a branch or jump target inside a decoded instruction before the PC gets there? -> A: Yes, for the targets of branches, jumps and calls the machine has executed, so data that decodes as a branch doesn't add a row. Neither does an indirect jump or a target in the I/O page. FR-418.
 - Q: Should the "Showing the copy in ..." infobar have Browse? -> A: Yes, unless the copy's hash is the one in the debug file; then the infobar has that its contents are the ones the program was built from, without Browse. FR-419.
 
+### Session 2026-12-06 (owner decisions: the cards in a machine state)
+
+- Q: A state saved before 15bc0bbc7 changed the stock cards doesn't load, because the file has only a hash of the cards it was saved with. What should a state file have? -> A: The cards themselves: each slot's card and its settings, and the machine's ports. A state without them is deleted rather than loaded ("delete any existing state that doesn't have that info. It's an unreleased feature so no big deal"). FR-420, FR-226 amended.
+- Q: Why not load the parts that match and start the rest as if just powered on? -> A: The owner asked whether that was safe: "It's essentially dropping a card into a powered-on, running machine." It isn't, for a card removed or changed: code in memory accesses its slot. Probing the saved $Cn00 pages can't help either, since they are card ROM and registers, not RAM.
+- Q: When a state file saved with different cards is opened, do the saved cards replace the machine's cards in settings? -> A: Yes (replaced 2026-12-08, see below). The machine is rebuilt with the saved cards before the state loads, as opening a state from another machine kind already switches machines, and the cards are saved to that machine's settings. FR-421.
+- Q: After an update changes a stock machine's cards, the automatic state has the old ones. Which is used at launch? -> A: (Replaced 2026-12-08, see below.) The user chooses, from the differences between the two: "We need to show the user the difference between their current cards and the new default cards. Relying on reset isn't ok." The same goes for a machine whose cards in settings differ from new stock cards. FR-422.
+- Q: What happens to a user's cards when an update changes the stock cards? -> A: They are merged: "we should probably try to merge the new config's cards with the user's config. If there are no conflicts, no problem. Otherwise they need to choose." A slot or port changed only on one side takes that change; one changed differently on both sides is the user's choice. FR-423.
+
+### Session 2026-12-08 (owner decisions: the saved state wins)
+
+- Q: The cards in a saved state differ from the machine's cards in settings. Which are used? -> A: The saved state's: "Saved state wins--load the saved state and set up the machine to match it." No dialog appears first, and settings don't change: they apply when the machine next starts fresh. Replaces the 2026-12-06 answers to FR-421 and FR-422.
+- Q: How does the user discard a saved state and start fresh with the cards in settings? -> A: Turning the machine off, after a warning: "Maybe we map 'power off' to discarding state. We'd need a warning dialog for that." Quitting Casso is not turning the machine off, and saves the state. FR-424.
+- Q: How does the user restart the machine without discarding its cards? -> A: A Reboot button on the toolbar, "because it's awkward to hit ctrl-open apple-reset with the key mapping for reset." It reboots at the emulator level on every model, keeping the running cards, rather than sending Ctrl+Open Apple+Reset, which the II and II+ don't have. FR-425.
+- Q: Is Reboot a power cycle? -> A: No: "power cycle literally means disconnecting from power." Reboot cold-starts the software with memory, cards and disks kept, as Ctrl+Open Apple+Reset does on a //e or //c, with the equivalent on a ][+ and a ][. FR-425.
+- Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
+- Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
+
+### Session 2026-12-10 (owner decisions: power cycle and switch machine)
+
+- Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
+- Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
+- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Casso Wayback Machine, the title of every warning that discards history; strings call what it records "history", not "saved history", and each warning's one line has the action, as in "Power cycling the Apple //e discards its history." "Saved state" means a Save State file or the automatic state. FR-424, FR-428.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -1574,8 +1597,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **An event older than history**: Scrolling a log back past the oldest
   history kept ends the log there, with a row saying history begins at that
   point; nothing older is shown.
-- **A gap in history**: Where recording paused (Maximum speed chosen by the
-  user), a log shows a row marking the gap, as the timeline does, and no
+- **A gap in history**: Where recording paused, a log shows a row marking the gap, as the timeline does, and no
   events inside it.
 - **A rewound log**: Events after the machine's position are not shown once
   the user rewinds, and they go when the machine runs forward on a different
@@ -3015,8 +3037,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **FR-064**: With no debugger window open and no trace, watch or hook
   active, emulation MUST run the same code path and at the same speed as
   before this feature, within measurement noise. The call-stack record is a
-  hook in this sense: it runs only while the debugger is attached. One
-  exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  hook in this sense: it runs while the debugger is attached or history is
+  on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
+  once. With history on, it costs about 0.5% of CPU time in ordinary code,
+  and a saved copy of the call list adds about 16 to 24 bytes to each
+  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held
@@ -3312,8 +3337,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   automatic state MUST be replaced only by a complete new file, so after a
   save that fails partway the previous one is intact, and a failed save MUST
   NOT stop Casso from closing.
-- **FR-226**: A machine state file saved by any released version of Casso MUST
-  load in every later version, for the same machine kind and ROM images. A
+- **FR-226** (amended 2026-12-06): A machine state file saved by any released
+  version of Casso MUST load in every later version, for the same machine kind
+  and ROM images. A state file without the cards of FR-420, which no release
+  wrote, MUST fail as a format no longer read, and an automatic state without
+  them MUST be deleted at the next launch rather than left in place as FR-222 requires. A
   part of the machine whose saved state changes MUST load each earlier
   released form of it, with what the earlier form lacked set to its cold-boot
   value. A state from a newer version of Casso, or saved
@@ -4132,6 +4160,91 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   hash is the one in the debug file; then it MUST have, in place of
   Browse..., that the copy's contents are the ones the program was built from.
 
+**The cards in a machine state (owner decisions 2026-12-06)**
+
+- **FR-420**: Every machine state file MUST record the machine's cards: each
+  slot's card, whether it is turned on, its switches and the drives and
+  devices on its ports, and the machine's ports. Loading MUST compare them
+  with the running machine's cards before any part of the machine changes.
+- **FR-421**: Opening a state file or resuming the automatic state whose cards
+  differ from the machine's MUST rebuild the machine with the saved cards and
+  then load the state, with no dialog first. The machine's cards in settings
+  MUST NOT change. A state whose cards can't be built (a card or ROM this Casso
+  doesn't have) MUST fail with a message that includes the card's name, and the machine
+  MUST NOT change. If the saved cards can't be built, the machine MUST start
+  fresh with the cards in settings and an infobar MUST give the reason: "The
+  saved history for the Apple //e couldn't be loaded because the cards it was
+  saved with can't be built." followed by the loader's reason.
+- **FR-422**: (Replaced 2026-12-08 by FR-421 and FR-424: no dialog offers a choice of
+  cards to resume with.)
+- **FR-423**: When an update changes a stock machine's cards, the new stock
+  cards MUST be merged with the user's cards for that machine, slot by slot
+  and port by port, against the stock cards the user's changes were made
+  from. A slot or port that only one side changed takes that change. A slot
+  or port that both changed differently is a conflict: a dialog MUST appear at
+  the first launch after the update, listing each conflict with the user's
+  card beside the new stock card, and the user picks one for each. Closing the
+  dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
+  and a merge with no conflicts MUST NOT show a dialog.
+- **FR-424**: Every warning before history is discarded MUST be titled
+  "Casso Wayback Machine", with one line that has the action and the
+  machine display names, a button for the action (the default) and Cancel,
+  and the history timeline when there is history, with hover previews
+  (T1564). The warnings MUST NOT have a choice to stop showing them.
+  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  "Power cycling the Apple //e discards its history." with Power cycle. A
+  power cycle MUST delete the automatic state, discard the history, and
+  start fresh with the cards in settings. Before a switch to another machine
+  type with history, the line MUST be "Switching to the Apple //c discards
+  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
+  power-cycle the machine, and saves its state.
+- **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
+  software on every model without a power cycle: memory, the running cards
+  and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
+  Apple+Reset does. A ][+ MUST make the power-up byte at $03F4 fail the
+  Autostart ROM's warm-start check and then reset, so the ROM boots. A ][
+  MUST reset and then start the startup disk controller's ROM at $Cn00. It
+  MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
+  journaled as a reset, so a replay of history reboots the same way.
+- **FR-426**: Before a card or slot edit in settings applies while the
+  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
+  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
+  power-cycling the machine, and Cancel doesn't apply the edit. Before a
+  machine type change, the switch machine warning MUST appear, and OK MUST
+  read "OK (switch machine)". With both, the switch machine wording applies.
+- **FR-428**: An FR-424 warning MUST appear before each of these paths,
+  and Cancel MUST change nothing:
+  - Load State with history, whatever machine type saved the state:
+    "Loading a state discards the Apple //e's history." with Load state.
+  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
+    load the card's firmware discards its history." with Power cycle; after
+    Cancel the notice stays up.
+  - Plugging in, unplugging or swapping a disk-port drive, with or without
+    history: a line such as "Plugging in a 3.5-inch drive power cycles the
+    Apple //c and discards its history." with Power cycle.
+  A hard disk image change is a media change, not a power cycle: it MUST
+  reboot the machine as Reboot does (FR-425), after the confirmation "Change
+  hard disk image" with the line "Changing the image in <drive> to <file>
+  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
+  warning.
+  The change MUST be part of history, as a floppy insert is: seeking back
+  before it MUST put the earlier image back in the drive, from memory even
+  if its file is gone, and seeking forward across it MUST put the new image
+  in and reboot at the same point.
+- **FR-427**: While the machine runs on saved cards that differ from those in
+  settings, the Machine page MUST show the cards in settings and the notice
+  "The Apple //e is running with the slot configuration from its
+  history. Changes take effect when it's power-cycled." Each slot or port that
+  differs MUST have a row with its running card ("Slot 4: Empty") followed by
+  an info icon. The icon's tip MUST give the card in the saved history and
+  the one the next power cycle builds: "This slot is empty in the saved
+  history that loaded with this machine. When the Apple //e is power-cycled,
+  this slot will contain Mockingboard A (sound)." A slot that holds a card
+  reads "This slot contains ...", one empty in settings ends "this slot will
+  be empty.", and a port reads "Nothing is attached to this port" or "...
+  is attached to this port". The notice, rows and icons MUST disappear once
+  the machine runs on the cards in settings.
+
 ### Key Entities
 
 - **Debug session**: The debugger's attachment to one running machine; holds
@@ -4221,7 +4334,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   on.
 - **Machine state file** (amended 2026-10-12): in addition to the machine and
   its disks, the date and time it was saved and a thumbnail of the emulated
-  screen at that moment.
+  screen at that moment. Amended 2026-12-06: and the machine's cards (FR-420).
 
 ## Success Criteria *(mandatory)*
 

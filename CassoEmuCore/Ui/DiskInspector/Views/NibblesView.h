@@ -46,7 +46,8 @@ public:
     //  Scrolls so the given nibble's line is about a third of the way down.
     void  ScrollTo (int nibble);
 
-    static int  GetNibblesPerRow (float widthPx, float cellPx, float offsetPx);
+    static int           GetNibblesPerRow (float widthPx, float cellPx, float offsetPx);
+    static std::wstring  FormatExtraCells (const FramedTrack & track, size_t nibble);
 
     int   GetPerRow     () const;
 
@@ -89,6 +90,8 @@ private:
     mutable int                      m_builtPerRow     = 0;
     mutable uint32_t                 m_builtOpen       = 0;
     mutable const TrackAnalysis    * m_builtForB       = nullptr;
+    mutable size_t                   m_builtNibbles    = 0;     // a new analysis can reuse the old one's address
+    mutable int                      m_builtQuarter    = -1;
     mutable vector<std::wstring>     m_otherFacts;        // while comparing, the second image's facts for each section whose field differs
     mutable vector<std::wstring>     m_otherDetails;
     std::array<bool, static_cast<size_t> (NibbleSectionKind::Count)>  m_isOpen = { false, true, true, true };

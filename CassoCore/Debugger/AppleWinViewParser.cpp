@@ -282,6 +282,7 @@ bool AppleWinViewParser::TryParsePanelArguments (const AppleWinArguments & args,
     std::string  last  = args.tokens.empty() ? std::string() : AppleWinText::ToUpper (args.tokens.back());
     bool         close = first == "CLOSE";
     bool         open  = first == "OPEN";
+    bool         show  = first == "SHOW";
     Tokens       name  = args.tokens;
 
 
@@ -292,10 +293,18 @@ bool AppleWinViewParser::TryParsePanelArguments (const AppleWinArguments & args,
         return true;
     }
 
-    if ((close || open) && args.tokens.size() < 2)
+    if ((close || open || show) && args.tokens.size() < 2)
     {
-        error = "Use PANEL LIST to list the device panels, PANEL name or PANEL OPEN name to open one, or PANEL CLOSE name to close one.";
+        error = "Use PANEL LIST to list the device panels, PANEL SHOW name to print one, PANEL name or PANEL OPEN name to open one, or PANEL CLOSE name to close one.";
         return false;
+    }
+
+    if (show)
+    {
+        name.erase (name.begin());
+        command.verb = DebugVerb::ShowPanel;
+        command.text = AppleWinText::Join (name, 0);
+        return true;
     }
 
     //  The verb may come first or, as in PANEL name CLOSE, last.

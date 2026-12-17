@@ -1565,6 +1565,10 @@ void DxuiHwndSource::Destroy()
     m_popupActive.clear();
     m_popupPool.clear();
 
+    //  The typography lives here, so it is detached from a window this host
+    //  adopted and does not destroy.
+    DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
+
     if (m_hwnd != nullptr && m_ownsHwnd)
     {
         DestroyWindow (m_hwnd);
@@ -1976,6 +1980,10 @@ bool DxuiHwndSource::HandleMessage (UINT msg, WPARAM wp, LPARAM lp, LRESULT & ou
 //
 //  SetTheme
 //
+//  The theme's typography is attached to the window before the root panel
+//  hears of the change, so a layout pass that follows measures in the new
+//  face. Without a theme, the window draws in the process default.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiHwndSource::SetTheme (const IDxuiTheme * theme)
@@ -1983,11 +1991,58 @@ void DxuiHwndSource::SetTheme (const IDxuiTheme * theme)
     DXUI_ASSERT_UI_THREAD();
 
     m_theme = theme;
+
+    if (theme != nullptr)
+    {
+        ApplyTypographySpec (theme->GetTypography(), m_typography);
+        DxuiTextRenderer::AttachTypography (m_hwnd, &m_typography);
+    }
+    else
+    {
+        DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
+    }
+
     m_focusManager.SetTheme (theme);
     if (GetRootPanel() != nullptr)
     {
         GetRootPanel()->OnThemeChanged();
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyTypographySpec
+//
+//  Best-effort: when the face cannot be loaded, the system face is used.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHwndSource::ApplyTypographySpec (const DxuiTypographySpec & spec, DxuiTextRenderer::Typography & typography)
+{
+    HRESULT  hr      = S_OK;
+    bool     hasFace = (spec.bodyFaceBytes != nullptr) && (spec.bodyFaceByteCount > 0);
+
+
+
+    DxuiTextRenderer::SetTextGlow               (typography, spec.glowAlpha, spec.glowRadiusEm);
+    DxuiTextRenderer::SetMonochromeGlyphsForced (typography, spec.monochromeGlyphs);
+
+    BAIL_OUT_IF (!hasFace, S_OK);
+
+    hr = DxuiTextRenderer::SetBodyFace (typography, spec.bodyFaceBytes, spec.bodyFaceByteCount, spec.bodyFaceScale);
+    CHR (hr);
+
+Error:
+    if (FAILED (hr) || !hasFace)
+    {
+        DxuiTextRenderer::ClearBodyFace (typography);
+    }
+
+    return;
 }
 
 
@@ -3342,6 +3397,13 @@ LRESULT CALLBACK DxuiHwndSource::s_WndProcThunk (HWND hwnd, UINT msg, WPARAM wp,
         if (pThis != nullptr)
         {
             pThis->m_hwnd = hwnd;
+
+            //  A theme set before the window existed has its typography
+            //  attached now, before anything is measured.
+            if (pThis->m_theme != nullptr)
+            {
+                DxuiTextRenderer::AttachTypography (hwnd, &pThis->m_typography);
+            }
         }
     }
     else
@@ -3950,6 +4012,7 @@ bool DxuiHwndSource::DispatchClientMessage (UINT msg, WPARAM wp, LPARAM lp, LRES
         // -- teardown happens in Destroy() / ~DxuiHwndSource(); this lets the
         // -- client persist state (window placement, etc.) before the HWND goes.
         case WM_DESTROY:
+            DxuiTextRenderer::AttachTypography (m_hwnd, nullptr);
             m_client->OnDestroy();
             isHandled = false;
             break;

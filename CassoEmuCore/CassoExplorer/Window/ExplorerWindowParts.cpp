@@ -87,6 +87,7 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .linkListActions  = linkListActions,
                  .fullSendWindows  = fullSendWindows,
                  .linkJobs         = linkJobs,
+                 .linkWizard       = linkWizard,
                  .dragDrop         = dragDrop,
                  .tabManager       = tabManager,
                  .preview          = preview,
@@ -95,7 +96,7 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .commandManager   = commandManager,
                  .verbs            = verbs,
                  .imageTools       = imageTools,
-                 .clipboard          = clipboard,
+                 .clipboard        = clipboard,
                  .prompts          = prompts,
                  .deletion         = deletion,
                  .undo             = undo,
@@ -112,7 +113,8 @@ ExplorerWindowParts::ExplorerWindowParts (IExplorerWindow             & window,
                  .treePane         = treePane,
                  .pickerMode       = pickerMode,
                  .pickerBar        = pickerBar,
-                 .pickerSearch     = pickerSearch }
+                 .pickerSearch     = pickerSearch,
+                 .walkthroughs     = walkthroughs }
 {
 }
 

@@ -28,12 +28,19 @@ public:
 
     //  True when the condition is empty, or evaluates to nonzero; result
     //  receives the value when there is one. A condition that cannot be
-    //  evaluated is not met.
+    //  evaluated is not met, unless it is a C expression: that one is met,
+    //  so the program stops, and error receives the reason.
     static bool     IsMet    (const Expression                & condition,
                               const IDebugExpressionContext   & inner,
                               std::optional<Word>               access,
                               std::optional<Byte>               value,
                               std::optional<int32_t>          & result);
+    static bool     IsMet    (const Expression                & condition,
+                              const IDebugExpressionContext   & inner,
+                              std::optional<Word>               access,
+                              std::optional<Byte>               value,
+                              std::optional<int32_t>          & result,
+                              std::string                     & error);
 
     //  Evaluates the condition once as it is set, with ACCESS and VALUE
     //  present as zero where the breakpoint provides them. Fails on an
@@ -48,6 +55,8 @@ public:
     bool      TryPeek           (Word address, Byte & value) const override;
     bool      TryResolveSymbol  (const std::string & name, Word & address) const override;
     uint64_t  GetSymbolRevision (const std::string & name) const override;
+    bool      IsCExpression     (const std::string & text) const override;
+    HRESULT   EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     static constexpr Word  kIoFirst = 0xC000;

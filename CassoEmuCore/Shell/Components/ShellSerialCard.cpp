@@ -335,7 +335,7 @@ void ShellSerialCard::ShowLinkReports()
 //  OnAction
 //
 //  Restart rebuilds the current machine, which reads the firmware file
-//  again; a Ctrl-Reset would not.
+//  again; a Ctrl-Reset would not. The power cycle warning appears first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -351,8 +351,12 @@ void ShellSerialCard::OnAction (size_t index)
     }
     else if (label == SerialCardNotice::kpszRestart)
     {
-        Show (SerialCardNotice());
-        m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+        // After Cancel in the power cycle warning, the notice stays up.
+        if (m_shell.ShowHistoryWarning (EmulatorShell::HistoryWarning::PowerCycle, EmulatorShell::GetFirmwareRestartLine (m_shell.GetMachineDisplayName())))
+        {
+            Show (SerialCardNotice());
+            m_shell.PostCommand (IDM_FILE_OPEN, m_shell.GetCurrentMachineNameNarrow());
+        }
     }
     else
     {

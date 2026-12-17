@@ -8002,7 +8002,14 @@ HRESULT AssemblySession::ResolveInstructionValue (const LineInfo & info, int32_t
 
 
 
-    if (info.valueResolved)
+    if (info.classified.syntax == OperandSyntax::Immediate &&
+        info.classified.expression.empty())
+    {
+        RecordError (info.parsed.lineNumber,
+            "Missing value after '#' in: " + info.parsed.mnemonic);
+        emit = false;
+    }
+    else if (info.valueResolved)
     {
         value = info.resolvedValue;
 

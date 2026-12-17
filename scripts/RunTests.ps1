@@ -165,7 +165,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 #  the caller treats that as "cannot judge" rather than as "stale".
 #
 function Get-NewestSourceTimestamp {
-    param([string]$RepoRoot, [string[]]$Projects)
+    param([string]$RepoRoot, [string[]]$Projects, [string[]]$Files = @(), [string[]]$HeaderOnly = @())
 
     $projects   = $Projects
     $extensions = @('.cpp', '.c', '.h', '.hpp', '.inl', '.vcxproj')
@@ -180,10 +180,17 @@ function Get-NewestSourceTimestamp {
         Pop-Location
     }
 
+    #  A folder in HeaderOnly counts for its headers alone, plus the files
+    #  listed in Files: the scenario tests include UnitTest's headers and
+    #  compile a few of its .cpp files, not the rest of the unit tests.
     $relevant = $tracked | Where-Object {
         $path = $_
-        ($projects   | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
-        ($extensions | Where-Object { $path.EndsWith($_,   'OrdinalIgnoreCase') })
+        $isListed = $Files -contains $path
+        $isHeader = ($HeaderOnly | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
+                    ($path.EndsWith('.h', 'OrdinalIgnoreCase') -or $path.EndsWith('.hpp', 'OrdinalIgnoreCase') -or $path.EndsWith('.inl', 'OrdinalIgnoreCase'))
+        $isInProject = ($projects   | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }) -and
+                       ($extensions | Where-Object { $path.EndsWith($_,   'OrdinalIgnoreCase') })
+        $isListed -or $isHeader -or $isInProject
     }
 
     if (-not $relevant) { return $null }
@@ -207,11 +214,10 @@ if ($Build) {
     }
 }
 
-#  The machine ROMs are not in the repository. Check the fixture set is
-#  complete before anything runs, so a missing ROM fails here with its name
-#  rather than letting the tests that build a machine go quietly unrun.
-$fetchRoms = Join-Path $PSScriptRoot 'FetchRoms.ps1'
-& $fetchRoms -Fixtures -Verify
+#  The ROMs, disks and test files are not in the repository. Fetch what this
+#  checkout lacks before anything runs, so a missing file fails here with the
+#  script that could not fetch it, not as a run of unrelated test failures.
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'EnsureTestFixtures.ps1') @($Scenario ? @('-Scenario', '-Filter', $Filter) : @())
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
@@ -235,9 +241,16 @@ if (-not $vstestPath) {
 $assemblyName    = 'UnitTest.dll'
 $sourceProjects  = @('CassoCore/', 'CassoEmuCore/', 'Dxui/', 'Casso/', 'UnitTest/')
 
+$sharedFiles     = @()
+$headerOnly      = @()
+
 if ($Scenario) {
     $assemblyName   = 'ScenarioTests.dll'
-    $sourceProjects = @('CassoCore/', 'CassoEmuCore/', 'UnitTest/', 'ScenarioTests/')
+    $sourceProjects = @('CassoCore/', 'CassoEmuCore/', 'ScenarioTests/')
+    $headerOnly     = @('UnitTest/')
+    $vcxproj        = Join-Path $repoRoot 'ScenarioTests/ScenarioTests.vcxproj'
+    $sharedFiles    = [regex]::Matches((Get-Content -LiteralPath $vcxproj -Raw), 'Include="\.\.\\(UnitTest\\[^"]+)"') |
+                      ForEach-Object { $_.Groups[1].Value -replace '\\', '/' }
 }
 
 $testAssembly = Join-Path -Path $repoRoot -ChildPath "$Platform\$Configuration$flavor\$assemblyName"
@@ -257,7 +270,7 @@ if ($Sanitize -and -not (Test-Path -LiteralPath $asanRuntime)) {
 # not in the count, with nothing to say so. Refuse rather than mislead.
 if (-not $AllowStale) {
     $assemblyStamp = (Get-Item -LiteralPath $testAssembly).LastWriteTime
-    $newestSource  = Get-NewestSourceTimestamp -RepoRoot $repoRoot -Projects $sourceProjects
+    $newestSource  = Get-NewestSourceTimestamp -RepoRoot $repoRoot -Projects $sourceProjects -Files $sharedFiles -HeaderOnly $headerOnly
 
     if ($null -ne $newestSource -and $newestSource -gt $assemblyStamp) {
         Write-Host ''
@@ -289,33 +302,15 @@ if ($Scenario) {
     Write-Host '  Needs external inputs (the stock DOS 3.3 System Master and ProDOS Users Disk)' -ForegroundColor DarkGray
     Write-Host '  and boots real guests.' -ForegroundColor DarkGray
     Write-Host ''
-
-    # Fetch whatever this machine is missing, so invoking the suite is enough
-    # to run it. A developer should not have to discover an undocumented
-    # manual step, and a rule requiring these cases before a merge is only
-    # worth writing if obeying it is cheap.
-    #
-    # FATAL, because the only way this fails is an image that is missing AND
-    # could not be downloaded. A machine that already has one never reaches
-    # the network, so being offline is not a failure here. What is left is a
-    # run that cannot do its job, and reporting that once beats letting it
-    # surface as a dozen identical case failures.
-    $fetchScript = Join-Path $PSScriptRoot 'FetchStockDisks.ps1'
-
-    & $fetchScript
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Cannot run the scenario suite without the stock disks it boots. See above.'
-    }
-
-    # The Uthernet II cases boot third-party network software, fetched the
-    # same way.
-    & (Join-Path $PSScriptRoot 'FetchNetworkDisks.ps1')
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Cannot run the scenario suite without the network disks it boots. See above.'
-    }
 }
 
 $vstestArgs = @($testAssembly)
+
+#  Each test's outcome and duration go to a TRX file, summarized after the run.
+$resultsDir = $env:CASSO_TEST_RESULTS_DIR ? $env:CASSO_TEST_RESULTS_DIR : (Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestResults')
+$serialTrx  = Join-Path $resultsDir ("{0}-serial-{1}" -f [System.IO.Path]::GetFileNameWithoutExtension($testAssembly), (Get-Date -Format 'HHmmss'))
+$vstestArgs += "/ResultsDirectory:$serialTrx"
+$vstestArgs += '/Logger:trx;LogFileName=serial.trx'
 
 # A test whose name starts with OnDemand_ runs only from a filter that
 # contains OnDemand. Every other run excludes it.
@@ -437,6 +432,14 @@ elseif ($runSerial) {
 else {
     & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
     $testExit = $LASTEXITCODE
+}
+
+if ($runSerial) {
+    & (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath @(Join-Path $serialTrx 'serial.trx') -OutputCsv ($serialTrx + '.csv')
+
+    if ($LASTEXITCODE -ne 0) {
+        $testExit = 1
+    }
 }
 
 if ($insideGit) {

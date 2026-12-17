@@ -17,7 +17,8 @@
 //  to its kind, with the text typed as its expression: a register's
 //  name, a symbol's, whose address is looked up again at each read, or an
 //  expression evaluated at each read. A `.b` or `.w` suffix on an address,
-//  a symbol or an expression reads the byte or the word there.
+//  a symbol or an expression reads the byte or the word there. A C watch
+//  is a variable path of the loaded llvm-mos program, read at each stop.
 struct WatchItem
 {
     enum class Kind
@@ -27,6 +28,7 @@ struct WatchItem
         Register,
         Symbol,
         Expression,
+        C,
     };
 
     int          id      = 0;
