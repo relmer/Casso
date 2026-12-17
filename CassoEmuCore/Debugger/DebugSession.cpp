@@ -40,19 +40,20 @@
 DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink, RunState initialState) :
     m_target (target),
     m_sink   (sink),
+    m_parts  (std::make_unique<Parts> (target, *this)),
     m_state  (initialState)
 {
-    SetFilter (&m_hookFilter);
+    SetFilter (&m_parts->hookFilter);
 
-    m_target.SetStopConditions        (this);
-    m_target.SetRunObserver           (this);
-    m_target.SetWatchSink             (&m_watchpoints);
-    m_watchpoints.SetContext          (this);
-    m_watchpoints.SetValueBreakpoints (&m_breakpoints);
-    m_watchpoints.SetTarget           (&m_target);
-    m_diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
-    m_watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
-    m_callRecords.SetSoftStackLocator ([this] { return m_files.GetSoftStackAddress(); });
+    m_target.SetStopConditions               (this);
+    m_target.SetRunObserver                  (this);
+    m_target.SetWatchSink                    (&m_parts->watchpoints);
+    m_parts->watchpoints.SetContext          (this);
+    m_parts->watchpoints.SetValueBreakpoints (&m_parts->breakpoints);
+    m_parts->watchpoints.SetTarget           (&m_target);
+    m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
+    m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
+    m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -75,13 +76,13 @@ void DebugSession::LoadRomSymbols()
 
 
 
-    hr = m_symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
-    hr = m_symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
@@ -102,11 +103,11 @@ bool DebugSession::TryFindData (Word address, DataBlockEntry & block, DataOrigin
 {
     origin = DataOrigin::None;
 
-    if (m_dataBlocks.TryFindAt (address, block))
+    if (m_parts->dataBlocks.TryFindAt (address, block))
     {
         origin = DataOrigin::Marked;
     }
-    else if (m_files.TryFindDebugFileData (address, block))
+    else if (m_parts->files.TryFindDebugFileData (address, block))
     {
         origin = DataOrigin::DebugFile;
     }
@@ -126,8 +127,8 @@ bool DebugSession::TryFindData (Word address, DataBlockEntry & block, DataOrigin
 
 void DebugSession::RemoveData (Word first, Word last)
 {
-    m_dataBlocks.Remove (first, last);
-    m_files.RemoveDebugFileData (first, last);
+    m_parts->dataBlocks.Remove (first, last);
+    m_parts->files.RemoveDebugFileData (first, last);
 }
 
 
@@ -145,11 +146,11 @@ void DebugSession::RemoveData (Word first, Word last)
 
 void DebugSession::SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries)
 {
-    m_files.SetDebugFileCheck (std::move (entries));
+    m_parts->files.SetDebugFileCheck (std::move (entries));
 
     if (m_state == RunState::Paused)
     {
-        m_files.CheckProgram();
+        m_parts->files.CheckProgram();
     }
 }
 
@@ -165,11 +166,11 @@ void DebugSession::SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries)
 
 void DebugSession::SetLabelCheck (SymbolTableId table)
 {
-    m_files.SetLabelCheck (table);
+    m_parts->files.SetLabelCheck (table);
 
     if (m_state == RunState::Paused)
     {
-        m_files.CheckProgram();
+        m_parts->files.CheckProgram();
     }
 }
 
@@ -185,12 +186,12 @@ void DebugSession::SetLabelCheck (SymbolTableId table)
 
 DebugSession::~DebugSession()
 {
-    m_watchpoints.SetTarget    (nullptr);
-    m_target.SetWatchSink      (nullptr);
-    m_target.SetStopConditions (nullptr);
-    m_target.SetRunObserver    (nullptr);
-    m_target.SetHookInstalled  (false);
-    m_target.SetOpcodeWatch    (nullptr, nullptr);
+    m_parts->watchpoints.SetTarget (nullptr);
+    m_target.SetWatchSink          (nullptr);
+    m_target.SetStopConditions     (nullptr);
+    m_target.SetRunObserver        (nullptr);
+    m_target.SetHookInstalled      (false);
+    m_target.SetOpcodeWatch        (nullptr, nullptr);
 }
 
 
@@ -209,7 +210,7 @@ DebugSession::~DebugSession()
 Reply DebugSession::Execute (const DebugCommand & command)
 {
     Reply     reply;
-    uint64_t  failuresBefore = m_hostFiles.GetHostAccessFailures();
+    uint64_t  failuresBefore = m_parts->hostFiles.GetHostAccessFailures();
 
 
 
@@ -258,7 +259,7 @@ Reply DebugSession::Execute (const DebugCommand & command)
 
     //  Behind live the change would discard recorded history: the host asks
     //  the user first, and runs the command again on a yes.
-    if (IsMachineWrite (command.verb) && m_historyGuard && !m_historyGuard (command))
+    if (IsMachineWrite (command.verb) && m_parts->historyGuard && !m_parts->historyGuard (command))
     {
         SetError (reply, CommandStatus::Error, "history kept",
                   "This change discards the history after this point. Answer the question in the Casso window to make the change.");
@@ -269,12 +270,12 @@ Reply DebugSession::Execute (const DebugCommand & command)
     {
         if (handler->TryExecute (*this, command, reply))
         {
-            m_hostFiles.ApplyHostAccessFailure (failuresBefore, reply);
+            m_parts->hostFiles.ApplyHostAccessFailure (failuresBefore, reply);
 
             if (IsMachineWrite (command.verb))
             {
                 ResolveDiskCalls();
-                m_basicMonitor.TakeValues (*this);
+                m_parts->basicMonitor.TakeValues (*this);
             }
 
             return reply;
@@ -473,7 +474,7 @@ void DebugSession::RenderReply (Reply & reply, OutputFormat format)
 
 void DebugSession::OnStopConditionsChanged()
 {
-    m_watchpoints.RefreshWatchedPages();
+    m_parts->watchpoints.RefreshWatchedPages();
     UpdateHookInstalled();
 }
 
@@ -493,11 +494,11 @@ void DebugSession::OnStopConditionsChanged()
 
 void DebugSession::ClearAllBreakpoints()
 {
-    m_breakpoints.ClearAll();
-    m_watchpoints.ClearAll();
-    m_nextId = 0;
+    m_parts->breakpoints.ClearAll();
+    m_parts->watchpoints.ClearAll();
+    m_parts->nextId = 0;
 
-    m_stops.ClearBreaks();
+    m_parts->stops.ClearBreaks();
     UpdateHookInstalled();
 }
 
@@ -524,11 +525,11 @@ void DebugSession::OnInstruction (Word pc)
 
 
 
-    m_watchpoints.SetAccessPc (pc);
+    m_parts->watchpoints.SetAccessPc (pc);
 
-    if (m_watchpoints.HasEnabled())
+    if (m_parts->watchpoints.HasEnabled())
     {
-        m_stops.NoteCpuOwnReads (pc);
+        m_parts->stops.NoteCpuOwnReads (pc);
     }
 
     if (isDebuggerRun && m_instructionObserver != nullptr)
@@ -558,11 +559,11 @@ void DebugSession::OnInterrupt (Word pc)
 
 
 
-    m_watchpoints.SetAccessPc (pc);
+    m_parts->watchpoints.SetAccessPc (pc);
 
-    if (m_watchpoints.HasEnabled())
+    if (m_parts->watchpoints.HasEnabled())
     {
-        m_watchpoints.SetCpuOwnReads (pc, 0, std::nullopt);
+        m_parts->watchpoints.SetCpuOwnReads (pc, 0, std::nullopt);
     }
 
     if (isDebuggerRun && m_instructionObserver != nullptr)
@@ -596,22 +597,22 @@ void DebugSession::OnMachineChanged (const std::string & machineName, bool isPau
 {
     if (!isKeepingStops)
     {
-        m_breakpoints.ClearAll();
-        m_watchpoints.ClearAll();
-        m_nextId = 0;
+        m_parts->breakpoints.ClearAll();
+        m_parts->watchpoints.ClearAll();
+        m_parts->nextId = 0;
     }
 
-    m_stops.OnMachineChanged (isKeepingStops);
-    m_interpreter.EndAssembly();
-    m_countedSteps.Reset();
+    m_parts->stops.OnMachineChanged (isKeepingStops);
+    m_parts->interpreter.EndAssembly();
+    m_parts->countedSteps.Reset();
     m_state = isPaused ? RunState::Paused : RunState::FreeRunning;
     m_target.ClearTrace();
     m_target.ClearHeatMap();
 
     //  The new machine's bus has no watch sink.
-    m_target.SetWatchSink (&m_watchpoints);
+    m_target.SetWatchSink (&m_parts->watchpoints);
 
-    m_callRecords.OnMachineChanged();
+    m_parts->callRecords.OnMachineChanged();
 
     if (m_instructionObserver != nullptr)
     {
@@ -644,9 +645,9 @@ void DebugSession::OnMachineChanged (const std::string & machineName, bool isPau
 
 void DebugSession::OnReset (bool isPowerCycle)
 {
-    m_stops.OnReset();
+    m_parts->stops.OnReset();
     UpdateHookInstalled();
-    m_callRecords.OnReset (isPowerCycle);
+    m_parts->callRecords.OnReset (isPowerCycle);
     m_sink.OnReset (isPowerCycle);
 }
 
@@ -681,13 +682,13 @@ void DebugSession::OnUserPaused()
     m_state = RunState::Paused;
     NoteStopCycle();
     UpdateHookInstalled();
-    m_callRecords.Settle();
+    m_parts->callRecords.Settle();
 
     stop.reason    = StopReason::Pause;
     stop.registers = m_target.GetRegisters();
     stop.pc        = stop.registers.pc;
 
-    m_files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
+    m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     stop.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (stop);
 }
@@ -751,7 +752,7 @@ void DebugSession::OnUserResumed()
 void DebugSession::SetAttached (bool isAttached)
 {
     m_isAttached = isAttached;
-    m_watchpoints.ClearPending();
+    m_parts->watchpoints.ClearPending();
     UpdateHookInstalled();
 }
 
@@ -797,26 +798,26 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
 
 
-    if (m_countedSteps.TryContinue (event))
+    if (m_parts->countedSteps.TryContinue (event))
     {
         return;
     }
 
-    m_stops.ReportStop (event);
-    m_files.CheckProgram();
-    event.notes = m_files.TakeNotices();
-    m_files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
+    m_parts->stops.ReportStop (event);
+    m_parts->files.CheckProgram();
+    event.notes = m_parts->files.TakeNotices();
+    m_parts->files.TryGetSourceLine (event.pc, event.sourceFile, event.sourceLine);
 
     m_lastStopReason     = event.reason;
     m_lastStopBreakpoint = event.breakpointId;
     NoteStopCycle();
-    m_callRecords.NoteStopPc (event.pc);
+    m_parts->callRecords.NoteStopPc (event.pc);
 
-    m_stops.OnStopped();
+    m_parts->stops.OnStopped();
     m_state = RunState::Paused;
 
-    m_callRecords.OnStopped();
-    m_stops.ClearTemporary (event);
+    m_parts->callRecords.OnStopped();
+    m_parts->stops.ClearTemporary (event);
     UpdateHookInstalled();
 
     if (m_instructionObserver != nullptr)
@@ -916,7 +917,7 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
     run.count = 0;
 
     //  During a run, G's error is returned, with how to stop the run.
-    if (m_state != RunState::DebugRun && m_state != RunState::Stepping && !m_basicMonitor.TryBeginStep (kind, *this, error))
+    if (m_state != RunState::DebugRun && m_state != RunState::Stepping && !m_parts->basicMonitor.TryBeginStep (kind, *this, error))
     {
         SetError (reply, CommandStatus::Error, "cannot step", error);
         return;
@@ -926,7 +927,7 @@ void DebugSession::ExecuteBasicStep (const DebugCommand & command, Reply & reply
 
     if (reply.status != CommandStatus::Ok)
     {
-        m_basicMonitor.EndStep();
+        m_parts->basicMonitor.EndStep();
     }
 }
 
@@ -953,7 +954,7 @@ void DebugSession::ResolveDiskCalls()
 
 
 
-    for (const Breakpoint & entry : m_breakpoints.GetAll())
+    for (const Breakpoint & entry : m_parts->breakpoints.GetAll())
     {
         if (entry.IsDiskCall())
         {
@@ -968,13 +969,13 @@ void DebugSession::ResolveDiskCalls()
 
 
 
-        m_breakpoints.TryFind (id, entry);
-        m_breakpoints.TrySetResolved (id, DiskCallVector::TryResolve (*entry.disk, slot, *this));
+        m_parts->breakpoints.TryFind (id, entry);
+        m_parts->breakpoints.TrySetResolved (id, DiskCallVector::TryResolve (*entry.disk, slot, *this));
     }
 
     std::ranges::sort (bytes);
     bytes.erase (std::unique (bytes.begin(), bytes.end()), bytes.end());
-    m_watchpoints.SetVectorBytes (bytes);
+    m_parts->watchpoints.SetVectorBytes (bytes);
     RefreshHookFilter();
 }
 
@@ -993,7 +994,7 @@ void DebugSession::ResolveDiskCalls()
 bool DebugSession::TryGetRegister (const std::string & name, Word & value) const
 {
     Cpu6502Registers                   registers = m_target.GetRegisters();
-    std::shared_ptr<const CDebugInfo>  info      = m_files.GetCDebugInfo();
+    std::shared_ptr<const CDebugInfo>  info      = m_parts->files.GetCDebugInfo();
     bool                               isKnown   = true;
 
 
@@ -1082,7 +1083,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (name.size() < 2 || name[0] != '@' || name.find_first_not_of ("0123456789", 1) != std::string::npos)
     {
-        return m_symbols.TryResolve (name, address, table);
+        return m_parts->symbols.TryResolve (name, address, table);
     }
 
     auto [end, error] = std::from_chars (name.data() + 1, name.data() + name.size(), index);
@@ -1190,7 +1191,7 @@ uint64_t DebugSession::GetSymbolRevision (const std::string & name) const
         return 0;
     }
 
-    return m_symbols.GetRevision();
+    return m_parts->symbols.GetRevision();
 }
 
 
@@ -1247,7 +1248,7 @@ bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply 
 
     case DebugVerb::ShowSource:
     case DebugVerb::SetSourceStepping:
-        m_files.ExecuteSource (command, m_target.GetRegisters().pc, reply);
+        m_parts->files.ExecuteSource (command, m_target.GetRegisters().pc, reply);
         return true;
 
     case DebugVerb::ListStepFilter:
@@ -1264,13 +1265,13 @@ bool DebugSession::TryExecuteEngineCommand (const DebugCommand & command, Reply 
         return true;
 
     case DebugVerb::Project:
-        if (!m_projectRequester)
+        if (!m_parts->projectRequester)
         {
             SetError (reply, CommandStatus::NotAvailable, "no debug projects", "Only the emulator's debugger has debug projects.");
             return true;
         }
 
-        m_projectRequester (command.text, reply);
+        m_parts->projectRequester (command.text, reply);
         return true;
 
     default:
@@ -1307,7 +1308,7 @@ void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & repl
     switch (command.verb)
     {
     case DebugVerb::AddStepFilter:
-        m_stepFilter.Add (command.text, command.a1, command.a2);
+        m_parts->stepFilter.Add (command.text, command.a1, command.a2);
         break;
 
     case DebugVerb::RemoveStepFilter:
@@ -1316,7 +1317,7 @@ void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & repl
             range = std::pair<Word, Word> (command.a1, command.a2);
         }
 
-        if (!m_stepFilter.TryRemove (command.text, range))
+        if (!m_parts->stepFilter.TryRemove (command.text, range))
         {
             SetError (reply, CommandStatus::Error, "not in the step filter",
                       std::format ("{} is not in the step filter. Use SKIP to list the filter.", command.text));
@@ -1326,14 +1327,14 @@ void DebugSession::ExecuteStepFilter (const DebugCommand & command, Reply & repl
         break;
 
     case DebugVerb::ClearStepFilter:
-        m_stepFilter.Clear();
+        m_parts->stepFilter.Clear();
         break;
 
     default:
         break;
     }
 
-    reply.data = StepFilterData { m_stepFilter.GetEntries() };
+    reply.data = StepFilterData { m_parts->stepFilter.GetEntries() };
 }
 
 
@@ -1373,16 +1374,16 @@ void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
 
     FillRunRequest (command, isStep, request, reply);
 
-    m_stops.OnRunStarting();
+    m_parts->stops.OnRunStarting();
 
     m_state = isStep ? RunState::Stepping : RunState::DebugRun;
     UpdateHookInstalled();
 
-    hr = m_countedSteps.Begin (m_target, request);
+    hr = m_parts->countedSteps.Begin (m_target, request);
 
     if (FAILED (hr))
     {
-        MonitorRun::Undo (m_target, m_stops, monitorReturn);
+        MonitorRun::Undo (m_target, m_parts->stops, monitorReturn);
 
         m_state = RunState::Paused;
         UpdateHookInstalled();
@@ -1472,7 +1473,7 @@ void DebugSession::SetRunStart (
     {
         if (command.mode == CommandMode::Monitor)
         {
-            outReturn = MonitorRun::Push (m_target, m_stops);
+            outReturn = MonitorRun::Push (m_target, m_parts->stops);
             RefreshHookFilter();
         }
 
@@ -1519,14 +1520,14 @@ void DebugSession::FillRunRequest (
     request.skipLast   = command.a3;
     request.count      = (command.count != 0) ? command.count : (request.kind == RunKind::Trace) ? UINT32_MAX : 1;
     request.budget     = command.budget.has_value() ? command.budget : m_budget;
-    request.lineTable  = isStep ? m_files.GetSteppingLineTable() : nullptr;
-    request.stepFilter = (isStep && !m_stepFilter.IsEmpty()) ? &m_stepFilter : nullptr;
+    request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
+    request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
 
     m_runNotice.clear();
 
     if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
     {
-        m_callRecords.SetStepOutFrame (request, m_runNotice);
+        m_parts->callRecords.SetStepOutFrame (request, m_runNotice);
 
         if (!m_runNotice.empty())
         {
@@ -1535,7 +1536,7 @@ void DebugSession::FillRunRequest (
         }
     }
 
-    m_countedSteps.Arm (command, request);
+    m_parts->countedSteps.Arm (command, request);
 }
 
 
@@ -1554,16 +1555,16 @@ void DebugSession::FillRunRequest (
 CallStackData DebugSession::GetCallStack()
 {
     std::set<Word>  entries;
-    bool            hasFile = m_files.HasCurrentFile();
+    bool            hasFile = m_parts->files.HasCurrentFile();
 
 
 
     if (hasFile)
     {
-        m_files.GetRoutineEntries (entries);
+        m_parts->files.GetRoutineEntries (entries);
     }
 
-    return m_callRecords.GetCallStack (m_symbols, hasFile ? &entries : nullptr);
+    return m_parts->callRecords.GetCallStack (m_parts->symbols, hasFile ? &entries : nullptr);
 }
 
 
@@ -1600,8 +1601,8 @@ bool DebugSession::TakePendingScript (PendingScript & outScript)
 
 std::vector<std::string> DebugSession::TakeHitLogs()
 {
-    std::vector<std::string>  logs    = m_breakpoints.TakeLogs();
-    std::vector<std::string>  watches = m_watchpoints.TakeLogs();
+    std::vector<std::string>  logs    = m_parts->breakpoints.TakeLogs();
+    std::vector<std::string>  watches = m_parts->watchpoints.TakeLogs();
 
 
 
@@ -1609,12 +1610,12 @@ std::vector<std::string> DebugSession::TakeHitLogs()
 
     for (const std::string & log : logs)
     {
-        m_recentHitLogs.push_back (log);
+        m_parts->recentHitLogs.push_back (log);
     }
 
-    while (m_recentHitLogs.size() > kRecentHitLogs)
+    while (m_parts->recentHitLogs.size() > kRecentHitLogs)
     {
-        m_recentHitLogs.pop_front();
+        m_parts->recentHitLogs.pop_front();
     }
 
     return logs;
@@ -1632,12 +1633,12 @@ std::vector<std::string> DebugSession::TakeHitLogs()
 
 std::vector<std::string> DebugSession::GetRecentHitLogs (size_t count) const
 {
-    std::vector<std::string>  all (m_recentHitLogs.begin(), m_recentHitLogs.end());
+    std::vector<std::string>  all (m_parts->recentHitLogs.begin(), m_parts->recentHitLogs.end());
 
 
 
-    std::ranges::copy (m_breakpoints.GetLogs(), std::back_inserter (all));
-    std::ranges::copy (m_watchpoints.GetLogs(), std::back_inserter (all));
+    std::ranges::copy (m_parts->breakpoints.GetLogs(), std::back_inserter (all));
+    std::ranges::copy (m_parts->watchpoints.GetLogs(), std::back_inserter (all));
 
     if (all.size() > count)
     {
@@ -1663,34 +1664,34 @@ std::vector<std::string> DebugSession::GetRecentHitLogs (size_t count) const
 
 void DebugSession::TakeView (DebugSessionView & out)
 {
-    m_callRecords.Settle();
+    m_parts->callRecords.Settle();
 
-    out.breakpoints      = m_breakpoints.GetAll();
-    out.watchpoints      = m_watchpoints.GetAll();
-    out.watches          = m_watches;
-    out.zeroPage         = m_zeroPage;
-    out.bookmarks        = m_bookmarks;
-    out.dataBlocks       = m_dataBlocks;
+    out.breakpoints      = m_parts->breakpoints.GetAll();
+    out.watchpoints      = m_parts->watchpoints.GetAll();
+    out.watches          = m_parts->watches;
+    out.zeroPage         = m_parts->zeroPage;
+    out.bookmarks        = m_parts->bookmarks;
+    out.dataBlocks       = m_parts->dataBlocks;
     out.mode             = m_mode;
-    out.assemblyAddress  = m_interpreter.GetAssemblyAddress();
+    out.assemblyAddress  = m_parts->interpreter.GetAssemblyAddress();
     out.cycleMarker      = m_cycleMarker;
     out.searchResults    = m_searchResults;
     out.searchRegions    = m_searchRegions;
     out.searchSerial     = m_searchSerial;
     out.compareResults   = m_compareResults;
     out.compareSerial    = m_compareSerial;
-    out.fileSystem       = m_hostFiles.GetFileSystem();
-    out.currentDirectory = m_hostFiles.GetCurrentDirectory();
-    out.nextId           = m_nextId;
+    out.fileSystem       = m_parts->hostFiles.GetFileSystem();
+    out.currentDirectory = m_parts->hostFiles.GetCurrentDirectory();
+    out.nextId           = m_parts->nextId;
 
-    m_callRecords.TakeView (out);
+    m_parts->callRecords.TakeView (out);
 
-    if (out.symbols == nullptr || out.symbols->GetRevision() != m_symbols.GetRevision())
+    if (out.symbols == nullptr || out.symbols->GetRevision() != m_parts->symbols.GetRevision())
     {
-        out.symbols = std::make_shared<const SymbolTable> (m_symbols);
+        out.symbols = std::make_shared<const SymbolTable> (m_parts->symbols);
     }
 
-    m_files.TakeView (out);
+    m_parts->files.TakeView (out);
 }
 
 
@@ -1713,26 +1714,26 @@ void DebugSession::InstallView (const DebugSessionView & view)
 
 
 
-    m_breakpoints.ClearAll();
+    m_parts->breakpoints.ClearAll();
 
     for (const Breakpoint & entry : view.breakpoints)
     {
-        isAdopted = m_breakpoints.TryAdopt (entry);
+        isAdopted = m_parts->breakpoints.TryAdopt (entry);
         IGNORE_RETURN_VALUE (isAdopted, false);
     }
 
-    m_watchpoints.ClearAll();
+    m_parts->watchpoints.ClearAll();
 
     for (const Watchpoint & entry : view.watchpoints)
     {
-        isAdopted = m_watchpoints.TryAdopt (entry);
+        isAdopted = m_parts->watchpoints.TryAdopt (entry);
         IGNORE_RETURN_VALUE (isAdopted, false);
     }
 
-    m_watches          = view.watches;
-    m_zeroPage         = view.zeroPage;
-    m_bookmarks        = view.bookmarks;
-    m_dataBlocks       = view.dataBlocks;
+    m_parts->watches          = view.watches;
+    m_parts->zeroPage         = view.zeroPage;
+    m_parts->bookmarks        = view.bookmarks;
+    m_parts->dataBlocks       = view.dataBlocks;
     m_mode             = view.mode;
     m_cycleMarker      = view.cycleMarker;
     m_searchResults    = view.searchResults;
@@ -1740,19 +1741,19 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_searchSerial     = view.searchSerial;
     m_compareResults   = view.compareResults;
     m_compareSerial    = view.compareSerial;
-    m_nextId           = view.nextId;
+    m_parts->nextId           = view.nextId;
 
-    m_interpreter.SetAssemblyAddress  (view.assemblyAddress);
-    m_hostFiles.SetFileSystem         (view.fileSystem);
-    m_hostFiles.SetCurrentDirectory   (view.currentDirectory);
-    m_callRecords.InstallView         (view);
+    m_parts->interpreter.SetAssemblyAddress (view.assemblyAddress);
+    m_parts->hostFiles.SetFileSystem        (view.fileSystem);
+    m_parts->hostFiles.SetCurrentDirectory  (view.currentDirectory);
+    m_parts->callRecords.InstallView        (view);
 
-    if (view.symbols != nullptr && view.symbols->GetRevision() != m_symbols.GetRevision())
+    if (view.symbols != nullptr && view.symbols->GetRevision() != m_parts->symbols.GetRevision())
     {
-        m_symbols = *view.symbols;
+        m_parts->symbols = *view.symbols;
     }
 
-    m_files.InstallView (view);
+    m_parts->files.InstallView (view);
 }
 
 
@@ -1773,12 +1774,12 @@ void DebugSession::InstallView (const DebugSessionView & view)
 
 void DebugSession::UpdateHookInstalled()
 {
-    bool  shouldInstall = m_isAttached && (m_stops.HasStopConditions() || m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+    bool  shouldInstall = m_isAttached && (m_parts->stops.HasStopConditions() || m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
 
 
 
-    m_diskMonitor.Refresh();
-    m_diskMonitor.SetPaused (m_state == RunState::Paused);
+    m_parts->diskMonitor.Refresh();
+    m_parts->diskMonitor.SetPaused (m_state == RunState::Paused);
     ResolveDiskCalls();
 
     if (shouldInstall != m_hookInstalled)
@@ -1803,7 +1804,7 @@ void DebugSession::UpdateHookInstalled()
 
 void DebugSession::RefreshHookFilter()
 {
-    m_stops.BuildHookFilter (m_hookFilter, m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
+    m_parts->stops.BuildHookFilter (m_parts->hookFilter, m_state == RunState::DebugRun || m_state == RunState::Stepping || IsProfiling());
 }
 
 

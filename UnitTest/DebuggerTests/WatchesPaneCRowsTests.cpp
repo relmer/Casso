@@ -758,10 +758,12 @@ namespace WatchesPaneCRowsTests
         //  names start at the column's left edge, as in any other list.
         TEST_METHOD (AListWithNothingToExpandHasNoSlotBeforeItsNames)
         {
-            Rig                                  locals (true);
-            Rig                                  rig;
-            DebuggerViewSnapshot::AutoWatchLine  line;
-            WatchesPane                        * autos = nullptr;
+            std::unique_ptr<Rig>                   localsOwner = std::make_unique<Rig> (true);   // heap: two rigs overflow the frame (C6262)
+            std::unique_ptr<Rig>                   rigOwner    = std::make_unique<Rig>();       // heap: two rigs overflow the frame (C6262)
+            Rig                                  & locals      = *localsOwner;
+            Rig                                  & rig         = *rigOwner;
+            DebuggerViewSnapshot::AutoWatchLine    line;
+            WatchesPane                          * autos       = nullptr;
 
 
 
