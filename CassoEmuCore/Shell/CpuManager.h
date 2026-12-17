@@ -134,6 +134,16 @@ public:
     void         SetTurboReason        (TurboReason reason) noexcept { m_turboReason.store (reason, std::memory_order_release); }
     TurboReason  GetTurboReason        () const noexcept             { return m_turboReason.load (std::memory_order_acquire); }
 
+    //  The turbo reason for the status bar. It remains set through the pauses
+    //  between a load's reads.
+    void         SetShownTurboReason   (TurboReason reason) noexcept { m_shownTurboReason.store (reason, std::memory_order_release); }
+    TurboReason  GetShownTurboReason   () const noexcept             { return m_shownTurboReason.load (std::memory_order_acquire); }
+
+    //  Why the //c Plus's accelerator is running at the machine's clock, for the
+    //  status bar.
+    void            SetSlowdownReason (SlowdownReason reason) noexcept { m_slowdownReason.store (reason, std::memory_order_release); }
+    SlowdownReason  GetSlowdownReason () const noexcept                { return m_slowdownReason.load (std::memory_order_acquire); }
+
     // Shared storage exposed for ClipboardManager wiring. The paste
     // buffer is guarded by the same mutex as the command queue so
     // both UI-thread enqueue paths can take a single lock.
@@ -161,12 +171,14 @@ private:
 
     std::thread                   m_thread;
 
-    std::atomic<bool>         m_running     { true };
-    std::atomic<bool>         m_paused      { false };
-    std::atomic<bool>         m_isParked    { true };   // written under m_pauseMutex
-    std::atomic<SpeedMode>    m_speedMode   { SpeedMode::Authentic };
-    std::atomic<SpeedMode>    m_userSpeed   { SpeedMode::Authentic };   // the last speed the user chose
-    std::atomic<TurboReason>  m_turboReason { TurboReason::None };
+    std::atomic<bool>            m_running          { true };
+    std::atomic<bool>            m_paused           { false };
+    std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex
+    std::atomic<SpeedMode>       m_speedMode        { SpeedMode::Authentic };
+    std::atomic<SpeedMode>       m_userSpeed        { SpeedMode::Authentic };   // the last speed the user chose
+    std::atomic<TurboReason>     m_turboReason      { TurboReason::None };
+    std::atomic<TurboReason>     m_shownTurboReason { TurboReason::None };
+    std::atomic<SlowdownReason>  m_slowdownReason   { SlowdownReason::None };
 
     std::mutex                    m_pauseMutex;
     std::condition_variable       m_pauseCV;

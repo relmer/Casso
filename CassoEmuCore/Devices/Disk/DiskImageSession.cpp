@@ -15,6 +15,7 @@
 #include "Devices/Disk/Stamp/FormatStamp.h"
 #include "Devices/Disk/Stamp/FormatStampChunk.h"
 #include "Devices/Disk/Stamp/FormatStampJson.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 
 
 
@@ -337,7 +338,8 @@ std::string DiskImageSession::FormatDetailHeading (const char * heading)
 //
 //  What a WOZ image records about itself: who imaged it, what it is, how much
 //  of the surface carries data, and -- for a commercially pressed disk -- its
-//  title and publisher.
+//  title and publisher. An image set to load at real speed also has a load
+//  speed line.
 //
 //  THE QUARTER-TRACK COUNT IS REAL INFORMATION AND NOT TRIVIA. The head steps
 //  in quarter tracks; a disk written on half or quarter tracks is a copy
@@ -360,6 +362,7 @@ std::string DiskImageSession::DescribeWozChunks (const std::vector<Byte> & fileB
     std::string             media;
     char                    note[160] = {};
     bool                    customs   = false;
+    bool                    isReal    = false;
 
 
 
@@ -394,6 +397,11 @@ std::string DiskImageSession::DescribeWozChunks (const std::vector<Byte> & fileB
                                                                  : "not recorded";
 
         text += FormatDetailLine ("boots as", boot);
+    }
+
+    if (WozRealSpeedTag::TryRead (fileBytes, isReal) && isReal)
+    {
+        text += FormatDetailLine ("load speed", "real speed");
     }
 
     if (!woz.meta.empty())

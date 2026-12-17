@@ -606,6 +606,35 @@ public:
     }
 
 
+    //  A Private Use Area character in a label is an icon: it is drawn in the
+    //  icon face, between the runs of text on either side.
+    TEST_METHOD (Label_DrawsAnIconGlyphInTheIconFace)
+    {
+        Fixture                        f;
+        std::vector<RecordedTextCall>  runs;
+
+
+
+        f.alpha->label = L"4 MHz (\xE74E 1 MHz)";
+        f.Build();
+        f.LayoutAt (FullWidthWithAlpha (f, f.alpha->label.c_str()));
+        f.bar.Paint (f.painter, f.text, f.theme);
+
+        for (const RecordedTextCall & c : f.text.Calls())
+        {
+            if (c.text == L"4 MHz (" || c.text == L"\xE74E" || c.text == L" 1 MHz)")
+            {
+                runs.push_back (c);
+            }
+        }
+
+        Assert::AreEqual ((size_t) 3, runs.size());
+        Assert::IsTrue   (runs[1].fontFamily != runs[0].fontFamily, L"the icon has its own face");
+        Assert::IsTrue   (runs[2].fontFamily == runs[0].fontFamily);
+        Assert::IsTrue   (runs[0].x < runs[1].x && runs[1].x < runs[2].x, L"left to right");
+    }
+
+
     TEST_METHOD (Dispatch_FiresOnceOnDownAndUpOnOneEntry)
     {
         Fixture  f;

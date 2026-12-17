@@ -263,6 +263,10 @@ public:
     //  The id on the See more button's command.
     static constexpr int  kSeeMoreId = -2;
     void  SetIconFace      (const wchar_t * face)        { m_iconFace = face; }
+
+    //  A Private Use Area character drawn in a label as this icon rather than
+    //  from the icon face. The icon must outlive the toolbar.
+    void  SetInlineIcon    (wchar_t ch, const DxuiVectorIcon * icon)    { m_inlineIcons[ch] = icon; }
     void  SetIconDip       (float dip)                   { m_iconDip = dip; }
 
     //  A tool window's strip, as Visual Studio draws one inside a pane: small
@@ -633,6 +637,11 @@ private:
     int                  GetNextStop    (int from, int step) const;
     static std::wstring  GetButtonText  (const DxuiCommand & cmd);
 
+    //  A label is drawn a run at a time: text in the UI face, and Private Use
+    //  Area characters in the icon face.
+    static bool    IsIconGlyph  (wchar_t ch) { return ch >= 0xE000 && ch <= 0xF8FF; }
+    static size_t  GetRunLength (const std::wstring & label, size_t start);
+
     //  An entry without a glyph is its label alone: it spends no room on an
     //  icon, never collapses to one, and as a drop-down shows a chevron.
     //  An icon of any kind: a glyph from the icon font, a vector icon, face
@@ -663,33 +672,36 @@ private:
 
     void  PaintGroupSeparators (IDxuiPainter & painter, const IDxuiTheme & theme);
 
-    std::wstring  GetFittedButtonText  (const DxuiCommand & cmd, IDxuiTextRenderer * text, float fontPx) const;
-    const Slot *  FindSlot             (int commandId) const;
-    Slot       *  FindSlot             (int commandId);
-    int           MeasureLabelPx       (const wchar_t * text, float fontPx) const;
-    int           GetEntryWidthPx      (const Slot & slot, bool labeled) const;
-    int           GetEntryLeadPx       (const Slot & slot) const;
-    int           GetPaneInsetOffsetPx () const;
-    int           GetTotalWidthPx      (int labeledCount) const;
-    int           GetGroupGapPx        () const;
-    void          PlanLabels           (int clientWidthPx);
-    RECT          GetFlyoutKeepAliveRc () const;
-    void          LayoutFlyout         ();
-    void          PlaceTrailingEntries (int rightPx);
-    void          LayoutVertical       (const RECT & bounds);
-    void          PaintGrip            (IDxuiPainter & painter, const IDxuiTheme & theme);
-    void          PaintLift            (IDxuiPainter & painter, const IDxuiTheme & theme, float level);
-    void          PaintDropSlot        (IDxuiPainter & painter, const IDxuiTheme & theme);
-    void          PlaceCenteredEntry   ();
-    void          OpenFlyout           (bool byKeyboard);
-    void          CloseFlyout          ();
-    void          OpenDropDown         (int commandId);
-    static bool   TryOpenDropDownAt    (POINT screenPx, const DxuiToolbar * closing, int closedId);
-    void          OpenSeeMore          ();
-    void          PlanSeeMore          (int clientWidthPx);
-    void          ShrinkCustomEntries  (int clientWidthPx);
-    int           GetCustomRoomPx      (const Slot & slot) const;
-    void          GrowToFill           (int clientWidthPx);
+    std::wstring            GetFittedButtonText  (const DxuiCommand & cmd, IDxuiTextRenderer * text, float fontPx) const;
+    const Slot            * FindSlot             (int commandId) const;
+    Slot                  * FindSlot             (int commandId);
+    int                     MeasureLabelPx       (const wchar_t * text, float fontPx) const;
+    int                     MeasureRunPx         (const std::wstring & run, bool isIcon, float fontPx) const;
+    const DxuiVectorIcon  * FindInlineIcon       (const std::wstring & run) const;
+    void                    PaintLabel           (IDxuiTextRenderer & text, const std::wstring & label, float left, float top, float width, float height, uint32_t ink, float fontPx) const;
+    int                     GetEntryWidthPx      (const Slot & slot, bool labeled) const;
+    int                     GetEntryLeadPx       (const Slot & slot) const;
+    int                     GetPaneInsetOffsetPx () const;
+    int                     GetTotalWidthPx      (int labeledCount) const;
+    int                     GetGroupGapPx        () const;
+    void                    PlanLabels           (int clientWidthPx);
+    RECT                    GetFlyoutKeepAliveRc () const;
+    void                    LayoutFlyout         ();
+    void                    PlaceTrailingEntries (int rightPx);
+    void                    LayoutVertical       (const RECT & bounds);
+    void                    PaintGrip            (IDxuiPainter & painter, const IDxuiTheme & theme);
+    void                    PaintLift            (IDxuiPainter & painter, const IDxuiTheme & theme, float level);
+    void                    PaintDropSlot        (IDxuiPainter & painter, const IDxuiTheme & theme);
+    void                    PlaceCenteredEntry   ();
+    void                    OpenFlyout           (bool byKeyboard);
+    void                    CloseFlyout          ();
+    void                    OpenDropDown         (int commandId);
+    static bool             TryOpenDropDownAt    (POINT screenPx, const DxuiToolbar * closing, int closedId);
+    void                    OpenSeeMore          ();
+    void                    PlanSeeMore          (int clientWidthPx);
+    void                    ShrinkCustomEntries  (int clientWidthPx);
+    int                     GetCustomRoomPx      (const Slot & slot) const;
+    void                    GrowToFill           (int clientWidthPx);
 
     std::function<void (POINT)>  m_onDropDownClickOutside;
     void  WireDropDown          ();
@@ -738,25 +750,27 @@ private:
 
     IDxuiTextRenderer             * m_textRenderer    = nullptr;
     const wchar_t                 * m_iconFace        = kMdl2IconFace;
-    float                           m_iconDip         = kIconDip;
-    bool                            m_chevronOnIcons  = false;
-    bool                            m_chevrons        = true;
-    bool                            m_groupSeparators = false;
-    float                           m_buttonPadDip    = (float) kBtnPadXDp;
-    float                           m_labeledLeadDip  = -1.0f;
-    float                           m_contentDropDip  = 0.0f;
-    float                           m_chevronGapDip   = (float) kIconGapDp;
-    float                           m_iconGapDip      = (float) kIconGapDp;
-    float                           m_labelScale      = 1.0f;
-    RECT                            m_barRect         = {};
-    RECT                            m_freeRect        = {};
-    RECT                            m_hostClient      = {};
-    DxuiDpiScaler                   m_scaler;
-    DxuiMenuMetrics                 m_metrics;
-    UINT                            m_metricsDpi      = 0;     // the DPI m_metrics was read at
-    int                             m_labeledCount    = 0;
-    std::shared_ptr<DxuiCommand>    m_seeMore;
-    const DxuiVectorIcon          * m_seeMoreIcon     = nullptr;
+
+    std::map<wchar_t, const DxuiVectorIcon *>    m_inlineIcons;
+    float                                        m_iconDip         = kIconDip;
+    bool                                         m_chevronOnIcons  = false;
+    bool                                         m_chevrons        = true;
+    bool                                         m_groupSeparators = false;
+    float                                        m_buttonPadDip    = (float) kBtnPadXDp;
+    float                                        m_labeledLeadDip  = -1.0f;
+    float                                        m_contentDropDip  = 0.0f;
+    float                                        m_chevronGapDip   = (float) kIconGapDp;
+    float                                        m_iconGapDip      = (float) kIconGapDp;
+    float                                        m_labelScale      = 1.0f;
+    RECT                                         m_barRect         = {};
+    RECT                                         m_freeRect        = {};
+    RECT                                         m_hostClient      = {};
+    DxuiDpiScaler                                m_scaler;
+    DxuiMenuMetrics                              m_metrics;
+    UINT                                         m_metricsDpi      = 0;     // the DPI m_metrics was read at
+    int                                          m_labeledCount    = 0;
+    std::shared_ptr<DxuiCommand>                 m_seeMore;
+    const DxuiVectorIcon                       * m_seeMoreIcon     = nullptr;
 
     bool                     m_compact        = false;
     bool                     m_paneTextInset  = false;

@@ -852,19 +852,31 @@ bool EmulatorShell::ConfirmLoadState()
 //  A machine running on saved cards that differ from settings is rebuilt
 //  with the cards in settings, which power-cycles it and begins a new
 //  history. Any other is power-cycled with kDiscardHistoryPayload, which
-//  discards its history.
+//  discards its history, with Esc down when it is down on the keyboard.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::TryPowerCycle()
 {
-    bool  isProceed = ConfirmPowerCycle();
+    DWORD        processId = 0;
+    bool         isEscape  = false;
+    bool         isProceed = false;
+    std::string  payload   = kDiscardHistoryPayload;
 
 
+
+    GetWindowThreadProcessId (GetForegroundWindow(), &processId);
+    isEscape  = processId == GetCurrentProcessId() && DxuiInputState::IsKeyDown (VK_ESCAPE);
+    isProceed = ConfirmPowerCycle();
+
+    if (isEscape)
+    {
+        payload += " escape";
+    }
 
     if (isProceed && GetRunningCardChanges().empty())
     {
-        PostCommand (IDM_MACHINE_POWERCYCLE, kDiscardHistoryPayload);
+        PostCommand (IDM_MACHINE_POWERCYCLE, payload);
     }
     else if (isProceed)
     {

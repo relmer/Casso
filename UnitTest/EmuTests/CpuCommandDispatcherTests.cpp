@@ -570,6 +570,7 @@ private:
             }
         }
 
+        void     HoldEscapeThroughReset() override { calls.push_back ("HoldEscape"); }
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
         void     Reboot() override          { calls.push_back ("Reboot"); }
         void     CancelInstall() override   { installCancels++; }

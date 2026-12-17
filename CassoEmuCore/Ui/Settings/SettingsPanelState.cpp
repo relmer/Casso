@@ -251,8 +251,8 @@ bool SettingsPanelState::IsNoSlotClockAvailable() const
 //
 //  A reset is required iff the hardware-enable bits changed, a storage card
 //  was put in, replaced, taken out, or its drives or images changed, or the
-//  Language Card was put in or taken out, or the no-slot clock was turned on or
-//  off.
+//  Language Card was put in or taken out, or the no-slot clock or the
+//  accelerator was turned on or off.
 //  Speed / color / sound / mechanism / write-protect, every serial
 //  connector's attachment, the ImageWriter II's connector and the Uthernet
 //  II's settings are all live-applicable.
@@ -283,6 +283,7 @@ bool SettingsPanelState::RequiresReset() const
 
     changed = changed || m_original.prefs.languageCard != m_current.prefs.languageCard;
     changed = changed || m_original.prefs.noSlotClock   != m_current.prefs.noSlotClock;
+    changed = changed || m_original.prefs.accelerator   != m_current.prefs.accelerator;
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);

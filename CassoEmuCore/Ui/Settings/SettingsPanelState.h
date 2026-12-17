@@ -109,6 +109,9 @@ struct SettingsUiPrefs
     // //e family only: whether the no-slot clock is under the internal ROM.
     // Saved as the machine document's top-level "noSlotClock".
     bool               noSlotClock            = true;
+
+    // Saved as the machine document's top-level "accelerator".
+    bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
     // DriveAudioMixer / Disk2AudioSource sound-mix defaults.
     static constexpr float kDefaultDriveMotorVolume = 0.90f;
@@ -243,6 +246,8 @@ struct SettingsMachineInfo
     // The most Apple 3.5 Drives and 5.25-inch drives the disk port takes.
     int                                  diskPortApple35         = 0;
     int                                  diskPortFloppies        = 0;
+
+    uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 };
 
 
@@ -356,6 +361,8 @@ public:
     // takes effect after a restart.
     void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
     bool       IsNoSlotClockAvailable   () const;
+    void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
+    bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;
 
     bool IsDirty       () const;

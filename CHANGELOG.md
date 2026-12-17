@@ -10,6 +10,18 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
+  machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
+- Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
+
+#### Casso Explorer
+
+- Record the Casso version, its build commit and the CassoLink versions in a
+  raw capture's WOZ metadata.
+- List a WOZ disk's Load at real speed setting in its preview.
+
 #### Debugger
 
 - Debug C programs built with llvm-mos. Set breakpoints on C lines, step
@@ -35,6 +47,10 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Show the //c Plus's speeds as 4 MHz and 8 MHz.
+- Keep a fast floppy load at maximum speed while the head moves.
+- Show in the status bar, beside the selected speed, when the //c Plus is
+  slowed or a disk or tape loads at maximum speed, with an icon for the reason.
 - Start the machine without a disk when the boot disk picker is closed with
   Escape, Cancel or its close box, instead of quitting.
 - Put the //c switch bar at the bottom of the window, below the drives.
@@ -45,6 +61,18 @@ Entries before versioning was introduced use dates only.
 - Add the boot disk picker's folder to the Casso disk folders.
 - Fit the scene and window, as Ctrl+0 does, after changing the monitor frame,
   auto-hide drives, or where the drives sit.
+- Turn Load at real speed on or off for a WOZ disk without a warning that
+  the disk was modified outside Casso.
+
+#### Casso Explorer
+
+- Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
+  that came out with the wrong zero bits and didn't boot. Capture such a disk
+  again to fix its image.
+- Fix raw captures that came out with a track missing two sectors after one
+  read of the track went wrong.
+- Fix raw captures that skipped bytes in one read of every track when the
+  drive turned at full speed, which made tracks come out unstable.
 
 ## [1.34.1] - 2026-12-12
 

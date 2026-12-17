@@ -47,6 +47,21 @@ public:
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
     //  after the card's Casso firmware switch. No hard disk has a real timing
     //  row.
+    TEST_METHOD (MakeSpeedChoices_MultiplesOfTheCpuClock)
+    {
+        std::vector<std::wstring>  fast  = HardwarePage::MakeSpeedChoices (4'000'000);
+        std::vector<std::wstring>  plain = HardwarePage::MakeSpeedChoices (1'020'484);
+
+
+
+        Assert::AreEqual ((size_t) 3, fast.size());
+        Assert::AreEqual (std::wstring (L"4 MHz"), fast[0]);
+        Assert::AreEqual (std::wstring (L"8 MHz"), fast[1]);
+        Assert::AreEqual (std::wstring (L"1 MHz"), plain[0]);
+        Assert::AreEqual (std::wstring (L"2 MHz"), plain[1]);
+    }
+
+
     TEST_METHOD (BuildNodes_BlockCardDrivesAndRealTiming)
     {
         std::vector<HardwareEntry>  entries;

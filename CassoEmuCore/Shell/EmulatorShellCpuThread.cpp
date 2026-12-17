@@ -233,7 +233,7 @@ void EmulatorShell::OnCpuThreadStop()
 void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
 {
     InputRecord  input;
-    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload == kDiscardHistoryPayload;
+    bool         isDiscard = cmd.id == IDM_MACHINE_POWERCYCLE && cmd.payload.starts_with (kDiscardHistoryPayload);
 
 
 
@@ -466,6 +466,21 @@ void EmulatorShell::HoldAppleKeysThroughReset (bool openApple, bool closedApple)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HoldEscapeThroughReset
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::HoldEscapeThroughReset()
+{
+    m_machine.HoldEscapeThroughReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConnectSerialPort
 //
 //  A machine without the port returns an error the dispatcher ignores. A
@@ -562,6 +577,7 @@ void EmulatorShell::RequestReset()
     bool         foreground  = false;
     bool         openApple   = false;
     bool         closedApple = false;
+    bool         escape      = false;
     std::string  payload;
 
 
@@ -570,6 +586,7 @@ void EmulatorShell::RequestReset()
     foreground  = processId == GetCurrentProcessId();
     openApple   = foreground && DxuiInputState::IsKeyDown (VK_LMENU);
     closedApple = foreground && DxuiInputState::IsKeyDown (VK_RMENU);
+    escape      = foreground && DxuiInputState::IsKeyDown (VK_ESCAPE);
 
     if (openApple)
     {
@@ -579,6 +596,11 @@ void EmulatorShell::RequestReset()
     if (closedApple)
     {
         payload += "closed";
+    }
+
+    if (escape)
+    {
+        payload += " escape";
     }
 
     PostCommand (IDM_MACHINE_RESET, payload);
@@ -635,6 +657,48 @@ void EmulatorShell::ApplyLoadTurbo()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  UpdateAcceleratorSlowdown
+//
+//  A frame is slow when most of its cycles ran at the machine's clock. The
+//  shown turbo reason is updated here too, since both set the status bar's
+//  speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::UpdateAcceleratorSlowdown()
+{
+    Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    AcceleratorSpeedSample    sample;
+
+
+
+    //  A new machine starts with a new governor. An accelerator turned off in
+    //  the settings is reported as off from the first frame.
+    if (accelerator != m_governedAccelerator)
+    {
+        m_governedAccelerator = accelerator;
+        m_slowdownGovernor.Reset ((accelerator != nullptr && !m_machine.GetConfig().accelerator) ? SlowdownReason::Off
+                                                                                                 : SlowdownReason::None);
+    }
+
+    if (accelerator != nullptr)
+    {
+        sample = accelerator->TakeSpeedSample();
+        m_slowdownGovernor.Observe (sample.slowCycles * 2 > sample.cycles, sample.reason);
+    }
+
+    m_cpuManager.SetSlowdownReason (m_slowdownGovernor.GetShownReason());
+
+    m_turboDisplay.Observe (m_cpuManager.GetTurboReason());
+    m_cpuManager.SetShownTurboReason (m_turboDisplay.GetShownReason());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RunOneFrame
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -669,6 +733,7 @@ void EmulatorShell::RunCpuThreadFrame()
 
     // Emulation always advances; only the publish is throttled and gated.
     ExecuteCpuSlices();
+    UpdateAcceleratorSlowdown();
     ReportUthernetListenFailures();
 
     m_renderer->PublishFrameIfChanged();

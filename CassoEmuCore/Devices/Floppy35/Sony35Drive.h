@@ -94,9 +94,11 @@ public:
 
     bool  IsMotorOn  () const { return m_motorOn && HasDisk(); }
 
-    //  Whether a cell was read or written since the last call, with the disk
-    //  turning and the drive not set to load at real speed. Clears the flag.
-    bool  ConsumeDataActivity ();
+    //  Whether the drive was accessed since the last call, with the disk
+    //  turning and the drive not set to load at real speed: a cell read or
+    //  written, a command, a change of the phase lines or a status read.
+    //  Clears the flag.
+    bool  ConsumeActivity     ();
     void  SetRealSpeed        (bool isOn) { m_isRealSpeed.store (isOn); }
     bool  IsRealSpeed         () const    { return m_isRealSpeed.load(); }
 
@@ -137,6 +139,7 @@ private:
     void                 TurnUnread   ();
     size_t               GetTurnBits  ();
     bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
+    void                 NoteAccess   () const;
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
@@ -152,7 +155,7 @@ private:
     bool                                        m_enabled    = true;
     bool                                        m_diskSwitched = true;
     std::atomic<bool>                           m_isRealSpeed  { false };
-    bool                                        m_hasDataActivity = false;
+    mutable bool                                m_hasActivity  = false;   // set by GetSense, a status read
     int                                         m_track      = 0;
     uint64_t                                    m_stepLeftNs = 0;
     uint64_t                                    m_spinLeftNs = 0;
