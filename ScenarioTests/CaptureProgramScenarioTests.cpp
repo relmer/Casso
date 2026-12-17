@@ -360,6 +360,13 @@ public:
         //  turn isn't measured against, so the turn is the emulated track's.
         turn = GetTrackBits (rig, 0).size();
 
+        //  CASSO_RAW_WRITE_MEASURED sets the turn the write is planned for,
+        //  when a drive is timed wrong, apart from the disk's turn.
+        if (GetEnvironmentVariableW (L"CASSO_RAW_WRITE_MEASURED", path, MAX_PATH) != 0)
+        {
+            turn = (size_t) _wtoi (path);
+        }
+
         for (RawWriteTrack & track : tracks)
         {
             std::vector<uint8_t>  bits;
