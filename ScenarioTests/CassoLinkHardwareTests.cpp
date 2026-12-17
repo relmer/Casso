@@ -295,6 +295,68 @@ public:
         log << std::format ("Written in {:.1f} s\n", (GetTickCount64() - began) / 1000.0);
     }
 
+    //  Every sector of tracks 0 to 34 of CASSO_LINK_DRIVE read by its address
+    //  field's number, into sectors.bin (256 bytes each, track by track, in
+    //  sector order) and the sectors not found into sectors.log in
+    //  CASSO_LINK_OUT. Run only when CASSO_LINK_PORT is set.
+    TEST_METHOD (OnDemand_RealApple_ReadsTheSectors)
+    {
+        static constexpr Byte  kTracks  = 35;
+        static constexpr Byte  kSectors = 16;
+
+        std::string                    port   = GetSetting ("CASSO_LINK_PORT", "");
+        Byte                           drive  = (Byte) std::stoi (GetSetting ("CASSO_LINK_DRIVE", "1"));
+        std::filesystem::path          folder = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory         factory;
+        ComSettings                    settings;
+        std::unique_ptr<IByteStream>   opened;
+        InMemoryCassoLinkFolder        files;
+        std::ofstream                  log;
+        std::ofstream                  image;
+        std::vector<Byte>              numbers;
+
+
+
+        if (port.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to read.");
+        }
+
+        log.open   (folder / "sectors.log");
+        image.open (folder / "sectors.bin", std::ios::binary);
+
+        for (Byte sector = 0; sector < kSectors; sector++)
+        {
+            numbers.push_back (sector);
+        }
+
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+
+        for (Byte track = 0; track < kTracks; track++)
+        {
+            std::vector<Byte>  data;
+            std::vector<bool>  read;
+            CassoLinkStatus    status;
+            HRESULT            hr = host.ReadSectors (drive, track, numbers, data, read, status);
+
+            data.resize (kSectors * 256);
+            read.resize (kSectors, false);
+            image.write ((const char *) data.data(), (std::streamsize) data.size());
+
+            for (Byte sector = 0; sector < kSectors; sector++)
+            {
+                if (!read[sector])
+                {
+                    log << std::format ("track {} sector {} not found (hr {:08X}, error {})\n", track, sector, (uint32_t) hr, status.error);
+                }
+            }
+
+            log.flush();
+        }
+    }
+
     //  Track 0 of each drive probed raw twice, the second against the first
     //  (CassoLinkCapture::ProbeRevolution), into probe.log in CASSO_LINK_OUT:
     //  a disk has a revolution both times and the second is the same; an
