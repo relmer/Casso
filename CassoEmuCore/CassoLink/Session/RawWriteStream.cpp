@@ -460,7 +460,7 @@ bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
             run++;
         }
 
-        if (cells > bestCells)
+        if (cells > bestCells && IsSyncRunSoonAfter ((at + run) % count))
         {
             bestCells = cells;
             outAt     = at;
@@ -468,6 +468,48 @@ bool RawWriteStream::FindFiller (size_t overlap, size_t & outAt) const
     }
 
     return count > 0 && bestCells > overlap + s_kFillerSlack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsSyncRunSoonAfter
+//
+//  A write's end that wraps onto a filler run splices the stream there, so
+//  bytes after the splice read in frame only from the next sync run. A
+//  filler inside a long field, such as Karateka's run of FB on track 0, has
+//  none before the data its loader reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsSyncRunSoonAfter (size_t at) const
+{
+    size_t  count = values.size();
+    size_t  run   = 0;
+
+
+
+    for (size_t ahead = 0; ahead < std::min (count, s_kFillerSyncBytes + kSyncRun); ahead++)
+    {
+        size_t  index = (at + ahead) % count;
+
+        if (run == 0 && (ahead > s_kFillerSyncBytes || IsDataProlog (index)))
+        {
+            return false;
+        }
+
+        run = IsSyncByte (index) ? run + 1 : 0;
+
+        if (run >= kSyncRun)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

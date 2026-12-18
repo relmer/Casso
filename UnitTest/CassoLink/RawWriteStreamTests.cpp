@@ -178,13 +178,16 @@ public:
 
     //  A track of data with one run of 16 sync bytes and a D4 D5 D6 marker
     //  right after it, as Lode Runner's track 0 has, and a run of `filler`
-    //  BA bytes elsewhere, too long for its turn by `over` cells.
-    static void  MakeMarkedTrack (size_t filler, size_t over, RawWriteStream & outStream, size_t & outTurn)
+    //  BA bytes elsewhere, too long for its turn by `over` cells. With
+    //  `syncAfter`, a run of sync bytes starts a few bytes after the filler.
+    static void  MakeMarkedTrack (size_t filler, size_t over, RawWriteStream & outStream, size_t & outTurn, bool syncAfter = true)
     {
-        static constexpr size_t  kBytes = 6300;
-        static constexpr size_t  kSyncs = 16;
-        static constexpr size_t  kRunAt = 3000;
-        static constexpr size_t  kBAAt  = 5000;
+        static constexpr size_t  kBytes      = 6300;
+        static constexpr size_t  kSyncs      = 16;
+        static constexpr size_t  kRunAt      = 3000;
+        static constexpr size_t  kBAAt       = 5000;
+        static constexpr size_t  kAfterSyncs = 6;
+        static constexpr size_t  kAfterGap   = 4;
 
         outStream = RawWriteStream();
 
@@ -205,6 +208,12 @@ public:
         outStream.values[kRunAt + kSyncs + 2] = 0xD6;
 
         std::fill_n (outStream.values.begin() + kBAAt, filler, (Byte) 0xBA);
+
+        for (size_t at = 0; syncAfter && at < kAfterSyncs; at++)
+        {
+            outStream.values[kBAAt + filler + kAfterGap + at] = 0xFF;
+            outStream.zeros[kBAAt + filler + kAfterGap + at]  = RawWriteStream::kSyncZeros;
+        }
 
         outTurn = outStream.GetCellCount() - over;
     }
@@ -258,6 +267,26 @@ public:
         MakeMarkedTrack (20, 500, stream, turn);
 
         Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it is cut");
+        Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
+    }
+
+
+    //  A run of filler inside a long field with no sync bytes after it, as
+    //  Karateka's track 0 has, puts the bytes after a wrap out of frame, so
+    //  the seam stays in the sync run and the end is cut.
+    TEST_METHOD (FitToTurn_CutsTheEnd_WithNoSyncRunAfterTheFiller)
+    {
+        RawWriteStream  stream;
+        RawWriteFit     fit;
+        size_t          turn = 0;
+
+
+
+        MakeMarkedTrack (120, 500, stream, turn, false);
+
+        Assert::IsFalse  (stream.FitToTurn (turn, fit), L"The track is too long, so it is cut");
+        Assert::IsTrue   (fit.cutBytes > 0, L"Bytes are cut from the end");
+        Assert::AreEqual ((Byte) 0xFF, stream.values[0], L"The stream starts with sync bytes");
         Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
     }
 

@@ -283,9 +283,17 @@ private:
     //  The cells a filler run has past the overlap it takes (FindFiller).
     static constexpr size_t  s_kFillerSlack = 8 * (kBitsPerByte + kSyncZeros);
 
-    //  The first byte of the longest run of one byte, when it is long enough
-    //  to take an overlap of `overlap` cells. False for none.
+    //  The most bytes from a filler run's end to the sync run after it.
+    static constexpr size_t  s_kFillerSyncBytes = 16;
+
+    //  The first byte of the longest run of one byte with a sync run soon
+    //  after it, when it is long enough to take an overlap of `overlap`
+    //  cells. False for none.
     bool  FindFiller (size_t overlap, size_t & outAt) const;
+
+    //  Whether a sync run starts within s_kFillerSyncBytes of `at`, with no
+    //  data prolog ahead of it.
+    bool  IsSyncRunSoonAfter (size_t at) const;
 
     //  Whether a byte is in a sector's data field.
     bool  IsInDataField (size_t at) const;
