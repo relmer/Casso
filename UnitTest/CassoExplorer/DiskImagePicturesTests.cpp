@@ -92,6 +92,10 @@ public:
         Assert::AreEqual (std::wstring (L"It is unclear whether it boots on the Apple //c. The screen changed, but the drive didn't stop before the time limit."),
                           DiskImagePictures::DescribeRecord (record, false));
 
+        record.verdict = "not-tested";
+        record.reason  = "Apple /// not available";
+        Assert::AreEqual (std::wstring (L"Not tested (Apple /// not available)."), DiskImagePictures::DescribeRecord (record, false));
+
         Assert::IsTrue (DiskImagePictures::DescribeRecord (ThumbnailRecord(), false).empty());
     }
 

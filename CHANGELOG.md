@@ -58,9 +58,29 @@ Entries before versioning was introduced use dates only.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
+- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
+- Mark the Mockingboard speech demos as booted. A jump to itself, where a
+  program stops on purpose, no longer counts as stuck.
+- Stop marking a program as stuck when it waits in a short loop that reads
+  a card or draws on the screen.
+- Report that a disk didn't boot when its program crashed: it ran from the
+  screen or the stack, ran undocumented instructions, or restarted the boot.
+- Mark a boot as unclear, not failed, when the only sign of a crash is a short
+  loop at the end. Report the monitor's ERR message as a failed boot.
+- Type a space at the end of an unclear boot, and mark the disk booted when its
+  program reads the key and responds. The thumbnail is the screen from before
+  the key.
+- Mark a blank disk, a data disk whose first sector is empty, and a game's data
+  disk that prompts for another disk as not bootable.
+- Fix boot checks of 800K and hard disk images that failed with no machine
+  when two ran at once.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
+  doesn't emulate the machine or card they need.
+- Check disks again whose saved boot results came from an older version of
+  the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

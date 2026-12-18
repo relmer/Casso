@@ -508,8 +508,9 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         //  system is a failed capture. One that boots isn't, as a crack's odd
         //  catalog reads as bad. The Apple's tone has the same rule. A raw
         //  capture has every track, so the count from the sector read before
-        //  it doesn't apply.
-        result.isComplete = report.verdict == BootVerdict::Booted
+        //  it doesn't apply. A disk for a machine or card Casso doesn't emulate
+        //  is judged as one that boots.
+        result.isComplete = report.verdict == BootVerdict::Booted || report.verdict == BootVerdict::NotTested
                             || ((row.unreadable == 0 || row.status == FullSendManifest::kStatusRawCapture) && result.fsCheck != FullSendManifest::kCheckBad);
 
         //  An image saved as a number is renamed with the user's earlier name
@@ -774,6 +775,7 @@ std::string ExplorerBootWorker::Describe (const Result & result)
         case BootVerdict::Booted:      text = std::format ("{} booted on the {}.", name, machine);                           break;
         case BootVerdict::DidNotBoot:  text = std::format ("{} did not boot on the {}. {}", name, machine, result.reason);   break;
         case BootVerdict::NotBootable: text = std::format ("{} is not a bootable disk. {}", name, result.reason);           break;
+        case BootVerdict::NotTested:   text = std::format ("{} was not tested ({}).", name, result.reason);               break;
         default:                       text = std::format ("It is unclear whether {} boots on the {}. {}", name, machine, result.reason); break;
     }
 

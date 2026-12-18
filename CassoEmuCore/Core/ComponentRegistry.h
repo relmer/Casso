@@ -54,16 +54,10 @@ public:
     vector<string> GetRegisteredTypes () const;
 
     static void RegisterBuiltinDevices (ComponentRegistry & registry);
+
+private:
+    // Per registry, so machines built on different threads, as the boot
+    // check builds them, never write the same map.
+    unordered_map<string, FactoryFunc>  m_factories;
 };
 
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ComponentRegistry private data
-//
-////////////////////////////////////////////////////////////////////////////////
-
-// Defined in ComponentRegistry.cpp

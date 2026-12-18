@@ -9,6 +9,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "DiskCheck/BootImage.h"
 #include "Devices/Disk/MemoryImageFileIo.h"
+#include "Core/EmuCpu.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
@@ -16,12 +17,30 @@
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Common/AppleHiResMode.h"
+#include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
 #include "Ui/Chrome/ChromeMetrics.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Private data
+//
+//  Each probe's image is attached at a unique path. A 3.5-inch or hard disk
+//  image path is reserved process-wide while attached, so two probes running
+//  at once on one path would fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::atomic<uint64_t>  s_probes { 0 };
 
 
 
@@ -46,7 +65,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     int                                 settled      = 0;
     bool                                is35         = IsThreeAndAHalf (image, format);
     bool                                isHard       = BootImage::IsHardDisk (image, format);
-    std::string                         path         = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
+    std::string                         extension    = format == DiskFormat::Woz ? "woz" : isHard ? "hdv" : is35 ? "po" : "dsk";
+    std::string                         path         = std::format ("probe-{}.{}", s_probes.fetch_add (1), extension);
     Apple2cPlusDiskPort               * port         = host.GetRefs().apple2cPlusDiskPort;
     Sony35Drive                       * drive35      = nullptr;
     BlockDeviceMedia                  * hardDisk     = nullptr;
@@ -180,6 +200,14 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
 
+    //  The report's frame and rows are from before the key, so the
+    //  thumbnail is the screen the boot ended on, not one the key led to.
+    if (outReport.verdict == BootVerdict::Unclear && !isJammed && trace.driveStarted >= 0 && DoesRespondToKey (host, builder, trace))
+    {
+        outReport.verdict = BootVerdict::Booted;
+        outReport.reason  = "The program responded to a key press.";
+    }
+
     //  A volume with nothing in block 0 has no boot loader for the card to
     //  start. The card passes over it, as it passes over an empty drive.
     if (isHard && outReport.verdict != BootVerdict::Booted && IsBlockZeroEmpty (image))
@@ -197,6 +225,19 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     {
         outReport.verdict = BootVerdict::DidNotBoot;
         outReport.reason  = std::format ("The CPU halted on an invalid instruction at ${:04X}.", host.GetCpu()->GetPC());
+    }
+
+    //  A disk for a machine or card Casso doesn't emulate fails on an Apple II
+    //  unless it also has Apple II boot code.
+    if (outReport.verdict != BootVerdict::Booted && IsAppleIIIBoot (image, format))
+    {
+        outReport.verdict = BootVerdict::NotTested;
+        outReport.reason  = kpszNoApple3;
+    }
+    else if (outReport.verdict != BootVerdict::Booted && outReport.verdict != BootVerdict::NotTested && HasCpmInMemory (host))
+    {
+        outReport.verdict = BootVerdict::NotTested;
+        outReport.reason  = kpszNoZ80;
     }
 
 Error:
@@ -282,6 +323,101 @@ bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
 
 
     return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsAppleIIIBoot
+//
+//  A flat sector image's first 256 bytes are its first sector in DOS and
+//  ProDOS order alike. The scan reads each byte as an opcode, so it finds
+//  the absolute addresses of most instructions in the first kScanBytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format)
+{
+    constexpr size_t  kSectorBytes   = 256;
+    constexpr size_t  kScanBytes     = 64;
+    constexpr Byte    kJsr           = 0x20;
+    constexpr Byte    kLdaAbsolute   = 0xAD;
+    constexpr Byte    kStaAbsolute   = 0x8D;
+    constexpr Byte    kAppleIIIFirst = 0xA0;
+    constexpr Byte    kAppleIIILast  = 0xA1;
+    constexpr Byte    kAppleIIPage   = 0x08;
+    constexpr int     kMinAddresses  = 2;
+    bool              isFlat         = format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
+    int               appleIII       = 0;
+    int               appleII        = 0;
+
+
+
+    if (!isFlat || image.size() < kSectorBytes || IsThreeAndAHalf (image, format) || BootImage::IsHardDisk (image, format))
+    {
+        return false;
+    }
+
+    if (ProDosStartup::IsSosLoader (std::span<const Byte> (image.data(), kSectorBytes)))
+    {
+        return true;
+    }
+
+    for (size_t at = 0; at + 2 < kScanBytes; at++)
+    {
+        Byte  op   = image[at];
+        Byte  high = image[at + 2];
+
+        if (op != kJsr && op != s_kJmp && op != kLdaAbsolute && op != kStaAbsolute)
+        {
+            continue;
+        }
+
+        appleIII += (high >= kAppleIIIFirst && high <= kAppleIIILast) ? 1 : 0;
+        appleII  += (high == kAppleIIPage) ? 1 : 0;
+    }
+
+    return appleIII >= kMinAddresses && appleII == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::HasCpmInMemory
+//
+//  Reads main memory from $0800 to $BFFF through the processor's read
+//  pages, with the high bit of each byte cleared, for CP/M or CP/AM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::HasCpmInMemory (MachineHost & host)
+{
+    constexpr int     kFirstPage = 0x08;
+    constexpr int     kLastPage  = 0xBF;
+    constexpr size_t  kPageBytes = 256;
+    constexpr Byte    kLowSeven  = 0x7F;
+    MemoryBus       & bus        = host.GetMemoryBus();
+    std::string       text;
+
+
+
+    for (int page = kFirstPage; page <= kLastPage; page++)
+    {
+        const Byte  * bytes = bus.GetReadPage ((Word) (page << 8));
+
+        for (size_t at = 0; bytes != nullptr && at < kPageBytes; at++)
+        {
+            text.push_back ((char) (bytes[at] & kLowSeven));
+        }
+    }
+
+    return text.find ("CP/M") != std::string::npos || text.find ("CP/AM") != std::string::npos;
 }
 
 
@@ -426,23 +562,38 @@ bool BootProbe::IsMostlyIdle (const Trace & trace, const Limits & limits)
 
 void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace)
 {
-    static constexpr Word  kIoSpace = 0xC000;
-    size_t                 count    = ioTrace.samples.size();
-    size_t                 window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
-    Word                   lowest   = 0xFFFF;
-    Word                   highest  = 0;
-    std::vector<Word>      sampled;
+    static constexpr Word        kIoSpace = 0xC000;
+    size_t                       count    = ioTrace.samples.size();
+    size_t                       window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
+    Word                         lowest   = 0xFFFF;
+    Word                         highest  = 0;
+    std::vector<Word>            sampled;
+    MemoryBus                  & bus      = host.GetMemoryBus();
+    uint64_t                     io       = bus.GetIoAccessCount();
+    uint64_t                     video    = bus.GetVideoWriteCount();
+    EmuCpu                     * cpu      = host.GetCpu();
+    std::vector<CpuTraceStep>    steps;
 
 
 
     ioTrace.endPcs.clear();
     ioTrace.loopBytes.clear();
 
+    cpu->EnableTrace (kEndTrace);
+
     for (int i = 0; i < kEndPcs; i++)
     {
         host.RunCycles (kEndCycles);
-        ioTrace.endPcs.push_back (host.GetCpu()->GetPC());
+        ioTrace.endPcs.push_back (cpu->GetPC());
     }
+
+    ioTrace.endIoAccesses  = bus.GetIoAccessCount() - io;
+    ioTrace.endVideoWrites = bus.GetVideoWriteCount() - video;
+
+    cpu->GetTraceSteps (steps);
+    cpu->EnableTrace (0);
+
+    CountCrashSigns (steps, [cpu] (Byte opcode) { return cpu->IsLegalOpcode (opcode); }, ioTrace);
 
     for (Word pc : ioTrace.endPcs)
     {
@@ -543,18 +694,214 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
 //
 //  BootProbe::IsStuck
 //
-//  An instruction that reads or writes the I/O space has $C0 as its
-//  operand's high byte, so a loop with no such byte doesn't access it.
+//  The accesses are counted on the bus while the end of the run is sampled,
+//  so a loop that reads the keyboard, clicks the speaker, drives a card or
+//  draws is alive, whether or not $C0 is in its code. A jump to itself
+//  isn't stuck: a program that ran into data doesn't land on one, and a
+//  demo that has finished, such as the Mockingboard speech demos, ends in
+//  one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BootProbe::IsStuck (const Trace & trace)
 {
-    static constexpr Byte  kIoPage = 0xC0;
+    return !trace.loopBytes.empty() && !IsHalted (trace) && trace.endIoAccesses == 0 && trace.endVideoWrites == 0;
+}
 
 
 
-    return !trace.loopBytes.empty() && std::find (trace.loopBytes.begin(), trace.loopBytes.end(), kIoPage) == trace.loopBytes.end();
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsHalted
+//
+//  Every sample is at one address, and the instruction there is JMP to that
+//  address, or BRA or a conditional branch back to itself. A branch opcode
+//  is $80, or $10 to $F0 with its low five bits zero.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsHalted (const Trace & trace)
+{
+    static constexpr Byte  kJmp        = 0x4C;
+    static constexpr Byte  kBra        = 0x80;
+    static constexpr Byte  kBranchMask = 0x1F;
+    static constexpr Byte  kBranchLow  = 0x10;
+    static constexpr Byte  kBranchSelf = 0xFE;
+    Word                   at          = trace.endPcs.empty() ? 0 : trace.endPcs.front();
+    bool                   isOneAddr   = !trace.endPcs.empty();
+    bool                   isJmp       = false;
+    bool                   isBranch    = false;
+    Byte                   opcode      = trace.loopBytes.empty() ? 0 : trace.loopBytes[0];
+
+
+
+    for (Word pc : trace.endPcs)
+    {
+        isOneAddr = isOneAddr && pc == at;
+    }
+
+    isJmp    = trace.loopBytes.size() >= 3 && opcode == kJmp &&
+               trace.loopBytes[1] == (Byte) (at & 0xFF) && trace.loopBytes[2] == (Byte) (at >> 8);
+    isBranch = trace.loopBytes.size() >= 2 && trace.loopBytes[1] == kBranchSelf &&
+               (opcode == kBra || (opcode & kBranchMask) == kBranchLow);
+
+    return isOneAddr && (isJmp || isBranch);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::DoesRespondToKey
+//
+//  A space is typed and the machine runs half a second more. The program
+//  responded when it read the key, which clears the keyboard strobe, and
+//  then changed the screen or left the loop it ended in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace)
+{
+    static constexpr Byte      kSpace     = 0x20;
+    static constexpr uint64_t  kKeyCycles = 500'000;
+    AppleKeyboard            * keyboard   = host.GetRefs().keyboard;
+    std::vector<uint32_t>      frame;
+    int                        width      = 0;
+    int                        height     = 0;
+    uint64_t                   before     = 0;
+    Word                       lowest     = 0xFFFF;
+    Word                       highest    = 0;
+    Word                       pc         = 0;
+    bool                       isRead     = false;
+    bool                       isChanged  = false;
+
+
+
+    if (keyboard == nullptr || trace.endPcs.empty())
+    {
+        return false;
+    }
+
+    for (Word each : trace.endPcs)
+    {
+        lowest  = (std::min) (lowest, each);
+        highest = (std::max) (highest, each);
+    }
+
+    RenderFrame (host, builder, frame, width, height);
+    before = HashFrame (frame);
+
+    keyboard->PressKey (kSpace);
+    host.RunCycles (kKeyCycles);
+
+    isRead = keyboard->IsStrobeClear();
+    pc     = host.GetCpu()->GetPC();
+
+    RenderFrame (host, builder, frame, width, height);
+    isChanged = HashFrame (frame) != before || pc < lowest || pc > highest;
+
+    return isRead && isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::CountCrashSigns
+//
+//  A wrap is a change of more than half the stack's size from one
+//  instruction to the next, as a push at $00 or a pull at $FF makes. A boot
+//  ROM entry is an instruction at $C100, $C200 and so on to $C700.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootProbe::CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace)
+{
+    static constexpr Word  kStackEnd     = 0x0200;
+    static constexpr int   kHalfStack    = 0x80;
+    static constexpr Word  kFirstBootRom = 0xC100;
+    static constexpr Word  kLastBootRom  = 0xC700;
+    static constexpr Word  kPageOffset   = 0x00FF;
+    int                    lastSp        = -1;
+
+
+
+    ioTrace.endSteps          = steps.size();
+    ioTrace.endWildSteps      = 0;
+    ioTrace.endStackWraps     = 0;
+    ioTrace.endUndocumented   = 0;
+    ioTrace.endBootRomEntries = 0;
+
+    for (const CpuTraceStep & step : steps)
+    {
+        bool  isWild    = step.pc < kStackEnd || (step.pc >= s_kTextPage1 && step.pc < s_kTextPage2);
+        bool  isBootRom = step.pc >= kFirstBootRom && step.pc <= kLastBootRom && (step.pc & kPageOffset) == 0;
+
+        ioTrace.endWildSteps      += isWild ? 1 : 0;
+        ioTrace.endBootRomEntries += isBootRom ? 1 : 0;
+        ioTrace.endUndocumented   += isLegal (step.opcode) ? 0 : 1;
+        ioTrace.endStackWraps     += (lastSp >= 0 && std::abs (step.sp - lastSp) > kHalfStack) ? 1 : 0;
+
+        lastSp = step.sp;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::HasCrashed
+//
+//  A program that is running as written has none of these signs at this
+//  rate: nine in ten instructions in zero page, the stack or the text
+//  page; kOpcodes undocumented opcodes; the stack pointer wrapping kWraps
+//  times with no I/O and nothing drawn; or the boot ROM started twice with
+//  nothing drawn. Lode Runner wraps the stack and Arctic Fox starts the
+//  boot ROM again as they run, and both draw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::HasCrashed (const Trace & trace, std::string & outReason)
+{
+    static constexpr uint64_t  kWildTenths  = 9;
+    static constexpr uint64_t  kTenths      = 10;
+    static constexpr uint64_t  kBootRomRuns = 2;
+    static constexpr uint64_t  kWraps       = 16;
+    static constexpr uint64_t  kOpcodes     = 64;
+    bool                       hasCrashed   = true;
+
+
+
+    if (trace.endBootRomEntries >= kBootRomRuns && trace.endVideoWrites == 0)
+    {
+        outReason = "The machine restarted the boot over and over.";
+    }
+    else if (trace.endSteps > 0 && trace.endWildSteps * kTenths >= trace.endSteps * kWildTenths)
+    {
+        outReason = "The program was running in zero page, the stack or the text screen, which indicates a crash.";
+    }
+    else if (trace.endStackWraps >= kWraps && trace.endIoAccesses == 0 && trace.endVideoWrites == 0)
+    {
+        outReason = "The stack pointer wrapped around over and over, which indicates a crash.";
+    }
+    else if (trace.endUndocumented >= kOpcodes)
+    {
+        outReason = "The processor ran undocumented instructions over and over, which indicates a program running into data.";
+    }
+    else
+    {
+        hasCrashed = false;
+    }
+
+    return hasCrashed;
 }
 
 
@@ -606,6 +953,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
 {
     BootVerdict  verdict  = BootVerdict::Unclear;
     std::string  last;
+    std::string  crash;
     bool         hasError = HasRow (trace.rows, "ERR");
 
 
@@ -640,6 +988,13 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk is a data disk with no DOS to boot.";
     }
+    else if (HasRow (trace.rows, "BOOT FROM ANOTHER DISK") || HasRow (trace.rows, "THIS IS A PLAYER DISK"))
+    {
+        //  A game's data disk, such as Wizardry V's second disk or an Ultima
+        //  III player disk, has boot code that prints one of these.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk is a data disk. Its boot code prompts for another disk.";
+    }
     else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
     {
         //  The //c ROM prints the first when the disk in its drive has no
@@ -652,20 +1007,34 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     {
         //  A GS/OS disk's boot code prints this and waits on a machine that
         //  isn't a IIgs.
-        verdict   = BootVerdict::Booted;
-        outReason = "This image requires an Apple IIgs, which Casso doesn't emulate. Yet....";
+        verdict   = BootVerdict::NotTested;
+        outReason = kpszNoIIgs;
     }
     else if (trace.isTextMode && last.starts_with ("*") && (HasRow (trace.rows, "Z-80") || HasRow (trace.rows, "Z80")))
     {
         //  A CP/M disk's loader looks for its Z-80 card and stops at the
         //  monitor without one. Casso doesn't emulate the card.
-        verdict   = BootVerdict::Booted;
-        outReason = "The disk booted far enough to look for a Z-80 card, which Casso doesn't emulate.";
+        verdict   = BootVerdict::NotTested;
+        outReason = kpszNoZ80;
+    }
+    else if (trace.isTextMode && last.starts_with ("*") && HasRow (trace.rows, "0803-"))
+    {
+        //  A first sector of zeros is a BRK at $801, so the monitor prints
+        //  the registers at $803: a blank or data disk with no boot code.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk has no boot code in its first sector.";
     }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
         verdict   = BootVerdict::DidNotBoot;
         outReason = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
+    }
+    else if (trace.isTextMode && HasMonitorError (trace.rows))
+    {
+        //  The monitor prints ERR when the 13-sector boot ROM can't find a
+        //  boot sector, or when a crashed program jumps into it.
+        verdict   = BootVerdict::DidNotBoot;
+        outReason = "The machine stopped after the monitor's ERR message, usually indicating a crash.";
     }
     else if (trace.isTextMode && last.starts_with ("]") && hasError)
     {
@@ -677,6 +1046,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::DidNotBoot;
         outReason = "The machine stopped at a BASIC prompt with nothing else on the screen. A load that failed, or a failed copy-protection check, often ends this way.";
     }
+    else if (HasCrashed (trace, crash))
+    {
+        verdict   = BootVerdict::DidNotBoot;
+        outReason = crash;
+    }
     else if (trace.samples.back().frameHash == trace.samples[(size_t) trace.driveStarted].frameHash)
     {
         verdict   = BootVerdict::DidNotBoot;
@@ -684,8 +1058,9 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     }
     else if ((IsSettled (trace, limits) || IsHeadAtRest (trace, limits)) && IsStuck (trace))
     {
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The program did not appear to be running valid code: it stopped in a short loop with no input or output.";
+        //  A short loop alone isn't proof of a crash: a program can wait on a
+        //  timer or an interrupt that comes after the end of the run.
+        outReason = "The program stopped in a short loop with no input or output, which often indicates a crash.";
     }
     else if ((IsSettled (trace, limits) || IsHeadAtRest (trace, limits)) && trace.isBlank)
     {
@@ -820,6 +1195,7 @@ const char * BootProbe::GetVerdictName (BootVerdict verdict)
         case BootVerdict::Booted:      return "booted";
         case BootVerdict::DidNotBoot:  return "did-not-boot";
         case BootVerdict::NotBootable: return "not-bootable";
+        case BootVerdict::NotTested:   return "not-tested";
         default:                       return "unclear";
     }
 }
@@ -975,6 +1351,24 @@ uint64_t BootProbe::HashFrame (const std::vector<uint32_t> & frame)
     }
 
     return hash;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::HasMonitorError
+//
+//  A row that is ERR, or begins with ERR and a space, as the monitor's
+//  message does when it overwrites the start of a row. ERROR isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
+{
+    return std::any_of (rows.begin(), rows.end(), [] (const std::string & row) { return row == "ERR" || row.starts_with ("ERR "); });
 }
 
 
