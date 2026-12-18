@@ -1018,6 +1018,128 @@ public:
     }
 
 
+    //  A run of 8-bit FF in a sector, as Lode Runner's track 31.5 has, is
+    //  data, so FitGap doesn't stretch it to fit the track, even where it is
+    //  the longest run because an erase's sync bytes come in runs of 15. A
+    //  gap whose last byte has no zero bits is sync bytes, and so is any run
+    //  of a stream whose zero bits aren't counted or are all none.
+    TEST_METHOD (ARunOfFFInASector_IsData_NotAGap)
+    {
+        static constexpr size_t  kLength  = 400;
+        static constexpr size_t  kDataAt  = 100;
+        static constexpr size_t  kDataRun = 32;
+        static constexpr size_t  kGapAt   = 380;
+        static constexpr size_t  kGapRun  = 15;
+
+        std::vector<Byte>     bytes (kLength, 0xD5);
+        std::vector<uint8_t>  zeros (kLength, 0);
+
+
+
+        std::fill (bytes.begin() + kDataAt, bytes.begin() + kDataAt + kDataRun, (Byte) 0xFF);
+
+        for (size_t each = 0; each < kGapRun; each++)
+        {
+            size_t  at = (kGapAt + each) % kLength;
+
+            bytes[at] = 0xFF;
+            zeros[at] = each + 1 < kGapRun ? 2 : 0;
+        }
+
+        Assert::IsTrue  (CassoLinkCapture::IsDataRun (bytes, zeros, kDataAt, kDataRun), L"A sector's run of 8-bit FF");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, zeros, kGapAt, kGapRun),   L"An erase's sync run, across the stream's end");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, {},    kDataAt, kDataRun), L"A stream with no counted zero bits");
+        Assert::IsFalse (CassoLinkCapture::IsDataRun (bytes, std::vector<uint8_t> (kLength, 0), kDataAt, kDataRun), L"A stream with no zero bits after any byte");
+    }
+
+
+
+    //  A noisy track's weak stretches are fitted to the timed revolution
+    //  evenly, a bit from each weak byte in turn, as Lode Runner's track 30
+    //  needed: its estimate made the track a fifth of a turn too long. The
+    //  bits that can't be taken from the weak bytes are left for the gaps.
+    TEST_METHOD (WeakStretches_AreFittedToTheRevolution)
+    {
+        static constexpr size_t  kLength = 400;
+        static constexpr size_t  kFirst  = 100;
+        static constexpr size_t  kWeak   = 100;
+
+        std::vector<bool>     weak (kLength, false);
+        std::vector<uint8_t>  zeros (kLength, 30);
+        ptrdiff_t             missing = -2000;
+
+
+
+        std::fill (weak.begin() + kFirst, weak.begin() + kFirst + kWeak, true);
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) 0, missing);
+
+        for (size_t at = 0; at < kLength; at++)
+        {
+            Assert::AreEqual ((uint8_t) (weak[at] ? 10 : 30), zeros[at], L"Each weak byte gives up the same bits; no other byte changes");
+        }
+
+        missing = -2000;
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) -1000, missing, L"The bits the weak bytes can't give up are left");
+        Assert::AreEqual ((uint8_t) 0, zeros[kFirst]);
+
+        missing = 500;
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) 0, missing);
+        Assert::AreEqual ((uint8_t) 5, zeros[kFirst + kWeak - 1], L"A short track's weak bytes are lengthened evenly");
+    }
+
+
+
+    //  A half track of a ring reads a sector of the whole track below at the
+    //  same angle, so bytes the two share line them up: Lode Runner's 9F was
+    //  at 46.0% of track 13 and 31.7% of track 13.5. Filler, which is
+    //  everywhere, and bytes that are in the other read twice, aren't used.
+    TEST_METHOD (APositionsSharedBytes_LineItUpWithItsWholeTrack)
+    {
+        static constexpr size_t  kLength  = 6000;
+        static constexpr size_t  kSector  = 1024;
+        static constexpr size_t  kOtherAt = kLength - 20;
+
+        std::vector<Byte>  whole (kLength, 0xFF);
+        std::vector<Byte>  other (kLength, 0xFF);
+        std::vector<Byte>  sector (64);
+        size_t             inWhole = 0;
+        size_t             inOther = 0;
+
+
+
+        for (size_t at = 0; at < sector.size(); at++)
+        {
+            sector[at] = (Byte) (0x96 + at * 3 % 0x60);
+        }
+
+        std::copy (sector.begin(), sector.end(), whole.begin() + kSector);
+
+        //  The other read has the sector across its end, and its high bits
+        //  clear, as marked bytes have them.
+        for (size_t at = 0; at < sector.size(); at++)
+        {
+            other[(kOtherAt + at) % kLength] = (Byte) (sector[at] & 0x7F);
+        }
+
+        Assert::IsTrue (CassoLinkCapture::FindSharedBytes (whole, other, inWhole, inOther));
+        Assert::AreEqual ((kOtherAt + inWhole + kLength - kSector) % kLength, inOther, L"The bytes found are the same place in the sector in both");
+
+        std::copy (sector.begin(), sector.end(), other.begin() + 3000);
+
+        Assert::IsFalse (CassoLinkCapture::FindSharedBytes (whole, other, inWhole, inOther), L"Bytes the other read has twice don't line it up");
+        Assert::IsFalse (CassoLinkCapture::FindSharedBytes (std::vector<Byte> (kLength, 0xFF), other, inWhole, inOther), L"Filler doesn't");
+    }
+
+
 
     //  A captured image's META identifies the Casso build, and the link
     //  program and capture module when the capture ran over the link.

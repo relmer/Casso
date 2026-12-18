@@ -468,6 +468,11 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->m_driveWidgetPanel.Adopt (m_chrome->m_driveBarFan);
     m_chrome->m_driveWidgetPanel.Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
+
+    // Hidden until the first frame's SyncTapeChrome places it. The window is
+    // painted under a startup error box before that frame, and the recorder
+    // appeared in the title bar at the position of its measuring layout.
+    m_tapeDeck->GetWidget().SetVisible (false);
     m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[0]);
     m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[1]);
     m_host->GetRoot().Adopt (m_chrome->m_driveWidgetPanel);

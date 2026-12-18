@@ -149,6 +149,11 @@ public:
     void MarkVideoDirty  ()       { m_videoDirty = true; }
     void ClearVideoDirty ()       { m_videoDirty = false; }
 
+    // Counts for the boot check: reads and writes of the soft switches, writes
+    // to the slots' space, and writes that change a displayed byte.
+    uint64_t GetIoAccessCount   () const { return m_ioAccesses; }
+    uint64_t GetVideoWriteCount () const { return m_videoWrites; }
+
     // Banking-change callback (invoked by soft switches when banking state changes)
     using BankingChangedFn = function<void()>;
     void SetBankingChangedCallback (BankingChangedFn fn) { m_bankingChanged = move (fn); }
@@ -206,6 +211,8 @@ private:
     // banking change, and starts true so the first frame renders.
     bool                    m_videoWatched[0x100] = {};
     bool                    m_videoDirty          = true;
+    uint64_t                m_videoWrites         = 0;
+    uint64_t                m_ioAccesses          = 0;
 
     BankingChangedFn        m_bankingChanged;
 };

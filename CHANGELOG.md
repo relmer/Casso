@@ -8,10 +8,22 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Fixed
+
+#### Casso Explorer
+
+- Maintain the correct track start angle relative to the previous track when
+  writing a WOZ file to disk, so that copies of disks with protection sensitive
+  to track alignment, such as Hard Hat Mack, work.
+
+## [1.34.2] - 2026-12-18
+
 ### Added
 
 #### Casso
 
+- Add a Mockingboard music demo disk, and rename the steady tone disk to
+  mockingboard-steady-tone.dsk.
 - Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
   machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
 - Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
@@ -26,6 +38,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Open a 5.25-inch disk on the //c after choosing the //c Plus first at startup.
+- Stop drawing the tape recorder over the title bar when a disk fails to load at
+  startup.
 - Show the //c Plus's speeds as 4 MHz and 8 MHz.
 - Keep a fast floppy load at maximum speed while the head moves.
 - Show in the status bar, beside the selected speed, when the //c Plus is
@@ -45,9 +60,29 @@ Entries before versioning was introduced use dates only.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
+- Mark the Mockingboard speech demos as booted. A jump to itself, where a
+  program stops on purpose, no longer counts as stuck.
+- Stop marking a program as stuck when it waits in a short loop that reads
+  a card or draws on the screen.
+- Report that a disk didn't boot when its program crashed: it ran from the
+  screen or the stack, ran undocumented instructions, or restarted the boot.
+- Mark a boot as unclear, not failed, when the only sign of a crash is a short
+  loop at the end. Report the monitor's ERR message as a failed boot.
+- Type a space at the end of an unclear boot, and mark the disk booted when its
+  program reads the key and responds. The thumbnail is the screen from before
+  the key.
+- Mark a blank disk, a data disk whose first sector is empty, and a game's data
+  disk that prompts for another disk as not bootable.
+- Fix boot checks of 800K and hard disk images that failed with no machine
+  when two ran at once.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
+  doesn't emulate the machine or card they need.
+- Check disks again whose saved boot results came from an older version of
+  the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.
@@ -57,6 +92,16 @@ Entries before versioning was introduced use dates only.
   drive turned at full speed, which made tracks come out unstable.
 - Fix raw captures that reported a track unstable when one read of the track
   went wrong.
+- Fix writing a WOZ file to disk at the wrong length for the drive's speed.
+  The drive is now timed on a freshly formatted track 0.
+- Truncate a track that is too long for the drive when writing a WOZ file to
+  disk, instead of wrapping it over its start. Karateka copies boot.
+- List the tracks that wrapped around or were truncated when writing a WOZ
+  file to disk.
+- Fix writing a WOZ file to disk for tracks split between two half-track
+  positions, as on Lode Runner.
+- Fix raw captures of weak-bit stretches that made a track longer than one
+  turn, and half tracks that came out at a different angle from their tracks.
 
 ## [1.34.1] - 2026-12-12
 

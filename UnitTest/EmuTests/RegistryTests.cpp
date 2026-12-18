@@ -80,6 +80,21 @@ public:
         Assert::IsFalse (registry.IsRegistered ("unknown"));
     }
 
+    //  A type registered in one registry isn't in another, so machines
+    //  built on different threads don't share a map.
+    TEST_METHOD (Register_InOneRegistry_IsNotInAnother)
+    {
+        ComponentRegistry  first;
+        ComponentRegistry  second;
+
+
+
+        first.Register ("first-only", [] (const DeviceConfig &, MemoryBus &) -> std::unique_ptr<MemoryDevice> { return nullptr; });
+
+        Assert::IsTrue  (first.IsRegistered ("first-only"));
+        Assert::IsFalse (second.IsRegistered ("first-only"));
+    }
+
     TEST_METHOD (GetRegisteredTypes_ListsAll)
     {
         ComponentRegistry         registry;

@@ -355,6 +355,7 @@ ThumbnailStore::Fields ThumbnailStore::GetRecordFields (const ThumbnailRecord & 
     fields.emplace_back ("machine", JsonValue (record.machine));
     fields.emplace_back ("reason",  JsonValue (record.reason));
     fields.emplace_back ("title",   JsonValue (record.title));
+    fields.emplace_back ("version", JsonValue ((double) record.version));
 
     return fields;
 }
@@ -374,16 +375,18 @@ ThumbnailStore::Fields ThumbnailStore::GetRecordFields (const ThumbnailRecord & 
 
 HRESULT ThumbnailStore::ParseRecord (std::span<const Byte> bytes, ThumbnailRecord & outRecord, bool & outIsUserSet, int & outClears)
 {
-    HRESULT         hr     = S_OK;
+    HRESULT         hr      = S_OK;
     JsonValue       root;
     JsonParseError  parseError;
-    double          clears = 0;
+    double          clears  = 0;
+    double          version = 0;
 
 
 
-    outRecord    = ThumbnailRecord();
-    outIsUserSet = false;
-    outClears    = 0;
+    outRecord         = ThumbnailRecord();
+    outRecord.version = 0;
+    outIsUserSet      = false;
+    outClears         = 0;
 
     hr = JsonParser::Parse (std::string (bytes.begin(), bytes.end()), root, parseError);
     CHR (hr);
@@ -393,6 +396,11 @@ HRESULT ThumbnailStore::ParseRecord (std::span<const Byte> bytes, ThumbnailRecor
     root.HasString ("reason",  outRecord.reason);
     root.HasString ("title",   outRecord.title);
     root.HasBool   ("userSet", outIsUserSet);
+
+    if (root.HasNumber ("version", version))
+    {
+        outRecord.version = (int) version;
+    }
 
     if (root.HasNumber ("clears", clears))
     {
@@ -483,6 +491,21 @@ bool ThumbnailStore::IsHashName (const std::wstring & file)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ThumbnailStore::IsCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThumbnailStore::IsCurrent (const ThumbnailRecord & record, bool isUserSet)
+{
+    return isUserSet || record.version >= ThumbnailRecord::kVersion;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ThumbnailStore::IsUserChange
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -552,7 +575,8 @@ HRESULT ThumbnailStore::ReadRecord (const std::string & hash, ThumbnailRecord & 
 
 
 
-    outRecord = ThumbnailRecord();
+    outRecord         = ThumbnailRecord();
+    outRecord.version = 0;
 
     hr = ReadFile (GetPath (hash, s_kRecord), bytes);
     CHR (hr);
@@ -602,7 +626,8 @@ Error:
 //
 //  The thumbnail the user set, or the booted one, or the streams' when the
 //  cache has neither, which are then taken into the cache. Streams that
-//  don't have the thumbnail returned are written again.
+//  don't have the thumbnail returned are written again. A booted thumbnail
+//  whose record is from an older boot check is not returned.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -647,6 +672,9 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
             hrStream = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
             hrStream = SUCCEEDED (hrStream) ? ParseRecord (fields, streamRecord, streamIsUser, streamClears) : hrStream;
             isTaken  = SUCCEEDED (hrStream) ? streamClears >= GetClears() : GetClears() == 0;
+
+            //  A booted thumbnail from an older boot check is booted again.
+            isTaken  = isTaken && IsCurrent (streamRecord, streamIsUser);
         }
     }
 
@@ -669,6 +697,15 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
 
     hrRead = ReadRecord (hash, outRecord);
     IGNORE_RETURN_VALUE (hrRead, S_OK);
+
+    //  For a booted thumbnail from an older boot check, return no thumbnail
+    //  so the image is booted again.
+    if (!IsCurrent (outRecord, outIsUserSet))
+    {
+        outPng.clear();
+        outRecord = ThumbnailRecord();
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     hr = RefreshStreams (image, outPng, outRecord, outIsUserSet);
     CHR (hr);

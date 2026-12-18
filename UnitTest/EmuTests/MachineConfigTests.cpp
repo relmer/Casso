@@ -900,6 +900,34 @@ public:
     }
 
 
+    //  The startup picker loads its second choice into the config it loaded
+    //  the first one into. The //c Plus's internal 3.5-inch port must not
+    //  survive into the //c, or the //c's 5.25-inch drive is missing.
+    TEST_METHOD (Load_SecondMachineReplacesTheFirstsPorts)
+    {
+        MachineConfig          config;
+        std::string            error;
+        std::string            first  = MinimalJson();
+        std::string            second = MinimalJson();
+        std::vector<fs::path>  paths  = { "/mock" };
+        HRESULT                hr     = S_OK;
+
+
+
+        first.insert  (first.rfind ('}'),  R"(, "ports": [ { "name": "internal", "device": "apple35-drive" }, { "name": "disk", "device": "" } ])");
+        second.insert (second.rfind ('}'), R"(, "ports": [ { "name": "disk", "device": "" } ])");
+
+        hr = MachineConfigLoader::Load (first, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        hr = MachineConfigLoader::Load (second, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        Assert::AreEqual (size_t (1), config.ports.size());
+        Assert::IsTrue   (config.FindPort ("internal") == nullptr);
+    }
+
+
     //
     //  A card's ports are numbered rather than named, so they are written as
     //  bare strings and read positionally. An empty string is a connector
