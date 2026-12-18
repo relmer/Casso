@@ -460,14 +460,18 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     result.reason    = report.reason;
 
     //  A disk that doesn't boot and has a saved game has the save for its
-    //  thumbnail, drawn as a text screen.
-    if (report.verdict != BootVerdict::Booted)
+    //  thumbnail, drawn as a text screen. A disk for hardware Casso doesn't
+    //  emulate has no thumbnail, and its record is stored alone.
+    if (report.verdict != BootVerdict::Booted && report.verdict != BootVerdict::NotTested)
     {
         DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
     }
 
-    hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
-    CHR (hr);
+    if (report.verdict != BootVerdict::NotTested)
+    {
+        hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
+        CHR (hr);
+    }
 
     record.verdict = BootProbe::GetVerdictName (report.verdict);
     record.machine = result.machine;

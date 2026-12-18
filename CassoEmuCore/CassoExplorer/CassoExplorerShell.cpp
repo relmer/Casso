@@ -183,7 +183,7 @@ void CassoExplorerShell::StartBootWorker()
     m_folderThumbnails = std::make_unique<FolderThumbnails> (FolderThumbnails::Seams
     {
         FolderThumbnails::ListFiles,
-        [this] (const std::wstring & path) { return m_pictures.HasThumbnail (path); },
+        [this] (const std::wstring & path) { return m_pictures.IsChecked (path); },
         [this] (const FolderThumbnails::ImageFile & image) { return m_pictures.TryMarkQueued (image.path, image.bytes, image.time); },
         [this] (const std::wstring & path) { m_bootWorker->QueueFolderImage (path); },
         [this]() { m_bootWorker->RemoveFolderImages(); m_pictures.ForgetQueued(); },

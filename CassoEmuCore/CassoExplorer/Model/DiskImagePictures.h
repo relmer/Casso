@@ -61,6 +61,11 @@ public:
     int                       CountUserSet    () override;
     HRESULT                   Clear           (bool includeUserSet) override;
 
+    //  Whether the image has a thumbnail, or a record with no thumbnail, as
+    //  a disk the boot check didn't test has, so a folder sweep passes over
+    //  it.
+    bool  IsChecked    (const std::wstring & path);
+
     //  Posts each target its message.
     void  NotifyReady  (WPARAM wParam = 0);
 

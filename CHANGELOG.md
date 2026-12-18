@@ -15,6 +15,8 @@ Entries before versioning was introduced use dates only.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
+- Mark Apple ///, Apple IIgs and CP/M disks not tested without booting them or
+  making thumbnails for them.
 
 ## [1.34.2] - 2026-12-18
 

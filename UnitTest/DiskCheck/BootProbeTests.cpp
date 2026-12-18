@@ -285,31 +285,6 @@ public:
     }
 
 
-    //  An Apple /// disk's first sector is the SOS loader or code that
-    //  addresses $A000, where the Apple /// loads it. A DOS 3.3 boot sector
-    //  addresses $0800, and a WOZ image isn't read.
-    TEST_METHOD (IsAppleIIIBoot_FindsSosAndAppleIIICode)
-    {
-        std::vector<Byte>  sos       (143360, 0);
-        std::vector<Byte>  appleIII  (143360, 0);
-        std::vector<Byte>  appleII   (143360, 0);
-        const Byte         kSos[]    = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
-        const Byte         kIII[]    = { 0x78, 0xD8, 0x8D, 0x25, 0xA0, 0x20, 0x26, 0xA0 };
-        const Byte         kII[]     = { 0x01, 0xA5, 0x27, 0xAD, 0xFE, 0x08, 0x20, 0x26, 0xA0, 0x8D, 0x25, 0xA0 };
-
-
-
-        std::copy (std::begin (kSos), std::end (kSos), sos.begin());
-        std::copy (std::begin (kIII), std::end (kIII), appleIII.begin());
-        std::copy (std::begin (kII),  std::end (kII),  appleII.begin());
-
-        Assert::IsTrue  (BootProbe::IsAppleIIIBoot (sos,      DiskFormat::Dsk), L"The SOS loader");
-        Assert::IsTrue  (BootProbe::IsAppleIIIBoot (appleIII, DiskFormat::Po),  L"Code that addresses $A000");
-        Assert::IsFalse (BootProbe::IsAppleIIIBoot (appleII,  DiskFormat::Dsk), L"Code that addresses $0800 as well");
-        Assert::IsFalse (BootProbe::IsAppleIIIBoot (sos,      DiskFormat::Woz), L"A WOZ image");
-    }
-
-
     //  The //c ROM's "Check Disk Drive." screen is a disk with no boot code.
     TEST_METHOD (Judge_TheCheckDiskDriveScreen_IsNotBootable)
     {

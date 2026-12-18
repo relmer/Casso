@@ -20,11 +20,14 @@
 //  Raise kVersion when a change to the boot check changes the verdict for
 //  some images; a booted thumbnail with an older record is then booted again.
 //
+//  A disk the boot check didn't test, as one for hardware Casso doesn't
+//  emulate, has a record and no thumbnail.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct ThumbnailRecord
 {
-    static constexpr int  kVersion = 1;
+    static constexpr int  kVersion = 2;
 
     std::string  verdict;
     std::string  machine;
@@ -75,10 +78,13 @@ public:
     //  The SHA-256 of the image file, as lowercase hex.
     HRESULT  GetHash          (const std::filesystem::path & image, std::string & outHash);
 
-    //  outPng is empty with no thumbnail in the cache or the stream.
+    //  outPng is empty with no thumbnail in the cache or the stream. A
+    //  current record stored with no thumbnail is returned with an empty
+    //  outPng; otherwise outRecord has no verdict.
     HRESULT  Find             (const std::filesystem::path & image, std::vector<Byte> & outPng, ThumbnailRecord & outRecord, bool & outIsUserSet);
 
-    //  The thumbnail made by booting, and its record.
+    //  The thumbnail made by booting, and its record. An empty PNG stores
+    //  the record alone.
     HRESULT  Store            (const std::filesystem::path & image, std::span<const Byte> png, const ThumbnailRecord & record);
 
     //  The thumbnail the user set, returned in place of the booted one.
