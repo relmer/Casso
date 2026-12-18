@@ -8,6 +8,16 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Fixed
+
+#### Casso Explorer
+
+- Maintain the correct track start angle relative to the previous track when
+  writing a WOZ file to disk, so that copies of disks with protection sensitive
+  to track alignment, such as Hard Hat Mack, work.
+
+## [1.34.2] - 2026-12-18
+
 ### Added
 
 #### Casso

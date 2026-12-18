@@ -11,17 +11,20 @@ struct RawWriteArcPlan;
 //  The changes FitToTurn makes to a stream, for the log.
 struct RawWriteFit
 {
-    size_t  cells      = 0;        // the stream's cells before
-    size_t  written    = 0;        // and after
-    size_t  turn       = 0;        // the turn's cells
-    size_t  longest    = 0;        // the most cells the write could have and fit
-    size_t  addedSyncs = 0;        // sync bytes added ahead of the seam
-    size_t  tailSyncs  = 0;        // sync bytes dropped from the run at the end
-    size_t  weakCells  = 0;        // zero bits dropped from weak-bit runs
-    size_t  gapSyncs   = 0;        // sync bytes dropped from runs between sectors
-    size_t  cutBytes   = 0;        // bytes cut from the end of a track too long to fit
-    size_t  cutCells   = 0;        // and their cells
-    bool    fits       = false;
+    size_t  cells       = 0;        // the stream's cells before
+    size_t  written     = 0;        // and after
+    size_t  turn        = 0;        // the turn's cells
+    size_t  longest     = 0;        // the most cells the write could have and fit
+    size_t  addedSyncs  = 0;        // sync bytes added ahead of the seam
+    size_t  tailSyncs   = 0;        // sync bytes dropped from the run at the end
+    size_t  weakCells   = 0;        // zero bits dropped from weak-bit runs
+    size_t  gapSyncs    = 0;        // sync bytes dropped from runs between sectors
+    size_t  cutBytes    = 0;        // bytes cut from the end of a track too long to fit
+    size_t  cutCells    = 0;        // and their cells
+    size_t  seamCell    = 0;        // the source track's cell the first source byte written starts at
+    size_t  sourceCells = 0;        // the source track's cells
+    size_t  leadCells   = 0;        // the cells of the sync bytes added ahead of that byte
+    bool    fits        = false;
 };
 
 
@@ -81,6 +84,8 @@ public:
 
     std::vector<Byte>  values;
     std::vector<Byte>  zeros;
+    size_t             seamCell    = 0;    // the source track's cell the first byte starts at
+    size_t             sourceCells = 0;    // the source track's cells, 0 when not known
 
     //  `bits`, one to a byte, most significant first, as one revolution.
     static void    FromBits    (std::span<const uint8_t> bits, RawWriteStream & outStream);

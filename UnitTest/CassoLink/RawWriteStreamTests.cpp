@@ -177,6 +177,41 @@ public:
     }
 
 
+    //  The fit has the source cell of the first source byte written, the
+    //  source track's cells, and the cells of the sync bytes added ahead of
+    //  that byte, wherever the source track starts.
+    TEST_METHOD (FitToTurn_HasTheSourceCellOfItsFirstSourceByte)
+    {
+        static constexpr size_t  kShift    = 1000;
+        static constexpr size_t  kSyncCell = RawWriteStream::kBitsPerByte + RawWriteStream::kSyncZeros;
+
+        Bits  bits;
+
+
+
+        MakePackedTrack (bits);
+
+        //  The group's first prolog is past the sync byte at 499, which has
+        //  two zero bits after it.
+        for (size_t shift : { (size_t) 0, kShift })
+        {
+            Bits            rotated = bits;
+            RawWriteStream  stream;
+            RawWriteFit     fit;
+
+            std::rotate (rotated.begin(), rotated.begin() + (ptrdiff_t) shift, rotated.end());
+
+            RawWriteStream::FromBits (rotated, stream);
+            Assert::IsTrue (stream.FitToTurn (bits.size() + 100, fit));
+
+            Assert::AreEqual (kPackedGroupAt * RawWriteStream::kBitsPerByte + RawWriteStream::kSyncZeros - shift, fit.seamCell);
+            Assert::AreEqual (bits.size(), fit.sourceCells);
+            Assert::AreEqual (fit.addedSyncs * kSyncCell, fit.leadCells);
+            Assert::IsTrue   (fit.addedSyncs > 0);
+        }
+    }
+
+
     //  A track of data with one run of 16 sync bytes and a D4 D5 D6 marker
     //  right after it, as Lode Runner's track 0 has, and a run of `filler`
     //  BA bytes elsewhere, too long for its turn by `over` cells. With

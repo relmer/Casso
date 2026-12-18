@@ -204,11 +204,16 @@ public:
         std::vector<RawWriteTrack>     tracks;
         std::vector<RawWriteSkip>      skipped;
         RawWriteFit                    fit;
+        RawWriteFit                    fitBefore;
+        RawWriteStream                 before;
+        RawWritePass                   alignedPass;
         CassoLinkStatus                status;
         std::vector<Byte>              capture;
         double                         revolution = 0.0;
         double                         cycles     = 0.0;
         int                            tooLong    = -1;
+        int                            beforeAt   = -1;
+        bool                           aligned    = false;
         size_t                         turn       = 0;
         std::ofstream                  log;
 
@@ -298,6 +303,11 @@ public:
                     Assert::AreEqual ((Byte) 0, status.error);
                 }
 
+                if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
+                {
+                    beforeAt = -1;
+                }
+
                 continue;
             }
 
@@ -306,11 +316,37 @@ public:
                 log << std::format ("Track {} doesn't fit the turn, so it wraps\n", track.position / 4.0);
             }
 
-            log << RawWriteStream::DescribeTrack (track, fit) << "\n";
+            //  Lined up with the track before, as a write from Casso Explorer is.
+            aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && beforeAt >= 0
+                      && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
+                      && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
+
+            log << RawWriteStream::DescribeTrack (track, fit) << (aligned ? RawWritePass::DescribeLinedUp (beforeAt) : std::string()) << "\n";
             log.flush();
 
-            AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+            if (aligned)
+            {
+                AssertSucceeded (host.WriteRawPass ((Byte) drive, alignedPass, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+
+                if (status.done == RawWritePass::kMarkerMissed)
+                {
+                    log << RawWritePass::DescribeMarkerMissed (beforeAt) << "\n";
+                }
+            }
+            else
+            {
+                AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+            }
+
             Assert::AreEqual ((Byte) 0, status.error);
+
+            if (track.position % RawWritePass::kEvenPositions == 0)
+            {
+                before    = track.stream;
+                fitBefore = fit;
+                beforeAt  = track.position;
+            }
         }
 
         log << std::format ("Written in {:.1f} s\n", (GetTickCount64() - began) / 1000.0);

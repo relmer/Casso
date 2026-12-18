@@ -26,6 +26,7 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     size_t                first     = FindByteStart (bits);
     size_t                runAt     = 0;
     size_t                runLength = 0;
+    size_t                seamCell  = 0;
     bool                  sync      = false;
 
 
@@ -34,6 +35,9 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     framed.insert (framed.end(), bits.begin(), bits.begin() + (ptrdiff_t) first);
 
     Split (framed, outStream, starts);
+
+    outStream.seamCell    = first;
+    outStream.sourceCells = bits.size();
 
     //  The write starts at the seam, so the end of the write overlaps sync
     //  bytes or junk rather than a sector.
@@ -45,7 +49,12 @@ void RawWriteStream::FromBits (std::span<const uint8_t> bits, RawWriteStream & o
     rotated.assign (framed.begin() + (ptrdiff_t) starts[runAt], framed.end());
     rotated.insert (rotated.end(), framed.begin(), framed.begin() + (ptrdiff_t) starts[runAt]);
 
+    seamCell = (first + starts[runAt]) % bits.size();
+
     Split (rotated, outStream, starts);
+
+    outStream.seamCell    = seamCell;
+    outStream.sourceCells = bits.size();
 }
 
 
@@ -277,6 +286,9 @@ void RawWriteStream::FromNibbles (std::span<const Byte> nibbles, RawWriteStream 
 
         at += std::max<size_t> (run, 1);
     }
+
+    outStream.seamCell    = 0;
+    outStream.sourceCells = outStream.GetCellCount();
 }
 
 
@@ -601,6 +613,16 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
 
     middle = (bestAt + bestRun / 2) % count;
 
+    for (size_t i = 0; i < middle; i++)
+    {
+        seamCell += kBitsPerByte + zeros[i];
+    }
+
+    if (sourceCells > 0)
+    {
+        seamCell %= sourceCells;
+    }
+
     std::rotate (values.begin(), values.begin() + (ptrdiff_t) middle, values.end());
     std::rotate (zeros.begin(),  zeros.begin()  + (ptrdiff_t) middle, zeros.end());
 
@@ -701,9 +723,12 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
         outFit.gapSyncs++;
     }
 
-    outFit.written = total;
-    outFit.longest = GetLongestFit (cells, headCells);
-    outFit.fits    = total <= outFit.longest && outFit.cutBytes == 0;
+    outFit.written     = total;
+    outFit.longest     = GetLongestFit (cells, headCells);
+    outFit.seamCell    = seamCell;
+    outFit.sourceCells = sourceCells > 0 ? sourceCells : outFit.cells;
+    outFit.leadCells   = outFit.addedSyncs * kSyncCells;
+    outFit.fits        = total <= outFit.longest && outFit.cutBytes == 0;
 }
 
 
