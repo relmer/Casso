@@ -313,8 +313,8 @@ void Iwm::Reset()
 //
 //  SetSwitch
 //
-//  Turning the enable off waits a second unless the mode's timer bit is
-//  set. Setting Q7 with the drive enabled starts a write.
+//  Turning the enable off waits for the timer's delay unless the mode's timer
+//  bit is set. Setting Q7 with the drive enabled starts a write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -420,7 +420,7 @@ Byte Iwm::ReadRegister()
 
 void Iwm::WriteRegister (Byte value)
 {
-    //  The motor switch counts here, not the one-second delay after it: the
+    //  The motor switch counts here, not the timer's delay after it: the
     //  //c writes the mode right after turning the motor off.
     if (!m_enabled || m_motorOffPending)
     {
@@ -504,7 +504,7 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     }
 
     //  With the motor switch off, a write stops: the disk turns through the
-    //  second's delay, and nothing is written to it.
+    //  delay, and nothing is written to it.
     if (m_motorOffPending)
     {
         (void) drive->ReadCell (cellEndNs);

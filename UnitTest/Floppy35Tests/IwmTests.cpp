@@ -393,11 +393,12 @@ public:
     }
 
 
-    //  After the enable is turned off, the drive runs for a second unless
-    //  the mode's timer bit is set.
-    TEST_METHOD (MotorOff_WaitsASecond)
+    //  After the enable is turned off, the drive runs for 2^23 periods of
+    //  the 7M clock, about 1.17 seconds, unless the mode's timer bit is set.
+    TEST_METHOD (MotorOff_WaitsForTheTimer)
     {
-        constexpr uint64_t  kSecondNs = 1'000'000'000;
+        constexpr uint64_t  kBeforeNs = 1'171'000'000;
+        constexpr uint64_t  kAfterNs  = 1'172'000'000;
 
         Iwm  iwm;
 
@@ -405,14 +406,16 @@ public:
 
         iwm.Access (kMotorOn, false, 0, 0);
         iwm.Access (kMotorOff, false, 0, 0);
+
+        iwm.AdvanceTo (kBeforeNs);
         Assert::IsTrue (iwm.IsEnabled());
 
-        iwm.AdvanceTo (kSecondNs + 1);
+        iwm.AdvanceTo (kAfterNs);
         Assert::IsFalse (iwm.IsEnabled());
 
         WriteMode (iwm, Iwm::kModeNoTimer);
-        iwm.Access (kMotorOn, false, 0, kSecondNs + 2);
-        iwm.Access (kMotorOff, false, 0, kSecondNs + 3);
+        iwm.Access (kMotorOn, false, 0, kAfterNs + 1);
+        iwm.Access (kMotorOff, false, 0, kAfterNs + 2);
         Assert::IsFalse (iwm.IsEnabled());
     }
 

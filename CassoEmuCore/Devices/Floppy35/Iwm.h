@@ -71,7 +71,7 @@ public:
 
     void  Reset ();
 
-    //  Turns the enable off at once, without the second's delay.
+    //  Turns the enable off at once, without the timer's delay.
     void  Disable ();
 
     //  The last byte the shift register finished since the previous call, for
@@ -88,7 +88,8 @@ public:
     bool  IsIsmMode       () const { return m_ism; }
 
 private:
-    static constexpr uint64_t  kMotorOffNs    = 1'000'000'000;
+    static constexpr uint64_t  kClockHz       = 7'159'090;
+    static constexpr uint64_t  kMotorOffNs    = (1ull << 23) * 1'000'000'000 / kClockHz;
     static constexpr uint64_t  kSyncUpdateNs  = 1'117;
     static constexpr size_t    kParamBytes    = 16;
     static constexpr Byte      kIsmBit        = 0x40;

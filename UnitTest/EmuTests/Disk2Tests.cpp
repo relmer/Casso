@@ -239,8 +239,8 @@ public:
     //  //c reboots without waiting for the spin-down.
     TEST_METHOD (IwmStatusMotorFlagFollowsTheCommandNotTheSpinDown)
     {
-        //  A second of the //c's cycles, and then some.
-        constexpr uint32_t  kPastTheSecond = 1'100'000;
+        //  The IWM's 1.17 seconds of the //c's cycles, and then some.
+        constexpr uint32_t  kPastTheTimer = 1'300'000;
 
         unique_ptr<Disk2Controller>   disk = make_unique<Disk2Controller> (6);
 
@@ -263,7 +263,7 @@ public:
 
         Assert::AreEqual<Byte> (0x1B, disk->Read (s_kQ7Off) & 0x1F, L"the mode written reads back through the spin-down");
 
-        disk->Tick (kPastTheSecond);
+        disk->Tick (kPastTheTimer);
 
         Assert::IsFalse (disk->IsMotorOn(), L"and stops when the spin-down runs out");
         Assert::AreEqual<Byte> (0x00, disk->Read (s_kQ7Off) & 0x20);
