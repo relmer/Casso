@@ -722,7 +722,7 @@ void StorageCardWiring::WireDiskPortChain (Disk2Controller & controller)
 
         AddChainDrives (port, chain->GetPort(), 0);
 
-        controller.SetPortHook (chain.get());
+        controller.SetPort (chain.get());
         m_host.GetRefs().apple2cSmartPort = chain.get();
         m_host.GetRefs().floppy35Sources.push_back (chain.get());
         m_host.GetOwnedDevices().push_back (std::move (chain));
