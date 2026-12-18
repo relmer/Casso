@@ -68,6 +68,9 @@ Entries before versioning was introduced use dates only.
   file to disk.
 - Fix writing a WOZ file to disk for tracks split between two half-track
   positions, as on Lode Runner.
+- Write each track at the source's angle from the track before when writing a
+  WOZ file to disk. Copies of disks protected by track alignment, such as Hard
+  Hat Mack, need this.
 - Fix raw captures of weak-bit stretches that made a track longer than one
   turn, and half tracks that came out at a different angle from their tracks.
 
