@@ -12,6 +12,8 @@
 //  enabled.
 static constexpr int  s_kFirstSelectSwitch = 0xA;
 
+static constexpr uint64_t  s_kNsPerSec = 1'000'000'000;
+
 
 
 
@@ -68,7 +70,27 @@ Disk2Controller::Disk2Controller (int slot)
     m_iwm.AttachDrive (0, &m_iwmDrives[0]);
     m_iwm.AttachDrive (1, &m_iwmDrives[1]);
 
+    m_clock.SetSource (nullptr, kAppleCpuClock);
+
     SetDriveLag (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCpuCycleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz) noexcept
+{
+    m_cpuCycleSource = cycleSource;
+    m_lastCpuSync    = (cycleSource != nullptr) ? *cycleSource : 0;
+
+    m_clock.SetSource (cycleSource, clockHz);
 }
 
 
@@ -113,11 +135,7 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
 uint32_t Disk2Controller::GetIwmCellNs() const
 {
-    bool  isLagging = m_isDriveLagOn && !m_iwm.IsWriting();
-
-
-
-    return isLagging ? kIwmCellNs + kIwmLagNs : kIwmCellNs;
+    return m_iwmDrives[(size_t) m_activeDrive].GetCellNs();
 }
 
 
@@ -258,11 +276,11 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
 
     if (enabled)
     {
-        result = m_iwm.Access (offset, isWrite, value, GetIwmNow());
+        result = m_iwm.Access (offset, isWrite, value, m_clock.GetNowNs());
     }
     else if (offset >= s_kFirstSelectSwitch)
     {
-        (void) m_iwm.Access (offset, false, 0, GetIwmNow());
+        (void) m_iwm.Access (offset, false, 0, m_clock.GetNowNs());
     }
 
     m_activeDrive = m_iwm.GetDrive();
@@ -311,32 +329,19 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetIwmNow
+//  GetIwmHz
 //
-//  The IWM's time, moved on by the CPU's cycles since the last access. With
-//  no cycle source, Tick moves it.
+//  The IWM clock's rate, or the //c's for a clock that isn't running.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t Disk2Controller::GetIwmNow()
+uint32_t Disk2Controller::GetIwmHz() const
 {
-    uint64_t  now = 0;
+    uint32_t  hz = m_clock.GetHz();
 
 
 
-    if (m_cpuCycleSource != nullptr)
-    {
-        now = *m_cpuCycleSource;
-
-        if (now > m_lastCpuSync)
-        {
-            m_iwmCycles += now - m_lastCpuSync;
-        }
-
-        m_lastCpuSync = now;
-    }
-
-    return m_iwmCycles * kIwmNsPerCycle;
+    return (hz != 0) ? hz : kAppleCpuClock;
 }
 
 
@@ -356,12 +361,12 @@ void Disk2Controller::TickIwm (uint32_t cpuCycles)
 {
     if (m_cpuCycleSource == nullptr)
     {
-        m_iwmCycles += cpuCycles;
+        m_clock.Advance (cpuCycles);
     }
 
     if (m_iwm.IsEnabled())
     {
-        m_iwm.AdvanceTo (GetIwmNow());
+        m_iwm.AdvanceTo (m_clock.GetNowNs());
         SyncIwmMotor();
     }
 
@@ -514,6 +519,8 @@ Byte Disk2Controller::IwmDrive::ReadCell (uint64_t cellEndNs)
 {
     UNREFERENCED_PARAMETER (cellEndNs);
 
+    EndCell();
+
     return m_controller.m_engine[m_drive].StepCell (false, 0);
 }
 
@@ -531,7 +538,73 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 {
     UNREFERENCED_PARAMETER (cellEndNs);
 
+    EndCell();
+
     (void) m_controller.m_engine[m_drive].StepCell (true, bit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IwmDrive::GetCellNs
+//
+//  Four CPU cycles at the IWM clock's rate, rounded down, the quotient plus
+//  a nanosecond when this cell's remainder completes one. A read cell is
+//  longer by the drive lag. The value is the same until the cell ends,
+//  since the IWM calls this more than once per cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::IwmDrive::GetCellNs() const
+{
+    uint64_t  hz        = m_controller.GetIwmHz();
+    uint64_t  cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
+    uint64_t  remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+    bool      isLagging = m_controller.m_isDriveLagOn && !m_controller.m_iwm.IsWriting();
+
+
+
+    if (m_carry + remainder >= hz)
+    {
+        cellNs++;
+    }
+
+    if (isLagging)
+    {
+        cellNs += kIwmLagNs;
+    }
+
+    return static_cast<uint32_t> (cellNs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IwmDrive::EndCell
+//
+//  Adds the cell's remainder to the sum of remainders, and subtracts the
+//  clock rate once the sum is at least the clock rate.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::IwmDrive::EndCell()
+{
+    uint64_t  hz = m_controller.GetIwmHz();
+
+
+
+    m_carry += Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+
+    if (m_carry >= hz)
+    {
+        m_carry -= hz;
+    }
 }
 
 
@@ -546,6 +619,13 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 
 void Disk2Controller::IwmDrive::SetEnabled (bool isEnabled)
 {
+    //  The cells start at the enable, so the remainders do too.
+    if (isEnabled && !m_isEnabled)
+    {
+        m_carry = 0;
+    }
+
+    m_isEnabled = isEnabled;
     m_controller.OnIwmEnable (m_drive, isEnabled);
 }
 

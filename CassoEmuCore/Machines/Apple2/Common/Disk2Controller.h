@@ -6,6 +6,7 @@
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Floppy35/CycleClock.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/Iwm.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
@@ -185,7 +186,7 @@ public:
     // longer advances the engine bit cursor (the catch-up does it on
     // demand). Pass nullptr for tests that drive the controller
     // without a real CPU.
-    void   SetCpuCycleSource (const uint64_t * cycleSource) noexcept { m_cpuCycleSource = cycleSource; m_lastCpuSync = (cycleSource != nullptr) ? *cycleSource : 0; }
+    void   SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz = kAppleCpuClock) noexcept;
 
     // Inspectors used by Phase 9 tests.
     int       GetActiveDrive          () const { return m_activeDrive; }
@@ -266,8 +267,12 @@ private:
     bool                 m_q6           = false;
     bool                 m_q7           = false;
 
-    // One of the //c IWM's two drives: its phases step the drive's head,
-    // its cells are the drive's engine, and its enable runs the motor.
+    // One of the //c IWM's 5.25-inch drives: its phases step the drive's
+    // head, its cells are the drive's engine, and its enable runs the motor.
+    // A cell is four CPU cycles on the IWM's clock, which isn't a whole
+    // number of nanoseconds: each cell is the quotient, and one nanosecond
+    // longer each time the remainders add up to the clock rate, so a cell
+    // doesn't end later than its CPU cycle.
     class IwmDrive : public IDiskDriveBus
     {
     public:
@@ -278,19 +283,17 @@ private:
         Byte      ReadCell   (uint64_t cellEndNs) override;
         void      WriteCell  (Byte bit, uint64_t cellEndNs) override;
         void      Advance    (uint64_t elapsedNs) override { (void) elapsedNs; }
-        uint32_t  GetCellNs  () const override { return m_controller.GetIwmCellNs(); }
+        uint32_t  GetCellNs  () const override;
         void      SetEnabled (bool isEnabled) override;
 
     private:
-        Disk2Controller  & m_controller;
-        int                m_drive = 0;
-    };
+        void      EndCell    ();
 
-    // The IWM's time is the CPU's cycles at a thousand nanoseconds a cycle,
-    // near enough to real time at the //c's 1.02 MHz for its one-second
-    // motor timer. A cell is four cycles, as a Disk II card's is.
-    static constexpr uint64_t  kIwmNsPerCycle = 1000;
-    static constexpr uint32_t  kIwmCellNs     = Disk2NibbleEngine::kCyclesPerBit * kIwmNsPerCycle;
+        Disk2Controller  & m_controller;
+        int                m_drive     = 0;
+        uint64_t           m_carry     = 0;
+        bool               m_isEnabled = false;
+    };
 
     // The drive lag: a Disk II engine adds one sequencer clock every 62
     // cells read, and an IWM read cell is 8 ns longer. Both are about 0.2%.
@@ -300,7 +303,7 @@ private:
     bool                       m_isDriveLagOn = true;
 
     Byte      AccessIwm    (int offset, bool isWrite, Byte value);
-    uint64_t  GetIwmNow    ();
+    uint32_t  GetIwmHz     () const;
     void      OnIwmPhases  (int drive, uint8_t phases);
     void      OnIwmEnable  (int drive, bool isEnabled);
     void      SyncIwmMotor ();
@@ -311,7 +314,7 @@ private:
     Iwm                                m_iwm;
     std::array<IwmDrive, kDriveCount>  m_iwmDrives  { IwmDrive { *this, 0 }, IwmDrive { *this, 1 } };
     std::array<bool, kDriveCount>      m_iwmEnabled = {};
-    uint64_t                           m_iwmCycles  = 0;
+    CycleClock                         m_clock;
 
     DiskImage            m_disks[kDriveCount];
     DiskImage *          m_activeDisk[kDriveCount] = { nullptr, nullptr };
