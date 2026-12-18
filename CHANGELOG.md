@@ -26,6 +26,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Open a 5.25-inch disk on the //c after choosing the //c Plus first at startup.
 - Show the //c Plus's speeds as 4 MHz and 8 MHz.
 - Keep a fast floppy load at maximum speed while the head moves.
 - Show in the status bar, beside the selected speed, when the //c Plus is

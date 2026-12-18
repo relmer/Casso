@@ -1576,6 +1576,10 @@ HRESULT MachineConfigLoader::Load (
 
 
 
+    //  Start from an empty config. The startup picker loads a second machine
+    //  into the config it loaded the first one into, where the ports are appended.
+    outConfig = MachineConfig();
+
     // Parse JSON
     hr = JsonParser::Parse (jsonText, root, parseError);
 
