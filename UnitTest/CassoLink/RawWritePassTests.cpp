@@ -439,7 +439,7 @@ public:
         Assert::IsTrue (std::equal (marker.begin(), marker.end(), before.values.begin() + (ptrdiff_t) last));
 
         //  The marker ends past the gaps, the first's bytes, the two runs of
-        //  six sync bytes and its own bytes.
+        //  six sync bytes and the marker.
         Assert::AreEqual (kTurnCycles - ((last - 12 + 5) * 8 + 12 * 10) * kCellCycles, cycles);
     }
 
