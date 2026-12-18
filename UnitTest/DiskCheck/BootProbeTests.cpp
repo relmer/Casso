@@ -405,6 +405,56 @@ public:
     }
 
 
+    //  A boot that clears the screen and waits for a key ends on a blank
+    //  screen, which alone is unclear. The program reads the key typed at
+    //  the end and fills the screen, so it booted, and the report's screen
+    //  is the blank one from before the key.
+    TEST_METHOD (Probe_ThatWaitsForAKey_BootsAndKeepsTheScreenBeforeIt)
+    {
+        TestMachine        machine ("Apple2eEnhanced");
+        BootReport         report;
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0);
+        BootProbe::Limits  limits;
+        const Byte         code[] =
+        {
+            0x01,                   //  one sector to load
+            0xAD, 0xE8, 0xC0,       //  $801  LDA $C0E8, the slot 6 drive's motor off
+            0xA9, 0xA0,             //  $804  LDA #' '
+            0xA2, 0x00,             //  $806  LDX #0
+            0x9D, 0x00, 0x04,       //  $808  STA $400,X
+            0x9D, 0x00, 0x05,       //  $80B  STA $500,X
+            0x9D, 0x00, 0x06,       //  $80E  STA $600,X
+            0x9D, 0x00, 0x07,       //  $811  STA $700,X
+            0xE8,                   //  $814  INX
+            0xD0, 0xF1,             //  $815  BNE $808
+            0xAD, 0x00, 0xC0,       //  $817  LDA $C000
+            0x10, 0xFB,             //  $81A  BPL $817
+            0x8D, 0x10, 0xC0,       //  $81C  STA $C010
+            0xA9, 0xC1,             //  $81F  LDA #'A'
+            0xA2, 0x00,             //  $821  LDX #0
+            0x9D, 0x00, 0x04,       //  $823  STA $400,X
+            0x9D, 0x00, 0x05,       //  $826  STA $500,X
+            0x9D, 0x00, 0x06,       //  $829  STA $600,X
+            0x9D, 0x00, 0x07,       //  $82C  STA $700,X
+            0xE8,                   //  $82F  INX
+            0xD0, 0xF1,             //  $830  BNE $823
+            0x4C, 0x32, 0x08,       //  $832  JMP $832
+        };
+
+
+
+        std::copy (std::begin (code), std::end (code), image.begin());
+
+        limits.slices = 40;
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Dsk, limits, report));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("The program responded to a key press."), report.reason);
+        Assert::IsTrue (BootProbe::IsBlank (report.rows, report.isTextMode, report.frame), L"The screen from before the key");
+    }
+
+
     //  A screen unchanged since the drive started reads like a long load
     //  behind a blank screen, so it doesn't end the run early.
     TEST_METHOD (Probe_WithNothingOnTheScreen_RunsToTheLimit)

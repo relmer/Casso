@@ -59,6 +59,9 @@ Entries before versioning was introduced use dates only.
   screen or the stack, ran undocumented instructions, or restarted the boot.
 - Mark a boot as unclear, not failed, when the only sign of a crash is a short
   loop at the end. Report the monitor's ERR message as a failed boot.
+- Type a space at the end of an unclear boot, and mark the disk booted when its
+  program reads the key and responds. The thumbnail is the screen from before
+  the key.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

@@ -17,6 +17,7 @@
 #include "Machines/Apple2/Common/Apple80ColTextMode.h"
 #include "Machines/Apple2/Common/AppleDoubleHiResMode.h"
 #include "Machines/Apple2/Common/AppleHiResMode.h"
+#include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -180,6 +181,14 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     outReport.rows       = trace.rows;
     outReport.isTextMode = trace.isTextMode;
     outReport.verdict    = Judge (trace, limits, outReport.reason);
+
+    //  The report's frame and rows are from before the key, so the
+    //  thumbnail is the screen the boot ended on, not one the key led to.
+    if (outReport.verdict == BootVerdict::Unclear && !isJammed && trace.driveStarted >= 0 && DoesRespondToKey (host, builder, trace))
+    {
+        outReport.verdict = BootVerdict::Booted;
+        outReport.reason  = "The program responded to a key press.";
+    }
 
     //  A volume with nothing in block 0 has no boot loader for the card to
     //  start. The card passes over it, as it passes over an empty drive.
@@ -613,6 +622,63 @@ bool BootProbe::IsHalted (const Trace & trace)
                (opcode == kBra || (opcode & kBranchMask) == kBranchLow);
 
     return isOneAddr && (isJmp || isBranch);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::DoesRespondToKey
+//
+//  A space is typed and the machine runs half a second more. The program
+//  responded when it read the key, which clears the keyboard strobe, and
+//  then changed the screen or left the loop it ended in.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace)
+{
+    static constexpr Byte      kSpace     = 0x20;
+    static constexpr uint64_t  kKeyCycles = 500'000;
+    AppleKeyboard            * keyboard   = host.GetRefs().keyboard;
+    std::vector<uint32_t>      frame;
+    int                        width      = 0;
+    int                        height     = 0;
+    uint64_t                   before     = 0;
+    Word                       lowest     = 0xFFFF;
+    Word                       highest    = 0;
+    Word                       pc         = 0;
+    bool                       isRead     = false;
+    bool                       isChanged  = false;
+
+
+
+    if (keyboard == nullptr || trace.endPcs.empty())
+    {
+        return false;
+    }
+
+    for (Word each : trace.endPcs)
+    {
+        lowest  = (std::min) (lowest, each);
+        highest = (std::max) (highest, each);
+    }
+
+    RenderFrame (host, builder, frame, width, height);
+    before = HashFrame (frame);
+
+    keyboard->PressKey (kSpace);
+    host.RunCycles (kKeyCycles);
+
+    isRead = keyboard->IsStrobeClear();
+    pc     = host.GetCpu()->GetPC();
+
+    RenderFrame (host, builder, frame, width, height);
+    isChanged = HashFrame (frame) != before || pc < lowest || pc > highest;
+
+    return isRead && isChanged;
 }
 
 

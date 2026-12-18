@@ -169,6 +169,10 @@ public:
     //  read and no sound, as a program that jumped into data is.
     static bool  IsStuck  (const Trace & trace);
 
+    //  Whether the program, given a key at the end of the run, read it and
+    //  then changed the screen or left its loop.
+    static bool  DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace);
+
     //  Counts the signs of a crash in the traced instructions into the
     //  trace's end counts. isLegal is whether the CPU documents an opcode.
     static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
