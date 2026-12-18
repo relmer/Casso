@@ -194,6 +194,56 @@ public:
     }
 
 
+    //  The drive timed in the Apple's cycles by the capture module, as a raw
+    //  write plans its tracks: with track 0 made shorter or longer by sync
+    //  bytes at its end, as a drive faster or slower than 300 rpm would
+    //  have it, the turn timed is the track's bits at 4 cycles each.
+    TEST_METHOD (TheDrive_IsTimedInCycles_ForAnyTurn)
+    {
+        static constexpr size_t  kSyncBits = 10;
+
+        for (size_t target : { (size_t) 50400, (size_t) 51000, (size_t) 51600 })
+        {
+            ProgramRig             rig (MakeDisk());
+            //  The drive reads at the nominal cell, so its turn is its bits at
+            //  4 cycles each.
+            rig.machine.GetRefs().diskController->SetDriveLag (false);
+            DiskImage            * disk   = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+            int                    slot   = disk->ResolveQuarterTrack (0);
+            std::vector<uint8_t>   bits   = GetTrackBits (rig, 0);
+            std::vector<Byte>      module;
+            double                 cycles = 0.0;
+
+            //  The track's last sync bytes are taken off, and sync bytes
+            //  added to the length nearest the target.
+            static constexpr uint8_t  kSync[kSyncBits] = { 1, 1, 1, 1, 1, 1, 1, 1, 0, 0 };
+
+            while (bits.size() >= kSyncBits && std::equal (std::begin (kSync), std::end (kSync), bits.end() - kSyncBits))
+            {
+                bits.resize (bits.size() - kSyncBits);
+            }
+
+            while (bits.size() + kSyncBits <= target)
+            {
+                bits.insert (bits.end(), std::begin (kSync), std::end (kSync));
+            }
+
+            disk->ResizeTrack (slot, bits.size());
+
+            for (size_t at = 0; at < bits.size(); at++)
+            {
+                disk->WriteBit (slot, at, bits[at]);
+            }
+
+            AssertSucceeded (rig.host->BuildCaptureModule (module));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, cycles));
+
+            Logger::WriteMessage (std::format ("A track of {} bits timed at {:.1f} cycles\n", bits.size(), cycles).c_str());
+            Assert::IsTrue (std::abs (cycles / 4.0 - (double) bits.size()) <= 2.0, std::format (L"A turn of {} bits timed at {} cycles", bits.size(), cycles).c_str());
+        }
+    }
+
+
     //  Whether `bits` appears in `track`, which repeats, from some bit.
     static bool  IsWithin (const std::vector<uint8_t> & bits, const std::vector<uint8_t> & track)
     {
@@ -352,13 +402,24 @@ public:
             }
         }
 
-        AssertSucceeded (rig.host->TimeDrive (1, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+        //  The drive is timed in the Apple's cycles, as a write from Casso
+        //  Explorer times it. The emulated drive reads about 0.2% slow
+        //  (Disk2Controller::SetDriveLag), so the turn the write is planned
+        //  for is the emulated track's, and the timing is logged beside it.
+        AssertSucceeded (rig.host->BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, revolution));
         AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
         AssertSucceeded (rig.host->EnsureModule (module));
 
-        //  The PC times the drive by its clock, which a stepped machine's
-        //  turn isn't measured against, so the turn is the emulated track's.
         turn = GetTrackBits (rig, 0).size();
+        Logger::WriteMessage (std::format ("Timed at {:.0f} cycles, {:.0f} bits; the track's turn is {} bits\n", revolution, revolution / 4.0, turn).c_str());
+
+        //  CASSO_RAW_WRITE_MEASURED sets the turn the write is planned for,
+        //  when a drive is timed wrong, apart from the disk's turn.
+        if (GetEnvironmentVariableW (L"CASSO_RAW_WRITE_MEASURED", path, MAX_PATH) != 0)
+        {
+            turn = (size_t) _wtoi (path);
+        }
 
         for (RawWriteTrack & track : tracks)
         {
@@ -1505,6 +1566,67 @@ public:
         Assert::IsTrue (fileIo.files.contains (std::string (kImage) + ".reads"), L"the reads are saved beside the WOZ");
         AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at (std::string (kImage) + ".reads"), positions));
         Assert::IsFalse (positions.empty());
+
+        session.reset();
+    }
+
+
+    //  A session's sink that counts the drive timings reported.
+    struct TimingSink : EmulatorLink::Sink
+    {
+        std::atomic<int>  timings = 0;
+
+        void  OnActivity (const std::string & text) override
+        {
+            if (text.find (" turns at ") != std::string::npos)
+            {
+                timings++;
+            }
+        }
+    };
+
+
+    //  A read times the drive on track 0 as it is, so a write that follows
+    //  formats track 0 and times the drive again. A second write reuses the
+    //  timing of the first. The emulated drive's turn is its track's bits, so
+    //  a track 0 left by a drive of another speed can't be modeled here.
+    TEST_METHOD (AWrite_TimesTheDriveAgain_AfterARead)
+    {
+        static constexpr DWORD  kTimeoutMs = 15 * 60 * 1000;
+        static constexpr char   kRead[]    = "C:\\Images\\Read.woz";
+        static constexpr char   kWrite[]   = "C:\\Images\\Write.dsk";
+
+        ProgramRig                         rig (MakeDisk());
+        RigStreams                         streams;
+        InMemoryCassoLinkFolder            folder;
+        FakeDiskFileIo                     fileIo;
+        TimingSink                         sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        CassoLinkSettings                  settings;
+
+
+
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+        fileIo.files[kWrite] = MakeDisk();
+
+        streams.stream     = rig.stream;
+        settings.name      = "Rig";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM9";
+
+        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kTimeoutMs), L"the Apple connects");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->ReadDisk (1, kRead, false), kTimeoutMs)->result);
+        Assert::IsTrue   (fileIo.files.contains (kRead), L"the read saves its WOZ");
+        Assert::AreEqual (1, sink.timings.load(), L"the read times the drive");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
+        Assert::AreEqual (2, sink.timings.load(), L"the write times the drive again");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
+        Assert::AreEqual (2, sink.timings.load(), L"the second write reuses the timing");
 
         session.reset();
     }

@@ -187,9 +187,36 @@ public:
     static double   GetTwoZeroBitCutoff (double syncSet, double syncRead);
     static bool     IsShareNearCutoff   (int set, int read, double cutoff);
 
+    //  Whether the run of FF of `count` bytes from `first`, which can cross
+    //  the end of a revolution, is a sector's data, not sync bytes (FitGap).
+    static bool     IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count);
+
+    //  The zero bits after each weak byte changed by one at a time, each
+    //  weak byte in turn, until ioMissing bits are added, or taken away when
+    //  it is negative, or no weak byte can change: each has 0 to UINT8_MAX.
+    //  ioMissing is left with the bits that couldn't be fitted (FitGap).
+    static void     FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing);
+
+    //  The first s_kSharedBytes bytes of `whole`, from a byte a multiple of
+    //  s_kSharedStep in, with s_kSharedValues values or more, that are once
+    //  in a revolution of `other`, which can wrap past its end: the byte of
+    //  each they start at. High bits are ignored. False when none are. Two
+    //  positions a half track apart read the same sector at the same angle,
+    //  so this lines them up (PlaceTracks).
+    static bool     FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther);
+
     //  The bytes of a position's stream whose zero bits more reads would
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
+
+    //  The drive's revolution in the Apple's cycles, timed on track 0 by the
+    //  capture module. 0 when track 0 has no marker to time it by, as a blank
+    //  disk's hasn't, or the drive has no disk.
+    static HRESULT  TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles);
+
+    //  A position's revolution in cycles from its reads, as TimeDrive takes
+    //  them: 0 when its second read didn't wait on a marker from its first.
+    static double   TimeTrack (const Position & position);
 
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
@@ -523,6 +550,9 @@ private:
     //  fields D4 AA B7. DOS ends a field DE AA.
     static constexpr Byte    s_kEpilog0       = 0xDE;
     static constexpr Byte    s_kEpilog1       = 0xAA;
+    static constexpr size_t  s_kSharedBytes   = 32;       // the bytes FindSharedBytes matches
+    static constexpr size_t  s_kSharedStep    = 16;       // the step between the starts FindSharedBytes tries
+    static constexpr size_t  s_kSharedValues  = 8;        // the fewest values those bytes have, so they aren't filler
     static constexpr Byte    s_kProlog0       = 0xD5;
     static constexpr Byte    s_kProlog1       = 0xAA;
     static constexpr Byte    s_kAddress16     = 0x96;
