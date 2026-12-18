@@ -12,6 +12,8 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Add a Mockingboard music demo disk, and rename the steady tone disk to
+  mockingboard-steady-tone.dsk.
 - Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
   machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
 - Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
