@@ -55,6 +55,16 @@ Entries before versioning was introduced use dates only.
   drive turned at full speed, which made tracks come out unstable.
 - Fix raw captures that reported a track unstable when one read of the track
   went wrong.
+- Fix writing a WOZ file to disk at the wrong length for the drive's speed.
+  The drive is now timed on a freshly formatted track 0.
+- Truncate a track that is too long for the drive when writing a WOZ file to
+  disk, instead of wrapping it over its start. Karateka copies boot.
+- List the tracks that wrapped around or were truncated when writing a WOZ
+  file to disk.
+- Fix writing a WOZ file to disk for tracks split between two half-track
+  positions, as on Lode Runner.
+- Fix raw captures of weak-bit stretches that made a track longer than one
+  turn, and half tracks that came out at a different angle from their tracks.
 
 ## [1.34.1] - 2026-12-12
 
