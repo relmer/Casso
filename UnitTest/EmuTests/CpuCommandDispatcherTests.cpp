@@ -435,6 +435,7 @@ private:
             }
         }
 
+        void     HoldEscapeThroughReset() override { calls.push_back ("HoldEscape"); }
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
         void     CancelInstall() override   { installCancels++; }
         void     StartFromSlotOnce (int slot) override { calls.push_back (std::format ("StartFromSlotOnce {}", slot)); }

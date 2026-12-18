@@ -175,6 +175,54 @@ public:
     }
 
 
+    //  Selecting the status register while the drive reads clears the shift
+    //  register, so the next byte starts at the next 1 bit. D5 AA read from
+    //  its fifth bit frames as B5.
+    TEST_METHOD (Read_StatusSwitchClearsTheShiftRegister)
+    {
+        Iwm           iwm;
+        FakeDriveBus  drive;
+        Byte          data = 0;
+
+
+
+        AppendByte (drive.loop, 0xD5);
+        AppendByte (drive.loop, 0xAA);
+        iwm.AttachDrive (0, &drive);
+        iwm.Access (kMotorOn, false, 0, 0);
+
+        iwm.Access (kQ6On,  false, 0, 4 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ6Off, false, 0, 4 * FakeDriveBus::kCellNs);
+
+        data = iwm.Access (kQ6Off, false, 0, 13 * FakeDriveBus::kCellNs);
+        Assert::AreEqual ((Byte) 0xB5, data);
+    }
+
+
+    //  Nothing shifts in while Q6 is on, so the next byte starts at the first
+    //  1 bit after Q6 goes off. With Q6 on over D5's fifth and sixth bits,
+    //  reading starts again at its seventh, a 0, and frames D5 from its eighth.
+    TEST_METHOD (Read_NothingShiftsInWhileQ6IsOn)
+    {
+        Iwm           iwm;
+        FakeDriveBus  drive;
+        Byte          data = 0;
+
+
+
+        AppendByte (drive.loop, 0xD5);
+        AppendByte (drive.loop, 0xAA);
+        iwm.AttachDrive (0, &drive);
+        iwm.Access (kMotorOn, false, 0, 0);
+
+        iwm.Access (kQ6On,  false, 0, 4 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ6Off, false, 0, 6 * FakeDriveBus::kCellNs);
+
+        data = iwm.Access (kQ6Off, false, 0, 15 * FakeDriveBus::kCellNs);
+        Assert::AreEqual ((Byte) 0xD5, data);
+    }
+
+
     //  With the motor switch turned off, a write stops for the second's
     //  delay: the disk turns, and nothing is written to it.
     TEST_METHOD (Write_StopsWithTheMotorSwitchOff)

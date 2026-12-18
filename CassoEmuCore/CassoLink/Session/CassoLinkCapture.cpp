@@ -121,6 +121,12 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
             CHR (hr);
         }
 
+        if (!plain)
+        {
+            hr = ReadUnsettled (run, read);
+            CHR (hr);
+        }
+
         run.isIwm = run.isIwm || needsZeroBits;
 
         standard.push_back (isStandard);
@@ -502,6 +508,71 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::TimeDrive
+//
+//  Track 0 read as a capture's first track is: its second read starts a fixed
+//  number of the Apple's cycles after a marker from its first passes, so
+//  where that read lands in the track is the revolution in cycles
+//  (TimeRevolution). The PC's clock isn't part of it, so a serial adapter
+//  that passes a byte on late doesn't change it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkCapture::TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles)
+{
+    HRESULT     hr     = S_OK;
+    Result      result;
+    ProgressFn  none;
+    Run         run    { host, drive, module, none, result };
+    Position    track;
+
+
+
+    outCycles      = 0.0;
+    run.planned    = kWholeReads;
+    track.syncFrom = 0;
+
+    hr = ReadPosition (run, 0, kWholeReads, track);
+    BAIL_OUT_IF (hr == s_kNoDisk, S_OK);
+    CHR (hr);
+
+    outCycles = TimeTrack (track);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::TimeTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CassoLinkCapture::TimeTrack (const Position & position)
+{
+    std::map<int, Stream>  streams;
+    bool                   unstable = false;
+
+
+
+    if (!MakeStream (position, streams[position.position], unstable))
+    {
+        return 0.0;
+    }
+
+    return TimeRevolution ({ position }, streams);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::ProbeRevolution
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -815,6 +886,10 @@ Error:
 //  s_kSlowMs or more is logged with its position, and so is a wait that
 //  long for the rest of a packet after it.
 //
+//  With an Apple that runs only while the host reads, the work runs on this
+//  thread: the Apple's time doesn't pass during it, so the next read starts
+//  where it would whatever the PC's speed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkCapture::Analyze (Run & run, const std::function<void()> & work)
@@ -823,20 +898,33 @@ HRESULT CassoLinkCapture::Analyze (Run & run, const std::function<void()> & work
     std::atomic<bool>       finished { false };
     ULONGLONG               began    = GetTickCount64();
     std::atomic<ULONGLONG>  doneAt   { 0 };
-    std::thread             worker   ([&work, &finished, &doneAt] () { work(); doneAt = GetTickCount64(); finished = true; });
+    std::thread             worker;
     ULONGLONG               worked   = 0;
     ULONGLONG               waited   = 0;
 
 
 
-    while (!finished)
+    if (run.host.IsClockedByReads())
     {
-        hr = run.host.AnswerBusy (s_kBusyPollMs);
-        CHR (hr);
+        work();
+        doneAt = GetTickCount64();
+    }
+    else
+    {
+        worker = std::thread ([&work, &finished, &doneAt] () { work(); doneAt = GetTickCount64(); finished = true; });
+
+        while (!finished)
+        {
+            hr = run.host.AnswerBusy (s_kBusyPollMs);
+            CHR (hr);
+        }
     }
 
 Error:
-    worker.join();
+    if (worker.joinable())
+    {
+        worker.join();
+    }
 
     worked = doneAt - began;
     waited = GetTickCount64() - doneAt;
@@ -1265,6 +1353,87 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::ReadUnsettled
+//
+//  kWholeReads more reads of a whole track whose reads don't settle its
+//  stream (IsUnsettled), up to s_kRereads times: a read that skipped bytes
+//  aligns with no other, and with more reads, most of them align to one
+//  (BuildStream).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkCapture::ReadUnsettled (Run & run, Position & ioPosition)
+{
+    HRESULT  hr        = S_OK;
+    bool     unsettled = true;
+
+
+
+    for (int again = 0; unsettled && again < s_kRereads; again++)
+    {
+        hr = Analyze (run, [&] () { unsettled = IsUnsettled (ioPosition); });
+        CHR (hr);
+
+        if (unsettled)
+        {
+            run.planned += kWholeReads;
+
+            hr = ReadMore (run, kWholeReads, ioPosition);
+            CHR (hr);
+        }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsUnsettled
+//
+//  Whether a whole track's stream is unstable and doesn't decode every
+//  sector, as BuildWoz reports a track, or a read other than the first
+//  repeats when the first doesn't: the first read then skipped bytes. A
+//  track none of whose reads repeat is unformatted, and more reads don't
+//  change that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsUnsettled (const Position & position)
+{
+    Stream  stream;
+    bool    unstable  = false;
+    bool    thirteen  = false;
+    int     addressed = 0;
+    size_t  start     = 0;
+    size_t  length    = 0;
+    bool    made      = MakeStream (position, stream, unstable);
+    bool    unsettled = false;
+
+
+
+    if (made)
+    {
+        unsettled = unstable && CountSectors (stream.bytes, position.position / 4, thirteen, addressed) != (thirteen ? 13 : 16);
+    }
+    else
+    {
+        unsettled = std::any_of (position.reads.begin(), position.reads.end(), [&start, &length] (const std::vector<Byte> & read) { return FindReference (read, start, length); });
+    }
+
+    return unsettled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::ReadUnsure
 //
 //  s_kTimingReads more reads of an unsure position, and s_kTimingReads more
@@ -1609,8 +1778,9 @@ double CassoLinkCapture::TimeRevolution (const std::vector<Position> & positions
 //  the read's first byte s_kSyncCycles later, a revolution being the
 //  drive's measured cycles (TimeRevolution), or the track's bits at
 //  s_kBitCycles each when it wasn't measured, and the stream's first byte
-//  the bits of the read's bytes before it after that. A track without one starts at angle 0, and the
-//  tracks aren't synchronized.
+//  the bits of the read's bytes before it after that. A track without one,
+//  or whose first read doesn't align to its stream (BuildStream), starts at
+//  angle 0, and the tracks aren't synchronized.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1635,7 +1805,7 @@ void CassoLinkCapture::PlaceTracks (const std::vector<Position> & positions, con
             continue;
         }
 
-        if (position.syncFrom >= 0 && position.syncFrom != position.position && previous != streams.end() && placed != angles.end())
+        if (position.syncFrom >= 0 && position.syncFrom != position.position && previous != streams.end() && placed != angles.end() && mine->second.placed)
         {
             const Stream                 & before = previous->second;
             const Stream                 & stream = mine->second;
@@ -1674,6 +1844,107 @@ void CassoLinkCapture::PlaceTracks (const std::vector<Position> & positions, con
         angles[position.position]       = angle;
         outRotations[position.position] = (size_t) std::lround (angle * (double) mine->second.bits.size()) % std::max<size_t> (mine->second.bits.size(), 1);
     }
+
+    //  A position between whole tracks, such as the half track of a ring
+    //  that Lode Runner writes sectors on, is turned so that bytes it reads
+    //  from the whole track below it, or else above, are at that track's
+    //  angle for them.
+    for (const auto & [position, stream] : streams)
+    {
+        int     below = position - position % 4;
+        size_t  bits  = stream.bits.size();
+
+        if (position % 4 == 0 || bits == 0)
+        {
+            continue;
+        }
+
+        for (int whole : { below, below + 4 })
+        {
+            auto    neighbor = streams.find (whole);
+            auto    placed   = angles.find (whole);
+            size_t  inWhole  = 0;
+            size_t  inMine   = 0;
+            double  angle    = 0.0;
+
+            if (neighbor == streams.end() || placed == angles.end() || neighbor->second.bits.empty() || !FindSharedBytes (neighbor->second.bytes, stream.bytes, inWhole, inMine))
+            {
+                continue;
+            }
+
+            angle  = placed->second + (double) GetBitOffset (neighbor->second, inWhole) / (double) neighbor->second.bits.size() - (double) GetBitOffset (stream, inMine) / (double) bits;
+            angle -= std::floor (angle);
+
+            outRotations[position] = (size_t) std::lround (angle * (double) bits) % bits;
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindSharedBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther)
+{
+    std::vector<Byte>  twice;
+
+
+
+    outWhole = 0;
+    outOther = 0;
+
+    for (size_t pass = 0; pass < 2; pass++)
+    {
+        for (Byte value : other)
+        {
+            twice.push_back (value | 0x80);
+        }
+    }
+
+    for (size_t start = 0; start + s_kSharedBytes <= whole.size(); start += s_kSharedStep)
+    {
+        std::vector<Byte>  window;
+        std::set<Byte>     values;
+        auto               found = twice.end();
+        size_t             count = 0;
+
+        for (size_t at = start; at < start + s_kSharedBytes; at++)
+        {
+            window.push_back (whole[at] | 0x80);
+            values.insert (whole[at] | 0x80);
+        }
+
+        if (values.size() < s_kSharedValues)
+        {
+            continue;
+        }
+
+        for (auto at = std::search (twice.begin(), twice.end(), window.begin(), window.end()); at != twice.end(); at = std::search (at + 1, twice.end(), window.begin(), window.end()))
+        {
+            if ((size_t) (at - twice.begin()) < other.size())
+            {
+                found = (count == 0) ? at : found;
+                count++;
+            }
+        }
+
+        if (count == 1)
+        {
+            outWhole = start;
+            outOther = (size_t) (found - twice.begin());
+
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

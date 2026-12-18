@@ -55,6 +55,7 @@ struct RawWriteArcPlan
     std::vector<int>                  erased;        // the positions erased with sync bytes before the arcs are written
     std::vector<int>                  positions;     // every position of the group, none of which is written as a track
     std::vector<std::pair<int, int>>  lost;          // the positions of two arcs at the same angle, one of which is lost
+    std::vector<std::pair<int, int>>  crowded;       // the positions of an arc that ends less than a handoff before the next arc, and the next arc's
 };
 
 
@@ -114,6 +115,13 @@ public:
     //  doesn't load.
     static HRESULT      PlanImage    (std::span<const Byte> fileBytes, std::vector<RawWriteArcPlan> & outPlans, std::vector<RawWriteArcGroup> & outGroups);
 
+    //  The plans of rings: two positions a half track apart, with no data a
+    //  half track below or a track above the lower, each a turn of sectors
+    //  that begin after sync bytes with a different first byte each. A sector is
+    //  written at the position that reads all of it where the other doesn't,
+    //  in this ring or another.
+    static void         PlanRings    (std::span<const Source> sources, std::vector<RawWriteArcPlan> & outPlans);
+
     //  A plan for the activity log: its positions, and each arc's position,
     //  angle and length.
     static std::string  DescribePlan (const RawWriteArcPlan & plan);
@@ -140,6 +148,58 @@ private:
     static constexpr size_t  kRealPositions = 2;        // an arc found at this many positions is on the disk, not a misread
     static constexpr double  kLeanShare     = 0.9;      // the part of a position's chunks found in a track that makes it that track
     static constexpr size_t  kLeanStep      = 8;        // one chunk in this many is looked for
+    static constexpr Byte    kSync          = 0xFF;
+    static constexpr size_t  kRingSyncs     = 4;        // the sync bytes before a sector's first byte
+    static constexpr size_t  kRingLead      = 5;        // the sync bytes of a sector's arc before its first byte
+    static constexpr size_t  kDirtyZeros    = 5;        // the zero bits in a row that end a sector's good bytes
+    static constexpr size_t  kMinSectors    = 4;        // the fewest sectors of a ring's turn
+    static constexpr size_t  kArcTailBytes  = 24;       // the bytes of a ring's arc past its last sector's good bytes
+    static constexpr size_t  kHandoffCells  = 320;      // the cells of a ring's turn left between the end of one arc and the start of the next
+    static constexpr size_t  kNearAngle     = 2;        // the percent of a turn within which an upper sector is the lower sector with its first byte
+
+    static constexpr size_t  kSameBytes     = 32;       // the first bytes of a sector that match at both positions of a ring when it is one sector
+
+    //  Cuts a ring plan's arcs to end kHandoffCells before the next arc.
+    //  False when two arcs overlap.
+    static bool  KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan);
+
+    //  A sector of a ring's turn: its first byte, and where its arc begins, a
+    //  few sync bytes before that byte.
+    struct Sector
+    {
+        Byte    key        = 0;
+        size_t  at         = 0;        // its first byte in the turn
+        size_t  first      = 0;        // the arc's first byte in the turn
+        size_t  start      = 0;        // and that byte's cell
+        size_t  good       = 0;        // the bytes from its first to the sync bytes or bad byte after it
+        bool    isComplete = false;    // as many good bytes as nearly the most of any read of it in the ring
+    };
+
+    //  A ring's arc to write: its position, which is also the turn it is read
+    //  from, its bytes there and its angle in the lower turn's cells.
+    struct RingArc
+    {
+        size_t  side  = 0;
+        size_t  first = 0;
+        size_t  end   = 0;
+        size_t  start = 0;
+        size_t  need  = 0;     // the bytes from its first to its last sector's last good byte
+    };
+
+    //  A ring's two turns, lower first.
+    struct Ring
+    {
+        int                     position   = 0;
+        size_t                  turns[2]   = {};
+        const RawWriteStream  * streams[2] = {};
+        std::vector<Sector>     sectors[2];
+    };
+
+    //  The offset that places an upper sector in the lower turn's angles.
+    static size_t  GetLocalOffset (const Ring & ring, const Sector & upper, size_t offset);
+
+    //  Whether a ring's lower and upper sector are one sector.
+    static bool  IsSameSector (const Ring & ring, const Sector & lower, const Sector & upper);
 
     //  One stream of the image: its positions and arcs, and for each arc the
     //  arc of the group it is and whether all of it is here.
@@ -193,4 +253,17 @@ private:
     //  Whether two arcs of a turn are within kMarginCells of each other in angle.
     static bool    AreAtOneAngle (const RawWriteArcPlan::Arc & first, const RawWriteArcPlan::Arc & second, size_t turn);
     static bool    IsBlank       (const RawWriteStream & stream, size_t at) { return (stream.values[at] & kTopBit) == 0 || stream.zeros[at] >= kBlankZeros; }
+
+    //  A turn's sectors, none when two have the same first byte or there are
+    //  fewer than kMinSectors.
+    static void    ListSectors   (const RawWriteStream & stream, std::vector<Sector> & outSectors);
+    static bool    IsDirty       (const RawWriteStream & stream, size_t at);
+    static void    CopyBytes     (const RawWriteStream & stream, size_t first, size_t end, RawWriteStream & outStream);
+    static size_t  GetArcEnd     (const RawWriteStream & stream, const std::vector<Sector> & sectors, const std::map<Byte, int> & sides, const Sector & sector);
+    static bool    TryListArcs   (const Ring & ring, const std::map<Byte, int> & sides, const std::map<Byte, double> & angles, std::vector<RingArc> & outArcs);
+    static bool    TryPlanRing   (const Ring & ring, const std::map<Byte, int> & sides, const std::map<Byte, double> & angles, RawWriteArcPlan & outPlan);
+
+    //  How far after the lower turn's angles the upper turn's are, in the
+    //  lower turn's cells, from the sector both read the most of.
+    static size_t  GetRingOffset (const Ring & ring, const std::map<Byte, double> & angles);
 };

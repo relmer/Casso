@@ -116,6 +116,10 @@ std::wstring DiskImagePictures::DescribeRecord (const ThumbnailRecord & record, 
     {
         text = std::format ("Not a bootable disk. {}", record.reason);
     }
+    else if (verdict == BootProbe::GetVerdictName (BootVerdict::NotTested))
+    {
+        text = std::format ("Not tested ({}).", record.reason);
+    }
     else if (!verdict.empty())
     {
         text = std::format ("It is unclear whether it boots on the {}. {}", machine, record.reason);

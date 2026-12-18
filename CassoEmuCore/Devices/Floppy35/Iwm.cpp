@@ -45,6 +45,16 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
 
     SetSwitch ((offset >> 1) & 7, (offset & 1) != 0, nowNs);
 
+    //  With Q6 on and Q7 off, the IWM is out of the read state: the shift
+    //  register is cleared, nothing shifts in (MoveCell), and the next
+    //  byte starts at the first 1 bit after Q6 goes off. Copy protection
+    //  reads the status switch to slip the byte framing, as on a Disk II.
+    if (m_q6 && !m_q7 && m_enabled)
+    {
+        m_shift           = 0;
+        m_isUpdatePending = false;
+    }
+
     if (isWrite)
     {
         if (m_q6 && m_q7)
@@ -444,7 +454,8 @@ void Iwm::WriteRegister (Byte value)
 //  One cell: read, a bit into the shift register; written, a bit out of it,
 //  reloaded from the buffer every eight. In sync mode a byte shifting in
 //  replaces the finished one in the data register from its third bit, or
-//  eight IWM clocks after its second.
+//  eight IWM clocks after its second. With Q6 on and Q7 off, the cell
+//  passes and nothing shifts in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -459,6 +470,12 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     bool            isSync     = (m_mode & kModeAsync) == 0;
 
 
+
+    if (!m_q7 && m_q6)
+    {
+        (void) drive->ReadCell (cellEndNs);
+        return;
+    }
 
     if (!m_q7)
     {

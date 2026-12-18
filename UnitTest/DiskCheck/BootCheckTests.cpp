@@ -113,6 +113,10 @@ public:
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::Unclear));
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Unclear, BootVerdict::DidNotBoot));
         Assert::IsFalse (BootCheck::IsBetter (BootVerdict::DidNotBoot, BootVerdict::DidNotBoot));
+        Assert::IsTrue  (BootCheck::IsBetter (BootVerdict::NotTested, BootVerdict::NotBootable));
+        Assert::IsTrue  (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::NotTested));
+        Assert::IsTrue  (BootCheck::IsFinal (BootVerdict::NotTested));
+        Assert::IsFalse (BootCheck::IsFinal (BootVerdict::Unclear));
     }
 
     //  A boot's machine has only its Disk II cards: a card this build can't

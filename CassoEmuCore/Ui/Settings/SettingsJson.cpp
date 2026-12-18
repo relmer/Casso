@@ -525,6 +525,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
     outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
+    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
 
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
@@ -1406,7 +1407,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
         {
             continue;
         }
@@ -1744,6 +1745,11 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
     }
 
+    if (!prefs.accelerator)
+    {
+        root.emplace_back (kpszAcceleratorKey, JsonValue (false));
+    }
+
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
 
     result = JsonValue (std::move (root));
@@ -1838,6 +1844,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
         && a.noSlotClock            == b.noSlotClock
+        && a.accelerator            == b.accelerator
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

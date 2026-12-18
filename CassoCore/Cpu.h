@@ -9,6 +9,26 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CpuTraceStep
+//
+//  One traced instruction: its address, its opcode and the stack pointer
+//  before it ran.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct CpuTraceStep
+{
+    Word  pc     = 0;
+    Byte  opcode = 0;
+    Byte  sp     = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Cpu
 //
 //  The 6502 core: registers, a private 64 KB memory array, and the microcode
@@ -251,6 +271,7 @@ public:
     void     EnableTrace    (size_t capacity);
     bool     IsTraceEnabled () const { return m_traceEnabled; }
     void     GetTracePcs    (std::vector<Word> & outPcs) const;
+    void     GetTraceSteps  (std::vector<CpuTraceStep> & outSteps) const;
     uint64_t GetTraceCount  () const { return m_traceCount; }
 
     // Write the recorded ring to a text file, oldest-first. `onProgress`

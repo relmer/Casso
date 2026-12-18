@@ -2,6 +2,7 @@
 
 #include "HardwarePage.h"
 
+#include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Chrome/EmulatorCommands.h"
 #include "Core/TextEncoding.h"
@@ -127,6 +128,8 @@ HardwarePage::HardwarePage(std::wstring title)
     Adopt (m_speedLabel);
     Adopt (m_machineDropdown);
     Adopt (m_speed);
+    Adopt (m_acceleratorLabel);
+    Adopt (m_accelerator);
 
     for (i = 0; i < kInfoRowCount; ++i)
     {
@@ -252,12 +255,28 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     m_speedLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
     m_speedLabel.SetText (L"CPU speed:");
     m_speed.SetRect  (MakeRect (controlsX, y, dropWidth, rowHeight));
-    m_speed.SetItems ({ EmulatorCommands::FormatMhz (1),
-                        EmulatorCommands::FormatMhz (2),
-                        std::wstring (L"Maximum (full afterburner ") + s_kpszRocket + L")" });
+    m_speed.SetItems (MakeSpeedChoices (GetCpuClockHz()));
     y += rowHeight + sectionGap;
 
-    // A //c's two serial ports, below the speed, on a machine that has them.
+    // The //c Plus's accelerator, below the speed. The label column has the
+    // words, so the toggle's label is only its accessible name.
+    m_acceleratorLabel.SetText    (L"4 MHz accelerator:");
+    m_acceleratorLabel.SetVisible (m_showAccelerator);
+    m_accelerator.SetLabel        (L"4 MHz accelerator");
+    m_accelerator.SetLabelVisible (false);
+    m_accelerator.SetVisible      (m_showAccelerator);
+
+    if (m_showAccelerator)
+    {
+        m_acceleratorLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
+        m_accelerator.SetRect      (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_acceleratorLabel.Layout (m_acceleratorLabel.GetBounds(), scaler);
+    m_accelerator.Layout      (m_accelerator.GetBounds(), scaler);
+
+    // A //c's two serial ports, below that, on a machine that has them.
     for (i = 0; i < (size_t) kSerialPortCount; ++i)
     {
         m_serialLabels[i].SetText    (std::format (L"Serial port {}:", i + 1));
@@ -386,6 +405,86 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::MakeSpeedChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeSpeedChoices (uint32_t cpuClockHz)
+{
+    return { EmulatorCommands::FormatMhz (cpuClockHz, 1),
+             EmulatorCommands::FormatMhz (cpuClockHz, 2),
+             std::wstring (L"Maximum (full afterburner ") + s_kpszRocket + L")" };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetCpuClockHz
+//
+//  The selected machine's CPU clock, or a 1 MHz Apple II's before a machine
+//  with one is loaded. With the accelerator turned off it is the machine's
+//  clock.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t HardwarePage::GetCpuClockHz() const
+{
+    uint32_t  clockHz = (m_state != nullptr) ? m_state->GetMachineInfo().GetCpuClockHz() : 0;
+
+
+
+    if (m_state != nullptr && m_state->IsAcceleratorAvailable() && !m_state->GetPrefs().accelerator)
+    {
+        clockHz = m_state->GetMachineInfo().clockSpeed;
+    }
+
+
+    return (clockHz != 0) ? clockHz : kAppleCpuClock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::ShowClockSpeeds
+//
+//  The speed choices and the clock row, both of which follow the accelerator
+//  toggle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::ShowClockSpeeds()
+{
+    std::wstring  hz = std::to_wstring (GetCpuClockHz());
+    int           i  = (int) hz.size() - 3;
+
+
+
+    // Comma-grouped, "1,020,484 Hz", built by hand since the "L" format flag
+    // requires a locale.
+    while (i > 0)
+    {
+        hz.insert ((size_t) i, L",");
+        i -= 3;
+    }
+
+    m_speed.SetItems    (MakeSpeedChoices (GetCpuClockHz()));
+    m_speed.SetSelected ((int) m_state->GetPrefs().speedMode);
+
+    m_infoValues[s_kClockRow].SetText (hz + L" Hz");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::Rebuild
 //
 //  Sync the machine + speed selectors to the state, then walk the state's
@@ -411,6 +510,7 @@ void HardwarePage::Rebuild()
         size_t        i          = 0;
 
         // Machine + CPU-speed selectors.
+        m_speed.SetItems              (MakeSpeedChoices (GetCpuClockHz()));
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
         m_machineDropdown.SetSelected (m_activeMachineIndex);
 
@@ -430,23 +530,20 @@ void HardwarePage::Rebuild()
         info    = &state->GetMachineInfo();
         entries = state->GetHardware();
 
-        RebuildSerialPorts (*state);
-
-        // Comma-grouped clock speed (e.g. "1,020,484 Hz"). std::format with
-        // the "L" locale-aware flag requires a locale; build the grouped
-        // string by hand for predictable output.
-        auto FormatGrouped = [] (uint32_t n)
+        m_accelerator.SetChecked  (state->GetPrefs().accelerator);
+        m_accelerator.SetOnChange ([this, state] (bool checked)
         {
-            std::wstring  s = std::to_wstring (n);
-            int           i = (int) s.size() - 3;
-            while (i > 0)
-            {
-                s.insert ((size_t) i, L",");
-                i -= 3;
-            }
+            state->SetAccelerator (checked);
+            ShowClockSpeeds();
+        });
 
-            return s;
-        };
+        if (m_showAccelerator != state->IsAcceleratorAvailable())
+        {
+            m_showAccelerator = state->IsAcceleratorAvailable();
+            SetRect (m_baseRect, m_scaler);
+        }
+
+        RebuildSerialPorts (*state);
 
         cpuDisplay = Widen (info->cpu);
         if (! info->cpuManufacturer.empty())
@@ -455,7 +552,7 @@ void HardwarePage::Rebuild()
         }
 
         m_infoValues[s_kCpuRow].SetText    (cpuDisplay);
-        m_infoValues[s_kClockRow].SetText  (FormatGrouped (info->cpuClockSpeed != 0 ? info->cpuClockSpeed : info->clockSpeed) + L" Hz");
+        ShowClockSpeeds();
         m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
 
         // The total is all the page lists of memory; the regions, main and

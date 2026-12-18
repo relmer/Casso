@@ -117,8 +117,8 @@ driver, so ProDOS dates your files.
 
 #### Floppies load fast
 
-While a 5.25-inch or 3.5-inch disk is being read or
-written, the machine runs at Maximum speed, and the status bar reads Max with
+While a 5.25-inch or 3.5-inch disk is in use, the
+machine runs at Maximum speed, and the status bar reads Max with
 a floppy icon. Turn it off on the Disk page in Settings, or with
 `fastFloppies` in a machine's config. For a copy-protected disk that checks
 drive timing, right-click its drive and pick Load at real speed. Casso stores

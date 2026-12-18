@@ -186,9 +186,11 @@ listen.
 - **FR-001**: The machine MUST run at Maximum speed while a floppy drive is
   in use and fast floppies apply to it, and at the user's chosen speed
   otherwise.
-- **FR-002**: A drive counts as in use while the guest has read or written its
-  data latch within a short window of emulated time (on the order of a tenth
-  of a second). A motor that is on with no accesses MUST NOT count.
+- **FR-002**: A drive counts as in use while the guest has accessed it, with a
+  disk in the drive and the motor on, within a short window of emulated time
+  (on the order of a tenth of a second): a data read or write, a head step, a
+  command or a status read. A motor that is on with no accesses MUST NOT
+  count.
 - **FR-003**: The user's chosen speed MUST NOT be overwritten, and the toolbar
   speed drop-down MUST display it during a fast load.
 - **FR-004**: Fast floppies MUST be on by default.

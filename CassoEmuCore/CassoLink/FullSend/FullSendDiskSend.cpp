@@ -1068,7 +1068,7 @@ HRESULT FullSendDiskSend::AwaitBootCheck (Sending & disk)
     m_context.boots.Apply();
 
     failed = m_context.boots.GetLatest() == FullSendManifest::kBootDidNotBoot ||
-             (m_context.boots.GetLatest() != FullSendManifest::kBootBooted &&
+             (m_context.boots.GetLatest() != FullSendManifest::kBootBooted && m_context.boots.GetLatest() != FullSendManifest::kBootNotTested &&
               (m_context.boots.GetLatestCheck() == FullSendManifest::kCheckBad || (disk.image.raw.empty() && !disk.image.unreadable.empty())));
 
     screen.tone = !m_context.link.HasBootTones() || m_context.boots.GetLatest().empty() ? tone

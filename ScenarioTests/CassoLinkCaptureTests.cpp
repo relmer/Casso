@@ -27,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The PC's end of the link, which runs the machine a pseudorandom count of
 //  cycles, up to a revolution, before each request is written, so each read
-//  starts at another angle. The counts depend only on the seed.
+//  starts at another angle. The counts depend only on the seed. Time on the
+//  link is the inner stream's, so a timeout is the machine's time too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,6 +49,9 @@ public:
     size_t   GetReadableCount() override                                                    { return m_inner->GetReadableCount(); }
     bool     IsClosed() const override                                                      { return m_inner->IsClosed(); }
     void     Close() override                                                               { m_inner->Close(); }
+    uint64_t GetTickMs() override                                                           { return m_inner->GetTickMs(); }
+    void     Pause (uint64_t microseconds) override                                         { m_inner->Pause (microseconds); }
+    bool     IsClockedByReads() const override                                              { return m_inner->IsClockedByReads(); }
 
 private:
     static constexpr uint32_t  s_kMostCycles = 204'000;   // a revolution
@@ -354,6 +358,37 @@ public:
         for (uint32_t seed : kLodeRunnerSeeds)
         {
             AssertCapturedAndBoots (L"LodeRunner.woz", seed);
+        }
+    }
+
+
+    //  The WOZ in CASSO_CAPTURE_WOZ, such as a raw write's copy of Lode
+    //  Runner, captured from the angles of Lode Runner's seeds and from the
+    //  first, and booted. A raw write's copy has erased whole tracks, which
+    //  aren't in the capture, so they aren't counted: run only when
+    //  CASSO_CAPTURE_WOZ is set.
+    TEST_METHOD (OnDemand_AnImage_ReadFromOtherAngles_IsCaptured_AndBoots)
+    {
+        static constexpr uint32_t  kSeeds[] = { 0, 101, 124 };
+
+        wchar_t      path[MAX_PATH] = {};
+        int          found          = 0;
+        int          tracks         = 0;
+        BootVerdict  verdict        = BootVerdict::Unclear;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_CAPTURE_WOZ", path, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_CAPTURE_WOZ isn't set; nothing to capture.\n");
+            return;
+        }
+
+        for (uint32_t seed : kSeeds)
+        {
+            CaptureGame (path, seed, found, tracks, verdict);
+
+            Assert::IsTrue (verdict == BootVerdict::Booted, std::format (L"{} (seed {}): the capture boots", path, seed).c_str());
         }
     }
 

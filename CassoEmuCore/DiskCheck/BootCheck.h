@@ -111,9 +111,13 @@ public:
     //  A machine as text for the user, such as enhanced Apple //e.
     static std::string  GetMachineName (const std::string & machineId);
 
-    //  Whether a verdict is better than another: booted, then not bootable,
-    //  then unclear, then did not boot.
+    //  Whether a verdict is better than another: booted, then not tested,
+    //  then not bootable, then unclear, then did not boot.
     static bool         IsBetter (BootVerdict verdict, BootVerdict than);
+
+    //  Whether a verdict ends the check, so the machines after it needn't
+    //  run: booted, not bootable or not tested.
+    static bool         IsFinal  (BootVerdict verdict);
 
     //  The machines of an installation, built by BootMachine.
     static HRESULT      BuildInstalled (const std::string & machineId, Built & outBuilt, std::string & outError);

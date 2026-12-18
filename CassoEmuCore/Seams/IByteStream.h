@@ -48,6 +48,11 @@ public:
     //  pair's virtual time for an in-process pair a test runs on it.
     virtual uint64_t GetTickMs        () { return GetTickCount64(); }
 
+    //  Whether the far end runs only while this end reads or pauses, as an
+    //  emulated machine a test runs on the PC's thread does. Time on the link
+    //  then doesn't pass while the PC works between reads.
+    virtual bool     IsClockedByReads () const { return false; }
+
     //  A pause in what is sent, as between a bootstrap's characters and
     //  lines. A sleep is as coarse as the system timer, about 15 ms, so a
     //  shorter pause spins. A virtual-time pair moves its time instead.
