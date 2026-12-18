@@ -545,6 +545,9 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
 //
 //  An instruction that reads or writes the I/O space has $C0 as its
 //  operand's high byte, so a loop with no such byte doesn't access it.
+//  A jump to itself isn't stuck: a program that ran into data doesn't land
+//  on one, and a demo that has finished, such as the Mockingboard speech
+//  demos, ends in one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -554,7 +557,45 @@ bool BootProbe::IsStuck (const Trace & trace)
 
 
 
-    return !trace.loopBytes.empty() && std::find (trace.loopBytes.begin(), trace.loopBytes.end(), kIoPage) == trace.loopBytes.end();
+    return !trace.loopBytes.empty() && !IsHalted (trace) &&
+           std::find (trace.loopBytes.begin(), trace.loopBytes.end(), kIoPage) == trace.loopBytes.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::IsHalted
+//
+//  Every sample is at one address, and the instruction there is JMP to that
+//  address or BRA back to itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::IsHalted (const Trace & trace)
+{
+    static constexpr Byte  kJmp      = 0x4C;
+    static constexpr Byte  kBra      = 0x80;
+    static constexpr Byte  kBraSelf  = 0xFE;
+    Word                   at        = trace.endPcs.empty() ? 0 : trace.endPcs.front();
+    bool                   isOneAddr = !trace.endPcs.empty();
+    bool                   isJmp     = false;
+    bool                   isBra     = false;
+
+
+
+    for (Word pc : trace.endPcs)
+    {
+        isOneAddr = isOneAddr && pc == at;
+    }
+
+    isJmp = trace.loopBytes.size() >= 3 && trace.loopBytes[0] == kJmp &&
+            trace.loopBytes[1] == (Byte) (at & 0xFF) && trace.loopBytes[2] == (Byte) (at >> 8);
+    isBra = trace.loopBytes.size() >= 2 && trace.loopBytes[0] == kBra && trace.loopBytes[1] == kBraSelf;
+
+    return isOneAddr && (isJmp || isBra);
 }
 
 

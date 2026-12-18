@@ -91,6 +91,16 @@ public:
 
         booted.loopBytes = { 0xAD, 0x00, 0xC0, 0x10, 0xFB };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that reads the keyboard");
+
+        //  A finished program's JMP to itself at $62A0, and BRA to itself.
+        booted.endPcs    = { 0x62A0, 0x62A0 };
+        booted.loopBytes = { 0x4C, 0xA0, 0x62 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A JMP to itself");
+        booted.loopBytes = { 0x80, 0xFE, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BRA to itself");
+        booted.loopBytes = { 0x4C, 0xA3, 0x62 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A JMP elsewhere");
+        booted.endPcs.clear();
         booted.loopBytes.clear();
 
         //  The same boot, ended on a nearly blank screen.

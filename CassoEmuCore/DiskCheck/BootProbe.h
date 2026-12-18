@@ -149,6 +149,10 @@ public:
     //  and no sound, as a program that jumped into data is. A loop in
     //  ROM, as the monitor's wait for a key is, isn't one.
     static bool  IsStuck  (const Trace & trace);
+
+    //  Whether the program ended in a jump to itself, as a program that has
+    //  finished does.
+    static bool  IsHalted (const Trace & trace);
     static void  ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace);
 
     //  The loop's instructions, as ReadLoop reads them when the loop is
