@@ -259,7 +259,23 @@ public:
         revolution = cycles / TrackMeasures::kCyclesPerMs;
         turn       = (size_t) TrackMeasures::GetBitsPerTurn (revolution);
         log << std::format ("Revolution {:.0f} cycles, {:.3f} ms, a turn of {} bits\n", cycles, revolution, turn);
+        log << RawWriteStream::DescribeOverruns (tracks, turn) << "\n";
         log.flush();
+
+        //  The drive is timed again, and the write stops before the disk is
+        //  changed when the two counts are more than 200 cycles apart, about
+        //  0.1%, or the turn is far from 300 rpm. Four timings of a //c's
+        //  drive were within 80 cycles of each other.
+        {
+            double  again = 0.0;
+
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, again));
+            log << std::format ("Timed again at {:.0f} cycles\n", again);
+            log.flush();
+
+            Assert::IsTrue (std::abs (cycles - again) <= 200.0, std::format (L"The drive timed at {} and {} cycles", cycles, again).c_str());
+            Assert::IsTrue (std::abs (revolution - TrackMeasures::kNominalMs) <= TrackMeasures::kNominalMs * TrackMeasures::kMaxDeviation, L"The turn is near 300 rpm");
+        }
 
         AssertSucceeded (host.BuildRawWriteModule (module));
         AssertSucceeded (host.EnsureModule (module));
