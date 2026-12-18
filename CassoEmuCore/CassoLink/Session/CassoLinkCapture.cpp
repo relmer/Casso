@@ -1779,6 +1779,107 @@ void CassoLinkCapture::PlaceTracks (const std::vector<Position> & positions, con
         angles[position.position]       = angle;
         outRotations[position.position] = (size_t) std::lround (angle * (double) mine->second.bits.size()) % std::max<size_t> (mine->second.bits.size(), 1);
     }
+
+    //  A position between whole tracks, such as the half track of a ring
+    //  that Lode Runner writes sectors on, is turned so that bytes it reads
+    //  from the whole track below it, or else above, are at that track's
+    //  angle for them.
+    for (const auto & [position, stream] : streams)
+    {
+        int     below = position - position % 4;
+        size_t  bits  = stream.bits.size();
+
+        if (position % 4 == 0 || bits == 0)
+        {
+            continue;
+        }
+
+        for (int whole : { below, below + 4 })
+        {
+            auto    neighbor = streams.find (whole);
+            auto    placed   = angles.find (whole);
+            size_t  inWhole  = 0;
+            size_t  inMine   = 0;
+            double  angle    = 0.0;
+
+            if (neighbor == streams.end() || placed == angles.end() || neighbor->second.bits.empty() || !FindSharedBytes (neighbor->second.bytes, stream.bytes, inWhole, inMine))
+            {
+                continue;
+            }
+
+            angle  = placed->second + (double) GetBitOffset (neighbor->second, inWhole) / (double) neighbor->second.bits.size() - (double) GetBitOffset (stream, inMine) / (double) bits;
+            angle -= std::floor (angle);
+
+            outRotations[position] = (size_t) std::lround (angle * (double) bits) % bits;
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindSharedBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther)
+{
+    std::vector<Byte>  twice;
+
+
+
+    outWhole = 0;
+    outOther = 0;
+
+    for (size_t pass = 0; pass < 2; pass++)
+    {
+        for (Byte value : other)
+        {
+            twice.push_back (value | 0x80);
+        }
+    }
+
+    for (size_t start = 0; start + s_kSharedBytes <= whole.size(); start += s_kSharedStep)
+    {
+        std::vector<Byte>  window;
+        std::set<Byte>     values;
+        auto               found = twice.end();
+        size_t             count = 0;
+
+        for (size_t at = start; at < start + s_kSharedBytes; at++)
+        {
+            window.push_back (whole[at] | 0x80);
+            values.insert (whole[at] | 0x80);
+        }
+
+        if (values.size() < s_kSharedValues)
+        {
+            continue;
+        }
+
+        for (auto at = std::search (twice.begin(), twice.end(), window.begin(), window.end()); at != twice.end(); at = std::search (at + 1, twice.end(), window.begin(), window.end()))
+        {
+            if ((size_t) (at - twice.begin()) < other.size())
+            {
+                found = (count == 0) ? at : found;
+                count++;
+            }
+        }
+
+        if (count == 1)
+        {
+            outWhole = start;
+            outOther = (size_t) (found - twice.begin());
+
+            return true;
+        }
+    }
+
+    return false;
 }
 
 

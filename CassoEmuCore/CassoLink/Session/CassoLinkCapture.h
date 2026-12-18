@@ -197,6 +197,14 @@ public:
     //  ioMissing is left with the bits that couldn't be fitted (FitGap).
     static void     FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing);
 
+    //  The first s_kSharedBytes bytes of `whole`, from a byte a multiple of
+    //  s_kSharedStep in, with s_kSharedValues values or more, that are once
+    //  in a revolution of `other`, which can wrap past its end: the byte of
+    //  each they start at. High bits are ignored. False when none are. Two
+    //  positions a half track apart read the same sector at the same angle,
+    //  so this lines them up (PlaceTracks).
+    static bool     FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther);
+
     //  The bytes of a position's stream whose zero bits more reads would
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
@@ -533,6 +541,9 @@ private:
     //  fields D4 AA B7. DOS ends a field DE AA.
     static constexpr Byte    s_kEpilog0       = 0xDE;
     static constexpr Byte    s_kEpilog1       = 0xAA;
+    static constexpr size_t  s_kSharedBytes   = 32;       // the bytes FindSharedBytes matches
+    static constexpr size_t  s_kSharedStep    = 16;       // the step between the starts FindSharedBytes tries
+    static constexpr size_t  s_kSharedValues  = 8;        // the fewest values those bytes have, so they aren't filler
     static constexpr Byte    s_kProlog0       = 0xD5;
     static constexpr Byte    s_kProlog1       = 0xAA;
     static constexpr Byte    s_kAddress16     = 0x96;

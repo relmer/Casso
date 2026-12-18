@@ -1098,6 +1098,49 @@ public:
 
 
 
+    //  A half track of a ring reads a sector of the whole track below at the
+    //  same angle, so bytes the two share line them up: Lode Runner's 9F was
+    //  at 46.0% of track 13 and 31.7% of track 13.5. Filler, which is
+    //  everywhere, and bytes that are in the other read twice, aren't used.
+    TEST_METHOD (APositionsSharedBytes_LineItUpWithItsWholeTrack)
+    {
+        static constexpr size_t  kLength  = 6000;
+        static constexpr size_t  kSector  = 1024;
+        static constexpr size_t  kOtherAt = kLength - 20;
+
+        std::vector<Byte>  whole (kLength, 0xFF);
+        std::vector<Byte>  other (kLength, 0xFF);
+        std::vector<Byte>  sector (64);
+        size_t             inWhole = 0;
+        size_t             inOther = 0;
+
+
+
+        for (size_t at = 0; at < sector.size(); at++)
+        {
+            sector[at] = (Byte) (0x96 + at * 3 % 0x60);
+        }
+
+        std::copy (sector.begin(), sector.end(), whole.begin() + kSector);
+
+        //  The other read has the sector across its end, and its high bits
+        //  clear, as marked bytes have them.
+        for (size_t at = 0; at < sector.size(); at++)
+        {
+            other[(kOtherAt + at) % kLength] = (Byte) (sector[at] & 0x7F);
+        }
+
+        Assert::IsTrue (CassoLinkCapture::FindSharedBytes (whole, other, inWhole, inOther));
+        Assert::AreEqual ((kOtherAt + inWhole + kLength - kSector) % kLength, inOther, L"The bytes found are the same place in the sector in both");
+
+        std::copy (sector.begin(), sector.end(), other.begin() + 3000);
+
+        Assert::IsFalse (CassoLinkCapture::FindSharedBytes (whole, other, inWhole, inOther), L"Bytes the other read has twice don't line it up");
+        Assert::IsFalse (CassoLinkCapture::FindSharedBytes (std::vector<Byte> (kLength, 0xFF), other, inWhole, inOther), L"Filler doesn't");
+    }
+
+
+
     //  A captured image's META identifies the Casso build, and the link
     //  program and capture module when the capture ran over the link.
     TEST_METHOD (TheBuildAndLinkVersions_AreFormattedForMeta)
