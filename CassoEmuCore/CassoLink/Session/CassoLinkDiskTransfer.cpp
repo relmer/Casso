@@ -1823,9 +1823,8 @@ Error:
 //  disk, is formatted first with the program's own gap, which fits a drive
 //  up to about 4% fast. A drive that cannot be timed gets the program's gap.
 //
-//  Only a real Apple's drive is timed: the PC times the revolution by its
-//  own clock, and an emulated Apple does not always run in real time, so its
-//  milliseconds are not its cycles. An emulated drive turns at 300 rpm.
+//  Only a real Apple's drive is timed (IsTimed). An emulated drive turns at
+//  300 rpm.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1845,7 +1844,7 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForFormat (int drive, Byte & outGap)
     revolution = m_revolutionMs[(size_t) drive - 1];
     BAIL_OUT_IF (revolution > 0.0, S_OK);
 
-    hr = m_session.m_host->TimeDrive ((Byte) drive, 0, kTimedRevolutions, revolution, status);
+    hr = TimeDriveByCycles (drive, revolution);
     CHR (hr);
 
     if (revolution == 0.0)
@@ -1853,7 +1852,7 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForFormat (int drive, Byte & outGap)
         hr = m_session.m_host->FormatTrack ((Byte) drive, 0, 254, status);
         CHR (hr);
 
-        hr = m_session.m_host->TimeDrive ((Byte) drive, 0, kTimedRevolutions, revolution, status);
+        hr = TimeDriveByCycles (drive, revolution);
         CHR (hr);
     }
 
@@ -1884,9 +1883,8 @@ Error:
 
 HRESULT CassoLinkDiskTransfer::TimeDriveForLayout (int drive, int & outBitsPerTurn)
 {
-    HRESULT          hr         = S_OK;
-    CassoLinkStatus  status;
-    double           revolution = 0.0;
+    HRESULT  hr         = S_OK;
+    double   revolution = 0.0;
 
 
 
@@ -1895,7 +1893,7 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForLayout (int drive, int & outBitsPerTu
     revolution = m_revolutionMs[(size_t) drive - 1];
     BAIL_OUT_IF (revolution > 0.0, S_OK);
 
-    hr = m_session.m_host->TimeDrive ((Byte) drive, 0, kTimedRevolutions, revolution, status);
+    hr = TimeDriveByCycles (drive, revolution);
     CHR (hr);
 
     BAIL_OUT_IF (revolution == 0.0, S_OK);
@@ -1906,6 +1904,45 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForLayout (int drive, int & outBitsPerTu
 Error:
     outBitsPerTurn = TrackMeasures::GetBitsPerTurn (revolution);
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkDiskTransfer::TimeDriveByCycles
+//
+//  The drive's revolution counted in the Apple's cycles by the capture
+//  module (CassoLinkCapture::TimeDrive), as milliseconds at the Apple's
+//  clock. The PC's clock isn't used: a serial adapter can pass a byte on as
+//  late as its latency timer, 16 ms on an FTDI adapter, almost 1% of a turn
+//  timed over ten.
+//  0 when track 0 has no marker to time it by.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkDiskTransfer::TimeDriveByCycles (int drive, double & outRevolutionMs)
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  module;
+    double             cycles = 0.0;
+
+
+
+    outRevolutionMs = 0.0;
+
+    hr = m_session.m_host->BuildCaptureModule (module);
+    CHR (hr);
+
+    hr = CassoLinkCapture::TimeDrive (*m_session.m_host, (Byte) drive, module, cycles);
+    CHR (hr);
+
+    outRevolutionMs = cycles / TrackMeasures::kCyclesPerMs;
+
+Error:
     return hr;
 }
 
@@ -1947,8 +1984,8 @@ Error:
 //
 //  CassoLinkDiskTransfer::IsTimed
 //
-//  Only a real Apple's drive is timed: the PC times the revolution by its
-//  clock, and an emulated Apple does not always run in real time.
+//  Only a real Apple's drive is timed. An emulated drive's turn is its disk
+//  image's, so it is left at the default.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

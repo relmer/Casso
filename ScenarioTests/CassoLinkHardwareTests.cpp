@@ -205,7 +205,9 @@ public:
         std::vector<RawWriteSkip>      skipped;
         RawWriteFit                    fit;
         CassoLinkStatus                status;
+        std::vector<Byte>              capture;
         double                         revolution = 0.0;
+        double                         cycles     = 0.0;
         int                            tooLong    = -1;
         size_t                         turn       = 0;
         std::ofstream                  log;
@@ -240,19 +242,23 @@ public:
             trace.flush();
         });
 
-        AssertSucceeded (host.TimeDrive ((Byte) drive, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+        //  The drive is timed in the Apple's cycles, as a write from Casso
+        //  Explorer times it (CassoLinkDiskTransfer::TimeDriveByCycles).
+        AssertSucceeded (host.BuildCaptureModule (capture));
+        AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
 
-        if (revolution == 0.0)
+        if (cycles == 0.0)
         {
-            log << "Track 0 has no sector 0, so it is formatted to time the drive.\n";
+            log << "Track 0 has no marker to time the drive by, so it is formatted.\n";
             AssertSucceeded (host.FormatTrack ((Byte) drive, 0, 254, status));
-            AssertSucceeded (host.TimeDrive ((Byte) drive, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
         }
 
-        Assert::IsTrue (revolution > 0.0, L"The drive is timed");
+        Assert::IsTrue (cycles > 0.0, L"The drive is timed");
 
-        turn = (size_t) TrackMeasures::GetBitsPerTurn (revolution);
-        log << std::format ("Revolution {:.3f} ms, a turn of {} bits\n", revolution, turn);
+        revolution = cycles / TrackMeasures::kCyclesPerMs;
+        turn       = (size_t) TrackMeasures::GetBitsPerTurn (revolution);
+        log << std::format ("Revolution {:.0f} cycles, {:.3f} ms, a turn of {} bits\n", cycles, revolution, turn);
         log.flush();
 
         AssertSucceeded (host.BuildRawWriteModule (module));

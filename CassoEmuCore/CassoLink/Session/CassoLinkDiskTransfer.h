@@ -107,6 +107,10 @@ public:
     //  a track's measure appended to ioMeasures: zeros for a track with no
     //  sector 0.
     HRESULT  TimeDriveForLayout (int drive, int & outBitsPerTurn);
+
+    //  The drive's revolution in milliseconds, from a count of the Apple's
+    //  cycles; 0 when it can't be timed.
+    HRESULT  TimeDriveByCycles  (int drive, double & outRevolutionMs);
     HRESULT  MeasureTrack       (int drive, int track, std::vector<CassoLinkHost::TrackMeasure> & ioMeasures);
 
     static std::string  FormatCaptureTimes (const CassoLinkCapture::Result & result);

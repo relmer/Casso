@@ -209,6 +209,15 @@ public:
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
 
+    //  The drive's revolution in the Apple's cycles, timed on track 0 by the
+    //  capture module. 0 when track 0 has no marker to time it by, as a blank
+    //  disk's hasn't, or the drive has no disk.
+    static HRESULT  TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles);
+
+    //  A position's revolution in cycles from its reads, as TimeDrive takes
+    //  them: 0 when its second read didn't wait on a marker from its first.
+    static double   TimeTrack (const Position & position);
+
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
     //  (FindReference), which an empty drive's noise doesn't. Empty when the

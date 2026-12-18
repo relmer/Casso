@@ -194,6 +194,56 @@ public:
     }
 
 
+    //  The drive timed in the Apple's cycles by the capture module, as a raw
+    //  write plans its tracks: with track 0 made shorter or longer by sync
+    //  bytes at its end, as a drive faster or slower than 300 rpm would
+    //  have it, the turn timed is the track's bits at 4 cycles each.
+    TEST_METHOD (TheDrive_IsTimedInCycles_ForAnyTurn)
+    {
+        static constexpr size_t  kSyncBits = 10;
+
+        for (size_t target : { (size_t) 50400, (size_t) 51000, (size_t) 51600 })
+        {
+            ProgramRig             rig (MakeDisk());
+            //  The drive reads at the nominal cell, so its turn is its bits at
+            //  4 cycles each.
+            rig.machine.GetRefs().diskController->SetDriveLag (false);
+            DiskImage            * disk   = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+            int                    slot   = disk->ResolveQuarterTrack (0);
+            std::vector<uint8_t>   bits   = GetTrackBits (rig, 0);
+            std::vector<Byte>      module;
+            double                 cycles = 0.0;
+
+            //  The track's last sync bytes are taken off, and sync bytes
+            //  added to the length nearest the target.
+            static constexpr uint8_t  kSync[kSyncBits] = { 1, 1, 1, 1, 1, 1, 1, 1, 0, 0 };
+
+            while (bits.size() >= kSyncBits && std::equal (std::begin (kSync), std::end (kSync), bits.end() - kSyncBits))
+            {
+                bits.resize (bits.size() - kSyncBits);
+            }
+
+            while (bits.size() + kSyncBits <= target)
+            {
+                bits.insert (bits.end(), std::begin (kSync), std::end (kSync));
+            }
+
+            disk->ResizeTrack (slot, bits.size());
+
+            for (size_t at = 0; at < bits.size(); at++)
+            {
+                disk->WriteBit (slot, at, bits[at]);
+            }
+
+            AssertSucceeded (rig.host->BuildCaptureModule (module));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, cycles));
+
+            Logger::WriteMessage (std::format ("A track of {} bits timed at {:.1f} cycles\n", bits.size(), cycles).c_str());
+            Assert::IsTrue (std::abs (cycles / 4.0 - (double) bits.size()) <= 2.0, std::format (L"A turn of {} bits timed at {} cycles", bits.size(), cycles).c_str());
+        }
+    }
+
+
     //  Whether `bits` appears in `track`, which repeats, from some bit.
     static bool  IsWithin (const std::vector<uint8_t> & bits, const std::vector<uint8_t> & track)
     {
@@ -352,13 +402,17 @@ public:
             }
         }
 
-        AssertSucceeded (rig.host->TimeDrive (1, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+        //  The drive is timed in the Apple's cycles, as a write from Casso
+        //  Explorer times it. The emulated drive reads about 0.2% slow
+        //  (Disk2Controller::SetDriveLag), so the turn the write is planned
+        //  for is the emulated track's, and the timing is logged beside it.
+        AssertSucceeded (rig.host->BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, revolution));
         AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
         AssertSucceeded (rig.host->EnsureModule (module));
 
-        //  The PC times the drive by its clock, which a stepped machine's
-        //  turn isn't measured against, so the turn is the emulated track's.
         turn = GetTrackBits (rig, 0).size();
+        Logger::WriteMessage (std::format ("Timed at {:.0f} cycles, {:.0f} bits; the track's turn is {} bits\n", revolution, revolution / 4.0, turn).c_str());
 
         //  CASSO_RAW_WRITE_MEASURED sets the turn the write is planned for,
         //  when a drive is timed wrong, apart from the disk's turn.

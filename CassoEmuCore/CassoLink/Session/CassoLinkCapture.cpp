@@ -508,6 +508,71 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::TimeDrive
+//
+//  Track 0 read as a capture's first track is: its second read starts a fixed
+//  number of the Apple's cycles after a marker from its first passes, so
+//  where that read lands in the track is the revolution in cycles
+//  (TimeRevolution). The PC's clock isn't part of it, so a serial adapter
+//  that passes a byte on late doesn't change it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkCapture::TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles)
+{
+    HRESULT     hr     = S_OK;
+    Result      result;
+    ProgressFn  none;
+    Run         run    { host, drive, module, none, result };
+    Position    track;
+
+
+
+    outCycles      = 0.0;
+    run.planned    = kWholeReads;
+    track.syncFrom = 0;
+
+    hr = ReadPosition (run, 0, kWholeReads, track);
+    BAIL_OUT_IF (hr == s_kNoDisk, S_OK);
+    CHR (hr);
+
+    outCycles = TimeTrack (track);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::TimeTrack
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double CassoLinkCapture::TimeTrack (const Position & position)
+{
+    std::map<int, Stream>  streams;
+    bool                   unstable = false;
+
+
+
+    if (!MakeStream (position, streams[position.position], unstable))
+    {
+        return 0.0;
+    }
+
+    return TimeRevolution ({ position }, streams);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::ProbeRevolution
 //
 ////////////////////////////////////////////////////////////////////////////////
