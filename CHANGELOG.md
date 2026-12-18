@@ -48,6 +48,7 @@ Entries before versioning was introduced use dates only.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
+- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
@@ -64,12 +65,10 @@ Entries before versioning was introduced use dates only.
   the key.
 - Mark a blank disk, a data disk whose first sector is empty, and a game's data
   disk that prompts for another disk as not bootable.
-- Fix a heap corruption crash when two machines start at the same time.
 - Fix boot checks of 800K and hard disk images that failed with no machine
   when two ran at once.
-- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, with the machine
-  or card Casso doesn't emulate, such as "Not tested (Apple /// not
-  available)." They were marked booted, failed, or unclear.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
+  doesn't emulate the machine or card they need.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.
