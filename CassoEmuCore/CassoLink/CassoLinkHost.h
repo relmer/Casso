@@ -220,6 +220,13 @@ public:
     //  A raw write's stream is sent in pieces of this many bytes.
     static constexpr size_t  kRawPieceBytes      = 1024;
 
+    //  A raw write's request: the drive, the position, the count, the two
+    //  percentages, then at kRawMarkerAt a marker's length, its position and
+    //  up to kRawMarkerMax nibbles.
+    static constexpr size_t  kRawMarkerAt        = 6;
+    static constexpr size_t  kRawMarkerMax       = 6;
+    static constexpr size_t  kRawRequestBytes    = kRawMarkerAt + 2 + kRawMarkerMax;
+
     //  Casso's client's Status error codes.
     static constexpr Byte    kErrorNone           = 0x00;
     static constexpr Byte    kErrorWriteProtected = 0x10;
@@ -513,8 +520,10 @@ public:
     //  the track's start and end (GetTrackPercents or GetStepPercents).
     HRESULT  WriteRawTrack       (Byte drive, Byte position, const RawWriteStream & stream, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
 
-    //  A pass of arcs written from a quarter-track position on, as
-    //  RawWritePass has built it, with the same command.
+    //  A pass of arcs written from a quarter-track position on, or a track
+    //  written after a marker, as RawWritePass has built it, with the same
+    //  command. With a marker, the status's done is
+    //  RawWritePass::kMarkerMissed when the marker wasn't found.
     HRESULT  WriteRawPass        (Byte drive, const RawWritePass & pass, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
 
     //  A 13-sector request's last two bytes: the whole disk's percentage at
