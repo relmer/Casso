@@ -57,6 +57,8 @@ Entries before versioning was introduced use dates only.
   a card or draws on the screen.
 - Report that a disk didn't boot when its program crashed: it ran from the
   screen or the stack, ran undocumented instructions, or restarted the boot.
+- Mark a boot as unclear, not failed, when the only sign of a crash is a short
+  loop at the end. Report the monitor's ERR message as a failed boot.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

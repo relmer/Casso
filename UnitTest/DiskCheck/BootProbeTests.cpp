@@ -86,8 +86,8 @@ public:
         //  The same boot, ended in a loop of disk nibbles, and in one that
         //  reads the keyboard or draws.
         booted.loopBytes = { 0xD5, 0xAA, 0xD5, 0xAA, 0xFF, 0xFF };
-        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A short loop with no I/O");
-        Assert::AreEqual (std::string ("The program did not appear to be running valid code: it stopped in a short loop with no input or output."), reason);
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A short loop with no I/O");
+        Assert::AreEqual (std::string ("The program stopped in a short loop with no input or output, which often indicates a crash."), reason);
 
         booted.endIoAccesses = 1;
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that reads the keyboard");
@@ -106,11 +106,27 @@ public:
         booted.loopBytes = { 0xD0, 0xFE, 0x00 };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BNE to itself");
         booted.loopBytes = { 0xD0, 0xFC, 0x00 };
-        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A BNE elsewhere");
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A BNE elsewhere");
         booted.loopBytes = { 0x4C, 0xA3, 0x62 };
-        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A JMP elsewhere");
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A JMP elsewhere");
         booted.endPcs.clear();
         booted.loopBytes.clear();
+
+        //  The monitor's ERR, alone on a row or over the start of one,
+        //  and a program's ERROR message, which isn't it.
+        {
+            BootProbe::Trace  err      = booted;
+            BootProbe::Trace  overlaid = booted;
+            BootProbe::Trace  error    = booted;
+
+            err.rows      = { "@P{I^PI-l@P{", "ERR" };
+            overlaid.rows = { "ERR            APPLE ][" };
+            error.rows    = { "ERROR ON DISK -----40" };
+
+            Assert::IsTrue (BootProbe::Judge (err, limits, reason) == BootVerdict::DidNotBoot, L"The monitor's ERR");
+            Assert::IsTrue (BootProbe::Judge (overlaid, limits, reason) == BootVerdict::DidNotBoot, L"ERR over the start of a row");
+            Assert::IsTrue (BootProbe::Judge (error, limits, reason) == BootVerdict::Booted, L"A program's ERROR message");
+        }
 
         //  The same boot, ended on a nearly blank screen.
         booted.isBlank = true;

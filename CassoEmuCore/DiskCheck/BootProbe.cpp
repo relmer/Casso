@@ -823,6 +823,13 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::DidNotBoot;
         outReason = "The machine stopped at the monitor prompt, usually indicating an error or crash.";
     }
+    else if (trace.isTextMode && HasMonitorError (trace.rows))
+    {
+        //  The monitor prints ERR when the 13-sector boot ROM can't find a
+        //  boot sector, or when a crashed program jumps into it.
+        verdict   = BootVerdict::DidNotBoot;
+        outReason = "The machine stopped after the monitor's ERR message, usually indicating a crash.";
+    }
     else if (trace.isTextMode && last.starts_with ("]") && hasError)
     {
         verdict   = BootVerdict::DidNotBoot;
@@ -845,8 +852,9 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     }
     else if ((IsSettled (trace, limits) || IsHeadAtRest (trace, limits)) && IsStuck (trace))
     {
-        verdict   = BootVerdict::DidNotBoot;
-        outReason = "The program did not appear to be running valid code: it stopped in a short loop with no input or output.";
+        //  A short loop alone isn't proof of a crash: a program can wait on a
+        //  timer or an interrupt that comes after the end of the run.
+        outReason = "The program stopped in a short loop with no input or output, which often indicates a crash.";
     }
     else if ((IsSettled (trace, limits) || IsHeadAtRest (trace, limits)) && trace.isBlank)
     {
@@ -1136,6 +1144,24 @@ uint64_t BootProbe::HashFrame (const std::vector<uint32_t> & frame)
     }
 
     return hash;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::HasMonitorError
+//
+//  A row that is ERR, or begins with ERR and a space, as the monitor's
+//  message does when it overwrites the start of a row. ERROR isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::HasMonitorError (const std::vector<std::string> & rows)
+{
+    return std::any_of (rows.begin(), rows.end(), [] (const std::string & row) { return row == "ERR" || row.starts_with ("ERR "); });
 }
 
 

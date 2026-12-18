@@ -61,9 +61,10 @@ struct BootReport
 //  the motor on and the head moving. Booted as well: at the limit, a screen
 //  that isn't blank with the motor off for most of that long. Did not
 //  boot: the screen is as it was when the drive started, at the limit; or
-//  the machine is at the monitor's prompt, or at BASIC's after an error.
-//  Not bootable: the screen has ProDOS's message that it found no system
-//  file. Any other end is unclear. The run ends once booted has been true
+//  the machine is at the monitor's prompt, or at BASIC's after an error;
+//  or the trace at the end has direct evidence of a crash. Not bootable:
+//  the screen has ProDOS's message that it found no system file. Any other
+//  end, such as a short loop with no I/O, is unclear. The run ends once booted has been true
 //  for bootedSlices slices.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -224,8 +225,9 @@ public:
     static bool         IsBarePrompt (const Trace & trace);
 
 private:
-    static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
-    static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
+    static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
+    static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
+    static bool         HasMonitorError (const std::vector<std::string> & rows);
 
     static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
 
