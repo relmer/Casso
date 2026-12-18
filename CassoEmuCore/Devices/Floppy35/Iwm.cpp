@@ -508,8 +508,9 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     }
 
     //  With the motor switch off, a write stops: the disk turns through the
-    //  delay, and nothing is written to it.
-    if (m_motorOffPending)
+    //  delay, and nothing is written to it. In async mode an underrun stops
+    //  the write until Q7 goes off.
+    if (m_motorOffPending || (m_underrun && !isSync))
     {
         (void) drive->ReadCell (cellEndNs);
         return;
@@ -519,8 +520,17 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     {
         if (!m_bufferFull)
         {
-            m_underrun = m_underrun || m_writeBits == 0;
-            drive->WriteCell (0, cellEndNs);
+            m_underrun = true;
+
+            if (isSync)
+            {
+                drive->WriteCell (0, cellEndNs);
+            }
+            else
+            {
+                (void) drive->ReadCell (cellEndNs);
+            }
+
             return;
         }
 

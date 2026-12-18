@@ -26,7 +26,8 @@ class IDiskDriveBus;
 //
 //  A write with Q6 and Q7 set goes to the mode register with the drive not
 //  enabled, and to the write buffer with it enabled. In async mode, mode bit
-//  1, reading a byte from the data register clears it.
+//  1, reading a byte from the data register clears it, and a write stops when
+//  the buffer runs dry, until Q7 goes off.
 //
 //  Bits move one drive cell at a time, at the selected drive's cell time:
 //  reading shifts each cell into a register that becomes the data byte when

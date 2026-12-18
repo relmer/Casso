@@ -393,6 +393,37 @@ public:
     }
 
 
+    //  In async mode, a write stops when the buffer runs dry, and the
+    //  handshake register reports the underrun. A byte loaded after it isn't
+    //  written until Q7 goes off and on again.
+    TEST_METHOD (Write_AsyncUnderrunStopsTheWrite)
+    {
+        Iwm                iwm;
+        FakeDriveBus       drive;
+        std::vector<Byte>  stream;
+
+
+
+        iwm.AttachDrive (0, &drive);
+        WriteMode (iwm, Iwm::kModeLatch | Iwm::kModeAsync);
+        iwm.Access (kMotorOn, false, 0, 0);
+        iwm.Access (kQ6On, false, 0, 0);
+        iwm.Access (kQ7On, true, 0xD5, 0);
+        iwm.Access (kQ6Off, false, 0, 0);
+
+        Assert::AreEqual ((Byte) 0xBF, iwm.Access (kQ6Off, false, 0, 12 * FakeDriveBus::kCellNs), L"buffer ready, an underrun");
+
+        iwm.Access (kQ6On, false, 0, 12 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ7On, true, 0xAA, 12 * FakeDriveBus::kCellNs);
+        iwm.AdvanceTo (24 * FakeDriveBus::kCellNs);
+
+        AppendByte (stream, 0xD5);
+
+        Assert::IsTrue (drive.written == stream, L"only the first byte is written");
+        Assert::AreEqual ((size_t) 16, drive.at, L"the disk turned after the underrun");
+    }
+
+
     //  The timer starts when the motor switch turns off. Another access to
     //  the off switch doesn't restart it.
     TEST_METHOD (MotorOff_ARepeatAccessDoesNotRestartTheTimer)
