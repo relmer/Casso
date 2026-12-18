@@ -69,6 +69,8 @@ Entries before versioning was introduced use dates only.
   when two ran at once.
 - Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
   doesn't emulate the machine or card they need.
+- Check disks again whose saved boot results came from an older version of
+  the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

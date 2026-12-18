@@ -16,14 +16,21 @@
 //  manifest has it, the machine it was booted on, the reason, and the title
 //  found on its text screen.
 //
+//  The version is the boot check's revision when the record was written.
+//  Raise kVersion when a change to the boot check changes the verdict for
+//  some images; a booted thumbnail with an older record is then booted again.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct ThumbnailRecord
 {
+    static constexpr int  kVersion = 1;
+
     std::string  verdict;
     std::string  machine;
     std::string  reason;
     std::string  title;
+    int          version = kVersion;
 };
 
 
@@ -98,6 +105,14 @@ public:
     //  thumbnail is written only by the process that has it in view.
     static bool     IsUserChange (const std::filesystem::path & file);
 
+    //  Whether a record is from the current boot check. A thumbnail the
+    //  user set has no boot result, so its record is always current.
+    static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
+
+    //  A record from the cache or the stream. A record with no version is
+    //  from before versions, which is version 0.
+    static HRESULT  ParseRecord  (std::span<const Byte> bytes, ThumbnailRecord & outRecord, bool & outIsUserSet, int & outClears);
+
     //  The streams of one file written to another, for a write that replaces
     //  an image with a temporary file. A file with no stream isn't an error.
     static HRESULT  CopyStream (const std::filesystem::path & from, const std::filesystem::path & to);
@@ -119,7 +134,6 @@ private:
     static HRESULT         WriteFile          (const std::filesystem::path & path, std::span<const Byte> bytes);
     static HRESULT         WriteStreams       (const std::filesystem::path & image, std::span<const Byte> png, const std::string & record);
     static bool            HasStreams         (const std::filesystem::path & image);
-    static HRESULT         ParseRecord        (std::span<const Byte> bytes, ThumbnailRecord & outRecord, bool & outIsUserSet, int & outClears);
     static Fields          GetRecordFields    (const ThumbnailRecord & record);
     static bool            IsHashName         (const std::wstring & file);
     HRESULT                ReadRecord         (const std::string & hash, ThumbnailRecord & outRecord) const;
