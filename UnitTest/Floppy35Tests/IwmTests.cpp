@@ -376,6 +376,80 @@ public:
     }
 
 
+    //  An IWM in the given mode reading 0x96 then `next`, enabled at 0.
+    static void StartReading (Iwm & iwm, FakeDriveBus & drive, Byte mode, Byte next)
+    {
+        AppendByte (drive.loop, 0x96);
+        AppendByte (drive.loop, next);
+        iwm.AttachDrive (0, &drive);
+        WriteMode (iwm, mode);
+        iwm.Access (kMotorOn, false, 0, 0);
+    }
+
+
+    //  The async clear comes 14 IWM clocks after a valid read, about 1955 ns.
+    TEST_METHOD (Read_AsyncReadBeforeTheClearReturnsTheByte)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst + 1'900), L"1900 ns later");
+    }
+
+
+    TEST_METHOD (Read_AsyncReadAfterTheClearReturnsZero)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x00, iwm.Access (kQ6Off, false, 0, kFirst + 2'000), L"2000 ns later");
+    }
+
+
+    //  A byte that finishes before the clear's time replaces the one read,
+    //  and the clear doesn't happen.
+    TEST_METHOD (Read_AsyncByteFinishedBeforeTheClearIsKept)
+    {
+        static constexpr uint64_t  kSecondByte = 16 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0xD5);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kSecondByte - 1'000), L"read 1000 ns before the next byte finishes");
+        Assert::AreEqual ((Byte) 0xD5, iwm.Access (kQ6Off, false, 0, kSecondByte + 1'000), L"the next byte, past the first read's clear");
+    }
+
+
+    TEST_METHOD (Read_SyncModeDoesNotClearOnARead)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, 0, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst + 2'000), L"2000 ns later");
+    }
+
+
     TEST_METHOD (Write_ShiftsBufferedBytesOut)
     {
         Iwm                iwm;

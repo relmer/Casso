@@ -64,7 +64,7 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
     }
     else
     {
-        result = ReadRegister();
+        result = ReadRegister (nowNs);
     }
 
     return result;
@@ -191,6 +191,7 @@ void Iwm::AdvanceTo (uint64_t nowNs)
     {
         m_cellCarryNs     = 0;
         m_isUpdatePending = false;
+        ClearByTime (m_lastNs);
         return;
     }
 
@@ -222,8 +223,11 @@ void Iwm::AdvanceTo (uint64_t nowNs)
 
         m_cellCarryNs -= cellNs;
         boundary      += cellNs;
+        ClearByTime (boundary);
         MoveCell (boundary);
     }
+
+    ClearByTime (m_lastNs);
 
     if (m_isUpdatePending && m_lastNs >= m_updateAt)
     {
@@ -293,6 +297,7 @@ void Iwm::Reset()
     m_data            = 0;
     m_shift           = 0;
     m_isUpdatePending = false;
+    m_isClearPending  = false;
     m_hasFreshByte    = false;
     m_bufferFull      = false;
     m_writeBits       = 0;
@@ -314,8 +319,7 @@ void Iwm::Reset()
 //  SetSwitch
 //
 //  After the enable switch goes off, the drive is enabled for the timer's
-//  delay unless the mode's timer bit is set. Setting Q7 with the drive enabled
-//  starts a write.
+//  delay unless the mode's timer bit is set. Setting Q7 with the drive enabled starts a write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -380,9 +384,12 @@ void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
 //
 //  ReadRegister
 //
+//  In async mode a valid read, one with bit 7 set, clears the data register
+//  14 clocks later. A second read in that time returns the same byte.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Iwm::ReadRegister()
+Byte Iwm::ReadRegister (uint64_t nowNs)
 {
     IDiskDriveBus  * drive = GetSelected();
     Byte             value = 0xFF;
@@ -395,9 +402,10 @@ Byte Iwm::ReadRegister()
         {
             value = m_data;
 
-            if ((m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0)
+            if ((m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0 && !m_isClearPending)
             {
-                m_data = 0;
+                m_isClearPending = true;
+                m_clearAt        = nowNs + kClearNs;
             }
         }
     }
@@ -411,6 +419,27 @@ Byte Iwm::ReadRegister()
     }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearByTime
+//
+//  Clears the data register once the time of a pending clear has passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Iwm::ClearByTime (uint64_t nowNs)
+{
+    if (m_isClearPending && nowNs >= m_clearAt)
+    {
+        m_data           = 0;
+        m_isClearPending = false;
+    }
 }
 
 
@@ -494,6 +523,7 @@ void Iwm::MoveCell (uint64_t cellEndNs)
             m_hasFreshByte    = true;
             m_shift           = 0;
             m_isUpdatePending = false;
+            m_isClearPending  = false;
         }
         else if (isSync && m_shift >= kThirdBit)
         {
