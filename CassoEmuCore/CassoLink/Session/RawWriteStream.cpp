@@ -615,12 +615,12 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
         outFit.weakCells += cut;
     }
 
-    //  A drive's speed drifts from the turn it was timed at, so a track that
-    //  fits within a few cells can run its end past the sync bytes ahead of
-    //  the seam: Zork II's track 19 fit by one cell and lost the sector after
-    //  its seam. Sync bytes between sectors are dropped for a margin of
-    //  1/s_kDriftShare of the turn, where there are enough.
-    while (total + cells / s_kDriftShare > GetLongestFit (cells, headCells) && total <= GetLongestFit (cells, headCells))
+    //  The timed turn isn't exact, so a track that fits within a few cells
+    //  can run its end past the sync bytes ahead of the seam: Zork II's track
+    //  19 fit by one cell and lost the sector after its seam. Sync bytes
+    //  between sectors are dropped for a margin of 1/s_kMarginShare of the
+    //  turn, where there are enough.
+    while (total + cells / s_kMarginShare > GetLongestFit (cells, headCells) && total <= GetLongestFit (cells, headCells))
     {
         bool  dropped = DropGapFiller (headSyncs, values.size() - tailSyncs, total);
 

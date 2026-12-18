@@ -192,7 +192,7 @@ private:
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
-    static constexpr size_t  s_kDriftShare    = 500;      // a fitted track's margin under the longest fit, as a share of the turn
+    static constexpr size_t  s_kMarginShare   = 500;      // a fitted track's margin under the longest fit, as a share of the turn
     static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
     static constexpr size_t  s_kPrologBytes   = 3;        // a prolog's bytes
     static constexpr size_t  s_kFieldBytes    = 349;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
