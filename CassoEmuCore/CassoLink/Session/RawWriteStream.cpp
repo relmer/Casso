@@ -428,9 +428,10 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
 //
 //  The first byte of the longest run of one byte, with the same zero bits
 //  after each, when the run's cells are more than `overlap` and
-//  s_kFillerSlack more: a track's filler, such as Lode Runner's run of BA
-//  on track 0, which a write's end can overlap without changing what a
-//  loader reads.
+//  s_kFillerSlack more. Filler is such a run outside a standard data field
+//  that has a sync run starting within s_kFillerSyncBytes bytes after it
+//  and no data prolog between. A write's end can overlap filler without
+//  changing what a loader reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1402,6 +1403,56 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
         }
 
         text += (text.empty() ? "" : " ") + cutText + (cuts.size() == 1 ? ". Its last bytes will be left out." : ". Their last bytes will be left out.");
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeUnfitTracks
+//
+//  As "Tracks 0, 1 are too long for this drive and wrapped around. Track 4
+//  is too long for this drive and was truncated to fit. This copy may not
+//  work." The positions are quarter tracks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeUnfitTracks (const std::vector<int> & wrapped, const std::vector<int> & cut)
+{
+    std::string  wrappedList;
+    std::string  cutList;
+    std::string  text;
+
+
+
+    for (size_t each = 0; each < wrapped.size(); each++)
+    {
+        wrappedList += std::format ("{}{}", each == 0 ? "" : ", ", wrapped[each] / 4.0);
+    }
+
+    for (size_t each = 0; each < cut.size(); each++)
+    {
+        cutList += std::format ("{}{}", each == 0 ? "" : ", ", cut[each] / 4.0);
+    }
+
+    if (!wrapped.empty())
+    {
+        text = (wrapped.size() == 1 ? "Track " : "Tracks ") + wrappedList + (wrapped.size() == 1 ? " is" : " are") + " too long for this drive and wrapped around.";
+    }
+
+    if (!cut.empty())
+    {
+        text += std::string (text.empty() ? "" : " ") + (cut.size() == 1 ? "Track " : "Tracks ") + cutList + (cut.size() == 1 ? " is too long for this drive and was truncated to fit." : " are too long for this drive and were truncated to fit.");
+    }
+
+    if (!text.empty())
+    {
+        text += " This copy may not work.";
     }
 
     return text;

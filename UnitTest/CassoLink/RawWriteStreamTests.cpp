@@ -716,6 +716,44 @@ public:
     }
 
 
+    //  One track that wrapped around gets the one-track sentence.
+    TEST_METHOD (DescribeUnfitTracks_OneWrapped)
+    {
+        std::string  text = RawWriteStream::DescribeUnfitTracks ({ 4 }, {});
+
+
+
+        Assert::AreEqual (std::string ("Track 1 is too long for this drive and wrapped around. This copy may not work."), text, TextEncoding::NarrowToWide (text).c_str());
+    }
+
+
+    //  Several truncated tracks are listed in one sentence, a half track
+    //  among them.
+    TEST_METHOD (DescribeUnfitTracks_SeveralTruncated)
+    {
+        std::string  text = RawWriteStream::DescribeUnfitTracks ({}, { 16, 18, 20 });
+
+
+
+        Assert::AreEqual (std::string ("Tracks 4, 4.5, 5 are too long for this drive and were truncated to fit. This copy may not work."), text, TextEncoding::NarrowToWide (text).c_str());
+    }
+
+
+    //  Wrapped and truncated tracks get a sentence each, and the warning
+    //  comes once, at the end.
+    TEST_METHOD (DescribeUnfitTracks_WrappedAndTruncated_WarnsOnce)
+    {
+        std::string  text  = RawWriteStream::DescribeUnfitTracks ({ 0, 4 }, { 16, 20 });
+        size_t       first = text.find ("may not work");
+
+
+
+        Assert::AreEqual (std::string ("Tracks 0, 1 are too long for this drive and wrapped around. Tracks 4, 5 are too long for this drive and were truncated to fit. This copy may not work."), text, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (first != std::string::npos);
+        Assert::IsTrue (text.find ("may not work", first + 1) == std::string::npos);
+    }
+
+
     //  A packed track longer than the turn has nothing to drop, so its last
     //  bytes are cut: the added sync bytes and the prolog after them stay
     //  whole, and the write is within the longest fit.

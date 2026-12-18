@@ -164,6 +164,10 @@ public:
     //  fits. Tracks written as arcs are left out.
     static std::string  DescribeOverruns (const std::vector<RawWriteTrack> & tracks, size_t cells);
 
+    //  The end-of-write message for tracks that wrapped around and tracks
+    //  truncated to fit, by quarter-track position, or none for neither.
+    static std::string  DescribeUnfitTracks (const std::vector<int> & wrapped, const std::vector<int> & cut);
+
     //  The bits the stream writes, one to a byte, for a check of FromBits.
     void    ToBits (std::vector<uint8_t> & outBits) const;
 

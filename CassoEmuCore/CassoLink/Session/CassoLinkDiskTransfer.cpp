@@ -1336,14 +1336,11 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     int                                 turn     = 0;
     Byte                                gap      = 0;
     bool                                canceled = false;
-    std::string                         wrapped;
-    std::string                         cut;
+    std::vector<int>                    wrapped;
+    std::vector<int>                    cut;
     std::string                         arcsMessage;
     std::string                         variedMessage;
     std::string                         overrunMessage;
-    std::string                         cutMessage;
-    int                                 wraps    = 0;
-    int                                 cuts     = 0;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
 
@@ -1432,13 +1429,11 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         {
             if (fit.cutBytes > 0)
             {
-                cut += std::format ("{}{}", cuts == 0 ? "" : ", ", track.position / 4.0);
-                cuts++;
+                cut.push_back (track.position);
             }
             else
             {
-                wrapped += std::format ("{}{}", wraps == 0 ? "" : ", ", track.position / 4.0);
-                wraps++;
+                wrapped.push_back (track.position);
             }
         }
 
@@ -1484,27 +1479,9 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         operation.message = arcsMessage;
     }
 
-    if (wraps == 1)
+    if (!wrapped.empty() || !cut.empty())
     {
-        operation.message = std::format ("Track {} is too long for this drive and wrapped around. This copy may not work.", wrapped);
-    }
-    else if (wraps > 1)
-    {
-        operation.message = std::format ("Tracks {} are too long for this drive and wrapped around. This copy may not work.", wrapped);
-    }
-
-    if (cuts == 1)
-    {
-        cutMessage = std::format ("Track {} is too long for this drive and was truncated to fit. This copy may not work.", cut);
-    }
-    else if (cuts > 1)
-    {
-        cutMessage = std::format ("Tracks {} are too long for this drive and were truncated to fit. This copy may not work.", cut);
-    }
-
-    if (!cutMessage.empty())
-    {
-        operation.message = wraps > 0 ? operation.message + " " + cutMessage : cutMessage;
+        operation.message = RawWriteStream::DescribeUnfitTracks (wrapped, cut);
     }
 
 Error:
