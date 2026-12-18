@@ -12,9 +12,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
-- Write each track at the source's angle from the track before when writing a
-  WOZ file to disk. Copies of disks protected by track alignment, such as Hard
-  Hat Mack, need this.
+- Maintain the correct track start angle relative to the previous track when
+  writing a WOZ file to disk, so that copies of disks with protection sensitive
+  to track alignment, such as Hard Hat Mack, work.
 
 ## [1.34.2] - 2026-12-18
 
