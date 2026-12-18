@@ -1486,20 +1486,20 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
     if (wraps == 1)
     {
-        operation.message = std::format ("Track {} is longer than the disk allows, so it wrapped around. This copy may not work.", wrapped);
+        operation.message = std::format ("Track {} is too long for this drive. It wrapped around. This copy may not work.", wrapped);
     }
     else if (wraps > 1)
     {
-        operation.message = std::format ("Tracks {} are longer than the disk allows, so they wrapped around. This copy may not work.", wrapped);
+        operation.message = std::format ("Tracks {} are too long for this drive. They wrapped around. This copy may not work.", wrapped);
     }
 
     if (cuts == 1)
     {
-        cutMessage = std::format ("Track {} is longer than this drive's turn, so its last bytes were left out. This copy may not work.", cut);
+        cutMessage = std::format ("Track {} is too long for this drive. Its last bytes were left out. This copy may not work.", cut);
     }
     else if (cuts > 1)
     {
-        cutMessage = std::format ("Tracks {} are longer than this drive's turn, so their last bytes were left out. This copy may not work.", cut);
+        cutMessage = std::format ("Tracks {} are too long for this drive. Their last bytes were left out. This copy may not work.", cut);
     }
 
     if (!cutMessage.empty())
