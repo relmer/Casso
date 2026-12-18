@@ -31,6 +31,22 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Private data
+//
+//  Each probe's image is attached at a unique path. A 3.5-inch or hard disk
+//  image path is reserved process-wide while attached, so two probes running
+//  at once on one path would fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::atomic<uint64_t>  s_probes { 0 };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootProbe::Probe
 //
 //  The 3.5-inch drive and a hard disk read their image through the
@@ -48,7 +64,8 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
     int                                 settled      = 0;
     bool                                is35         = IsThreeAndAHalf (image, format);
     bool                                isHard       = BootImage::IsHardDisk (image, format);
-    std::string                         path         = format == DiskFormat::Woz ? "probe.woz" : isHard ? "probe.hdv" : is35 ? "probe.po" : "probe.dsk";
+    std::string                         extension    = format == DiskFormat::Woz ? "woz" : isHard ? "hdv" : is35 ? "po" : "dsk";
+    std::string                         path         = std::format ("probe-{}.{}", s_probes.fetch_add (1), extension);
     Apple2cPlusDiskPort               * port         = host.GetRefs().apple2cPlusDiskPort;
     Sony35Drive                       * drive35      = nullptr;
     BlockDeviceMedia                  * hardDisk     = nullptr;
