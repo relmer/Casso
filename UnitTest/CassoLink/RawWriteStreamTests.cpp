@@ -685,7 +685,7 @@ public:
 
         text = RawWriteStream::DescribeOverruns (tracks, packed.size() - 100);
 
-        Assert::IsTrue (text.starts_with ("Track too long for this drive, so its last bytes are left out: 1 by "), TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.starts_with ("This track is too long for this drive: 1 by ") && text.ends_with (" bits. Its last bytes will be left out."), TextEncoding::NarrowToWide (text).c_str());
         Assert::IsTrue (text.find ("2 by ") == std::string::npos);
         Assert::IsTrue (text.find ("wrap") == std::string::npos);
         Assert::IsTrue (RawWriteStream::DescribeOverruns (tracks, packed.size() + 1000).empty());
@@ -710,9 +710,9 @@ public:
 
         text = RawWriteStream::DescribeOverruns (tracks, packed.size() - 100);
 
-        Assert::IsTrue (text.starts_with ("Tracks too long for this drive, so their last bytes are left out: 1 by "), TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.starts_with ("These tracks are too long for this drive: 1 by "), TextEncoding::NarrowToWide (text).c_str());
         Assert::IsTrue (text.find (", 2 by ") != std::string::npos);
-        Assert::IsTrue (text.ends_with (" bits."));
+        Assert::IsTrue (text.ends_with (" bits. Their last bytes will be left out."));
     }
 
 

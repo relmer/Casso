@@ -1353,8 +1353,8 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 //
 //  As "Tracks too long for this drive, which will wrap around: 1 by 117
 //  bits, 4 by 18 bits." Tracks whose last bytes are cut are listed in a
-//  second sentence: "Track too long for this drive, so its last bytes are
-//  left out: 6 by 40 bits."
+//  list of their own: "This track is too long for this drive: 6 by 40
+//  bits. Its last bytes will be left out."
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1394,14 +1394,14 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
 
     if (!cuts.empty())
     {
-        cutText = cuts.size() == 1 ? "Track too long for this drive, so its last bytes are left out: " : "Tracks too long for this drive, so their last bytes are left out: ";
+        cutText = cuts.size() == 1 ? "This track is too long for this drive: " : "These tracks are too long for this drive: ";
 
         for (size_t each = 0; each < cuts.size(); each++)
         {
             cutText += (each == 0 ? "" : ", ") + cuts[each];
         }
 
-        text += (text.empty() ? "" : " ") + cutText + ".";
+        text += (text.empty() ? "" : " ") + cutText + (cuts.size() == 1 ? ". Its last bytes will be left out." : ". Their last bytes will be left out.");
     }
 
     return text;
