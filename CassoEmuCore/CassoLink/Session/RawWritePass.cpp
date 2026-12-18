@@ -450,14 +450,17 @@ std::string RawWritePass::DescribeMarkerMissed (int positionBefore)
 //  RawWritePass::IsFoundOnce
 //
 //  Whether the kMarkerBytes values from `at` are found once around the
-//  track, which repeats.
+//  track, which repeats, and found there by the Apple (rfind), which after a
+//  byte that differs starts the marker over at that byte or the next.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWritePass::IsFoundOnce (const std::vector<Byte> & values, size_t at)
 {
-    size_t  n     = values.size();
-    size_t  times = 0;
+    size_t  n       = values.size();
+    size_t  times   = 0;
+    size_t  matched = 0;
+    bool    isRead  = false;
 
 
 
@@ -473,7 +476,28 @@ bool RawWritePass::IsFoundOnce (const std::vector<Byte> & values, size_t at)
         times += k == kMarkerBytes ? 1 : 0;
     }
 
-    return times == 1;
+    //  Two turns, so the second starts with the bytes the first ends with.
+    for (size_t i = 0; i < 2 * n && !isRead; i++)
+    {
+        Byte  value = values[i % n];
+
+        if (value == values[at + matched])
+        {
+            matched++;
+        }
+        else
+        {
+            matched = value == values[at] ? 1 : 0;
+        }
+
+        if (matched == kMarkerBytes)
+        {
+            isRead  = (i + 1) % n == (at + kMarkerBytes) % n;
+            matched = 0;
+        }
+    }
+
+    return times == 1 && isRead;
 }
 
 

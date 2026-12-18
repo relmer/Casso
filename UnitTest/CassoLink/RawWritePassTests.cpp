@@ -473,4 +473,26 @@ public:
         before = MakeWritten (kGap, { once }, RawWritePass::kSpliceBytes);
         Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
     }
+
+
+    //  The Apple starts a marker over at its first byte after a byte that
+    //  differs, so it misses AE AE BE AA DE after AE AE: the third AE
+    //  matches the first byte, not the second's BE. The marker chosen is
+    //  the one that starts at the first AE.
+    TEST_METHOD (TryChooseMarker_ChoosesOnlyAMarkerTheAppleFinds)
+    {
+        std::vector<Byte>  field  = { 0xAE, 0xAE, 0xAE, 0xBE, 0xAA, 0xDE };
+        std::vector<Byte>  found  = { 0xAE, 0xAE, 0xAE, 0xBE, 0xAA };
+        RawWriteStream     before = MakeWritten (kGap, { field }, kGap);
+        std::vector<Byte>  marker;
+        size_t             cycles = 0;
+
+
+
+        //  Zero bits after the byte past DE, so no marker ends later.
+        before.zeros[kGap + 6 + field.size()] = 2;
+
+        Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+        Assert::IsTrue (marker == found);
+    }
 };

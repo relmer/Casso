@@ -87,7 +87,8 @@ public:
     //  track after: kMarkerBytes bytes up to kMarkerSkip bytes after a run of
     //  kSyncRun or more sync bytes, those bytes and the marker's with no zero
     //  bits after them and none of the marker's a sync byte, found once in the
-    //  track, and kSpliceBytes or more from its start and end. False for none.
+    //  track and by the Apple's search, and kSpliceBytes or more from its
+    //  start and end. False for none.
     static bool    TryChooseMarker (const RawWriteStream & before,
                                     const RawWriteFit    & fitBefore,
                                     const RawWriteFit    & fitAfter,
@@ -166,7 +167,8 @@ private:
     //  The order the arcs are written in, with each arc's first cell.
     static bool    OrderArcs (const RawWriteArcPlan & plan, size_t turnCells, std::vector<size_t> & outOrder, std::vector<size_t> & outCells);
 
-    //  Whether the kMarkerBytes values from `at` are found once in `values`.
+    //  Whether the kMarkerBytes values from `at` are found once in `values`,
+    //  and found there by the Apple's search.
     static bool    IsFoundOnce (const std::vector<Byte> & values, size_t at);
 
     static void    AppendByte (Byte value, Byte zeros, std::vector<Byte> & ioValues, std::vector<Byte> & ioZeros, size_t & ioCycles);
