@@ -128,6 +128,21 @@ public:
             Assert::IsTrue (BootProbe::Judge (error, limits, reason) == BootVerdict::Booted, L"A program's ERROR message");
         }
 
+        //  A first sector of zeros, and a game's data disks.
+        {
+            BootProbe::Trace  zeros  = booted;
+            BootProbe::Trace  wiz    = booted;
+            BootProbe::Trace  player = booted;
+
+            zeros.rows  = { "               Apple //e", "", "0803-    A=01 X=60 Y=00 P=35 S=F9", "*" };
+            wiz.rows    = { "  BOOT FROM ANOTHER DISK" };
+            player.rows = { "        THIS IS A PLAYER DISK.", "     PLEASE INSERT THE MASTER DISK" };
+
+            Assert::IsTrue (BootProbe::Judge (zeros, limits, reason) == BootVerdict::NotBootable, L"A BRK in the first sector");
+            Assert::IsTrue (BootProbe::Judge (wiz, limits, reason) == BootVerdict::NotBootable, L"Wizardry V's data disk");
+            Assert::IsTrue (BootProbe::Judge (player, limits, reason) == BootVerdict::NotBootable, L"An Ultima III player disk");
+        }
+
         //  The same boot, ended on a nearly blank screen.
         booted.isBlank = true;
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A nearly blank screen at the end");

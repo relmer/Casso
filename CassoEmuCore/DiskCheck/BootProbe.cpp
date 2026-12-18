@@ -862,6 +862,13 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         verdict   = BootVerdict::NotBootable;
         outReason = "The disk is a data disk with no DOS to boot.";
     }
+    else if (HasRow (trace.rows, "BOOT FROM ANOTHER DISK") || HasRow (trace.rows, "THIS IS A PLAYER DISK"))
+    {
+        //  A game's data disk, such as Wizardry V's second disk or an Ultima
+        //  III player disk, has boot code that prints one of these.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk is a data disk. Its boot code prompts for another disk.";
+    }
     else if (HasRow (trace.rows, "Check Disk Drive") || HasRow (trace.rows, "CHECK DISK DRIVE") || HasRow (trace.rows, "UNABLE TO FIND A BOOTABLE DISK"))
     {
         //  The //c ROM prints the first when the disk in its drive has no
@@ -883,6 +890,13 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
         //  monitor without one. Casso doesn't emulate the card.
         verdict   = BootVerdict::Booted;
         outReason = "The disk booted far enough to look for a Z-80 card, which Casso doesn't emulate.";
+    }
+    else if (trace.isTextMode && last.starts_with ("*") && HasRow (trace.rows, "0803-"))
+    {
+        //  A first sector of zeros is a BRK at $801, so the monitor prints
+        //  the registers at $803: a blank or data disk with no boot code.
+        verdict   = BootVerdict::NotBootable;
+        outReason = "The disk has no boot code in its first sector.";
     }
     else if (trace.isTextMode && last.starts_with ("*"))
     {
