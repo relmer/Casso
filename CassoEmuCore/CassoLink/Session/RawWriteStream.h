@@ -19,6 +19,8 @@ struct RawWriteFit
     size_t  tailSyncs  = 0;        // sync bytes dropped from the run at the end
     size_t  weakCells  = 0;        // zero bits dropped from weak-bit runs
     size_t  gapSyncs   = 0;        // sync bytes dropped from runs between sectors
+    size_t  cutBytes   = 0;        // bytes cut from the end of a track too long to fit
+    size_t  cutCells   = 0;        // and their cells
     bool    fits       = false;
 };
 
@@ -152,8 +154,9 @@ public:
     //  are dropped from the run at its end, then filler from the gaps
     //  between sectors (DropGapFiller), then bits from its longest runs of
     //  zero bits, which are weak-bit stretches, to no fewer than
-    //  s_kWeakZeros. False when the excess can't be dropped. outFit has what
-    //  was added and dropped.
+    //  s_kWeakZeros, and last bytes from its end, past the seam's sync bytes.
+    //  False when the excess can't be dropped without cutting bytes. outFit
+    //  has what was added, dropped and cut.
     bool    FitToTurn (size_t cells, RawWriteFit & outFit);
 
     //  One line for the tracks too long for a turn of `cells` after
@@ -288,7 +291,7 @@ private:
     bool  IsInDataField (size_t at) const;
 
     //  The stream turned to its seam and fitted to a turn of `cells`.
-    void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit);
+    void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, bool cutEnd, RawWriteFit & outFit);
 
     //  Whether a byte is a self-sync byte: one with one or two zero bits after
     //  it. Most disks use $FF; Ultima III's gaps are runs of 10-bit $D7.

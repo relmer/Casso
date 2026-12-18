@@ -392,7 +392,7 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
         return false;
     }
 
-    FitAtSeam (cells, bestAt, bestRun, sync, outFit);
+    FitAtSeam (cells, bestAt, bestRun, sync, false, outFit);
 
     //  A track too long for the turn has its end written over its start. When the
     //  seam is in a sync run, the overlap lands on what follows the run, a
@@ -403,7 +403,16 @@ bool RawWriteStream::FitToTurn (size_t cells, RawWriteFit & outFit)
     {
         *this = std::move (original);
 
-        FitAtSeam (cells, fillerAt, 0, false, outFit);
+        FitAtSeam (cells, fillerAt, 0, false, false, outFit);
+    }
+    else if (!outFit.fits)
+    {
+        //  With no filler to take the overlap, bytes are cut from the end,
+        //  the bytes just before the seam, so the overlap ends ahead of the
+        //  sync bytes and marker at the start.
+        *this = std::move (original);
+
+        FitAtSeam (cells, bestAt, bestRun, sync, true, outFit);
     }
 
     return outFit.fits;
@@ -519,11 +528,12 @@ bool RawWriteStream::IsDataProlog (size_t at) const
 //  RawWriteStream::FitAtSeam
 //
 //  The stream turned to start at the seam, a sync run of `run` bytes from
-//  `at`, or the byte at `at` for none, and fitted to the turn.
+//  `at`, or the byte at `at` for none, and fitted to the turn. With
+//  `cutEnd`, bytes past the longest fit are cut from the end.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit)
+void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, bool cutEnd, RawWriteFit & outFit)
 {
     constexpr size_t  kSyncCells = kBitsPerByte + kSyncZeros;
 
@@ -543,6 +553,8 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
     outFit.tailSyncs  = 0;
     outFit.weakCells  = 0;
     outFit.gapSyncs   = 0;
+    outFit.cutBytes   = 0;
+    outFit.cutCells   = 0;
 
     middle = (bestAt + bestRun / 2) % count;
 
@@ -615,6 +627,20 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
         outFit.weakCells += cut;
     }
 
+    //  With nothing left to drop, the last bytes are cut rather than let the
+    //  end of the write run over the sync bytes and marker at the start.
+    while (cutEnd && total > GetLongestFit (cells, headCells) && values.size() > headSyncs)
+    {
+        size_t  byteCells = kBitsPerByte + zeros.back();
+
+        total           -= byteCells;
+        outFit.cutCells += byteCells;
+        outFit.cutBytes++;
+
+        values.pop_back();
+        zeros.pop_back();
+    }
+
     //  The timed turn isn't exact, so a track that fits within a few cells
     //  can run its end past the sync bytes ahead of the seam: Zork II's track
     //  19 fit by one cell and lost the sector after its seam. Sync bytes
@@ -634,7 +660,7 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
 
     outFit.written = total;
     outFit.longest = GetLongestFit (cells, headCells);
-    outFit.fits    = total <= outFit.longest;
+    outFit.fits    = total <= outFit.longest && outFit.cutBytes == 0;
 }
 
 
@@ -1222,8 +1248,8 @@ std::string RawWriteStream::FormatPosition (int position)
 //  RawWriteStream::DescribeTrack
 //
 //  As "Raw write of track 2.5: 51040 bits, 51190 fit a turn of 51250. Added
-//  6 sync bytes at the seam." A track that doesn't fit wraps, and the line
-//  has the excess.
+//  6 sync bytes at the seam." A track that doesn't fit wraps, or has its
+//  last bytes cut, and the line has the excess.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1235,7 +1261,11 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 
 
 
-    if (!fit.fits)
+    if (fit.cutBytes > 0)
+    {
+        text += std::format (" Too long by {} bits: left out the last {} bytes.", fit.written + fit.cutCells - fit.longest, fit.cutBytes);
+    }
+    else if (!fit.fits)
     {
         text += std::format (" Too long by {} bits, so it wraps.", fit.written - fit.longest);
     }
@@ -1301,7 +1331,7 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
             continue;
         }
 
-        overruns.push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written - fit.longest));
+        overruns.push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written + fit.cutCells - fit.longest));
     }
 
     if (overruns.empty())

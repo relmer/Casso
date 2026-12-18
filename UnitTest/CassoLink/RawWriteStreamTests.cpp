@@ -238,9 +238,10 @@ public:
 
         MakeMarkedTrack (120, 500, stream, turn);
 
-        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::IsFalse  (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
         Assert::AreEqual ((Byte) 0xBA, GetFirstAfterSeam (stream), L"The overlap is on the filler");
-        Assert::IsTrue  ((fit.written - fit.longest) + 8 * (RawWriteStream::kBitsPerByte + RawWriteStream::kSyncZeros) < 120 * RawWriteStream::kBitsPerByte, L"The filler is longer than the overlap");
+        Assert::AreEqual ((size_t) 0, fit.cutBytes, L"Nothing is cut");
+        Assert::IsTrue   ((fit.written - fit.longest) + 8 * (RawWriteStream::kBitsPerByte + RawWriteStream::kSyncZeros) < 120 * RawWriteStream::kBitsPerByte, L"The filler is longer than the overlap");
     }
 
 
@@ -256,7 +257,7 @@ public:
 
         MakeMarkedTrack (20, 500, stream, turn);
 
-        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it is cut");
         Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
     }
 
@@ -277,7 +278,7 @@ public:
         stream.values[4901] = 0xAA;
         stream.values[4902] = 0xAD;
 
-        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it wraps");
+        Assert::IsFalse (stream.FitToTurn (turn, fit), L"The track is too long, so it is cut");
         Assert::AreEqual ((Byte) 0xD4, GetFirstAfterSeam (stream), L"The seam is in the sync run");
     }
 
@@ -661,9 +662,46 @@ public:
     }
 
 
-    //  A packed track longer than the turn can't be fitted, since only sync
-    //  bytes are dropped.
-    TEST_METHOD (FitToTurn_WithNoSyncGap_FailsPastTheTurn)
+    //  A packed track longer than the turn has nothing to drop, so its last
+    //  bytes are cut: the added sync bytes and the prolog after them stay
+    //  whole, and the write is within the longest fit.
+    TEST_METHOD (FitToTurn_WithNoSyncGap_CutsTheEnd_PastTheTurn)
+    {
+        Bits            bits;
+        RawWriteStream  stream;
+        RawWriteStream  source;
+        RawWriteFit     fit;
+        size_t          kept = 0;
+
+
+
+        MakePackedTrack (bits);
+        RawWriteStream::FromBits (bits, stream);
+        source = stream;
+
+        Assert::IsFalse  (stream.FitToTurn (bits.size() - 100, fit));
+        Assert::IsFalse  (fit.fits);
+        Assert::IsTrue   (fit.cutBytes > 0);
+        Assert::IsTrue   (fit.written <= fit.longest);
+        Assert::IsTrue   (fit.written + fit.cutCells > fit.longest);
+        Assert::AreEqual (stream.GetCellCount(), fit.written);
+
+        for (size_t at = 0; at < fit.addedSyncs; at++)
+        {
+            Assert::AreEqual ((Byte) 0xFF, stream.values[at]);
+        }
+
+        kept = stream.values.size() - fit.addedSyncs;
+
+        Assert::AreEqual ((Byte) 0xD5, stream.values[fit.addedSyncs]);
+        Assert::AreEqual (source.values.size() - fit.cutBytes, kept);
+        Assert::IsTrue   (std::equal (source.values.begin(), source.values.begin() + (ptrdiff_t) kept, stream.values.begin() + (ptrdiff_t) fit.addedSyncs), L"The cut bytes are the source's last");
+        Assert::IsTrue   (RawWriteStream::DescribeTrack (RawWriteTrack(), fit).find ("left out the last") != std::string::npos);
+    }
+
+
+    //  A packed track that fits has nothing cut.
+    TEST_METHOD (FitToTurn_WithNoSyncGap_CutsNothing_WithinTheTurn)
     {
         Bits            bits;
         RawWriteStream  stream;
@@ -674,9 +712,8 @@ public:
         MakePackedTrack (bits);
         RawWriteStream::FromBits (bits, stream);
 
-        Assert::IsFalse (stream.FitToTurn (bits.size() - 100, fit));
-        Assert::IsFalse (fit.fits);
-        Assert::IsTrue  (fit.written > fit.longest);
+        Assert::IsTrue   (stream.FitToTurn (bits.size() + 100, fit));
+        Assert::AreEqual ((size_t) 0, fit.cutBytes);
     }
 
 
