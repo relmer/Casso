@@ -43,6 +43,8 @@ Entries before versioning was introduced use dates only.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
 
 #### Casso Explorer
 

@@ -313,8 +313,9 @@ void Iwm::Reset()
 //
 //  SetSwitch
 //
-//  Turning the enable off waits for the timer's delay unless the mode's timer
-//  bit is set. Setting Q7 with the drive enabled starts a write.
+//  After the enable switch goes off, the drive is enabled for the timer's
+//  delay unless the mode's timer bit is set. Setting Q7 with the drive enabled
+//  starts a write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -402,7 +403,7 @@ Byte Iwm::ReadRegister()
     }
     else if (!m_q7 && m_q6)
     {
-        value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) | (IsMotorSwitchOn() ? s_kEnableBit : 0) | (m_mode & kModeMask));
+        value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) | (m_enabled ? s_kEnableBit : 0) | (m_mode & kModeMask));
     }
     else if (m_q7 && !m_q6)
     {
@@ -424,9 +425,10 @@ Byte Iwm::ReadRegister()
 
 void Iwm::WriteRegister (Byte value)
 {
-    //  The motor switch counts here, not the timer's delay after it: the
-    //  //c writes the mode right after turning the motor off.
-    if (!m_enabled || m_motorOffPending)
+    //  Through the delay after the enable switch goes off, the drive is
+    //  enabled and the byte goes to the write buffer. The //c ROM writes the
+    //  mode again until the status register returns it.
+    if (!m_enabled)
     {
         m_mode       = (Byte) (value & kModeMask);
         m_ismHistory = (Byte) (((m_ismHistory << 1) | ((value & kIsmBit) != 0 ? 1 : 0)) & kHistoryMask);

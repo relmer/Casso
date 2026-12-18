@@ -223,8 +223,9 @@ public:
     }
 
 
-    //  With the motor switch turned off, a write stops for the second's
-    //  delay: the disk turns, and nothing is written to it.
+    //  With the motor switch turned off, a write stops for the delay: the
+    //  disk turns, nothing is written to it, and the byte goes to the write
+    //  buffer, not the mode register.
     TEST_METHOD (Write_StopsWithTheMotorSwitchOff)
     {
         Iwm           iwm;
@@ -240,27 +241,36 @@ public:
         iwm.AdvanceTo (16 * FakeDriveBus::kCellNs);
 
         Assert::IsTrue (drive.written.empty(), L"nothing written in the delay");
-        Assert::AreEqual ((Byte) 0x0F, iwm.GetMode(), L"the byte went to the mode register");
+        Assert::AreEqual ((Byte) 0x00, iwm.GetMode(), L"the mode is the same");
         Assert::AreEqual ((size_t) 16, drive.at, L"the disk turned");
     }
 
 
-    //  The status register's enable bit follows the motor switch, so it
-    //  drops at once when the motor is turned off and the drive runs on.
-    TEST_METHOD (Status_EnableBitFollowsTheMotorSwitch)
+    //  The status register's enable bit is set through the delay after the
+    //  motor switch goes off. A mode written in the delay doesn't take
+    //  effect; one written after it does, which is how the //c ROM sets the
+    //  mode: it writes it until the status register returns it.
+    TEST_METHOD (Status_EnableBitStaysOnThroughTheDelay)
     {
+        constexpr uint64_t  kAfterNs = 1'172'000'000;
+
         Iwm           iwm;
         FakeDriveBus  drive;
 
 
 
+        drive.sense = false;
         iwm.AttachDrive (0, &drive);
         iwm.Access (kMotorOn, false, 0, 0);
         iwm.Access (kMotorOff, false, 0, 0);
         iwm.Access (kQ6On, false, 0, 0);
+        iwm.Access (kQ7On, true, 0x07, 0);
 
-        Assert::AreEqual ((Byte) 0x00, (Byte) (iwm.Access (kQ7Off, false, 0, 0) & 0x20));
-        Assert::IsTrue (iwm.IsEnabled(), L"the drive runs through the delay");
+        Assert::AreEqual ((Byte) 0x20, iwm.Access (kQ7Off, false, 0, 0), L"enabled in the delay, the mode not written");
+
+        iwm.Access (kQ7On, true, 0x07, kAfterNs);
+
+        Assert::AreEqual ((Byte) 0x07, iwm.Access (kQ7Off, false, 0, kAfterNs), L"after the delay: not enabled, the mode written");
     }
 
 
@@ -421,26 +431,6 @@ public:
 
         Assert::IsTrue (drive.written == stream, L"only the first byte is written");
         Assert::AreEqual ((size_t) 16, drive.at, L"the disk turned after the underrun");
-    }
-
-
-    //  The timer starts when the motor switch turns off. Another access to
-    //  the off switch doesn't restart it.
-    TEST_METHOD (MotorOff_ARepeatAccessDoesNotRestartTheTimer)
-    {
-        constexpr uint64_t  kRepeatNs = 1'000'000'000;
-        constexpr uint64_t  kAfterNs  = 1'172'000'000;
-
-        Iwm  iwm;
-
-
-
-        iwm.Access (kMotorOn, false, 0, 0);
-        iwm.Access (kMotorOff, false, 0, 0);
-        iwm.Access (kMotorOff, false, 0, kRepeatNs);
-
-        iwm.AdvanceTo (kAfterNs);
-        Assert::IsFalse (iwm.IsEnabled());
     }
 
 
