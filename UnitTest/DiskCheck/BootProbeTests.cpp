@@ -157,6 +157,46 @@ public:
         Assert::AreEqual ("did-not-boot", BootProbe::GetVerdictName (BootVerdict::DidNotBoot));
     }
 
+    //  The signs of a crash in a trace: instructions in the text page, the
+    //  stack pointer wrapping, undocumented opcodes and the boot ROM run
+    //  twice, each counted and each a crash in Judge at its rate.
+    TEST_METHOD (CountCrashSigns_CountsEachSign_AndJudgeReadsThem)
+    {
+        BootProbe::Limits          limits;
+        std::string                reason;
+        BootProbe::Trace           trace  = MakeTrace (100, 1, 11, 22, 40);
+        std::vector<CpuTraceStep>  steps;
+        auto                       legal  = [] (Byte opcode) { return opcode != 0x02 && opcode != 0x03; };
+
+
+
+        steps = { { 0x0400, 0xEA, 0x00 }, { 0x0401, 0xEA, 0xFF }, { 0x0402, 0x03, 0x00 }, { 0xC600, 0xA2, 0xF0 }, { 0x0800, 0xEA, 0xF0 } };
+        BootProbe::CountCrashSigns (steps, legal, trace);
+
+        Assert::AreEqual ((uint64_t) 5, trace.endSteps);
+        Assert::AreEqual ((uint64_t) 3, trace.endWildSteps);
+        Assert::AreEqual ((uint64_t) 3, trace.endStackWraps);
+        Assert::AreEqual ((uint64_t) 1, trace.endUndocumented);
+        Assert::AreEqual ((uint64_t) 1, trace.endBootRomEntries);
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::Booted, L"One of each is no crash");
+
+        trace.endBootRomEntries = 2;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"The boot ROM run twice");
+        Assert::AreEqual (std::string ("The machine restarted the boot over and over."), reason);
+        trace.endBootRomEntries = 0;
+
+        trace.endWildSteps = 5;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"Every instruction in the text page");
+        trace.endWildSteps = 0;
+
+        trace.endStackWraps = 16;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"The stack pointer wrapping over and over");
+        trace.endStackWraps = 0;
+
+        trace.endUndocumented = 64;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"Undocumented opcodes over and over");
+    }
+
     //  DOS's I/O ERROR at the end of a boot is a disk DOS couldn't read, as a
     //  bad disk, or a faithful capture of one, ends.
     TEST_METHOD (Judge_AnIoError_IsNotBootable)

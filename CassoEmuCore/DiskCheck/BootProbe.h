@@ -5,6 +5,7 @@
 #include "Devices/Disk/DiskImage.h"
 
 class MachineBuilder;
+struct CpuTraceStep;
 class MachineHost;
 struct MachineConfig;
 
@@ -113,6 +114,16 @@ public:
         //  displayed byte.
         uint64_t                  endIoAccesses  = 0;
         uint64_t                  endVideoWrites = 0;
+
+        //  Over the same run: the instructions, those in zero page, the
+        //  stack or the text page, the times the stack pointer wrapped, the
+        //  undocumented opcodes, and the entries to a slot's boot ROM at
+        //  $Cn00.
+        uint64_t                  endSteps          = 0;
+        uint64_t                  endWildSteps      = 0;
+        uint64_t                  endStackWraps     = 0;
+        uint64_t                  endUndocumented   = 0;
+        uint64_t                  endBootRomEntries = 0;
     };
 
     //  Called after each slice with the machine, the samples so far and the
@@ -127,6 +138,8 @@ public:
     static constexpr int  kLoopSteps = 2048;
     static constexpr int  kEndPcs    = 256;
     static constexpr int  kEndCycles = 997;    // between two of them, a prime so a loop's period doesn't hide its instructions
+
+    static constexpr size_t  kEndTrace = 131072;   // instructions traced while they are sampled, more than run
 
     //  The image mounted on the machine, which is power cycled first, then
     //  run to a verdict. The machine is the caller's, built by the builder.
@@ -154,6 +167,14 @@ public:
     //  write to the screen at the end, so with no key, button or paddle
     //  read and no sound, as a program that jumped into data is.
     static bool  IsStuck  (const Trace & trace);
+
+    //  Counts the signs of a crash in the traced instructions into the
+    //  trace's end counts. isLegal is whether the CPU documents an opcode.
+    static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
+
+    //  Whether the end counts are direct evidence of a crash, with the
+    //  reason as a sentence.
+    static bool  HasCrashed (const Trace & trace, std::string & outReason);
 
     //  Whether the program ended in a jump or branch to itself, as a
     //  program that has finished does.

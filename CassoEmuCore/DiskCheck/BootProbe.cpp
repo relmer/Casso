@@ -9,6 +9,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "DiskCheck/BootImage.h"
 #include "Devices/Disk/MemoryImageFileIo.h"
+#include "Core/EmuCpu.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
@@ -426,29 +427,38 @@ bool BootProbe::IsMostlyIdle (const Trace & trace, const Limits & limits)
 
 void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace)
 {
-    static constexpr Word  kIoSpace = 0xC000;
-    size_t                 count    = ioTrace.samples.size();
-    size_t                 window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
-    Word                   lowest   = 0xFFFF;
-    Word                   highest  = 0;
-    std::vector<Word>      sampled;
-    MemoryBus            & bus      = host.GetMemoryBus();
-    uint64_t               io       = bus.GetIoAccessCount();
-    uint64_t               video    = bus.GetVideoWriteCount();
+    static constexpr Word        kIoSpace = 0xC000;
+    size_t                       count    = ioTrace.samples.size();
+    size_t                       window   = (std::min) (count, (size_t) (std::max) (limits.settledSlices, 1));
+    Word                         lowest   = 0xFFFF;
+    Word                         highest  = 0;
+    std::vector<Word>            sampled;
+    MemoryBus                  & bus      = host.GetMemoryBus();
+    uint64_t                     io       = bus.GetIoAccessCount();
+    uint64_t                     video    = bus.GetVideoWriteCount();
+    EmuCpu                     * cpu      = host.GetCpu();
+    std::vector<CpuTraceStep>    steps;
 
 
 
     ioTrace.endPcs.clear();
     ioTrace.loopBytes.clear();
 
+    cpu->EnableTrace (kEndTrace);
+
     for (int i = 0; i < kEndPcs; i++)
     {
         host.RunCycles (kEndCycles);
-        ioTrace.endPcs.push_back (host.GetCpu()->GetPC());
+        ioTrace.endPcs.push_back (cpu->GetPC());
     }
 
     ioTrace.endIoAccesses  = bus.GetIoAccessCount() - io;
     ioTrace.endVideoWrites = bus.GetVideoWriteCount() - video;
+
+    cpu->GetTraceSteps (steps);
+    cpu->EnableTrace (0);
+
+    CountCrashSigns (steps, [cpu] (Byte opcode) { return cpu->IsLegalOpcode (opcode); }, ioTrace);
 
     for (Word pc : ioTrace.endPcs)
     {
@@ -611,6 +621,103 @@ bool BootProbe::IsHalted (const Trace & trace)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootProbe::CountCrashSigns
+//
+//  A wrap is a change of more than half the stack's size from one
+//  instruction to the next, as a push at $00 or a pull at $FF makes. A boot
+//  ROM entry is an instruction at $C100, $C200 and so on to $C700.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BootProbe::CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace)
+{
+    static constexpr Word  kStackEnd     = 0x0200;
+    static constexpr int   kHalfStack    = 0x80;
+    static constexpr Word  kFirstBootRom = 0xC100;
+    static constexpr Word  kLastBootRom  = 0xC700;
+    static constexpr Word  kPageOffset   = 0x00FF;
+    int                    lastSp        = -1;
+
+
+
+    ioTrace.endSteps          = steps.size();
+    ioTrace.endWildSteps      = 0;
+    ioTrace.endStackWraps     = 0;
+    ioTrace.endUndocumented   = 0;
+    ioTrace.endBootRomEntries = 0;
+
+    for (const CpuTraceStep & step : steps)
+    {
+        bool  isWild    = step.pc < kStackEnd || (step.pc >= s_kTextPage1 && step.pc < s_kTextPage2);
+        bool  isBootRom = step.pc >= kFirstBootRom && step.pc <= kLastBootRom && (step.pc & kPageOffset) == 0;
+
+        ioTrace.endWildSteps      += isWild ? 1 : 0;
+        ioTrace.endBootRomEntries += isBootRom ? 1 : 0;
+        ioTrace.endUndocumented   += isLegal (step.opcode) ? 0 : 1;
+        ioTrace.endStackWraps     += (lastSp >= 0 && std::abs (step.sp - lastSp) > kHalfStack) ? 1 : 0;
+
+        lastSp = step.sp;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BootProbe::HasCrashed
+//
+//  A program that is running as written has none of these signs at this
+//  rate: nine in ten instructions in zero page, the stack or the text
+//  page; kOpcodes undocumented opcodes; the stack pointer wrapping kWraps
+//  times with no I/O and nothing drawn; or the boot ROM started twice with
+//  nothing drawn. Lode Runner wraps the stack and Arctic Fox starts the
+//  boot ROM again as they run, and both draw.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootProbe::HasCrashed (const Trace & trace, std::string & outReason)
+{
+    static constexpr uint64_t  kWildTenths  = 9;
+    static constexpr uint64_t  kTenths      = 10;
+    static constexpr uint64_t  kBootRomRuns = 2;
+    static constexpr uint64_t  kWraps       = 16;
+    static constexpr uint64_t  kOpcodes     = 64;
+    bool                       hasCrashed   = true;
+
+
+
+    if (trace.endBootRomEntries >= kBootRomRuns && trace.endVideoWrites == 0)
+    {
+        outReason = "The machine restarted the boot over and over.";
+    }
+    else if (trace.endSteps > 0 && trace.endWildSteps * kTenths >= trace.endSteps * kWildTenths)
+    {
+        outReason = "The program was running in zero page, the stack or the text screen, which indicates a crash.";
+    }
+    else if (trace.endStackWraps >= kWraps && trace.endIoAccesses == 0 && trace.endVideoWrites == 0)
+    {
+        outReason = "The stack pointer wrapped around over and over, which indicates a crash.";
+    }
+    else if (trace.endUndocumented >= kOpcodes)
+    {
+        outReason = "The processor ran undocumented instructions over and over, which indicates a program running into data.";
+    }
+    else
+    {
+        hasCrashed = false;
+    }
+
+    return hasCrashed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootProbe::IsBlank
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -654,6 +761,7 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
 {
     BootVerdict  verdict  = BootVerdict::Unclear;
     std::string  last;
+    std::string  crash;
     bool         hasError = HasRow (trace.rows, "ERR");
 
 
@@ -724,6 +832,11 @@ BootVerdict BootProbe::Judge (const Trace & trace, const Limits & limits, std::s
     {
         verdict   = BootVerdict::DidNotBoot;
         outReason = "The machine stopped at a BASIC prompt with nothing else on the screen. A load that failed, or a failed copy-protection check, often ends this way.";
+    }
+    else if (HasCrashed (trace, crash))
+    {
+        verdict   = BootVerdict::DidNotBoot;
+        outReason = crash;
     }
     else if (trace.samples.back().frameHash == trace.samples[(size_t) trace.driveStarted].frameHash)
     {
