@@ -64,6 +64,7 @@ Entries before versioning was introduced use dates only.
   the key.
 - Mark a blank disk, a data disk whose first sector is empty, and a game's data
   disk that prompts for another disk as not bootable.
+- Fix a heap corruption crash when two machines start at the same time.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

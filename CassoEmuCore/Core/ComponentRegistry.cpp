@@ -32,25 +32,13 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Private data
-//
-////////////////////////////////////////////////////////////////////////////////
-
-static unordered_map<string, FactoryFunc> s_factories;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Register
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ComponentRegistry::Register (const string & typeName, FactoryFunc factory)
 {
-    s_factories[typeName] = move (factory);
+    m_factories[typeName] = move (factory);
 }
 
 
@@ -68,13 +56,13 @@ unique_ptr<MemoryDevice> ComponentRegistry::Create (
     const DeviceConfig & config,
     MemoryBus & bus) const
 {
-    auto  it = s_factories.find (typeName);
+    auto  it = m_factories.find (typeName);
 
 
 
     // Null for an unregistered type name; the caller reports it against the
     // machine config that named it.
-    return (it != s_factories.end()) ? it->second (config, bus)
+    return (it != m_factories.end()) ? it->second (config, bus)
                                      : nullptr;
 }
 
@@ -90,7 +78,7 @@ unique_ptr<MemoryDevice> ComponentRegistry::Create (
 
 bool ComponentRegistry::IsRegistered (const string & typeName) const
 {
-    return s_factories.find (typeName) != s_factories.end();
+    return m_factories.find (typeName) != m_factories.end();
 }
 
 
@@ -109,7 +97,7 @@ vector<string> ComponentRegistry::GetRegisteredTypes() const
 
 
 
-    for (const auto & pair : s_factories)
+    for (const auto & pair : m_factories)
     {
         types.push_back (pair.first);
     }
