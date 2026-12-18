@@ -317,6 +317,46 @@ public:
         log << std::format ("Written in {:.1f} s\n", (GetTickCount64() - began) / 1000.0);
     }
 
+    //  The drive in CASSO_LINK_DRIVE timed in the Apple's cycles three times,
+    //  as a raw write times it, into timing.log in CASSO_LINK_OUT. Nothing
+    //  is written. Run only when CASSO_LINK_PORT is set.
+    TEST_METHOD (OnDemand_RealApple_TimesTheDrive)
+    {
+        std::string                    port     = GetSetting ("CASSO_LINK_PORT", "");
+        int                            drive    = std::stoi (GetSetting ("CASSO_LINK_DRIVE", "1"));
+        std::filesystem::path          folder   = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory         factory;
+        ComSettings                    settings;
+        std::unique_ptr<IByteStream>   opened;
+        InMemoryCassoLinkFolder        files;
+        std::vector<Byte>              capture;
+        std::ofstream                  log;
+
+
+
+        if (port.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to time.");
+        }
+
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+
+        log.open (folder / "timing.log");
+        AssertSucceeded (host.BuildCaptureModule (capture));
+
+        for (int pass = 0; pass < 3; pass++)
+        {
+            double  cycles = 0.0;
+
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
+            log << std::format ("Revolution {:.0f} cycles, {:.3f} ms\n", cycles, cycles / TrackMeasures::kCyclesPerMs);
+            log.flush();
+        }
+    }
+
+
     //  Every sector of tracks 0 to 34 of CASSO_LINK_DRIVE read by its address
     //  field's number, into sectors.bin (256 bytes each, track by track, in
     //  sector order) and the sectors not found into sectors.log in
