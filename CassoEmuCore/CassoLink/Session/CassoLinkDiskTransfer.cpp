@@ -1343,6 +1343,11 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     std::string                         overrunMessage;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
+    RawWriteStream                      before;
+    RawWriteFit                         fitBefore;
+    int                                 beforeAt = -1;
+    bool                                aligned  = false;
+    std::string                         line;
 
 
 
@@ -1422,6 +1427,12 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             hr = CassoLinkSession::FromStatusError (status.error);
             CHR (hr);
 
+            //  Once arcs are written over the track before, it has no marker.
+            if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
+            {
+                beforeAt = -1;
+            }
+
             continue;
         }
 
@@ -1437,13 +1448,47 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             }
         }
 
-        m_session.m_sink.OnActivity (RawWriteStream::DescribeTrack (track, fit));
+        //  A whole or half track is written at its source angle from the one
+        //  written before it, after a marker read from that one.
+        aligned = track.position % RawWritePass::kEvenPositions == 0
+                  && beforeAt >= 0
+                  && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
+                  && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, (size_t) turn);
 
-        hr = m_session.m_host->WriteRawTrack ((Byte) operation.drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status);
+        line = RawWriteStream::DescribeTrack (track, fit);
+
+        if (aligned)
+        {
+            line += RawWritePass::DescribeLinedUp (beforeAt);
+        }
+
+        m_session.m_sink.OnActivity (line);
+
+        if (aligned)
+        {
+            hr = m_session.m_host->WriteRawPass ((Byte) operation.drive, pass, CassoLinkHost::GetStepPercents (i, tracks.size()), status);
+        }
+        else
+        {
+            hr = m_session.m_host->WriteRawTrack ((Byte) operation.drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status);
+        }
+
         CHR (hr);
 
         hr = CassoLinkSession::FromStatusError (status.error);
         CHR (hr);
+
+        if (aligned && status.done == RawWritePass::kMarkerMissed)
+        {
+            m_session.m_sink.OnActivity (RawWritePass::DescribeMarkerMissed (beforeAt));
+        }
+
+        if (track.position % RawWritePass::kEvenPositions == 0)
+        {
+            before    = track.stream;
+            fitBefore = fit;
+            beforeAt  = track.position;
+        }
 
         if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0)
         {
