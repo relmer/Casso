@@ -6,6 +6,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/).
 Versioned entries use `MAJOR.MINOR.PATCH` from [Version.h](CassoCore/Version.h).
 Entries before versioning was introduced use dates only.
 
+## [Unreleased]
+
+### Fixed
+
+#### Casso Explorer
+
+- Write each track at the source's angle from the track before when writing a
+  WOZ file to disk. Copies of disks protected by track alignment, such as Hard
+  Hat Mack, need this.
+
 ## [1.34.2] - 2026-12-18
 
 ### Added

@@ -44,7 +44,9 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
 
     stream.clear();
     arcs.clear();
-    count = 0;
+    marker.clear();
+    count          = 0;
+    markerPosition = -1;
 
     if (!OrderArcs (plan, turnCells, order, cells))
     {
@@ -146,6 +148,356 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
     stream.insert (stream.end(), zeros.begin(), zeros.end());
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::BuildAfterMarker
+//
+//  The stream starts with the parts of a stretch not written, which the
+//  module runs kMarkerCycles after the marker: the arm's steps from the
+//  marker's position, then a wait as long as puts the track's first byte at
+//  `cyclesAfterMarker`, then write mode, then the track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::BuildAfterMarker (const RawWriteStream & track, int fromPosition, int toPosition, size_t cyclesAfterMarker)
+{
+    std::vector<Byte>  values;
+    std::vector<Byte>  zeros;
+    std::vector<Part>  parts;
+    size_t             stepCycles  = 0;
+    size_t             fixed       = 0;
+    size_t             waited      = 0;
+    Byte               longRounds  = 0;
+    Byte               shortRounds = 0;
+
+
+
+    stream.clear();
+    arcs.clear();
+    marker.clear();
+    count          = 0;
+    position       = toPosition;
+    markerPosition = -1;
+
+    ListStepParts (fromPosition / kHalfTrack, (toPosition - fromPosition) / kHalfTrack, parts, stepCycles);
+
+    fixed = kMarkerCycles + stepCycles + kWriteCycles;
+
+    if (cyclesAfterMarker < fixed + kLeastWait)
+    {
+        return false;
+    }
+
+    for (const Part & part : parts)
+    {
+        GetWait (part.wait, longRounds, shortRounds, waited);
+        values.insert (values.end(), { longRounds, shortRounds, part.then });
+    }
+
+    GetWait (cyclesAfterMarker - fixed, longRounds, shortRounds, waited);
+    values.insert (values.end(), { longRounds, shortRounds, kWrite });
+    zeros.resize (values.size(), 0);
+
+    track.AppendModuleBytes (values, zeros);
+
+    if (values.size() > RawWriteStream::kMaxBytes)
+    {
+        return false;
+    }
+
+    count          = values.size();
+    markerPosition = fromPosition;
+
+    values.resize (RawWriteStream::kMaxBytes, 0);
+    zeros.resize  (RawWriteStream::kMaxBytes, 0);
+
+    stream = std::move (values);
+    stream.insert (stream.end(), zeros.begin(), zeros.end());
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryBuildAligned
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryBuildAligned (const RawWriteStream & before, const RawWriteFit & fitBefore, int positionBefore, const RawWriteStream & track, const RawWriteFit & fit, int position, size_t turnCells)
+{
+    std::vector<Byte>  chosen;
+    size_t             cycles = 0;
+
+
+
+    if (!TryChooseMarker (before, fitBefore, fit, turnCells, GetLeastAfterMarker (positionBefore, position), chosen, cycles))
+    {
+        return false;
+    }
+
+    if (!BuildAfterMarker (track, positionBefore, position, cycles))
+    {
+        return false;
+    }
+
+    marker = std::move (chosen);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::GetLeastAfterMarker
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWritePass::GetLeastAfterMarker (int fromPosition, int toPosition)
+{
+    std::vector<Part>  parts;
+    size_t             stepCycles = 0;
+
+
+
+    ListStepParts (fromPosition / kHalfTrack, (toPosition - fromPosition) / kHalfTrack, parts, stepCycles);
+
+    return kMarkerCycles + stepCycles + kLeastWait + kWriteCycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::GetCyclesAfterMarker
+//
+//  A track written from angle t has its written cell c at t + c / turnCells
+//  of a turn, so its first source byte is at t + lead / turnCells, and that
+//  byte's source angle is seam / source. The track after starts at the
+//  difference of those source angles past the track before, less the marker's
+//  end, as a fraction of a turn, and whole turns more until the arm can step
+//  and settle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWritePass::GetCyclesAfterMarker (
+    size_t  seamBefore,
+    size_t  sourceBefore,
+    size_t  leadBefore,
+    size_t  seamAfter,
+    size_t  sourceAfter,
+    size_t  leadAfter,
+    size_t  markerEnd,
+    size_t  turnCells,
+    size_t  leastCycles)
+{
+    double  turn       = (double) turnCells;
+    size_t  turnCycles = turnCells * kCellCycles;
+    double  startAfter = (double) seamAfter / (double) sourceAfter - (double) leadAfter / turn;
+    double  start      = (double) seamBefore / (double) sourceBefore - (double) leadBefore / turn;
+    double  angle      = startAfter - start - (double) markerEnd / turn;
+    size_t  cycles     = 0;
+
+
+
+    angle -= std::floor (angle);
+
+    cycles = (size_t) std::llround (angle * (double) turnCycles) % turnCycles;
+
+    while (cycles < leastCycles)
+    {
+        cycles += turnCycles;
+    }
+
+    return cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryChooseMarker
+//
+//  A drive frames bytes after a run of sync bytes from any bit it starts at,
+//  so the bytes after one read as written while none has zero bits after it.
+//  A marker starts up to kMarkerSkip bytes after the run, past an address
+//  field's prolog and volume, which are the same in every sector. The bytes
+//  near the start and end are where the end of the write overlaps its start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryChooseMarker (
+    const RawWriteStream  & before,
+    const RawWriteFit     & fitBefore,
+    const RawWriteFit     & fitAfter,
+    size_t                  turnCells,
+    size_t                  leastCycles,
+    std::vector<Byte>     & outMarker,
+    size_t                & outCycles)
+{
+    static constexpr Byte  kNibbleBit = 0x80;     // set in every nibble a drive's latch reads
+
+
+
+    const std::vector<Byte>  & values = before.values;
+    const std::vector<Byte>  & zeros  = before.zeros;
+    size_t                     n      = values.size();
+    size_t                     cell   = 0;
+    size_t                     syncs  = 0;
+    size_t                     past   = kMarkerSkip + 1;
+    bool                       found  = false;
+
+
+
+    outMarker.clear();
+    outCycles = 0;
+
+    if (turnCells == 0 || fitBefore.sourceCells == 0 || fitAfter.sourceCells == 0 || n < 2 * kSpliceBytes + kMarkerBytes)
+    {
+        return false;
+    }
+
+    for (size_t at = 0; at + kMarkerBytes + kSpliceBytes <= n; at++)
+    {
+        bool    isSync   = zeros[at] >= 1 && zeros[at] <= RawWriteStream::kSyncZeros;
+        bool    isMarker = at >= kSpliceBytes && (syncs >= RawWriteStream::kSyncRun || past <= kMarkerSkip);
+        size_t  end      = cell;
+        size_t  cycles   = 0;
+
+        for (size_t k = 0; isMarker && k < kMarkerBytes; k++)
+        {
+            isMarker = zeros[at + k] == 0 && values[at + k] != kSync && (values[at + k] & kNibbleBit) != 0;
+            end     += RawWriteStream::kBitsPerByte;
+        }
+
+        isMarker = isMarker && IsFoundOnce (values, at);
+
+        if (isMarker)
+        {
+            cycles = GetCyclesAfterMarker (fitBefore.seamCell, fitBefore.sourceCells, fitBefore.leadCells,
+                                           fitAfter.seamCell,  fitAfter.sourceCells,  fitAfter.leadCells,
+                                           end, turnCells, leastCycles);
+
+            if (!found || cycles < outCycles)
+            {
+                outMarker.assign (values.begin() + (ptrdiff_t) at, values.begin() + (ptrdiff_t) (at + kMarkerBytes));
+                outCycles = cycles;
+                found     = true;
+            }
+        }
+
+        //  The bytes read in frame since the last run of sync bytes.
+        past   = isSync || zeros[at] != 0 ? kMarkerSkip + 1 : syncs >= RawWriteStream::kSyncRun ? 1 : past + 1;
+        syncs  = isSync ? syncs + 1 : 0;
+        cell  += RawWriteStream::kBitsPerByte + zeros[at];
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::DescribeLinedUp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWritePass::DescribeLinedUp (int positionBefore)
+{
+    return std::format (" Lined up with track {}.", positionBefore / 4.0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::DescribeMarkerMissed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWritePass::DescribeMarkerMissed (int positionBefore)
+{
+    return std::format ("Track {}'s marker wasn't found, so it isn't lined up.", positionBefore / 4.0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::IsFoundOnce
+//
+//  Whether the kMarkerBytes values from `at` are found once around the
+//  track, which repeats, and found there by the Apple (rfind), which after a
+//  byte that differs starts the marker over at that byte or the next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::IsFoundOnce (const std::vector<Byte> & values, size_t at)
+{
+    size_t  n       = values.size();
+    size_t  times   = 0;
+    size_t  matched = 0;
+    bool    isRead  = false;
+
+
+
+    for (size_t start = 0; start < n && times < 2; start++)
+    {
+        size_t  k = 0;
+
+        while (k < kMarkerBytes && values[(start + k) % n] == values[at + k])
+        {
+            k++;
+        }
+
+        times += k == kMarkerBytes ? 1 : 0;
+    }
+
+    //  Two turns, so the second starts with the bytes the first ends with.
+    for (size_t i = 0; i < 2 * n && !isRead; i++)
+    {
+        Byte  value = values[i % n];
+
+        if (value == values[at + matched])
+        {
+            matched++;
+        }
+        else
+        {
+            matched = value == values[at] ? 1 : 0;
+        }
+
+        if (matched == kMarkerBytes)
+        {
+            isRead  = (i + 1) % n == (at + kMarkerBytes) % n;
+            matched = 0;
+        }
+    }
+
+    return times == 1 && isRead;
 }
 
 
