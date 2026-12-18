@@ -335,8 +335,10 @@ size_t RawWritePass::GetCyclesAfterMarker (
 //  RawWritePass::TryChooseMarker
 //
 //  A drive frames bytes after a run of sync bytes from any bit it starts at,
-//  so the bytes after one read as written. The bytes near the start and end
-//  are where the end of the write overlaps its start.
+//  so the bytes after one read as written while none has zero bits after it.
+//  A marker starts up to kMarkerSkip bytes after the run, past an address
+//  field's prolog and volume, which are the same in every sector. The bytes
+//  near the start and end are where the end of the write overlaps its start.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -358,6 +360,7 @@ bool RawWritePass::TryChooseMarker (
     size_t                     n      = values.size();
     size_t                     cell   = 0;
     size_t                     syncs  = 0;
+    size_t                     past   = kMarkerSkip + 1;
     bool                       found  = false;
 
 
@@ -372,7 +375,8 @@ bool RawWritePass::TryChooseMarker (
 
     for (size_t at = 0; at + kMarkerBytes + kSpliceBytes <= n; at++)
     {
-        bool    isMarker = at >= kSpliceBytes && syncs >= RawWriteStream::kSyncRun;
+        bool    isSync   = zeros[at] >= 1 && zeros[at] <= RawWriteStream::kSyncZeros;
+        bool    isMarker = at >= kSpliceBytes && (syncs >= RawWriteStream::kSyncRun || past <= kMarkerSkip);
         size_t  end      = cell;
         size_t  cycles   = 0;
 
@@ -398,7 +402,9 @@ bool RawWritePass::TryChooseMarker (
             }
         }
 
-        syncs  = (zeros[at] >= 1 && zeros[at] <= RawWriteStream::kSyncZeros) ? syncs + 1 : 0;
+        //  The bytes read in frame since the last run of sync bytes.
+        past   = isSync || zeros[at] != 0 ? kMarkerSkip + 1 : syncs >= RawWriteStream::kSyncRun ? 1 : past + 1;
+        syncs  = isSync ? syncs + 1 : 0;
         cell  += RawWriteStream::kBitsPerByte + zeros[at];
     }
 

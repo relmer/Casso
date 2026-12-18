@@ -422,7 +422,8 @@ public:
 
     static constexpr size_t  kGap = 40;
 
-    //  Of two markers, the one with the least wait to the track after.
+    //  Of two markers, the one with the least wait to the track after: the
+    //  last bytes read in frame after the second's sync run.
     TEST_METHOD (TryChooseMarker_ChoosesTheLeastWait)
     {
         std::vector<Byte>  first  = { 0xD5, 0xAA, 0x96, 0xFF - 1, 0xEB };
@@ -430,15 +431,16 @@ public:
         RawWriteStream     before = MakeWritten (kGap, { first, second }, kGap);
         std::vector<Byte>  marker;
         size_t             cycles = 0;
+        size_t             last   = 2 * kGap + 5 + 12 + RawWritePass::kMarkerSkip;
 
 
 
         Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
-        Assert::IsTrue (marker == second);
+        Assert::IsTrue (std::equal (marker.begin(), marker.end(), before.values.begin() + (ptrdiff_t) last));
 
-        //  The second marker ends at its five bytes past the first's, the six
-        //  sync bytes and the gaps.
-        Assert::AreEqual (kTurnCycles - ((2 * kGap + 5 * 2) * 8 + 12 * 10) * kCellCycles, cycles);
+        //  The marker ends past the gaps, the first's bytes, the two runs of
+        //  six sync bytes and its own bytes.
+        Assert::AreEqual (kTurnCycles - ((last - 12 + 5) * 8 + 12 * 10) * kCellCycles, cycles);
     }
 
 
@@ -456,13 +458,13 @@ public:
 
         before = MakeWritten (kGap, { once, twice, twice }, kGap);
         Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
-        Assert::IsTrue (marker == once);
+        Assert::IsTrue (marker != twice);
 
         before = MakeWritten (kGap, { once }, kGap);
-        before.zeros[kGap + 6 + 2] = 1;
+        before.zeros[kGap + 6]     = 3;
         Assert::IsFalse (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
 
-        before = MakeWritten (RawWritePass::kSpliceBytes - 7, { once }, kGap);
+        before = MakeWritten (RawWritePass::kSpliceBytes - 7 - RawWritePass::kMarkerSkip, { once }, kGap);
         Assert::IsFalse (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
 
         before = MakeWritten (kGap, { once }, RawWritePass::kSpliceBytes - 1);

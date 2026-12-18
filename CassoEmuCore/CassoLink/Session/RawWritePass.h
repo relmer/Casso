@@ -84,10 +84,10 @@ public:
                                          size_t leastCycles);
 
     //  The marker in a track as written with the least wait to the
-    //  track after: kMarkerBytes bytes after a run of kSyncRun or more sync
-    //  bytes, each with no zero bits after it and none a sync byte, found once
-    //  in the track, and kSpliceBytes or more from its start and end. False
-    //  for none.
+    //  track after: kMarkerBytes bytes up to kMarkerSkip bytes after a run of
+    //  kSyncRun or more sync bytes, those bytes and the marker's with no zero
+    //  bits after them and none of the marker's a sync byte, found once in the
+    //  track, and kSpliceBytes or more from its start and end. False for none.
     static bool    TryChooseMarker (const RawWriteStream & before,
                                     const RawWriteFit    & fitBefore,
                                     const RawWriteFit    & fitAfter,
@@ -106,6 +106,7 @@ public:
     static constexpr Byte    kWrite         = 0xFF;     // RGWRITE
     static constexpr size_t  kMarkerBytes   = 5;        // a marker's nibbles
     static constexpr size_t  kSpliceBytes   = 24;       // the bytes at a track's start and end with no marker
+    static constexpr size_t  kMarkerSkip    = 8;        // the most bytes from a sync run to a marker's start
     static constexpr int     kMarkerReach   = 8;        // the most quarter tracks from a marker to the track written after it
     static constexpr Byte    kMarkerMissed  = 2;        // the status's done when the marker wasn't found
     static constexpr int     kEvenPositions = 2;        // a marker's position and the track after it are a multiple of this
