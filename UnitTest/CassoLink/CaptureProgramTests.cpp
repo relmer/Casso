@@ -1054,6 +1054,50 @@ public:
 
 
 
+    //  A noisy track's weak stretches are fitted to the timed revolution
+    //  evenly, a bit from each weak byte in turn, as Lode Runner's track 30
+    //  needed: its estimate made the track a fifth of a turn too long. The
+    //  bits that can't be taken from the weak bytes are left for the gaps.
+    TEST_METHOD (WeakStretches_AreFittedToTheRevolution)
+    {
+        static constexpr size_t  kLength = 400;
+        static constexpr size_t  kFirst  = 100;
+        static constexpr size_t  kWeak   = 100;
+
+        std::vector<bool>     weak (kLength, false);
+        std::vector<uint8_t>  zeros (kLength, 30);
+        ptrdiff_t             missing = -2000;
+
+
+
+        std::fill (weak.begin() + kFirst, weak.begin() + kFirst + kWeak, true);
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) 0, missing);
+
+        for (size_t at = 0; at < kLength; at++)
+        {
+            Assert::AreEqual ((uint8_t) (weak[at] ? 10 : 30), zeros[at], L"Each weak byte gives up the same bits; no other byte changes");
+        }
+
+        missing = -2000;
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) -1000, missing, L"The bits the weak bytes can't give up are left");
+        Assert::AreEqual ((uint8_t) 0, zeros[kFirst]);
+
+        missing = 500;
+
+        CassoLinkCapture::FitWeakZeros (weak, zeros, missing);
+
+        Assert::AreEqual ((ptrdiff_t) 0, missing);
+        Assert::AreEqual ((uint8_t) 5, zeros[kFirst + kWeak - 1], L"A short track's weak bytes are lengthened evenly");
+    }
+
+
+
     //  A captured image's META identifies the Casso build, and the link
     //  program and capture module when the capture ran over the link.
     TEST_METHOD (TheBuildAndLinkVersions_AreFormattedForMeta)

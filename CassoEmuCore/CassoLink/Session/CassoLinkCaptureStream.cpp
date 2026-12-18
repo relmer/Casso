@@ -2420,8 +2420,11 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 //  A sync byte may have none but the last s_kResyncBytes of a run, which
 //  frame the bytes after it again: a gap's noise and sync bytes are read in another time than they
 //  take on the disk, and every byte after the gap is that much off. A gap
-//  is often two runs with a stray byte between. Nothing changes for a track
-//  without a gap, or with no revolution timed.
+//  is often two runs with a stray byte between. A track aligned as noisy
+//  has its weak stretches fitted first (FitWeakZeros): their length is
+//  only FitNoise's estimate from the share of one bits the noise has, which
+//  made Lode Runner's track 30 a fifth of a turn too long. Nothing changes
+//  for a track with neither, or with no revolution timed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2432,12 +2435,31 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     size_t                                  length  = ioStream.bytes.size();
     size_t                                  run     = 0;
     ptrdiff_t                               missing = 0;
+    ptrdiff_t                               start   = 0;
     std::vector<std::pair<size_t, size_t>>  runs;
 
 
 
-    if (bits <= 0.0 || !FindGap (ioStream, first, end))
+    if (bits <= 0.0)
     {
+        return;
+    }
+
+    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
+    start   = missing;
+
+    if (ioStream.noisy && ioStream.weakZeros.size() == length)
+    {
+        FitWeakZeros (ioStream.weak, ioStream.weakZeros, missing);
+    }
+
+    if (!FindGap (ioStream, first, end))
+    {
+        if (missing != start)
+        {
+            ToBits (ioStream, ioStream.bits, ioStream.starts);
+        }
+
         return;
     }
 
@@ -2464,9 +2486,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
 
     std::sort (runs.rbegin(), runs.rend());
 
-    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
-
-    for (const auto & [count, start] : runs)
+    for (const auto & [count, runStart] : runs)
     {
         bool  changed = true;
 
@@ -2474,7 +2494,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
         {
             changed = false;
 
-            for (size_t at = start; at < start + count && missing != 0; at++)
+            for (size_t at = runStart; at < runStart + count && missing != 0; at++)
             {
                 uint8_t  & zeros = ioStream.zeros[at % length];
 
@@ -2484,7 +2504,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
                     missing--;
                     changed = true;
                 }
-                else if (missing < 0 && zeros > (at + s_kResyncBytes >= start + count ? 1 : 0))
+                else if (missing < 0 && zeros > (at + s_kResyncBytes >= runStart + count ? 1 : 0))
                 {
                     zeros--;
                     missing++;
@@ -2495,6 +2515,52 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     }
 
     ToBits (ioStream, ioStream.bits, ioStream.starts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FitWeakZeros
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing)
+{
+    size_t  count   = std::min (weak.size(), ioWeakZeros.size());
+    bool    changed = true;
+
+
+
+    while (ioMissing != 0 && changed)
+    {
+        changed = false;
+
+        for (size_t at = 0; at < count && ioMissing != 0; at++)
+        {
+            uint8_t  & zeros = ioWeakZeros[at];
+
+            if (!weak[at])
+            {
+                continue;
+            }
+
+            if (ioMissing > 0 && zeros < UINT8_MAX)
+            {
+                zeros++;
+                ioMissing--;
+                changed = true;
+            }
+            else if (ioMissing < 0 && zeros > 0)
+            {
+                zeros--;
+                ioMissing++;
+                changed = true;
+            }
+        }
+    }
 }
 
 

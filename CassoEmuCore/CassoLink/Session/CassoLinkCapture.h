@@ -191,6 +191,12 @@ public:
     //  the end of a revolution, is a sector's data, not sync bytes (FitGap).
     static bool     IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count);
 
+    //  The zero bits after each weak byte changed by one at a time, each
+    //  weak byte in turn, until ioMissing bits are added, or taken away when
+    //  it is negative, or no weak byte can change: each has 0 to UINT8_MAX.
+    //  ioMissing is left with the bits that couldn't be fitted (FitGap).
+    static void     FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing);
+
     //  The bytes of a position's stream whose zero bits more reads would
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
