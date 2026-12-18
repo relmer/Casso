@@ -235,4 +235,240 @@ public:
 
         Assert::IsFalse (pass.Build (plan, kTurn));
     }
+
+
+    static constexpr size_t  kCellCycles   = 4;
+    static constexpr size_t  kTurnCycles   = kTurn * kCellCycles;
+    static constexpr size_t  kSource       = 50000;
+    static constexpr size_t  kMarkerCycles = 44;    // rfind in RawWrite.s
+    static constexpr size_t  kWriteCycles  = 104;   // rgwrite in RawWrite.s
+
+    //  A wait's cycles as the module counts them (rgseg).
+    static size_t GetWaited (Byte longRounds, Byte shortRounds)
+    {
+        return longRounds * (size_t) 1284 + (shortRounds == 0 ? kPage : shortRounds) * 5 - 2;
+    }
+
+
+    //  A track's stream of `count` bytes that differ.
+    static RawWriteStream MakeTrack (size_t count)
+    {
+        RawWriteStream  track;
+
+
+
+        for (size_t i = 0; i < count; i++)
+        {
+            track.values.push_back ((Byte) (0x96 + i % 100));
+            track.zeros.push_back  (0);
+        }
+
+        return track;
+    }
+
+
+    //  At the marker's position, the stream is a wait as long as puts the
+    //  track's first byte at the cycles given, write mode, and the track.
+    TEST_METHOD (BuildAfterMarker_WaitsForTheCycles_ThenWritesTheTrack)
+    {
+        static constexpr size_t  kTolerance = 3;
+        static constexpr size_t  kBytes     = 100;
+
+        RawWriteStream  track = MakeTrack (kBytes);
+        RawWritePass    pass;
+
+
+
+        for (size_t cycles : { (size_t) 5000, (size_t) 100000, kTurnCycles + 777 })
+        {
+            size_t  stored = 0;
+
+            Assert::IsTrue (pass.BuildAfterMarker (track, kLow, kLow, cycles));
+
+            Assert::AreEqual (kLow, pass.position);
+            Assert::AreEqual (kLow, pass.markerPosition);
+            Assert::AreEqual (kBytes + 3, pass.count);
+            Assert::AreEqual (RawWritePass::kWrite, pass.stream[2]);
+            Assert::IsTrue   (std::equal (track.values.begin(), track.values.end(), pass.stream.begin() + 3));
+
+            stored = kMarkerCycles + GetWaited (pass.stream[0], pass.stream[1]) + kWriteCycles;
+
+            Assert::IsTrue ((stored > cycles ? stored - cycles : cycles - stored) <= kTolerance, std::format (L"Stored at {} for {}", stored, cycles).c_str());
+        }
+    }
+
+
+    //  From another position, the arm's steps come first, then the wait.
+    TEST_METHOD (BuildAfterMarker_StepsTheArm_ThenWaits)
+    {
+        RawWriteStream     track = MakeTrack (10);
+        RawWritePass       pass;
+        std::vector<Byte>  steps = { 3, 0, RawWritePass::kArmUp, 2 };
+
+
+
+        Assert::IsTrue (pass.BuildAfterMarker (track, kLow, kHigh, kTurnCycles));
+
+        Assert::AreEqual (kHigh, pass.position);
+        Assert::AreEqual (kLow,  pass.markerPosition);
+        Assert::AreEqual ((size_t) 10 + 3 * (steps.size() + 1), pass.count);
+
+        for (size_t part = 0; part < steps.size(); part++)
+        {
+            Assert::AreEqual (steps[part], pass.stream[3 * part + 2]);
+        }
+
+        Assert::AreEqual (RawWritePass::kWrite, pass.stream[3 * steps.size() + 2]);
+    }
+
+
+    //  Cycles too few for the arm to step and settle can't be built.
+    TEST_METHOD (BuildAfterMarker_Fails_SoonerThanTheArmSettles)
+    {
+        RawWriteStream  track = MakeTrack (10);
+        RawWritePass    pass;
+        size_t          least = RawWritePass::GetLeastAfterMarker (kLow, kHigh);
+
+
+
+        Assert::IsTrue  (least > RawWritePass::GetLeastAfterMarker (kLow, kLow));
+        Assert::IsTrue  (pass.BuildAfterMarker (track, kLow, kHigh, least));
+        Assert::IsFalse (pass.BuildAfterMarker (track, kLow, kHigh, least - 1));
+        Assert::AreEqual ((size_t) 0, pass.count);
+    }
+
+
+    //  The cycles after a marker are the difference of the two tracks' source
+    //  angles, less the marker's end and the lead of the track after, as a
+    //  fraction of a turn, and whole turns more to the least.
+    TEST_METHOD (GetCyclesAfterMarker_IsTheAngleBetweenTheSeams)
+    {
+        //  The same angle: a whole turn.
+        Assert::AreEqual (kTurnCycles, RawWritePass::GetCyclesAfterMarker (0, kSource, 0, 0, kSource, 0, 0, kTurn, 1000));
+
+        //  A quarter turn after.
+        Assert::AreEqual (kTurnCycles / 4, RawWritePass::GetCyclesAfterMarker (0, kSource, 0, kSource / 4, kSource, 0, 0, kTurn, 0));
+
+        //  Less a marker ending a fifth of a turn in, then a turn more to the least.
+        Assert::AreEqual (kTurnCycles / 20 + kTurnCycles, RawWritePass::GetCyclesAfterMarker (0, kSource, 0, kSource / 4, kSource, 0, kTurn / 5, kTurn, 20000));
+
+        //  The track after's lead is written ahead of its seam.
+        Assert::AreEqual (kTurnCycles / 4 - 512 * kCellCycles, RawWritePass::GetCyclesAfterMarker (0, kSource, 0, kSource / 4, kSource, 512, 0, kTurn, 0));
+
+        //  And the track before's lead puts its seam later.
+        Assert::AreEqual (kTurnCycles / 4 + 512 * kCellCycles, RawWritePass::GetCyclesAfterMarker (0, kSource, 512, kSource / 4, kSource, 0, 0, kTurn, 0));
+
+        //  A seam before the one before is most of a turn after it.
+        Assert::AreEqual (kTurnCycles * 3 / 4, RawWritePass::GetCyclesAfterMarker (kSource / 2, kSource, 0, kSource / 4, kSource, 0, 0, kTurn, 0));
+    }
+
+
+    //  `count` bytes that differ, from `ioNext` on.
+    static void AppendFiller (size_t count, Byte & ioNext, RawWriteStream & ioWritten)
+    {
+        static constexpr Byte  kFirst = 0x96;
+        static constexpr Byte  kLast  = 0xFE;
+
+
+
+        for (size_t i = 0; i < count; i++)
+        {
+            ioWritten.values.push_back (ioNext);
+            ioWritten.zeros.push_back  (0);
+
+            ioNext = ioNext == kLast ? kFirst : (Byte) (ioNext + 1);
+        }
+    }
+
+
+    //  A track as written: `lead` bytes, then for each marker a run of sync
+    //  bytes and the marker, each followed by `gap` bytes that differ.
+    static RawWriteStream MakeWritten (size_t lead, const std::vector<std::vector<Byte>> & markers, size_t gap)
+    {
+        static constexpr size_t  kSyncs = 6;
+
+        RawWriteStream  written;
+        Byte            next    = 0x96;
+
+
+
+        AppendFiller (lead, next, written);
+
+        for (const std::vector<Byte> & marker : markers)
+        {
+            written.values.insert (written.values.end(), kSyncs, (Byte) 0xFF);
+            written.zeros.insert  (written.zeros.end(),  kSyncs, (Byte) RawWriteStream::kSyncZeros);
+            written.values.insert (written.values.end(), marker.begin(), marker.end());
+            written.zeros.insert  (written.zeros.end(),  marker.size(), (Byte) 0);
+
+            AppendFiller (gap, next, written);
+        }
+
+        return written;
+    }
+
+    //  A fit with its seam at a source track's start.
+    static RawWriteFit MakeFit()
+    {
+        RawWriteFit  fit;
+
+
+
+        fit.sourceCells = kSource;
+
+        return fit;
+    }
+
+
+    static constexpr size_t  kGap = 40;
+
+    //  Of two markers, the one with the least wait to the track after.
+    TEST_METHOD (TryChooseMarker_ChoosesTheLeastWait)
+    {
+        std::vector<Byte>  first  = { 0xD5, 0xAA, 0x96, 0xFF - 1, 0xEB };
+        std::vector<Byte>  second = { 0xD4, 0xD5, 0xD6, 0xBA, 0xEA };
+        RawWriteStream     before = MakeWritten (kGap, { first, second }, kGap);
+        std::vector<Byte>  marker;
+        size_t             cycles = 0;
+
+
+
+        Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+        Assert::IsTrue (marker == second);
+
+        //  The second marker ends at its five bytes past the first's, the six
+        //  sync bytes and the gaps.
+        Assert::AreEqual (kTurnCycles - ((2 * kGap + 5 * 2) * 8 + 12 * 10) * kCellCycles, cycles);
+    }
+
+
+    //  A marker found twice in the track, or with zero bits after a byte, or
+    //  near the track's start or end, isn't chosen.
+    TEST_METHOD (TryChooseMarker_ChoosesOnlyAMarkerFoundOnce_AwayFromTheEnds)
+    {
+        std::vector<Byte>  once   = { 0xD4, 0xD5, 0xD6, 0xBA, 0xEA };
+        std::vector<Byte>  twice  = { 0xD5, 0xAA, 0x96, 0xBB, 0xEB };
+        std::vector<Byte>  marker;
+        RawWriteStream     before;
+        size_t             cycles = 0;
+
+
+
+        before = MakeWritten (kGap, { once, twice, twice }, kGap);
+        Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+        Assert::IsTrue (marker == once);
+
+        before = MakeWritten (kGap, { once }, kGap);
+        before.zeros[kGap + 6 + 2] = 1;
+        Assert::IsFalse (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+
+        before = MakeWritten (RawWritePass::kSpliceBytes - 7, { once }, kGap);
+        Assert::IsFalse (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+
+        before = MakeWritten (kGap, { once }, RawWritePass::kSpliceBytes - 1);
+        Assert::IsFalse (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+
+        before = MakeWritten (kGap, { once }, RawWritePass::kSpliceBytes);
+        Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
+    }
 };
