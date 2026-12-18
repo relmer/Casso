@@ -1337,10 +1337,13 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     Byte                                gap      = 0;
     bool                                canceled = false;
     std::string                         wrapped;
+    std::string                         cut;
     std::string                         arcsMessage;
     std::string                         variedMessage;
     std::string                         overrunMessage;
+    std::string                         cutMessage;
     int                                 wraps    = 0;
+    int                                 cuts     = 0;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
 
@@ -1427,8 +1430,16 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
 
         if (!track.stream.FitToTurn ((size_t) turn, fit))
         {
-            wrapped += std::format ("{}{}", wraps == 0 ? "" : ", ", track.position / 4.0);
-            wraps++;
+            if (fit.cutBytes > 0)
+            {
+                cut += std::format ("{}{}", cuts == 0 ? "" : ", ", track.position / 4.0);
+                cuts++;
+            }
+            else
+            {
+                wrapped += std::format ("{}{}", wraps == 0 ? "" : ", ", track.position / 4.0);
+                wraps++;
+            }
         }
 
         m_session.m_sink.OnActivity (RawWriteStream::DescribeTrack (track, fit));
@@ -1480,6 +1491,20 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     else if (wraps > 1)
     {
         operation.message = std::format ("Tracks {} are longer than the disk allows, so they wrapped around. This copy may not work.", wrapped);
+    }
+
+    if (cuts == 1)
+    {
+        cutMessage = std::format ("Track {} is longer than this drive's turn, so its last bytes were left out. This copy may not work.", cut);
+    }
+    else if (cuts > 1)
+    {
+        cutMessage = std::format ("Tracks {} are longer than this drive's turn, so their last bytes were left out. This copy may not work.", cut);
+    }
+
+    if (!cutMessage.empty())
+    {
+        operation.message = wraps > 0 ? operation.message + " " + cutMessage : cutMessage;
     }
 
 Error:

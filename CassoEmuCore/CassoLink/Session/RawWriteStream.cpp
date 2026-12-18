@@ -1352,14 +1352,18 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
 //  RawWriteStream::DescribeOverruns
 //
 //  As "Tracks too long for this drive, which will wrap around: 1 by 117
-//  bits, 4 by 18 bits."
+//  bits, 4 by 18 bits." Tracks whose last bytes are cut are listed in a
+//  second sentence: "Track too long for this drive, so its last bytes are
+//  left out: 6 by 40 bits."
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> & tracks, size_t cells)
 {
-    std::vector<std::string>  overruns;
+    std::vector<std::string>  wraps;
+    std::vector<std::string>  cuts;
     std::string               text;
+    std::string               cutText;
 
 
 
@@ -1373,22 +1377,34 @@ std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> &
             continue;
         }
 
-        overruns.push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written + fit.cutCells - fit.longest));
+        (fit.cutBytes > 0 ? cuts : wraps).push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written + fit.cutCells - fit.longest));
     }
 
-    if (overruns.empty())
+    if (!wraps.empty())
     {
-        return text;
+        text = wraps.size() == 1 ? "Track too long for this drive, which will wrap around: " : "Tracks too long for this drive, which will wrap around: ";
+
+        for (size_t each = 0; each < wraps.size(); each++)
+        {
+            text += (each == 0 ? "" : ", ") + wraps[each];
+        }
+
+        text += ".";
     }
 
-    text = overruns.size() == 1 ? "Track too long for this drive, which will wrap around: " : "Tracks too long for this drive, which will wrap around: ";
-
-    for (size_t each = 0; each < overruns.size(); each++)
+    if (!cuts.empty())
     {
-        text += (each == 0 ? "" : ", ") + overruns[each];
+        cutText = cuts.size() == 1 ? "Track too long for this drive, so its last bytes are left out: " : "Tracks too long for this drive, so their last bytes are left out: ";
+
+        for (size_t each = 0; each < cuts.size(); each++)
+        {
+            cutText += (each == 0 ? "" : ", ") + cuts[each];
+        }
+
+        text += (text.empty() ? "" : " ") + cutText + ".";
     }
 
-    return text + ".";
+    return text;
 }
 
 

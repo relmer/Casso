@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "CassoLink/Session/RawWriteStream.h"
+#include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/FluxBitView.h"
 #include "Machines/Apple2/Common/TrackBitReader.h"
@@ -684,10 +685,34 @@ public:
 
         text = RawWriteStream::DescribeOverruns (tracks, packed.size() - 100);
 
-        Assert::IsTrue (text.starts_with ("Track too long for this drive"), std::wstring (text.begin(), text.end()).c_str());
-        Assert::IsTrue (text.find ("1 by ") != std::string::npos);
+        Assert::IsTrue (text.starts_with ("Track too long for this drive, so its last bytes are left out: 1 by "), TextEncoding::NarrowToWide (text).c_str());
         Assert::IsTrue (text.find ("2 by ") == std::string::npos);
+        Assert::IsTrue (text.find ("wrap") == std::string::npos);
         Assert::IsTrue (RawWriteStream::DescribeOverruns (tracks, packed.size() + 1000).empty());
+    }
+
+
+    //  Several cut tracks are listed in one sentence.
+    TEST_METHOD (DescribeOverruns_ListsSeveralCutTracks)
+    {
+        Bits                        packed;
+        std::vector<RawWriteTrack>  tracks (2);
+        std::string                 text;
+
+
+
+        MakePackedTrack (packed);
+
+        tracks[0].position = 4;
+        tracks[1].position = 8;
+        RawWriteStream::FromBits (packed, tracks[0].stream);
+        RawWriteStream::FromBits (packed, tracks[1].stream);
+
+        text = RawWriteStream::DescribeOverruns (tracks, packed.size() - 100);
+
+        Assert::IsTrue (text.starts_with ("Tracks too long for this drive, so their last bytes are left out: 1 by "), TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find (", 2 by ") != std::string::npos);
+        Assert::IsTrue (text.ends_with (" bits."));
     }
 
 
