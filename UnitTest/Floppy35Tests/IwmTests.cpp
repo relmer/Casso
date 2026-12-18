@@ -393,6 +393,26 @@ public:
     }
 
 
+    //  The timer starts when the motor switch turns off. Another access to
+    //  the off switch doesn't restart it.
+    TEST_METHOD (MotorOff_ARepeatAccessDoesNotRestartTheTimer)
+    {
+        constexpr uint64_t  kRepeatNs = 1'000'000'000;
+        constexpr uint64_t  kAfterNs  = 1'172'000'000;
+
+        Iwm  iwm;
+
+
+
+        iwm.Access (kMotorOn, false, 0, 0);
+        iwm.Access (kMotorOff, false, 0, 0);
+        iwm.Access (kMotorOff, false, 0, kRepeatNs);
+
+        iwm.AdvanceTo (kAfterNs);
+        Assert::IsFalse (iwm.IsEnabled());
+    }
+
+
     //  After the enable is turned off, the drive runs for 2^23 periods of
     //  the 7M clock, about 1.17 seconds, unless the mode's timer bit is set.
     TEST_METHOD (MotorOff_WaitsForTheTimer)

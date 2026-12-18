@@ -332,7 +332,11 @@ void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
             m_enabled         = true;
             m_motorOffPending = false;
         }
-        else if (m_enabled && (m_mode & kModeNoTimer) == 0)
+        else if (!IsMotorSwitchOn())
+        {
+            //  Already off: the timer starts only when the switch turns off.
+        }
+        else if ((m_mode & kModeNoTimer) == 0)
         {
             m_motorOffPending = true;
             m_motorOffAt      = nowNs + kMotorOffNs;
