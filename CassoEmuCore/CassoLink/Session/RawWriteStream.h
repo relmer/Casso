@@ -149,11 +149,17 @@ public:
     //  that the write, with the cells the module writes around it, is longer
     //  than `cells`, one turn of the drive: its end then overlaps its start,
     //  on those sync bytes only. For a stream too long for that, sync bytes
-    //  are dropped from the run at its end, then bits from its longest runs
-    //  of zero bits, which are weak-bit stretches, to no fewer than
-    //  s_kWeakZeros, then sync bytes from runs between sectors. False when
-    //  the excess can't be dropped. outFit has what was added and dropped.
+    //  are dropped from the run at its end, then filler from the gaps
+    //  between sectors (DropGapFiller), then bits from its longest runs of
+    //  zero bits, which are weak-bit stretches, to no fewer than
+    //  s_kWeakZeros. False when the excess can't be dropped. outFit has what
+    //  was added and dropped.
     bool    FitToTurn (size_t cells, RawWriteFit & outFit);
+
+    //  One line for the tracks too long for a turn of `cells` after
+    //  FitToTurn, with the bits each is over by, or none when every track
+    //  fits. Tracks written as arcs are left out.
+    static std::string  DescribeOverruns (const std::vector<RawWriteTrack> & tracks, size_t cells);
 
     //  The bits the stream writes, one to a byte, for a check of FromBits.
     void    ToBits (std::vector<uint8_t> & outBits) const;
@@ -189,7 +195,7 @@ private:
     static constexpr size_t  s_kDriftShare    = 500;      // a fitted track's margin under the longest fit, as a share of the turn
     static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
     static constexpr size_t  s_kPrologBytes   = 3;        // a prolog's bytes
-    static constexpr size_t  s_kFieldBytes    = 350;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
+    static constexpr size_t  s_kFieldBytes    = 349;      // a 6-and-2 data field: its prolog, 343 bytes, and its epilog
     static constexpr size_t  s_kWeakZeros     = 16;       // the fewest zero bits FitToTurn leaves in a weak-bit run it shortens, and the shortest run written as weak
     static constexpr Byte    s_kWeakFlux      = 0x80;     // a weak-bit run's filler byte: one flux change, then seven cells with none
     static constexpr size_t  s_kSectorBytes   = 16;       // the bytes from a D5 AA that IsOffCenterRead looks for in the tracks beside
@@ -216,17 +222,22 @@ private:
     //  of the self-sync bytes the module writes after it.
     static constexpr size_t  s_kTailSyncs     = 4;
 
-    //  The fewest sync bytes in a run between sectors after FitToTurn.
+    //  The fewest sync bytes in a run between sectors after FitToTurn: five
+    //  for a drive to frame bytes from any bit it starts reading at, and one
+    //  for the drive's speed. No sync byte is dropped from a run with fewer.
     static constexpr size_t  s_kGapSyncs      = 6;
 
     //  The most cells a stream can have, for a turn of `cells`, when its sync
     //  bytes ahead of the seam are `headCells`.
     static size_t  GetLongestFit (size_t cells, size_t headCells);
 
-    //  Drops one sync byte from the longest run of more than s_kGapSyncs in
-    //  the bytes from `first` up to `end`, and its cells from ioTotal. False
-    //  when no run is that long.
-    bool  DropGapSync (size_t first, size_t end, size_t & ioTotal);
+    //  Drops one byte of filler between sectors, in the bytes from `first` up
+    //  to `end`, and its cells from ioTotal. A gap is a run of one byte with
+    //  a sync byte in it. Its filler is its bytes with no zero bits after,
+    //  such as the 8-bit $FF ahead of nordbert's sync bytes, and its sync
+    //  bytes past s_kGapSyncs. The byte comes from the gap with the most
+    //  filler, so that every gap is trimmed evenly. False when no gap has filler.
+    bool  DropGapFiller (size_t first, size_t end, size_t & ioTotal);
 
     //  `bits` split into bytes of eight bits each and the zero bits after,
     //  with outStarts each byte's first bit.
@@ -237,7 +248,10 @@ private:
     static size_t  FindByteStart (std::span<const uint8_t> bits);
 
     //  The longest run of sync bytes, which may wrap past the end: its first
-    //  byte and length. False for none.
+    //  byte and length. False for none. A run right ahead of a data prolog
+    //  is passed over: sync bytes added there would push a sector's data
+    //  field past where a reader looks for it after the address field, as
+    //  they did to one sector of each of Ultima I's tracks.
     bool  FindSyncRun (size_t & outAt, size_t & outLength) const;
 
     //  Whether a position is one a plan's arcs and erases are written over.
@@ -276,7 +290,12 @@ private:
     //  The stream turned to its seam and fitted to a turn of `cells`.
     void  FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, bool sync, RawWriteFit & outFit);
 
-    bool  IsSyncByte (size_t at) const { return values[at] == s_kSyncValue && zeros[at] >= 1 && zeros[at] <= kSyncZeros; }
+    //  Whether a byte is a self-sync byte: one with one or two zero bits after
+    //  it. Most disks use $FF; Ultima III's gaps are runs of 10-bit $D7.
+    bool  IsSyncByte (size_t at) const { return zeros[at] >= 1 && zeros[at] <= kSyncZeros; }
+
+    //  Whether a D5 AA AD data prolog starts at a byte.
+    bool  IsDataProlog (size_t at) const;
 };
 
 

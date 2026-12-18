@@ -1339,6 +1339,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     std::string                         wrapped;
     std::string                         arcsMessage;
     std::string                         variedMessage;
+    std::string                         overrunMessage;
     int                                 wraps    = 0;
     RawWritePass                        pass;
     bool                                arcsFit  = true;
@@ -1381,6 +1382,13 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     if (!variedMessage.empty())
     {
         m_session.m_sink.OnActivity (variedMessage);
+    }
+
+    overrunMessage = RawWriteStream::DescribeOverruns (tracks, (size_t) turn);
+
+    if (!overrunMessage.empty())
+    {
+        m_session.m_sink.OnActivity (overrunMessage);
     }
 
     for (size_t i = 0; i < tracks.size(); i++)

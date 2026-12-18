@@ -417,6 +417,250 @@ public:
     }
 
 
+    static constexpr size_t  kGappedSectors = 16;
+    static constexpr size_t  kAddressBytes  = 14;     // D5 AA 96, eight bytes, DE AA EB
+    static constexpr size_t  kFieldBytes    = 349;    // D5 AA AD, 343 bytes, DE AA EB
+
+    //  A track of 6-and-2 sectors. Each gap ahead of an address field is
+    //  `plain` bytes of `gapValue` with no zero bits after, then `syncs` of
+    //  it as 10-bit sync bytes; `fieldGap` $FF sync bytes go between each
+    //  address field and its data field.
+    static void MakeGappedTrack (Byte gapValue, size_t plain, size_t syncs, size_t fieldGap, Bits & outBits, std::vector<std::vector<Byte>> & outFields)
+    {
+        std::vector<Byte>  random (kGappedSectors * (kAddressBytes + kFieldBytes));
+        size_t             next = 0;
+
+
+
+        FillRandom (random);
+        outFields.clear();
+
+        for (size_t sector = 0; sector < kGappedSectors; sector++)
+        {
+            std::vector<Byte>  field = { 0xD5, 0xAA, 0xAD };
+
+            for (size_t i = 0; i < plain; i++)
+            {
+                AppendByte (gapValue, 0, outBits);
+            }
+
+            for (size_t i = 0; i < syncs; i++)
+            {
+                AppendByte (gapValue, RawWriteStream::kSyncZeros, outBits);
+            }
+
+            for (Byte value : { 0xD5, 0xAA, 0x96 })
+            {
+                AppendByte (value, 0, outBits);
+            }
+
+            for (size_t i = 0; i < kAddressBytes - 6; i++)
+            {
+                AppendByte (random[next++], 0, outBits);
+            }
+
+            for (Byte value : { 0xDE, 0xAA, 0xEB })
+            {
+                AppendByte (value, 0, outBits);
+            }
+
+            for (size_t i = 0; i < fieldGap; i++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, outBits);
+            }
+
+            for (size_t i = 0; i < kFieldBytes - 6; i++)
+            {
+                field.push_back (random[next++]);
+            }
+
+            field.insert (field.end(), { 0xDE, 0xAA, 0xEB });
+
+            for (Byte value : field)
+            {
+                AppendByte (value, 0, outBits);
+            }
+
+            outFields.push_back (std::move (field));
+        }
+    }
+
+
+    //  The bytes of `gapValue` ahead of each address field but the first,
+    //  which is next to the seam.
+    static std::vector<size_t> GetGaps (const RawWriteStream & stream, Byte gapValue)
+    {
+        std::vector<size_t>  gaps;
+        size_t               run = 0;
+
+
+
+        for (size_t at = 0; at + 2 < stream.values.size(); at++)
+        {
+            if (stream.values[at] == 0xD5 && stream.values[at + 1] == 0xAA && stream.values[at + 2] == 0x96)
+            {
+                gaps.push_back (run);
+            }
+
+            run = (stream.values[at] == gapValue && stream.zeros[at] <= RawWriteStream::kSyncZeros) ? run + 1 : 0;
+        }
+
+        gaps.erase (gaps.begin());
+
+        return gaps;
+    }
+
+
+    static void AssertFieldsWhole (const RawWriteStream & stream, const std::vector<std::vector<Byte>> & fields)
+    {
+        for (const std::vector<Byte> & field : fields)
+        {
+            Assert::IsTrue (std::search (stream.values.begin(), stream.values.end(), field.begin(), field.end()) != stream.values.end(), L"Every data field is whole");
+        }
+    }
+
+
+    //  Ultima III's gaps are runs of 10-bit $D7, which are trimmed like
+    //  $FF sync bytes, by the same few bytes from each gap.
+    TEST_METHOD (FitToTurn_TrimsGapsEvenly_OfAnySyncByte)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+        std::vector<size_t>             gaps;
+
+
+
+        MakeGappedTrack (0xD7, 0, 20, 6, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 600, fit));
+
+        gaps = GetGaps (stream, 0xD7);
+
+        Assert::IsTrue (*std::ranges::max_element (gaps) < 20, L"The gaps are trimmed");
+        Assert::IsTrue (*std::ranges::max_element (gaps) - *std::ranges::min_element (gaps) <= 1, L"The gaps are trimmed evenly");
+        Assert::IsTrue (*std::ranges::min_element (gaps) >= 6, L"Each gap has enough sync bytes for a drive to frame bytes");
+        Assert::AreEqual ((size_t) 0, fit.weakCells);
+        AssertFieldsWhole (stream, fields);
+    }
+
+
+    //  nordbert's gaps are twenty 8-bit $FF bytes and then four sync bytes.
+    //  The 8-bit bytes are filler and are trimmed; no sync byte is dropped.
+    TEST_METHOD (FitToTurn_TrimsTheEightBitFiller_AheadOfSyncBytes)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+        std::vector<size_t>             syncs (1, 0);
+
+
+
+        MakeGappedTrack (0xFF, 20, 4, 6, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 400, fit));
+        AssertFieldsWhole (stream, fields);
+
+        for (size_t at = 0; at + 2 < stream.values.size(); at++)
+        {
+            if (stream.values[at] == 0xD5 && stream.values[at + 1] == 0xAA && stream.values[at + 2] == 0x96)
+            {
+                Assert::IsTrue (syncs.back() >= 4, L"Each gap keeps its sync bytes");
+                syncs.push_back (0);
+            }
+
+            syncs.back() = (stream.values[at] == 0xFF && stream.zeros[at] == RawWriteStream::kSyncZeros) ? syncs.back() + 1 : 0;
+        }
+    }
+
+
+    //  Ultima I's longest sync run is between an address field and its data
+    //  field. The seam isn't put there, since the sync bytes added at the
+    //  seam would put the data field past where a reader looks for it.
+    TEST_METHOD (FitToTurn_DoesntPutTheSeam_BetweenAnAddressAndItsData)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+        size_t                          address = 0;
+
+
+
+        MakeGappedTrack (0xFF, 0, 8, 9, bits, fields);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() + 800, fit));
+        Assert::IsTrue (fit.addedSyncs > 50, L"Sync bytes are added at the seam");
+
+        for (size_t at = 0; at + 2 < stream.values.size(); at++)
+        {
+            if (stream.values[at] == 0xD5 && stream.values[at + 1] == 0xAA && stream.values[at + 2] == 0x96)
+            {
+                address = at;
+            }
+
+            if (stream.values[at] == 0xD5 && stream.values[at + 1] == 0xAA && stream.values[at + 2] == 0xAD)
+            {
+                Assert::IsTrue (at - address < kAddressBytes + 16, L"Each data field follows its address field closely");
+            }
+        }
+    }
+
+
+    //  A track with gaps and a weak-bit stretch is fitted from its gaps, and
+    //  the stretch, which a protection can time, stays as long as it is.
+    TEST_METHOD (FitToTurn_TrimsGaps_BeforeWeakBits)
+    {
+        Bits                            bits;
+        RawWriteStream                  stream;
+        RawWriteFit                     fit;
+        std::vector<std::vector<Byte>>  fields;
+
+
+
+        MakeGappedTrack (0xFF, 0, 20, 6, bits, fields);
+        bits.insert (bits.begin() + 3000 * 8, 100, 0);
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+        Assert::AreEqual ((size_t) 0, fit.weakCells);
+    }
+
+
+    //  The tracks that will wrap are listed before the write, each with the
+    //  bits it is over by.
+    TEST_METHOD (DescribeOverruns_ListsTheTracksThatWrap)
+    {
+        Bits                        packed;
+        Bits                        shorter;
+        std::vector<RawWriteTrack>  tracks (2);
+        std::string                 text;
+
+
+
+        MakePackedTrack (packed);
+        shorter.assign (packed.begin(), packed.end() - 2000);
+
+        tracks[0].position = 4;
+        tracks[1].position = 8;
+        RawWriteStream::FromBits (packed,  tracks[0].stream);
+        RawWriteStream::FromBits (shorter, tracks[1].stream);
+
+        text = RawWriteStream::DescribeOverruns (tracks, packed.size() - 100);
+
+        Assert::IsTrue (text.starts_with ("Track too long for this drive"), std::wstring (text.begin(), text.end()).c_str());
+        Assert::IsTrue (text.find ("1 by ") != std::string::npos);
+        Assert::IsTrue (text.find ("2 by ") == std::string::npos);
+        Assert::IsTrue (RawWriteStream::DescribeOverruns (tracks, packed.size() + 1000).empty());
+    }
+
+
     //  A packed track longer than the turn can't be fitted, since only sync
     //  bytes are dropped.
     TEST_METHOD (FitToTurn_WithNoSyncGap_FailsPastTheTurn)

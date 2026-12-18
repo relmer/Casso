@@ -164,6 +164,11 @@ bool RawWriteStream::FindSyncRun (size_t & outAt, size_t & outLength) const
             run++;
         }
 
+        if (run < count && IsDataProlog ((at + run) % count))
+        {
+            continue;
+        }
+
         if (run > outLength)
         {
             outAt     = at;
@@ -475,17 +480,34 @@ bool RawWriteStream::IsInDataField (size_t at) const
 
 
 
-    for (size_t back = s_kPrologBytes; back <= std::min (count, s_kFieldBytes); back++)
+    for (size_t back = s_kPrologBytes; back < std::min (count, s_kFieldBytes); back++)
     {
-        size_t  first = (at + count - back) % count;
-
-        if (values[first] == s_kPrologFirst && values[(first + 1) % count] == s_kPrologSecond && values[(first + 2) % count] == s_kDataThird)
+        if (IsDataProlog ((at + count - back) % count))
         {
             return true;
         }
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::IsDataProlog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteStream::IsDataProlog (size_t at) const
+{
+    size_t  count = values.size();
+
+
+
+    return values[at] == s_kPrologFirst && values[(at + 1) % count] == s_kPrologSecond && values[(at + 2) % count] == s_kDataThird;
 }
 
 
@@ -561,8 +583,22 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
         outFit.tailSyncs++;
     }
 
+    //  Then filler from the gaps between sectors, evenly.
+    while (total > GetLongestFit (cells, headCells))
+    {
+        bool  dropped = DropGapFiller (headSyncs, values.size() - tailSyncs, total);
+
+        if (!dropped)
+        {
+            break;
+        }
+
+        outFit.gapSyncs++;
+    }
+
     //  A weak-bit stretch is a long run of zero bits, which reads as noise at
-    //  any length, so the longest runs give up bits next.
+    //  any length, so the longest runs are shortened last. A protection can
+    //  time a stretch, so it is shortened only when the gaps are spent.
     while (total > GetLongestFit (cells, headCells))
     {
         auto    longest = std::max_element (zeros.begin(), zeros.end());
@@ -579,20 +615,6 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
         outFit.weakCells += cut;
     }
 
-    //  Then the longest runs of sync bytes between sectors, one sync byte at
-    //  a time, to no fewer than s_kGapSyncs.
-    while (total > GetLongestFit (cells, headCells))
-    {
-        bool  dropped = DropGapSync (headSyncs, values.size() - tailSyncs, total);
-
-        if (!dropped)
-        {
-            break;
-        }
-
-        outFit.gapSyncs++;
-    }
-
     //  A drive's speed drifts from the turn it was timed at, so a track that
     //  fits within a few cells can run its end past the sync bytes ahead of
     //  the seam: Zork II's track 19 fit by one cell and lost the sector after
@@ -600,7 +622,7 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
     //  1/s_kDriftShare of the turn, where there are enough.
     while (total + cells / s_kDriftShare > GetLongestFit (cells, headCells) && total <= GetLongestFit (cells, headCells))
     {
-        bool  dropped = DropGapSync (headSyncs, values.size() - tailSyncs, total);
+        bool  dropped = DropGapFiller (headSyncs, values.size() - tailSyncs, total);
 
         if (!dropped)
         {
@@ -621,37 +643,55 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  RawWriteStream::DropGapSync
+//  RawWriteStream::DropGapFiller
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool RawWriteStream::DropGapSync (size_t first, size_t end, size_t & ioTotal)
+bool RawWriteStream::DropGapFiller (size_t first, size_t end, size_t & ioTotal)
 {
-    size_t  bestAt  = 0;
-    size_t  bestRun = 0;
-    size_t  at      = first;
+    size_t  bestAt    = 0;
+    size_t  bestSpare = 0;
+    size_t  at        = first;
 
 
 
     while (at < end)
     {
-        size_t  run = 0;
+        size_t  run        = 0;
+        size_t  syncs      = 0;
+        size_t  syncAt     = end;
+        size_t  plainAt    = end;
+        size_t  plainSpare = 0;
+        size_t  syncSpare  = 0;
 
-        while (at + run < end && IsSyncByte (at + run))
+        while (at + run < end && values[at + run] == values[at] && zeros[at + run] <= kSyncZeros)
         {
+            size_t &  firstAt = IsSyncByte (at + run) ? syncAt : plainAt;
+
+            firstAt = std::min (firstAt, at + run);
+            syncs  += IsSyncByte (at + run) ? 1 : 0;
             run++;
         }
 
-        if (run > bestRun)
+        //  A run's bytes with no zero bits after are filler only when it is
+        //  a gap, and not the end of a data field.
+        if (syncs > 0 && plainAt != end && !IsInDataField (at))
         {
-            bestAt  = at;
-            bestRun = run;
+            plainSpare = run - syncs;
+        }
+
+        syncSpare = syncs > s_kGapSyncs ? syncs - s_kGapSyncs : 0;
+
+        if (plainSpare + syncSpare > bestSpare)
+        {
+            bestSpare = plainSpare + syncSpare;
+            bestAt    = plainSpare > 0 ? plainAt : syncAt;
         }
 
         at += std::max<size_t> (run, 1);
     }
 
-    if (bestRun <= s_kGapSyncs)
+    if (bestSpare == 0)
     {
         return false;
     }
@@ -1229,6 +1269,54 @@ std::string RawWriteStream::DescribeTrack (const RawWriteTrack & track, const Ra
     text += dropped.empty() ? "" : ".";
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::DescribeOverruns
+//
+//  As "Tracks too long for this drive, which will wrap around: 1 by 117
+//  bits, 4 by 18 bits."
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWriteStream::DescribeOverruns (const std::vector<RawWriteTrack> & tracks, size_t cells)
+{
+    std::vector<std::string>  overruns;
+    std::string               text;
+
+
+
+    for (const RawWriteTrack & track : tracks)
+    {
+        RawWriteStream  stream = track.stream;
+        RawWriteFit     fit;
+
+        if (track.plan != nullptr || stream.FitToTurn (cells, fit))
+        {
+            continue;
+        }
+
+        overruns.push_back (std::format ("{} by {} bits", FormatPosition (track.position), fit.written - fit.longest));
+    }
+
+    if (overruns.empty())
+    {
+        return text;
+    }
+
+    text = overruns.size() == 1 ? "Track too long for this drive, which will wrap around: " : "Tracks too long for this drive, which will wrap around: ";
+
+    for (size_t each = 0; each < overruns.size(); each++)
+    {
+        text += (each == 0 ? "" : ", ") + overruns[each];
+    }
+
+    return text + ".";
 }
 
 
