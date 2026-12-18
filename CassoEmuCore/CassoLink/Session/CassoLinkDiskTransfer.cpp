@@ -1356,8 +1356,7 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     CHR (hr);
 
     //  Timing the drive uses the buffers the module is loaded on, so the
-    //  module is loaded after. A blank disk's track 0 is formatted to be
-    //  timed, since a track longer than the turn overwrites its start.
+    //  module is loaded after. Track 0 is formatted to time the drive.
     hr = TimeDriveForFormat (operation.drive, gap);
     CHR (hr);
 
@@ -1819,9 +1818,15 @@ Error:
 //  CassoLinkDiskTransfer::TimeDriveForFormat
 //
 //  The drive's revolution timed on track 0, and the gap after each sector
-//  that fits 16 sectors in it. A track 0 with no sector 0, as on a blank
-//  disk, is formatted first with the program's own gap, which fits a drive
-//  up to about 4% fast. A drive that cannot be timed gets the program's gap.
+//  that fits 16 sectors in it. Track 0 is formatted first with the
+//  program's gap, which fits a drive up to about 4% fast, because the
+//  timing counts the bits on track 0: only a track this drive wrote in one
+//  pass has exactly one turn of this drive's bits. Every caller is about to
+//  overwrite the disk. A drive that cannot be timed gets the program's gap.
+//
+//  A revolution timed earlier this connection is reused only when it was
+//  timed on a track this drive formatted. A read times the disk as it is,
+//  so its revolution is the turn of whichever drive wrote track 0.
 //
 //  Only a real Apple's drive is timed (IsTimed). An emulated drive turns at
 //  300 rpm.
@@ -1833,6 +1838,7 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForFormat (int drive, Byte & outGap)
     HRESULT          hr          = S_OK;
     CassoLinkStatus  status;
     double           revolution  = 0.0;
+    size_t           index       = (size_t) drive - 1;
 
 
 
@@ -1840,25 +1846,24 @@ HRESULT CassoLinkDiskTransfer::TimeDriveForFormat (int drive, Byte & outGap)
 
     BAIL_OUT_IF (!IsTimed(), S_OK);
 
-    //  A drive's speed is its own, not its disk's: timed once a connection.
-    revolution = m_revolutionMs[(size_t) drive - 1];
-    BAIL_OUT_IF (revolution > 0.0, S_OK);
+    revolution = m_revolutionMs[index];
+    BAIL_OUT_IF (revolution > 0.0 && m_isTimedOnWrittenTrack[index], S_OK);
+
+    revolution = 0.0;
+
+    hr = m_session.m_host->FormatTrack ((Byte) drive, 0, 254, status);
+    CHR (hr);
+
+    hr = CassoLinkSession::FromStatusError (status.error);
+    CHR (hr);
 
     hr = TimeDriveByCycles (drive, revolution);
     CHR (hr);
 
-    if (revolution == 0.0)
-    {
-        hr = m_session.m_host->FormatTrack ((Byte) drive, 0, 254, status);
-        CHR (hr);
-
-        hr = TimeDriveByCycles (drive, revolution);
-        CHR (hr);
-    }
-
     BAIL_OUT_IF (revolution == 0.0, S_OK);
 
-    m_revolutionMs[(size_t) drive - 1] = revolution;
+    m_revolutionMs[index]          = revolution;
+    m_isTimedOnWrittenTrack[index] = true;
     m_session.m_sink.OnActivity (DescribeDriveSpeed (drive, revolution));
 
 Error:
@@ -1875,9 +1880,11 @@ Error:
 //
 //  CassoLinkDiskTransfer::TimeDriveForLayout
 //
-//  As for a format, the drive is timed on track 0 once a connection, and
-//  only on a real Apple. A disk being read is never formatted, so a drive
-//  whose track 0 has no sector 0 gets the bits of a turn at 300 rpm.
+//  The drive is timed on track 0 once a connection, and only on a real
+//  Apple. A disk being read is never formatted, so the timing counts the
+//  bits of track 0 as it is, and the result is the turn of whichever drive
+//  wrote it. A revolution timed for a write is reused here. A drive whose
+//  track 0 has no sector 0 gets the bits of a turn at 300 rpm.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

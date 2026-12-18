@@ -131,6 +131,7 @@ private:
 
     CassoLinkSession  & m_session;
 
-    std::array<double, CassoLinkSessionTypes::kDriveCount>  m_revolutionMs = {};   // each drive's, once timed this connection
-    uint64_t                                                m_commitTag    = 1;
+    std::array<double, CassoLinkSessionTypes::kDriveCount>  m_revolutionMs          = {};   // each drive's, once timed this connection
+    std::array<bool,   CassoLinkSessionTypes::kDriveCount>  m_isTimedOnWrittenTrack = {};   // m_revolutionMs timed on a track 0 this drive formatted
+    uint64_t                                                m_commitTag             = 1;
 };

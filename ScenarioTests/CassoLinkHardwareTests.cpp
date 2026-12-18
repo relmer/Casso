@@ -243,16 +243,15 @@ public:
         });
 
         //  The drive is timed in the Apple's cycles, as a write from Casso
-        //  Explorer times it (CassoLinkDiskTransfer::TimeDriveByCycles).
+        //  Explorer times it (CassoLinkDiskTransfer::TimeDriveForFormat).
+        //  The timing counts the bits on track 0, so track 0 is formatted
+        //  first: a track another drive wrote, or this drive at another
+        //  speed, has another drive's turn of bits.
+        log << "Track 0 is formatted to time the drive.\n";
+        AssertSucceeded (host.FormatTrack ((Byte) drive, 0, 254, status));
+        Assert::AreEqual ((int) CassoLinkHost::kErrorNone, (int) status.error, L"Track 0 is formatted");
         AssertSucceeded (host.BuildCaptureModule (capture));
         AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
-
-        if (cycles == 0.0)
-        {
-            log << "Track 0 has no marker to time the drive by, so it is formatted.\n";
-            AssertSucceeded (host.FormatTrack ((Byte) drive, 0, 254, status));
-            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
-        }
 
         Assert::IsTrue (cycles > 0.0, L"The drive is timed");
 
