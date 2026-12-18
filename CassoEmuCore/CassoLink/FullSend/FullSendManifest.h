@@ -126,6 +126,7 @@ public:
     static constexpr const char *  kBootDidNotBoot  = "did-not-boot";
     static constexpr const char *  kBootNotBootable = "not-bootable";
     static constexpr const char *  kBootUnclear     = "unclear";
+    static constexpr const char *  kBootNotTested   = "not-tested";
     static constexpr const char *  kCheckOk         = "ok";
     static constexpr const char *  kCheckSuspect    = "suspect";
     static constexpr const char *  kCheckBad        = "bad";

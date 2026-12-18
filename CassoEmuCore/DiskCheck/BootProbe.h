@@ -29,6 +29,7 @@ enum class BootVerdict
     Booted,
     DidNotBoot,
     NotBootable,
+    NotTested,                                        // the disk is for a machine or card Casso doesn't emulate; the reason indicates which
 };
 
 struct BootReport
@@ -63,7 +64,9 @@ struct BootReport
 //  boot: the screen is as it was when the drive started, at the limit; or
 //  the machine is at the monitor's prompt, or at BASIC's after an error;
 //  or the trace at the end has direct evidence of a crash. Not bootable:
-//  the screen has ProDOS's message that it found no system file. Any other
+//  the screen has ProDOS's message that it found no system file. Not
+//  tested: the disk is for an Apple ///, an Apple IIgs, or a Z-80 card,
+//  which Casso doesn't emulate. Any other
 //  end, such as a short loop with no I/O, is unclear. The run ends once booted has been true
 //  for bootedSlices slices.
 //
@@ -214,7 +217,7 @@ public:
     static bool         IsBlank      (const std::vector<std::string> & rows, bool isTextMode, const std::vector<uint32_t> & frame);
 
     //  The verdict as the manifest has it: booted, did-not-boot,
-    //  not-bootable or unclear.
+    //  not-bootable, not-tested or unclear.
     static const char * GetVerdictName (BootVerdict verdict);
 
     //  The machine's screen as Casso draws it on a color monitor.
@@ -227,6 +230,20 @@ public:
     //  memory: a load that failed and fell to the ROM's BASIC. A disk that
     //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
     static bool         IsBarePrompt (const Trace & trace);
+
+    //  Whether an image's first sector is Apple /// boot code: the SOS
+    //  loader, or code that addresses $A000 to $A1FF, where the Apple ///
+    //  loads it, and not $0800 to $08FF, where an Apple II loads it.
+    static bool         IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format);
+
+    //  Whether main memory has a CP/M loader's text, as a CP/M disk loads
+    //  before it starts a Z-80 card.
+    static bool         HasCpmInMemory (MachineHost & host);
+
+    //  A not-tested verdict's reasons.
+    static constexpr const char *  kpszNoApple3 = "Apple /// not available";
+    static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
+    static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
 
 private:
     static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);

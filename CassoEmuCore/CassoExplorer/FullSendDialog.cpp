@@ -980,6 +980,7 @@ std::wstring FullSendPanel::DescribeStatus (const FullSendRow & row)
                                  : row.boot == FullSendManifest::kBootDidNotBoot  ? L", did not boot"
                                  : row.boot == FullSendManifest::kBootNotBootable ? L", not bootable"
                                  : row.boot == FullSendManifest::kBootUnclear     ? L", boot unclear"
+                                 : row.boot == FullSendManifest::kBootNotTested   ? L", not tested"
                                                                                   : L"";
     const wchar_t  * check       = row.fsCheck == FullSendManifest::kCheckOk                     ? L", file system OK"
                                  : row.fsCheck == FullSendManifest::kCheckSuspect                ? L", file system possible inconsistencies"

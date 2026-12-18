@@ -67,6 +67,9 @@ Entries before versioning was introduced use dates only.
 - Fix a heap corruption crash when two machines start at the same time.
 - Fix boot checks of 800K and hard disk images that failed with no machine
   when two ran at once.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, with the machine
+  or card Casso doesn't emulate, such as "Not tested (Apple /// not
+  available)." They were marked booted, failed, or unclear.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.

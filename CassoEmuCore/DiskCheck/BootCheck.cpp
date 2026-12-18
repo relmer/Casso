@@ -400,6 +400,21 @@ bool BootCheck::IsThirteenSector (const std::vector<Byte> & image, DiskFormat fo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootCheck::IsFinal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsFinal (BootVerdict verdict)
+{
+    return verdict == BootVerdict::Booted || verdict == BootVerdict::NotBootable || verdict == BootVerdict::NotTested;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootCheck::IsBetter
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -410,7 +425,8 @@ bool BootCheck::IsBetter (BootVerdict verdict, BootVerdict than)
     {
         switch (each)
         {
-            case BootVerdict::Booted:      return 3;
+            case BootVerdict::Booted:      return 4;
+            case BootVerdict::NotTested:   return 3;
             case BootVerdict::NotBootable: return 2;
             case BootVerdict::Unclear:     return 1;
             default:                       return 0;
@@ -489,7 +505,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
             }
 
             attempt.hrProbe = BootProbe::Probe (*attempt.built.host, *attempt.built.builder, image, format, limits, attempt.report, &attempt.stop);
-            isLast          = SUCCEEDED (attempt.hrProbe) && (attempt.report.verdict == BootVerdict::Booted || attempt.report.verdict == BootVerdict::NotBootable);
+            isLast          = SUCCEEDED (attempt.hrProbe) && IsFinal (attempt.report.verdict);
 
             for (size_t after = at + 1; isLast && after < attempts.size(); after++)
             {
@@ -517,7 +533,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         }
 
         hasAny = true;
-        isDone = outReport.verdict == BootVerdict::Booted || outReport.verdict == BootVerdict::NotBootable;
+        isDone = IsFinal (outReport.verdict);
     }
 
     CBREx (hasAny, HRESULT_FROM_WIN32 (ERROR_NOT_READY));

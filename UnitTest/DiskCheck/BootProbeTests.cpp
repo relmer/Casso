@@ -186,6 +186,7 @@ public:
         Assert::IsFalse (reason.empty(), L"Each verdict has a reason");
 
         Assert::AreEqual ("did-not-boot", BootProbe::GetVerdictName (BootVerdict::DidNotBoot));
+        Assert::AreEqual ("not-tested",   BootProbe::GetVerdictName (BootVerdict::NotTested));
     }
 
     //  The signs of a crash in a trace: instructions in the text page, the
@@ -247,8 +248,9 @@ public:
 
 
     //  A CP/M loader stops at the monitor after its message that no Z-80
-    //  card was found. The disk booted; Casso doesn't emulate the card.
-    TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_Booted)
+    //  card was found. Casso doesn't emulate the card, so the disk isn't
+    //  tested.
+    TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_IsNotTested)
     {
         BootProbe::Limits  limits;
         std::string        reason;
@@ -260,14 +262,15 @@ public:
         cpm.rows   = { "NO Z-80 CARD FOUND", "*" };
         crash.rows = { "", "*" };
 
-        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Booted);
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
         Assert::IsTrue (BootProbe::Judge (crash, limits, reason) == BootVerdict::DidNotBoot);
     }
 
 
     //  A GS/OS disk's boot code prints GS/OS REQUIRES APPLE IIGS HARDWARE
-    //  and loops. The disk booted; Casso doesn't emulate the IIgs.
-    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_Booted)
+    //  and loops. Casso doesn't emulate the IIgs, so the disk isn't tested.
+    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_IsNotTested)
     {
         BootProbe::Limits  limits;
         std::string        reason;
@@ -277,8 +280,33 @@ public:
 
         gsos.rows = { "", " GS/OS REQUIRES APPLE IIGS HARDWARE" };
 
-        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::Booted);
-        Assert::IsTrue (reason.find ("IIgs") != std::string::npos, TextEncoding::NarrowToWide (reason).c_str());
+        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoIIgs), reason);
+    }
+
+
+    //  An Apple /// disk's first sector is the SOS loader or code that
+    //  addresses $A000, where the Apple /// loads it. A DOS 3.3 boot sector
+    //  addresses $0800, and a WOZ image isn't read.
+    TEST_METHOD (IsAppleIIIBoot_FindsSosAndAppleIIICode)
+    {
+        std::vector<Byte>  sos       (143360, 0);
+        std::vector<Byte>  appleIII  (143360, 0);
+        std::vector<Byte>  appleII   (143360, 0);
+        const Byte         kSos[]    = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        const Byte         kIII[]    = { 0x78, 0xD8, 0x8D, 0x25, 0xA0, 0x20, 0x26, 0xA0 };
+        const Byte         kII[]     = { 0x01, 0xA5, 0x27, 0xAD, 0xFE, 0x08, 0x20, 0x26, 0xA0, 0x8D, 0x25, 0xA0 };
+
+
+
+        std::copy (std::begin (kSos), std::end (kSos), sos.begin());
+        std::copy (std::begin (kIII), std::end (kIII), appleIII.begin());
+        std::copy (std::begin (kII),  std::end (kII),  appleII.begin());
+
+        Assert::IsTrue  (BootProbe::IsAppleIIIBoot (sos,      DiskFormat::Dsk), L"The SOS loader");
+        Assert::IsTrue  (BootProbe::IsAppleIIIBoot (appleIII, DiskFormat::Po),  L"Code that addresses $A000");
+        Assert::IsFalse (BootProbe::IsAppleIIIBoot (appleII,  DiskFormat::Dsk), L"Code that addresses $0800 as well");
+        Assert::IsFalse (BootProbe::IsAppleIIIBoot (sos,      DiskFormat::Woz), L"A WOZ image");
     }
 
 
