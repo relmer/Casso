@@ -98,30 +98,31 @@ Byte MemoryBus::ReadByte (Word address)
     if (page != nullptr)
     {
         value = page[address & 0xFF];
-        return value;
-    }
-
-    m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
-
-    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
-    {
-        m_floatingBusValue = value;
     }
     else
     {
-        device = FindDevice (address);
+        m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
 
-        if (device != nullptr)
+        if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
         {
-            value              = device->Read (address);
             m_floatingBusValue = value;
         }
-        else if (address >= 0xC000 && address <= 0xCFFF)
+        else
         {
-            // Unmapped I/O: the video scanner's byte, or the last byte a
-            // device drove without a source. Outside that window an unmapped
-            // address reads as 0 instead -- there is no bus to float.
-            value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+            device = FindDevice (address);
+
+            if (device != nullptr)
+            {
+                value              = device->Read (address);
+                m_floatingBusValue = value;
+            }
+            else if (address >= 0xC000 && address <= 0xCFFF)
+            {
+                // Unmapped I/O: the video scanner's byte, or the last byte a
+                // device drove without a source. Outside that window an unmapped
+                // address reads as 0 instead -- there is no bus to float.
+                value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+            }
         }
     }
 
