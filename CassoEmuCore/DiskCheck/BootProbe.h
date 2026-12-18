@@ -107,6 +107,12 @@ public:
         //  not in one such range is read an instruction at a time.
         std::vector<Word>         endPcs;
         std::vector<Byte>         loopBytes;
+
+        //  Over the run that samples endPcs: reads and writes of the soft
+        //  switches and writes to the slots' space, and writes that change a
+        //  displayed byte.
+        uint64_t                  endIoAccesses  = 0;
+        uint64_t                  endVideoWrites = 0;
     };
 
     //  Called after each slice with the machine, the samples so far and the
@@ -144,14 +150,13 @@ public:
 
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
-    //  Whether the program is in a short loop with no reference to the
-    //  I/O space, $C000 to $C0FF, so with no key, button or paddle read
-    //  and no sound, as a program that jumped into data is. A loop in
-    //  ROM, as the monitor's wait for a key is, isn't one.
+    //  Whether the program is in a short loop that didn't access I/O or
+    //  write to the screen at the end, so with no key, button or paddle
+    //  read and no sound, as a program that jumped into data is.
     static bool  IsStuck  (const Trace & trace);
 
-    //  Whether the program ended in a jump to itself, as a program that has
-    //  finished does.
+    //  Whether the program ended in a jump or branch to itself, as a
+    //  program that has finished does.
     static bool  IsHalted (const Trace & trace);
     static void  ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace);
 

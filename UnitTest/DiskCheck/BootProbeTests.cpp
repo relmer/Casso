@@ -84,20 +84,29 @@ public:
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"The screen changed and the drive stopped");
 
         //  The same boot, ended in a loop of disk nibbles, and in one that
-        //  reads the keyboard.
+        //  reads the keyboard or draws.
         booted.loopBytes = { 0xD5, 0xAA, 0xD5, 0xAA, 0xFF, 0xFF };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A short loop with no I/O");
         Assert::AreEqual (std::string ("The program did not appear to be running valid code: it stopped in a short loop with no input or output."), reason);
 
-        booted.loopBytes = { 0xAD, 0x00, 0xC0, 0x10, 0xFB };
+        booted.endIoAccesses = 1;
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that reads the keyboard");
+        booted.endIoAccesses  = 0;
+        booted.endVideoWrites = 1;
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that draws");
+        booted.endVideoWrites = 0;
 
-        //  A finished program's JMP to itself at $62A0, and BRA to itself.
+        //  A finished program's JMP to itself at $62A0, and BRA and BNE to
+        //  itself.
         booted.endPcs    = { 0x62A0, 0x62A0 };
         booted.loopBytes = { 0x4C, 0xA0, 0x62 };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A JMP to itself");
         booted.loopBytes = { 0x80, 0xFE, 0x00 };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BRA to itself");
+        booted.loopBytes = { 0xD0, 0xFE, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BNE to itself");
+        booted.loopBytes = { 0xD0, 0xFC, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A BNE elsewhere");
         booted.loopBytes = { 0x4C, 0xA3, 0x62 };
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A JMP elsewhere");
         booted.endPcs.clear();

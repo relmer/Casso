@@ -25,6 +25,10 @@ static constexpr Word  s_kFirstScreenHoleByte = 0x78;
 // The soft switch page, the only one the I/O observer watches.
 static constexpr Word  s_kIoPage              = 0xC0;
 
+// The soft switches and the slots' space, where a write is I/O.
+static constexpr Word  s_kIoStart             = 0xC000;
+static constexpr Word  s_kIoEnd               = 0xD000;
+
 
 
 
@@ -94,8 +98,12 @@ Byte MemoryBus::ReadByte (Word address)
     if (page != nullptr)
     {
         value = page[address & 0xFF];
+        return value;
     }
-    else if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
+
+    m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
+
+    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
     {
         m_floatingBusValue = value;
     }
@@ -180,6 +188,7 @@ void MemoryBus::WriteByte (Word address, Byte value)
                 *cell != value)
             {
                 m_videoDirty = true;
+                m_videoWrites++;
             }
 
             *cell = value;
@@ -188,6 +197,8 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
         // No page mapping -- fall through to device-based write (e.g., for ROM areas)
     }
+
+    m_ioAccesses += (address >= s_kIoStart && address < s_kIoEnd) ? 1 : 0;
 
     if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage)
     {

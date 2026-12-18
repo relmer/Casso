@@ -432,6 +432,9 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
     Word                   lowest   = 0xFFFF;
     Word                   highest  = 0;
     std::vector<Word>      sampled;
+    MemoryBus            & bus      = host.GetMemoryBus();
+    uint64_t               io       = bus.GetIoAccessCount();
+    uint64_t               video    = bus.GetVideoWriteCount();
 
 
 
@@ -443,6 +446,9 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
         host.RunCycles (kEndCycles);
         ioTrace.endPcs.push_back (host.GetCpu()->GetPC());
     }
+
+    ioTrace.endIoAccesses  = bus.GetIoAccessCount() - io;
+    ioTrace.endVideoWrites = bus.GetVideoWriteCount() - video;
 
     for (Word pc : ioTrace.endPcs)
     {
@@ -543,22 +549,18 @@ void BootProbe::ReadSteppedLoop (MachineHost & host, const std::vector<Word> & s
 //
 //  BootProbe::IsStuck
 //
-//  An instruction that reads or writes the I/O space has $C0 as its
-//  operand's high byte, so a loop with no such byte doesn't access it.
-//  A jump to itself isn't stuck: a program that ran into data doesn't land
-//  on one, and a demo that has finished, such as the Mockingboard speech
-//  demos, ends in one.
+//  The accesses are counted on the bus while the end of the run is sampled,
+//  so a loop that reads the keyboard, clicks the speaker, drives a card or
+//  draws is alive, whether or not $C0 is in its code. A jump to itself
+//  isn't stuck: a program that ran into data doesn't land on one, and a
+//  demo that has finished, such as the Mockingboard speech demos, ends in
+//  one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BootProbe::IsStuck (const Trace & trace)
 {
-    static constexpr Byte  kIoPage = 0xC0;
-
-
-
-    return !trace.loopBytes.empty() && !IsHalted (trace) &&
-           std::find (trace.loopBytes.begin(), trace.loopBytes.end(), kIoPage) == trace.loopBytes.end();
+    return !trace.loopBytes.empty() && !IsHalted (trace) && trace.endIoAccesses == 0 && trace.endVideoWrites == 0;
 }
 
 
@@ -570,19 +572,23 @@ bool BootProbe::IsStuck (const Trace & trace)
 //  BootProbe::IsHalted
 //
 //  Every sample is at one address, and the instruction there is JMP to that
-//  address or BRA back to itself.
+//  address, or BRA or a conditional branch back to itself. A branch opcode
+//  is $80, or $10 to $F0 with its low five bits zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BootProbe::IsHalted (const Trace & trace)
 {
-    static constexpr Byte  kJmp      = 0x4C;
-    static constexpr Byte  kBra      = 0x80;
-    static constexpr Byte  kBraSelf  = 0xFE;
-    Word                   at        = trace.endPcs.empty() ? 0 : trace.endPcs.front();
-    bool                   isOneAddr = !trace.endPcs.empty();
-    bool                   isJmp     = false;
-    bool                   isBra     = false;
+    static constexpr Byte  kJmp        = 0x4C;
+    static constexpr Byte  kBra        = 0x80;
+    static constexpr Byte  kBranchMask = 0x1F;
+    static constexpr Byte  kBranchLow  = 0x10;
+    static constexpr Byte  kBranchSelf = 0xFE;
+    Word                   at          = trace.endPcs.empty() ? 0 : trace.endPcs.front();
+    bool                   isOneAddr   = !trace.endPcs.empty();
+    bool                   isJmp       = false;
+    bool                   isBranch    = false;
+    Byte                   opcode      = trace.loopBytes.empty() ? 0 : trace.loopBytes[0];
 
 
 
@@ -591,11 +597,12 @@ bool BootProbe::IsHalted (const Trace & trace)
         isOneAddr = isOneAddr && pc == at;
     }
 
-    isJmp = trace.loopBytes.size() >= 3 && trace.loopBytes[0] == kJmp &&
-            trace.loopBytes[1] == (Byte) (at & 0xFF) && trace.loopBytes[2] == (Byte) (at >> 8);
-    isBra = trace.loopBytes.size() >= 2 && trace.loopBytes[0] == kBra && trace.loopBytes[1] == kBraSelf;
+    isJmp    = trace.loopBytes.size() >= 3 && opcode == kJmp &&
+               trace.loopBytes[1] == (Byte) (at & 0xFF) && trace.loopBytes[2] == (Byte) (at >> 8);
+    isBranch = trace.loopBytes.size() >= 2 && trace.loopBytes[1] == kBranchSelf &&
+               (opcode == kBra || (opcode & kBranchMask) == kBranchLow);
 
-    return isOneAddr && (isJmp || isBra);
+    return isOneAddr && (isJmp || isBranch);
 }
 
 

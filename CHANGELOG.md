@@ -53,6 +53,8 @@ Entries before versioning was introduced use dates only.
 
 - Mark the Mockingboard speech demos as booted. A jump to itself, where a
   program stops on purpose, no longer counts as stuck.
+- Stop marking a program as stuck when it waits in a short loop that reads
+  a card or draws on the screen.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.
