@@ -15,8 +15,6 @@ Entries before versioning was introduced use dates only.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
-- Mark Apple ///, Apple IIgs and CP/M disks not tested without booting them or
-  making thumbnails for them.
 
 ## [1.34.2] - 2026-12-18
 
@@ -79,8 +77,8 @@ Entries before versioning was introduced use dates only.
   disk that prompts for another disk as not bootable.
 - Fix boot checks of 800K and hard disk images that failed with no machine
   when two ran at once.
-- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
-  doesn't emulate the machine or card they need.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
+  them, since Casso doesn't emulate the machine or card they need.
 - Check disks again whose saved boot results came from an older version of
   the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,

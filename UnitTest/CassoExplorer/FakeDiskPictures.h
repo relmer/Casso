@@ -55,8 +55,12 @@ public:
 
         (void) path;
 
+        //  As the real store does, an image with a result and no picture
+        //  returns the result line.
         if (!hasPicture)
         {
+            outResult = isBooting ? L"" : resultLine;
+
             return false;
         }
 
