@@ -1,0 +1,97 @@
+# Disks for BootScoreTests, one per line, tab-separated:
+#   root      repo for a path under the repository, downloads for one under the user's Downloads folder
+#   path      with forward slashes
+#   hash      the first 16 hex digits of the SHA-256, lowercase; blank matches any contents
+#   machine   the model the disk was captured from, as CassoLink reports it; blank for none
+#   expected  booted, did-not-boot, not-bootable or unclear, found by booting the disk and reading its screen
+#   note      what the screen showed; "Unconfirmed" when the verdict could not be checked by hand
+#
+# A disk that is not on the machine is skipped.
+repo	Apple2/Demos/casso-rocks.dsk	63508e8dd4b59789		booted	Asks which monitor
+repo	Apple2/Demos/mockingboard-music-demo.dsk	7c762245f69d9ee6		booted	Plays music, register display
+repo	Apple2/Demos/mockingboard-speech-demo-hgr.dsk	1c3200f508334bea		booted	Speech demo; ends in a jump to itself
+repo	Apple2/Demos/mockingboard-speech-demo-dhgr.dsk	23d9b1721131a972		booted	Speech demo; ends in a jump to itself
+repo	Apple2/Demos/Sixies.dsk	50c15fc3ebae4eb8		booted	Game board on screen
+repo	Apple2/Demos/Joyport.do	cf064598d4acdc14		booted	Test menu
+repo	Apple2/Demos/MousePaint.do	8897ea8ea016e374		booted	Reports no mouse card
+repo	Apple2/Demos/DOS Data Disk.dsk	f5c8b5913aed105f		not-bootable	Data disk; blank boot sector ends at the monitor at $0803
+repo	Disks/Apple/dos33-master.dsk	caca91990b148e20		booted	DOS 3.3 banner and prompt
+repo	Disks/Apple/prodos-users.dsk	b9ca36ca1e08ad88		booted	Users Disk menu
+repo	Disks/Apple/sos-demo.dsk	291bca02ae6eefee		did-not-boot	Apple /// disk; needs an Apple ///
+downloads	Casso/Games/00_Bandits.woz	0a2472f65c73eee0		booted	Title screen; bit-rate protection passes
+downloads	Casso/Games/AppleStellarInvaders.woz	dd5f0ba978feed0b		booted	Asks for instructions
+downloads	Casso/Games/Archon.woz	01004b69e601900f		booted	Title board
+downloads	Casso/Games/Choplifter.woz	18f50daf00fd4fdb		booted	Title screen
+downloads	Casso/Games/HardHatMack.woz	b65ec264cb999a9e		booted	Game screen
+downloads	Casso/Games/Karateka.woz	50fe73537b994a62		booted	Attract mode
+downloads	Casso/Games/LodeRunner.woz	5a6fa1077f2e215d		booted	Attract mode
+downloads	Casso/Games/RockysBoots.woz	f167bb2461cd7534		booted	Menu
+downloads	Casso/Games/Space Quarks (1981)(Brøderbund)(II-II+)[48K].woz	4235950a11e755d4		booted	Attract mode
+downloads	Casso/Games/The Print Shop Color side A.woz	9ad44806eafb5979		booted	Main menu
+downloads	Casso/Games/Where in the World is Carmen Sandiego side A.woz	0bfde1a57ea1cd95		booted	Title screen
+downloads	Casso Full Send/Blank DOS 3.3.dsk	8b6b2aef6aaf7500		not-bootable	Blank disk; ends at the monitor at $0803
+downloads	Casso Full Send/DOS 3.2.1 Master (13-sector).woz	0dbe8190fd3ae2dd		booted	DOS 3.2.1 prompt on the 13-sector ROM
+downloads	Casso Full Send/Karateka (cracked).woz	4b112b903f0dd5ea		booted	Crack screen
+downloads	Casso Full Send/Ultima IV - Disk A - Boot.woz	2224bd6cbfffca25		booted	Title screen
+downloads	Casso Full Send/Wizardry I - Disk A - Boot.woz	d0042e8b1fa5455a		booted	Title screen
+downloads	Casso Full Send/Wordstar (CP-M).woz	70056f1f09d7a092		unclear	CP/M disk; needs a Z-80 card; blank screen. Unconfirmed
+downloads	Casso Full Send/Apple Pascal 1.3 APPLE1.dsk	3f2e252c96950d2d		booted	Pascal welcome screen
+downloads	Casso Full Send/0015 Archon D2 attempt 1.woz	4acf1e5c6720e53b		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0020 Microsoft'S Apple-Ii Adventure (module 20, no reads saved, track missing two sectors, disk errors in game).woz	ede68ef8535be1cd		booted	Game runs and reports disk errors
+downloads	Casso Full Send/0002 F-18A V2.4.dsk	524683e4896c5736		did-not-boot	Two bare BASIC prompts. Unconfirmed
+downloads	Casso Full Send/0029.dsk	93e93db12a1a029c		booted	Summer Games menu
+downloads	Casso/Saved games/Zork I save.dsk	2202893223b5b6ac		not-bootable	Save disk; ends at the monitor at $0803
+downloads	Casso/Saved games/Wizardry I scenario.dsk	527d6f43ae0b51a1		not-bootable	Pascal data disk; ends at the monitor at $0803
+downloads	Casso/TreeListTest/No file system.dsk	805f89516ae3725e		not-bootable	No file system; ends at the monitor at $0803
+downloads	Casso/TreeListTest/ProDOS with a folder.po	4c86dd10dde38e63		not-bootable	UNABLE TO LOAD PRODOS
+downloads	Casso/walk7d/blankpd.po	b534338953df2b81		not-bootable	Blank ProDOS volume; ends at the monitor at $0803
+downloads	Casso/walk7d/blank33.dsk	c67f0bdecbe1d788		not-bootable	Blank DOS 3.3 disk; ends at the monitor at $0803
+downloads	Casso/TestDisks/zork1.dsk	df922c2d1d167ee1		booted	Asks for 80 columns
+downloads	Casso/TestDisks/witness.woz	43ab22a27b24c4be		booted	Game text
+downloads	Casso/TestDisks/ultima3-wozaday.woz	48abb8ce68d38f7d		booted	Title screen
+downloads	Casso/TestDisks/Ultima5 Program.woz	f6f0cf6f3fd83800		booted	Title screen
+downloads	Casso/apple3/Apple III Confidence Test.dsk	9237844d083015e8		did-not-boot	Apple /// disk; needs an Apple ///
+downloads	Casso/Disks/ProDOS 2.4.3 800K.po	eadc6f9ae5058ab6		booted	Bitsy Bye on the //c Plus
+downloads	Casso/visicalc/VisiCalc_1984_Software_Arts.do	3805dbc99c4ebaf2		booted	Asks for 80 columns
+downloads	Casso/SmartCom/SMARTCOM.DSK	cd2478d884ab7e8c		booted	Program runs; reports a bad format on drive 2
+downloads	Casso/t1421/Damaged DOS.dsk	db0a19c59f339c9e		not-bootable	Boot sector damaged; ends at the monitor at $0803
+downloads	Casso/Disks/Total Replay.hdv	fc8ac5a5f577cd00		booted	Attract mode
+downloads	Casso/TestDisks/TrollSportsMath.woz	d8f5e3e7a0ace326		booted	Asks for a name
+downloads	Casso Full Send/0016 Archon D2 attempt 2.woz	d9de90f705cd6401		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0017 Archon D2 attempt 3.woz	86836e20cdb449ca		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0018 Archon D2 attempt 4.woz	ce49d508347226c6		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0019  Archon D2 attempt 5.woz	94b0859da14d4f3b		did-not-boot	Bad capture; ERR on screen
+downloads	Casso Full Send/0020 Archon D1.woz	4e3e7c6b19c36bd7		booted	Title board
+downloads	Casso Full Send/0022 Music+Archon D1 attempt 1.woz	833d31580dca489f		booted	Title board
+downloads	Casso Full Send/Archon (Karateka disk) D2.woz	34de0773a523292f		booted	Title board
+downloads	Casso Full Send/Lode Runner.woz	420a1ca32dc704ea		booted	Attract mode
+downloads	Casso Full Send/0024.woz	2640b1ddbeb52514		booted	Rocky's Boots menu
+downloads	Casso Full Send/0025.woz	cc407f87cbfd43d5		booted	Karateka crack screen
+downloads	Casso Full Send/0027.woz	f89d29f3b0f0ed14		booted	DOS 3.2 prompt
+downloads	Casso Full Send/0028.woz	ae9dc94d5faba08e		booted	Ultima IV title
+downloads	Casso Full Send/0030.woz	de0bbe87ec1e1b42		booted	Spy vs Spy crack screen
+downloads	Casso Full Send/0001.dsk	b65e256dd7c7f44a		booted	CassoLink reports no serial card
+downloads	Casso Full Send/0003 HELLO.dsk	656fd1bfa5a98f32		booted	DOS prompt after HELLO
+downloads	Casso Full Send/0005.dsk	5d880d694536ce04		did-not-boot	Blank screen. Unconfirmed
+downloads	Casso Full Send/0007.dsk	52366afad5e0ea34		booted	CP/M loader reports no Z-80 card
+downloads	Casso Full Send/0012.dsk	caca91990b148e20		booted	DOS 3.3 System Master
+downloads	Casso Full Send/Wizardry Full Send/0006.woz	6b182f528f71f701		did-not-boot	Blank screen. Unconfirmed
+downloads	Casso Full Send/Wizardry Full Send/ArcticFox.dsk	b7d7ea01419a397a		booted	Title screen
+downloads	Casso Full Send/Wizardry Full Send/0001 WBV2.1.woz	92c48671e8dbf117		booted	Wizardry title
+downloads	Casso/walk-damage/damaged.nib	1875f4ad830d8e77		not-bootable	Damaged boot sector; ends at the monitor at $0803
+downloads	Casso/walk-nibbles/nibble-damaged.nib	31a83edc5529a508		not-bootable	Damaged boot sector; ends at the monitor at $0803
+downloads	Casso/TestDisks/wizardry5-b.woz	cb7fe8d732c81b7b		not-bootable	Data disk; asks to boot from another disk
+downloads	Casso/TestDisks/ultima3-player-owner.woz	6b5cfe46e6021d6b		not-bootable	Player disk; asks for the master disk
+downloads	Casso/TestDisks/witness-b.woz	6c9514627ad92476		booted	Game text
+downloads	Casso/Rocky's Boots (captured on master, disk written by master).woz	a829861acde66867		did-not-boot	Blank screen. Unconfirmed
+downloads	Casso/t1421/Archon rebuilt from 0016.woz	919ca0c10a969721		booted	Title board
+downloads	Casso/t1421/CP-AM 5.1 System Master release 1.0.woz	642cf3de59e260b6		booted	CP/M loader reports no Z-80 card
+downloads	Casso/TestDisks/apple-pascal-1.3.dsk	3f2e252c96950d2d		booted	Pascal welcome screen
+downloads	Casso/TestDisks/gutenberg-jr.dsk	677849544d665679		booted	Title screen
+downloads	Casso/walk7d/broken.po	433d3bd4745fc62d		not-bootable	Damaged boot block; ends at the monitor at $0803
+downloads	Casso/TestDisks/hitchhikers.woz	6f3648f1ac41806c		booted	Asks for 80 columns
+downloads	Casso/TestDisks/wizardry1-boot-capture.woz	4af57d2af328ec22		booted	Title screen
+downloads	Casso/ProTERM/PROTERM 3.1 (BOOT).po	17f2c38ca1f2e13a		booted	Modem menu
+downloads	Casso/SmartCom/SmartCom I (Hayes-1984).dsk	4f8db2ca425d7729		booted	Main menu
+downloads	Casso/T1430/QuickDraw.po	72ad642ed3825449		not-bootable	UNABLE TO LOAD PRODOS
+downloads	Casso/apple3/Apple III System Demo.dsk	291bca02ae6eefee		did-not-boot	Apple /// disk; needs an Apple ///

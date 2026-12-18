@@ -170,6 +170,7 @@
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
     <ClCompile Include="BootRuleHarnessTests.cpp" />
+    <ClCompile Include="BootScoreTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />
     <ClCompile Include="RealDiskFixtures.cpp" />
