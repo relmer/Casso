@@ -881,7 +881,13 @@ public:
 
         for (const RawWriteArcPlan & plan : plans)
         {
+            RawWritePass  pass;
+            bool          fits = pass.Build (plan, plan.turn);
+
+
+
             Logger::WriteMessage (std::format ("lean {:.2f}: {}\n", plan.lean, RawWriteArcs::DescribePlan (plan)).c_str());
+            Logger::WriteMessage (std::format ("fits a pass: {}\n", fits ? "yes" : "no").c_str());
         }
     }
 

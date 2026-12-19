@@ -1348,6 +1348,10 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     int                                 beforeAt = -1;
     bool                                aligned  = false;
     std::string                         line;
+    RawWriteStream                      whole;
+    RawWriteFit                         fitWhole;
+    int                                 wholeAt  = -1;
+    const RawWriteArcPlan             * piece    = nullptr;
 
 
 
@@ -1407,9 +1411,12 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         //  Arcs of positions less than a full track apart, in one pass.
         if (track.plan != nullptr)
         {
-            m_session.m_sink.OnActivity (RawWriteArcs::DescribePlan (*track.plan));
+            //  A spiral's pieces are lined up each with the one before.
+            aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, (size_t) turn);
+            arcsFit = aligned || pass.Build (*track.plan, (size_t) turn);
+            piece   = arcsFit && track.plan->pieces > 1 ? track.plan.get() : nullptr;
 
-            arcsFit = pass.Build (*track.plan, (size_t) turn);
+            m_session.m_sink.OnActivity (RawWriteArcs::DescribePlan (*track.plan) + pass.DescribePiece (*track.plan, aligned));
 
             if (!arcsFit || !track.plan->lost.empty())
             {
@@ -1427,10 +1434,20 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             hr = CassoLinkSession::FromStatusError (status.error);
             CHR (hr);
 
+            if (aligned && status.done == RawWritePass::kMarkerMissed)
+            {
+                m_session.m_sink.OnActivity (RawWritePass::DescribeMarkerMissed (pass.markerPosition));
+            }
+
             //  Once arcs are written over the track before, it has no marker.
             if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
             {
                 beforeAt = -1;
+            }
+
+            if (std::ranges::find (track.plan->positions, wholeAt) != track.plan->positions.end())
+            {
+                wholeAt = -1;
             }
 
             continue;
@@ -1489,6 +1506,15 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             fitBefore = fit;
             beforeAt  = track.position;
         }
+
+        if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+        {
+            whole    = track.stream;
+            fitWhole = fit;
+            wholeAt  = track.position;
+        }
+
+        piece = nullptr;
 
         if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0)
         {

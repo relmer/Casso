@@ -21,6 +21,41 @@
 
 bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
 {
+    return Lay (plan, turnCells, -1, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::BuildAfterMarker
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::BuildAfterMarker (const RawWriteArcPlan & plan, size_t turnCells, int fromPosition, size_t cyclesAfterMarker)
+{
+    return Lay (plan, turnCells, fromPosition, cyclesAfterMarker);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::Lay
+//
+//  After a marker, the stream starts with the parts of a stretch not
+//  written, as BuildAfterMarker's track stream does: the arm's steps from
+//  the marker's position, then a wait as long as puts the first arc's first
+//  byte at `cyclesAfterMarker`, then write mode.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::Lay (const RawWriteArcPlan & plan, size_t turnCells, int fromPosition, size_t cyclesAfterMarker)
+{
     static constexpr size_t  kPage = 256;
 
 
@@ -31,14 +66,17 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
     std::vector<Byte>    zeros;
     std::vector<Part>    parts;
     std::vector<Part>    partsBefore;
+    std::vector<Part>    markerParts;
     size_t               now         = 0;
     size_t               origin      = 0;
     size_t               tokenStore  = 0;
     size_t               stepCycles  = 0;
     size_t               stepsBefore = 0;
+    size_t               markerSteps = 0;
     size_t               waited      = 0;
     Byte                 longRounds  = 0;
     Byte                 shortRounds = 0;
+    bool                 isAfter     = fromPosition >= 0;
 
 
 
@@ -54,6 +92,15 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
     }
 
     position = plan.arcs[order[0]].position;
+
+    //  The marker's parts take their place now, so the pages are counted
+    //  with them, and their waits after the first arc's lead is known.
+    if (isAfter)
+    {
+        ListStepParts (fromPosition / kHalfTrack, (position - fromPosition) / kHalfTrack, markerParts, markerSteps);
+        values.resize ((markerParts.size() + 1) * kPartBytes, 0);
+        zeros.resize  (values.size(), 0);
+    }
 
     for (size_t k = 0; k < order.size(); k++)
     {
@@ -84,6 +131,30 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
         if (k == 0)
         {
             origin = lead * kSyncCycles;
+
+            if (isAfter)
+            {
+                size_t  markerFixed = kMarkerCycles + markerSteps + kWriteCycles;
+                size_t  at          = 0;
+
+                if (cyclesAfterMarker < markerFixed + kLeastWait + origin)
+                {
+                    return false;
+                }
+
+                for (const Part & part : markerParts)
+                {
+                    GetWait (part.wait, longRounds, shortRounds, waited);
+                    values[at++] = longRounds;
+                    values[at++] = shortRounds;
+                    values[at++] = part.then;
+                }
+
+                GetWait (cyclesAfterMarker - origin - markerFixed, longRounds, shortRounds, waited);
+                values[at++] = longRounds;
+                values[at++] = shortRounds;
+                values[at++] = kWrite;
+            }
         }
         else
         {
@@ -139,7 +210,8 @@ bool RawWritePass::Build (const RawWriteArcPlan & plan, size_t turnCells)
         return false;
     }
 
-    count = values.size();
+    count          = values.size();
+    markerPosition = isAfter ? fromPosition : -1;
 
     values.resize (RawWriteStream::kMaxBytes, 0);
     zeros.resize  (RawWriteStream::kMaxBytes, 0);
@@ -253,6 +325,237 @@ bool RawWritePass::TryBuildAligned (const RawWriteStream & before, const RawWrit
     marker = std::move (chosen);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryBuildPiece
+//
+//  The marker is read at the last arc's position, so the arc a half track
+//  below it is the one the head reads part of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryBuildPiece (const RawWriteArcPlan & before, const RawWriteArcPlan & plan, size_t turnCells)
+{
+    static const RawWriteStream  s_kNone;
+
+
+
+    std::vector<Byte>               chosen;
+    const RawWriteArcPlan::Arc    * last   = nullptr;
+    const RawWriteStream          * below  = &s_kNone;
+    size_t                          end    = 0;
+    size_t                          cycles = 0;
+    size_t                          least  = 0;
+    bool                            built  = false;
+
+
+
+    if (before.arcs.empty() || plan.arcs.empty() || plan.turn == 0 || turnCells == 0)
+    {
+        return false;
+    }
+
+    last = &before.arcs.back();
+
+    for (const RawWriteArcPlan::Arc & arc : before.arcs)
+    {
+        if (arc.position == last->position - kHalfTrack)
+        {
+            below = &arc.stream;
+        }
+    }
+
+    if (!TryChooseArcMarker (last->stream, *below, chosen, end))
+    {
+        return false;
+    }
+
+    least  = GetLeastAfterMarker (last->position, plan.arcs.front().position) + kLeadSyncs * kSyncCycles;
+    cycles = GetCyclesToPiece (plan, end, turnCells, least);
+
+    //  A turn later when the first arc's lead is longer than the least.
+    built = BuildAfterMarker (plan, turnCells, last->position, cycles)
+            || BuildAfterMarker (plan, turnCells, last->position, cycles + turnCells * kCellCycles);
+
+    if (!built)
+    {
+        return false;
+    }
+
+    marker = std::move (chosen);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryBuildFirstPiece
+//
+//  A spiral's arc starts at its angle from the index, so the first arc is
+//  treated as a track whose seam is its start in a source of plan.turn cells
+//  with no lead.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryBuildFirstPiece (const RawWriteStream & before, const RawWriteFit & fitBefore, int positionBefore, const RawWriteArcPlan & plan, size_t turnCells)
+{
+    std::vector<Byte>  chosen;
+    RawWriteFit        fitArc;
+    size_t             cycles = 0;
+    size_t             least  = 0;
+    bool               built  = false;
+
+
+
+    if (plan.arcs.empty() || plan.turn == 0)
+    {
+        return false;
+    }
+
+    fitArc.seamCell    = plan.arcs.front().start;
+    fitArc.sourceCells = plan.turn;
+    fitArc.leadCells   = 0;
+
+    least = GetLeastAfterMarker (positionBefore, plan.arcs.front().position) + kLeadSyncs * kSyncCycles;
+
+    if (!TryChooseMarker (before, fitBefore, fitArc, turnCells, least, chosen, cycles))
+    {
+        return false;
+    }
+
+    built = BuildAfterMarker (plan, turnCells, positionBefore, cycles)
+            || BuildAfterMarker (plan, turnCells, positionBefore, cycles + turnCells * kCellCycles);
+
+    if (!built)
+    {
+        return false;
+    }
+
+    marker = std::move (chosen);
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::GetCyclesToPiece
+//
+//  The arc before is written at the drive's cell, so the marker's end is
+//  `markerEnd` cells after its first byte on any drive, and the angle
+//  between the arcs is a fraction of the drive's turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWritePass::GetCyclesToPiece (const RawWriteArcPlan & plan, size_t markerEnd, size_t turnCells, size_t leastCycles)
+{
+    size_t     turnCycles = turnCells * kCellCycles;
+    long long  apart      = std::llround ((double) (plan.after % plan.turn) / (double) plan.turn * (double) turnCycles);
+    long long  cycles     = apart - (long long) (markerEnd * kCellCycles);
+
+
+
+    while (cycles < (long long) leastCycles)
+    {
+        cycles += (long long) turnCycles;
+    }
+
+    return (size_t) cycles;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryChooseArcMarker
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryChooseArcMarker (const RawWriteStream & arc, const RawWriteStream & below, std::vector<Byte> & outMarker, size_t & outEnd)
+{
+    static constexpr Byte  kNibbleBit = 0x80;
+
+
+
+    const std::vector<Byte>  & values = arc.values;
+    const std::vector<Byte>  & zeros  = arc.zeros;
+    size_t                     n      = values.size();
+    size_t                     cell   = 0;
+    size_t                     syncs  = 0;
+    size_t                     past   = kMarkerSkip + 1;
+    bool                       found  = false;
+
+
+
+    outMarker.clear();
+    outEnd = 0;
+
+    if (n < 2 * kSpliceBytes + kMarkerBytes)
+    {
+        return false;
+    }
+
+    for (size_t at = 0; at + kMarkerBytes + kSpliceBytes <= n; at++)
+    {
+        bool    isSync   = zeros[at] >= 1 && zeros[at] <= RawWriteStream::kSyncZeros;
+        bool    isMarker = at >= kSpliceBytes && (syncs >= RawWriteStream::kSyncRun || past <= kMarkerSkip);
+        size_t  end      = cell;
+
+        for (size_t k = 0; isMarker && k < kMarkerBytes; k++)
+        {
+            isMarker = zeros[at + k] == 0 && values[at + k] != kSync && (values[at + k] & kNibbleBit) != 0;
+            end     += RawWriteStream::kBitsPerByte;
+        }
+
+        isMarker = isMarker && IsFoundOnce (values, at) && !IsFoundIn (values, at, below.values);
+
+        if (isMarker)
+        {
+            outMarker.assign (values.begin() + (ptrdiff_t) at, values.begin() + (ptrdiff_t) (at + kMarkerBytes));
+            outEnd = end;
+            found  = true;
+        }
+
+        past   = isSync || zeros[at] != 0 ? kMarkerSkip + 1 : syncs >= RawWriteStream::kSyncRun ? 1 : past + 1;
+        syncs  = isSync ? syncs + 1 : 0;
+        cell  += RawWriteStream::kBitsPerByte + zeros[at];
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::IsFoundIn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::IsFoundIn (const std::vector<Byte> & values, size_t at, const std::vector<Byte> & other)
+{
+    auto  first = values.begin() + (ptrdiff_t) at;
+
+
+
+    return std::search (other.begin(), other.end(), first, first + (ptrdiff_t) kMarkerBytes) != other.end();
 }
 
 
@@ -439,6 +742,63 @@ std::string RawWritePass::DescribeLinedUp (int positionBefore)
 std::string RawWritePass::DescribeMarkerMissed (int positionBefore)
 {
     return std::format ("Track {}'s marker wasn't found, so it isn't lined up.", positionBefore / 4.0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::TryBuildLinedUp
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWritePass::TryBuildLinedUp (const RawWriteArcPlan * before, const RawWriteStream & whole, const RawWriteFit & fitWhole, int wholeAt, const RawWriteArcPlan & plan, size_t turnCells)
+{
+    if (plan.pieces <= 1 || plan.arcs.empty())
+    {
+        return false;
+    }
+
+    if (plan.piece > 0)
+    {
+        return before != nullptr && TryBuildPiece (*before, plan, turnCells);
+    }
+
+    return wholeAt >= 0
+           && std::abs (plan.arcs.front().position - wholeAt) <= kMarkerReach
+           && TryBuildFirstPiece (whole, fitWhole, wholeAt, plan, turnCells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWritePass::DescribePiece
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string RawWritePass::DescribePiece (const RawWriteArcPlan & plan, bool linedUp) const
+{
+    if (plan.pieces <= 1)
+    {
+        return std::string();
+    }
+
+    if (!linedUp)
+    {
+        return " It isn't lined up: what's before it has no marker.";
+    }
+
+    if (plan.piece == 0)
+    {
+        return DescribeLinedUp (markerPosition);
+    }
+
+    return std::format (" Lined up with the arc at track {}.", markerPosition / 4.0);
 }
 
 

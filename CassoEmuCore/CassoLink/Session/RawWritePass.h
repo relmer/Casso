@@ -58,6 +58,47 @@ public:
     //  settle, or the stream is more than the module's buffers.
     bool  BuildAfterMarker (const RawWriteStream & track, int fromPosition, int toPosition, size_t cyclesAfterMarker);
 
+    //  A plan's arcs as Build lays them out, the first arc's first byte
+    //  `cyclesAfterMarker` after the read of the last nibble of a marker at
+    //  `fromPosition`. False as Build is, or when that is sooner than the arm
+    //  can step and settle.
+    bool  BuildAfterMarker (const RawWriteArcPlan & plan, size_t turnCells, int fromPosition, size_t cyclesAfterMarker);
+
+    //  A piece of a spiral written after a marker chosen from the last arc of
+    //  the piece before (TryChooseArcMarker), its first arc plan.after cells of
+    //  plan.turn past that arc. False when that arc has no marker, or
+    //  BuildAfterMarker fails a turn later too.
+    bool  TryBuildPiece (const RawWriteArcPlan & before, const RawWriteArcPlan & plan, size_t turnCells);
+
+    //  The first piece of a spiral written after a marker chosen from a whole
+    //  track at `positionBefore` (TryChooseMarker), its first arc at its angle
+    //  from the index to that track's. False when the track has no marker, or
+    //  BuildAfterMarker fails.
+    bool  TryBuildFirstPiece (const RawWriteStream & before, const RawWriteFit & fitBefore, int positionBefore, const RawWriteArcPlan & plan, size_t turnCells);
+
+    //  A piece of a spiral lined up as a write lines it up: after the piece
+    //  before (TryBuildPiece) when `before` is one, or for the first piece,
+    //  after the whole track at `wholeAt` (TryBuildFirstPiece) when that is
+    //  0 or more and within kMarkerReach. False when it isn't lined up.
+    bool  TryBuildLinedUp (const RawWriteArcPlan * before, const RawWriteStream & whole, const RawWriteFit & fitWhole, int wholeAt, const RawWriteArcPlan & plan, size_t turnCells);
+
+    //  The text appended to a spiral piece's line after TryBuildLinedUp:
+    //  none for a plan that isn't a spiral's piece.
+    std::string  DescribePiece (const RawWriteArcPlan & plan, bool linedUp) const;
+
+    //  The cycles from the end of a marker ending `markerEnd` cells after the
+    //  first byte of the last arc of the piece before, to the first byte of
+    //  `plan`'s first arc, for that arc to be plan.after cells of plan.turn
+    //  past the arc before on a turn of `turnCells`: at least `leastCycles`.
+    static size_t  GetCyclesToPiece (const RawWriteArcPlan & plan, size_t markerEnd, size_t turnCells, size_t leastCycles);
+
+    //  The marker nearest an arc's end: kMarkerBytes
+    //  bytes chosen by the rules of TryChooseMarker, found once in the arc,
+    //  and not found in `below`, the arc a half track below, which the head
+    //  reads part of. outEnd has the cells from the arc's first byte to the
+    //  marker's end. False for none.
+    static bool    TryChooseArcMarker (const RawWriteStream & arc, const RawWriteStream & below, std::vector<Byte> & outMarker, size_t & outEnd);
+
     //  A track written after the one before it at that track's angle to it in
     //  the source, after a marker chosen from the track before
     //  (TryChooseMarker). False when it has no marker, or BuildAfterMarker fails.
@@ -119,6 +160,12 @@ public:
     static std::string  DescribeMarkerMissed (int positionBefore);
 
 private:
+    //  Build's layout, after a marker when `fromPosition` is 0 or more.
+    bool    Lay (const RawWriteArcPlan & plan, size_t turnCells, int fromPosition, size_t cyclesAfterMarker);
+
+    //  Whether the kMarkerBytes values from `at` in `values` are found in `other`.
+    static bool    IsFoundIn (const std::vector<Byte> & values, size_t at, const std::vector<Byte> & other);
+
     static constexpr Byte    kSync          = 0xFF;
     static constexpr size_t  kCellCycles    = 4;
     static constexpr size_t  kByteCycles    = 32;       // from one store to the next, with no zero bits between
