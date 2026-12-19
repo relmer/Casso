@@ -1126,8 +1126,8 @@ Error:
 
 bool RawWriteStream::IsInPlan (const RawWriteArcPlan & plan, int position)
 {
-    int  first = std::min (plan.positions.front(), plan.erased.front());
-    int  last  = std::max (plan.positions.back(),  plan.erased.back());
+    int  first = plan.erased.empty() ? plan.positions.front() : std::min (plan.positions.front(), plan.erased.front());
+    int  last  = plan.erased.empty() ? plan.positions.back()  : std::max (plan.positions.back(),  plan.erased.back());
 
 
 
@@ -1143,7 +1143,8 @@ bool RawWriteStream::IsInPlan (const RawWriteArcPlan & plan, int position)
 //  RawWriteStream::AddPlan
 //
 //  The plan's erases, in order, and then its arcs, ahead of the first track
-//  above them.
+//  above them. A piece of a run after the first has no erases, and goes ahead
+//  of the first track above the run, after the pieces before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1151,7 +1152,8 @@ void RawWriteStream::AddPlan (const RawWriteArcPlan & plan, std::vector<RawWrite
 {
     std::vector<RawWriteTrack>  added;
     RawWriteTrack               arcs;
-    auto                        above = std::find_if (ioTracks.begin(), ioTracks.end(), [&plan] (const RawWriteTrack & track) { return track.position > plan.erased.back(); });
+    int                         last  = plan.erased.empty() ? plan.positions.back() : plan.erased.back();
+    auto                        above = std::find_if (ioTracks.begin(), ioTracks.end(), [last] (const RawWriteTrack & track) { return track.position > last; });
 
 
 

@@ -2,6 +2,8 @@
 
 #include "../EhmTestHelper.h"
 #include "CassoLink/Session/RawWriteArcs.h"
+#include "CassoLink/Session/RawWritePass.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -760,5 +762,244 @@ public:
         Assert::IsTrue (RawWriteArcs::Plan (group, 0.0, plan));
         Assert::AreEqual ((size_t) 2, plan.arcs.size());
         Assert::AreEqual ((size_t) 40000, plan.arcs.front().start);
+    }
+
+
+    //  A spiral: arc k at half track 2 + k/2, a little more than a third of a
+    //  turn after arc k - 1,
+    //  read there and a quarter track above. The quarter tracks above arcs 2
+    //  and 5 read the arcs beside them too, three arcs with 13% of the turn
+    //  blank, and each other quarter track above an arc doesn't share an arc with
+    //  the position above it.
+    static constexpr size_t    kSpiralArcs     = 10;
+    static constexpr int       kSpiralFirst    = 8;
+    static constexpr size_t    kSpiralTurn     = 27700;
+    static constexpr size_t    kSpiralStep     = 9420;
+    static constexpr uint32_t  kSpiralSeed     = 100;
+    static constexpr size_t    kSynchronizedAt = 23;     // the INFO chunk's synchronized flag, in the file
+
+    static bool IsThreeArcRead (size_t arc) { return arc == 2 || arc == 5; }
+
+
+    //  The arcs read at a position.
+    static std::set<size_t> GetSpiralReads (int position)
+    {
+        std::set<size_t>  arcs;
+
+
+
+        for (size_t k = 0; k < kSpiralArcs; k++)
+        {
+            int  home = kSpiralFirst + 2 * (int) k;
+
+            if (position == home || position == home + 1)
+            {
+                arcs.insert (k);
+            }
+
+            if (position == home + 1 && IsThreeArcRead (k))
+            {
+                arcs.insert (k - 1);
+                arcs.insert (k + 1);
+            }
+        }
+
+        return arcs;
+    }
+
+
+    //  A position's bits from the index, with each arc read there at its angle.
+    static void MakeSpiralBits (int position, Bits & outBits)
+    {
+        std::set<size_t>  arcs = GetSpiralReads (position);
+        Bits              arc;
+
+
+
+        outBits.assign (kSpiralTurn, 0);
+
+        for (size_t k : arcs)
+        {
+            arc.clear();
+            AppendArc (kSpiralSeed + (uint32_t) k, 0, arc);
+
+            for (size_t at = 0; at < arc.size(); at++)
+            {
+                outBits[(k * kSpiralStep + at) % kSpiralTurn] = arc[at];
+            }
+        }
+    }
+
+
+    static void MakeSpiralSources (std::vector<RawWriteStream> & outStreams, std::vector<RawWriteArcs::Source> & outSources)
+    {
+        Bits  bits;
+
+
+
+        outStreams.clear();
+        outSources.clear();
+        outStreams.reserve (2 * kSpiralArcs);
+
+        for (int position = kSpiralFirst; position < kSpiralFirst + 2 * (int) kSpiralArcs; position++)
+        {
+            MakeSpiralBits (position, bits);
+            outStreams.emplace_back();
+            RawWriteStream::FromBits (bits, outStreams.back());
+            outSources.push_back ({ position, &outStreams.back() });
+        }
+    }
+
+
+    //  Which spiral arc a plan's arc has the bytes of, or -1.
+    static int GetSpiralArc (const RawWriteArcPlan::Arc & arc)
+    {
+        static constexpr ptrdiff_t  kBytes = 64;
+
+
+
+        for (size_t k = 0; k < kSpiralArcs; k++)
+        {
+            std::vector<Byte>  data = MakeData (kSpiralSeed + (uint32_t) k);
+
+            if (std::search (arc.stream.values.begin(), arc.stream.values.end(), data.begin(), data.begin() + kBytes) != arc.stream.values.end())
+            {
+                return (int) k;
+            }
+        }
+
+        return -1;
+    }
+
+
+    //  Every arc is written once, in order, a half track above the one before.
+    TEST_METHOD (PlanSpirals_WritesEachArcOnce_AtSuccessiveHalfTracks)
+    {
+        std::vector<RawWriteStream>        streams;
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+        size_t                             count = 0;
+
+
+
+        MakeSpiralSources (streams, sources);
+        RawWriteArcs::PlanSpirals (sources, 0.0, plans);
+
+        Assert::IsFalse (plans.empty());
+
+        for (const RawWriteArcPlan & plan : plans)
+        {
+            for (const RawWriteArcPlan::Arc & arc : plan.arcs)
+            {
+                Assert::AreEqual ((int) count, GetSpiralArc (arc));
+                Assert::AreEqual (kSpiralFirst + 2 * (int) count, arc.position);
+                AssertNear (count * kSpiralStep % kSpiralTurn, arc.start, L"An arc's angle");
+                count++;
+            }
+        }
+
+        Assert::AreEqual (kSpiralArcs, count);
+    }
+
+
+    //  A spiral too long for one pass is written in pieces that each fit
+    //  one, with the whole run erased before the first.
+    TEST_METHOD (PlanSpirals_WritesPiecesThatFitAPass_ErasingBeforeTheFirst)
+    {
+        std::vector<RawWriteStream>        streams;
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+        std::vector<int>                   erased;
+        RawWritePass                       pass;
+
+
+
+        MakeSpiralSources (streams, sources);
+        RawWriteArcs::PlanSpirals (sources, 0.0, plans);
+
+        for (int position = kSpiralFirst; position < kSpiralFirst + 2 * (int) kSpiralArcs; position += 2)
+        {
+            erased.push_back (position);
+        }
+
+        Assert::IsTrue (plans.size() > 1);
+        Assert::IsTrue (plans[0].erased == erased);
+
+        for (size_t at = 0; at < plans.size(); at++)
+        {
+            const RawWriteArcPlan  & plan = plans[at];
+
+            Assert::IsTrue (pass.Build (plan, plan.turn));
+            Assert::AreEqual (at, plan.piece);
+            Assert::AreEqual (plans.size(), plan.pieces);
+            Assert::IsTrue (at == 0 || plan.erased.empty());
+            Assert::IsTrue (plan.positions == plans[0].positions);
+
+            if (at > 0)
+            {
+                Assert::AreEqual ((plan.arcs.front().start + plan.turn - plans[at - 1].arcs.back().start) % plan.turn, plan.after);
+            }
+        }
+    }
+
+
+    //  The same spiral in an image whose tracks aren't marked as starting at
+    //  the index doesn't get spiral plans.
+    TEST_METHOD (PlanImage_HasNoSpiral_ForAnImageNotSynchronized)
+    {
+        std::vector<WozSyntheticTrack>  tracks;
+        std::vector<Byte>               file;
+        std::vector<RawWriteArcPlan>    plans;
+        std::vector<RawWriteArcGroup>   groups;
+        Bits                            bits;
+
+
+
+        for (int position = kSpiralFirst; position < kSpiralFirst + 2 * (int) kSpiralArcs; position++)
+        {
+            WozSyntheticTrack  track;
+
+            MakeSpiralBits (position, bits);
+
+            track.bitCount      = bits.size();
+            track.quarterTracks = { position };
+            track.data.assign ((bits.size() + 7) / 8, 0);
+
+            for (size_t at = 0; at < bits.size(); at++)
+            {
+                track.data[at / 8] |= (Byte) (bits[at] << (7 - at % 8));
+            }
+
+            tracks.push_back (std::move (track));
+        }
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, file));
+        Assert::AreEqual ((Byte) 0, file[kSynchronizedAt]);
+        AssertSucceeded (RawWriteArcs::PlanImage (file, plans, groups));
+
+        for (const RawWriteArcPlan & plan : plans)
+        {
+            Assert::AreEqual ((size_t) 1, plan.pieces);
+        }
+    }
+
+
+    //  Karateka's arcs, two positions of arcs with no step of angle between
+    //  them, aren't a spiral.
+    TEST_METHOD (PlanSpirals_HasNoPlans_ForKaratekasArcs)
+    {
+        RawWriteStream                     low    = MakeLowTrack();
+        RawWriteStream                     middle = MakeMiddleTrack();
+        RawWriteStream                     high   = MakeHighTrack();
+        std::vector<RawWriteArcs::Source>  sources;
+        std::vector<RawWriteArcPlan>       plans;
+
+
+
+        sources = { { 8, &low }, { 9, &low }, { 10, &middle }, { 11, &high }, { 12, &high }, { 13, &high } };
+
+        RawWriteArcs::PlanSpirals (sources, 0.0, plans);
+
+        Assert::IsTrue (plans.empty());
     }
 };
