@@ -170,7 +170,7 @@ void DisassemblyBranchArrows::PaintBranchArrow (IDxuiPainter & painter, int view
 
         if (GetBranchArrow (view, input, goesTo, isTaken, isBranchedFrom))
         {
-            DisassemblyCells::PaintBranchArrow (painter, input, isTaken, m_look.GetPcMarkerArgb(), (theme != nullptr) ? theme->ForegroundDisabled() : 0xFF808080,
+            DisassemblyCells::PaintBranchArrow (painter, input, isTaken, m_look.GetPcMarkerArgb(), (theme != nullptr) ? DisassemblyCells::GetNotTakenArgb (*theme) : 0xFF606060,
                                                 isBranchedFrom);
         }
     }

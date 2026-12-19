@@ -239,6 +239,6 @@ void DisassemblyPreview::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text
         DisassemblyCells::TryGetPcArrowEnds (m_lines, ends) &&
         DisassemblyCells::TryGetBranchArrow (*this, m_lines, m_rows, ends, input))
     {
-        DisassemblyCells::PaintBranchArrow (painter, input, ends.isTaken, pcMarker, theme.ForegroundDisabled());
+        DisassemblyCells::PaintBranchArrow (painter, input, ends.isTaken, pcMarker, DisassemblyCells::GetNotTakenArgb (theme));
     }
 }

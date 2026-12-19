@@ -767,6 +767,13 @@ bool DebuggerWindow::HasTopLayer() const
 
     for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
     {
+        //  The snapshot has the PC's target, so the arrow is drawn when the
+        //  PC's line is scrolled out of the view.
+        if (m_code->IsOpen (view) && m_latest.Get() != nullptr && (m_latest.Get()->pcTarget.has_value() || m_latest.Get()->branchedFrom.has_value()))
+        {
+            return true;
+        }
+
         for (const DebuggerViewSnapshot::CodeLine & line : GetCodeLines (view))
         {
             //  The PC's branch, or the one a step just took to the PC, which
