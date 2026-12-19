@@ -326,6 +326,7 @@ private:
     CpuManagerRunDriver  * GetDebugRunDriver  () override { return m_debugRunDriver; }
     void                   AddConsoleLines    (const std::vector<std::string> & lines) override;
     void                   GetQuestionOwner   (bool isActiveOnly, HWND & owner, const IDxuiTheme * & theme) override;
+    void                   WakeUiThread       () override;
 
     void         ServicePendingScript      ();
     void         ServiceEventLogs          ();

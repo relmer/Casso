@@ -198,5 +198,6 @@ private:
     CommandFn      m_onCommand;
     FrameFn        m_onFrame;
     ServiceFn      m_onService;
+    bool           m_isServiceDue = false;   // CPU thread: a frame stopped, so the next wait is skipped
     ThreadExitFn   m_onThreadExit;
 };
