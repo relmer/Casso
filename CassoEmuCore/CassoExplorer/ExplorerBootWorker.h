@@ -87,7 +87,8 @@ public:
     //  Each waiting image's level by the tabs, found again before each boot.
     void    SetLevel           (BootQueue::LevelFn level);
 
-    size_t  GetPending    () const;
+    size_t        GetPending    () const;
+    std::wstring  GetCurrent    () const;
 
     //  Whether the image is waiting or being booted.
     bool    IsPending     (const std::wstring & path) const;

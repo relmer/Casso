@@ -40,6 +40,13 @@ public:
     void    SetQueuedCount (CountFn count) { m_count = std::move (count); }
     size_t  GetQueued      () override     { return m_count ? m_count() : 0; }
 
+    //  GetCurrent returns what the function set here returns; empty with none
+    //  set.
+    using CurrentFn = std::function<std::wstring()>;
+
+    void          SetCurrent (CurrentFn current) { m_current = std::move (current); }
+    std::wstring  GetCurrent () override         { return m_current ? m_current() : std::wstring(); }
+
     //  IsBooting returns what the function set here returns; false with none
     //  set.
     using PendingFn = std::function<bool (const std::wstring & path)>;
@@ -110,6 +117,7 @@ private:
     ThumbnailStore          & m_store;
     QueueFn                   m_queue;
     CountFn                   m_count;
+    CurrentFn                 m_current;
     PendingFn                 m_isPending;
     BootFirstFn               m_bootFirst;
     std::mutex                m_lock;

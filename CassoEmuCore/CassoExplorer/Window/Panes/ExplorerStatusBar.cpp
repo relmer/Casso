@@ -4,6 +4,8 @@
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "Seams/IDiskPictures.h"
+#include "CassoExplorer/Model/CrossVolumeCopy.h"
+#include "Core/TextEncoding.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/Window/ExplorerMetrics.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
@@ -238,7 +240,7 @@ void ExplorerStatusBar::Fill()
 
     m_status->SetText (kStatusCount,    count);
     m_status->SetText (kStatusSelected, status.selected);
-    m_status->SetText (kStatusThumbnails, DescribeThumbnails (m_context.app.pictures != nullptr ? m_context.app.pictures->GetQueued() : 0));
+    m_status->SetText (kStatusThumbnails, m_context.app.pictures != nullptr ? DescribeThumbnails (m_context.app.pictures->GetQueued(), m_context.app.pictures->GetCurrent()) : std::wstring());
     m_status->SetText (kStatusFree,     status.freeSpace);
     m_status->SetText (kStatusDetail,   detail);
     m_zoom->SetZoom   (m_context.preview.GetShownZoom() / 100.0);
@@ -339,9 +341,23 @@ std::wstring ExplorerStatusBar::DescribePickerCount (const std::wstring & count,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring ExplorerStatusBar::DescribeThumbnails (size_t queued)
+std::wstring ExplorerStatusBar::DescribeThumbnails (size_t queued, const std::wstring & current)
 {
-    return queued == 0 ? std::wstring() : std::format (L"Capturing thumbnails: {}", queued);
+    std::wstring  text;
+
+
+
+    if (queued > 0)
+    {
+        text = std::format (L"Capturing thumbnails: {}", queued);
+    }
+
+    if (queued > 0 && !current.empty())
+    {
+        text += L" (" + CrossVolumeCopy::FormatName (TextEncoding::WideToNarrow (std::filesystem::path (current).filename().wstring())) + L")";
+    }
+
+    return text;
 }
 
 

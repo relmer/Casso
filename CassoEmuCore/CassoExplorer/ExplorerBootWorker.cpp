@@ -341,6 +341,25 @@ size_t ExplorerBootWorker::GetPending() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerBootWorker::GetCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerBootWorker::GetCurrent() const
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    return m_current;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerBootWorker::IsPending
 //
 //  The image is cleared before its result is reported, so a window that
@@ -911,6 +930,13 @@ void ExplorerBootWorker::Run()
 
             m_working = true;
             m_current = item.path;
+            onCount   = m_onCount;
+        }
+
+        //  The status bar shows the image being booted.
+        if (onCount)
+        {
+            onCount();
         }
 
         result        = Check (item.path, item.model);
