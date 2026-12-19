@@ -109,6 +109,10 @@ public:
     //  A find's match in a code view, brought into view and selected there.
     virtual void  SelectDebuggerCode      (int view, Word address)               { (void) view; (void) address; }
 
+    //  A code view's find is about to search: every line's text is made on
+    //  the CPU thread and arrives with a later snapshot.
+    virtual void  RequestDebuggerFindText ()                                     { }
+
     //  Scrolls the code pane by instructions, through the whole address space.
     virtual void  ScrollDebuggerCode      (int lines, int view) = 0;
 

@@ -1546,13 +1546,6 @@ void ShellDebugger::ServiceDebugger()
         m_history.ServiceCalls();
         ServiceEventLogs();
 
-        //  A code view's find text is made once a pause has gone without a
-        //  step for a moment; the views are built again then to make it.
-        if (!m_viewModel.IsDirty() && m_viewModel.GetState().GetCodeViews().IsFindTextDue (GetTickCount64()))
-        {
-            m_viewModel.MarkDirty();
-        }
-
         m_view.Publish();
     }
 

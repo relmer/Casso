@@ -69,6 +69,9 @@ public:
     void                               AddToDock        (DxuiDockSite & dock) override;
     IDxuiControl                     * GetContent       () const override;
     IDxuiFindTarget                  * GetFindView      () const override;
+
+    //  A new snapshot: a find waiting for every line's text runs once it is in.
+    void                               ApplyFind        ();
     DebuggerPaneFrame                * GetFindFrame     () const override { return m_frame.get(); }
     std::vector<IDxuiControl *>        GetControls      () const override;
     std::vector<DxuiListView *>        GetLists         () const override { return { m_list }; }
@@ -80,9 +83,10 @@ public:
     bool                               AddMenuItems     (DxuiListView * list, int row, PaneMenuItems & items) override;
 
 private:
-    std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines () const;
-    std::optional<Word>                                                 GetFindStart (bool isTop) const;
-    void                                                                SelectFound  (Word address);
+    std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  GetFindLines     () const;
+    std::optional<Word>                                                 GetFindStart     (bool isTop) const;
+    void                                                                RequestFindLines ();
+    void                                                                SelectFound      (Word address);
 
     IDebuggerWindowHost * const                 & m_windowHost;
     DxuiWindow                                  & m_paneWindow;
