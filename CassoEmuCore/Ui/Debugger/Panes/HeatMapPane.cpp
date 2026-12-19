@@ -1065,6 +1065,32 @@ bool HeatMapPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HeatMapPane::TryGetByteTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapPane::TryGetByteTip (Word address, DxuiTip & tip, POINT & clientPx)
+{
+    RECT  cell = m_view->GetCellRect (address);
+
+
+
+    if (IsRectEmpty (&cell))
+    {
+        return false;
+    }
+
+    clientPx = POINT { (cell.left + cell.right) / 2, (cell.top + cell.bottom) / 2 };
+
+    return TryGetTipAt (clientPx, tip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HeatMapPane::AddContentMenuItems
 //
 ////////////////////////////////////////////////////////////////////////////////

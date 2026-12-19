@@ -1757,6 +1757,30 @@ void DxuiHwndSource::SetOverlayHooks (std::function<bool()> isActive,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PaintOverlayForTest
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHwndSource::PaintOverlayForTest (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    bool  isActive = m_overlayActiveHook && m_overlayActiveHook() && m_overlayPaintHook;
+
+
+
+    if (isActive)
+    {
+        m_overlayPaintHook (painter, text, theme);
+    }
+
+    return isActive;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetAnimationLayerHooks
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -3078,7 +3102,7 @@ HRESULT DxuiHwndSource::PaintLayer (
 
 
 
-    hr = m_painter->Begin (widthPx, heightPx);
+    hr = m_painter->Begin (widthPx, heightPx, target);
     CHRA (hr);
     painterBegun = true;
 

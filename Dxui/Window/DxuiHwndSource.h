@@ -647,6 +647,14 @@ public:
     void          SetDpiForTest              (UINT dpi) { m_scaler.SetDpi (dpi); }
     void          RelayoutRootForTest        (const RECT & clientPx) { MaybeRelayoutRoot (clientPx); }
 
+    //  The overlay pass, with a painter and text renderer of the test's:
+    //  false when no overlay is up, otherwise true once its paint has run.
+    bool          PaintOverlayForTest        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+
+    //  A message to the client as the window procedure passes it: whether
+    //  the client took it.
+    bool          SendClientMessageForTest   (UINT msg, WPARAM wp, LPARAM lp) { LRESULT  result = 0; return DispatchClientMessage (msg, wp, lp, result); }
+
     //
     //  Shared-device accessors. Full-ownership mode creates the D3D11
     //  device, immediate context, and DXGI flip-discard swap chain on

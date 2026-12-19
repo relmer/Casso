@@ -241,6 +241,7 @@
     <ClCompile Include="DebuggerTests\CDebug\CRegisterMapTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\Cc65NoticeTests.cpp" />
     <ClCompile Include="DebuggerTests\Cc65NoticeInfobarTests.cpp" />
+    <ClCompile Include="DebuggerTests\DebuggerWalkthroughsTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\CTypeFormatterTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
@@ -1553,6 +1554,7 @@
     <ClCompile Include="Dxui\DxuiStackLayoutTests.cpp" />
     <ClCompile Include="Dxui\DxuiViewportTests.cpp" />
     <ClCompile Include="Dxui\DxuiWalkthroughTests.cpp" />
+    <ClCompile Include="Dxui\DxuiWindowWalkthroughTests.cpp" />
     <ClCompile Include="Dxui\DxuiWidgetIDxuiControlTests.cpp" />
     <ClCompile Include="Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="Dxui\MockDxuiTextRenderer.cpp" />

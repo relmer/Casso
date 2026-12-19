@@ -990,6 +990,7 @@ void DebuggerWindow::ShowPane (const std::wstring & pane, bool isFocused)
     SetWindowMenus();
     SaveLayout();
     Invalidate();
+    NoteWalkthroughPane (pane);
 }
 
 

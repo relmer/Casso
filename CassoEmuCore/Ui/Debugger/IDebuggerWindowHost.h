@@ -15,6 +15,7 @@
 #include "Ui/UiCommandTypes.h"
 
 class ICc65NoticePrefs;
+class IDebuggerWalkthroughPrefs;
 
 
 
@@ -175,6 +176,10 @@ public:
     //  The preferences behind the cc65 notice infobar. A host that keeps no
     //  preferences, as a test's is, has none, and no infobar is shown.
     virtual ICc65NoticePrefs  * GetCc65NoticePrefs ()                       { return nullptr; }
+
+    //  The preferences behind the walkthroughs. A host with none, as a
+    //  test's is, has no walkthrough open by itself.
+    virtual IDebuggerWalkthroughPrefs * GetWalkthroughPrefs ()              { return nullptr; }
 
     //  Whether the CPU thread is replaying history to reach a point in it
     //  right now, which no snapshot can report since none is built until it

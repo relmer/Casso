@@ -2740,11 +2740,30 @@ void DxuiToolbar::OpenSeeMore()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiToolbar::OpenDropDownList
+//
+//  When the list fails to open, the menu's next show is interactive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::OpenDropDownList (int commandId, bool isDisplayOnly)
+{
+    m_dropdown.SetDisplayOnly (isDisplayOnly);
+    OpenDropDown (commandId);
+    m_dropdown.SetDisplayOnly (isDisplayOnly && m_dropdown.IsVisible());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiToolbar::OpenDropDown
 //
 //  Hangs the one menu under a drop-down entry with that entry's rows. The
 //  row the menu opened on is the checked one, which is what a dismissal
-//  replays. The menu's own reopen guard refuses a show that follows its
+//  replays. The menu's reopen guard blocks a show that follows its
 //  dismissal on the same click, which is what makes the button toggle.
 //
 ////////////////////////////////////////////////////////////////////////////////

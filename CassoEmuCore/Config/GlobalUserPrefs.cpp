@@ -134,6 +134,8 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerSkipNotice",
     "debuggerCc65NoticeShownPaths",
     "debuggerCc65NoticeHidden",
+    "debuggerAutoWalkthroughs",
+    "debuggerWalkthroughsSeen",
     "debuggerOpenViews",
     "debuggerTextZoomPercent",
     "debuggerSoftRegisterView",
@@ -1348,6 +1350,8 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerSkipNotice",         JsonValue (debugger.skipNoticeShown));
     root.emplace_back ("debuggerCc65NoticeShownPaths", RecentDisksToJson (debugger.cc65NoticeShownPaths));
     root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
+    root.emplace_back ("debuggerAutoWalkthroughs",     JsonValue (debugger.autoWalkthroughs));
+    root.emplace_back ("debuggerWalkthroughsSeen",     RecentDisksToJson (debugger.walkthroughsSeen));
     root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
     root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
     root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
@@ -1662,11 +1666,18 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.linksInFileExplorer = TryGetBoolOpt (v, "debuggerLinksInFileExplorer", debugger.linksInFileExplorer);
     debugger.skipNoticeShown = TryGetBoolOpt (v, "debuggerSkipNotice",  debugger.skipNoticeShown);
     debugger.isCc65NoticeHidden = TryGetBoolOpt (v, "debuggerCc65NoticeHidden", debugger.isCc65NoticeHidden);
+    debugger.autoWalkthroughs   = TryGetBoolOpt (v, "debuggerAutoWalkthroughs", debugger.autoWalkthroughs);
 
     debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
                                           DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
 
     debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
+
+    debugger.walkthroughsSeen.clear();
+    if (v.HasArray ("debuggerWalkthroughsSeen", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.walkthroughsSeen);
+    }
 
     debugger.cc65NoticeShownPaths.clear();
     if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))

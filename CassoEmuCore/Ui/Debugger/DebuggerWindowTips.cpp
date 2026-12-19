@@ -129,13 +129,14 @@ bool DebuggerWindow::IsAnyMenuOpen() const
 //
 //  A tip requested before a press opened a drop-down's menu would otherwise
 //  appear over the menu once its delay ran out, so no tip opens while a menu
-//  is open. True while the tip is fading or waiting to appear.
+//  is open, except the walkthrough's byte tip, which is shown beside its
+//  menu. True while the tip is fading or waiting to appear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWindow::TickTooltip (int64_t now)
 {
-    m_tipService.SetSuppressed (IsAnyMenuOpen());
+    m_tipService.SetSuppressed (IsAnyMenuOpen() && !m_isByteMenuShown);
     return m_tipService.Tick (now);
 }
 

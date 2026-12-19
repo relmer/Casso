@@ -249,6 +249,7 @@ public:
     void                                  SetDebuggerSkipNoticeShown       (bool isShown) override { m_prefs.SetDebuggerSkipNoticeShown (isShown); }
     int                                   GetDebuggerTextZoomPercent       () override { return m_prefs.GetDebuggerTextZoomPercent(); }
     ICc65NoticePrefs                    * GetCc65NoticePrefs               () override { return &m_prefs; }
+    IDebuggerWalkthroughPrefs           * GetWalkthroughPrefs              () override { return &m_prefs; }
     void                                  SetDebuggerTextZoomPercent       (int percent) override { m_prefs.SetDebuggerTextZoomPercent (percent); }
     int                                   GetDebuggerSoftRegisterView      () override { return m_prefs.GetDebuggerSoftRegisterView(); }
     void                                  SetDebuggerSoftRegisterView      (int view) override { m_prefs.SetDebuggerSoftRegisterView (view); }

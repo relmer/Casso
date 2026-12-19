@@ -57,6 +57,10 @@ public:
     //  Each band's header and rows, one after another down the map.
     void   Arrange   (int columns, long pitch, long headerPx, long sectionHeaderPx, long afterPx, long labelLinePx);
 
+    //  Each band's place as Arrange finds it, written to out rather than to
+    //  the map, and the height of them all.
+    long   Measure   (int columns, long pitch, long headerPx, long sectionHeaderPx, long afterPx, long labelLinePx, std::vector<Placed> & out) const;
+
     bool                         IsSplit          () const { return m_isSplit; }
     bool                         HasRanges        () const { return m_hasRanges; }
     bool                         HasHeader        (size_t band) const { return m_hasRanges || (band < m_bands.size() && m_bands[band].isSection); }

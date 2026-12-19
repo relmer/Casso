@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/ICc65NoticePrefs.h"
+#include "Ui/Debugger/IDebuggerWalkthroughPrefs.h"
 #include "Ui/Debugger/IDebuggerWindowHost.h"
 
 class CpuManager;
@@ -28,7 +29,7 @@ struct SourceLookup;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class ShellDebuggerPrefs : public ICc65NoticePrefs
+class ShellDebuggerPrefs : public ICc65NoticePrefs, public IDebuggerWalkthroughPrefs
 {
 public:
     ShellDebuggerPrefs (IDebuggerHost & host, CpuManager & cpuManager, DebuggerSettings & settings, std::mutex & projectMutex) :
@@ -84,6 +85,12 @@ public:
     bool            HasCc65NoticeBeenShown           (const std::string & fullPath) override;
     void            AddCc65NoticeShownPath           (const std::string & fullPath) override;
     void            ClearCc65NoticeShownPaths        () override;
+
+    bool            IsAutoWalkthroughs               () override;
+    void            SetAutoWalkthroughs              (bool isAuto) override;
+    bool            IsWalkthroughSeen                (const std::string & key) override;
+    void            MarkWalkthroughSeen              (const std::string & key) override;
+    void            ClearWalkthroughsSeen            () override;
 
     SourceLookup  FindDebuggerSource         (const DebugSourceFile & record, const std::wstring & debugFilePath,
                                               const std::string & programKey);

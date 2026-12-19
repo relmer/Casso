@@ -380,7 +380,10 @@ void FloatingPanes::Sync()
     for (const auto & entry : m_windows)
     {
         const std::vector<std::wstring> &  panes = m_windowPanes[entry.first];
-        bool                               shown = visible && std::ranges::any_of (panes, [this] (const std::wstring & pane) { return m_host.IsPaneShown (pane); });
+        bool                               shown = visible && std::ranges::any_of (panes, [this] (const std::wstring & pane)
+        {
+            return m_host.IsPaneShown (pane) && (!m_onlyShown.has_value() || std::ranges::find (*m_onlyShown, pane) != m_onlyShown->end());
+        });
 
         if ((IsWindowVisible (entry.second->GetHwnd()) != FALSE) != shown)
         {

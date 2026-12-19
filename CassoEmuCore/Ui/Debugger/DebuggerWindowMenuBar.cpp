@@ -2,6 +2,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/IDebuggerWalkthroughPrefs.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/SessionActions.h"
 #include "Ui/Debugger/SymbolActions.h"
@@ -181,6 +182,8 @@ void DebuggerWindow::SetWindowMenus()
     std::vector<DxuiPopupMenuItem>               tools;
     std::vector<DxuiPopupMenuItem>               schemes;
     std::vector<DxuiPopupMenuItem>               themes;
+    std::vector<DxuiPopupMenuItem>               help;
+    std::vector<DxuiPopupMenuItem>               walkthroughs;
     std::shared_ptr<DxuiCommand>                 row;
     auto  add = [this] (std::vector<DxuiPopupMenuItem> & menu, std::shared_ptr<DxuiCommand> command)
     {
@@ -365,6 +368,25 @@ void DebuggerWindow::SetWindowMenus()
     tools.push_back (DxuiPopupMenuItem::ForSeparator());
     add (tools, DebuggerMenuCommand::Make (L"Options...", [this] { OpenOptions(); }));
 
+    //  Help: every walkthrough, each from its first step, the intro set off
+    //  from the topics. A walkthrough opens only while the machine is paused,
+    //  so choosing one pauses it (FR-434).
+    for (const DebuggerWalkthroughTopics::Topic & topic : DebuggerWalkthroughTopics::GetTopics())
+    {
+        DebuggerTopic  id = topic.id;
+
+        add (walkthroughs, DebuggerMenuCommand::Make (topic.menuLabel, [this, id] { RequestWalkthrough (id); }));
+
+        if (id == DebuggerTopic::General)
+        {
+            walkthroughs.push_back (DxuiPopupMenuItem::ForSeparator());
+        }
+    }
+
+    row = DebuggerMenuCommand::Make (L"Walkthroughs", [] {});
+    m_menuCommands.push_back (row);
+    help.push_back (DxuiPopupMenuItem::ForSubmenu (row, std::move (walkthroughs)));
+
     m_menuBarItems =
     {
         { L"&File",    0, std::move (file)    },
@@ -373,6 +395,7 @@ void DebuggerWindow::SetWindowMenus()
         { L"&View",    0, std::move (view)    },
         { L"&Debug",   0, std::move (debug)   },
         { L"&Tools",   0, std::move (tools)   },
+        { L"&Help",    0, std::move (help)    },
     };
 
     if (m_menuBar != nullptr && !m_menuBar->IsOpen())
@@ -488,6 +511,7 @@ void DebuggerWindow::OpenOptions()
     DebuggerOptions                 current;
     std::optional<DebuggerOptions>  chosen;
     ICc65NoticePrefs              * noticePrefs = nullptr;
+    IDebuggerWalkthroughPrefs     * tourPrefs   = nullptr;
     int                             view        = 0;
 
 
@@ -498,6 +522,7 @@ void DebuggerWindow::OpenOptions()
     }
 
     noticePrefs = m_host->GetCc65NoticePrefs();
+    tourPrefs   = m_host->GetWalkthroughPrefs();
 
     current.reverse     = m_host->GetReverseOptions();
     current.disassembly = m_code->GetOptions();
@@ -505,6 +530,11 @@ void DebuggerWindow::OpenOptions()
     if (noticePrefs != nullptr)
     {
         current.isCc65NoticeShown = !noticePrefs->IsCc65NoticeHidden();
+    }
+
+    if (tourPrefs != nullptr)
+    {
+        current.autoWalkthroughs = tourPrefs->IsAutoWalkthroughs();
     }
 
     chosen = DebuggerOptionsSheet::Ask (GetHwnd(), m_look.GetTheme(), current, (m_latest.Get() != nullptr) ? m_latest.Get()->history : HistoryStatus());
@@ -519,6 +549,16 @@ void DebuggerWindow::OpenOptions()
     if (noticePrefs != nullptr)
     {
         Cc65NoticeInfobar::SetNoticeShown (*noticePrefs, chosen->isCc65NoticeShown);
+    }
+
+    if (tourPrefs != nullptr)
+    {
+        tourPrefs->SetAutoWalkthroughs (chosen->autoWalkthroughs);
+    }
+
+    if (chosen->resetWalkthroughs)
+    {
+        m_walkthroughs->ResetTopics();
     }
 
     m_code->SetOptions (chosen->disassembly);
@@ -714,7 +754,7 @@ bool DebuggerWindow::RouteMenuBarKey (const DxuiKeyEvent & ev, bool & handled)
 
 
 
-    //  Every press starts or ends a tap of Alt; OnKeyUp sees the release.
+    //  Every press starts or ends a tap of Alt; OnWindowKeyUp handles the release.
     (void) m_menuBar->TrackAltTap (ev.kind, ev.vk);
 
     if (owns)
@@ -910,7 +950,7 @@ bool DebuggerWindow::StepToolbarFocus (bool forward)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::OnKeyUp
+//  DebuggerWindow::OnWindowKeyUp
 //
 //  The release that ends a tap of Alt toggles the menu bar's access-key
 //  underlines. Claiming it keeps it from DefWindowProc, which would enter
@@ -918,7 +958,7 @@ bool DebuggerWindow::StepToolbarFocus (bool forward)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult DebuggerWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
+DxuiMessageResult DebuggerWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 {
     DxuiMessageResult  result = DxuiMessageResult::NotHandled;
 

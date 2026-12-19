@@ -114,6 +114,7 @@ DebuggerWindow::~DebuggerWindow()
 {
     //  The operand tip's popup goes back to its window before the window goes.
     m_operandTips->Hide();
+    SetWalkthrough (nullptr);
     DestroyBackend();
 }
 
@@ -235,6 +236,9 @@ void DebuggerWindow::OnCreate()
     m_commandBar        = CreateChild<DxuiToolbar>   ();
     m_timelineBar       = CreateChild<DxuiToolbar>   ();
     m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnCc65NoticeChanged(); });
+    m_walkthroughs      = std::make_unique<DebuggerWalkthroughs> (static_cast<IDebuggerWalkthroughHost &> (*this), (m_host != nullptr) ? m_host->GetWalkthroughPrefs() : nullptr);
+
+    SetWalkthrough (&m_walkthroughs->GetWalkthrough());
 
     m_commandBar->SetKeyboardStops  (true);
     m_timelineBar->SetKeyboardStops (true);
@@ -825,6 +829,7 @@ void DebuggerWindow::UpdateTopLayer()
 
 void DebuggerWindow::OnWindowClose()
 {
+    m_walkthroughs->OnWindowClosing();
     SavePlacementIfMoved();
     SaveFocusedPane();
 
@@ -1143,6 +1148,7 @@ bool DebuggerWindow::TickFrame (int64_t now)
 
     isAnimating = m_timelineScrub.IsScrubbing() || isAnimating;
     isAnimating = m_windowZoom.Tick (now) || isAnimating;
+    isAnimating = TickWalkthroughDemo (now) || isAnimating;
 
     //  A pane pinned or unpinned morphs between its place and its edge tab.
     isAnimating = (m_dockSite != nullptr && m_dockSite->TickAnimation()) || isAnimating;
@@ -1204,7 +1210,9 @@ bool DebuggerWindow::TickMenuStrips (int64_t now)
 //  DebuggerWindow::PlaceFrameParts
 //
 //  The floating panes, the command bar, the timeline, the pane bars and the
-//  controls that lie over the panes, placed for this frame.
+//  controls that lie over the panes, placed for this frame. The windows of
+//  panes docked this frame are destroyed once the bars point at this window
+//  again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1377,6 +1385,7 @@ void DebuggerWindow::TakeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> s
     m_latest.Set (std::move (snapshot));
     ApplySnapshot();
     m_code->ApplyHistory (m_latest.Get()->history);
+    NoteWalkthroughSnapshot();
 
     PlaceLateFocus();
 

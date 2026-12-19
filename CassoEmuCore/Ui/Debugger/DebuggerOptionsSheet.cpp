@@ -4,6 +4,7 @@
 #include "Ui/Debugger/CDebuggingOptionsPage.h"
 #include "Ui/Debugger/DisassemblyOptionsPage.h"
 #include "Ui/Debugger/HistoryOptionsPage.h"
+#include "Ui/Debugger/WalkthroughOptionsPage.h"
 
 
 
@@ -17,6 +18,7 @@
 
 void DebuggerOptionsSheet::OnBuildPages()
 {
+    m_general     = CreatePage<WalkthroughOptionsPage> (L"General");
     m_history     = CreatePage<HistoryOptionsPage>     (L"History");
     m_disassembly = CreatePage<DisassemblyOptionsPage> (L"Disassembly");
     m_cDebugging  = CreatePage<CDebuggingOptionsPage>  (L"C debugging");
@@ -25,6 +27,7 @@ void DebuggerOptionsSheet::OnBuildPages()
     m_disassembly->SetOptions (m_current.disassembly);
 
     m_cDebugging->SetNoticeShown (m_current.isCc65NoticeShown);
+    m_general->SetAutoWalkthroughs (m_current.autoWalkthroughs);
 }
 
 
@@ -75,6 +78,12 @@ DebuggerOptions DebuggerOptionsSheet::GetOptions() const
     if (m_cDebugging != nullptr)
     {
         options.isCc65NoticeShown = m_cDebugging->IsNoticeShown();
+    }
+
+    if (m_general != nullptr)
+    {
+        options.autoWalkthroughs  = m_general->IsAutoWalkthroughs();
+        options.resetWalkthroughs = m_general->IsResetChosen();
     }
 
     return options;

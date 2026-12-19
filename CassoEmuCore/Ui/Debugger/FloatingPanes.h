@@ -156,6 +156,22 @@ public:
     void  MarkSyncNeeded () { m_isSyncNeeded = true; m_host.RequestFloatSync(); }
     void  Sync           ();
 
+    //  While set, a floating window is visible only when it has one of these
+    //  panes, so a walkthrough's card isn't hidden behind another one.
+    void  SetOnlyShown   (std::optional<std::vector<std::wstring>> panes) { m_onlyShown = std::move (panes); m_host.RequestFloatSync(); }
+
+    //  The screen rectangle of a pane's visible floating window.
+    bool  TryGetScreenRect (const std::wstring & pane, RECT & rect) const;
+
+    //  Destroys the windows of the panes docked since the last call. Sync
+    //  moves a docked pane's window here rather than destroying it, so it is
+    //  destroyed after the frame places the pane's bars in the host window
+    //  again. Destroying a window can move the focus, which paints the host
+    //  window at once, and a bar set to the closed window's text renderer
+    //  read freed memory.
+    void    ReleaseDocked  ()       { m_docked.clear(); }
+    size_t  GetDockedCount () const { return m_docked.size(); }
+
     void  RequestFloat      (const std::wstring & pane, POINT clientPx);
     void  RequestFloatGroup (const std::vector<std::wstring> & panes, const std::wstring & active, POINT clientPx);
     void  TearOff           (const std::wstring & pane, POINT clientPx);
@@ -214,6 +230,8 @@ private:
 
     IFloatingPanesHost                                         & m_host;
     std::map<std::wstring, std::unique_ptr<DxuiDockedWindow>>    m_windows;
+    std::optional<std::vector<std::wstring>>                     m_onlyShown;
+    std::vector<std::unique_ptr<DxuiDockedWindow>>               m_docked;        // windows of docked panes, until ReleaseDocked
     std::map<std::wstring, std::vector<std::wstring>>            m_windowPanes;
     std::map<std::wstring, IDxuiControl *>                       m_focus;         // each floating pane's focused control, by pane
     std::map<std::wstring, std::unique_ptr<DxuiTooltip>>         m_tips;

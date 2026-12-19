@@ -426,6 +426,10 @@
     <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
     <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
+    <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughTopics.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowNotice.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
@@ -2392,6 +2396,10 @@
     <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
+    <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
+    <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />
+    <ClInclude Include="Ui\Debugger\IDebuggerWalkthroughPrefs.h" />
+    <ClInclude Include="Ui\Debugger\WalkthroughOptionsPage.h" />
     <ClInclude Include="Debugger\CallRegisters.h" />
     <ClInclude Include="Debugger\CWatchContext.h" />
     <ClInclude Include="Debugger\CWatchEvaluator.h" />
