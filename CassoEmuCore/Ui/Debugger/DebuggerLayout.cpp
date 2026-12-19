@@ -11,14 +11,26 @@
 
 static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
 {
-    { "clock",        L"Clock"        },
-    { "keyboard",     L"Keyboard"     },
-    { "video",        L"Video"        },
-    { "mmu",          L"MMU"          },
-    { "disk",         L"Disk II"      },
-    { "mockingboard", L"Mockingboard" },
-    { "printer",      L"Printer"      },
-    { "cassette",     L"Cassette"     },
+    { "clock",         L"CPU timing"        },
+    { "keyboard",      L"Keyboard"          },
+    { "game",          L"Game port"         },
+    { "mouse",         L"Mouse"             },
+    { "joyport",       L"Sirius Joyport"    },
+    { "video",         L"Video"             },
+    { "mmu",           L"MMU"               },
+    { "language-card", L"Language Card"     },
+    { "no-slot-clock", L"No-Slot Clock"     },
+    { "speaker",       L"Speaker"           },
+    { "disk",          L"Disk II"           },
+    { "hard-disks",    L"Hard disks"        },
+    { "floppy35",      L"3.5-inch drives"   },
+    { "mockingboard",  L"Mockingboard"      },
+    { "serial-port-1", L"Serial port 1"     },
+    { "serial-port-2", L"Serial port 2"     },
+    { "serial-card",   L"Super Serial Card" },
+    { "uthernet",      L"Uthernet II"       },
+    { "printer",       L"Printer"           },
+    { "cassette",      L"Cassette"          },
 };
 
 static constexpr const wchar_t * s_kpszDiagnosticsPrefix = L"diag-";
@@ -636,16 +648,24 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
 {
     static const std::pair<const char *, int>  kOrder[] =
     {
-        { "disk",         0 },
-        { "cassette",     0 },
-        { "keyboard",     1 },
-        { "mouse",        1 },
-        { "game",         1 },
-        { "video",        2 },
-        { "mockingboard", 3 },
-        { "serial",       4 },
-        { "printer",      4 },
-        { "uthernet",     5 },
+        { "clock",         0 },
+        { "mmu",           0 },
+        { "language-card", 0 },
+        { "no-slot-clock", 0 },
+        { "disk",          1 },
+        { "hard-disks",    1 },
+        { "floppy35",      1 },
+        { "cassette",      1 },
+        { "keyboard",      2 },
+        { "mouse",         2 },
+        { "game",          2 },
+        { "joyport",       2 },
+        { "video",         3 },
+        { "speaker",       4 },
+        { "mockingboard",  4 },
+        { "serial",        5 },
+        { "printer",       5 },
+        { "uthernet",      5 },
     };
     int  order = 6;
 

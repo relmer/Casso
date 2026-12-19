@@ -5,6 +5,7 @@
 #include "Core/StateWriter.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Shell/HostInputGate.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -561,4 +562,31 @@ void NoSlotClock::PowerCycle()
 
     m_offsetSeconds = 0;
     m_resetDisable  = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoSlotClock::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void NoSlotClock::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    const Registers   & r     = m_readBuffer;
+    DiagnosticsGroup    group { "Clock", {} };
+
+
+
+    group.rows.push_back (MakeFlagRow ("Unlocked",       m_unlocked));
+    group.rows.push_back (MakeTextRow ("Pattern bits",   std::format ("{}", m_writeCount)));
+    group.rows.push_back (MakeTextRow ("Bit",            std::format ("{}", m_bitIndex)));
+    group.rows.push_back (MakeFlagRow ("Reset disabled", m_resetDisable));
+    group.rows.push_back (MakeTextRow ("Last time read", std::format ("{:02X}-{:02X}-{:02X} {:02X}:{:02X}:{:02X}.{:02X}", r[kYear], r[kMonth], r[kDayOfMonth],
+                                                                      r[kHours], r[kMinutes], r[kSeconds], r[kHundredths])));
+
+    snapshot.groups.push_back (std::move (group));
 }

@@ -37,6 +37,7 @@ public:
     bool                               RequestClose    () override;
     bool                               IsFixed         () const override { return false; }
     std::optional<int>                 GetViewMenuRank (const DebuggerViewSnapshot * snapshot) const override;
+    std::optional<int>                 GetViewMenuSection () const override { return DebuggerLayout::GetDevicePanelOrder (m_panelId); }
     void                               AddToDock       (DxuiDockSite & dock) override;
     IDxuiControl                     * GetContent      () const override;
     std::vector<IDxuiControl *>        GetControls     () const override;

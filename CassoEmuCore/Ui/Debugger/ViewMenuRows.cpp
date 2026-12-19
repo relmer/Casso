@@ -82,6 +82,7 @@ std::vector<DxuiPopupMenuItem> ViewMenuRows::Build (const std::vector<std::uniqu
     std::vector<std::wstring>                    cascades;
     std::vector<std::vector<DxuiPopupMenuItem>>  cascadeRows;
     std::vector<size_t>                          cascadeAt;
+    std::vector<std::optional<int>>              cascadeSection;
     std::optional<int>                           section;
 
 
@@ -90,6 +91,7 @@ std::vector<DxuiPopupMenuItem> ViewMenuRows::Build (const std::vector<std::uniqu
     {
         auto                           found = std::ranges::find_if (panes, [&id] (const std::unique_ptr<IDebuggerPane> & each) { return each->GetId() == id; });
         std::wstring                   group = (*found)->GetViewMenuGroup();
+        std::optional<int>             part  = (*found)->GetViewMenuSection();
         std::shared_ptr<DxuiCommand>   row   = DebuggerMenuCommand::Make ((*found)->GetTitle(), [open, id] { open (id); });
         size_t                         index = (size_t) (std::ranges::find (cascades, group) - cascades.begin());
         bool                           isNew = group.empty() || index == cascades.size();
@@ -121,9 +123,15 @@ std::vector<DxuiPopupMenuItem> ViewMenuRows::Build (const std::vector<std::uniqu
             cascades.push_back    (group);
             cascadeRows.push_back ({});
             cascadeAt.push_back   (view.size());
+            cascadeSection.push_back (part);
             view.push_back        (DxuiPopupMenuItem::ForSeparator());
         }
+        else if (part.has_value() && cascadeSection[index].has_value() && *part != *cascadeSection[index])
+        {
+            cascadeRows[index].push_back (DxuiPopupMenuItem::ForSeparator());
+        }
 
+        cascadeSection[index] = part;
         cascadeRows[index].push_back (DxuiPopupMenuItem::ForCommand (row));
     }
 

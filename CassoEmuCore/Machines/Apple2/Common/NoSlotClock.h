@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
 #include "Machines/Apple2/Common/HostClock.h"
@@ -35,7 +36,7 @@ struct InputRecord;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class NoSlotClock : public IRomWindowHandler, public IMachineState
+class NoSlotClock : public IRomWindowHandler, public IDiagnosticsProvider, public IMachineState
 {
 public:
     using TimeSource = std::function<HostTime ()>;
@@ -71,6 +72,11 @@ public:
     bool     IsResetDisabled () const { return m_resetDisable; }
     int      GetBitIndex     () const { return m_bitIndex; }
     int64_t  GetOffsetSeconds() const { return m_offsetSeconds; }
+
+    //  IDiagnosticsProvider: the unlock pattern's progress, the bit the next access reads, and the time last read.
+    std::string  GetDiagnosticsId    () const override { return "no-slot-clock"; }
+    std::string  GetDiagnosticsTitle () const override { return "No-Slot Clock"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     static constexpr int   kSlot3Page           = 0xC3;

@@ -1909,6 +1909,7 @@
     <ClCompile Include="Shell\MachineBuilder.cpp" />
     <ClCompile Include="Shell\MachineHost.cpp" />
     <ClCompile Include="Shell\MachineClockPanel.cpp" />
+    <ClCompile Include="Shell\StorageDiagnostics.cpp" />
     <ClCompile Include="Shell\MachineHostInput.cpp" />
     <ClCompile Include="Shell\MachineObserverWiring.cpp" />
     <ClCompile Include="Shell\MachineOutputMute.cpp" />
@@ -3711,6 +3712,7 @@
     <ClInclude Include="Shell\MachineBuilder.h" />
     <ClInclude Include="Shell\MachineHost.h" />
     <ClInclude Include="Shell\MachineClockPanel.h" />
+    <ClInclude Include="Shell\StorageDiagnostics.h" />
     <ClInclude Include="Shell\MachineHostInput.h" />
     <ClInclude Include="Shell\MachineObserverWiring.h" />
     <ClInclude Include="Shell\MachineOutputMute.h" />
