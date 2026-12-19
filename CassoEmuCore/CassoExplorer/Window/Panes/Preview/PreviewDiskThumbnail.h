@@ -260,11 +260,11 @@ public:
 
     //  The screen's picture as it is laid out, empty when it isn't drawn, and
     //  the result line under it.
-    bool                  IsScreenShown () const { return HasScreen(); }
-    RECT                  GetScreenRect () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
-    const std::wstring  & GetResultLine () const { return m_bootLine->GetText(); }
+    bool                  IsScreenShown     () const { return HasScreen(); }
+    RECT                  GetScreenRect     () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
+    const std::wstring  & GetResultLine     () const { return m_bootLine->GetText(); }
     bool                  IsResultLineShown () const { return m_bootLine->IsVisible(); }
-    const std::wstring  & GetScreenText () const { return m_screen->GetWaitingText(); }
+    const std::wstring  & GetScreenText     () const { return m_screen->GetWaitingText(); }
 
     //  The verdict's infobar above the thumbnail, the pane's bar, and
     //  Inspect... at the platter's bottom right; for a test.
