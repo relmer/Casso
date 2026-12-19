@@ -60,17 +60,23 @@ bool BootQueue::TryAdd (Item item)
 //
 //  BootQueue::TryTakeNext
 //
-//  Images other than folder images are in front, in order. Among folder
-//  images the lowest rank goes first, and of those, the one added first.
+//  A connection's image is at the front and goes first. Of the others, the
+//  lowest level goes first; within a level, an in-view image before a
+//  folder image, a folder image of a lower rank before a higher one, and
+//  then the one added first. Levels and ranks are found again on each call.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BootQueue::TryTakeNext (const RankFn & rank, Item & outItem)
+bool BootQueue::TryTakeNext (const LevelFn & level, const RankFn & rank, Item & outItem)
 {
-    std::deque<Item>::iterator  best     = m_items.begin();
-    std::deque<Item>::iterator  each     = m_items.begin();
-    int                         bestRank = 0;
-    int                         eachRank = 0;
+    using Key = std::tuple<int, int, int>;
+
+    std::deque<Item>::iterator  best      = m_items.begin();
+    std::deque<Item>::iterator  each      = m_items.begin();
+    Key                         bestKey;
+    Key                         eachKey;
+    Level                       eachLevel = Level::Other;
+    int                         eachRank  = 0;
 
 
 
@@ -79,18 +85,18 @@ bool BootQueue::TryTakeNext (const RankFn & rank, Item & outItem)
         return false;
     }
 
-    if (best->urgency == Urgency::Folder && rank)
+    if (best->urgency != Urgency::Connection)
     {
-        bestRank = rank (std::filesystem::path (best->path).parent_path().wstring());
-
-        for (each = std::next (best); each != m_items.end(); ++each)
+        for (each = m_items.begin(); each != m_items.end(); ++each)
         {
-            eachRank = rank (std::filesystem::path (each->path).parent_path().wstring());
+            eachLevel = level ? level (each->path) : Level::Other;
+            eachRank  = (each->urgency == Urgency::Folder && rank) ? rank (std::filesystem::path (each->path).parent_path().wstring()) : 0;
+            eachKey   = { (int) eachLevel, (int) each->urgency, eachRank };
 
-            if (eachRank < bestRank)
+            if (each == m_items.begin() || eachKey < bestKey)
             {
-                best     = each;
-                bestRank = eachRank;
+                best    = each;
+                bestKey = eachKey;
             }
         }
     }

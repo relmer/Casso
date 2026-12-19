@@ -84,12 +84,15 @@ public:
     void    RemoveFolderImages ();
     void    SetRank            (BootQueue::RankFn rank);
 
+    //  Each waiting image's level by the tabs, found again before each boot.
+    void    SetLevel           (BootQueue::LevelFn level);
+
     size_t  GetPending    () const;
 
     //  Whether the image is waiting or being booted.
     bool    IsPending     (const std::wstring & path) const;
 
-    //  Moves a waiting image ahead of the others, after any a connection wrote.
+    //  Moves a waiting image ahead of the others of its level.
     void    BootFirst     (const std::wstring & path);
 
     //  Returns once nothing is waiting or being booted.
@@ -151,6 +154,7 @@ private:
     std::condition_variable    m_idle;
     BootQueue                  m_queue;
     BootQueue::RankFn          m_rank;
+    BootQueue::LevelFn         m_level;
     std::wstring               m_current;   // the image being booted
     bool                       m_working   = false;
     bool                       m_reporting = false;

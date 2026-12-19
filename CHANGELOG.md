@@ -12,6 +12,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Make thumbnails for the selected disk first, then the selected disks of
+  other tabs, then the active tab's disks. Switching tabs reorders the waiting
+  disks without dropping any.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.

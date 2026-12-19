@@ -242,6 +242,25 @@ void ExplorerBootWorker::SetRank (BootQueue::RankFn rank)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerBootWorker::SetLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBootWorker::SetLevel (BootQueue::LevelFn level)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    m_level = std::move (level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerBootWorker::Add
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -882,7 +901,7 @@ void ExplorerBootWorker::Run()
                 return;
             }
 
-            isTaken = m_queue.TryTakeNext (m_rank, item);
+            isTaken = m_queue.TryTakeNext (m_level, m_rank, item);
 
             //  The folder images can be removed while the emulator is busy.
             if (!isTaken)

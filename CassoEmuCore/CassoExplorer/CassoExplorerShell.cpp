@@ -132,7 +132,8 @@ CassoExplorerShell::~CassoExplorerShell()
     //  The worker's thread ranks images through the sweep.
     if (m_bootWorker != nullptr)
     {
-        m_bootWorker->SetRank (nullptr);
+        m_bootWorker->SetRank  (nullptr);
+        m_bootWorker->SetLevel (nullptr);
     }
 
     m_folderThumbnails.reset();
@@ -190,7 +191,8 @@ void CassoExplorerShell::StartBootWorker()
         [this]() { return m_prefs.autoThumbnails && m_prefs.folderThumbnails; }
     }, GetTickCount64());
 
-    m_bootWorker->SetRank ([this] (const std::wstring & folder) { return m_folderThumbnails->GetRank (folder); });
+    m_bootWorker->SetRank  ([this] (const std::wstring & folder) { return m_folderThumbnails->GetRank (folder); });
+    m_bootWorker->SetLevel ([this] (const std::wstring & path) { return m_folderThumbnails->GetLevel (path); });
     m_folderThumbnails->Start();
     m_bootWorker->SetDone ([this] (const ExplorerBootWorker::Result & result)
     {
