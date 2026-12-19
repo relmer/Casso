@@ -783,7 +783,7 @@ static HRESULT LoadOpenConfig (
     if (!parsed.open.empty())
     {
         machine = StockMachines::Find (parsed.machine.empty() ? prefs.lastSelectedMachine : parsed.machine);
-        machine = (machine == nullptr) ? StockMachines::Find ("Apple2e") : machine;
+        machine = (machine == nullptr) ? StockMachines::Find ("Apple2eEnhanced") : machine;
 
         hr = LoadSavedForImage (hInstance, *machine, prefs, true, romSearchPaths, outUserExited, saved, error);
         CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
@@ -890,11 +890,11 @@ static HRESULT LoadSavedMachineConfig (
     // FindRomSpec and MachineDisplayName match names exactly, so a lowercase
     // name would report every per-machine ROM missing. Canonicalize against
     // the scan so downstream lookups agree. An unmatched / empty request
-    // falls back to Apple //e (else the first discovered machine, else the
-    // Apple2e literal) so the LoadMachineConfig flow can still offer the ROM
+    // falls back to Apple //e Enhanced (else the first discovered machine,
+    // else the Apple2eEnhanced literal) so the LoadMachineConfig flow can still offer the ROM
     // / sample-disk downloads instead of bailing with a dead-end MessageBox.
     {
-        constexpr std::wstring_view  s_kPreferredDefaultMachine = L"Apple2e";
+        constexpr std::wstring_view  s_kPreferredDefaultMachine = L"Apple2eEnhanced";
 
         vector<fs::path> scanPaths = PathResolver::BuildSearchPaths (
             PathResolver::GetExecutableDirectory(),

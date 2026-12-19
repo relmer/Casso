@@ -48,7 +48,7 @@ struct GlobalUserPrefs
     // pointer comes near the bottom edge, the way they do in fullscreen. While
     // collapsed they reserve no space, and the picture takes the room. Every
     // theme, flat or desk scene.
-    bool         autoHideDrives      = false;
+    bool         autoHideDrives      = true;
 
     // The status bar along the bottom of the window.
     bool         showStatusBar       = true;

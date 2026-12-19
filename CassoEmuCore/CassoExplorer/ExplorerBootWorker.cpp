@@ -242,6 +242,25 @@ void ExplorerBootWorker::SetRank (BootQueue::RankFn rank)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerBootWorker::SetLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBootWorker::SetLevel (BootQueue::LevelFn level)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    m_level = std::move (level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerBootWorker::Add
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -314,6 +333,25 @@ size_t ExplorerBootWorker::GetPending() const
 
 
     return m_queue.GetCount() + (m_working ? 1 : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerBootWorker::GetCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerBootWorker::GetCurrent() const
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    return m_current;
 }
 
 
@@ -460,14 +498,18 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     result.reason    = report.reason;
 
     //  A disk that doesn't boot and has a saved game has the save for its
-    //  thumbnail, drawn as a text screen.
-    if (report.verdict != BootVerdict::Booted)
+    //  thumbnail, drawn as a text screen. A disk for hardware Casso doesn't
+    //  emulate has no thumbnail, and its record is stored alone.
+    if (report.verdict != BootVerdict::Booted && report.verdict != BootVerdict::NotTested)
     {
         DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
     }
 
-    hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
-    CHR (hr);
+    if (report.verdict != BootVerdict::NotTested)
+    {
+        hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
+        CHR (hr);
+    }
 
     record.verdict = BootProbe::GetVerdictName (report.verdict);
     record.machine = result.machine;
@@ -878,7 +920,7 @@ void ExplorerBootWorker::Run()
                 return;
             }
 
-            isTaken = m_queue.TryTakeNext (m_rank, item);
+            isTaken = m_queue.TryTakeNext (m_level, m_rank, item);
 
             //  The folder images can be removed while the emulator is busy.
             if (!isTaken)
@@ -888,6 +930,13 @@ void ExplorerBootWorker::Run()
 
             m_working = true;
             m_current = item.path;
+            onCount   = m_onCount;
+        }
+
+        //  The status bar shows the image being booted.
+        if (onCount)
+        {
+            onCount();
         }
 
         result        = Check (item.path, item.model);

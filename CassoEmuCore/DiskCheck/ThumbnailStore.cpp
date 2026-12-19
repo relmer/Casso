@@ -137,7 +137,8 @@ Error:
 //  The PNG and its record into the image file's streams, and the file's
 //  times as they were: a write to any stream of a file sets its last write
 //  time, by which a backup or a sync would take the image for a changed one.
-//  An empty PNG deletes both streams.
+//  An empty PNG deletes the picture's stream, and an empty record deletes
+//  the record's.
 //
 //  A read-only image, made so that no emulator writes to the disk, has its
 //  streams written too: the attribute is cleared for the write and set
@@ -174,19 +175,19 @@ HRESULT ThumbnailStore::WriteStreams (const std::filesystem::path & image, std::
         CBREx (isCleared, HRESULT_FROM_WIN32 (::GetLastError()));
     }
 
-    if (png.empty())
-    {
-        isTouched = ::DeleteFileW (picture.c_str()) != FALSE;
-        isTouched = ::DeleteFileW (fields.c_str()) != FALSE || isTouched;
-        BAIL_OUT_IF (true, S_OK);
-    }
-
     for (const auto & [name, bytes] : { std::pair (picture, png), std::pair (fields, std::span<const Byte> ((const Byte *) record.data(), record.size())) })
     {
-        HANDLE  file    = ::CreateFileW (name.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        HANDLE  file    = INVALID_HANDLE_VALUE;
         DWORD   written = 0;
         BOOL    isDone  = FALSE;
 
+        if (bytes.empty())
+        {
+            isTouched = ::DeleteFileW (name.c_str()) != FALSE || isTouched;
+            continue;
+        }
+
+        file = ::CreateFileW (name.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         CBREx (file != INVALID_HANDLE_VALUE, HRESULT_FROM_WIN32 (::GetLastError()));
 
         isTouched = true;
@@ -268,12 +269,15 @@ HRESULT ThumbnailStore::CopyStream (const std::filesystem::path & from, const st
 
 
 
-    hrRead    = ReadFile (std::filesystem::path (from.wstring() + kStreamName), png);
-    hasStream = SUCCEEDED (hrRead) && !png.empty();
-    BAIL_OUT_IF (!hasStream, S_OK);
+    hrRead = ReadFile (std::filesystem::path (from.wstring() + kStreamName), png);
+    IGNORE_RETURN_VALUE (hrRead, S_OK);
 
     hrRead = ReadFile (std::filesystem::path (from.wstring() + kRecordStreamName), record);
     IGNORE_RETURN_VALUE (hrRead, S_OK);
+
+    //  A record with no picture is for a disk the boot check didn't test.
+    hasStream = !png.empty() || !record.empty();
+    BAIL_OUT_IF (!hasStream, S_OK);
 
     hr = WriteStreams (to, png, std::string (record.begin(), record.end()));
     CHR (hr);
@@ -541,13 +545,17 @@ HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std
     std::vector<Byte>  stream;
     std::vector<Byte>  fields;
     std::string        wanted   = FormatStreamRecord (record, isUserSet);
+    bool               isSame   = false;
 
 
 
     hrPng    = ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
     hrFields = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
 
-    if (FAILED (hrPng) || FAILED (hrFields) || !std::equal (stream.begin(), stream.end(), png.begin(), png.end()) || std::string (fields.begin(), fields.end()) != wanted)
+    //  A record with no picture matches a file with no picture's stream.
+    isSame = (SUCCEEDED (hrPng) || png.empty()) && std::equal (stream.begin(), stream.end(), png.begin(), png.end());
+
+    if (!isSame || FAILED (hrFields) || std::string (fields.begin(), fields.end()) != wanted)
     {
         hrWrite = WriteStreams (image, png, wanted);
         IGNORE_RETURN_VALUE (hrWrite, S_OK);
@@ -627,7 +635,9 @@ Error:
 //  The thumbnail the user set, or the booted one, or the streams' when the
 //  cache has neither, which are then taken into the cache. Streams that
 //  don't have the thumbnail returned are written again. A booted thumbnail
-//  whose record is from an older boot check is not returned.
+//  whose record is from an older boot check is not returned. With neither
+//  thumbnail, a current record with a verdict is returned, and the image's
+//  streams have the record and no picture.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -663,19 +673,17 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
 
     //  The streams the cache lacks, unless they are from before a clear:
     //  streams written with no record stream are treated as from before one.
+    //  A record stream with no picture is taken when it has a verdict.
     if (FAILED (hrRead))
     {
-        hrStream = ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
+        hrRead   = ReadFile (std::filesystem::path (image.wstring() + kStreamName), stream);
+        hrStream = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
+        hrStream = SUCCEEDED (hrStream) ? ParseRecord (fields, streamRecord, streamIsUser, streamClears) : hrStream;
+        isTaken  = SUCCEEDED (hrStream) ? streamClears >= GetClears() : GetClears() == 0;
+        isTaken  = isTaken && (!stream.empty() || (SUCCEEDED (hrStream) && !streamIsUser && !streamRecord.verdict.empty()));
 
-        if (SUCCEEDED (hrStream) && !stream.empty())
-        {
-            hrStream = ReadFile (std::filesystem::path (image.wstring() + kRecordStreamName), fields);
-            hrStream = SUCCEEDED (hrStream) ? ParseRecord (fields, streamRecord, streamIsUser, streamClears) : hrStream;
-            isTaken  = SUCCEEDED (hrStream) ? streamClears >= GetClears() : GetClears() == 0;
-
-            //  A booted thumbnail from an older boot check is booted again.
-            isTaken  = isTaken && IsCurrent (streamRecord, streamIsUser);
-        }
+        //  A booted thumbnail from an older boot check is booted again.
+        isTaken  = isTaken && IsCurrent (streamRecord, streamIsUser);
     }
 
     if (isTaken)
@@ -683,8 +691,11 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
         outPng       = stream;
         outIsUserSet = streamIsUser;
 
-        hrRead = WriteFile (GetPath (hash, streamIsUser ? s_kByUser : s_kBooted), outPng);
-        IGNORE_RETURN_VALUE (hrRead, S_OK);
+        if (!outPng.empty())
+        {
+            hrRead = WriteFile (GetPath (hash, streamIsUser ? s_kByUser : s_kBooted), outPng);
+            IGNORE_RETURN_VALUE (hrRead, S_OK);
+        }
 
         if (SUCCEEDED (hrStream))
         {
@@ -693,14 +704,12 @@ HRESULT ThumbnailStore::Find (const std::filesystem::path & image, std::vector<B
         }
     }
 
-    BAIL_OUT_IF (outPng.empty(), S_OK);
-
     hrRead = ReadRecord (hash, outRecord);
     IGNORE_RETURN_VALUE (hrRead, S_OK);
 
-    //  For a booted thumbnail from an older boot check, return no thumbnail
-    //  so the image is booted again.
-    if (!IsCurrent (outRecord, outIsUserSet))
+    //  A thumbnail or record from an older boot check isn't returned, so the
+    //  image is booted again. A record with no thumbnail needs a verdict.
+    if (!IsCurrent (outRecord, outIsUserSet) || (outPng.empty() && outRecord.verdict.empty()))
     {
         outPng.clear();
         outRecord = ThumbnailRecord();
@@ -730,14 +739,22 @@ HRESULT ThumbnailStore::Store (const std::filesystem::path & image, std::span<co
     HRESULT            hrUser   = S_OK;
     std::string        hash;
     std::vector<Byte>  byUser;
+    std::error_code    error;
 
 
 
     hr = GetHash (image, hash);
     CHR (hr);
 
-    hr = WriteFile (GetPath (hash, s_kBooted), png);
-    CHR (hr);
+    if (png.empty())
+    {
+        std::filesystem::remove (GetPath (hash, s_kBooted), error);
+    }
+    else
+    {
+        hr = WriteFile (GetPath (hash, s_kBooted), png);
+        CHR (hr);
+    }
 
     hr = WriteRecord (hash, record);
     CHR (hr);

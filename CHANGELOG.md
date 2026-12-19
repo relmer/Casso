@@ -8,10 +8,28 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Changed
+
+#### Casso
+
+- Start new setups on the Apple //e Enhanced.
+- Make color the default monitor color on every machine.
+- Auto-hide the drives by default, and hide them half a second after the
+  pointer moves off them.
+- Label the status bar's monitor entry with a monitor icon and the selected
+  color.
+
 ### Fixed
+
+#### Casso
+
+- Let auto-hidden drives slide away while the pointer is on the status bar.
 
 #### Casso Explorer
 
+- Make thumbnails for the selected disk first, then the selected disks of
+  other tabs, then the active tab's disks. Switching tabs reorders the waiting
+  disks without dropping any.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
@@ -30,6 +48,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Show the name of the disk being booted for its thumbnail in the status bar.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
@@ -77,8 +96,8 @@ Entries before versioning was introduced use dates only.
   disk that prompts for another disk as not bootable.
 - Fix boot checks of 800K and hard disk images that failed with no machine
   when two ran at once.
-- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
-  doesn't emulate the machine or card they need.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
+  them, since Casso doesn't emulate the machine or card they need.
 - Check disks again whose saved boot results came from an older version of
   the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,

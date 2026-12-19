@@ -221,6 +221,8 @@ public:
         rig.link.badSectors = { { 29, 3 } };
         rig.link.present[1] = false;
 
+        rig.protection.captureRaw = false;
+
         auto  session = rig.Run();
 
         Assert::AreEqual (std::string ("0001 GAME"), session->GetScreen().names[0]);
@@ -937,7 +939,7 @@ public:
     }
 
     //  A DOS 3.3 disk with whole tracks unreadable may be copy-protected: its
-    //  status is unclear, and Space captures it raw.
+    //  status is unclear with raw capture off, and Space captures it raw.
     TEST_METHOD (Session_SpaceOnAnUnclearDiskThatDidNotBoot_CapturesItRaw)
     {
         Rig  rig;
@@ -951,6 +953,8 @@ public:
         rig.link.onAwait     = [&rig] (const std::string & file) { rig.status.SetBoot (file, FullSendManifest::kBootDidNotBoot); };
         rig.link.keys        = { FullSendKey::Space };
 
+        rig.protection.captureRaw = false;
+
         auto  session = rig.Run();
 
         Assert::AreEqual (std::string (FullSendManifest::kStatusUnclear), session->GetManifest().GetRows()[0].status);
@@ -959,8 +963,9 @@ public:
         Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), session->GetManifest().GetRows()[1].status);
     }
 
-    //  A DOS 3.3 disk with a bad sector is damaged, not protected: Space reads
-    //  it again with verification, and isn't a raw capture.
+    //  A DOS 3.3 disk with a bad sector is damaged, not protected: with raw
+    //  capture off, Space reads it again with verification, and isn't a raw
+    //  capture.
     TEST_METHOD (Session_SpaceOnADamagedDiskThatDidNotBoot_ReadsItAgainVerified)
     {
         Rig  rig;
@@ -971,6 +976,8 @@ public:
         rig.link.present[1] = false;
         rig.link.onAwait    = [&rig] (const std::string & file) { rig.status.SetBoot (file, FullSendManifest::kBootDidNotBoot); };
         rig.link.keys       = { FullSendKey::Space };
+
+        rig.protection.captureRaw = false;
 
         auto  session = rig.Run();
 
@@ -1145,7 +1152,7 @@ public:
         Assert::IsTrue (std::none_of (rig.link.screens.begin(), rig.link.screens.end(), [] (const FullSendScreen & screen) { return screen.tone == FullSendTone::Done; }));
     }
 
-    //  An image with unreadable sectors is a failed capture when its boot is
+    //  A sector image with unreadable sectors is a failed capture when its boot is
     //  unclear. One that boots has the success's tone.
     TEST_METHOD (Session_WithBootTonesOnTheApple_AnImageWithBadSectors_HasTheFailureToneUnlessItBoots)
     {
@@ -1160,6 +1167,8 @@ public:
             rig.link.present[1] = false;
             rig.link.bootTones  = true;
             rig.link.onAwait    = [&rig, boot] (const std::string & file) { rig.status.SetBoot (file, boot); };
+
+            rig.protection.captureRaw = false;
 
             rig.Run();
 
@@ -1233,8 +1242,8 @@ public:
     }
 
     //  A likely copy-protected disk is captured raw: its image is the WOZ, its
-    //  row is a raw capture, and the session goes on. A damaged disk with a
-    //  file system isn't captured.
+    //  row is a raw capture, and the session goes on. So is a damaged disk with
+    //  a file system, which isn't counted as copy-protected.
     TEST_METHOD (Session_ALikelyProtectedDisk_IsSavedAsARawCapture_AndTheSessionGoesOn)
     {
         Rig  rig;
@@ -1278,8 +1287,10 @@ public:
 
         auto  other = damaged.Run();
 
-        Assert::IsTrue (damaged.link.captures.empty(), L"A damaged disk isn't captured");
-        Assert::AreEqual (std::string (FullSendManifest::kStatusDamaged), other->GetManifest().GetRows()[0].status);
+        Assert::IsTrue (damaged.link.captures == std::vector<int> { 1 }, L"One bad sector is enough");
+        Assert::AreEqual (std::string (FullSendManifest::kStatusRawCapture), other->GetManifest().GetRows()[0].status);
+        Assert::AreEqual (0, other->GetScreen().prot, L"Damaged, not copy-protected");
+        Assert::AreEqual (1, other->GetScreen().bad);
     }
 
     //  A disk that reads cleanly with a program that reads the disk drive's
