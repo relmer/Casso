@@ -425,7 +425,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
 
         //  On the host's fill, the box replaces the mark's ink. The other
         //  fills set the ink themselves.
-        if (onFill && QueueOutline (m_view.m_layout.GetValueSelectionRect (offset, cell), m_rowMarks[(size_t) first]) && onHost)
+        if (onFill && QueueOutline (m_view.m_layout.GetValueSelectionRect (offset, cell), m_rowMarks[(size_t) first], offset, m_view.m_grouping, first) && onHost)
         {
             argb = GetByteColor (theme, 0);
         }
@@ -512,7 +512,7 @@ void DxuiHexPainter::PaintRow (IDxuiTextRenderer & text, const IDxuiTheme & them
             onFill = false;
         }
 
-        if (onFill && QueueOutline (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_rowMarks[(size_t) index]) && onHost)
+        if (onFill && QueueOutline (m_view.m_layout.GetSelectionCellRect (offset, index, txtRect, false), m_rowMarks[(size_t) index], offset, 1, index) && onHost)
         {
             argb = GetByteColor (theme, 0);
         }
@@ -815,15 +815,23 @@ void DxuiHexPainter::QueueFill (const RECT & rect, uint32_t argb)
 //  DxuiHexPainter::QueueOutline
 //
 //  A box just inside `rect` in the mark's color, when `mark` is the outlined
-//  mark. The four edges are queued as fills, over the byte's fill. Returns
-//  whether the box was queued.
+//  mark. The four edges are queued as fills, over the byte's fill. An edge
+//  shared with a neighbor that is outlined too is left out, so a run of
+//  outlined bytes, across rows too, is drawn as one box. `step` is the
+//  bytes from one cell to the next in the row, and `index` the cell's first
+//  byte's place in the row. Returns whether the box was queued.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DxuiHexPainter::QueueOutline (const RECT & rect, uint8_t mark)
+bool DxuiHexPainter::QueueOutline (const RECT & rect, uint8_t mark, uint64_t offset, int step, int index)
 {
-    uint32_t  argb = 0;
-    LONG      edge = 0;
+    uint32_t  argb   = 0;
+    LONG      edge   = 0;
+    uint64_t  perRow = (uint64_t) m_view.m_bytesPerRow;
+    bool      left   = false;
+    bool      right  = false;
+    bool      above  = false;
+    bool      below  = false;
 
 
 
@@ -832,14 +840,117 @@ bool DxuiHexPainter::QueueOutline (const RECT & rect, uint8_t mark)
         return false;
     }
 
-    edge = s_kOutlinePx;
+    edge  = s_kOutlinePx;
+    left  = index > 0 && IsOutlinedAt (offset - (uint64_t) step);
+    right = index + step < m_view.m_bytesPerRow && IsOutlinedAt (offset + (uint64_t) step);
+    above = offset >= perRow && IsOutlinedAt (offset - perRow);
+    below = IsOutlinedAt (offset + perRow);
 
-    QueueFill (RECT { rect.left,         rect.top,            rect.right, rect.top + edge }, argb);
-    QueueFill (RECT { rect.left,         rect.bottom - edge,  rect.right, rect.bottom     }, argb);
-    QueueFill (RECT { rect.left,         rect.top,            rect.left + edge, rect.bottom }, argb);
-    QueueFill (RECT { rect.right - edge, rect.top,            rect.right, rect.bottom     }, argb);
+    if (!above)
+    {
+        QueueEdge (RECT { rect.left, rect.top, rect.right, rect.top + edge }, argb);
+    }
+
+    if (!below)
+    {
+        QueueEdge (RECT { rect.left, rect.bottom - edge, rect.right, rect.bottom }, argb);
+    }
+
+    if (!left)
+    {
+        QueueEdge (RECT { rect.left, rect.top, rect.left + edge, rect.bottom }, argb);
+    }
+
+    if (!right)
+    {
+        QueueEdge (RECT { rect.right - edge, rect.top, rect.right, rect.bottom }, argb);
+    }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::QueueEdge
+//
+//  An edge of a box, drawn after every row by DrawOutlines, so a later row's
+//  fills don't cover it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::QueueEdge (const RECT & rect, uint32_t argb)
+{
+    m_outlines.emplace_back (rect, argb);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::DrawOutlines
+//
+//  The boxes' edges, kept within `top` and `bottom`, so the top row's box
+//  isn't clipped off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiHexPainter::DrawOutlines (IDxuiTextRenderer & text, LONG top, LONG bottom)
+{
+    for (const auto & [edge, argb] : m_outlines)
+    {
+        RECT  rect   = edge;
+        LONG  height = rect.bottom - rect.top;
+
+        if (rect.top < top)
+        {
+            rect.top    = top;
+            rect.bottom = (std::max) (rect.bottom, top + (std::min) (height, (LONG) s_kOutlinePx));
+        }
+
+        if (rect.bottom > bottom)
+        {
+            rect.bottom = bottom;
+            rect.top    = (std::min) (rect.top, bottom - (std::min) (height, (LONG) s_kOutlinePx));
+        }
+
+        FillCell (text, rect, argb);
+    }
+
+    m_outlines.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiHexPainter::IsOutlinedAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiHexPainter::IsOutlinedAt (uint64_t offset) const
+{
+    uint8_t  mark = 0;
+
+
+
+    if (m_view.m_source == nullptr || offset >= m_view.m_source->GetByteCount() || m_view.m_source->IsByteAbsent (offset))
+    {
+        return false;
+    }
+
+    m_view.m_source->ReadMarks (offset, std::span<uint8_t> (&mark, 1));
+
+    //  A byte is boxed only on a fill, as PaintRow draws it.
+    return mark == m_outlinedMark &&
+           ((m_matchFill && m_matchFill (offset) != 0) || m_view.IsByteSelected (offset) || (m_byteFill && m_byteFill (offset) != 0));
 }
 
 

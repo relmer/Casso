@@ -150,6 +150,35 @@ namespace DebuggerTests
         }
 
 
+        //  A section's soft switches by the machine: the //e's 80STORE and
+        //  ALTZP, the language card's switches where there is a language
+        //  card, and none for main RAM no switch selects.
+        TEST_METHOD (ASectionGivesItsSoftSwitches)
+        {
+            MemoryRegionKeys::SlotCards  cards;
+            MemoryRegionKeys::SlotCards  withLc;
+
+
+
+            withLc[0] = "Language Card";
+
+            Assert::AreEqual (std::wstring (L"HIRES, PAGE2, 80STORE"), MemoryRegionKeys::GetSwitches (0, 0x2000, cards, "Apple2eEnhanced"));
+            Assert::AreEqual (std::wstring (L"HIRES, PAGE2"),          MemoryRegionKeys::GetSwitches (0, 0x2000, cards, "Apple2Plus"));
+            Assert::AreEqual (std::wstring (L"TEXT, PAGE2"),           MemoryRegionKeys::GetSwitches (0, 0x0800, cards, "Apple2c"));
+            Assert::AreEqual (std::wstring (L"ALTZP"),                 MemoryRegionKeys::GetSwitches (0, 0x0100, cards, "Apple2c"));
+            Assert::IsTrue   (MemoryRegionKeys::GetSwitches (0, 0x0100, cards, "Apple2Plus").empty(), L"no ALTZP before the //e");
+            Assert::IsTrue   (MemoryRegionKeys::GetSwitches (0, 0x6000, cards, "Apple2eEnhanced").empty(), L"no switch selects main RAM");
+
+            Assert::AreEqual (std::wstring (L"$C080-$C08F"), MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionLcBank2, 0xD000, cards,  "Apple2e"));
+            Assert::AreEqual (std::wstring (L"$C080-$C08F"), MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionRom,     0xD000, withLc, "Apple2Plus"));
+            Assert::IsTrue   (MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionRom, 0xD000, cards, "Apple2Plus").empty(), L"no language card");
+
+            Assert::AreEqual (std::wstring (L"SLOTC3ROM, INTCXROM"), MemoryRegionKeys::GetSwitches (MemoryRegionKeys::GetKey (MemoryRegion::SlotRom, 0xC300), 0xC300, cards, "Apple2eEnhanced"));
+            Assert::AreEqual (std::wstring (L"INTCXROM"),            MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionExpansionRom,                0xC800, cards, "Apple2eEnhanced"));
+            Assert::IsTrue   (MemoryRegionKeys::GetSwitches (MemoryRegionKeys::kRegionIo, 0xC000, cards, "Apple2eEnhanced").empty(), L"no switch selects the I/O");
+        }
+
+
         //  The //c has no slots: its slot ranges are labeled with the built-in
         //  ports its firmware puts there.
         TEST_METHOD (TheIicsSlotRangesAreItsBuiltInPorts)
