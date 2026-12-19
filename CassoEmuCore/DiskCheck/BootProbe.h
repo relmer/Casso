@@ -65,10 +65,11 @@ struct BootReport
 //  the machine is at the monitor's prompt, or at BASIC's after an error;
 //  or the trace at the end has direct evidence of a crash. Not bootable:
 //  the screen has ProDOS's message that it found no system file. Not
-//  tested: the disk is for an Apple ///, an Apple IIgs, or a Z-80 card,
-//  which Casso doesn't emulate. Any other
-//  end, such as a short loop with no I/O, is unclear. The run ends once booted has been true
-//  for bootedSlices slices.
+//  tested: the screen has a GS/OS or CP/M loader's message that the Apple
+//  IIgs or the Z-80 card it needs isn't there, for a disk that
+//  UnemulatedHardware couldn't read. Any other end, such as a short loop
+//  with no I/O, is unclear. The run ends once booted has been true for
+//  bootedSlices slices.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -230,15 +231,6 @@ public:
     //  memory: a load that failed and fell to the ROM's BASIC. A disk that
     //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
     static bool         IsBarePrompt (const Trace & trace);
-
-    //  Whether an image's first sector is Apple /// boot code: the SOS
-    //  loader, or code that addresses $A000 to $A1FF, where the Apple ///
-    //  loads it, and not $0800 to $08FF, where an Apple II loads it.
-    static bool         IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format);
-
-    //  Whether main memory has a CP/M loader's text, as a CP/M disk loads
-    //  before it starts a Z-80 card.
-    static bool         HasCpmInMemory (MachineHost & host);
 
     //  A not-tested verdict's reasons.
     static constexpr const char *  kpszNoApple3 = "Apple /// not available";

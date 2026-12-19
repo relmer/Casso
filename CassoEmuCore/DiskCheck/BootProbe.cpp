@@ -20,7 +20,6 @@
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/ProDosStartup.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "Shell/MachineBuilder.h"
 #include "Shell/MachineHost.h"
@@ -227,19 +226,6 @@ HRESULT BootProbe::Probe (MachineHost & host, MachineBuilder & builder, const st
         outReport.reason  = std::format ("The CPU halted on an invalid instruction at ${:04X}.", host.GetCpu()->GetPC());
     }
 
-    //  A disk for a machine or card Casso doesn't emulate fails on an Apple II
-    //  unless it also has Apple II boot code.
-    if (outReport.verdict != BootVerdict::Booted && IsAppleIIIBoot (image, format))
-    {
-        outReport.verdict = BootVerdict::NotTested;
-        outReport.reason  = kpszNoApple3;
-    }
-    else if (outReport.verdict != BootVerdict::Booted && outReport.verdict != BootVerdict::NotTested && HasCpmInMemory (host))
-    {
-        outReport.verdict = BootVerdict::NotTested;
-        outReport.reason  = kpszNoZ80;
-    }
-
 Error:
     //  The image's writes are committed and cleared first, so the eject has
     //  nothing to save. Otherwise a disk that writes while it boots is saved
@@ -323,101 +309,6 @@ bool BootProbe::IsBlockZeroEmpty (const std::vector<Byte> & image)
 
 
     return std::all_of (image.begin(), image.begin() + (ptrdiff_t) bytes, [] (Byte each) { return each == 0; });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootProbe::IsAppleIIIBoot
-//
-//  A flat sector image's first 256 bytes are its first sector in DOS and
-//  ProDOS order alike. The scan reads each byte as an opcode, so it finds
-//  the absolute addresses of most instructions in the first kScanBytes.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BootProbe::IsAppleIIIBoot (const std::vector<Byte> & image, DiskFormat format)
-{
-    constexpr size_t  kSectorBytes   = 256;
-    constexpr size_t  kScanBytes     = 64;
-    constexpr Byte    kJsr           = 0x20;
-    constexpr Byte    kLdaAbsolute   = 0xAD;
-    constexpr Byte    kStaAbsolute   = 0x8D;
-    constexpr Byte    kAppleIIIFirst = 0xA0;
-    constexpr Byte    kAppleIIILast  = 0xA1;
-    constexpr Byte    kAppleIIPage   = 0x08;
-    constexpr int     kMinAddresses  = 2;
-    bool              isFlat         = format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
-    int               appleIII       = 0;
-    int               appleII        = 0;
-
-
-
-    if (!isFlat || image.size() < kSectorBytes || IsThreeAndAHalf (image, format) || BootImage::IsHardDisk (image, format))
-    {
-        return false;
-    }
-
-    if (ProDosStartup::IsSosLoader (std::span<const Byte> (image.data(), kSectorBytes)))
-    {
-        return true;
-    }
-
-    for (size_t at = 0; at + 2 < kScanBytes; at++)
-    {
-        Byte  op   = image[at];
-        Byte  high = image[at + 2];
-
-        if (op != kJsr && op != s_kJmp && op != kLdaAbsolute && op != kStaAbsolute)
-        {
-            continue;
-        }
-
-        appleIII += (high >= kAppleIIIFirst && high <= kAppleIIILast) ? 1 : 0;
-        appleII  += (high == kAppleIIPage) ? 1 : 0;
-    }
-
-    return appleIII >= kMinAddresses && appleII == 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BootProbe::HasCpmInMemory
-//
-//  Reads main memory from $0800 to $BFFF through the processor's read
-//  pages, with the high bit of each byte cleared, for CP/M or CP/AM.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BootProbe::HasCpmInMemory (MachineHost & host)
-{
-    constexpr int     kFirstPage = 0x08;
-    constexpr int     kLastPage  = 0xBF;
-    constexpr size_t  kPageBytes = 256;
-    constexpr Byte    kLowSeven  = 0x7F;
-    MemoryBus       & bus        = host.GetMemoryBus();
-    std::string       text;
-
-
-
-    for (int page = kFirstPage; page <= kLastPage; page++)
-    {
-        const Byte  * bytes = bus.GetReadPage ((Word) (page << 8));
-
-        for (size_t at = 0; bytes != nullptr && at < kPageBytes; at++)
-        {
-            text.push_back ((char) (bytes[at] & kLowSeven));
-        }
-    }
-
-    return text.find ("CP/M") != std::string::npos || text.find ("CP/AM") != std::string::npos;
 }
 
 

@@ -263,6 +263,7 @@ public:
     bool                  IsScreenShown () const { return HasScreen(); }
     RECT                  GetScreenRect () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
     const std::wstring  & GetResultLine () const { return m_bootLine->GetText(); }
+    bool                  IsResultLineShown () const { return m_bootLine->IsVisible(); }
     const std::wstring  & GetScreenText () const { return m_screen->GetWaitingText(); }
 
     //  The verdict's infobar above the thumbnail, the pane's bar, and
@@ -340,6 +341,8 @@ private:
     //  drawn while the analysis runs and the pane isn't laid out again when
     //  the analysis finishes.
     bool  HasScreen          () const { return (m_picture != nullptr || m_isBooting) && (m_state == State::Ready || m_state == State::Analyzing); }
+    //  A disk the boot check didn't test has a result line and no picture.
+    bool  HasResultLine      () const { return (HasScreen() || !m_bootLine->GetText().empty()) && (m_state == State::Ready || m_state == State::Analyzing); }
     void  GetFit             (int widthPx, int & outScreenPx, int & outPlatterPx) const;
     bool  HasVerdict         () const { return m_state == State::Ready && m_isVerdictShown; }
     int   GetVerdictHeightPx (int widthPx) const;
