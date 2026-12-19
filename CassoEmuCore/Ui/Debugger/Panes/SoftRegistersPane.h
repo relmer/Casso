@@ -76,6 +76,9 @@ public:
     std::vector<IDxuiControl *>  GetControls       () const override;
     std::vector<IDxuiControl *>  GetOverlays       () const override { return { m_editor }; }
     IDxuiControl               * GetMainControl    () const override { return m_grid; }
+
+    //  The info button's note on what the imaginary registers are.
+    std::optional<PaneColorKeySpec>  GetColorKey () const override { return PaneColorKeySpec { m_slot.get(), ColorLegend::Pane::SoftRegisters, nullptr }; }
     void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
     void                         SetTextZoom       (float zoom) override;
     bool                         Tick              (int64_t nowMs) override;

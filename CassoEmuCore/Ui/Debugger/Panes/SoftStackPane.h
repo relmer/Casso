@@ -68,6 +68,9 @@ public:
     std::vector<IDxuiControl *>  GetControls     () const override { return { m_pointer, m_list }; }
     std::vector<DxuiListView *>  GetLists        () const override { return { m_list }; }
     IDxuiControl               * GetMainControl  () const override { return m_list; }
+
+    //  The info button's note on when llvm-mos uses the soft stack.
+    std::optional<PaneColorKeySpec>  GetColorKey () const override { return PaneColorKeySpec { m_frame.get(), ColorLegend::Pane::SoftStack, nullptr }; }
     void                         Apply           (const DebuggerViewSnapshot & snapshot) override;
 
 private:
