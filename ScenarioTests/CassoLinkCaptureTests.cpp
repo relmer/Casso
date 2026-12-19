@@ -310,6 +310,126 @@ public:
     }
 
 
+    //  Choplifter's track 0 has stretches with no flux, whose length in a
+    //  capture is an estimate, so the drive can't be timed across them. Its
+    //  first tracks are captured as long as the disk's to within kSpread,
+    //  and the capture has no revolution.
+    TEST_METHOD (Choplifter_TracksWithNoFlux_AreCapturedAtTheirLength)
+    {
+        static constexpr int     kLastTrack = 1;
+        static constexpr double  kSpread    = 0.03;
+
+        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          module;
+        DiskImage                  original;
+        DiskImage                  captured;
+        CassoLinkCapture::Result   result;
+
+
+
+        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
+
+        ProgramRig  rig (std::vector<Byte> (143360, 0));
+
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
+        AssertSucceeded (WozLoader::Load (source, original));
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+
+        for (int quarter = 0; quarter <= kLastTrack * 4; quarter += 4)
+        {
+            double  disk = (double) GetBits (original, quarter).size();
+            double  got  = (double) GetBits (captured, quarter).size();
+
+            Logger::WriteMessage (std::format ("quarter {}: disk {:.0f} bits, capture {:.0f} bits\n", quarter, disk, got).c_str());
+            Assert::IsTrue (std::abs (got - disk) <= kSpread * disk, std::format (L"Track {} is as long as the disk's", quarter / 4).c_str());
+        }
+
+        Logger::WriteMessage (std::format ("revolution {:.0f} cycles\n", result.revolutionCycles).c_str());
+        Assert::IsTrue (result.revolutionCycles == 0.0, L"The drive isn't timed across a stretch with no flux");
+    }
+
+
+    //  Choplifter with track 0 made a clean track of bytes with no address
+    //  fields, and that stream at the half track after it too, as a track
+    //  written wide is, or one arc of a spiral that the whole track's head
+    //  also reads: the half track is read kWholeReads times, not once, and
+    //  has a stream apart from track 0's in the capture.
+    TEST_METHOD (HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream)
+    {
+        static constexpr int     kLastTrack  = 1;
+        static constexpr int     kHalfTrack  = 2;
+        static constexpr size_t  kSyncBytes  = 64;
+        static constexpr size_t  kDataBytes  = 6200;
+        static constexpr size_t  kSyncBits   = 10;
+        static constexpr Byte    kValues[]   = { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 };
+
+        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          edited;
+        std::vector<Byte>          module;
+        std::vector<uint8_t>       bits;
+        DiskImage                  disk;
+        DiskImage                  captured;
+        CassoLinkCapture::Result   result;
+        uint32_t                   seed   = 12345;
+        size_t                     reads  = 0;
+        int                        slot   = 0;
+
+
+
+        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
+        AssertSucceeded (WozLoader::Load (source, disk));
+
+        for (size_t each = 0; each < kSyncBytes + kDataBytes; each++)
+        {
+            Byte    value = each < kSyncBytes ? (Byte) 0xFF : kValues[(seed = seed * 1664525u + 1013904223u) >> 28];
+            size_t  count = each < kSyncBytes ? kSyncBits : 8;
+
+            for (size_t bit = 0; bit < count; bit++)
+            {
+                bits.push_back (bit < 8 ? (uint8_t) ((value >> (7 - bit)) & 1) : (uint8_t) 0);
+            }
+        }
+
+        slot = disk.ResolveQuarterTrack (0);
+        disk.ResizeTrack (slot, bits.size());
+
+        {
+            std::vector<Byte> &  packed = disk.GetTrackBitsForWrite (slot);
+
+            std::fill (packed.begin(), packed.end(), (Byte) 0);
+
+            for (size_t bit = 0; bit < bits.size(); bit++)
+            {
+                packed[bit / 8] |= (Byte) (bits[bit] << (7 - bit % 8));
+            }
+        }
+
+        disk.SetQuarterTrackSlot (1, slot);
+        disk.SetQuarterTrackSlot (kHalfTrack, slot);
+        AssertSucceeded (WozLoader::Serialize (disk, edited));
+
+        ProgramRig  rig (std::vector<Byte> (143360, 0));
+
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, edited));
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+
+        for (const CassoLinkCapture::Position & position : result.positions)
+        {
+            reads = position.position == kHalfTrack ? position.reads.size() : reads;
+        }
+
+        Logger::WriteMessage (std::format ("half track: {} reads, slot {}; track 0: slot {}\n", reads, captured.ResolveQuarterTrack (kHalfTrack), captured.ResolveQuarterTrack (0)).c_str());
+
+        Assert::IsTrue (reads >= (size_t) CassoLinkCapture::kWholeReads,                               L"The half track is read as often as a whole track");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) >= 0,                                L"and has a stream");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) != captured.ResolveQuarterTrack (0), L"apart from track 0's");
+    }
+
+
     //  The emulated drive's track at a quarter-track position, a bit to a byte.
     static std::vector<uint8_t>  ReadDriveBits (ProgramRig & rig, int quarter)
     {
