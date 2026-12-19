@@ -353,6 +353,7 @@
     <ClCompile Include="Ui\Debugger\UndoText.cpp" />
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleLinks.cpp" />
@@ -486,6 +487,7 @@
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
@@ -2280,6 +2282,7 @@
     <ClInclude Include="Ui\Debugger\UndoText.h" />
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
     <ClInclude Include="Ui\Debugger\ConsoleLinks.h" />
@@ -2459,6 +2462,7 @@
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />

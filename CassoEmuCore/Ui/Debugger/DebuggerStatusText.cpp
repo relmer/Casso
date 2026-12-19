@@ -331,6 +331,49 @@ std::wstring DebuggerStatusText::GetReplayText (const ReplayProgress & progress,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerStatusText::GetReplayText (with the stop)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetReplayText (const ReplayProgress & progress, const std::string & runNotice, const std::wstring & stopText)
+{
+    std::wstring  text = GetReplayText (progress, runNotice);
+
+
+
+    return (text.empty() && !progress.isReplaying) ? stopText : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetStopText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetStopText (StopReason reason, const std::string & describe)
+{
+    bool  isQuiet = reason == StopReason::Step || reason == StopReason::BasicStep || reason == StopReason::RunTo || reason == StopReason::Budget;
+
+
+
+    if (isQuiet || describe.empty())
+    {
+        return std::wstring();
+    }
+
+    return L"Stopped: " + TextEncoding::NarrowToWide (describe);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerStatusText::FormatTime
 //
 //  Tenths of a second, rounded down, so a time never reads later than the

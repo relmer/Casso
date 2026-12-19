@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/CodeAnnotations.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
@@ -117,6 +118,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.isAssembling   = session.GetInterpreter().IsAssembling();
     snapshot.stopReason     = session.GetLastStopReason();
     snapshot.stopBreakpoint = session.GetLastStopBreakpoint();
+    snapshot.stopText       = DebuggerStatusText::GetStopText (session.GetLastStopReason(), session.GetLastStopText());
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
@@ -572,10 +574,12 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
 
 
 
-    snapshot.trace.isOn    = data.isOn;
-    snapshot.trace.total   = data.total;
-    snapshot.trace.first   = first;
-    snapshot.trace.entries = std::move (data.entries);
+    snapshot.trace.isOn      = data.isOn;
+    snapshot.trace.total     = data.total;
+    snapshot.trace.first     = first;
+    snapshot.trace.entries   = std::move (data.entries);
+    snapshot.trace.markStart = session.GetTraceMarks().start;
+    snapshot.trace.markEnd   = session.GetTraceMarks().end;
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))
     {

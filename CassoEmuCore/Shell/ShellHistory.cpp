@@ -518,6 +518,21 @@ void ShellHistory::RunCommand (
     stop.registers = cpu->GetCpu6502()->GetRegisters();
     stop.history   = result.outcome;
 
+    //  A reverse run that lands on a breakpoint was stopped by it, and is
+    //  reported as a run forward to it is.
+    if (command == ReverseCommand::ReverseContinue && m_context.GetDebugSession() != nullptr)
+    {
+        for (const Breakpoint & bp : m_context.GetDebugSession()->GetBreakpoints().GetAll())
+        {
+            if (bp.enabled && bp.stops && bp.kind == BreakpointKind::Address && bp.IsExecutionAt (stop.pc))
+            {
+                stop.reason       = StopReason::Breakpoint;
+                stop.breakpointId = bp.id;
+                break;
+            }
+        }
+    }
+
     m_lastReverseOutcome  = result.outcome;
     m_lastReversePosition = m_machine.GetRunner().GetPosition();
 
@@ -531,8 +546,11 @@ void ShellHistory::RunCommand (
         m_context.AddConsoleLines ({ GetLandingText (result.outcome) });
     }
 
+    //  A notice of the last run forward, such as a step out's, is for that
+    //  run only.
     if (m_context.GetDebugSession() != nullptr)
     {
+        m_context.GetDebugSession()->ClearRunNotice();
         m_context.GetDebugSession()->OnStopped (stop);
     }
 

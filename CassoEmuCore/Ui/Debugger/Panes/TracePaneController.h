@@ -31,6 +31,7 @@ public:
 
     //  HISTORY SAVE to a file the user picks.
     void                             Save              ();
+    bool                             IsSaveEnabled     () const;
 
     const std::wstring             & GetId             () const override;
     std::wstring                     GetTitle          () const override { return L"Trace"; }
@@ -65,6 +66,7 @@ private:
     IPaneCommands                       & m_paneCommands;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
+    std::filesystem::path                 m_traceFolder;   // the folder of the last trace saved
     DxuiListView                        * m_list         = nullptr;
     KeyHintLine                         * m_hint         = nullptr;
     std::unique_ptr<TracePane>            m_model;

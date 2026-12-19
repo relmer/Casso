@@ -46,6 +46,28 @@ public:
     }
 
 
+    TEST_METHOD (StopText_IsTheReasonExceptForASteppedStop)
+    {
+        Assert::AreEqual (std::wstring (L"Stopped: Breakpoint #1 at $228F"), DebuggerStatusText::GetStopText (StopReason::Breakpoint, "Breakpoint #1 at $228F"));
+        Assert::AreEqual (std::wstring (L"Stopped: Pause at $0300"),        DebuggerStatusText::GetStopText (StopReason::Pause,      "Pause at $0300"));
+        Assert::IsTrue   (DebuggerStatusText::GetStopText (StopReason::Step,  "Step at $0300").empty());
+        Assert::IsTrue   (DebuggerStatusText::GetStopText (StopReason::RunTo, "Stopped at $0300").empty());
+    }
+
+
+
+    TEST_METHOD (ReplayText_ShowsTheStopWhenNothingElseIs)
+    {
+        ReplayProgress  progress;
+
+
+
+        Assert::AreEqual (std::wstring (L"Stopped: Pause at $0300"), DebuggerStatusText::GetReplayText (progress, std::string(), L"Stopped: Pause at $0300"));
+        Assert::AreEqual (std::wstring (L"Stepping out"),            DebuggerStatusText::GetReplayText (progress, "Stepping out", L"Stopped: Pause at $0300"));
+    }
+
+
+
     TEST_METHOD (ZoomText_IsAWholePercentage)
     {
         Assert::AreEqual (std::wstring (L"100%"), DebuggerStatusText::GetZoomText (1.0f));

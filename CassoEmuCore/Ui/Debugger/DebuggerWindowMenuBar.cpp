@@ -214,7 +214,9 @@ void DebuggerWindow::SetWindowMenus()
     row            = DebuggerMenuCommand::Make (L"Save breakpoints...", [this] { m_breakpointsPane->Export(); });
     row->isEnabled = [this] { return m_breakpointsPane->IsBarEntryEnabled (BreakpointBarCommands::kExport); };
     add (file, row);
-    add (file, DebuggerMenuCommand::Make (L"Save trace...", [this] { m_tracePane->Save(); }));
+    row            = DebuggerMenuCommand::Make (L"Save trace...", [this] { m_tracePane->Save(); });
+    row->isEnabled = [this] { return m_tracePane->IsSaveEnabled(); };
+    add (file, row);
     file.push_back (DxuiPopupMenuItem::ForSeparator());
     row            = DebuggerMenuCommand::Make (L"Load file into memory...", [this] { LoadFileIntoMemory(); });
     row->isEnabled = [this] { return IsCommandBarEntryEnabled (DebuggerCommands::kLoadFile); };
@@ -1221,6 +1223,21 @@ std::optional<Byte> DebuggerWindow::RunByteDialog (const std::wstring & title, c
 std::optional<MemoryFileDialog::Fields> DebuggerWindow::RunMemoryFileDialog (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial)
 {
     return MemoryFileDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), path, isSave, initial);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::RunTraceSaveDialog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<TraceSaveDialog::Fields> DebuggerWindow::RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse)
+{
+    return TraceSaveDialog::RunModal (GetRoutingHwnd(), m_look.GetTheme(), initial, marks, std::move (browse));
 }
 
 

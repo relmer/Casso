@@ -108,6 +108,20 @@ DebuggerCommands::DebuggerCommands (Handlers handlers)
             command->tipText   = [this] { return Find (IsPausing() ? kPause : kRun)->GetTipText(); };
         }
 
+        //  While history recording is on, the switch is unavailable, and its
+        //  tip reads why.
+        if (id == kTrace)
+        {
+            command->tipText = [this]
+            {
+                std::shared_ptr<DxuiCommand>  trace = Find (kTrace);
+
+
+
+                return (m_handlers.isEnabled && !m_handlers.isEnabled (kTrace)) ? trace->label + L"\n" + kpszTraceInHistoryTip : trace->tip;
+            };
+        }
+
         if (row.checkable)
         {
             command->isChecked = [this, id]

@@ -810,6 +810,8 @@ void DebugSession::OnStopped (const StopEvent & stop)
 
     m_lastStopReason     = event.reason;
     m_lastStopBreakpoint = event.breakpointId;
+    m_lastStopText       = AppleWinFormatter::FormatStop (event);
+    m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
     NoteStopCycle();
     m_parts->callRecords.NoteStopPc (event.pc);
 
@@ -1675,6 +1677,12 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.mode             = m_mode;
     out.assemblyAddress  = m_parts->interpreter.GetAssemblyAddress();
     out.cycleMarker      = m_cycleMarker;
+    out.lastStopReason     = m_lastStopReason;
+    out.lastStopBreakpoint = m_lastStopBreakpoint;
+    out.lastStopText       = m_lastStopText;
+    out.runNotice          = m_runNotice;
+    out.traceMarkStart   = m_traceMarks.start;
+    out.traceMarkEnd     = m_traceMarks.end;
     out.searchResults    = m_searchResults;
     out.searchRegions    = m_searchRegions;
     out.searchSerial     = m_searchSerial;
@@ -1736,6 +1744,12 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_parts->dataBlocks       = view.dataBlocks;
     m_mode             = view.mode;
     m_cycleMarker      = view.cycleMarker;
+    m_lastStopReason     = view.lastStopReason;
+    m_lastStopBreakpoint = view.lastStopBreakpoint;
+    m_lastStopText       = view.lastStopText;
+    m_runNotice          = view.runNotice;
+    m_traceMarks.start = view.traceMarkStart;
+    m_traceMarks.end   = view.traceMarkEnd;
     m_searchResults    = view.searchResults;
     m_searchRegions    = view.searchRegions;
     m_searchSerial     = view.searchSerial;

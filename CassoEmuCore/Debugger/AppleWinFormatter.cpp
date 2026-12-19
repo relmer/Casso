@@ -985,15 +985,17 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 //  Cycle count, address, the opcode bytes, the address's symbol, the
 //  instruction, the registers before it, and the access: R or W, the
 //  address, the byte, and the address's symbol. An interrupt handler's first
-//  instruction is marked.
+//  instruction is marked. The cycle count is left out with
+//  TraceCycleColumn::Off, and is the count less firstCycle with FromFirstLine.
 //
 //         5678901  0300  AD 00 C0  START    LDA $C000      A=00 X=00 Y=00 SP=FF nv-BdIzc  R C000=8D KBD
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
+std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
 {
     std::string  line;
+    std::string  cycles;
 
 
 
@@ -1002,8 +1004,13 @@ std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record)
         return record.isRebuilding ? "  (being rebuilt from history)" : "  (not available: history could not be replayed here)";
     }
 
-    line = std::format ("{:>12}  {:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}",
-                        record.cycles, record.pc, FormatTraceBytes (record), record.symbol, record.instruction,
+    if (column != TraceCycleColumn::Off)
+    {
+        cycles = std::format ("{:>12}  ", (column == TraceCycleColumn::FromFirstLine) ? record.cycles - firstCycle : record.cycles);
+    }
+
+    line = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}",
+                        cycles, record.pc, FormatTraceBytes (record), record.symbol, record.instruction,
                         record.a, record.x, record.y, record.sp, FormatFlags (record.p));
 
     if (record.hasAccess)

@@ -93,6 +93,7 @@ namespace DebuggerTests
             DebugVerb::SetHistory,
             DebugVerb::SaveHistory,
             DebugVerb::FindHistory,
+            DebugVerb::MarkHistory,
             DebugVerb::OpenPanel,
             DebugVerb::ClosePanel,
             DebugVerb::ShowPanel,

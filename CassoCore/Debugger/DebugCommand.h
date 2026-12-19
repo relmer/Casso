@@ -264,6 +264,7 @@ enum class DebugVerb
     SetHistory,
     SaveHistory,
     FindHistory,
+    MarkHistory,
     ListPanels,
     OpenPanel,
     ClosePanel,
@@ -275,6 +276,69 @@ enum class DebugVerb
     View,
 
     Count,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryRange
+//
+//  HISTORY SAVE: how the saved instructions are chosen when the command has
+//  no cycle span. Hits is between the last two hits of a breakpoint, Frames
+//  and Count are the newest video frames or instructions, and Marks is
+//  between the start and end marks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class HistoryRange
+{
+    None,
+    Hits,
+    Frames,
+    Count,
+    Marks,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceCycleColumn
+//
+//  The cycle column of a saved trace line: the machine's cycle count, none,
+//  or the count from the first line saved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class TraceCycleColumn
+{
+    Absolute,
+    Off,
+    FromFirstLine,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryMark
+//
+//  HISTORY MARK: which mark the command sets, or that it clears both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class HistoryMark
+{
+    Start,
+    End,
+    Clear,
 };
 
 
@@ -318,9 +382,14 @@ struct DebugCommand
     std::optional<uint64_t>  fromCycle;   // HISTORY: the window starts at the first entry at or after this cycle
     std::optional<uint64_t>  toCycle;     // HISTORY SAVE: the span ends before the first entry at or after this cycle
     bool                     isFromLastStop     = false;   // HISTORY SAVE: the span is from the stop before the last to now
+    bool                     isCollapsed        = false;   // HISTORY SAVE: a loop's repeats are written once, with a count
     bool                     isBackward         = false;   // HISTORY FIND: toward older entries
     bool                     isCaseMatched      = false;   // HISTORY FIND: case matters
     std::optional<uint32_t>  timeLimit;                    // HISTORY FIND: the most seconds to search for
+    HistoryRange             historyRange       = HistoryRange::None;           // HISTORY SAVE: how the span is chosen, in place of a cycle span
+    std::optional<uint64_t>  rangeArgument;                                     // HISTORY SAVE: the breakpoint number, frame count or instruction count
+    TraceCycleColumn         cycleColumn        = TraceCycleColumn::Absolute;   // HISTORY SAVE: the cycle column is the count, absent, or from the first line
+    HistoryMark              historyMark        = HistoryMark::Clear;           // HISTORY MARK: the mark to set, or both to clear
     CommandMode              mode               = CommandMode::AppleWin;
     OutputFormat             output             = OutputFormat::AppleWin;
 

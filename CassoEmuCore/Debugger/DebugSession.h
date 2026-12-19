@@ -290,16 +290,29 @@ public:
     //  Why the machine last stopped, and at which breakpoint, if one.
     StopReason          GetLastStopReason     () const { return m_lastStopReason; }
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
+    const std::string & GetLastStopText       () const { return m_lastStopText; }
 
     //  The cycle on history's clock the run up to now began at: the stop
     //  before this one while paused, the last stop while running, and 0
     //  before any.
     uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
 
+    //  The cycles HISTORY MARK START and END set, which HISTORY SAVE MARKS
+    //  spans; either is absent until set.
+    struct TraceMarks
+    {
+        std::optional<uint64_t>  start;
+        std::optional<uint64_t>  end;
+    };
+
+    TraceMarks        & GetTraceMarks       ()       { return m_traceMarks; }
+    const TraceMarks  & GetTraceMarks       () const { return m_traceMarks; }
+
     //  A line about how the last run was made, such as a step out with no
     //  call on record to return from, empty when there is nothing to report.
     //  The next run clears it.
     const std::string &  GetRunNotice         () const { return m_runNotice; }
+    void                 ClearRunNotice       ()       { m_runNotice.clear(); }
 
 
     void   SetInstructionObserver (IInstructionObserver * observer) { m_instructionObserver = observer; }
@@ -496,8 +509,10 @@ private:
     //  Why the machine last stopped.
     StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
+    std::string                           m_lastStopText;      // the last stop's reason, as the console reports it
     uint64_t                              m_lastStopCycle     = 0;
     uint64_t                              m_previousStopCycle = 0;
+    TraceMarks                            m_traceMarks;
 
     std::optional<PendingScript>  m_pendingScript;
     bool                          m_isReversePending   = false;
