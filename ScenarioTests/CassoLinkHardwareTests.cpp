@@ -154,6 +154,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         std::ofstream  trace (folder / "trace.log");
         int            last  = std::stoi (GetSetting ("CASSO_LINK_LAST", "34"));
@@ -240,6 +241,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
         std::ofstream  trace (folder / "write-trace.log");
         ULONGLONG      began = GetTickCount64();
 
@@ -379,6 +381,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         log.open (folder / "timing.log");
         AssertSucceeded (host.BuildCaptureModule (capture));
@@ -432,6 +435,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         for (Byte track = 0; track < kTracks; track++)
         {
@@ -483,6 +487,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         AssertSucceeded (host.BuildCaptureModule (module));
 
@@ -531,6 +536,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         AssertSucceeded (host.BuildCaptureModule (module));
 
@@ -630,6 +636,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         if (!readOnly)
         {
