@@ -4,6 +4,8 @@
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
 #include "CassoExplorer/Picker/PickerRequest.h"
 #include "Seams/IDiskPictures.h"
+#include "CassoExplorer/Model/CrossVolumeCopy.h"
+#include "Core/TextEncoding.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/Window/ExplorerMetrics.h"
 #include "CassoExplorer/Window/Managers/CassoLinkManager.h"
@@ -348,7 +350,7 @@ std::wstring ExplorerStatusBar::DescribeThumbnails (size_t queued, const std::ws
     //  The count waiting includes the image being booted.
     if (queued > 0 && !current.empty())
     {
-        text = std::format (L"Capturing thumbnail for \"{}\", {} remaining", std::filesystem::path (current).filename().wstring(), queued - 1);
+        text = std::format (L"Capturing thumbnail for {}, {} remaining", CrossVolumeCopy::FormatName (TextEncoding::WideToNarrow (std::filesystem::path (current).filename().wstring())), queued - 1);
     }
     else if (queued > 0)
     {
