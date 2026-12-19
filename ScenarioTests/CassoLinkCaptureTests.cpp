@@ -13,6 +13,7 @@
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -606,6 +607,215 @@ public:
             CaptureGame (path, seed, found, tracks, verdict);
 
             Assert::IsTrue (verdict == BootVerdict::Booted, std::format (L"{} (seed {}): the capture boots", path, seed).c_str());
+        }
+    }
+
+
+    //  The address an instruction at `pc` reads or writes, for the absolute,
+    //  absolute indexed and (zp),Y modes, or 0 for any other mode.
+    static Word  GetOperandAddress (MemoryBus & bus, const EmuCpu & cpu, Word pc)
+    {
+        Byte  op   = bus.ReadByte (pc);
+        Word  base = (Word) (bus.ReadByte ((Word) (pc + 1)) | (bus.ReadByte ((Word) (pc + 2)) << 8));
+        Byte  zp   = bus.ReadByte ((Word) (pc + 1));
+
+
+
+        switch (op)
+        {
+            case 0x0D: case 0x2D: case 0x4D: case 0x6D: case 0x8D: case 0xAD: case 0xCD: case 0xED:
+            case 0x0C: case 0x2C: case 0x8C: case 0xAC: case 0xCC: case 0xEC: case 0x9C:
+            case 0x0E: case 0x2E: case 0x4E: case 0x6E: case 0x8E: case 0xAE: case 0xCE: case 0xEE:
+                return base;
+
+            case 0x1D: case 0x3D: case 0x5D: case 0x7D: case 0x9D: case 0xBD: case 0xDD: case 0xFD:
+            case 0x3C: case 0xBC: case 0x1E: case 0x3E: case 0x5E: case 0x7E: case 0xDE: case 0xFE: case 0x9E:
+                return (Word) (base + cpu.GetX());
+
+            case 0x19: case 0x39: case 0x59: case 0x79: case 0x99: case 0xB9: case 0xD9: case 0xF9: case 0xBE:
+                return (Word) (base + cpu.GetY());
+
+            case 0x11: case 0x31: case 0x51: case 0x71: case 0x91: case 0xB1: case 0xD1: case 0xF1:
+                return (Word) ((bus.ReadByte (zp) | (bus.ReadByte ((Byte) (zp + 1)) << 8)) + cpu.GetY());
+
+            case 0x01: case 0x21: case 0x41: case 0x61: case 0x81: case 0xA1: case 0xC1: case 0xE1:
+                return (Word) (bus.ReadByte ((Byte) (zp + cpu.GetX())) | (bus.ReadByte ((Byte) (zp + cpu.GetX() + 1)) << 8));
+
+            case 0x12: case 0x32: case 0x52: case 0x72: case 0x92: case 0xB2: case 0xD2: case 0xF2:
+                return (Word) (bus.ReadByte (zp) | (bus.ReadByte ((Byte) (zp + 1)) << 8));
+
+            default:
+                return 0;
+        }
+    }
+
+
+    //  The disk image in CASSO_TRACE_WOZ booted for kBudget cycles on the
+    //  machine in CASSO_TRACE_MACHINE, a //e when it isn't set, with a log of
+    //  the drive's use written to CASSO_TRACE_DIR\trace.txt: each head move
+    //  and phase change, the motor, and for each stop of the head its time
+    //  there, the disk's angle, and the first bytes read. The SUMMARY line
+    //  has the head's arrivals at track 0, which a disk that reboots repeats,
+    //  and the text screen's first byte. Run only when the first two are set.
+    TEST_METHOD (OnDemand_AnImage_LoaderDriveTrace_IsLogged)
+    {
+        static constexpr uint64_t  kBudget   = 60'000'000;
+        static constexpr size_t    kKeep     = 16;
+
+        struct Stop
+        {
+            int                qt          = 0;
+            uint64_t           arrived     = 0;
+            uint64_t           firstRead   = 0;
+            uint64_t           firstValid  = 0;
+            double             angleRead   = -1.0;
+            size_t             bits        = 0;
+            uint64_t           reads       = 0;
+            Byte               phasesRead  = 0;
+            std::vector<Byte>  bytes;
+        };
+
+        wchar_t            image[MAX_PATH]  = {};
+        wchar_t            folder[MAX_PATH] = {};
+        char               model[64]        = "Apple2e";
+        int                recalibrations   = 0;
+        std::vector<Byte>  bytes;
+        Stop               stop;
+        Byte               phases           = 0;
+        bool               q7               = false;
+        bool               motor            = false;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_TRACE_WOZ", image, MAX_PATH) == 0 || GetEnvironmentVariableW (L"CASSO_TRACE_DIR", folder, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_TRACE_WOZ or CASSO_TRACE_DIR isn't set; nothing to trace.\n");
+            return;
+        }
+
+        {
+            std::ifstream  in (image, std::ios::binary);
+
+            bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        Assert::IsFalse (bytes.empty(), L"The image file has bytes");
+
+        GetEnvironmentVariableA ("CASSO_TRACE_MACHINE", model, sizeof (model));
+
+        TestMachine        machine (model);
+        Disk2Controller  & disk = *machine.GetRefs().diskController;
+        EmuCpu           & cpu  = *machine.GetCpu();
+        MemoryBus        & bus  = machine.GetMemoryBus();
+        std::ofstream      log  (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
+
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, std::filesystem::path (image).string(), DiskFormat::Woz, bytes));
+        GuestSession::StartFromPowerOn (machine);
+
+        auto  closeStop = [&] (uint64_t now)
+        {
+            std::string  text;
+
+
+
+            for (Byte b : stop.bytes)
+            {
+                text += std::format ("{:02X} ", b);
+            }
+
+            log << std::format ("STOP qt={} ({:.2f}) arrived={} stayed={} reads={} firstRead=+{} firstValid=+{} angleAtRead={:.4f} angleAtArrival={:.4f} bits={} phasesAtRead={:04b} bytes={}\n",
+                stop.qt, stop.qt / 4.0, stop.arrived, now - stop.arrived, stop.reads,
+                stop.reads != 0 ? stop.firstRead - stop.arrived : 0, stop.firstValid != 0 ? stop.firstValid - stop.arrived : 0,
+                stop.angleRead,
+                stop.bits != 0 ? std::fmod (stop.angleRead - (double) (stop.firstRead - stop.arrived) / 4.0 / (double) stop.bits + 4.0, 1.0) : -1.0,
+                stop.bits, stop.phasesRead, text);
+        };
+
+        stop.qt = disk.GetQuarterTrack();
+
+        while (cpu.GetTotalCycles() < kBudget)
+        {
+            Word      pc     = cpu.GetPC();
+            Byte      op     = bus.ReadByte (pc);
+            Word      addr   = GetOperandAddress (bus, cpu, pc);
+            int       before = disk.GetQuarterTrack();
+            bool      isIo   = (addr & 0xFFF0) == 0xC0E0;
+            int       sw     = addr & 0x0F;
+            uint64_t  now    = 0;
+
+            machine.StepOne();
+
+            now = cpu.GetTotalCycles();
+
+            if (!isIo)
+            {
+                sw = -1;
+            }
+
+            if (sw >= 0 && sw < 8)
+            {
+                phases = (sw & 1) != 0 ? (Byte) (phases | (1 << (sw >> 1))) : (Byte) (phases & ~(1 << (sw >> 1)));
+                log << std::format ("PHASE {} {} at {} phases={:04b} pc={:04X}\n", sw >> 1, (sw & 1) != 0 ? "on" : "off", now, phases, pc);
+            }
+            else if (sw == 8 || sw == 9)
+            {
+                if (motor != (sw == 9))
+                {
+                    log << std::format ("MOTOR {} at {} pc={:04X}\n", sw == 9 ? "on" : "off", now, pc);
+                }
+
+                motor = sw == 9;
+            }
+            else if (sw == 0x0E || sw == 0x0F)
+            {
+                q7 = sw == 0x0F;
+            }
+            else if (sw == 0x0C && !q7)
+            {
+                Byte  value = op == 0xBD || op == 0xAD || op == 0xB9 || op == 0xB1 ? cpu.GetA() : op == 0xAE || op == 0xBE ? cpu.GetX() : op == 0xAC || op == 0xBC ? cpu.GetY() : 0;
+
+
+
+                if (stop.reads == 0)
+                {
+                    stop.firstRead  = now;
+                    stop.angleRead  = disk.GetEngine (0).GetAngle();
+                    stop.bits       = disk.GetEngine (0).GetCurrentTrackBits();
+                    stop.phasesRead = phases;
+                }
+
+                stop.reads++;
+
+                if ((value & 0x80) != 0 && stop.bytes.size() < kKeep)
+                {
+                    stop.firstValid = stop.bytes.empty() ? now : stop.firstValid;
+                    stop.bytes.push_back (value);
+                }
+            }
+
+            if (disk.GetQuarterTrack() != before)
+            {
+                closeStop (now);
+                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, disk.GetQuarterTrack(), now, phases, pc,
+                                    op, bus.ReadByte ((Word) (pc + 1)), bus.ReadByte ((Word) (pc + 2)), cpu.GetX(), cpu.GetY());
+                recalibrations += disk.GetQuarterTrack() == 0 ? 1 : 0;
+                stop            = Stop {};
+                stop.qt         = disk.GetQuarterTrack();
+                stop.arrived    = now;
+            }
+        }
+
+        closeStop (cpu.GetTotalCycles());
+        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), disk.GetQuarterTrack(), disk.IsMotorOn());
+        log << std::format ("SUMMARY machine={} arrivalsAtTrack0={} text0400={:02X}\n", model, recalibrations, bus.ReadByte (0x0400));
+
+        for (int qt = 0; qt <= Disk2Controller::kMaxQuarterTrack; qt++)
+        {
+            if (disk.GetVisitCount (0, qt) != 0)
+            {
+                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetVisitCount (0, qt));
+            }
         }
     }
 
