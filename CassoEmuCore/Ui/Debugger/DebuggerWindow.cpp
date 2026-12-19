@@ -1234,6 +1234,9 @@ void DebuggerWindow::PlaceFrameParts()
     m_finds->Place();
     ClipPaneControls();
 
+    //  After the bars are placed in this window again.
+    m_floating->ReleaseDocked();
+
     m_sources->FollowMarkedLines();
     m_floating->PollCaptionDrags();
 }

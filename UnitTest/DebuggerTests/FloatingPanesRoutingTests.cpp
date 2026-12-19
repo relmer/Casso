@@ -316,6 +316,33 @@ namespace FloatingPanesRoutingTests
         }
 
 
+        //  A docked pane's window is destroyed by ReleaseDocked, after the
+        //  frame places the pane's bars in the host window again, and not by
+        //  the Sync that docks it: destroying a window can paint the host
+        //  window at once, with bars set to the closed window's text renderer.
+        TEST_METHOD (ADockedPanesWindowIsDestroyedAfterTheFramePlacesItsBars)
+        {
+            DockingHost    host;
+            FloatingPanes  floats (host);
+
+
+
+            host.floats = &floats;
+
+            floats.MarkSyncNeeded();
+            floats.Sync();
+            floats.DockBack (L"regs");
+            floats.Sync();
+
+            Assert::IsNull   (floats.Find (L"regs"), L"the pane is docked");
+            Assert::AreEqual ((size_t) 1, floats.GetDockedCount(), L"its window waits for the frame's placement");
+
+            floats.ReleaseDocked();
+
+            Assert::AreEqual ((size_t) 0, floats.GetDockedCount(), L"and is destroyed after it");
+        }
+
+
         //  A window floating a group has a tab for each of its panes, the
         //  group's active pane in front.
         TEST_METHOD (AFloatingGroupHasATabForEachPane)

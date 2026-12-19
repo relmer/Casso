@@ -784,6 +784,26 @@ void FloatingPanes::DockBackWindow (const std::wstring & window)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FloatingPanes::TryGetScreenRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FloatingPanes::TryGetScreenRect (const std::wstring & pane, RECT & rect) const
+{
+    DxuiDockedWindow  * window = Find (pane);
+
+
+
+    return window != nullptr && window->GetHwnd() != nullptr && IsWindowVisible (window->GetHwnd()) != FALSE &&
+           GetWindowRect (window->GetHwnd(), &rect) != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FloatingPanes::Show
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1156,6 +1176,48 @@ std::wstring IFloatingPanesHost::GetMonitorKey (const RECT & rectPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FloatingPanes::GetDefaultRect
+//
+//  A floating window with no saved place opens over the middle of the
+//  debugger window, in proportion to it: the owner's arrangement of
+//  2026-12-18 for the profiler.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT FloatingPanes::GetDefaultRect() const
+{
+    constexpr double  kLeft   = 0.148;
+    constexpr double  kTop    = 0.236;
+    constexpr double  kWidth  = 0.693;
+    constexpr double  kHeight = 0.529;
+    RECT              owner   = {};
+    RECT              rect    = {};
+    LONG              width   = 0;
+    LONG              height  = 0;
+
+
+
+    if (m_host.GetFloatOwner() == nullptr || !GetWindowRect (m_host.GetFloatOwner(), &owner))
+    {
+        return rect;
+    }
+
+    width       = owner.right  - owner.left;
+    height      = owner.bottom - owner.top;
+    rect.left   = owner.left + (LONG) (width  * kLeft);
+    rect.top    = owner.top  + (LONG) (height * kTop);
+    rect.right  = rect.left  + (LONG) (width  * kWidth);
+    rect.bottom = rect.top   + (LONG) (height * kHeight);
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FloatingPanes::Float
 //
 //  A window for a floating window the layout has, at the place it has for
@@ -1186,6 +1248,12 @@ void FloatingPanes::Float (const std::wstring & key)
     for (const DxuiPaneLayout::Floating & floating : site.GetPaneLayout().GetFloating())
     {
         rect = (floating.window == key) ? floating.rectDip : rect;
+    }
+
+    //  A window the default layout floats has no saved place yet.
+    if (rect.right <= rect.left || rect.bottom <= rect.top)
+    {
+        rect = GetDefaultRect();
     }
 
     params.title            = m_host.GetPaneTitle (pane);
@@ -1402,6 +1470,8 @@ void FloatingPanes::Dock (const std::wstring & key)
 
         m_host.OnFloatDocked (pane, window.get());
     }
+
+    m_docked.push_back (std::move (window));
 }
 
 

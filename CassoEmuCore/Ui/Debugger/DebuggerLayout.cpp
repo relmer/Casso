@@ -834,7 +834,8 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 //  DebuggerLayout::MakeDefault
 //
 //  The owner's arrangement of 2026-12-15, in the text a layout saves as,
-//  with the source documents between the trace and the disassembly:
+//  with the source documents between the trace and the disassembly and the
+//  heat map's ranges behind the heat map (FR-264):
 //  each split a fraction of its parent, so it fits a monitor of any size or
 //  shape. A pane it lacks joins the place Restore gives a pane missing from
 //  a saved layout.
@@ -850,9 +851,9 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
         L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
         L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
         L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "
-        L"(tabs 3 \"memory2\" \"memory3\" \"memory4\" \"heatranges\"))) "
+        L"(tabs 0 \"memory2\" \"memory3\" \"memory4\"))) "
         L"(split v 0.2909 (tabs 0 \"memory1\") "
-        L"(tabs 0 \"heatmap\")))";
+        L"(tabs 0 \"heatmap\" \"heatranges\")))";
 
 
 
@@ -869,6 +870,11 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
     //  the console is brought forward again.
     AddMissing (layout);
     layout.Activate (kConsole);
+
+    //  The profiler floats over the middle of the window, where it has room
+    //  for its columns; FloatingPanes::GetDefaultRect places it.
+    (void) layout.Float (kProfiler, std::wstring(), RECT {});
+
     return layout;
 }
 
