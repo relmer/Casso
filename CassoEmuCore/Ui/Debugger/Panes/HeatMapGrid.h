@@ -105,9 +105,9 @@ public:
     //  label's room above the cells included; else the first in part; empty
     //  where no section is in view.
     RECT                                GetSectionRectInView () const;
-    std::optional<Word>                 GetAddressAt   (POINT point) const;
-    bool                                IsOverMap      (POINT point) const;
-    void                                ForEachVisible (const std::function<void (const HeatMapBands::Place &, Word)> & visit) const;
+    std::optional<Word>                 GetAddressAt         (POINT point) const;
+    bool                                IsOverMap            (POINT point) const;
+    void                                ForEachVisible       (const std::function<void (const HeatMapBands::Place &, Word)> & visit) const;
 
     //  Where a column starts within a band's row, and the column a distance
     //  into the row falls in.

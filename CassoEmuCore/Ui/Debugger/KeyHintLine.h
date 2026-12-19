@@ -43,8 +43,8 @@ public:
     //  when that changes the line, so it is to be repainted.
     bool                       SetPairEnabled (int id, bool isEnabled);
     bool                       IsPairEnabled  (int id) const;
-    const std::vector<Pair> &  GetPairs  () const        { return m_pairs; }
-    void                       SetOnPick (PickFn onPick) { m_onPick = std::move (onPick); }
+    const std::vector<Pair> &  GetPairs       () const        { return m_pairs; }
+    void                       SetOnPick      (PickFn onPick) { m_onPick = std::move (onPick); }
 
     //  The pair under a point, in the coordinates the line was painted in, or
     //  -1; the rects are those of the last paint.

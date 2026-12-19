@@ -23,7 +23,7 @@ class TraceSaveDialog : public DxuiDialogWindow
 {
 public:
     //  The choices in the drop-down's order.
-    enum class Range { Newest, SinceStop, Hits, Frames, Marks };
+    enum class Range  { Newest, SinceStop, Hits, Frames, Marks };
     enum class Cycles { Absolute, FromFirstLine, Off };
 
     struct Fields

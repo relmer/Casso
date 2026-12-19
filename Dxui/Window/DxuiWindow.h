@@ -563,10 +563,10 @@ protected:
 
 
 private:
-    void               PaintWalkthrough (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
-    void               OnWalkthroughChange();
-    void               ClearStaleHover  ();
-    bool               IsAltF4          (WPARAM vk) const;
+    void               PaintWalkthrough    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+    void               OnWalkthroughChange ();
+    void               ClearStaleHover     ();
+    bool               IsAltF4             (WPARAM vk) const;
 
     void               AttachSource     ();
     DxuiMessageResult  OnLButtonDown    (WPARAM wParam, LPARAM lParam) override;
@@ -634,21 +634,21 @@ private:
     static void        SetTextInputsWindowActive (IDxuiControl * node, bool active);
 
     std::unique_ptr<DxuiHwndSource>    m_source;
-    HWND                               m_ownerHwnd       = nullptr;
-    const IDxuiTheme                 * m_theme           = nullptr;
+    HWND                               m_ownerHwnd          = nullptr;
+    const IDxuiTheme                 * m_theme              = nullptr;
     DxuiFocusManager                   m_focus;
-    std::function<void ()>             m_onModalLoopTick;           // OS size/move-loop keep-alive tick
-    DxuiDialogController               m_dialog          { *this, m_focus, *this };
-    int                                m_batchDepth      = 0;       // paint batches open, nested ones included
-    bool                               m_paintAfterBatch = false;   // invalidated during the open batch
+    std::function<void ()>             m_onModalLoopTick;              // OS size/move-loop keep-alive tick
+    DxuiDialogController               m_dialog             { *this, m_focus, *this };
+    int                                m_batchDepth         = 0;       // paint batches open, nested ones included
+    bool                               m_paintAfterBatch    = false;   // invalidated during the open batch
     DxuiInputFilters                   m_inputFilters;
-    DxuiWalkthrough                  * m_walkthrough     = nullptr;
+    DxuiWalkthrough                  * m_walkthrough        = nullptr;
     bool                               m_wasWalkthroughOpen = false;   // open at its last change
-    bool                               m_isHoverStale    = false;   // the walkthrough opened over a hover not yet cleared
-    bool                               m_isControlPress  = false;   // a press the controls took is not yet released
-    bool                               m_isCharTaken     = false;   // the walkthrough took the last key, so its character is discarded
-    DxuiMouseRouter                    m_mouse           { *this };
-    DxuiKeyRouter                      m_keys            { *this, m_dialog, m_focus };
-    DxuiWindowSizer                    m_sizer           { *this };
-    DxuiDialogRunner                   m_dialogRunner    { *this, m_dialog, m_keys };
+    bool                               m_isHoverStale       = false;   // the walkthrough opened over a hover not yet cleared
+    bool                               m_isControlPress     = false;   // a press the controls took is not yet released
+    bool                               m_isCharTaken        = false;   // the walkthrough took the last key, so its character is discarded
+    DxuiMouseRouter                    m_mouse              { *this };
+    DxuiKeyRouter                      m_keys               { *this, m_dialog, m_focus };
+    DxuiWindowSizer                    m_sizer              { *this };
+    DxuiDialogRunner                   m_dialogRunner       { *this, m_dialog, m_keys };
 };

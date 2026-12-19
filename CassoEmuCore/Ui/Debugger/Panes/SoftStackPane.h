@@ -71,7 +71,7 @@ public:
 
     //  The info button's note on when llvm-mos uses the soft stack.
     std::optional<PaneColorKeySpec>  GetColorKey () const override { return PaneColorKeySpec { m_frame.get(), ColorLegend::Pane::SoftStack, nullptr }; }
-    void                         Apply           (const DebuggerViewSnapshot & snapshot) override;
+    void                             Apply       (const DebuggerViewSnapshot & snapshot) override;
 
 private:
     static constexpr int  kPointerDip = 20;
