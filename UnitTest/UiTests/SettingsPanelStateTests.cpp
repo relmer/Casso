@@ -386,8 +386,8 @@ public:
 
         Assert::IsFalse (st.IsDirty());
         Assert::IsTrue  (st.GetPrefs().speedMode          == SettingsSpeedMode::Authentic);
-        Assert::IsTrue  (st.GetPrefs().colorMode          == SettingsColorMode::Green,
-                         L"the baseline is the monitor's phosphor, not Color");
+        Assert::IsTrue  (st.GetPrefs().colorMode          == SettingsColorMode::Color,
+                         L"the baseline is Color");
         Assert::IsTrue  (st.GetPrefs().writeMode          == SettingsWriteMode::BufferAndFlush);
         Assert::IsTrue  (st.GetPrefs().floppySoundEnabled == true);
         Assert::IsFalse (st.GetPrefs().writeProtect[1]);
@@ -395,27 +395,24 @@ public:
 
 
     // A machine with no $cassoUiPrefs block at all -- a fresh install, before
-    // anything has been saved for it. The sheet has to open showing the
-    // phosphor of the monitor the machine ships with, because that is what is
-    // on screen; a struct default of Color made the sheet disagree with the
-    // picture, and since OK applies every page, changing the SPEED knocked the
-    // monitor out of green.
-    TEST_METHOD (ColorMode_NoUiPrefsBlock_TakesTheMonitorsPhosphor)
+    // anything has been saved for it. The sheet opens showing Color, which is
+    // what is on screen.
+    TEST_METHOD (ColorMode_NoUiPrefsBlock_IsColor)
     {
         SettingsPanelState  st;
         JsonValue           v = ParseOrFail (kFixtureJson);
 
         st.LoadFromMachine ("X", v, v);
 
-        Assert::IsTrue  (st.GetPrefs().colorMode == SettingsColorMode::Green);
-        Assert::IsFalse (st.IsDirty(), L"a derived default is still the baseline");
+        Assert::IsTrue  (st.GetPrefs().colorMode == SettingsColorMode::Color);
+        Assert::IsFalse (st.IsDirty(), L"a default is still the baseline");
     }
 
 
     // The same for a block that exists but says nothing about color, which is
     // what one launch of a fresh install leaves behind: the window position
     // gets written on the way out and the block starts existing.
-    TEST_METHOD (ColorMode_UiPrefsWithoutColor_TakesTheMonitorsPhosphor)
+    TEST_METHOD (ColorMode_UiPrefsWithoutColor_IsColor)
     {
         SettingsPanelState  st;
         JsonValue           v = ParseOrFail (kFixtureJsonNoColor);
@@ -424,7 +421,7 @@ public:
 
         Assert::IsTrue (st.GetPrefs().speedMode == SettingsSpeedMode::Double,
                         L"the rest of the block still reads");
-        Assert::IsTrue (st.GetPrefs().colorMode == SettingsColorMode::Green);
+        Assert::IsTrue (st.GetPrefs().colorMode == SettingsColorMode::Color);
     }
 
 
@@ -572,8 +569,8 @@ public:
 
     // The full round trip that exposed the bug: open a machine that has never
     // saved a color, change something unrelated, and press OK. The sheet must
-    // apply and write the monitor's green, not the struct's default color.
-    TEST_METHOD (Apply_WithNoSavedColor_KeepsTheMonitorsPhosphor)
+    // apply and write color, the default for every monitor.
+    TEST_METHOD (Apply_WithNoSavedColor_KeepsColor)
     {
         SettingsPanelState  st;
         JsonValue           v       = ParseOrFail (kFixtureJson);
@@ -586,12 +583,12 @@ public:
 
         AssertSucceeded (st.Apply (sink, outJson));
 
-        Assert::IsTrue (sink.lastColor == SettingsColorMode::Green,
-                        L"OK must not push the picture back to color");
+        Assert::IsTrue (sink.lastColor == SettingsColorMode::Color,
+                        L"OK must not change the color mode");
 
         AssertSucceeded (SettingsJson::ExtractUiPrefs (outJson, reloaded));
-        Assert::IsTrue (reloaded.colorMode == SettingsColorMode::Green,
-                        L"and must not write color into the file either");
+        Assert::IsTrue (reloaded.colorMode == SettingsColorMode::Color,
+                        L"and must write color into the file");
     }
 
 

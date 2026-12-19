@@ -8,7 +8,22 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Changed
+
+#### Casso
+
+- Start new setups on the Apple //e Enhanced.
+- Make color the default monitor color on every machine.
+- Auto-hide the drives by default, and hide them half a second after the
+  pointer moves off them.
+- Label the status bar's monitor entry with a monitor icon and the selected
+  color.
+
 ### Fixed
+
+#### Casso
+
+- Let auto-hidden drives slide away while the pointer is on the status bar.
 
 #### Casso Explorer
 
