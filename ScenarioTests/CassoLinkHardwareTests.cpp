@@ -596,8 +596,13 @@ public:
         std::vector<Byte>                        reads;
         CassoLinkStatus                          status;
         std::ofstream                            log;
+        RawWriteStream                           before;
+        RawWriteFit                              fitBefore;
+        RawWritePass                             alignedPass;
         double                                   revolution = 0.0;
+        double                                   cycles     = 0.0;
         int                                      drive      = 0;
+        int                                      beforeAt   = -1;
 
 
 
@@ -628,16 +633,21 @@ public:
 
         if (!readOnly)
         {
-            //  Timed on track 0, which the image's own track 0 replaces later.
-            AssertSucceeded (host.TimeDrive ((Byte) drive, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+            std::vector<Byte>  timer;
 
-            if (revolution == 0.0)
-            {
-                AssertSucceeded (host.FormatTrack ((Byte) drive, 0, NibbleFormat::kDefaultVolume, status));
-                AssertSucceeded (host.TimeDrive ((Byte) drive, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
-            }
+            //  The drive is timed in the Apple's cycles on a track 0 that
+            //  it formats first, the same way that
+            //  OnDemand_RealApple_WritesARawImage times it. The image's
+            //  track 0 is written over it later.
+            AssertSucceeded (host.FormatTrack ((Byte) drive, 0, NibbleFormat::kDefaultVolume, status));
+            Assert::AreEqual ((int) CassoLinkHost::kErrorNone, (int) status.error, L"Track 0 is formatted");
+            AssertSucceeded (host.BuildCaptureModule (timer));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, timer, cycles));
 
-            Assert::IsTrue (revolution > 0.0, L"The drive couldn't be timed.");
+            revolution = cycles / TrackMeasures::kCyclesPerMs;
+
+            Assert::IsTrue (cycles > 0.0, L"The drive couldn't be timed.");
+            Assert::IsTrue (std::abs (revolution - TrackMeasures::kNominalMs) <= TrackMeasures::kNominalMs * TrackMeasures::kMaxDeviation, L"The turn is near 300 rpm");
             log << std::format ("drive {}: revolution {:.3f} ms, rings at {}\n", drive, revolution, GetSetting ("CASSO_FAT_RINGS", "22"));
 
             AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, (size_t) TrackMeasures::GetBitsPerTurn (revolution), steps, erases));
@@ -646,11 +656,41 @@ public:
 
             for (size_t i = 0; i < steps.size(); i++)
             {
-                log << FatTrackWrite::DescribeStep (steps[i]) << "\n";
+                bool  isTrack = steps[i].kind == FatTrackStep::Kind::Track && steps[i].position % RawWritePass::kEvenPositions == 0;
+                bool  aligned = false;
+
+                //  An ordinary track is lined up with the track before it,
+                //  the same way that Casso Explorer writes one.
+                aligned = isTrack
+                          && beforeAt >= 0
+                          && std::abs (steps[i].position - beforeAt) <= RawWritePass::kMarkerReach
+                          && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, steps[i].stream, steps[i].fit, steps[i].position, (size_t) TrackMeasures::GetBitsPerTurn (revolution));
+
+                log << FatTrackWrite::DescribeStep (steps[i]) << (aligned ? RawWritePass::DescribeLinedUp (beforeAt) : std::string()) << (steps[i].fit.fits ? "" : " DOESN'T FIT") << std::format (", {} cut", steps[i].fit.cutBytes) << "\n";
                 log.flush();
 
-                AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) steps[i].position, steps[i].stream, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+                if (aligned)
+                {
+                    AssertSucceeded (host.WriteRawPass ((Byte) drive, alignedPass, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+
+                    if (status.done == RawWritePass::kMarkerMissed)
+                    {
+                        log << RawWritePass::DescribeMarkerMissed (beforeAt) << "\n";
+                    }
+                }
+                else
+                {
+                    AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) steps[i].position, steps[i].stream, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+                }
+
                 Assert::AreEqual ((Byte) 0, status.error, L"The write failed; a write-protected disk ends it here.");
+
+                if (isTrack)
+                {
+                    before    = steps[i].stream;
+                    fitBefore = steps[i].fit;
+                    beforeAt  = steps[i].position;
+                }
 
                 //  The arm is left between two phases after a quarter-track
                 //  write, and the emulated arm steps from there a half track
