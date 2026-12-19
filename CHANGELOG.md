@@ -33,6 +33,12 @@ Entries before versioning was introduced use dates only.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
+- Write only the arc of data at each half track, at its angle from the arc
+  before it, when a disk stores data on neighboring half tracks. A whole turn
+  written there erased part of the neighboring half tracks.
+- Capture disks with partly unformatted tracks, such as Choplifter, at the
+  correct track length.
+- Capture data on half tracks reliably.
 
 ## [1.34.2] - 2026-12-18
 
