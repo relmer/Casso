@@ -495,4 +495,103 @@ public:
         Assert::IsTrue (RawWritePass::TryChooseMarker (before, MakeFit(), MakeFit(), kTurn, 0, marker, cycles));
         Assert::IsTrue (marker == found);
     }
-};
+
+
+    //  A plan after a marker is laid out as Build lays it out, after a wait
+    //  that puts the first arc's first byte at the cycles given.
+    TEST_METHOD (BuildAfterMarker_PutsAPlansFirstArc_AtTheCycles)
+    {
+        static constexpr size_t  kTolerance  = 3;
+        static constexpr size_t  kSyncCycles = 40;
+
+        RawWriteArcPlan  plan = MakePlan();
+        RawWritePass     built;
+        RawWritePass     pass;
+
+
+
+        Assert::IsTrue (built.Build (plan, kTurn));
+
+        for (size_t cycles : { (size_t) 100000, kTurnCycles + 777 })
+        {
+            size_t  syncs  = 0;
+            size_t  stored = 0;
+
+            Assert::IsTrue (pass.BuildAfterMarker (plan, kTurn, kLow, cycles));
+
+            Assert::AreEqual (kLow, pass.markerPosition);
+            Assert::AreEqual (RawWritePass::kWrite, pass.stream[2]);
+            Assert::AreEqual (built.arcs.size(), pass.arcs.size());
+
+            for (size_t i = 0; i < built.arcs.size(); i++)
+            {
+                Assert::AreEqual (built.arcs[i].cell, pass.arcs[i].cell);
+            }
+
+            while (pass.stream[3 + syncs] == 0xFF && pass.stream[kMaxBytes + 3 + syncs] == RawWriteStream::kSyncZeros)
+            {
+                syncs++;
+            }
+
+            stored = kMarkerCycles + GetWaited (pass.stream[0], pass.stream[1]) + kWriteCycles + syncs * kSyncCycles;
+
+            Assert::IsTrue ((stored > cycles ? stored - cycles : cycles - stored) <= kTolerance, std::format (L"First arc at {} for {}", stored, cycles).c_str());
+        }
+
+        Assert::IsFalse (pass.BuildAfterMarker (plan, kTurn, kLow, RawWritePass::GetLeastAfterMarker (kLow, kLow)));
+    }
+
+
+    //  The cycles to a piece are its angle from the arc before, as a
+    //  fraction of the drive's turn, less the marker's end, and a turn more
+    //  when the arm can't step and settle sooner.
+    TEST_METHOD (GetCyclesToPiece_IsTheAngleLessTheMarker)
+    {
+        RawWriteArcPlan  plan;
+
+
+
+        plan.turn  = kTurn;
+        plan.after = kTurn / 4;
+
+        Assert::AreEqual (kTurnCycles / 4, RawWritePass::GetCyclesToPiece (plan, 0, kTurn, 0));
+        Assert::AreEqual (kTurnCycles / 4 - 1000 * kCellCycles, RawWritePass::GetCyclesToPiece (plan, 1000, kTurn, 0));
+
+        //  A drive's turn twice the plan's is twice the cycles to the angle.
+        Assert::AreEqual (kTurnCycles / 2 - 1000 * kCellCycles, RawWritePass::GetCyclesToPiece (plan, 1000, 2 * kTurn, 0));
+
+        //  The arm's step doesn't fit in the angle.
+        Assert::AreEqual (kTurnCycles / 4 + kTurnCycles, RawWritePass::GetCyclesToPiece (plan, 0, kTurn, kTurnCycles / 4 + 1));
+
+        //  A marker past the angle is most of a turn before.
+        Assert::AreEqual (kTurnCycles / 4 - kTurn / 2 * kCellCycles + kTurnCycles, RawWritePass::GetCyclesToPiece (plan, kTurn / 2, kTurn, 0));
+    }
+
+
+    //  A marker in an arc that the arc a half track below has too isn't
+    //  chosen, as the head reads part of that arc.
+    TEST_METHOD (TryChooseArcMarker_DoesntChooseAMarkerInTheArcBelow)
+    {
+        static constexpr size_t  kSecond = kGap + 6 + 5 + kGap;    // the second marker's sync run
+
+        std::vector<Byte>  early = { 0xD4, 0xD5, 0xD6, 0xBA, 0xEA };
+        std::vector<Byte>  late  = { 0xD5, 0xAA, 0x96, 0xBB, 0xEB };
+        RawWriteStream     arc   = MakeWritten (kGap, { early, late }, kGap);
+        RawWriteStream     below;
+        std::vector<Byte>  marker;
+        size_t             end   = 0;
+
+
+
+        Assert::IsTrue (RawWritePass::TryChooseArcMarker (arc, RawWriteStream(), marker, end));
+        Assert::IsTrue (std::search (arc.values.begin() + kSecond, arc.values.end(), marker.begin(), marker.end()) != arc.values.end());
+
+        //  Below, the bytes from the second marker's sync run on.
+        below.values.assign (arc.values.begin() + kSecond, arc.values.end());
+        below.zeros.assign  (arc.zeros.begin()  + kSecond, arc.zeros.end());
+
+        Assert::IsTrue (RawWritePass::TryChooseArcMarker (arc, below, marker, end));
+        Assert::IsTrue (end <= (2 * kGap + 5) * 8 + 6 * 10, std::format (L"The marker ends at {}", end).c_str());
+
+        Assert::IsFalse (RawWritePass::TryChooseArcMarker (arc, arc, marker, end));
+    }};

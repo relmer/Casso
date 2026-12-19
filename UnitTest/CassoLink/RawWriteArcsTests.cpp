@@ -3,6 +3,8 @@
 #include "../EhmTestHelper.h"
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteStream.h"
+#include "Machines/Apple2/Common/WozChunkWalker.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -945,21 +947,38 @@ public:
 
     //  The same spiral in an image whose tracks aren't marked as starting at
     //  the index doesn't get spiral plans.
-    TEST_METHOD (PlanImage_HasNoSpiral_ForAnImageNotSynchronized)
+    //  The spiral as a WOZ, with a whole track below it.
+    static void MakeSpiralImage (std::vector<Byte> & outFile)
     {
         std::vector<WozSyntheticTrack>  tracks;
-        std::vector<Byte>               file;
-        std::vector<RawWriteArcPlan>    plans;
-        std::vector<RawWriteArcGroup>   groups;
         Bits                            bits;
 
 
 
-        for (int position = kSpiralFirst; position < kSpiralFirst + 2 * (int) kSpiralArcs; position++)
+        static constexpr int  kWholeBelow = kSpiralFirst - 4;
+
+        for (int position = kWholeBelow; position < kSpiralFirst + 2 * (int) kSpiralArcs; position++)
         {
             WozSyntheticTrack  track;
+            uint32_t           seed  = kSpiralSeed + (uint32_t) kSpiralArcs;
+
+            if (position > kWholeBelow && position < kSpiralFirst)
+            {
+                continue;
+            }
 
             MakeSpiralBits (position, bits);
+
+            //  The whole track is arcs end to end, to the turn.
+            if (position == kWholeBelow)
+            {
+                bits.clear();
+
+                while (bits.size() + 8 * kArcBytes < kSpiralTurn)
+                {
+                    AppendArc (seed++, 0, bits);
+                }
+            }
 
             track.bitCount      = bits.size();
             track.quarterTracks = { position };
@@ -973,7 +992,67 @@ public:
             tracks.push_back (std::move (track));
         }
 
-        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, file));
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (tracks, outFile));
+    }
+
+
+    //  A synchronized image's spiral: no whole track is left at the band's
+    //  positions, and the pieces follow the erases in order.
+    TEST_METHOD (GetImageTracks_WithASpiral_WritesThePiecesInOrder_AfterTheErases)
+    {
+        std::vector<Byte>               file;
+        std::vector<RawWriteTrack>      tracks;
+        std::vector<RawWriteSkip>       skipped;
+        const RawWriteArcPlan         * first   = nullptr;
+        size_t                          pieces  = 0;
+        int                             tooLong = -1;
+
+
+
+        MakeSpiralImage (file);
+        file[kSynchronizedAt] = 1;
+        WozChunkWalker::UpdateCrc (file);
+
+        AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
+
+        for (const RawWriteTrack & track : tracks)
+        {
+            if (track.plan != nullptr && track.plan->pieces > 1)
+            {
+                Assert::AreEqual (pieces, track.plan->piece);
+                first = first == nullptr ? track.plan.get() : first;
+                pieces++;
+                continue;
+            }
+
+            if (first == nullptr)
+            {
+                continue;
+            }
+
+            Assert::IsFalse (track.isErase, L"No erase after the first piece");
+        }
+
+        Assert::IsNotNull (first);
+        Assert::AreEqual (first->pieces, pieces);
+
+        for (const RawWriteTrack & track : tracks)
+        {
+            bool  inBand = std::ranges::find (first->positions, track.position) != first->positions.end();
+
+            Assert::IsTrue (track.plan != nullptr || track.isErase || !inBand, std::format (L"No whole track at {}", track.position).c_str());
+        }
+    }
+
+    TEST_METHOD (PlanImage_HasNoSpiral_ForAnImageNotSynchronized)
+    {
+        std::vector<Byte>               file;
+        std::vector<RawWriteArcPlan>    plans;
+        std::vector<RawWriteArcGroup>   groups;
+
+
+
+        MakeSpiralImage (file);
         Assert::AreEqual ((Byte) 0, file[kSynchronizedAt]);
         AssertSucceeded (RawWriteArcs::PlanImage (file, plans, groups));
 
