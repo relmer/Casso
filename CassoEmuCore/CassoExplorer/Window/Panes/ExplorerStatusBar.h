@@ -65,8 +65,8 @@ public:
     void  SetActivity   (const std::wstring & text) { m_status->SetText (kStatusFill, text); }
     void  UpdateTip     (const DxuiMouseEvent & ev, POINT point);
 
-    //  The thumbnails field: Capturing thumbnails, the count waiting, and
-    //  the name of the image being booted, or empty with none.
+    //  The thumbnails field: the name of the image being booted and the
+    //  count of the others waiting, or empty with none.
     static std::wstring  DescribeThumbnails (size_t queued, const std::wstring & current);
 
     //  A picker's count field: the count, then how many files the picker's

@@ -87,9 +87,9 @@ public:
     TEST_METHOD (DescribeThumbnails_HasTheCountAndTheImageBeingBooted)
     {
         Assert::AreEqual (std::wstring(), ExplorerStatusBar::DescribeThumbnails (0, L""));
-        Assert::AreEqual (std::wstring (L"Capturing thumbnails: 3"), ExplorerStatusBar::DescribeThumbnails (3, L""));
-        Assert::AreEqual (std::wstring (L"Capturing thumbnails: 3 (SYSTEM6.2MG)"), ExplorerStatusBar::DescribeThumbnails (3, L"C:\\Disks\\SYSTEM6.2MG"));
-        Assert::AreEqual (std::wstring (L"Capturing thumbnails: 1 (\"Apple III Demo.dsk\")"), ExplorerStatusBar::DescribeThumbnails (1, L"C:\\Disks\\Apple III Demo.dsk"));
+        Assert::AreEqual (std::wstring (L"Capturing thumbnails, 3 remaining"), ExplorerStatusBar::DescribeThumbnails (3, L""));
+        Assert::AreEqual (std::wstring (L"Capturing thumbnail for \"SYSTEM6.2MG\", 2 remaining"), ExplorerStatusBar::DescribeThumbnails (3, L"C:\\Disks\\SYSTEM6.2MG"));
+        Assert::AreEqual (std::wstring (L"Capturing thumbnail for \"Apple III Demo.dsk\", 0 remaining"), ExplorerStatusBar::DescribeThumbnails (1, L"C:\\Disks\\Apple III Demo.dsk"));
     }
 
 
