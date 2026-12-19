@@ -350,6 +350,7 @@
     <ClCompile Include="DiskCheck\BootSounds.cpp" />
     <ClCompile Include="DiskCheck\BootImage.cpp" />
     <ClCompile Include="DiskCheck\BootProbe.cpp" />
+    <ClCompile Include="DiskCheck\UnemulatedHardware.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDisk.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifest.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifestFile.cpp" />
@@ -2485,6 +2486,7 @@
     <ClInclude Include="DiskCheck\BootTitle.h" />
     <ClInclude Include="DiskCheck\BootSounds.h" />
     <ClInclude Include="DiskCheck\BootImage.h" />
+    <ClInclude Include="DiskCheck\UnemulatedHardware.h" />
     <ClInclude Include="DiskCheck\BootProbe.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDisk.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendManifest.h" />

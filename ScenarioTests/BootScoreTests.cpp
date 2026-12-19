@@ -5,6 +5,7 @@
 #include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootImage.h"
 #include "DiskCheck/BootProbe.h"
+#include "DiskCheck/UnemulatedHardware.h"
 #include "Update/Sha256Digest.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -488,5 +489,58 @@ public:
         }
 
         Logger::WriteMessage (log.str().c_str());
+    }
+
+
+    //  UnemulatedHardware finds every disk a person found needs an Apple ///,
+    //  an Apple IIgs or a Z-80 card, from the image alone, and no other disk.
+    //  A disk that boots marked not tested is the worst result, so every row
+    //  of the inventory is checked.
+    TEST_METHOD (UnemulatedHardwareMatchesTheInventory)
+    {
+        std::filesystem::path          repo    = BootScore::FindRepoRoot();
+        std::vector<BootScore::Row>    rows;
+        std::ostringstream             log;
+        size_t                         checked = 0;
+        size_t                         wrong   = 0;
+
+
+
+        Assert::IsFalse (repo.empty(), L"BootInventory.tsv wasn't found in a parent of the working directory");
+
+        BootScore::ReadInventory (repo, rows);
+        Assert::IsFalse (rows.empty(), L"The inventory has no rows");
+
+        for (BootScore::Row & row : rows)
+        {
+            std::string  why;
+            std::string  needs;
+            bool         isExpected = row.expected == BootProbe::GetVerdictName (BootVerdict::NotTested);
+
+            if (!BootScore::TryLoad (row, why))
+            {
+                log << std::format ("SKIPPED {}: {}\n", row.path, why);
+                continue;
+            }
+
+            needs = UnemulatedHardware::Find (row.disk, row.format);
+            checked++;
+
+            if (needs.empty() == isExpected)
+            {
+                wrong++;
+                log << std::format ("WRONG {}: expected {}, found \"{}\"\n", row.path, row.expected, needs);
+            }
+            else if (isExpected)
+            {
+                log << std::format ("FOUND {}: {}\n", row.path, needs);
+            }
+        }
+
+        log << std::format ("{} of {} disks wrong\n", wrong, checked);
+        Logger::WriteMessage (log.str().c_str());
+
+        Assert::IsTrue (checked > 0, L"No disk in the inventory is on this machine");
+        Assert::AreEqual ((size_t) 0, wrong, TextEncoding::Utf8ToWide (log.str()).c_str());
     }
 };

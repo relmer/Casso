@@ -1144,6 +1144,7 @@ void ExplorerListPane::OnSelectionChanged()
 
     m_context.statusBar.Fill();
     m_context.toolbars.UpdateCommandBar();
+    m_context.folderSync.UpdateThumbnailFolders (false);
 }
 
 

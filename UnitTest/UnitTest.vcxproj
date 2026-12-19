@@ -635,6 +635,7 @@
     <ClCompile Include="DiskCheck\BootTitleTests.cpp" />
     <ClCompile Include="DiskCheck\BootSoundsTests.cpp" />
     <ClCompile Include="DiskCheck\BootProbeTests.cpp" />
+    <ClCompile Include="DiskCheck\UnemulatedHardwareTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestRenameTests.cpp" />
     <ClCompile Include="CassoLink\FullSendProtectionTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
