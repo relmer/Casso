@@ -70,7 +70,7 @@ bool ExplorerPreviewOutput::CanSaveAs (const ExplorerContext & context)
     const PreviewContent &  preview  = context.browser.GetPreviewer().GetPreview();
     std::vector<FileEntry>  entries;
     bool                    viewable = (preview.kind == PreviewContent::Kind::Picture && !preview.bgra.empty())
-                                    || !PreviewSaveChoices::GetViewText (preview).empty();
+                                    || PreviewSaveChoices::HasViewText (preview);
 
 
 
@@ -248,7 +248,7 @@ bool ExplorerPreviewOutput::CanCopy (const ExplorerContext & context)
 
 
 
-    return (preview.kind == PreviewContent::Kind::Picture && !preview.bgra.empty()) || !PreviewSaveChoices::GetViewText (preview).empty();
+    return (preview.kind == PreviewContent::Kind::Picture && !preview.bgra.empty()) || PreviewSaveChoices::HasViewText (preview);
 }
 
 
