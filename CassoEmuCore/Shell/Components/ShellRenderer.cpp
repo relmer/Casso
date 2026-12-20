@@ -911,8 +911,9 @@ bool ShellRenderer::TryPresentUiFrame()
         // A drive's menu pins the strip too, or the drive it was opened on
         // would slide away while the pointer is on the menu. So does a drag
         // of the window's frame, which takes the pointer off the strip.
-        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_chrome->m_status.IsHolding (cursor) ||
-                               m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
+        // The status bar doesn't pin the strip: a pointer on it is not on the
+        // drives.
+        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
@@ -1890,8 +1891,9 @@ void ShellRenderer::AllocateFramebuffers()
 //  ShellRenderer::PlaceFullscreenStatusBar
 //
 //  In fullscreen the status bar is along the bottom edge, under the drive
-//  strip, and slides up with it. With no strip, it is up while the pointer
-//  is at the bottom edge or on the bar, and while one of its menus is open.
+//  strip, and slides up with it. It stays up while the pointer is on the bar
+//  and while one of its menus is open, after the strip has gone. With no
+//  strip, the pointer at the bottom edge also raises it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1915,6 +1917,11 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
     if (isStripRunning)
     {
         progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
+
+        if (m_shell.TryGetHoverPoint (cursor) && status.IsHolding (cursor))
+        {
+            progress = 1.0f;
+        }
     }
     else if (m_shell.TryGetHoverPoint (cursor))
     {

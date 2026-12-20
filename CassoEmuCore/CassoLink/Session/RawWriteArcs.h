@@ -56,6 +56,11 @@ struct RawWriteArcPlan
     std::vector<int>                  positions;     // every position of the group, none of which is written as a track
     std::vector<std::pair<int, int>>  lost;          // the positions of two arcs at the same angle, one of which is lost
     std::vector<std::pair<int, int>>  crowded;       // the positions of an arc that ends less than a handoff before the next arc, and the next arc's
+
+    //  A run written as several plans, in order.
+    size_t                            piece  = 0;    // the plan's place in the run, from 0; the plan before it is the run's piece before
+    size_t                            pieces = 1;    // the plans the run is written as
+    size_t                            after  = 0;    // the cells from the start of the last arc of the piece before to the start of this piece's first arc
 };
 
 
@@ -121,6 +126,12 @@ public:
     //  written at the position that reads all of it where the other doesn't,
     //  in this ring or another.
     static void         PlanRings    (std::span<const Source> sources, std::vector<RawWriteArcPlan> & outPlans);
+
+    //  The plans of spirals in an image whose tracks all start at the index:
+    //  runs of arcs a half track apart, each a part of a turn later than the
+    //  one below. Each arc is written once, at the next half track, in
+    //  pieces of as many arcs as one pass can write.
+    static void         PlanSpirals  (std::span<const Source> sources, double lean, std::vector<RawWriteArcPlan> & outPlans);
 
     //  A plan for the activity log: its positions, and each arc's position,
     //  angle and length.
@@ -266,4 +277,36 @@ private:
     //  How far after the lower turn's angles the upper turn's are, in the
     //  lower turn's cells, from the sector both read the most of.
     static size_t  GetRingOffset (const Ring & ring, const std::map<Byte, double> & angles);
+
+    //  Split with the least blank share of a turn given.
+    static void    SplitWithBlank (const RawWriteStream & stream, size_t blankPercent, std::vector<RawWriteArc> & outArcs, size_t & outTurn);
+
+    static constexpr size_t  kSpiralBlankPercent = 10;     // the least of a turn that is blank at a spiral's position, which can read three arcs
+    static constexpr double  kSpiralAngle        = 0.01;   // the part of a turn within which two reads start, to be one arc
+    static constexpr size_t  kMinSpiralArcs      = 4;      // the fewest arcs of a spiral
+
+    //  A stretch of a position's turn: where it starts, from the index, as a
+    //  part of a turn, and its bytes.
+    struct SpiralRead
+    {
+        int                   position = 0;
+        double                angle    = 0.0;
+        double                share    = 0.0;        // the part of a turn it runs for
+        const RawWriteArc   * arc      = nullptr;
+    };
+
+    //  An arc found at two positions or more, from the read of the median length.
+    struct SpiralArc
+    {
+        std::vector<int>  positions;
+        double            angle = 0.0;
+        double            share = 0.0;    // the part of a turn it runs for
+        RawWriteStream    stream;
+    };
+
+    static void    ListSpiralArcs   (const std::vector<SpiralRead> & reads, std::vector<SpiralArc> & outArcs);
+    static void    FindSpiralRuns   (const std::vector<SpiralArc> & arcs, std::vector<std::vector<size_t>> & outRuns);
+    static void    PlanSpiral       (const std::vector<SpiralArc> & arcs, const std::vector<size_t> & run, size_t turn, double lean, std::vector<RawWriteArcPlan> & outPlans);
+    static double  GetAngleApart    (double first, double second);
+    static bool    AreApartInAngle  (const SpiralArc & first, const SpiralArc & second);
 };

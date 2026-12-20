@@ -399,6 +399,7 @@
     <ClCompile Include="Devices\Disk\FluxBitView.cpp" />
     <ClCompile Include="Devices\Disk\DiskFieldFormat.cpp" />
     <ClCompile Include="Devices\Disk\SectorFieldWriter.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\AddressDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\FieldLocator.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockComparison.cpp" />
@@ -460,6 +461,7 @@
     <ClCompile Include="Devices\Disk\Inspector\TrackCopy.cpp" />
     <ClCompile Include="Devices\Disk\DamagedMountReport.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Disk2NibbleEngine.cpp" />
+    <ClCompile Include="Devices\Disk\FloppyDiskHistory.cpp" />
     <ClCompile Include="Devices\Disk\MountDiagnosis.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NibbleImageCodec.cpp" />
     <ClCompile Include="Machines\Apple2\Common\TrackstarImageCodec.cpp" />
@@ -1626,6 +1628,8 @@
     <ClCompile Include="Devices\Floppy35\UniDisk35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\LironCard.cpp" />
     <ClCompile Include="Devices\Floppy35\SmartPortHost.cpp" />
+    <ClCompile Include="Devices\Floppy35\CycleClock.cpp" />
+    <ClCompile Include="Devices\Floppy35\FloppyPhaseGate.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cSmartPort.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cPlusDiskPort.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
@@ -1808,6 +1812,7 @@
     <ClInclude Include="Devices\Disk\DiskFieldFormat.h" />
     <ClInclude Include="Devices\Disk\SectorFieldWriter.h" />
     <ClInclude Include="Devices\Disk\SectorWrite.h" />
+    <ClInclude Include="Devices\Disk\Inspector\AddressDecoder.h" />
     <ClInclude Include="Devices\Disk\Inspector\FieldLocator.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockComparison.h" />
@@ -1874,6 +1879,7 @@
     <ClInclude Include="Devices\Disk\Inspector\TrackCopy.h" />
     <ClInclude Include="Devices\Disk\DamagedMountReport.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2NibbleEngine.h" />
+    <ClInclude Include="Devices\Disk\FloppyDiskHistory.h" />
     <ClInclude Include="Devices\Disk\MountDiagnosis.h" />
     <ClInclude Include="Machines\Apple2\Common\NibbleImageCodec.h" />
     <ClInclude Include="Machines\Apple2\Common\TrackstarImageCodec.h" />
@@ -2980,8 +2986,10 @@
     <ClInclude Include="Devices\Floppy35\UniDisk35Drive.h" />
     <ClInclude Include="Devices\Floppy35\LironCard.h" />
     <ClInclude Include="Devices\Floppy35\SmartPortHost.h" />
+    <ClInclude Include="Devices\Floppy35\CycleClock.h" />
+    <ClInclude Include="Devices\Floppy35\FloppyPhaseGate.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cSmartPort.h" />
-    <ClInclude Include="Machines\Apple2\Common\IDiskPortHook.h" />
+    <ClInclude Include="Machines\Apple2\Common\IDiskPort.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cPlusDiskPort.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />

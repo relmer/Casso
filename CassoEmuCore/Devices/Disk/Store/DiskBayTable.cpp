@@ -76,6 +76,7 @@ bool DiskBayTable::IsFileInAnotherBay (
     const string  & path,
     int             exceptSlot,
     int             exceptDrive,
+    int           & outSlot,
     int           & outDrive) const
 {
     int   slot  = 0;
@@ -84,6 +85,7 @@ bool DiskBayTable::IsFileInAnotherBay (
 
 
 
+    outSlot  = -1;
     outDrive = -1;
 
     if (path.empty())
@@ -104,6 +106,7 @@ bool DiskBayTable::IsFileInAnotherBay (
 
             if (other.mounted && MountedImageState::IsSamePath (other.path, path))
             {
+                outSlot  = slot;
                 outDrive = drive;
                 found    = true;
             }

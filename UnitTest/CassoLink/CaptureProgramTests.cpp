@@ -2964,6 +2964,42 @@ public:
     }
 
 
+    //  A window found once in the revolution can be at a second place in a
+    //  read, far from where the windows around it are. Such a run of windows
+    //  is removed. After a stretch with no flux changes its length, every
+    //  later window is at the new distance, and those are all left in.
+    TEST_METHOD (WindowsFarFromTheirNeighbors_AreDropped_AndADriftIsNot)
+    {
+        static constexpr size_t  kLength = 6000;
+        static constexpr size_t  kLap    = 6400;      // where the read's second revolution starts
+        static constexpr size_t  kFalse  = 2600;      // how far the second place is from the first
+        static constexpr size_t  kDrift  = 2000;      // how much longer the stretch with no flux is
+
+        using Hits = std::vector<std::pair<size_t, size_t>>;
+
+        Hits  lone   = { { kLap + 100, 100 }, { kLap + 101, 101 }, { kLap + 300 + kFalse, 300 }, { kLap + 301 + kFalse, 301 }, { kLap + 500, 500 }, { kLap + 501, 501 } };
+        Hits  left   = { { kLap + 100, 100 }, { kLap + 101, 101 }, { kLap + 500, 500 }, { kLap + 501, 501 } };
+        Hits  drift  = { { kLap + 100, 100 }, { kLap + 101, 101 }, { kLap + 300 + kDrift, 300 }, { kLap + 301 + kDrift, 301 }, { kLap + 500 + kDrift, 500 } };
+        Hits  after  = drift;
+        Hits  start  = { { kLap + 300 + kFalse, 300 }, { kLap + 500, 500 }, { kLap + 501, 501 } };
+        Hits  first  = start;
+        Hits  end    = { { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 700 + kFalse, 700 } };
+        Hits  last   = end;
+
+
+
+        CassoLinkCapture::DropLoneHits (kLength, lone);
+        CassoLinkCapture::DropLoneHits (kLength, after);
+        CassoLinkCapture::DropLoneHits (kLength, first);
+        CassoLinkCapture::DropLoneHits (kLength, last);
+
+        Assert::IsTrue (lone  == left,  L"The run at the second place is removed");
+        Assert::IsTrue (after == drift, L"Windows after a drift are left in");
+        Assert::IsTrue (first == start, L"A read's first window is left in");
+        Assert::IsTrue (last  == end,   L"A read's last window is left in");
+    }
+
+
     //  A whole track's stream two sectors short has lost sectors; its first
     //  read's revolution, and a stream with every sector, haven't.
     TEST_METHOD (AStreamTwoSectorsShort_HasLostSectors)

@@ -209,6 +209,9 @@ public:
         RawWriteFit                    fit;
         RawWriteFit                    fitBefore;
         RawWriteStream                 before;
+        RawWriteStream                 whole;
+        RawWriteFit                    fitWhole;
+        const RawWriteArcPlan        * piece      = nullptr;
         RawWritePass                   alignedPass;
         CassoLinkStatus                status;
         std::vector<Byte>              capture;
@@ -216,6 +219,7 @@ public:
         double                         cycles     = 0.0;
         int                            tooLong    = -1;
         int                            beforeAt   = -1;
+        int                            wholeAt    = -1;
         bool                           aligned    = false;
         size_t                         turn       = 0;
         std::ofstream                  log;
@@ -295,9 +299,14 @@ public:
             if (track.plan != nullptr)
             {
                 RawWritePass  pass;
-                bool          fits = pass.Build (*track.plan, turn);
+                bool          fits = false;
 
-                log << RawWriteArcs::DescribePlan (*track.plan) << "\n";
+                //  A spiral's pieces are lined up each with the one before.
+                aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, turn);
+                fits    = aligned || pass.Build (*track.plan, turn);
+                piece   = fits && track.plan->pieces > 1 ? track.plan.get() : nullptr;
+
+                log << RawWriteArcs::DescribePlan (*track.plan) << pass.DescribePiece (*track.plan, aligned) << "\n";
                 log << std::format ("Tracks {} to {}: {}, {} lost\n", track.plan->positions.front() / 4.0, track.plan->positions.back() / 4.0, fits ? "fits" : "DOESN'T FIT, not written", track.plan->lost.size());
                 log.flush();
 
@@ -305,11 +314,21 @@ public:
                 {
                     AssertSucceeded (host.WriteRawPass ((Byte) drive, pass, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
                     Assert::AreEqual ((Byte) 0, status.error);
+
+                    if (aligned && status.done == RawWritePass::kMarkerMissed)
+                    {
+                        log << RawWritePass::DescribeMarkerMissed (pass.markerPosition) << "\n";
+                    }
                 }
 
                 if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
                 {
                     beforeAt = -1;
+                }
+
+                if (std::ranges::find (track.plan->positions, wholeAt) != track.plan->positions.end())
+                {
+                    wholeAt = -1;
                 }
 
                 continue;
@@ -351,6 +370,15 @@ public:
                 fitBefore = fit;
                 beforeAt  = track.position;
             }
+
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            {
+                whole    = track.stream;
+                fitWhole = fit;
+                wholeAt  = track.position;
+            }
+
+            piece = nullptr;
         }
 
         log << std::format ("Written in {:.1f} s\n", (GetTickCount64() - began) / 1000.0);

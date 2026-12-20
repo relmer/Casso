@@ -176,8 +176,12 @@ HRESULT CassoLinkCapture::Capture (CassoLinkHost & host, Byte drive, std::span<c
         hr = ReadPosition (run, position, 1, read);
         CHR (hr);
 
-        //  A position with a separate stream is read again.
-        hr = Analyze (run, [&] () { separate = MakeStream (read, stream, unstable) && !IsSameStream (stream.bytes, whole (lower).bytes) && !IsSameStream (stream.bytes, whole (upper).bytes); });
+        //  A position with a separate stream is read again. So is a half
+        //  track with any stream: a head there is as far from one whole track
+        //  as from the other, so a stream that repeats may have been written
+        //  there, as each arc of Choplifter's spiral is, and one read of it
+        //  has nothing to correct a misread byte from.
+        hr = Analyze (run, [&] () { separate = MakeStream (read, stream, unstable) && (position % 4 == 2 || (!IsSameStream (stream.bytes, whole (lower).bytes) && !IsSameStream (stream.bytes, whole (upper).bytes))); });
         CHR (hr);
 
         if (separate)
@@ -1699,8 +1703,11 @@ void CassoLinkCapture::Write32 (std::vector<Byte> & bytes, size_t at, uint32_t v
 //  marker passing again took s_kBitCycles each. The marker is the address
 //  field before the track's gap (FindGapMarker), so the gap passes during
 //  the delay and every bit counted is data: a gap's length in the stream
-//  isn't its time on the disk. 0 when no track waited on itself or the
-//  result is more than s_kRevolutionSpread from the track's bits.
+//  isn't its time on the disk. 0 when no track waited on itself, the
+//  result is more than s_kRevolutionSpread from the track's bits or more
+//  than s_kTurnSpread from s_kTurnCycles, or the bits counted cross a
+//  stretch read as noise, whose length in the stream is only an estimate
+//  (FitNoise). Choplifter's track 0 has such a stretch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1750,11 +1757,17 @@ double CassoLinkCapture::TimeRevolution (const std::vector<Position> & positions
         double          ahead    = (double) GetBitOffset (stream, end) - (double) GetBitOffset (stream, first);
         double          expected = s_kBitCycles * bits;
         double          measured = 0.0;
+        bool            noise    = false;
 
         ahead    = ahead <= 0.0 ? ahead + bits : ahead;
         measured = s_kSelfSyncCycles + s_kBitCycles * ahead;
 
-        if (std::abs (measured - expected) <= s_kRevolutionSpread * expected)
+        for (size_t at = first; stream.noisy && at != end && !noise; at = (at + 1) % length)
+        {
+            noise = stream.weak[at];
+        }
+
+        if (!noise && std::abs (measured - expected) <= s_kRevolutionSpread * expected && std::abs (measured - s_kTurnCycles) <= s_kTurnSpread * s_kTurnCycles)
         {
             cycles = measured;
         }
@@ -2063,8 +2076,9 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
             continue;
         }
 
-        weakBytes = (size_t) std::count (stream.weak.begin(), stream.weak.end(), true);
-        hasWeak   = weakBytes > 0;
+        weakBytes       = (size_t) std::count (stream.weak.begin(), stream.weak.end(), true);
+        hasWeak         = weakBytes > 0;
+        stream.separate = position.position % 4 == 2 && position.reads.size() >= (size_t) kWholeReads;
 
         //  A head between two tracks reads both at once: its reads differ, or
         //  it has a neighbor's address fields with data fields that don't
@@ -2111,9 +2125,14 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
 
     outResult.revolutionCycles = TimeRevolution (positions, streams);
 
+    //  With no revolution timed, a track aligned as noisy is fitted to a
+    //  drive's usual turn: FitNoise's estimate of a stretch is further off
+    //  than any drive's speed is.
     for (auto & [position, stream] : streams)
     {
-        FitGap (stream, outResult.revolutionCycles / s_kBitCycles);
+        double  cycles = outResult.revolutionCycles > 0.0 ? outResult.revolutionCycles : stream.noisy ? s_kTurnCycles : 0.0;
+
+        FitGap (stream, cycles / s_kBitCycles);
     }
 
     PlaceTracks (positions, streams, outResult.revolutionCycles, rotations, outResult.synchronized);
@@ -2247,7 +2266,7 @@ Error:
 //
 //  The whole track below or above a position whose stream is the
 //  position's, below first; -1 for a whole track's position or one with
-//  a separate stream.
+//  a separate stream, which a half track read kWholeReads times has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2257,7 +2276,7 @@ int CassoLinkCapture::FindWholeTrack (const std::map<int, Stream> & streams, int
 
 
 
-    if (position % 4 == 0 || mine == streams.end())
+    if (position % 4 == 0 || mine == streams.end() || mine->second.separate)
     {
         return -1;
     }

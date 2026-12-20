@@ -888,7 +888,7 @@ offers them and the paths below work from a downloaded build as well as a
 source tree.
 
 ```powershell
-# Launch the emulator (defaults to the Apple //e)
+# Launch the emulator (defaults to the Apple //e Enhanced)
 Casso
 
 # Pick a machine

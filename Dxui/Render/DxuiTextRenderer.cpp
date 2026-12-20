@@ -1903,6 +1903,55 @@ void DxuiTextRenderer::PopTextSkew()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PushTextRotation
+//
+//  Compose a rotation about a point onto the context transform. Saves the
+//  prior transform for PopTextRotation.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::PushTextRotation (float degrees, float xPivotDip, float yPivotDip)
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_d2dContext == nullptr)
+    {
+        return;
+    }
+
+    m_d2dContext->GetTransform (&m_savedTransform);
+    m_d2dContext->SetTransform (D2D1::Matrix3x2F::Rotation (degrees, D2D1::Point2F (xPivotDip, yPivotDip)) *
+                                (*D2D1::Matrix3x2F::ReinterpretBaseType (&m_savedTransform)));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PopTextRotation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextRenderer::PopTextRotation()
+{
+    DXUI_ASSERT_UI_THREAD();
+
+    if (m_d2dContext == nullptr)
+    {
+        return;
+    }
+
+    m_d2dContext->SetTransform (m_savedTransform);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MeasureString
 //
 //  Returns the natural pixel extent of `text` in the requested font.

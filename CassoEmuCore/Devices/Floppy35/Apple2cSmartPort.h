@@ -3,9 +3,12 @@
 #include "Pch.h"
 
 #include "Core/MemoryDevice.h"
+#include "Devices/Floppy35/FloppyPhaseGate.h"
+#include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
+#include "Devices/Floppy35/Iwm.h"
 #include "Devices/Floppy35/SmartPortHost.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
+#include "Machines/Apple2/Common/IDiskPort.h"
 
 
 
@@ -15,24 +18,27 @@
 //
 //  Apple2cSmartPort
 //
-//  A SmartPort chain on the //c's disk port. The //c's IWM is its built-in
-//  drive's controller, so a second IWM here follows every access to the
-//  IWM's switches and drives the bus; with drive 2 selected, its reads are
-//  the ones the Apple gets. With a 5.25-inch drive at the end of the chain,
-//  the drives pass the port through to it unless the bus is enabled or in
-//  reset, as the UniDisk 3.5 does.
+//  A SmartPort chain on the //c's disk port. The //c's one IWM is here, and
+//  the controller's 5.25-inch drives are attached to it. IWM drive 1 is the
+//  built-in drive. IWM drive 2 is the SmartPort bus, or the 5.25-inch drive
+//  when the chain has no UniDisk. With a 5.25-inch drive at the end of the
+//  chain, the drives pass the port through to it unless the bus is enabled
+//  or in reset, as the UniDisk 3.5 does. The bus gets the phases whichever
+//  drive is connected, since they are on the connector, and the cells the
+//  IWM writes to a 5.25-inch drive.
 //
 //  A MemoryDevice only so the machine can delete it with its other devices;
 //  it isn't on the memory bus.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple2cSmartPort : public MemoryDevice, public IDiskPortHook, public IFloppy35EventSource
+class Apple2cSmartPort : public MemoryDevice, public IDiskPort, public IFloppy35EventSource
 {
 public:
+    static constexpr int  kDriveOne = 0;
     static constexpr int  kDriveTwo = 1;
 
-    explicit Apple2cSmartPort (bool hasFloppyAfter) : m_hasFloppyAfter (hasFloppyAfter) {}
+    explicit Apple2cSmartPort (bool hasFloppyAfter);
 
     // MemoryDevice
     Byte  Read     (Word address) override { (void) address; return 0xFF; }
@@ -41,8 +47,12 @@ public:
     Word  GetEnd   () const override { return 0; }
     void  Reset    () override { m_port.Reset(); }
 
-    // IDiskPortHook
-    bool  OnIwmAccess (int offset, bool isWrite, Byte value, Byte & outValue) override;
+    // IDiskPort
+    Iwm         & GetIwm         () override { return m_port.GetIwm(); }
+    CycleClock  & GetClock       () override { return m_port.GetClock(); }
+    Byte          Access         (int offset, bool isWrite, Byte value) override { return m_port.Access (offset, isWrite, value); }
+    void          AttachFloppies (IDiskDriveBus & driveOne, IDiskDriveBus & driveTwo) override;
+    bool          IsFloppyDriven () override;
 
     // IFloppy35EventSource
     void  SetFloppy35EventSink (IFloppy35EventSink * sink) override { m_port.SetFloppy35EventSink (sink); }
@@ -50,6 +60,39 @@ public:
     SmartPortHost  & GetPort () { return m_port; }
 
 private:
-    SmartPortHost  m_port;
-    bool           m_hasFloppyAfter = false;
+    //  One of the IWM's two drives, connected to a 5.25-inch drive or the
+    //  bus.
+    class PortDrive : public IDiskDriveBus
+    {
+    public:
+        PortDrive (Apple2cSmartPort & smartPort, int drive) : m_smartPort (smartPort), m_drive (drive) {}
+
+        void      SetPhases     (bool ph0, bool ph1, bool ph2, bool ph3) override;
+        bool      GetSense      () const override;
+        Byte      ReadCell      (uint64_t cellEndNs) override;
+        void      WriteCell     (Byte bit, uint64_t cellEndNs) override;
+        void      Advance       (uint64_t elapsedNs) override;
+        uint32_t  GetCellNs     () const override;
+        uint64_t  GetQuietUntil () const override;
+        void      SetEnabled    (bool isEnabled) override;
+
+    private:
+        IDiskDriveBus  & Sync ();
+
+        Apple2cSmartPort  & m_smartPort;
+        int                 m_drive  = 0;
+        IDiskDriveBus     * m_driven = nullptr;
+    };
+
+    IDiskDriveBus  & GetDriven   (int drive);
+    bool             IsFloppy    (int drive, const IDiskDriveBus & driven) const { return &driven == m_floppies[(size_t) drive]; }
+    void             SyncEnables ();
+
+    SmartPortHost                                m_port;
+    std::array<PortDrive, Iwm::kDrives>          m_drives         { PortDrive { *this, 0 }, PortDrive { *this, 1 } };
+    std::array<IDiskDriveBus *, Iwm::kDrives>    m_floppies       = {};
+    std::array<FloppyPhaseGate, Iwm::kDrives>    m_gates          = {};
+    FloppyPhaseGate::Phases                      m_phases         = {};
+    std::array<bool, Iwm::kDrives>               m_iwmEnabled     = {};
+    bool                                         m_hasFloppyAfter = false;
 };

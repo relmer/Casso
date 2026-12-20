@@ -148,6 +148,12 @@ public:
     virtual void     PushTextSkew  (float tanX, float yPivotDip) { (void) tanX; (void) yPivotDip; }
     virtual void     PopTextSkew   ()                            {}
 
+    // Rotate subsequently-drawn text by degrees (clockwise on screen) about
+    // a point. Defaulted to a no-op for mocks; PopTextRotation undoes the
+    // most recent push. Not nestable, and not combined with PushTextSkew.
+    virtual void     PushTextRotation (float degrees, float xPivotDip, float yPivotDip) { (void) degrees; (void) xPivotDip; (void) yPivotDip; }
+    virtual void     PopTextRotation  ()                                                {}
+
     // Draw color-font glyphs (emoji) as their monochrome outlines in the brush
     // color until the matching pop. A shadow pass wants the glyph's SHAPE in
     // black; with color fonts on, the glyph keeps its own palette and the

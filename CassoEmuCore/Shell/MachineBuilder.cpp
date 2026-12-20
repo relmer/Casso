@@ -615,14 +615,14 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             StorageCardWiring (*this, m_host, m_services).WireApple2cPlusDrives (*port);
 
             // 5.25-inch drives at the end of the disk port's chain are a
-            // Disk II controller's, in IWM mode at $C0E0, with the port as
-            // its hook.
+            // Disk II controller's, in IWM mode at $C0E0. The port has the
+            // IWM, and the controller's drives are its 5.25-inch drives.
             if (port->GetFloppyCount() > 0)
             {
                 auto floppies = std::make_unique<Disk2Controller> (6);
 
                 floppies->SetIwmMode (true);
-                floppies->SetPortHook (port.get());
+                floppies->SetPort (port.get());
                 m_host.GetMemoryBus().AddDevice (floppies.get());
                 m_host.GetOwnedDevices().push_back (std::move (floppies));
             }
@@ -1798,7 +1798,7 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
 
     if (m_host.GetRefs().diskController != nullptr)
     {
-        m_host.GetRefs().diskController->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
+        m_host.GetRefs().diskController->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
 
         // Motor-idle auto-flush: when the drive spins down (operation done),
         // persist dirty images so writes survive a crash / kill before the

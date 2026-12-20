@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Core/UnicodeSymbols.h"
@@ -15,6 +16,8 @@
 static constexpr float     s_kLabelDip          = 11.0f;
 static constexpr float     s_kPadDip            = 6.0f;
 static constexpr float     s_kValueShare        = 0.4f;
+static constexpr float     s_kDecodeValueShare  = 0.58f;
+static constexpr float     s_kDecodeRows        = 2.0f;
 static constexpr float     s_kLineInsetDip      = 3.0f;
 static constexpr float     s_kLineStepDip       = 2.0f;
 static constexpr float     s_kLineDip           = 1.5f;
@@ -53,7 +56,8 @@ float StripTrackPainter::PaintNibbles (IDxuiPainter & painter, IDxuiTextRenderer
     float                        textPx    = m_scene.scaler.ToPxf (InspectorView::kSmallDip);
     bool                         isTimed   = StripHitTest::IsTimed (track);
     bool                         showCells = StripHitTest::GetCellPx (track, m_scene.context.model->GetStripSpan(), m_scene.GetWidth()) >= m_scene.scaler.ToPxf (StripHitTest::kCellDigitDip);
-    float                        valueH    = showCells ? height * s_kValueShare : height;
+    bool                         hasAddr   = HasAddressFields (track);
+    float                        valueH    = showCells ? height * GetValueShare (track) : height;
     size_t                       i         = 0;
     int                          count     = 0;
     int                          k         = 0;
@@ -69,12 +73,29 @@ float StripTrackPainter::PaintNibbles (IDxuiPainter & painter, IDxuiTextRenderer
     struct StripValue
     {
         std::wstring  label;
-        float         x     = 0.0f;
-        float         width = 0.0f;
-        uint32_t      color = 0;
+        float         x        = 0.0f;
+        float         width    = 0.0f;
+        uint32_t      color    = 0;
     };
 
-    vector<StripValue>  values;
+    struct StripDecode
+    {
+        std::array<AddressPart, AddressDecoder::kPartCount>  parts;
+        int                                                  field   = -1;
+        bool                                                 hasBody = false;
+        float                                                x0      = 0.0f;
+        float                                                x1      = 0.0f;
+        float                                                bodyX0  = 0.0f;
+        float                                                bodyX1  = 0.0f;
+    };
+
+    vector<StripValue>                                   values;
+    vector<StripDecode>                                  decodes;
+    std::array<AddressPart, AddressDecoder::kPartCount>  fieldParts;
+    int                                                  field   = -1;
+    bool                                                 isBody  = false;
+    bool                                                 hasRoom = false;
+    float                                                rowH    = 0;
 
     //  A value shows wherever its two digits fit, and a divider wherever a
     //  nibble is wide enough to tell from its neighbors, so a run of
@@ -90,6 +111,36 @@ float StripTrackPainter::PaintNibbles (IDxuiPainter & painter, IDxuiTextRenderer
         {
             w = parts[k].x1 - parts[k].x0;
             painter.FillRect (parts[k].x0, top, std::max (w, 1.0f), height, color);
+
+            //  An address field's decoded address is centered on its body and
+            //  may run across the whole field, prologue and epilogue too.
+            field  = (hasAddr && i < track.fieldOfNibble.size()) ? track.fieldOfNibble[i] : -1;
+            field  = (field >= 0 && track.fields[static_cast<size_t> (field)].role == FieldRole::Address) ? field : -1;
+            isBody = field >= 0 && m_scene.context.analysis != nullptr &&
+                     AddressDecoder::FindParts (track, m_scene.context.analysis->summary.commonVolume, static_cast<int> (i), fieldParts) >= 0;
+
+            if (field >= 0 && (decodes.empty() || decodes.back().field != field))
+            {
+                decodes.push_back ({ {}, field, false, parts[k].x0, parts[k].x1, 0.0f, 0.0f });
+            }
+
+            if (field >= 0)
+            {
+                decodes.back().x0 = std::min (decodes.back().x0, parts[k].x0);
+                decodes.back().x1 = std::max (decodes.back().x1, parts[k].x1);
+            }
+
+            if (isBody && !decodes.back().hasBody)
+            {
+                decodes.back().parts   = fieldParts;
+                decodes.back().hasBody = true;
+                decodes.back().bodyX0  = parts[k].x0;
+            }
+
+            if (isBody)
+            {
+                decodes.back().bodyX1 = parts[k].x1;
+            }
 
             //  A nibble's width varies by up to a pixel with where it falls, and
             //  the hex zoom stop is exactly this width, so a pixel of slack
@@ -140,16 +191,128 @@ float StripTrackPainter::PaintNibbles (IDxuiPainter & painter, IDxuiTextRenderer
     }
 
     //  Each value on a patch of its nibble's color, so the timing line can't
-    //  run through its digits.
+    //  run through its digits. On a track with address fields, every value
+    //  takes the upper half of the row when the row has room for the decoded
+    //  addresses below, so values stay in line.
+    hasRoom = hasAddr && valueH >= textH * s_kDecodeRows;
+    rowH    = hasRoom ? valueH / 2 : valueH;
+
     for (const StripValue & value : values)
     {
+
         text.MeasureString (value.label.c_str(), textPx, DxuiTheme::kMonoFace, textW, textH);
-        painter.FillRect (value.x + (value.width - textW) / 2, top + (valueH - textH) / 2, textW, textH, value.color);
-        text.DrawString (value.label.c_str(), value.x, top, value.width, valueH, DiskInspectorPalette::GetTextColorOn (value.color), textPx, DxuiTheme::kMonoFace,
+        painter.FillRect (value.x + (value.width - textW) / 2, top + (rowH - textH) / 2, textW, textH, value.color);
+        text.DrawString (value.label.c_str(), value.x, top, value.width, rowH, DiskInspectorPalette::GetTextColorOn (value.color), textPx, DxuiTheme::kMonoFace,
                          DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     }
 
+    for (const StripDecode & decode : decodes)
+    {
+        if (hasRoom && decode.hasBody)
+        {
+            PaintDecode (text, theme, decode.parts, std::max (decode.x0, static_cast<float> (bar.left)), std::min (decode.x1, static_cast<float> (bar.right)),
+                         (decode.bodyX0 + decode.bodyX1) / 2, top + valueH / 2, valueH / 2, textPx);
+        }
+    }
+
     return digitsW;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::PaintDecode
+//
+//  An address field's decoded volume, track, sector and checksum as one
+//  block between two x positions, centered on a point where it can be, and
+//  left out where it doesn't fit.
+//  A wrong part is drawn on a red patch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void StripTrackPainter::PaintDecode (IDxuiTextRenderer & text, const IDxuiTheme & theme, const std::array<AddressPart, AddressDecoder::kPartCount> & parts,
+                                     float x0, float x1, float center, float top, float height, float textPx) const
+{
+    float  textW  = 0;
+    float  textH  = 0;
+    float  gapW   = 0;
+    float  totalW = 0;
+    float  left   = 0;
+    float  y      = 0;
+
+
+
+    text.MeasureString (L" ", textPx, DxuiTheme::kMonoFace, gapW, textH);
+
+    for (const AddressPart & part : parts)
+    {
+        text.MeasureString (part.shortLabel.c_str(), textPx, DxuiTheme::kMonoFace, textW, textH);
+        totalW += textW;
+    }
+
+    totalW += gapW * (AddressDecoder::kPartCount - 1);
+
+    if (totalW + gapW > x1 - x0)
+    {
+        return;
+    }
+
+    left = std::clamp (center - totalW / 2, x0 + gapW / 2, x1 - gapW / 2 - totalW);
+    y    = top + (height - textH) / 2;
+
+    text.FillRect (left - gapW / 2, y, totalW + gapW, textH, theme.Background());
+
+    for (const AddressPart & part : parts)
+    {
+        text.MeasureString (part.shortLabel.c_str(), textPx, DxuiTheme::kMonoFace, textW, textH);
+
+        if (part.isWrong)
+        {
+            text.FillRect (left - gapW / 4, y, textW + gapW / 2, textH, theme.ErrorForeground());
+        }
+
+        text.DrawString (part.shortLabel.c_str(), left, y, textW, textH, part.isWrong ? DiskInspectorPalette::GetTextColorOn (theme.ErrorForeground()) : theme.Foreground(),
+                         textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+
+        left += textW + gapW;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::HasAddressFields
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool StripTrackPainter::HasAddressFields (const TrackAnalysis & track)
+{
+    return std::any_of (track.fields.begin(), track.fields.end(), [] (const LocatedField & f) { return f.role == FieldRole::Address; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetValueShare
+//
+//  The share of the bar the value row takes when zoomed in to cells. A
+//  track with address fields has a taller row, for the decoded addresses
+//  under the values.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float StripTrackPainter::GetValueShare (const TrackAnalysis & track)
+{
+    return HasAddressFields (track) ? s_kDecodeValueShare : s_kValueShare;
 }
 
 
@@ -175,15 +338,15 @@ void StripTrackPainter::PaintStretchLabels (IDxuiTextRenderer & text, const IDxu
 
 
 
-    std::array<StripSegment, 2>  parts  = {};
-    float                        textPx = m_scene.scaler.ToPxf (s_kLabelDip);
-    float                        pad    = m_scene.scaler.ToPxf (s_kPadDip);
-    float                        rowTop = static_cast<float> (m_scene.bounds.top);
-    float                        rowH   = static_cast<float> (bar.top - m_scene.bounds.top) - m_scene.scaler.ToPxf (s_kSeamRuleDip);
-    float                        textW  = 0;
-    float                        textH  = 0;
-    float                        clearW = 0;
-    std::wstring                 label;
+    std::array<StripSegment, 2>                          parts      = {};
+    float                                                textPx     = m_scene.scaler.ToPxf (s_kLabelDip);
+    float                                                pad        = m_scene.scaler.ToPxf (s_kPadDip);
+    float                                                rowTop     = static_cast<float> (m_scene.bounds.top);
+    float                                                rowH       = static_cast<float> (bar.top - m_scene.bounds.top) - m_scene.scaler.ToPxf (s_kSeamRuleDip);
+    float                                                textW      = 0;
+    float                                                textH      = 0;
+    float                                                clearW     = 0;
+    std::wstring                                         label;
 
 
 
@@ -209,9 +372,9 @@ void StripTrackPainter::PaintStretchLabels (IDxuiTextRenderer & text, const IDxu
             float  x0 = std::max (parts[k].x0, static_cast<float> (bar.left));
             float  x1 = std::min (parts[k].x1, static_cast<float> (bar.right));
 
-            if (isInLabelRow)
+            if (isInLabelRow || HasNibbleValues (text, g, section))
             {
-                clearW = GetLabelRowClearance (text, track, g, section, x0, x1);
+                clearW = GetLabelRowClearance (text, track, g, x0, x1, textW);
 
                 if (x1 - x0 >= clearW + textW + 2 * pad)
                 {
@@ -235,49 +398,69 @@ void StripTrackPainter::PaintStretchLabels (IDxuiTextRenderer & text, const IDxu
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StripTrackPainter::GetLabelRowClearance
+//  StripTrackPainter::HasNibbleValues
 //
-//  How far from the left of a stretch's visible part its label in the
-//  label row starts: past the sector label where the stretch's visible part
-//  starts where its sector's bracket does, and past the write seam's label
-//  over the seam.
+//  Whether any nibble of a stretch is wide enough in view for PaintNibbles
+//  to draw its value, so the stretch's label belongs in the label row.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float StripTrackPainter::GetLabelRowClearance (IDxuiTextRenderer & text, const TrackAnalysis & track, const StripGeometry & g, const NibbleSection & section,
-                                            float x0, float x1) const
+bool StripTrackPainter::HasNibbleValues (IDxuiTextRenderer & text, const StripGeometry & g, const NibbleSection & section) const
 {
-    std::array<StripSegment, 2>  seams    = {};
-    std::array<StripSegment, 2>  brackets = {};
-    int                          count    = m_scene.hits.GetSeamSegments (track, g, seams);
-    int                          inView   = 0;
-    float                        textPx   = m_scene.scaler.ToPxf (s_kLabelDip);
-    float                        pad      = m_scene.scaler.ToPxf (s_kPadDip);
-    float                        gap      = m_scene.scaler.ToPxf (s_kBracketGapDip);
-    float                        clearW   = 0;
-    float                        labelW   = 0;
-    float                        textW    = 0;
-    float                        textH    = 0;
-    double                       a        = 0;
-    double                       b        = 0;
-    std::wstring                 label;
+    const vector<double> &       turns   = m_scene.hits.GetTurns();
+    std::array<StripSegment, 2>  parts   = {};
+    float                        digitsW = 0;
+    float                        textH   = 0;
+    float                        needW   = 0;
+    bool                         isFound = false;
 
 
 
-    if (section.sectorIndex >= 0)
+    text.MeasureString (L"FF", m_scene.scaler.ToPxf (InspectorView::kSmallDip), DxuiTheme::kMonoFace, digitsW, textH);
+    needW = digitsW + m_scene.scaler.ToPxf (StripHitTest::kValuePadDip);
+
+    for (int i = section.firstNibble; !isFound && i < section.firstNibble + section.count && i + 1 < static_cast<int> (turns.size()); i++)
     {
-        inView = m_scene.hits.GetSectorParts (track, g, section.sectorIndex, a, b, brackets);
+        int  count = g.GetSegments (turns[static_cast<size_t> (i)], turns[static_cast<size_t> (i) + 1] - turns[static_cast<size_t> (i)], parts);
 
-        for (int j = 0; j < inView; j++)
+        for (int k = 0; k < count; k++)
         {
-            labelW = GetSectorLabel (text, track.sectors[static_cast<size_t> (section.sectorIndex)], brackets[j].x1 - brackets[j].x0 - 2 * gap, label);
-
-            if (labelW > 0 && std::abs (brackets[j].x0 - x0) < 1.0f)
+            if (parts[k].x1 - parts[k].x0 + 1.0f >= needW)
             {
-                clearW = std::max (clearW, gap + labelW);
+                isFound = true;
             }
         }
     }
+
+    return isFound;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetLabelRowClearance
+//
+//  How far from the left of a stretch's visible part its label in the
+//  label row starts: past each sector or orphan data field label in its
+//  way, and past the write seam's label over the seam.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float StripTrackPainter::GetLabelRowClearance (IDxuiTextRenderer & text, const TrackAnalysis & track, const StripGeometry & g, float x0, float x1, float labelW) const
+{
+    std::array<StripSegment, 2>      seams  = {};
+    int                              count  = m_scene.hits.GetSeamSegments (track, g, seams);
+    float                            textPx = m_scene.scaler.ToPxf (s_kLabelDip);
+    float                            pad    = m_scene.scaler.ToPxf (s_kPadDip);
+    float                            clearW = 0;
+    float                            textW  = 0;
+    float                            textH  = 0;
+    vector<std::pair<float, float>>  spans  = GetBracketLabelSpans (text, track, g);
+
+
 
     text.MeasureString (s_kpszSeamLabel, textPx, DxuiTheme::kBodyFace, textW, textH);
 
@@ -285,11 +468,119 @@ float StripTrackPainter::GetLabelRowClearance (IDxuiTextRenderer & text, const T
     {
         if (seams[k].x1 > x0 && seams[k].x0 < x1 && seams[k].x1 - seams[k].x0 >= textW + pad)
         {
-            clearW = std::max (clearW, (seams[k].x0 + seams[k].x1 + textW) / 2 - x0);
+            spans.emplace_back ((seams[k].x0 + seams[k].x1 - textW) / 2, (seams[k].x0 + seams[k].x1 + textW) / 2);
+        }
+    }
+
+    std::sort (spans.begin(), spans.end());
+
+    for (const std::pair<float, float> & span : spans)
+    {
+        if (span.first < x0 + clearW + labelW + 2 * pad && span.second > x0 + clearW)
+        {
+            clearW = span.second - x0;
         }
     }
 
     return clearW;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetBracketLabelSpans
+//
+//  The left and right edge of each sector and orphan data field label that
+//  PaintLabels draws.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<std::pair<float, float>> StripTrackPainter::GetBracketLabelSpans (IDxuiTextRenderer & text, const TrackAnalysis & track, const StripGeometry & g) const
+{
+    std::array<StripSegment, 2>      parts  = {};
+    vector<float>                    starts = GetLabelStarts (track, g);
+    vector<std::pair<float, float>>  spans;
+    float                            gap    = m_scene.scaler.ToPxf (s_kBracketGapDip);
+    std::wstring                     symbol = DiskInspectorPalette::GetStateSymbol (SectorState::BadAddress);
+    float                            right  = 0;
+    float                            labelW = 0;
+    int                              count  = 0;
+    double                           a      = 0;
+    double                           b      = 0;
+    std::wstring                     label;
+
+
+
+    for (size_t s = 0; s < track.sectors.size(); s++)
+    {
+        count = m_scene.hits.GetSectorParts (track, g, static_cast<int> (s), a, b, parts);
+
+        for (int k = 0; k < count; k++)
+        {
+            right  = GetLabelRight (starts, parts[k].x0, parts[k].x1);
+            labelW = GetSectorLabel (text, track.sectors[s], right - parts[k].x0 - 2 * gap, label);
+
+            if (labelW > 0)
+            {
+                spans.emplace_back (parts[k].x0, parts[k].x0 + gap + labelW);
+            }
+        }
+    }
+
+    for (int f : OrphanFields::Find (track))
+    {
+        count = GetOrphanParts (track, g, f, parts);
+
+        for (int k = 0; k < count; k++)
+        {
+            right  = GetLabelRight (starts, parts[k].x0, parts[k].x1);
+            labelW = GetFittingLabel (text, { symbol + L" No address field", symbol + L" No address", symbol }, right - parts[k].x0 - 2 * gap, label);
+
+            if (labelW > 0)
+            {
+                spans.emplace_back (parts[k].x0, parts[k].x0 + gap + labelW);
+            }
+        }
+    }
+
+    return spans;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetOrphanParts
+//
+//  The visible parts of an orphan data field's bracket. Returns their
+//  count, 0 when the field is out of range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int StripTrackPainter::GetOrphanParts (const TrackAnalysis & track, const StripGeometry & g, int field, std::array<StripSegment, 2> & parts) const
+{
+    const vector<double> &  turns = m_scene.hits.GetTurns();
+    const LocatedField &    found = track.fields[static_cast<size_t> (field)];
+    int                     end   = found.firstNibble + found.nibbleCount;
+    int                     count = 0;
+    double                  a     = 0;
+    double                  b     = 0;
+
+
+
+    if (!turns.empty() && found.firstNibble < static_cast<int> (turns.size()))
+    {
+        a     = turns[static_cast<size_t> (found.firstNibble)];
+        b     = (end < static_cast<int> (turns.size())) ? turns[static_cast<size_t> (end)] : turns.back();
+        count = g.GetSegments (a, b - a - std::floor (b - a), parts);
+    }
+
+    return count;
 }
 
 
@@ -312,7 +603,7 @@ void StripTrackPainter::PaintCells (IDxuiPainter & painter, IDxuiTextRenderer & 
     RECT                         bar        = m_scene.bar;
     std::array<StripSegment, 2>  parts      = {};
     float                        height     = static_cast<float> (bar.bottom - bar.top);
-    float                        bandTop    = static_cast<float> (bar.top) + height * s_kValueShare;
+    float                        bandTop    = static_cast<float> (bar.top) + height * GetValueShare (track);
     float                        bandH      = static_cast<float> (bar.bottom) - bandTop;
     float                        rowH       = bandH / 2;
     float                        textPx     = m_scene.scaler.ToPxf (InspectorView::kSmallDip);
@@ -497,6 +788,8 @@ void StripTrackPainter::PaintLabels (IDxuiPainter & painter, IDxuiTextRenderer &
     float                        labelW   = 0;
     double                       a        = 0;
     double                       b        = 0;
+    vector<float>                starts   = GetLabelStarts (track, g);
+    float                        right    = 0;
     std::wstring                 label;
 
 
@@ -510,11 +803,12 @@ void StripTrackPainter::PaintLabels (IDxuiPainter & painter, IDxuiTextRenderer &
         for (k = 0; k < count; k++)
         {
             painter.DrawLine (parts[k].x0, ruleY, parts[k].x1, ruleY, line, theme.ForegroundMuted());
-            labelW = GetSectorLabel (text, sector, parts[k].x1 - parts[k].x0 - 2 * gap, label);
+            right  = GetLabelRight (starts, parts[k].x0, parts[k].x1);
+            labelW = GetSectorLabel (text, sector, right - parts[k].x0 - 2 * gap, label);
 
             if (labelW > 0)
             {
-                text.DrawString (label.c_str(), parts[k].x0 + gap, rowTop, parts[k].x1 - parts[k].x0 - gap, ruleY - rowTop, m_scene.context.palette.GetStateColor (sector.state),
+                text.DrawString (label.c_str(), parts[k].x0 + gap, rowTop, right - parts[k].x0 - gap, ruleY - rowTop, m_scene.context.palette.GetStateColor (sector.state),
                                  m_scene.scaler.ToPxf (s_kLabelDip), DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
             }
         }
@@ -539,7 +833,7 @@ void StripTrackPainter::PaintLabels (IDxuiPainter & painter, IDxuiTextRenderer &
         }
     }
 
-    PaintOrphanLabels (painter, text, theme, track, g);
+    PaintOrphanLabels (painter, text, theme, track, g, starts);
 }
 
 
@@ -556,7 +850,7 @@ void StripTrackPainter::PaintLabels (IDxuiPainter & painter, IDxuiTextRenderer &
 ////////////////////////////////////////////////////////////////////////////////
 
 void StripTrackPainter::PaintOrphanLabels (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, const TrackAnalysis & track,
-                                           const StripGeometry & g) const
+                                           const StripGeometry & g, const vector<float> & starts) const
 {
     const vector<double> &       turns   = m_scene.hits.GetTurns();
     std::array<StripSegment, 2>  parts   = {};
@@ -570,6 +864,7 @@ void StripTrackPainter::PaintOrphanLabels (IDxuiPainter & painter, IDxuiTextRend
     float                        gap     = m_scene.scaler.ToPxf (s_kBracketGapDip);
     std::wstring                 symbol  = DiskInspectorPalette::GetStateSymbol (SectorState::BadAddress);
     uint32_t                     color   = m_scene.context.palette.GetStateColor (SectorState::BadAddress);
+    float                        right   = 0;
     std::wstring                 label;
 
 
@@ -593,10 +888,11 @@ void StripTrackPainter::PaintOrphanLabels (IDxuiPainter & painter, IDxuiTextRend
         for (k = 0; k < count; k++)
         {
             painter.DrawLine (parts[k].x0, ruleY, parts[k].x1, ruleY, line, theme.ForegroundMuted());
+            right = GetLabelRight (starts, parts[k].x0, parts[k].x1);
 
-            if (GetFittingLabel (text, { symbol + L" No address field", symbol + L" No address", symbol }, parts[k].x1 - parts[k].x0 - 2 * gap, label) > 0)
+            if (GetFittingLabel (text, { symbol + L" No address field", symbol + L" No address", symbol }, right - parts[k].x0 - 2 * gap, label) > 0)
             {
-                text.DrawString (label.c_str(), parts[k].x0 + gap, rowTop, parts[k].x1 - parts[k].x0 - gap, ruleY - rowTop, color, m_scene.scaler.ToPxf (s_kLabelDip),
+                text.DrawString (label.c_str(), parts[k].x0 + gap, rowTop, right - parts[k].x0 - gap, ruleY - rowTop, color, m_scene.scaler.ToPxf (s_kLabelDip),
                                  DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::SemiBold, false);
             }
         }
@@ -611,6 +907,83 @@ void StripTrackPainter::PaintOrphanLabels (IDxuiPainter & painter, IDxuiTextRend
             }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetLabelStarts
+//
+//  The left edge of every sector and orphan data field bracket in view, so
+//  a label stops short of the next bracket's label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+vector<float> StripTrackPainter::GetLabelStarts (const TrackAnalysis & track, const StripGeometry & g) const
+{
+    std::array<StripSegment, 2>  parts  = {};
+    vector<float>                starts;
+    int                          count  = 0;
+    int                          k      = 0;
+    double                       a      = 0;
+    double                       b      = 0;
+
+
+
+    for (size_t s = 0; s < track.sectors.size(); s++)
+    {
+        count = m_scene.hits.GetSectorParts (track, g, static_cast<int> (s), a, b, parts);
+
+        for (k = 0; k < count; k++)
+        {
+            starts.push_back (parts[k].x0);
+        }
+    }
+
+    for (int f : OrphanFields::Find (track))
+    {
+        count = GetOrphanParts (track, g, f, parts);
+
+        for (k = 0; k < count; k++)
+        {
+            starts.push_back (parts[k].x0);
+        }
+    }
+
+    return starts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StripTrackPainter::GetLabelRight
+//
+//  The right edge for a label in the bracket from x0 to x1: x1, or the
+//  nearest bracket start past x0 when one falls inside.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float StripTrackPainter::GetLabelRight (const vector<float> & starts, float x0, float x1)
+{
+    float  right = x1;
+
+
+
+    for (float start : starts)
+    {
+        if (start > x0 && start < right)
+        {
+            right = start;
+        }
+    }
+
+    return right;
 }
 
 
