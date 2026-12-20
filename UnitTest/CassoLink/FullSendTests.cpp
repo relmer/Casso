@@ -1526,9 +1526,9 @@ public:
         Assert::AreEqual (std::string ("D1: Sent 0002"), session->GetScreen().GetRows()[3]);
     }
 
-    //  A blank disk sent with its drive's key is captured raw too, as what
-    //  reads as blank may have more than its sectors.
-    TEST_METHOD (Session_DriveKey_CapturesABlankDiskRaw)
+    //  A blank disk sent with its drive's key is saved as its sectors: INIT
+    //  rewrites every track, so a raw capture finds nothing more.
+    TEST_METHOD (Session_DriveKey_SavesABlankDiskAsSectors)
     {
         Rig  rig;
 
@@ -1538,7 +1538,8 @@ public:
 
         rig.Run();
 
-        Assert::IsTrue (rig.link.captures == std::vector<int> { 1 });
+        Assert::IsTrue (rig.link.captures.empty(), L"no raw capture");
+        Assert::IsTrue (rig.Files() == std::vector<std::string> ({ "0001.dsk", "manifest.fullsend" }));
     }
 
     //  A raw capture started on the PC skips the sector read, whatever the
