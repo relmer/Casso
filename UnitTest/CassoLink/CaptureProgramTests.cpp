@@ -1492,6 +1492,113 @@ public:
     }
 
 
+    //  A track whose address fields end in E2 AA, as Apventure to Atlantis's
+    //  track 0 does, with the first read giving EE there and the others E2:
+    //  the byte is written as E2, the value most reads give, since the
+    //  disk's loader checks for it.
+    TEST_METHOD (ALoneWeakByte_ReadMostlyOneWay_IsWrittenAsThatValue)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kReadBytes = 14000;
+
+        std::vector<Byte>                        revolution;
+        std::vector<Byte>                        other;
+        std::vector<CassoLinkCapture::Position>  positions (1);
+        CassoLinkCapture::Result                 result;
+        DiskImage                                image;
+        std::vector<Byte>                        framed;
+        uint32_t                                 seed    = 12345;
+        size_t                                   checked = 0;
+        size_t                                   read    = 0;
+
+
+
+        auto  add = [&revolution, &other] (std::initializer_list<Byte> values)
+        {
+            for (Byte value : values)
+            {
+                revolution.push_back (value);
+                other.push_back (value);
+            }
+        };
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF });
+            }
+
+            add ({ 0xD5, 0xAA, 0x96, 0xAA, 0xAA, 0xAA, 0xAA, (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector) });
+            revolution.push_back (0xE2);
+            other.push_back (0xEE);
+            add ({ 0xAA, 0xEB });
+
+            for (size_t each = 0; each < kSyncs; each++)
+            {
+                add ({ 0xFF });
+            }
+
+            add ({ 0xD5, 0xAA, 0xAD });
+
+            for (size_t each = 0; each < kDataBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                add ({ s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)] });
+            }
+
+            add ({ 0xDE, 0xAA, 0xEB });
+        }
+
+        for (Byte delay : CassoLinkCapture::kWholeDelays)
+        {
+            const std::vector<Byte>  & source = (read == 0) ? other : revolution;
+            std::vector<Byte>          bytes;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                bytes.push_back (source[at % source.size()]);
+            }
+
+            positions[0].reads.push_back (bytes);
+            positions[0].delays.push_back (delay);
+            read++;
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-19T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+        size_t  at    = 0;
+        Byte    value = 0;
+
+        while (at < count)
+        {
+            value = (Byte) ((value << 1) | image.ReadBit (slot, at++));
+
+            if ((value & 0x80) != 0)
+            {
+                framed.push_back (value);
+                value = 0;
+            }
+        }
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96)
+            {
+                Assert::AreEqual ((int) 0xE2, (int) framed[each + 11], L"The ending's first byte is the value most reads give");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
     //  A track whose data fields, with the D5 AA BC prolog Infocom's disks
     //  have, end in FF FF before the epilog, read with its sync bytes marked:
     //  the data's FFs are written with no zero bits, so a read of the field

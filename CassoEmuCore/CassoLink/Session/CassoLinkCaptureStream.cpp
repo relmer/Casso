@@ -725,7 +725,79 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
         TimeZeros (position, outStream.bytes, alignments, outStream.timed);
     }
 
+    if (!noisy)
+    {
+        KeepSteadyBytes (position, alignments, outStream.bytes, outStream.weak);
+    }
+
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::KeepSteadyBytes
+//
+//  A lone weak byte that the reads give as one value far more often than any
+//  other is written as that value. Apventure to Atlantis checks for E2 after
+//  an address field on track 0, and a drive reads E2 there on about half its
+//  passes and a different E_ byte on the rest. Written as weak, the byte is
+//  never E2 and the disk doesn't boot. A stretch of weak bytes is left weak,
+//  since a protection there checks that the bytes change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak)
+{
+    size_t  n = ioBytes.size();
+
+
+
+    for (size_t at = 0; n > 2 && at < n; at++)
+    {
+        int   counts[256] = {};
+        int   top         = 0;
+        int   second      = 0;
+        Byte  value       = 0;
+
+        if (!ioWeak[at] || ioWeak[(at + n - 1) % n] || ioWeak[(at + 1) % n])
+        {
+            continue;
+        }
+
+        for (const Alignment & alignment : alignments)
+        {
+            int  mine = alignment.map[at];
+
+            if (mine >= 0)
+            {
+                counts[position.reads[alignment.read][(size_t) mine] | 0x80]++;
+            }
+        }
+
+        for (int each = 0x80; each < 256; each++)
+        {
+            if (counts[each] > top)
+            {
+                second = top;
+                top    = counts[each];
+                value  = (Byte) each;
+            }
+            else if (counts[each] > second)
+            {
+                second = counts[each];
+            }
+        }
+
+        if (top >= s_kSteadyReads && top >= second * s_kSteadyShare)
+        {
+            ioBytes[at] = value;
+            ioWeak[at]  = false;
+        }
+    }
 }
 
 

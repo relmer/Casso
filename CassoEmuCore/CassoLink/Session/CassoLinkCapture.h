@@ -364,6 +364,7 @@ private:
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
     static bool               IsAddressPrologAt    (std::span<const Byte> revolution, size_t at);
     static void               MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak);
+    static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
@@ -470,6 +471,8 @@ private:
     static constexpr size_t  s_kEndingFieldShare   = 2;      // one address field in this many, at least, has a marked ending for any to count
     static constexpr size_t  s_kProbeShare         = 4;
     static constexpr int     s_kWeakReads          = 2;
+    static constexpr int     s_kSteadyReads        = 3;      // the reads of a lone weak byte's most common value, at least, for KeepSteadyBytes
+    static constexpr int     s_kSteadyShare        = 2;      // how many times as often as the next value it is read, at least
     static constexpr size_t  s_kConsensusGap       = 4;
     static constexpr Byte    s_kStepPair           = 1;
     static constexpr Byte    s_kStepFewer          = 2;
