@@ -513,6 +513,7 @@
     <ClCompile Include="EmuTests\DiskAnalyzerTests.cpp" />
     <ClCompile Include="EmuTests\DurableCommitTests.cpp" />
     <ClCompile Include="EmuTests\DiskInspectorPaletteTests.cpp" />
+    <ClCompile Include="EmuTests\AddressDecoderTests.cpp" />
     <ClCompile Include="EmuTests\TrackAnalyzerTests.cpp" />
     <ClCompile Include="EmuTests\FieldLocatorTests.cpp" />
     <ClCompile Include="EmuTests\ComparisonSessionTests.cpp" />
@@ -575,6 +576,7 @@
     <ClCompile Include="EmuTests\DiskFlusherTests.cpp" />
     <ClCompile Include="EmuTests\DiskSalvagerTests.cpp" />
     <ClCompile Include="EmuTests\BayFileAccessTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyDiskHistoryTests.cpp" />
     <ClCompile Include="EmuTests\DiskBayTableTests.cpp" />
     <ClCompile Include="EmuTests\DiskFileCommitTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreMessagesTests.cpp" />
@@ -637,6 +639,7 @@
     <ClCompile Include="DiskCheck\BootTitleTests.cpp" />
     <ClCompile Include="DiskCheck\BootSoundsTests.cpp" />
     <ClCompile Include="DiskCheck\BootProbeTests.cpp" />
+    <ClCompile Include="DiskCheck\UnemulatedHardwareTests.cpp" />
     <ClCompile Include="CassoLink\FullSendManifestRenameTests.cpp" />
     <ClCompile Include="CassoLink\FullSendProtectionTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />

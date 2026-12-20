@@ -390,4 +390,100 @@ public:
         Assert::AreEqual (FolderThumbnails::kTabRank,   sweep.GetRank (L"C:\\Demo"));
         Assert::AreEqual (FolderThumbnails::kOtherRank, sweep.GetRank (L"C:\\Demo\\Sub"));
     }
+
+    TEST_METHOD (GetLevel_GivesEachOfTheFourLevels)
+    {
+        FakeFolderSeams   fake;
+        FolderThumbnails  sweep (fake.MakeSeams(), s_kStartMs);
+        ThumbnailTabs     tabs;
+
+
+
+        tabs.active         = L"C:\\Active";
+        tabs.others         = { L"C:\\Other" };
+        tabs.activeSelected = L"C:\\Active\\chosen.dsk";
+        tabs.othersSelected = { L"C:\\Other\\chosen.dsk" };
+
+        sweep.SetWindowTabs  (MakeWindow (1), tabs);
+        sweep.SetFrontWindow (MakeWindow (1));
+
+        Assert::IsTrue (sweep.GetLevel (L"c:\\active\\CHOSEN.dsk") == BootQueue::Level::SelectedActive);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Other\\chosen.dsk")  == BootQueue::Level::Selected);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Active\\more.dsk")   == BootQueue::Level::ActiveTab);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Other\\more.dsk")    == BootQueue::Level::Other);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Left\\more.dsk")     == BootQueue::Level::Other);
+    }
+
+    TEST_METHOD (GetLevel_FollowsATabSwitch_AndANewSelection)
+    {
+        FakeFolderSeams   fake;
+        FolderThumbnails  sweep (fake.MakeSeams(), s_kStartMs);
+        ThumbnailTabs     tabs;
+
+
+
+        tabs.active         = L"C:\\First";
+        tabs.others         = { L"C:\\Second" };
+        tabs.activeSelected = L"C:\\First\\a.dsk";
+        sweep.SetWindowTabs (MakeWindow (1), tabs);
+
+        tabs.active         = L"C:\\Second";
+        tabs.others         = { L"C:\\First" };
+        tabs.activeSelected = L"C:\\Second\\b.dsk";
+        tabs.othersSelected = { L"C:\\First\\a.dsk" };
+        sweep.SetWindowTabs (MakeWindow (1), tabs);
+
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Second\\b.dsk") == BootQueue::Level::SelectedActive);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\First\\a.dsk")  == BootQueue::Level::Selected);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Second\\c.dsk") == BootQueue::Level::ActiveTab);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\First\\c.dsk")  == BootQueue::Level::Other);
+
+        tabs.activeSelected = L"C:\\Second\\c.dsk";
+        sweep.SetWindowTabs (MakeWindow (1), tabs);
+
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Second\\c.dsk") == BootQueue::Level::SelectedActive);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Second\\b.dsk") == BootQueue::Level::ActiveTab);
+    }
+
+    TEST_METHOD (GetLevel_TakesTheActiveTabOfTheFrontWindow)
+    {
+        FakeFolderSeams   fake;
+        FolderThumbnails  sweep (fake.MakeSeams(), s_kStartMs);
+
+
+
+        sweep.SetWindowTabs (MakeWindow (1), { L"C:\\One", {}, ThumbnailTabs::CassoNode::None, L"C:\\One\\pick.dsk" });
+        sweep.SetWindowTabs (MakeWindow (2), { L"C:\\Two", {}, ThumbnailTabs::CassoNode::None, L"C:\\Two\\pick.dsk" });
+
+        //  With no window in front yet, every window's active tab counts.
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Two\\more.dsk") == BootQueue::Level::ActiveTab);
+
+        sweep.SetFrontWindow (MakeWindow (1));
+
+        Assert::IsTrue (sweep.GetLevel (L"C:\\One\\pick.dsk") == BootQueue::Level::SelectedActive);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Two\\pick.dsk") == BootQueue::Level::Selected);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\One\\more.dsk") == BootQueue::Level::ActiveTab);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Two\\more.dsk") == BootQueue::Level::Other);
+
+        sweep.SetFrontWindow (MakeWindow (2));
+
+        Assert::IsTrue (sweep.GetLevel (L"C:\\Two\\pick.dsk") == BootQueue::Level::SelectedActive);
+        Assert::IsTrue (sweep.GetLevel (L"C:\\One\\more.dsk") == BootQueue::Level::Other);
+    }
+
+    TEST_METHOD (ATabSwitch_RemovesNoWaitingImage)
+    {
+        FakeFolderSeams   fake;
+        FolderThumbnails  sweep (fake.MakeSeams(), s_kStartMs);
+
+
+
+        sweep.SetWindowTabs  (MakeWindow (1), { L"C:\\First", { L"C:\\Second" } });
+        sweep.SetFrontWindow (MakeWindow (1));
+        sweep.SetWindowTabs  (MakeWindow (1), { L"C:\\Second", { L"C:\\First" } });
+        sweep.SetWindowTabs  (MakeWindow (1), { L"C:\\Third", {} });
+        sweep.RemoveWindow   (MakeWindow (1));
+
+        Assert::AreEqual (0, fake.removals);
+    }
 };

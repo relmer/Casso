@@ -34,6 +34,7 @@ struct TableRow
     int                   finding      = -1;
     int                   severity     = -1;     // a finding's FindingSeverity
     bool                  isDifferent  = false;  // while comparing, the two images' values differ
+    uint32_t              badCells     = 0;      // a bit for each cell drawn in the error color
 };
 
 

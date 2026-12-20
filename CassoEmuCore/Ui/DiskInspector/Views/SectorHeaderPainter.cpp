@@ -29,7 +29,8 @@ void SectorHeaderPainter::Paint (const Target & to, const AnalyzedSector & secto
     const InspectorViewContext  & context    = to.context;
     IDxuiTextRenderer           & text       = to.text;
     MapFileSystem                 fileSystem = (context.fileMap != nullptr) ? context.fileMap->fileSystem : MapFileSystem::None;
-    SectorHeader                  header     = InspectorText::BuildSectorHeader (sector, track, fileSystem);
+    SectorHeader                  header     = InspectorText::BuildSectorHeader (sector, track, fileSystem,
+                                                                                       (context.analysis != nullptr) ? context.analysis->summary.commonVolume : -1);
     Lines                         lines;
     Flowed                        flowed;
     bool                          isWrapped  = false;

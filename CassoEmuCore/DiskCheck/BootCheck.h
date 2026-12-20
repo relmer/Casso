@@ -64,7 +64,8 @@ private:
 //  on none, with the machine it is from. A machine after one the image
 //  boots on is stopped. A machine that can't be built, as with a ROM not
 //  installed, is passed over and listed in outMissing; the 13-sector
-//  machine is listed as kRom13.
+//  machine is listed as kRom13. A disk UnemulatedHardware finds is for
+//  hardware Casso doesn't emulate is not tested, with no machine built.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

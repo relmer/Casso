@@ -151,7 +151,7 @@ public:
     static std::wstring         FormatSelection     (const TrackAnalysis * track, int quarterTrack, int sectorIndex, int firstNibble, int nibbleCount,
                                                      const FileMap * map);
     static std::wstring         FormatNoSectors     (const QuarterTrackEntry & entry);
-    static SectorHeader         BuildSectorHeader   (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem);
+    static SectorHeader         BuildSectorHeader   (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem, int commonVolume = -1);
     static std::wstring         FormatNoSectorData  (const QuarterTrackEntry & entry, const TrackAnalysis * track);
 
     static std::wstring  FormatNibbleKind   (NibbleKind kind, bool isFailedChecksum);

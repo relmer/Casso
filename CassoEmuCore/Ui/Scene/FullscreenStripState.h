@@ -85,7 +85,7 @@ public:
 
     // Slide animation length and the pointer-leave grace before auto-hide.
     static constexpr int64_t  kSlideMs         = 180;
-    static constexpr int64_t  kAutoHideGraceMs = 700;
+    static constexpr int64_t  kAutoHideGraceMs = 500;
 
 private:
     void  BeginReveal (int64_t nowMs);

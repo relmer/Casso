@@ -2340,8 +2340,8 @@ std::vector<DxuiPopupMenuItem> FullSendDialog::MakeMenu (const std::string & fil
 
         if (m_rawCapture && IsRunning (m_view.snapshot))
         {
-            AddCommand (items, L"Capture drive &1 raw for a report", [this]() { m_rawCapture (1); });
-            AddCommand (items, L"Capture drive &2 raw for a report", [this]() { m_rawCapture (2); });
+            AddCommand (items, L"Capture drive &1 raw", [this]() { m_rawCapture (1); });
+            AddCommand (items, L"Capture drive &2 raw", [this]() { m_rawCapture (2); });
         }
 
         return items;

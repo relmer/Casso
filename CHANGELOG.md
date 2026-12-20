@@ -8,18 +8,64 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+
+#### Casso Explorer
+
+- Decode each address field's volume, track, sector, and checksum in the disk
+  inspector's platter and track strip, and mark a wrong value in red there,
+  in the Nibbles view, the sector header, and the fields table.
+
+### Changed
+
+#### Casso
+
+- Start new setups on the Apple //e Enhanced.
+- Make color the default monitor color on every machine.
+- Auto-hide the drives by default, and hide them half a second after the
+  pointer moves off them.
+- Label the status bar's monitor entry with a monitor icon and the selected
+  color.
+- Place two floppy drives side by side in the drive dock. With more than two
+  and no other drives docked, drive 1 sits alone and the rest share a stack.
+- Space the drive dock's widgets evenly, at most three quarters of an inch
+  apart, and center the row on wider windows.
+- Hide the menu rows that move drives onto the desk on flat themes.
+- Label the //c Plus's port drive menu rows "Attach" and "Detach".
+- Move a disk from the drive it is in when you insert it into another drive.
+
 ### Fixed
 
 #### Casso
 
+- Let auto-hidden drives slide away while the pointer is on the status bar.
+- Show the cassette recorder in the drive dock on flat themes when hard
+  disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
 
 #### Casso Explorer
 
+- Stop a running search when a new search starts.
+- Make thumbnails for the selected disk first, then the selected disks of
+  other tabs, then the active tab's disks. Switching tabs reorders the waiting
+  disks without dropping any.
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
+- Write only the arc of data at each half track, at its angle from the arc
+  before it, when a disk stores data on neighboring half tracks. A whole turn
+  written there erased part of the neighboring half tracks.
+- Capture disks with partly unformatted tracks, such as Choplifter, at the
+  correct track length.
+- Keep labels on the disk inspector's track strip from overlapping each
+  other or the nibble values.
+- Capture data on half tracks reliably.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
@@ -38,6 +84,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Show the name of the disk being booted for its thumbnail in the status bar.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
@@ -85,8 +132,8 @@ Entries before versioning was introduced use dates only.
   disk that prompts for another disk as not bootable.
 - Fix boot checks of 800K and hard disk images that failed with no machine
   when two ran at once.
-- Mark Apple ///, Apple IIgs, and CP/M disks as not tested, since Casso
-  doesn't emulate the machine or card they need.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
+  them, since Casso doesn't emulate the machine or card they need.
 - Check disks again whose saved boot results came from an older version of
   the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,

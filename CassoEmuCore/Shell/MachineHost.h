@@ -342,8 +342,9 @@ public:
     //  card in `slot`, or for slot 0 the //c disk port's: the //c Plus's
     //  internal drive as drive 0, then the drives on the chain. Null for a
     //  slot or drive without one. Inserting or ejecting runs on the CPU thread.
-    class Sony35Drive *  FindFloppy35   (int slot, int drive);
-    HRESULT              EjectFloppy35  (int slot, int drive);
+    class Sony35Drive *  FindFloppy35           (int slot, int drive);
+    HRESULT              EjectFloppy35          (int slot, int drive);
+    void                 EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
     //  Every floppy insert goes through this, for either medium. A 5.25-inch
     //  failure sets outDiagnosis, a 3.5-inch one sets outError.

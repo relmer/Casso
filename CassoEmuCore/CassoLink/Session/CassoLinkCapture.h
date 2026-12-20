@@ -255,6 +255,7 @@ private:
         bool                  quiet      = false; // the reads mark bytes as a Disk II does, not as a //c's IWM does (IsQuiet)
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
         bool                  placed     = true;  // `start` is known: the first read aligns to the revolution
+        bool                  separate   = false; // a half track read kWholeReads times, never a whole track's stream (FindWholeTrack)
     };
 
     //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
@@ -596,6 +597,11 @@ private:
     //  the track's bits at s_kBitCycles.
     static constexpr double  s_kSelfSyncCycles   = 25680.0;
     static constexpr double  s_kRevolutionSpread = 0.1;
+
+    //  A 300 rpm drive's turn in the Apple's cycles, and how far from it a
+    //  measured revolution may be.
+    static constexpr double  s_kTurnCycles = 204100.0;
+    static constexpr double  s_kTurnSpread = 0.04;
 
     //  A version 2 WOZ's header, its CRC's place in it, and the INFO chunk's
     //  synchronized flag's place in the file.

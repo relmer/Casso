@@ -6,6 +6,7 @@
 #include "Config/Win32FileSystem.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "DiskCheck/BootImage.h"
+#include "DiskCheck/UnemulatedHardware.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
@@ -465,12 +466,22 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     bool                      isDone = false;
     std::deque<Attempt>       attempts;
     std::vector<std::thread>  threads;
+    std::string               needs  = UnemulatedHardware::Find (image, format);
 
 
 
     outReport = BootReport();
     outMachine.clear();
     outMissing.clear();
+
+    //  A disk for hardware Casso doesn't emulate is found from its contents,
+    //  with no machine built.
+    if (!needs.empty())
+    {
+        outReport.verdict = BootVerdict::NotTested;
+        outReport.reason  = needs;
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     //  The machines are built on this thread, and each boots on another.
     for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))

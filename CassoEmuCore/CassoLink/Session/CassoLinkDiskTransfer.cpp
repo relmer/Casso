@@ -585,8 +585,8 @@ void CassoLinkDiskTransfer::EndStatus (LinkOperation & operation, const char * m
 //
 //  CassoLinkDiskTransfer::IsAutomaticRaw
 //
-//  The same signs as Full Send's: unreadable sectors on a disk assessed as
-//  copy-protected, or a condition of the Copy-protected disks section.
+//  The same signs as Full Send's: any unreadable sector, or a condition of
+//  the Copy-protected disks section.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -595,7 +595,7 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     std::array<int, NibbleFormat::kTrackCount>  perTrack    = {};
     int                                         emptyTracks = 0;
     bool                                        isDamage    = false;
-    bool                                        readSign    = false;
+    bool                                        readSign    = choices.readErrors && !unreadable.empty();
     ProtectionSigns                             signs       = FullSendProtection::Find (sectors);
 
 
@@ -611,7 +611,6 @@ bool CassoLinkDiskTransfer::IsAutomaticRaw (const std::vector<Byte> & sectors, c
     emptyTracks = (int) std::count (perTrack.begin(), perTrack.end(), NibbleFormat::kSectorsPerTrack);
     isDamage    = !unreadable.empty()
                && std::string (FullSendDisk::AssessDamage (sectors, emptyTracks, (int) unreadable.size())) != FullSendManifest::kStatusProtected;
-    readSign    = choices.readErrors && !unreadable.empty() && !isDamage;
 
     //  Scattered unreadable sectors are damage, and then a missing file
     //  system or an unknown boot loader isn't a sign: a custom boot disk
@@ -660,7 +659,8 @@ HRESULT CassoLinkDiskTransfer::ChooseAutomatic (LinkOperation & operation, const
 
         if (operation.status != nullptr)
         {
-            operation.status->AddLine ("The disk shows signs of copy protection, so it's captured raw", operation.drive);
+            operation.status->AddLine (operation.unreadable.empty() ? "The disk shows signs of copy protection, so it's captured raw"
+                                                                    : "The disk has unreadable sectors, so it's captured raw", operation.drive);
         }
     }
     else if (choices.volumeWoz)
@@ -1348,6 +1348,10 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
     int                                 beforeAt = -1;
     bool                                aligned  = false;
     std::string                         line;
+    RawWriteStream                      whole;
+    RawWriteFit                         fitWhole;
+    int                                 wholeAt  = -1;
+    const RawWriteArcPlan             * piece    = nullptr;
 
 
 
@@ -1407,9 +1411,12 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
         //  Arcs of positions less than a full track apart, in one pass.
         if (track.plan != nullptr)
         {
-            m_session.m_sink.OnActivity (RawWriteArcs::DescribePlan (*track.plan));
+            //  A spiral's pieces are lined up each with the one before.
+            aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, (size_t) turn);
+            arcsFit = aligned || pass.Build (*track.plan, (size_t) turn);
+            piece   = arcsFit && track.plan->pieces > 1 ? track.plan.get() : nullptr;
 
-            arcsFit = pass.Build (*track.plan, (size_t) turn);
+            m_session.m_sink.OnActivity (RawWriteArcs::DescribePlan (*track.plan) + pass.DescribePiece (*track.plan, aligned));
 
             if (!arcsFit || !track.plan->lost.empty())
             {
@@ -1427,10 +1434,20 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             hr = CassoLinkSession::FromStatusError (status.error);
             CHR (hr);
 
+            if (aligned && status.done == RawWritePass::kMarkerMissed)
+            {
+                m_session.m_sink.OnActivity (RawWritePass::DescribeMarkerMissed (pass.markerPosition));
+            }
+
             //  Once arcs are written over the track before, it has no marker.
             if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
             {
                 beforeAt = -1;
+            }
+
+            if (std::ranges::find (track.plan->positions, wholeAt) != track.plan->positions.end())
+            {
+                wholeAt = -1;
             }
 
             continue;
@@ -1489,6 +1506,15 @@ HRESULT CassoLinkDiskTransfer::WriteRawDisk (LinkOperation & operation, const st
             fitBefore = fit;
             beforeAt  = track.position;
         }
+
+        if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+        {
+            whole    = track.stream;
+            fitWhole = fit;
+            wholeAt  = track.position;
+        }
+
+        piece = nullptr;
 
         if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0)
         {

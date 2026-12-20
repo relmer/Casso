@@ -646,12 +646,13 @@ Error:
 //  copy-protected, and captured raw when the section's choice is to capture
 //  it, as its sector image is unlikely to run. Unreadable sectors are a sign
 //  when the disk is assessed as protected. Otherwise they are damage, and
-//  of the other signs, only disk code marks the disk as protected. A disk read again in raw mode is captured
-//  whatever its signs, as is one whose track 0 has no sectors and that isn't
-//  read as a 13-sector disk, and a blank
-//  disk sent with its drive's number, whose sectors may not be all it has. The capture
-//  draws on the Apple's screen, so the session's screen is drawn again
-//  after it.
+//  of the other signs, only disk code marks the disk as protected. The disk
+//  is captured raw either way, even for one unreadable sector, because a
+//  sector image has only zeros there. A disk read again in raw mode is
+//  captured whatever its signs, as is one whose track 0 has no sectors and
+//  that isn't read as a 13-sector disk, and a blank disk sent with its
+//  drive's number, whose sectors may not be all it has. The capture draws on
+//  the Apple's screen, so the session's screen is drawn again after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -665,6 +666,7 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     bool             rawAgain = disk.mode == FullSendSendMode::RawAgain || rawOnly || isBlank;
     bool             isDamage = !image.unreadable.empty()
                              && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) != FullSendManifest::kStatusProtected;
+    bool             hasBad   = m_protection.readErrors && !image.unreadable.empty() && !image.isThirteen;
     bool             readSign = m_protection.readErrors && !image.unreadable.empty() && !isDamage;
     std::string      reason;
 
@@ -680,7 +682,7 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     }
 
     disk.isLikely = readSign || m_protection.IsMet (signs);
-    BAIL_OUT_IF (!rawAgain && (!disk.isLikely || !m_protection.captureRaw), S_OK);
+    BAIL_OUT_IF (!rawAgain && (!(disk.isLikely || hasBad) || !m_protection.captureRaw), S_OK);
 
     //  A disk read again in raw mode whose damage is unclear, or one whose
     //  track 0 has no sectors, has the reason in the line that began the
@@ -699,6 +701,10 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     else if (isBlank)
     {
         m_context.Report (std::format ("The disk in drive {} looks blank, so it's captured in raw mode too, for anything its sectors don't show.", disk.drive), disk.drive);
+    }
+    else if (hasBad && !rawAgain)
+    {
+        m_context.Report (std::format ("The disk in drive {} has unreadable sectors. Restarting the capture using raw mode.", disk.drive), disk.drive);
     }
 
     m_context.screen.SetDriveState (disk.drive, FullSendDriveState::Capturing);
@@ -1009,6 +1015,8 @@ void FullSendDiskSend::ReportSent (const Sending & disk)
 
     m_context.Report (disk.hasEarlier             ? std::format ("Disk {:04} is {}, a duplicate of {}. Took {}.", row.sequence, row.file, row.duplicateOf, took)
                       : !row.duplicateOf.empty()  ? std::format ("Disk {:04} is {}, sent again though it matches {}. Took {}.", row.sequence, row.file, row.duplicateOf, took)
+                      : !disk.image.raw.empty() && !disk.isLikely && row.unreadable != 0
+                                                  ? std::format ("Disk {:04} is {}, a raw capture of a disk with unreadable sectors. Took {}.", row.sequence, row.file, took)
                       : !disk.image.raw.empty()   ? std::format ("Disk {:04} is {}, a raw capture of a disk that is likely copy-protected. Took {}.", row.sequence, row.file, took)
                                                   : std::format ("Disk {:04} is {}, with {} unreadable sectors. Took {}.", row.sequence, row.file, row.unreadable, took), disk.drive);
 }

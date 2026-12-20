@@ -64,7 +64,7 @@ bool DiskImagePictures::Find (const std::wstring & path, std::shared_ptr<const D
 
 
     outPicture.reset();
-    outResult.clear();
+    outResult = DescribeRecord (record, isUserSet);
 
     if (found)
     {
@@ -79,7 +79,6 @@ bool DiskImagePictures::Find (const std::wstring & path, std::shared_ptr<const D
         }
 
         outPicture = image;
-        outResult  = DescribeRecord (record, isUserSet);
     }
 
     return found;
@@ -160,6 +159,10 @@ bool DiskImagePictures::Read (const std::wstring & path, RgbaImage & outPicture,
 
     hr = m_store.Find (file, png, outRecord, outIsUserSet);
     CHR (hr);
+
+    //  A disk the boot check didn't test has a record and no picture, and
+    //  isn't queued again.
+    BAIL_OUT_IF (png.empty() && !outRecord.verdict.empty(), S_OK);
 
     if (png.empty())
     {
@@ -335,6 +338,35 @@ bool DiskImagePictures::HasThumbnail (const std::wstring & path)
 
 Error:
     return SUCCEEDED (hr) && !png.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImagePictures::IsChecked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskImagePictures::IsChecked (const std::wstring & path)
+{
+    HRESULT            hr        = S_OK;
+    std::vector<Byte>  png;
+    ThumbnailRecord    record;
+    bool               isUserSet = false;
+    bool               isImage   = IsCandidate (path);
+
+
+
+    BAIL_OUT_IF (!isImage, S_OK);
+
+    hr = m_store.Find (path, png, record, isUserSet);
+    CHR (hr);
+
+Error:
+    return SUCCEEDED (hr) && (!png.empty() || !record.verdict.empty());
 }
 
 
