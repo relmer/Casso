@@ -672,7 +672,7 @@ public:
         auto  session = rig.Run();
 
         Assert::IsTrue (rig.io.files["C:\\Box\\0001.woz"] == rig.link.rawWoz, L"The image is the capture");
-        Assert::IsTrue (rig.io.files["C:\\Box\\0001.woz.reads"] == rig.link.rawReads, L"The reads are beside it");
+        Assert::IsTrue (rig.io.files["C:\\Box\\0001.reads"] == rig.link.rawReads, L"The reads are beside it");
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size(), L"The reads have no row");
         Assert::AreEqual (std::string ("weak 3, 11"), session->GetManifest().GetRows()[0].marks, L"The row has the capture's marks");
         Assert::IsTrue (rig.link.noted == std::vector<std::string> { "C:\\Box\\0001.woz" }, L"The image is noted for the boot check");
@@ -1269,7 +1269,7 @@ public:
                         L"The Apple's screen has the capture while it runs");
         Assert::IsTrue (session->GetScreen().maps[0].empty(), L"No map of bad sectors");
         Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.woz.unreadable.txt"), L"No list of unreadable sectors");
-        Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.woz.reads"), L"No reads file when the link has no reads");
+        Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.reads"), L"No reads file when the link has no reads");
 
         FullSendSnapshot  snapshot = rig.status.GetSnapshot();
 

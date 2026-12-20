@@ -1920,8 +1920,8 @@ public:
         Assert::IsTrue (snapshot.drives[0].elapsed > 0.0 && snapshot.drives[0].elapsed <= took);
         Assert::AreEqual (std::string ("Slot 6 Drive 1"), snapshot.drives[0].title);
 
-        Assert::IsTrue (fileIo.files.contains (std::string (kImage) + ".reads"), L"the reads are saved beside the WOZ");
-        AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at (std::string (kImage) + ".reads"), positions));
+        Assert::IsTrue (fileIo.files.contains ("C:\\Captures\\Slot 6 Drive 1.reads"), L"the reads are saved beside the WOZ");
+        AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at ("C:\\Captures\\Slot 6 Drive 1.reads"), positions));
         Assert::IsFalse (positions.empty());
 
         session.reset();

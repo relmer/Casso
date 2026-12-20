@@ -100,7 +100,6 @@ HRESULT FullSendManifestFile::RenameCapture (IDiskFileIo & fileIo, const std::st
     std::string       path     = folder + "\\" + FullSendManifest::kFileName;
     std::string       oldPath  = folder + "\\" + oldName;
     std::string       newPath  = folder + "\\" + newName;
-    std::string       reads    = ".reads";
     FullSendManifest  manifest;
     bool              exists   = false;
     bool              isListed = false;
@@ -124,11 +123,7 @@ HRESULT FullSendManifestFile::RenameCapture (IDiskFileIo & fileIo, const std::st
     hr = fileIo.RenameWithoutReplacing (oldPath, newPath);
     CHR (hr);
 
-    if (fileIo.Exists (oldPath + reads) && !fileIo.Exists (newPath + reads))
-    {
-        hr = fileIo.RenameWithoutReplacing (oldPath + reads, newPath + reads);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+    RenameReads (fileIo, oldPath, newPath);
 
     manifest.RenameImage (oldName, newName);
 
@@ -139,6 +134,46 @@ HRESULT FullSendManifestFile::RenameCapture (IDiskFileIo & fileIo, const std::st
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendManifestFile::RenameReads
+//
+//  A WOZ's reads file is renamed with it. A sector image has no reads, so
+//  foo.dsk's rename doesn't touch foo.woz's. One with the old
+//  foo.woz.reads name is renamed to the foo.reads form. A failed rename is
+//  ignored, since the image is renamed already.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendManifestFile::RenameReads (IDiskFileIo & fileIo, const std::string & oldImage, const std::string & newImage)
+{
+    HRESULT      hr       = S_OK;
+    std::string  newReads = FullSendFolder::GetReadsName (newImage);
+    std::string  oldReads = FullSendFolder::GetReadsName (oldImage);
+    std::string  ext      = std::filesystem::path (oldImage).extension().string();
+
+
+
+    BAIL_OUT_IF (_stricmp (ext.c_str(), FullSendFolder::kRawExtension) != 0, S_OK);
+
+    if (!fileIo.Exists (oldReads))
+    {
+        oldReads = FullSendFolder::GetOldReadsName (oldImage);
+    }
+
+    BAIL_OUT_IF (!fileIo.Exists (oldReads) || fileIo.Exists (newReads), S_OK);
+
+    hr = fileIo.RenameWithoutReplacing (oldReads, newReads);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+Error:
+    return;
 }
 
 

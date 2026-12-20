@@ -39,6 +39,10 @@ public:
     //  for a file with no raw capture's row, or when newName exists.
     static HRESULT  RenameCapture (IDiskFileIo & fileIo, const std::string & folder, const std::string & oldName, const std::string & newName, bool & outRenamed);
 
+    //  A raw capture's reads file, foo.reads or the older foo.woz.reads,
+    //  renamed to follow its image, which is renamed already.
+    static void     RenameReads (IDiskFileIo & fileIo, const std::string & oldImage, const std::string & newImage);
+
     //  A file in `folder` deleted: what NoteDelete removed and changed is
     //  returned, for NoteRestore when the file is restored. Each writes the
     //  manifest only when it changes it.
