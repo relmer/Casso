@@ -323,7 +323,8 @@ void ExplorerTabManager::SelectInFolder (const std::wstring & path)
 //
 //  ExplorerTabManager::OpenPathInNewTab
 //
-//  Opens a folder, a disk image, or a file's folder in a new tab.
+//  Opens a folder, a disk image, or a file's folder in a new tab. A location
+//  that a tab already shows is switched to instead of opened again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -335,20 +336,10 @@ void ExplorerTabManager::OpenPathInNewTab (const std::wstring & path)
 
 
 
-    //  The Recycle Bin, by its name or the shell's, in the tab that already
-    //  shows it if there is one.
+    //  The Recycle Bin, by its name or the shell's.
     if (_wcsicmp (path.c_str(), TreeModel::GetRootLabel (Location::kRecycleBinId).c_str()) == 0 || _wcsicmp (path.c_str(), L"shell:RecycleBinFolder") == 0)
     {
-        for (size_t tab = 0; tab < m_context.browser.GetBrowserModel().GetTabCount(); tab++)
-        {
-            if (m_context.browser.GetBrowserModel().GetTab (tab).location.kind == Location::Kind::RecycleBin)
-            {
-                SwitchToTab (tab);
-                return;
-            }
-        }
-
-        m_context.browser.GetNavigator().OpenInNewTab (Location::MakeRecycleBin());
+        OpenOrSwitchToTab (Location::MakeRecycleBin());
         return;
     }
 
@@ -359,7 +350,7 @@ void ExplorerTabManager::OpenPathInNewTab (const std::wstring & path)
         HRESULT   hr          = m_context.shellVerbs.GetShellItemName (path, shellFolder.label);
 
         IGNORE_RETURN_VALUE (hr, S_OK);
-        m_context.browser.GetNavigator().OpenInNewTab (shellFolder);
+        OpenOrSwitchToTab (shellFolder);
         return;
     }
 
@@ -393,24 +384,55 @@ void ExplorerTabManager::OpenPathInNewTab (const std::wstring & path)
 
     if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
     {
-        m_context.browser.GetNavigator().OpenInNewTab (Location::MakeHostFolder (full));
+        OpenOrSwitchToTab (Location::MakeHostFolder (full));
     }
     else if (HostFolderReader::IsSupportedImage (full))
     {
-        m_context.browser.GetNavigator().OpenInNewTab (Location::MakeDiskImage (full));
+        OpenOrSwitchToTab (Location::MakeDiskImage (full));
     }
     else if (m_context.browser.GetHostFolders().IsArchive (full))
     {
-        m_context.browser.GetNavigator().OpenInNewTab (Location::MakeShellFolder (full, std::filesystem::path (full).filename().wstring()));
+        OpenOrSwitchToTab (Location::MakeShellFolder (full, std::filesystem::path (full).filename().wstring()));
     }
     else
     {
         //  A file opens its folder with the file selected and previewed.
         std::wstring  folder = BrowserRowPaths::GetParentFolder (full);
 
-        m_context.browser.GetNavigator().OpenInNewTab (Location::MakeHostFolder (folder));
+        OpenOrSwitchToTab (Location::MakeHostFolder (folder));
         m_context.listPane.SelectWhenListed (folder, { std::filesystem::path (full).filename().wstring() });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerTabManager::OpenOrSwitchToTab
+//
+//  Switches to the first tab that shows the location, or opens a new tab on
+//  it when none does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTabManager::OpenOrSwitchToTab (const Location & location)
+{
+    size_t  tabCount = m_context.browser.GetBrowserModel().GetTabCount();
+
+
+
+    for (size_t tab = 0; tab < tabCount; tab++)
+    {
+        if (m_context.browser.GetBrowserModel().GetTab (tab).location == location)
+        {
+            SwitchToTab (tab);
+            return;
+        }
+    }
+
+    m_context.browser.GetNavigator().OpenInNewTab (location);
 }
 
 

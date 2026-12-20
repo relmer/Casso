@@ -51,6 +51,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Switch to the tab already open on a folder or disk image when a command
+  line, a copied folder, or a shell folder name opens it, instead of adding
+  another tab.
 - Stop a running search when a new search starts.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
