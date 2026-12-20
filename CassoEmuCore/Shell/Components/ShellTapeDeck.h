@@ -59,6 +59,7 @@ public:
 
     // With the desk scene, the recorder is on the desk or in the drive dock.
     bool          IsRecorderDocked       () const;
+    bool          IsRecorderOnDriveBar   () const;
     bool          IsRecorderOnDesk       () const { return IsTapeRecorderShown() && !IsRecorderDocked(); }
     bool          IsRecorderConnected    () const { return m_tapeRecorderConnected; }
     void          SetRecorderConnected   (bool connected) { m_tapeRecorderConnected = connected; }

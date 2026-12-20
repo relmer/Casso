@@ -317,8 +317,8 @@ private:
     static constexpr int       s_kDriveBarPadDp       = 6;
     static constexpr float     s_kDriveBarBaseScale   = 1.2f;   // the widgets' size at a zoom of 100%
     static constexpr int       s_kDriveBarArrowDp     = 14;
-    static constexpr int       s_kDriveBarEdgeDp      = 8;
     static constexpr int       s_kDriveBarMinBoxGapDp = 6;
+    static constexpr int       s_kDriveBarMaxBoxGapDp = 72;     // three quarters of an inch
 
     // One class box's width at a zoom of 100%, measured at the last layout,
     // which caps the zoom so every box fits in the window.
