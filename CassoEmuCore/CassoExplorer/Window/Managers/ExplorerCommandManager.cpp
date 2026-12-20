@@ -136,13 +136,26 @@ bool ExplorerCommandManager::IsCommandBarEntryAvailable (int index) const
 std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
 {
     CassoExplorerBrowser  & browser = m_context.browser;
-    int                     count   = browser.GetPreviewer().GetPreview().rosterCharacters;
+    const PreviewContent  & preview = browser.GetPreviewer().GetPreview();
+    int                     count   = preview.rosterCharacters;
+    bool                    locked  = false;
+    HRESULT                 hr      = S_OK;
 
 
 
     if (count < 0)
     {
         return L"The file isn't a Wizardry roster.";
+    }
+
+    //  A disk image previewed from its folder has its characters edited in
+    //  the image.
+    if (!preview.rosterImage.empty())
+    {
+        hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.rosterImage, locked);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        return RosterEditSession::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count);
     }
 
     return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count);

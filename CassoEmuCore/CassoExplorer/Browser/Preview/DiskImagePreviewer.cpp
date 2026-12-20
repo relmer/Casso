@@ -480,6 +480,12 @@ bool DiskImagePreviewer::PreviewSavedGame (const std::wstring & imagePath, const
         return false;
     }
 
+    m_previewParts.preview.rosterImage        = imagePath;
+    m_previewParts.preview.rosterFile         = scenario->name;
+    m_previewParts.preview.rosterCatalogIndex = scenario->catalogIndex;
+    m_previewParts.preview.rosterVolume       = listing.volumeName;
+    m_previewParts.preview.rosterReadOnly     = listing.isReadOnly;
+
     return true;
 }
 

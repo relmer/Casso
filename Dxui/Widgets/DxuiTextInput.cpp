@@ -5,6 +5,7 @@
 #include "Core/DxuiClipboard.h"
 #include "Widgets/DxuiContextMenu.h"
 #include "Window/DxuiHwndSource.h"
+#include "Core/DxuiUnicodeSymbols.h"
 
 
 static constexpr float     s_kPadLeftDip          = 6.0f;
@@ -293,6 +294,14 @@ bool DxuiTextInput::OnKey (WPARAM vk)
 
 
     BAIL_OUT_IF (!isActive, S_OK);
+
+    if (m_spin && !shift && !ctrl && (vk == VK_UP || vk == VK_DOWN))
+    {
+        m_spinPressed = (vk == VK_UP) ? 1 : -1;
+        Step (m_spinPressed);
+        consumed = true;
+        BAIL_OUT_IF (consumed, S_OK);
+    }
 
     standard = DxuiCommandRouter::TranslateKey (vk, ctrl, IsAltKeyDown(), shift);
 
@@ -585,6 +594,35 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
 
         hr = text.DrawString (m_trailGlyph, x + w - m_scaler.ToPxf (s_kTrailCenterDip) - boxW * 0.5f, y, boxW, h,
                               (fgArgb & 0x00FFFFFFu) | 0xC8000000u, m_scaler.ToPxf (s_kTrailGlyphDip), m_trailFace,
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    //  The spin arrows, one above the other.
+    if (m_spin)
+    {
+        RECT      spin  = GetSpinRect();
+        float     halfH = h * 0.5f;
+        float     spinW = (float) (spin.right - spin.left);
+        int       held  = IsSpinHeld() ? m_spinPressed : 0;
+        int       lit   = (held != 0) ? held : m_spinHover;
+        uint32_t  wash  = (fgArgb & 0x00FFFFFFu) | ((held != 0) ? 0x30000000u : 0x18000000u);
+
+        //  A wash under the arrow the pointer is on, darker while it is held
+        //  down by the mouse or its key.
+        if (lit != 0 && m_enabled)
+        {
+            painter.FillRoundedRect ((float) spin.left + 1.0f, (lit > 0) ? y + 1.0f : y + halfH, spinW - 2.0f, halfH - 1.0f,
+                                     m_scaler.ToPxf (DxuiTheme::kCornerRadiusDip), wash);
+        }
+
+        hr = text.DrawString (s_kpszMdl2ChevronUp, (float) spin.left, y, (float) (spin.right - spin.left), halfH,
+                              (fgArgb & 0x00FFFFFFu) | 0xC8000000u, m_scaler.ToPxf (s_kSpinGlyphDip), L"Segoe MDL2 Assets",
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        hr = text.DrawString (s_kpszMdl2ChevronDown, (float) spin.left, y + halfH, (float) (spin.right - spin.left), halfH,
+                              (fgArgb & 0x00FFFFFFu) | 0xC8000000u, m_scaler.ToPxf (s_kSpinGlyphDip), L"Segoe MDL2 Assets",
                               DxuiTextHAlign::Center, DxuiTextVAlign::Center);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
@@ -1333,7 +1371,97 @@ float DxuiTextInput::GetRightPadPx() const
         pad = (std::max) (pad, m_scaler.ToPxf (s_kClearCenterDip + s_kTrailBoxDip * 0.5f));
     }
 
+    if (m_spin)
+    {
+        pad = (std::max) (pad, m_scaler.ToPxf (s_kSpinDip));
+    }
+
     return pad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSpinRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiTextInput::GetSpinRect() const
+{
+    int  width = (int) std::lround (m_scaler.ToPxf (s_kSpinDip));
+
+
+
+    return RECT { m_boundsDip.right - width, m_boundsDip.top, m_boundsDip.right, m_boundsDip.bottom };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSpinPart
+//
+//  +1 over the up arrow, -1 over the down arrow, 0 elsewhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiTextInput::GetSpinPart (POINT pointDip) const
+{
+    int  part = 0;
+
+
+
+    if (IsOverSpin (pointDip))
+    {
+        part = (pointDip.y < (m_boundsDip.top + m_boundsDip.bottom) / 2) ? 1 : -1;
+    }
+
+    return part;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Step
+//
+//  Adds delta to the field's number, kept within the spin range. Text that
+//  isn't a number steps from the range's low end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTextInput::Step (int delta)
+{
+    long long  value = m_spinMin;
+    wchar_t  * end   = nullptr;
+
+
+
+    if (!m_text.empty())
+    {
+        long long  parsed = wcstoll (m_text.c_str(), &end, 10);
+
+        if (end != nullptr && *end == L'\0')
+        {
+            value = parsed + delta;
+        }
+    }
+
+    value = (std::clamp) (value, (long long) m_spinMin, (long long) m_spinMax);
+
+    RecordEdit (EditKind::Other);
+    m_text   = std::to_wstring (value);
+    m_anchor = 0;
+    m_caret  = m_text.size();
+    ResetBlink();
+    FireChange();
 }
 
 
@@ -1642,11 +1770,18 @@ bool DxuiTextInput::OnMouse (const DxuiMouseEvent & ev)
         {
             SetMouseHover (ev.positionDip.x, ev.positionDip.y);
             m_clearHover = IsOverClear (ev.positionDip);
+            m_spinHover  = GetSpinPart (ev.positionDip);
         }
 
         break;
     case DxuiMouseEventKind::Down:
-        if (ev.button == DxuiMouseButton::Left && IsOverClear (ev.positionDip))
+        if (ev.button == DxuiMouseButton::Left && m_enabled && IsOverSpin (ev.positionDip))
+        {
+            m_spinPressed = GetSpinPart (ev.positionDip);
+            Step (m_spinPressed);
+            handled = true;
+        }
+        else if (ev.button == DxuiMouseButton::Left && IsOverClear (ev.positionDip))
         {
             //  The X empties the field and tells the host, as typing would.
             m_text.clear();
@@ -1666,7 +1801,12 @@ bool DxuiTextInput::OnMouse (const DxuiMouseEvent & ev)
 
         break;
     case DxuiMouseEventKind::Up:
-        if (ev.button == DxuiMouseButton::Left)
+        if (ev.button == DxuiMouseButton::Left && m_spinPressed != 0)
+        {
+            m_spinPressed = 0;
+            handled       = true;
+        }
+        else if (ev.button == DxuiMouseButton::Left)
         {
             handled = OnLButtonUp (ev.positionDip.x, ev.positionDip.y);
         }
@@ -1698,7 +1838,11 @@ LPCWSTR DxuiTextInput::GetCursorForPoint (POINT clientPx) const
 
 
 
-    if (HitTest (clientPx.x, clientPx.y))
+    if (IsOverSpin (clientPx))
+    {
+        cursor = IDC_ARROW;
+    }
+    else if (HitTest (clientPx.x, clientPx.y))
     {
         cursor = IDC_IBEAM;
     }
@@ -1729,6 +1873,11 @@ bool DxuiTextInput::OnKey (const DxuiKeyEvent & ev)
     if (ev.kind == DxuiKeyEventKind::Char)
     {
         handled = OnChar ((wchar_t) ev.vk);
+    }
+    else if (ev.kind == DxuiKeyEventKind::Up && m_spinPressed != 0 && (ev.vk == VK_UP || ev.vk == VK_DOWN))
+    {
+        m_spinPressed = 0;
+        handled       = true;
     }
     else if (ev.kind == DxuiKeyEventKind::Down && menuKey && m_focused && m_enabled)
     {

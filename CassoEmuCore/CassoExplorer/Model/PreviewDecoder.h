@@ -242,6 +242,15 @@ struct PreviewContent
     //  opens; -1 for any other file.
     int                        rosterCharacters = -1;
 
+    //  A disk image previewed from its folder as its saved game: the image,
+    //  the roster file on it and its catalog index, the volume's name, and whether the volume can't
+    //  be written. The image is empty when the roster is a file the list has open.
+    std::wstring  rosterImage;
+    std::string   rosterFile;
+    size_t        rosterCatalogIndex = 0;
+    std::string   rosterVolume;
+    bool          rosterReadOnly     = false;
+
     //  The views in View as besides the default, the current one, and the
     //  default's name.
     std::vector<ViewChoice>    viewChoices;

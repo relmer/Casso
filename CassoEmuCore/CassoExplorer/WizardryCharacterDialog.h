@@ -33,7 +33,7 @@ public:
     bool     OnKey             (const DxuiKeyEvent & ev) override;
     LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
 
-    static constexpr int  kListWidthDip = 230;
+    static constexpr int  kListWidthDip = 300;
     static constexpr int  kGapDip       = 16;
 
 private:
@@ -80,7 +80,7 @@ private:
     void  ShowJoinMenu     ();
     bool  Commit           ();
 
-    static constexpr int  s_kWidthDip     = 800;
+    static constexpr int  s_kWidthDip     = 870;
     static constexpr int  s_kHeightDip    = 700;
     static constexpr int  s_kShortDip     = 70;
     static constexpr int  s_kMediumDip    = 110;
@@ -133,6 +133,7 @@ private:
     DxuiButton                m_returnToTown  { L"Return to town" };
     DxuiButton                m_joinParty     { L"Join party..." };
     DxuiButton                m_restore       { L"Restore" };
+    DxuiButton                m_undo          { L"Undo changes" };
     DxuiLabel                 m_note;
     AppleFilePropertiesPanel  m_rows;
     WizardryCharacterPanel  * m_body          = nullptr;

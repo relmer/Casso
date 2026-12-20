@@ -5,6 +5,7 @@
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
+#include "CassoExplorer/Window/Managers/ExplorerCommandManager.h"
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
@@ -192,11 +193,30 @@ public:
             && std::equal (payload.bytes.begin(), payload.bytes.end(), bytes.begin(), bytes.end());
     }
 
+    //  The image is copied beside itself before its first write, so the
+    //  edits can be undone by hand.
     Outcome  Write (std::span<const Byte> bytes) override
     {
-        DiskOperations::Result  result  = m_operations.RewriteFile (m_image, m_name, bytes);
+        DiskOperations::Result  result;
         Outcome                 outcome;
+        HRESULT                 hr      = S_OK;
 
+
+
+        if (!m_backedUp)
+        {
+            hr = BackUp();
+
+            if (FAILED (hr))
+            {
+                outcome.message = std::format (L"The disk wasn't changed: a backup copy of it couldn't be saved ({:#010x}).", (unsigned) hr);
+                return outcome;
+            }
+
+            m_backedUp = true;
+        }
+
+        result            = m_operations.RewriteFile (m_image, m_name, bytes);
         outcome.succeeded = SUCCEEDED (result.hr);
         outcome.message   = TextEncoding::NarrowToWide (result.message);
 
@@ -204,10 +224,33 @@ public:
     }
 
 private:
+    //  "<name> backup <date> <time><extension>" in the image's folder.
+    HRESULT  BackUp()
+    {
+        IDiskFileIo           & io    = m_operations.GetFileIo();
+        std::filesystem::path   image = TextEncoding::NarrowToWide (m_image);
+        std::vector<Byte>       bytes;
+        HRESULT                 hr    = io.ReadAllBytes (m_image, bytes);
+        auto                    now   = std::chrono::zoned_time { std::chrono::current_zone(), std::chrono::floor<std::chrono::seconds> (std::chrono::system_clock::now()) };
+
+
+
+        if (FAILED (hr))
+        {
+            return hr;
+        }
+
+        m_backup = TextEncoding::WideToNarrow ((image.parent_path() / (image.stem().wstring() + std::format (L" backup {:%Y-%m-%d %H%M%S}", now) + image.extension().wstring())).wstring());
+
+        return io.WriteAllBytes (m_backup, bytes);
+    }
+
     DiskOperations  & m_operations;
     std::string       m_image;
     std::string       m_name;
     size_t            m_catalogIndex = 0;
+    std::string       m_backup;
+    bool              m_backedUp     = false;
 };
 
 
@@ -227,7 +270,9 @@ void ExplorerProperties::ShowWizardryCharacters()
 {
     CassoExplorerBrowser    & browser    = m_context.browser;
     std::vector<FileEntry>    entries;
+    const PreviewContent    & preview    = browser.GetPreviewer().GetPreview();
     std::string               image      = TextEncoding::WideToNarrow (browser.GetLocation().path);
+    std::string               volume     = browser.GetListing().volumeName;
     std::string               entryPath;
     std::wstring              fileName;
     std::wstring              reason;
@@ -238,17 +283,29 @@ void ExplorerProperties::ShowWizardryCharacters()
 
 
 
-    browser.GetSelection().GetSelectedEntries (entries);
+    reason = m_context.commandManager.GetEditCharactersBlock();
 
-    reason = RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(),
-                                                    browser.IsAppleDriveLocation(), browser.GetPreviewer().GetPreview().rosterCharacters);
+    //  A disk image previewed from its folder has its roster file in the
+    //  preview; a file in the list is the selected one.
+    if (!preview.rosterImage.empty())
+    {
+        image  = TextEncoding::WideToNarrow (preview.rosterImage);
+        volume = preview.rosterVolume;
+        entries.emplace_back();
+        entries[0].name         = preview.rosterFile;
+        entries[0].catalogIndex = preview.rosterCatalogIndex;
+    }
+    else
+    {
+        browser.GetSelection().GetSelectedEntries (entries);
+    }
 
     if (entries.size() != 1 || !reason.empty())
     {
         return;
     }
 
-    entryPath = BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]);
+    entryPath = preview.rosterImage.empty() ? BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]) : entries[0].name;
     fileName  = TextEncoding::NarrowToWide (entries[0].name);
     result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
     hr        = SUCCEEDED (result.hr) ? session.Open (payload.bytes, fileName) : result.hr;
@@ -261,7 +318,7 @@ void ExplorerProperties::ShowWizardryCharacters()
 
     {
         ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
-        std::wstring       title = std::format (L"Characters on {}:{}", TextEncoding::NarrowToWide (browser.GetListing().volumeName), fileName);
+        std::wstring       title = std::format (L"Characters on {}:{}", TextEncoding::NarrowToWide (volume), fileName);
 
         if (WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target))
         {

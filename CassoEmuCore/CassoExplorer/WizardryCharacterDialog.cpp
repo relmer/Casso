@@ -218,7 +218,7 @@ void WizardryCharacterDialog::OnCreate()
     //  letter is taken.
     m_body->SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
                              { 'L', &m_level }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'X', &m_exp },
-                             { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore },
+                             { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', &m_undo },
                              { 'N', &m_list } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
@@ -294,6 +294,7 @@ void WizardryCharacterDialog::CreateFields()
 
         m_attrNames[i].SetText (s_kAttributeNames[i]);
         m_attrs[i].SetMaxLength (2);
+        m_attrs[i].SetSpinRange (WizardryCharacter::kAttributeMin, WizardryCharacter::kAttributeMax);
         m_attrs[i].SetOnChange ([this, attribute] (const std::wstring & text) { OnNumberChanged (RosterField::Attribute, attribute, text); });
     }
 
@@ -302,6 +303,9 @@ void WizardryCharacterDialog::CreateFields()
     m_show.SetSingleLineLabel (true);
     m_show.SetOnChange  ([this] (bool) { LoadPassword(); Invalidate(); });
     m_clear.SetOnClick  ([this]() { m_session->SetPassword (m_current, L""); LoadPassword(); UpdateState(); });
+
+    m_level.SetSpinRange (WizardryCharacter::kLevelMin,    WizardryCharacter::kLevelMax);
+    m_age.SetSpinRange   (WizardryCharacter::kAgeYearsMin, WizardryCharacter::kAgeYearsMax);
 
     m_level.SetOnChange  ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Level,      -1, text); });
     m_hpLeft.SetOnChange ([this] (const std::wstring & text) { OnNumberChanged (RosterField::HpLeft,     -1, text); });
@@ -321,10 +325,13 @@ void WizardryCharacterDialog::CreateFields()
     m_returnToTown.SetOnClick ([this]() { m_session->ReturnToTown (m_current); m_joinNote.clear(); LoadFields(); });
     m_joinParty.SetOnClick    ([this]() { ShowJoinMenu(); });
     m_restore.SetOnClick      ([this]() { m_session->Restore (m_current); LoadFields(); });
+    m_undo.SetOnClick         ([this]() { m_session->UndoChanges (m_current); m_joinNote.clear(); FillList(); SelectEdit (m_current); });
 
     m_list.SetTheme               (m_theme);
     m_list.SetOwnerWindow         (GetHwnd());
-    m_list.SetColumns             ({ DxuiListView::Column { L"Name", 0, true }, DxuiListView::Column { L"Level", 0 }, DxuiListView::Column { L"Class", 0 } });
+    m_list.SetColumns             ({ DxuiListView::Column { L"Name", 0 }, DxuiListView::Column { L"Level", 0 }, DxuiListView::Column { L"Class", 0, true } });
+    m_list.SetPreciseAutoFit      (true);
+    m_list.SetKeyboardColumnNav   (true);
     m_list.SetAlwaysShowSelection (true);
     m_list.SetOnSelectionChanged  ([this] (int row) { if (row >= 0 && (size_t) row < m_rowEdits.size()) { SelectEdit (m_rowEdits[(size_t) row]); } });
 }
@@ -370,6 +377,7 @@ void WizardryCharacterDialog::CreateRows()
     rows.push_back ({ &m_attrLabel,     std::move (first), true });
     rows.push_back ({ nullptr,          std::move (second) });
     rows.push_back ({ &m_locationLabel, { { &m_location, s_kMediumDip }, { &m_returnToTown, s_kButtonDip }, { &m_joinParty, s_kMediumDip }, { &m_restore, s_kMediumDip } }, true });
+    rows.push_back ({ nullptr,          { { &m_undo, s_kButtonDip } }, true });
     rows.push_back ({ &m_note,          {}, true, s_kNoteDip });
 
     m_rows.Init (std::move (rows));
@@ -419,6 +427,7 @@ void WizardryCharacterDialog::FillList()
 
     m_list.SetRows   (std::move (rows));
     m_list.SetGroups (std::move (groups));
+    m_list.FitAllColumnsToContent();
 }
 
 
@@ -639,6 +648,7 @@ void WizardryCharacterDialog::UpdateState()
     m_joinParty.SetVisible    (!edit.lost);
     m_restore.SetVisible      (edit.lost);
     m_restore.SetEnabled      (isLost);
+    m_undo.SetEnabled         (edit.IsChanged());
     m_returnToTown.SetEnabled (m_session->CanReturnToTown (m_current));
     m_joinParty.SetEnabled    (m_session->CanJoinAnyParty (m_current));
 

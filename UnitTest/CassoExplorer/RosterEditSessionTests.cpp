@@ -475,6 +475,26 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     }
 
 
+    TEST_METHOD (UndoChangesRestoresTheDiskValues)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        Open (session, bytes);
+
+        session.SetNumber   (kArthur, RosterField::Gold, -1, L"12345");
+        session.SetNumber   (kArthur, RosterField::Age,  -1, L"x");
+        session.SetPassword (kGandalf, L"NEW");
+
+        Assert::IsTrue (session.GetEdit (kArthur).IsChanged());
+
+        session.UndoChanges (kArthur);
+
+        Assert::IsFalse (session.GetEdit (kArthur).IsChanged());
+        Assert::IsTrue  (session.GetEdit (kGandalf).IsChanged());
+    }
+
+
     TEST_METHOD (JoinPartyCopiesTheSquare)
     {
         RosterEditSession  session;

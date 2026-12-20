@@ -115,6 +115,9 @@ public:
     //  A Lost character back to OK, in town.
     void                   Restore        (size_t edit);
 
+    //  The character as it is on the disk, discarding every unsaved change.
+    void                   UndoChanges    (size_t edit) { m_edits[edit].edited = m_edits[edit].original; m_edits[edit].unreadable.clear(); }
+
     //  The maze actions, for a game whose maze fields are known.
     bool                   CanReturnToTown  (size_t edit) const;
     void                   ReturnToTown     (size_t edit);
