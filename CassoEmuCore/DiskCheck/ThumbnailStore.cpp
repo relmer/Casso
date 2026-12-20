@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "DiskCheck/ThumbnailStore.h"
+
 #include "CassoLink/FullSend/FullSendDisk.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
@@ -177,21 +178,40 @@ HRESULT ThumbnailStore::WriteStreams (const std::filesystem::path & image, std::
 
     for (const auto & [name, bytes] : { std::pair (picture, png), std::pair (fields, std::span<const Byte> ((const Byte *) record.data(), record.size())) })
     {
-        HANDLE  file    = INVALID_HANDLE_VALUE;
-        DWORD   written = 0;
-        BOOL    isDone  = FALSE;
+        //  A write time of all ones on a handle stops writes through it from
+        //  moving the file's write time. Restoring the time afterward isn't
+        //  enough alone: another Casso Explorer writing the same image's
+        //  streams at the same moment reads the moved time as the original.
+        static constexpr FILETIME  s_kKeepTime = { 0xFFFFFFFF, 0xFFFFFFFF };
 
-        if (bytes.empty())
+        HANDLE                 file        = INVALID_HANDLE_VALUE;
+        DWORD                  written     = 0;
+        BOOL                   isDone      = FALSE;
+        bool                   isDelete    = bytes.empty();
+        FILE_DISPOSITION_INFO  disposition = { TRUE };
+
+        file = ::CreateFileW (name.c_str(), isDelete ? DELETE : (GENERIC_WRITE | DELETE), FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, isDelete ? OPEN_EXISTING : OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+
+        if (file == INVALID_HANDLE_VALUE && isDelete)
         {
-            isTouched = ::DeleteFileW (name.c_str()) != FALSE || isTouched;
             continue;
         }
 
-        file = ::CreateFileW (name.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         CBREx (file != INVALID_HANDLE_VALUE, HRESULT_FROM_WIN32 (::GetLastError()));
 
+        ::SetFileTime (file, nullptr, nullptr, &s_kKeepTime);
         isTouched = true;
-        isDone    = ::WriteFile (file, bytes.data(), (DWORD) bytes.size(), &written, nullptr) && written == (DWORD) bytes.size();
+
+        if (isDelete)
+        {
+            isDone = ::SetFileInformationByHandle (file, FileDispositionInfo, &disposition, sizeof (disposition));
+        }
+        else
+        {
+            isDone = ::WriteFile (file, bytes.data(), (DWORD) bytes.size(), &written, nullptr) && written == (DWORD) bytes.size() && ::SetEndOfFile (file);
+        }
+
         ::CloseHandle (file);
 
         CBREx (isDone, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT));
@@ -539,13 +559,18 @@ bool ThumbnailStore::IsUserChange (const std::filesystem::path & file)
 
 HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std::span<const Byte> png, const ThumbnailRecord & record, bool isUserSet) const
 {
-    HRESULT            hrPng    = S_OK;
-    HRESULT            hrFields = S_OK;
-    HRESULT            hrWrite  = S_OK;
+    HRESULT            hrPng        = S_OK;
+    HRESULT            hrFields     = S_OK;
+    HRESULT            hrParse      = S_OK;
+    HRESULT            hrWrite      = S_OK;
     std::vector<Byte>  stream;
     std::vector<Byte>  fields;
-    std::string        wanted   = FormatStreamRecord (record, isUserSet);
-    bool               isSame   = false;
+    std::string        wanted       = FormatStreamRecord (record, isUserSet);
+    bool               isSame       = false;
+    bool               isValid      = false;
+    ThumbnailRecord    streamRecord;
+    bool               streamIsUser = false;
+    int                streamClears = 0;
 
 
 
@@ -555,7 +580,21 @@ HRESULT ThumbnailStore::RefreshStreams (const std::filesystem::path & image, std
     //  A record with no picture matches a file with no picture's stream.
     isSame = (SUCCEEDED (hrPng) || png.empty()) && std::equal (stream.begin(), stream.end(), png.begin(), png.end());
 
-    if (!isSame || FAILED (hrFields) || std::string (fields.begin(), fields.end()) != wanted)
+    //  Streams with a current thumbnail of the same kind are left as they
+    //  are, even when this cache's picture or record differs, as a disk
+    //  booted on another machine does. Each Casso Explorer has its own cache,
+    //  so two of them showing one folder would otherwise overwrite each
+    //  other's streams without end.
+    if (SUCCEEDED (hrPng) && !stream.empty() && SUCCEEDED (hrFields) && !png.empty())
+    {
+        hrParse = ParseRecord (fields, streamRecord, streamIsUser, streamClears);
+        isValid = SUCCEEDED (hrParse)
+                  && streamIsUser == isUserSet
+                  && streamClears >= GetClears()
+                  && IsCurrent (streamRecord, streamIsUser);
+    }
+
+    if (!isValid && (!isSame || FAILED (hrFields) || std::string (fields.begin(), fields.end()) != wanted))
     {
         hrWrite = WriteStreams (image, png, wanted);
         IGNORE_RETURN_VALUE (hrWrite, S_OK);

@@ -6,14 +6,15 @@
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Floppy35/CycleClock.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/Iwm.h"
 #include "Machines/Apple2/Common/Disk2NibbleEngine.h"
 #include "Machines/Apple2/Common/Disk2AddressMarkWatcher.h"
 #include "Machines/Apple2/Common/DiskAccessLog.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
 
 
+class IDiskPort;
 class IDriveAudioSink;
 class IDisk2EventSink;
 
@@ -121,15 +122,14 @@ public:
     // not a Disk II card: the switches go to an `Iwm`, whose two drives are
     // this controller's drives, read and written a cell at a time. Off by
     // default, for a Disk II card.
-    void   SetIwmMode (bool v) { m_iwmMode = v; }
+    void   SetIwmMode (bool v);
     bool   IsIwmMode  () const { return m_iwmMode; }
-    Iwm  & GetIwm     ()       { return m_iwm; }
+    Iwm  & GetIwm     ()       { return *m_iwm; }
 
-    //  A SmartPort chain on the //c's disk port. Each access to the IWM's
-    //  switches goes to it after the controller, and its byte replaces the
-    //  controller's for drive 2 while it has the bus. On the //c Plus it
-    //  also enables the drives (IDiskPortHook). Caller-owned.
-    void   SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
+    //  A chain on the //c's or //c Plus's disk port. The port has the IWM,
+    //  and the controller's drives are the IWM's 5.25-inch drives through
+    //  it. Caller-owned.
+    void   SetPort    (IDiskPort * port);
 
     // Whether the guest accessed the controller's switches since the last
     // call, with a floppy enabled, its motor on, and the drive not set to
@@ -185,7 +185,7 @@ public:
     // longer advances the engine bit cursor (the catch-up does it on
     // demand). Pass nullptr for tests that drive the controller
     // without a real CPU.
-    void   SetCpuCycleSource (const uint64_t * cycleSource) noexcept { m_cpuCycleSource = cycleSource; m_lastCpuSync = (cycleSource != nullptr) ? *cycleSource : 0; }
+    void   SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz = kAppleCpuClock) noexcept;
 
     // Inspectors used by Phase 9 tests.
     int       GetActiveDrive          () const { return m_activeDrive; }
@@ -210,7 +210,6 @@ public:
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
 private:
-    bool  PollFloppyEnable      ();
     void  NoteAccess            (bool isEnabled);
     void  HandleSwitch          (int offset);
     void  HandlePhase           (int phase, bool on);
@@ -266,8 +265,12 @@ private:
     bool                 m_q6           = false;
     bool                 m_q7           = false;
 
-    // One of the //c IWM's two drives: its phases step the drive's head,
-    // its cells are the drive's engine, and its enable runs the motor.
+    // One of the //c IWM's 5.25-inch drives: its phases step the drive's
+    // head, its cells are the drive's engine, and its enable runs the motor.
+    // A cell is four CPU cycles on the IWM's clock, which isn't a whole
+    // number of nanoseconds: each cell is the quotient, and one nanosecond
+    // longer each time the remainders add up to the clock rate, so a cell
+    // doesn't end later than its CPU cycle.
     class IwmDrive : public IDiskDriveBus
     {
     public:
@@ -278,19 +281,17 @@ private:
         Byte      ReadCell   (uint64_t cellEndNs) override;
         void      WriteCell  (Byte bit, uint64_t cellEndNs) override;
         void      Advance    (uint64_t elapsedNs) override { (void) elapsedNs; }
-        uint32_t  GetCellNs  () const override { return m_controller.GetIwmCellNs(); }
+        uint32_t  GetCellNs  () const override;
         void      SetEnabled (bool isEnabled) override;
 
     private:
-        Disk2Controller  & m_controller;
-        int                m_drive = 0;
-    };
+        void      EndCell    ();
 
-    // The IWM's time is the CPU's cycles at a thousand nanoseconds a cycle,
-    // near enough to real time at the //c's 1.02 MHz for its one-second
-    // motor timer. A cell is four cycles, as a Disk II card's is.
-    static constexpr uint64_t  kIwmNsPerCycle = 1000;
-    static constexpr uint32_t  kIwmCellNs     = Disk2NibbleEngine::kCyclesPerBit * kIwmNsPerCycle;
+        Disk2Controller  & m_controller;
+        int                m_drive     = 0;
+        uint64_t           m_carry     = 0;
+        bool               m_isEnabled = false;
+    };
 
     // The drive lag: a Disk II engine adds one sequencer clock every 62
     // cells read, and an IWM read cell is 8 ns longer. Both are about 0.2%.
@@ -299,19 +300,22 @@ private:
 
     bool                       m_isDriveLagOn = true;
 
-    Byte      AccessIwm    (int offset, bool isWrite, Byte value);
-    uint64_t  GetIwmNow    ();
-    void      OnIwmPhases  (int drive, uint8_t phases);
-    void      OnIwmEnable  (int drive, bool isEnabled);
-    void      SyncIwmMotor ();
-    void      TickIwm      (uint32_t cpuCycles);
+    Byte          AccessIwm      (int offset, bool isWrite, Byte value);
+    CycleClock  & GetIwmClock    ();
+    uint32_t      GetIwmHz       () const;
+    bool          IsFloppyDriven () const;
+    void          OnIwmPhases    (int drive, uint8_t phases);
+    void          OnIwmEnable    (int drive, bool isEnabled);
+    void          SyncIwmMotor   ();
+    void          TickIwm        (uint32_t cpuCycles);
 
     bool                               m_iwmMode    = false;
-    IDiskPortHook                    * m_portHook   = nullptr;
-    Iwm                                m_iwm;
+    IDiskPort                        * m_port       = nullptr;
+    std::unique_ptr<Iwm>               m_ownedIwm;
+    Iwm                              * m_iwm        = nullptr;
+    CycleClock                         m_clock;
     std::array<IwmDrive, kDriveCount>  m_iwmDrives  { IwmDrive { *this, 0 }, IwmDrive { *this, 1 } };
     std::array<bool, kDriveCount>      m_iwmEnabled = {};
-    uint64_t                           m_iwmCycles  = 0;
 
     DiskImage            m_disks[kDriveCount];
     DiskImage *          m_activeDisk[kDriveCount] = { nullptr, nullptr };

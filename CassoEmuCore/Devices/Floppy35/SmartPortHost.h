@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Floppy35/CycleClock.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/Iwm.h"
 #include "Devices/Floppy35/SmartPortBus.h"
@@ -42,7 +43,7 @@ public:
     void  Reset ();
 
     //  The Apple's cycle count and clock rate.
-    void  SetHostClock (const uint64_t * cycles, uint32_t clockHz);
+    void  SetHostClock (const uint64_t * cycles, uint32_t clockHz) { m_clock.SetSource (cycles, clockHz); }
 
     //  A drive added to the end of the chain.
     void  AddDrive (std::unique_ptr<UniDisk35Drive> drive);
@@ -55,17 +56,11 @@ public:
     SmartPortBus        & GetBus        () { return m_bus; }
     const SmartPortBus  & GetBus        () const { return m_bus; }
     Iwm                 & GetIwm        () { return m_iwm; }
+    CycleClock          & GetClock      () { return m_clock; }
 
 private:
-    uint64_t  GetNowNs ();
-
     Iwm                                           m_iwm;
     SmartPortBus                                  m_bus;
     std::vector<std::unique_ptr<UniDisk35Drive>>  m_drives;
-    const uint64_t                              * m_hostCycles  = nullptr;
-    uint32_t                                      m_hostHz      = 0;
-    uint64_t                                      m_epochCycles = 0;
-    uint64_t                                      m_epochNs     = 0;
-    uint64_t                                      m_lastNs      = 0;
-    uint64_t                                      m_lastCycles  = 0;
+    CycleClock                                    m_clock;
 };

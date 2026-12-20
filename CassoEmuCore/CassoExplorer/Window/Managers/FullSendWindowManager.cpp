@@ -430,6 +430,31 @@ bool FullSendWindowManager::IsFullSendRunning()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendWindowManager::IsAnyWindowShown
+//
+//  True when a Full Send window is on screen and not minimized.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendWindowManager::IsAnyWindowShown() const
+{
+    for (const auto & [connection, dialog] : m_fullSendWindows)
+    {
+        if (dialog != nullptr && dialog->IsCreated() && IsWindowVisible (dialog->GetHwnd()) && !IsIconic (dialog->GetHwnd()))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendWindowManager::FillFromManifest
 //
 //  With no session, the window has the disks in the Full Send folder's
