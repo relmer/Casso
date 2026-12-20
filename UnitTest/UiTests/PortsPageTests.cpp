@@ -14,11 +14,11 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace PortsPageTestNs
 {
-    //  None, Loopback, Output file, Input file, COM port, the CassoLink port,
+    //  None, ImageWriter II, Loopback, Output file, Input file, COM port, the CassoLink port,
     //  TCP, Modem.
-    static constexpr int  kComPortChoice = 4;
-    static constexpr int  kTcpChoice     = 6;
-    static constexpr int  kModemChoice   = 7;
+    static constexpr int  kComPortChoice = 5;
+    static constexpr int  kTcpChoice     = 7;
+    static constexpr int  kModemChoice   = 8;
 
     static constexpr const char *  kApple2cJson = R"JSON({
         "$cassoMachineVersion": 1,

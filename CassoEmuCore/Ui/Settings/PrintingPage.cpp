@@ -70,8 +70,6 @@ PrintingPage::PrintingPage (std::wstring title)
     : DxuiPropertyPage (std::move (title))
 {
     Adopt (m_printerBanner);
-    Adopt (m_connectionLabel);
-    Adopt (m_connection);
     Adopt (m_dpiLabel);
     Adopt (m_dpi);
     Adopt (m_styleLabel);
@@ -114,7 +112,6 @@ void PrintingPage::SetPrefs (GlobalUserPrefs * prefs)
 
 void PrintingPage::SetPopupHost (DxuiHwndSource * host)
 {
-    m_connection.SetPopupHost (host);
     m_dpi.SetPopupHost      (host);
     m_dotStyle.SetPopupHost (host);
 }
@@ -132,7 +129,6 @@ void PrintingPage::SetPopupHost (DxuiHwndSource * host)
 void PrintingPage::SetState (SettingsPanelState * state)
 {
     m_state = state;
-    m_choices.clear();
     SyncConnection();
 }
 
@@ -159,20 +155,14 @@ void PrintingPage::Sync()
 //
 //  PrintingPage::SyncConnection
 //
-//  The list is replaced only when the connectors differ, so an open list is
-//  not rebuilt under the pointer each tick. The selection and the banner
-//  follow the staged connector, which the Machine tab or the Serial card
-//  page may also have changed.
+//  The banner follows the staged connectors, which the Slots and Ports tabs
+//  change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrintingPage::SyncConnection()
 {
-    std::vector<PrinterConnection>  choices;
-    std::vector<std::wstring>       labels;
-    PrinterConnection               current;
-    std::wstring                    banner;
-    int                             selected = 0;
+    std::wstring  banner;
 
 
 
@@ -181,51 +171,7 @@ void PrintingPage::SyncConnection()
         return;
     }
 
-    choices = m_state->GetPrinterChoices();
-    current = m_state->GetPrinterConnection();
-
-    if (choices != m_choices)
-    {
-        m_choices = choices;
-
-        for (const PrinterConnection & choice : m_choices)
-        {
-            labels.push_back (GetConnectionLabel (choice));
-        }
-
-        m_connection.SetItems (labels);
-        m_connection.SetSelect ([this] (int index)
-        {
-            std::wstring  notice;
-
-            if (m_state != nullptr && index >= 0 && index < (int) m_choices.size())
-            {
-                m_state->SetPrinterConnection (m_choices[(size_t) index]);
-                notice = m_state->TakeNotice();
-                SyncConnection();
-                MarkDirty();
-            }
-
-            if (!notice.empty() && m_onNotice)
-            {
-                m_onNotice (notice);
-            }
-        });
-    }
-
-    selected = (int) (std::find (m_choices.begin(), m_choices.end(), current) - m_choices.begin());
-
-    if (selected >= (int) m_choices.size())
-    {
-        selected = 0;
-    }
-
-    if (m_connection.GetSelectedIndex() != selected)
-    {
-        m_connection.SetSelected (selected);
-    }
-
-    banner = GetBannerText (current, TextEncoding::NarrowToWide (m_state->GetMachineInfo().name));
+    banner = GetBannerText (m_state->GetPrinterConnections(), m_state->HasBuiltInSerialPorts());
 
     if (banner != m_bannerText)
     {
@@ -245,35 +191,35 @@ void PrintingPage::SyncConnection()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PrintingPage::GetConnectionLabel
+//  PrintingPage::GetConnectionText
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring PrintingPage::GetConnectionLabel (const PrinterConnection & connection)
+std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connection)
 {
-    std::wstring  label = L"Not connected";
+    std::wstring  text;
 
 
 
     switch (connection.kind)
     {
         case PrinterConnection::Kind::ParallelCard:
-            label = std::format (L"Parallel card in slot {}", connection.number);
+            text = std::format (L"ImageWriter II on the parallel card in slot {}", connection.number);
             break;
 
         case PrinterConnection::Kind::SerialCard:
-            label = std::format (L"Super Serial Card in slot {}", connection.number);
+            text = std::format (L"ImageWriter II on the Super Serial Card in slot {}", connection.number);
             break;
 
         case PrinterConnection::Kind::SerialPort:
-            label = std::format (L"Serial port {}", connection.number);
+            text = std::format (L"ImageWriter II on Port {}", connection.number);
             break;
 
         default:
             break;
     }
 
-    return label;
+    return text;
 }
 
 
@@ -284,32 +230,27 @@ std::wstring PrintingPage::GetConnectionLabel (const PrinterConnection & connect
 //
 //  PrintingPage::GetBannerText
 //
+//  A line for each connector with the printer. With none, the tab on which
+//  one is attached: Ports on a machine with built-in serial ports, or Slots.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring PrintingPage::GetBannerText (const PrinterConnection & connection, const std::wstring & machineName)
+std::wstring PrintingPage::GetBannerText (const std::vector<PrinterConnection> & connections, bool hasSerialPorts)
 {
     std::wstring  text;
 
 
 
-    switch (connection.kind)
+    for (const PrinterConnection & connection : connections)
     {
-        case PrinterConnection::Kind::ParallelCard:
-            text = std::format (L"Emulating an Apple ImageWriter II on the parallel card in slot {}.", connection.number);
-            break;
+        text += text.empty() ? L"" : L"\n";
+        text += GetConnectionText (connection);
+    }
 
-        case PrinterConnection::Kind::SerialCard:
-            text = std::format (L"Emulating an Apple ImageWriter II on the Super Serial Card in slot {}.", connection.number);
-            break;
-
-        case PrinterConnection::Kind::SerialPort:
-            text = std::format (L"Emulating an Apple ImageWriter II on serial port {}.", connection.number);
-            break;
-
-        default:
-            text = machineName.empty() ? std::wstring (L"No printer is connected.")
-                                       : L"No printer is connected to this " + machineName + L".";
-            break;
+    if (text.empty())
+    {
+        text = hasSerialPorts ? L"No printer is attached. Attach one on the Ports tab."
+                              : L"No printer is attached. Attach one on the Slots tab.";
     }
 
     return text;
@@ -368,11 +309,6 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_printerBanner.Layout (m_printerBanner.GetBounds(), scaler);
     y += bannerHeight + sectionGap;
 
-    // Its items follow the staged machine, so SyncConnection sets them.
-    m_connectionLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
-    m_connectionLabel.SetText (L"Connected to:");
-    m_connection.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
-    y += rowHeight + sectionGap;
 
     m_dpiLabel.SetRect  (MakeRect (x, y, labelWidth, rowHeight));
     m_dpiLabel.SetText  (L"Output resolution:");
@@ -412,8 +348,6 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_reset.Layout   (MakeRect (controlsX, y, resetWidth, rowHeight));
     y += rowHeight + sectionGap;
 
-    m_connectionLabel.Layout (m_connectionLabel.GetBounds(), scaler);
-    m_connection.Layout (m_connection.GetBounds(), scaler);
     m_dpiLabel.Layout (m_dpiLabel.GetBounds(), scaler);
     m_dpi.Layout (m_dpi.GetBounds(), scaler);
     m_styleLabel.Layout (m_styleLabel.GetBounds(), scaler);

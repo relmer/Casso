@@ -1139,10 +1139,8 @@ HRESULT SettingsJson::ExtractHardware (
 
                         if (j == 0 && port.GetType() == JsonType::Object)
                         {
-                            hw.portPath              = GetStringOpt (port, SettingsPanelState::kpszPortPathKey,       "");
-                            hw.portBeforePrinter     = GetStringOpt (port, SettingsPanelState::kpszPortBeforeKey,     "");
-                            hw.portPathBeforePrinter = GetStringOpt (port, SettingsPanelState::kpszPortPathBeforeKey, "");
-                            hw.ports.back()          = MachineConfigLoader::ReadSerialDevice (port, hw.ports.back());
+                            hw.portPath     = GetStringOpt (port, SettingsPanelState::kpszPortPathKey, "");
+                            hw.ports.back() = MachineConfigLoader::ReadSerialDevice (port, hw.ports.back());
                         }
                     }
                 }
@@ -1212,28 +1210,13 @@ JsonValue SettingsJson::MakePortArray (const HardwareEntry & staged)
 
         // The first connector of a card with a file
         // attachment is written as an object, to include the
-        // file's path, and so is one the printer has, to
-        // include the connector it displaced.
-        if (portArr.empty() && (!staged.portPath.empty() || !staged.portBeforePrinter.empty()))
+        // file's path.
+        if (portArr.empty() && !staged.portPath.empty())
         {
             std::vector<std::pair<std::string, JsonValue>>  port;
 
             port.emplace_back (SettingsPanelState::kpszPortDeviceKey, JsonValue (device));
-
-            if (!staged.portPath.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (staged.portPath));
-            }
-
-            if (!staged.portBeforePrinter.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortBeforeKey, JsonValue (staged.portBeforePrinter));
-            }
-
-            if (!staged.portPathBeforePrinter.empty())
-            {
-                port.emplace_back (SettingsPanelState::kpszPortPathBeforeKey, JsonValue (staged.portPathBeforePrinter));
-            }
+            port.emplace_back (SettingsPanelState::kpszPortPathKey,   JsonValue (staged.portPath));
 
             portArr.emplace_back (JsonValue (std::move (port)));
         }
@@ -1883,8 +1866,6 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].switchesSw1 == b[i].switchesSw1
              && a[i].switchesSw2 == b[i].switchesSw2
              && a[i].switchesSw1BeforePrinter == b[i].switchesSw1BeforePrinter
-             && a[i].portBeforePrinter        == b[i].portBeforePrinter
-             && a[i].portPathBeforePrinter    == b[i].portPathBeforePrinter
              && a[i].network     == b[i].network;
     }
 

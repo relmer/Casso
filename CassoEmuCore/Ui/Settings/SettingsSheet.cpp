@@ -685,10 +685,6 @@ HRESULT SettingsSheet::OpenModeless (
     m_printingPage->SetPrefs (&prefs);
     m_printingPage->SetState (&m_state);
 
-    // A change on one of these tabs that alters the other's settings is
-    // reported, and both are synced to it.
-    m_printingPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
-    m_hardwarePage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
     m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
     m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
@@ -706,7 +702,6 @@ HRESULT SettingsSheet::OpenModeless (
 
         IGNORE_RETURN_VALUE (downloaded, false);
     });
-    m_serialPage->SetOnNotice      ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
     m_serialPage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
     m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
@@ -1179,7 +1174,6 @@ void SettingsSheet::OnDialogTick()
     UpdatePortsTabVisibility();
     m_sparkle.Update();
     UpdateTickInterval();
-    ShowPendingNotice();
     OfferCardFirmware();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
@@ -1726,55 +1720,6 @@ std::wstring SettingsSheet::GetSerialFirmwareStatus() const
     }
 
     return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ReportCrossTabChange
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::ReportCrossTabChange (const std::wstring & notice)
-{
-    m_serialPage->Rebuild();
-    m_printingPage->Sync();
-    m_hardwarePage->Rebuild();
-    m_slotsPage->Rebuild();
-    m_diskPortPage->Rebuild();
-    Invalidate();
-
-    m_pendingNotice = notice;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShowPendingNotice
-//
-//  On the tick after the change, so the drop-down the change was picked
-//  from is closed before the message box opens over it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::ShowPendingNotice()
-{
-    std::wstring  notice = std::move (m_pendingNotice);
-
-
-
-    m_pendingNotice.clear();
-
-    if (!notice.empty())
-    {
-        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), notice.c_str(), L"Settings", MB_OK | MB_ICONINFORMATION);
-    }
 }
 
 

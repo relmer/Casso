@@ -92,11 +92,11 @@ public:
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
 
-        choice = st.GetSerialAttachment (SerialPortId::Card);
+        choice = st.GetSerialAttachment (SerialPortId::Card, 2);
         Assert::AreEqual (std::string ("tcp:peer.example.org:2323?telnet"), choice.device);
 
         choice.device = "modem:6400";
-        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice));
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice, 2));
         Assert::IsFalse (st.RequiresReset(), L"a serial change is made live");
 
         st.Apply (sink, outJson);
@@ -118,9 +118,9 @@ public:
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
 
-        choice        = st.GetSerialAttachment (SerialPortId::Card);
+        choice        = st.GetSerialAttachment (SerialPortId::Card, 2);
         choice.device = "tcp:other.example.org:2323";
-        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice));
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, choice, 2));
 
         Assert::IsTrue  (st.IsDirty());
         Assert::IsFalse (st.RequiresReset());

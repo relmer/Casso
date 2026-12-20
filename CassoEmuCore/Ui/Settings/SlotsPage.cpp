@@ -465,6 +465,8 @@ SlotsPage::SlotsPage (std::wstring title)
 
     m_detailGroup.Adopt (m_serial);
     m_detailGroup.Adopt (m_network);
+    m_parallel.AdoptInto (m_detailGroup);
+    m_parallel.SetOnChange ([this] (HRESULT hr) { OnEdited (hr); });
 
     Adopt (m_detailGroup);
 
@@ -506,6 +508,7 @@ void SlotsPage::SetState (SettingsPanelState * state)
     m_serial.SetState (state);
     m_serial.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
     m_network.SetState (state);
+    m_parallel.SetState (state);
     m_network.SetOnLayoutChanged ([this] () { if (m_onLayoutChanged) { m_onLayoutChanged(); } });
     m_network.SetOnFocusRequest  ([this] (IDxuiControl * control) { if (m_onFocusRequest) { m_onFocusRequest (control); } });
     Rebuild();
@@ -533,6 +536,7 @@ void SlotsPage::SetPopupHost (DxuiHwndSource * host)
     m_countDropdown.SetPopupHost (host);
     m_serial.SetPopupHost        (host);
     m_network.SetPopupHost       (host);
+    m_parallel.SetPopupHost      (host);
 
     for (DxuiComboBox & dropdown : m_portDropdowns)
     {
@@ -774,7 +778,7 @@ void SlotsPage::RebuildDetail()
                                         : L"The Language Card adds 16K of RAM for 64K in all. ProDOS and most later software need it.");
     }
 
-    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected())
+    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsParallelSelected())
     {
         m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
     }
@@ -859,6 +863,12 @@ void SlotsPage::RebuildDetail()
     {
         m_network.Rebuild();
     }
+
+    if (IsParallelSelected())
+    {
+        m_parallel.SetSlot (m_selectedSlot);
+        m_parallel.Rebuild();
+    }
 }
 
 
@@ -898,32 +908,33 @@ void SlotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 void SlotsPage::Relayout()
 {
-    const DxuiDpiScaler  & s           = m_scaler;
-    const RECT           & rect        = m_baseRect;
-    UINT                   dpi         = s.GetDpi();
-    int                    pad         = s.ToPx (SettingsRowPanel::kPagePadDp);
-    int                    rowH        = s.ToPx (SettingsRowPanel::kRowHeightDp);
-    int                    gap         = s.ToPx (s_kRowGapDp);
-    int                    listW       = m_rows.GetListWidthPx();
-    int                    labelW      = GetDetailLabelColumnPx();
-    int                    indent      = s.ToPx (s_kIndentDp);
-    int                    x           = m_rows.GetDetailLeftPx();
-    int                    right       = rect.right - pad;
-    int                    y           = rect.top + pad;
-    int                    controlsX   = x + labelW;
-    int                    dropW       = right - controlsX;
-    int                    colRight    = controlsX + dropW;
-    int                    largest     = m_serial.GetLargestHeightPx (s, right - x + 2 * pad);
-    int                    panelBottom = 0;
-    int                    entry       = GetSelectedEntry();
-    const HardwareEntry  * selected    = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
-    const BlockCardSpec  * card        = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
-    bool                   showBlock   = card != nullptr;
-    bool                   showCount   = (showBlock && m_isCounted) || IsDiskIiSelected();
-    bool                   showSerial  = IsSerialSelected();
-    bool                   showNetwork = IsNetworkSelected();
-    int                    listBottom  = 0;
-    int                    top         = rect.top + pad;
+    const DxuiDpiScaler  & s            = m_scaler;
+    const RECT           & rect         = m_baseRect;
+    UINT                   dpi          = s.GetDpi();
+    int                    pad          = s.ToPx (SettingsRowPanel::kPagePadDp);
+    int                    rowH         = s.ToPx (SettingsRowPanel::kRowHeightDp);
+    int                    gap          = s.ToPx (s_kRowGapDp);
+    int                    listW        = m_rows.GetListWidthPx();
+    int                    labelW       = GetDetailLabelColumnPx();
+    int                    indent       = s.ToPx (s_kIndentDp);
+    int                    x            = m_rows.GetDetailLeftPx();
+    int                    right        = rect.right - pad;
+    int                    y            = rect.top + pad;
+    int                    controlsX    = x + labelW;
+    int                    dropW        = right - controlsX;
+    int                    colRight     = controlsX + dropW;
+    int                    largest      = m_serial.GetLargestHeightPx (s, right - x + 2 * pad);
+    int                    panelBottom  = 0;
+    int                    entry        = GetSelectedEntry();
+    const HardwareEntry  * selected     = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
+    const BlockCardSpec  * card         = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
+    bool                   showBlock    = card != nullptr;
+    bool                   showCount    = (showBlock && m_isCounted) || IsDiskIiSelected();
+    bool                   showSerial   = IsSerialSelected();
+    bool                   showNetwork  = IsNetworkSelected();
+    bool                   showParallel = IsParallelSelected();
+    int                    listBottom   = 0;
+    int                    top          = rect.top + pad;
 
 
 
@@ -1043,6 +1054,14 @@ void SlotsPage::Relayout()
             m_timingBoxes[port].SetRect (MakeRect (controlsX + indent, y, right - controlsX - indent, rowH));
             y += rowH + gap;
         }
+    }
+
+    // The parallel card: what is attached to it.
+    m_parallel.SetVisible (showParallel);
+
+    if (showParallel)
+    {
+        y = m_parallel.Layout (x, y, labelW, colRight - controlsX, rowH, s) + gap;
     }
 
     // The Super Serial Card: its switches and connection, under the card.
@@ -1184,7 +1203,8 @@ void SlotsPage::MeasureColumns()
 //  SlotsPage::GetPanelMinWidthPx
 //
 //  The narrowest the panel can be with no control of any card clipped or cut
-//  short: the Super Serial Card in every mode, the Uthernet II, the Disk II,
+//  short: the Super Serial Card in every mode, the Uthernet II, the parallel
+//  card, the Disk II,
 //  and every storage card in the catalog, whichever card is selected. Each
 //  is its label column, then its widest control. A dropdown fits its longest
 //  item whole; a drive's timing checkbox fits its indent and label; the
@@ -1207,6 +1227,9 @@ int SlotsPage::GetPanelMinWidthPx()
     probe.Layout (probe.GetBounds(), s);
 
     widest = std::max (m_serial.GetLargestMinWidthPx (s), m_network.GetMinWidthPx (s));
+
+    //  The parallel card: what is attached to it.
+    widest = std::max (widest, std::max (m_rows.MeasureTextPx (m_parallel.GetLabel()), labelMin) + labelGap + m_parallel.GetControlsMinWidthPx (s));
 
     //  The Disk II: its number of drives.
     widest = std::max (widest, std::max (countPx, labelMin) + labelGap + probe.GetWidthForTextPx (probe.MeasureTextPx (L"2"), true));
@@ -1253,8 +1276,8 @@ int SlotsPage::GetPanelMinWidthPx()
 //  SlotsPage::GetDetailLabelColumnPx
 //
 //  The label column of the selected card's options: the serial or network
-//  page's column, or the widest visible drive count or port label plus the
-//  gap before the controls.
+//  page's column, or the widest visible drive count, port or parallel card
+//  label plus the gap before the controls.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1274,7 +1297,7 @@ int SlotsPage::GetDetailLabelColumnPx() const
         return m_network.GetLabelColumnPx (m_scaler);
     }
 
-    widest = m_rows.MeasureTextPx (m_countLabel.GetText());
+    widest = m_rows.MeasureTextPx (IsParallelSelected() ? m_parallel.GetLabel() : m_countLabel.GetText());
 
     for (size_t port = 0; port < m_portRows; port++)
     {
@@ -1443,6 +1466,25 @@ bool SlotsPage::IsNetworkSelected() const
 
 
     return entry >= 0 && m_state->GetHardware()[(size_t) entry].type == SettingsPanelState::kpszNetworkCardDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SlotsPage::IsParallelSelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::IsParallelSelected() const
+{
+    int  entry = GetSelectedEntry();
+
+
+
+    return entry >= 0 && m_state->GetHardware()[(size_t) entry].type == kpszParallelPrinterDevice;
 }
 
 

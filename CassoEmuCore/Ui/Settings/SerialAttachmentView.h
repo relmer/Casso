@@ -76,6 +76,10 @@ public:
     void  SetOnBrowse      (BrowseFn fn)              { m_onBrowse = std::move (fn); }
     void  SetOnChange      (ChangeFn fn)              { m_onChange = std::move (fn); }
     void  SetChoice        (const SerialAttachmentChoice & choice);
+
+    // A note under None while it is selected, such as why the connector
+    // was emptied; empty for no note.
+    void  SetEmptyNote     (std::wstring note)        { m_emptyNote = std::move (note); }
     void  SetCassoLinkPort (uint16_t port);
     int   Layout           (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
@@ -202,6 +206,7 @@ private:
     BrowseFn                    m_onBrowse;
     ChangeFn                    m_onChange;
     std::wstring                m_noteText;
+    std::wstring                m_emptyNote;
 
     DxuiLabel                  m_attachLabel;
     DxuiComboBox               m_attach;

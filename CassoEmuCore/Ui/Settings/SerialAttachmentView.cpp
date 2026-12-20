@@ -274,10 +274,9 @@ void SerialAttachmentView::ReadOptions (const std::string & device)
 //
 //  SerialAttachmentView::BuildItems
 //
-//  None, an empty device, is first, then the loopback plug, the files, the
-//  COM port, the CassoLink port, TCP and the modem. A device set outside
-//  this list, such as the ImageWriter II from the Printing page, is added at
-//  the end.
+//  None, an empty device, is first, then the ImageWriter II, the loopback
+//  plug, the files, the COM port, the CassoLink port, TCP and the modem. A
+//  device set outside this list is added at the end.
 //
 //  The item selected stays selected while it matches the device (see
 //  FindItem), so TCP set to the CassoLink port stays TCP. A device set
@@ -294,6 +293,7 @@ void SerialAttachmentView::BuildItems()
 
     m_items.clear();
     m_items.push_back ({ L"None",                 "" });
+    m_items.push_back ({ L"ImageWriter II",       kpszImageWriterDevice });
     m_items.push_back ({ L"Loopback plug",        kpszSerialLoopback });
     m_items.push_back ({ L"Write output to file", kpszSerialFileOut });
     m_items.push_back ({ L"Read input from file", kpszSerialFileIn });
@@ -965,7 +965,8 @@ std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
 //
 //  SerialAttachmentView::GetItemNote
 //
-//  What each attachment does with the connector's lines.
+//  What each attachment does with the connector's lines. None has the note
+//  the page set for an empty connector, while it is selected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1019,11 +1020,16 @@ std::wstring SerialAttachmentView::GetItemNote (int item) const
     }
     else if (device == kpszImageWriterDevice)
     {
-        note = L"The emulated ImageWriter II, connected on the Printing tab.";
+        note = (m_kind == Kind::Card) ? L"The ImageWriter II requires printer mode."
+                                      : L"What the port sends is printed on the emulated ImageWriter II.";
     }
     else if (device.starts_with ("tcp:"))
     {
         note = std::format (L"A program on this PC, such as Casso Explorer's CassoLink, connects to this port. Bytes arrive at the {} at its baud rate.", owner);
+    }
+    else if (device.empty() && item == m_selected)
+    {
+        note = m_emptyNote;
     }
 
     return note;

@@ -187,11 +187,6 @@ struct HardwareEntry
     // changed for the printer.
     std::string  switchesSw1BeforePrinter;
 
-    // A Super Serial Card's connector and its file as they were before the
-    // ImageWriter II took the connector, put back when the printer moves
-    // away; empty while the printer does not have the card.
-    std::string  portBeforePrinter;
-    std::string  portPathBeforePrinter;
 
     // The network card's settings; defaults for every other device.
     NetworkCardSettings  network;
@@ -450,15 +445,14 @@ public:
     bool                            HasSerialPorts          () const { return m_connectors.HasSerialPorts(); }
     std::string                     GetSerialPortDevice     (int port) const { return m_connectors.GetSerialPortDevice (port); }
     void                            SetSerialPortDevice     (int port, const std::string & device) { m_connectors.SetSerialPortDevice (port, device); }
-    std::vector<PrinterConnection>  GetPrinterChoices       () const { return m_connectors.GetPrinterChoices(); }
-    PrinterConnection               GetPrinterConnection    () const { return m_connectors.GetPrinterConnection(); }
-    void                            SetPrinterConnection    (const PrinterConnection & connection) { m_connectors.SetPrinterConnection (connection); }
-    std::wstring                    TakeNotice              () { return m_connectors.TakeNotice(); }
+    std::vector<PrinterConnection>  GetPrinterConnections   () const { return m_connectors.GetPrinterConnections(); }
+    bool                            HasParallelPrinter      (int slot) const { return m_connectors.HasParallelPrinter (slot); }
+    HRESULT                         SetParallelPrinter      (int slot, bool attached) { return m_connectors.SetParallelPrinter (slot, attached); }
     int                             FindSerialCard          () const { return m_connectors.FindSerialCard(); }
+    int                             FindSerialCard          (int slot) const { return m_connectors.FindSerialCard (slot); }
     bool                            HasEnabledSerialCard    () const { return m_connectors.HasEnabledSerialCard(); }
-    HRESULT                         SetSerialCardSwitches   (const std::string & sw1, const std::string & sw2) { return m_connectors.SetSerialCardSwitches (sw1, sw2); }
-    HRESULT                         SetSerialCardAttachment (const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (device, path); }
-    const HardwareEntry *           GetNetworkCard          () const { return m_connectors.GetNetworkCard(); }
+    HRESULT                         SetSerialCardSwitches   (int slot, const std::string & sw1, const std::string & sw2) { return m_connectors.SetSerialCardSwitches (slot, sw1, sw2); }
+    HRESULT                         SetSerialCardAttachment (int slot, const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (slot, device, path); }    const HardwareEntry *           GetNetworkCard          () const { return m_connectors.GetNetworkCard(); }
     bool                            HasEnabledNetworkCard   () const { return m_connectors.HasEnabledNetworkCard(); }
     HRESULT                         SetNetworkCardMac       (const std::string & text, std::string & outError) { return m_connectors.SetNetworkCardMac (text, outError); }
     void                            SetNetworkLanAccess     (bool lanAccess) { m_connectors.SetNetworkLanAccess (lanAccess); }
@@ -470,8 +464,8 @@ public:
     // //c's two, whose presence HasBuiltInSerialPorts reports. Setting one the
     // staged machine does not have fails.
     bool                    HasBuiltInSerialPorts () const;
-    SerialAttachmentChoice  GetSerialAttachment   (SerialPortId port) const;
-    HRESULT                 SetSerialAttachment   (SerialPortId port, const SerialAttachmentChoice & choice);
+    SerialAttachmentChoice  GetSerialAttachment   (SerialPortId port, int slot = 0) const;
+    HRESULT                 SetSerialAttachment   (SerialPortId port, const SerialAttachmentChoice & choice, int slot = 0);
 
     HRESULT SetHardwareEnabled (size_t index, bool enabled);
 
@@ -535,8 +529,6 @@ private:
     static constexpr const char *  kpszPortImageKey  = "image";
     static constexpr const char *  kpszPortTimingKey = "realTiming";
     static constexpr const char *  kpszCassoFirmwareKey = "cassoFirmware";
-    static constexpr const char *  kpszPortBeforeKey = "beforePrinter";
-    static constexpr const char *  kpszPortPathBeforeKey = "pathBeforePrinter";
     static constexpr const char *  kpszComPortKey    = "comPort";
     static constexpr const char *  kpszHostKey       = "host";
     static constexpr const char *  kpszTcpPortKey    = "port";

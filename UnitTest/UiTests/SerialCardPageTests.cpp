@@ -69,7 +69,7 @@ public:
     //  a staged device of that port selects it.
     TEST_METHOD (TheConnectorOffersATcpPortForItsSlot)
     {
-        constexpr int                     kCassoLinkChoice = 5;                                   // after None, Loopback, the files and the COM port
+        constexpr int                     kCassoLinkChoice = 6;                                   // after None, the printer, Loopback, the files and the COM port
         SettingsPanelState                state;
         std::unique_ptr<SerialCardPage>   owned            = std::make_unique<SerialCardPage>();  // on the heap: the page is too big for a test's stack
         SerialCardPage                  & page             = *owned;
@@ -78,7 +78,7 @@ public:
 
 
         AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
-        AssertSucceeded (state.SetSerialCardAttachment ("tcp:6502", ""));
+        AssertSucceeded (state.SetSerialCardAttachment (2, "tcp:6502", ""));
 
         page.SetState (&state);
         page.Rebuild();
@@ -92,7 +92,7 @@ public:
     //  Another TCP port is a TCP connection, with the port in its box.
     TEST_METHOD (AnotherTcpPortIsATcpConnection)
     {
-        constexpr int                     kTcpChoice = 6;
+        constexpr int                     kTcpChoice = 7;
         SettingsPanelState                state;
         std::unique_ptr<SerialCardPage>   owned      = std::make_unique<SerialCardPage>();    // on the heap: the page is too big for a test's stack
         SerialCardPage                  & page       = *owned;
@@ -101,7 +101,7 @@ public:
 
 
         AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
-        AssertSucceeded (state.SetSerialCardAttachment ("tcp:6600", ""));
+        AssertSucceeded (state.SetSerialCardAttachment (2, "tcp:6600", ""));
 
         page.SetState (&state);
         page.Rebuild();
@@ -125,8 +125,8 @@ public:
 
 
         AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
-        AssertSucceeded (state.SetSerialCardSwitches ("on on on on off off on", "off off off off on on off"));
-        AssertSucceeded (state.SetSerialCardAttachment ("serial-loopback", ""));
+        AssertSucceeded (state.SetSerialCardSwitches (2, "on on on on off off on", "off off off off on on off"));
+        AssertSucceeded (state.SetSerialCardAttachment (2, "serial-loopback", ""));
 
         page.SetState (&state);
         page.GetRestoreButton().Click();
@@ -142,5 +142,124 @@ public:
         Assert::AreEqual (0, page.GetAttachDropdown().GetSelectedIndex(), L"the connector drop-down is at None");
         Assert::AreEqual (SscSettingsModel::GetChoiceIndex (SscSetting::Mode, defaults), page.GetRowDropdown (0).GetSelectedIndex(),
                           L"the mode drop-down follows");
+    }
+
+    static void Pick (DxuiComboBox & combo, int index)
+    {
+        combo.Open();
+
+        while (combo.GetHighlightIndex() < index)
+        {
+            combo.HandleKey (VK_DOWN);
+        }
+
+        while (combo.GetHighlightIndex() > index)
+        {
+            combo.HandleKey (VK_UP);
+        }
+
+        combo.HandleKey (VK_RETURN);
+    }
+
+
+    //  The ImageWriter II picked for the connector sets the mode row to
+    //  printer mode. A change to another mode empties the connector, and the
+    //  reason is in the note under it until another device is picked.
+    TEST_METHOD (ThePrinterSetsPrinterMode_AndAnotherModeDisconnectsIt)
+    {
+        constexpr int                      kPrinterChoice  = 1;
+        constexpr int                      kLoopbackChoice = 2;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage           = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page            = *pPage;
+        JsonValue                          shipped         = ParseOrFail (kShipped);
+        SscSwitches                        defaults        = SscSwitches::MakeDefault();
+        SscSwitches                        printer         = defaults;
+        int                                commMode        = SscSettingsModel::GetChoiceIndex (SscSetting::Mode, defaults);
+
+
+
+        printer.SetOn (SscBank::Sw1, 5, false);
+        printer.SetOn (SscBank::Sw1, 6, true);
+
+        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
+        page.SetState (&state);
+
+        Pick (page.GetAttachDropdown(), kPrinterChoice);
+
+        Assert::AreEqual (std::string (kpszImageWriterDevice), state.GetSerialAttachment (SerialPortId::Card, 2).device);
+        Assert::AreEqual (SscSettingsModel::GetChoiceIndex (SscSetting::Mode, printer), page.GetRowDropdown (0).GetSelectedIndex(), L"the mode row follows");
+        Assert::AreEqual (std::wstring (L"The ImageWriter II requires printer mode."), page.GetAttachment().GetNote());
+
+        Pick (page.GetRowDropdown (0), commMode);
+
+        Assert::AreEqual (std::string(), state.GetSerialAttachment (SerialPortId::Card, 2).device, L"the connector is emptied");
+        Assert::AreEqual (0, page.GetAttachDropdown().GetSelectedIndex(), L"the connector drop-down is at None");
+        Assert::AreEqual (std::wstring (L"The ImageWriter II was disconnected because it requires printer mode."), page.GetAttachment().GetNote());
+
+        Pick (page.GetAttachDropdown(), kLoopbackChoice);
+        Pick (page.GetAttachDropdown(), 0);
+
+        Assert::IsTrue (page.GetAttachment().GetNote().empty(), L"the note is gone after another pick");
+    }
+
+
+    //  Another device picked in the printer's place restores the mode the
+    //  card had before.
+    TEST_METHOD (AnotherDeviceInThePrintersPlaceRestoresTheMode)
+    {
+        constexpr int                      kPrinterChoice  = 1;
+        constexpr int                      kLoopbackChoice = 2;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage           = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page            = *pPage;
+        JsonValue                          shipped         = ParseOrFail (kShipped);
+        int                                before          = 0;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("X", shipped, shipped));
+        page.SetState (&state);
+        before = page.GetRowDropdown (0).GetSelectedIndex();
+
+        Pick (page.GetAttachDropdown(), kPrinterChoice);
+        Assert::IsTrue (page.GetRowDropdown (0).GetSelectedIndex() != before);
+
+        Pick (page.GetAttachDropdown(), kLoopbackChoice);
+        Assert::AreEqual (before, page.GetRowDropdown (0).GetSelectedIndex(), L"the mode row is back");
+        Assert::AreEqual (std::string (kpszSerialLoopback), state.GetSerialAttachment (SerialPortId::Card, 2).device);
+    }
+
+
+    //  With two cards, the page edits the one in its slot.
+    TEST_METHOD (ThePageEditsTheCardInItsSlot)
+    {
+        constexpr int                      kLoopbackChoice = 2;
+        SettingsPanelState                 state;
+        std::unique_ptr<SerialCardPage>    pPage           = std::make_unique<SerialCardPage>();
+        SerialCardPage                   & page            = *pPage;
+        JsonValue                          two    = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true },
+                       { "slot": 4, "device": "super-serial-card", "firmware": "SSC.rom", "enabled": true,
+                         "ports": [ "modem" ] } ]
+        })JSON");
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("X", two, two));
+        page.SetSlot (4);
+        page.SetState (&state);
+
+        Assert::AreEqual (std::string ("modem"), page.GetAttachment().GetChoice().device, L"the second card's device");
+
+        Pick (page.GetAttachDropdown(), kLoopbackChoice);
+        page.GetRestoreButton().Click();
+
+        Assert::AreEqual (std::string(), state.GetSerialAttachment (SerialPortId::Card, 4).device, L"the second card is the one restored");
+        Assert::AreEqual (std::string(), state.GetSerialAttachment (SerialPortId::Card, 2).device);
+        Assert::IsTrue   (state.GetHardware()[(size_t) state.FindSerialCard (2)].switchesSw1.empty(), L"the first card's switches are as read");
     }
 };

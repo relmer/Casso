@@ -1269,10 +1269,8 @@ Error:
 
 HRESULT SettingsPanelState::SetHardwareEnabled (size_t index, bool enabled)
 {
-    HRESULT            hr            = S_OK;
-    size_t             hardwareCount = 0;
-    PrinterConnection  printer;
-    bool               hadPrinter    = false;
+    HRESULT  hr            = S_OK;
+    size_t   hardwareCount = 0;
 
 
 
@@ -1284,24 +1282,6 @@ HRESULT SettingsPanelState::SetHardwareEnabled (size_t index, bool enabled)
         // FR-007 / FR-008: required and platform-locked entries
         // cannot be turned off. User input -- non-asserting.
         CBR (m_current.hardware[index].capability == CapabilityFlag::Optional);
-    }
-
-    //  Disconnect the ImageWriter II from a card before turning the card
-    //  off, so a Super Serial Card's mode is restored, and report the change
-    //  for the Printing tab.
-    printer    = m_connectors.FindPrinterConnection (m_current.hardware, m_current.machinePorts);
-    hadPrinter = !enabled
-              && m_current.hardware[index].kind == HardwareEntryKind::Slot
-              && printer.number == m_current.hardware[index].slot
-              && (printer.kind == PrinterConnection::Kind::ParallelCard || printer.kind == PrinterConnection::Kind::SerialCard);
-
-    if (hadPrinter)
-    {
-        SetPrinterConnection (PrinterConnection());
-
-        m_connectors.m_notice = std::format (L"The ImageWriter II has been disconnected from the {} in slot {} because the card is turned off. "
-                                L"You can reconnect it on the Printing tab.",
-                                printer.kind == PrinterConnection::Kind::ParallelCard ? L"parallel card" : L"Super Serial Card", printer.number);
     }
 
     m_current.hardware[index].enabled = enabled;
@@ -1343,14 +1323,15 @@ bool SettingsPanelState::HasBuiltInSerialPorts() const
 //
 //  GetSerialAttachment
 //
-//  A connector the machine does not have reads as nothing attached.
+//  A connector the machine does not have reads as nothing attached. For a
+//  Super Serial Card, `slot` is the card's slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId port) const
+SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId port, int slot) const
 {
     SerialAttachmentChoice        choice;
-    int                           index   = FindSerialCard();
+    int                           index   = (port == SerialPortId::Card) ? FindSerialCard (slot) : -1;
     const SettingsMachinePort   * builtIn = nullptr;
 
 
@@ -1384,17 +1365,18 @@ SerialAttachmentChoice SettingsPanelState::GetSerialAttachment (SerialPortId por
 //
 //  SetSerialAttachment
 //
-//  The device goes through SettingsConnectors, which moves the ImageWriter II
-//  when it is the device; a //c port's file is staged here.
+//  The device goes through SettingsConnectors, which sets a Super Serial
+//  Card's mode for the ImageWriter II; a //c port's file is staged here.
+//  For a card, `slot` is the card's slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT SettingsPanelState::SetSerialAttachment (
     SerialPortId                    port,
-    const SerialAttachmentChoice  & choice)
+    const SerialAttachmentChoice  & choice,
+    int                             slot)
 {
     HRESULT                hr      = S_OK;
-    int                    index   = FindSerialCard();
     int                    number  = (port == SerialPortId::Port1) ? 1 : 2;
     SettingsMachinePort  * builtIn = nullptr;
 
@@ -1402,9 +1384,7 @@ HRESULT SettingsPanelState::SetSerialAttachment (
 
     if (port == SerialPortId::Card)
     {
-        CBR (index >= 0);
-
-        hr = SetSerialCardAttachment (choice.device, choice.path);
+        hr = SetSerialCardAttachment (slot, choice.device, choice.path);
         CHR (hr);
     }
     else
@@ -1627,13 +1607,13 @@ HRESULT SettingsPanelState::Apply (
         m_connectors.ApplyConnectors (sink);
     }
 
-    // The Super Serial Card's switches take effect without a reset: they are
-    // register reads. Pushed whenever the machine lists the card turned on.
-    if (HasEnabledSerialCard())
+    // A Super Serial Card's switches take effect without a reset: they are
+    // register reads. Pushed for each card the machine lists turned on.
+    for (const HardwareEntry & card : m_current.hardware)
     {
-        const HardwareEntry &  card = m_current.hardware[static_cast<size_t> (FindSerialCard())];
+        bool  isSerialCard = card.kind == HardwareEntryKind::Slot && card.enabled && card.type == kpszSuperSerialCardDevice;
 
-        if (!card.switchesSw1.empty())
+        if (isSerialCard && !card.switchesSw1.empty())
         {
             sink.ApplySerialCardSwitches (card.slot, card.switchesSw1, card.switchesSw2);
         }

@@ -6,6 +6,7 @@
 #include "Core/MachineCards.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Ui/Settings/NetworkPage.h"
+#include "Ui/Settings/ParallelCardPane.h"
 #include "Ui/Settings/SettingsDetailGroup.h"
 #include "Ui/Settings/SettingsRowPanel.h"
 
@@ -27,9 +28,10 @@ class DxuiHwndSource;
 //  in a slot software doesn't expect. Tab goes through the slots in order,
 //  and through the selected slot's options right after it. The selected slot's card options are on the right: how many drives are connected to a
 //  storage or Disk II card, or which kind of drive is on each SCSI ID, the
-//  firmware a storage card runs, and a Super Serial Card's switches and
-//  connection. Images are inserted and ejected from the drives themselves,
-//  not here. Each edit takes a machine reset to apply.
+//  firmware a storage card runs, a Super Serial Card's switches and
+//  connection, and what is attached to a parallel printer card. Images are
+//  inserted and ejected from the drives themselves, not here. A change of
+//  card or drive takes a machine reset to apply.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,6 +61,9 @@ public:
 
     // The Uthernet II's settings, on the card's slot.
     NetworkPage     & GetNetworkPage () { return m_network; }
+
+    // A parallel printer card's connector, on the card's slot.
+    ParallelCardPane  & GetParallelPane () { return m_parallel; }
 
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
@@ -128,6 +133,7 @@ private:
     bool                 IsDiskIiSelected       () const;
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
+    bool                 IsParallelSelected     () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);
@@ -170,6 +176,7 @@ private:
     std::array<DxuiCheckbox, kMaxPorts>   m_timingBoxes;
     SerialCardPage                        m_serial;
     NetworkPage                           m_network;
+    ParallelCardPane                      m_parallel;
 
     // Last, so they are destroyed before the controls they list.
     SettingsDetailGroup                   m_detailGroup;

@@ -1092,11 +1092,14 @@ public:
     }
 
 
-    // The printer is on one connector at a time: on a //c, putting it on
-    // port 2 empties port 1, and moving it rebuilds the machine.
-    TEST_METHOD (Printer_OnAnApple2c_IsOnOnePortAtATime)
+    // The connectors are independent: on a //c, the printer on port 2
+    // doesn't change port 1, and both are saved and read back.
+    TEST_METHOD (Printer_OnAnApple2c_CanBeOnBothPorts)
     {
+        using Kind = PrinterConnection::Kind;
+
         SettingsPanelState  st;
+        SettingsPanelState  reloaded;
         RecordingSink       sink;
         JsonValue           outJson;
         JsonValue           v = ParseOrFail (R"JSON({
@@ -1107,32 +1110,39 @@ public:
                        { "name": "serial2", "device": "" } ]
         })JSON");
 
+
+
         st.LoadFromMachine ("X", v, v);
 
-        Assert::IsTrue (st.GetPrinterChoices() == std::vector<PrinterConnection> ({
-                            PrinterConnection(),
-                            PrinterConnection { PrinterConnection::Kind::SerialPort, 1 },
-                            PrinterConnection { PrinterConnection::Kind::SerialPort, 2 } }));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialPort, 1 });
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialPort, 1 } });
 
         st.SetSerialPortDevice (2, kpszImageWriterDevice);
 
-        Assert::AreEqual (std::string(), st.GetSerialPortDevice (1), L"port 1 is emptied");
+        Assert::AreEqual (std::string (kpszImageWriterDevice), st.GetSerialPortDevice (1), L"port 1 has the printer too");
         Assert::AreEqual (std::string (kpszImageWriterDevice), st.GetSerialPortDevice (2));
-        Assert::IsFalse (st.RequiresReset(), L"the printer moves while the machine runs");
+        Assert::IsTrue  (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialPort, 1 }, { Kind::SerialPort, 2 } });
+        Assert::IsFalse (st.RequiresReset(), L"the printer is attached while the machine runs");
 
         AssertSucceeded (st.Apply (sink, outJson));
-        Assert::IsTrue (sink.serialConnects == std::vector<std::string> ({ "1 ", "2 imagewriter" }),
-                        L"port 1 lets the printer go before port 2 takes it");
+        Assert::IsTrue (sink.serialConnects == std::vector<std::string> ({ "2 imagewriter" }), L"only the changed port is connected again");
+
+        AssertSucceeded (reloaded.LoadFromMachine ("X", outJson, outJson));
+        Assert::IsTrue (reloaded.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialPort, 1 }, { Kind::SerialPort, 2 } }, L"both are read back");
+
+        reloaded.SetSerialPortDevice (1, "");
+        Assert::IsTrue (reloaded.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialPort, 2 } }, L"emptying port 1 doesn't change port 2");
     }
 
 
-    // On a machine with cards, the printer moves between the parallel card
-    // and the Super Serial Card. A parallel card read listing nothing has
-    // it, and lists nothing again when it is chosen back.
-    TEST_METHOD (Printer_MovesBetweenTheCards)
+    // On a machine with cards, the parallel card and the Super Serial Card
+    // can both have the printer. A parallel card read listing nothing has
+    // it, and lists nothing again when it is attached again.
+    TEST_METHOD (Printer_CanBeOnBothCards)
     {
+        using Kind = PrinterConnection::Kind;
+
         SettingsPanelState  st;
+        SettingsPanelState  reloaded;
         JsonValue           outJson;
         RecordingSink       sink;
         std::string         text;
@@ -1146,107 +1156,161 @@ public:
             ]
         })JSON");
 
+
+
         st.LoadFromMachine ("X", v, v);
 
-        Assert::IsTrue (st.GetPrinterChoices() == std::vector<PrinterConnection> ({
-                            PrinterConnection(),
-                            PrinterConnection { PrinterConnection::Kind::ParallelCard, 1 },
-                            PrinterConnection { PrinterConnection::Kind::SerialCard, 2 } }));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection { PrinterConnection::Kind::ParallelCard, 1 });
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 } });
+        Assert::IsTrue (st.HasParallelPrinter (1));
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszImageWriterDevice, ""));
 
-        Assert::IsTrue  (st.GetPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
-        Assert::IsFalse (st.RequiresReset(), L"the printer moves while the machine runs");
-        Assert::IsFalse (st.TakeNotice().empty(), L"the card's mode changed for the printer");
+        Assert::IsTrue  (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::SerialCard, 2 } }, L"the parallel card has it too");
+        Assert::IsFalse (st.RequiresReset(), L"the printer is attached while the machine runs");
 
+        AssertSucceeded (st.SetSerialCardAttachment (2, "", ""));
+        Assert::IsFalse (st.IsDirty(), L"back where it was read, the card's mode included");
+
+        AssertSucceeded (st.SetParallelPrinter (1, false));
+        Assert::IsTrue  (st.GetPrinterConnections().empty());
+        AssertSucceeded (st.SetParallelPrinter (1, true));
+        Assert::IsFalse (st.IsDirty(), L"the parallel card lists nothing again");
+
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszImageWriterDevice, ""));
         AssertSucceeded (st.Apply (sink, outJson));
         text = WriteCompactOrFail (outJson);
-        Assert::IsTrue (text.find ("\"device\":\"parallel-printer\"") != std::string::npos);
-        Assert::IsTrue (text.find ("\"ports\":[\"\"]") != std::string::npos, L"the parallel card's connector is written empty");
-        Assert::IsTrue (text.find ("\"ports\":[\"imagewriter\"]") != std::string::npos, L"and the card's has the printer");
+        Assert::IsTrue (text.find ("\"ports\":[\"\"]") == std::string::npos, L"the parallel card's connector is not written empty");
+        Assert::IsTrue (text.find ("\"ports\":[\"imagewriter\"]") != std::string::npos, L"the serial card's has the printer");
         Assert::IsTrue (text.find ("\"sw1BeforePrinter\"") != std::string::npos, L"with the card's mode before it");
-        Assert::IsTrue (sink.serialConnects == std::vector<std::string> ({ "parallel 1 off", "2 imagewriter" }),
-                        L"the parallel card lets the printer go before the serial card takes it");
+        Assert::IsTrue (sink.serialConnects == std::vector<std::string> ({ "2 imagewriter" }), L"only the serial card's connector changed");
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::ParallelCard, 1 });
-        Assert::IsFalse (st.TakeNotice().empty(), L"the card's mode is restored");
-        Assert::IsFalse (st.IsDirty(), L"back where it was read");
+        AssertSucceeded (reloaded.LoadFromMachine ("X", outJson, outJson));
+        Assert::IsTrue (reloaded.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::SerialCard, 2 } }, L"both are read back");
+    }
+
+
+    // A parallel card's printer is detached and attached while the machine
+    // runs, and the change is applied to that card alone.
+    TEST_METHOD (Printer_IsDetachedFromAParallelCard_WhileTheMachineRuns)
+    {
+        SettingsPanelState  st;
+        JsonValue           outJson;
+        RecordingSink       sink;
+        JsonValue           v = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 6, "device": "disk-ii" }
+            ]
+        })JSON");
+        HRESULT             hr = S_OK;
+
+
+
+        st.LoadFromMachine ("X", v, v);
+
+        AssertSucceeded (st.SetParallelPrinter (1, false));
+        Assert::IsFalse (st.HasParallelPrinter (1));
+        Assert::IsFalse (st.RequiresReset());
+        hr = st.SetParallelPrinter (2, true);
+        Assert::IsTrue  (FAILED (hr), L"a slot with no parallel card");
+
+        AssertSucceeded (st.Apply (sink, outJson));
+        Assert::IsTrue (sink.serialConnects == std::vector<std::string> ({ "parallel 1 off" }));
+        Assert::IsTrue (WriteCompactOrFail (outJson).find ("\"ports\":[\"\"]") != std::string::npos, L"the connector is written empty");
     }
 
 
     // The card is set to printer mode for the printer, and its mode is put
-    // back when the printer moves away, unless it was changed since. A mode
-    // change away from printer mode disconnects the printer.
+    // back when another device is put in the printer's place. A mode change
+    // away from printer mode empties the connector.
     TEST_METHOD (Printer_SetsTheSerialCardsMode_AndAModeChangeDisconnectsIt)
     {
         SettingsPanelState  st;
-        JsonValue           v = ParseOrFail (kSerialCardJson);
+        JsonValue           v        = ParseOrFail (kSerialCardJson);
         SscSwitches         switches;
+        size_t              card     = 0;
 
 
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
+        card = (size_t) st.FindSerialCard (2);
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
-        Assert::IsTrue (switches.TryParseBankText (SscBank::Sw1, st.GetHardware()[(size_t) st.FindSerialCard()].switchesSw1));
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszImageWriterDevice, ""));
+        Assert::IsTrue (switches.TryParseBankText (SscBank::Sw1, st.GetHardware()[card].switchesSw1));
         Assert::IsTrue (switches.GetMode() == SscMode::Printer);
-        Assert::IsFalse (st.TakeNotice().empty());
+        Assert::IsFalse (st.GetHardware()[card].switchesSw1BeforePrinter.empty(), L"the earlier mode is saved");
+        Assert::IsTrue (st.GetHardware()[card].portPath.empty(), L"the printer has no file");
 
-        st.SetPrinterConnection (PrinterConnection());
-        Assert::IsTrue (switches.TryParseBankText (SscBank::Sw1, st.GetHardware()[(size_t) st.FindSerialCard()].switchesSw1));
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszSerialLoopback, ""));
+        Assert::IsTrue (switches.TryParseBankText (SscBank::Sw1, st.GetHardware()[card].switchesSw1));
         Assert::IsTrue (switches.GetMode() == SscMode::Communications, L"the mode it was read with");
-        Assert::IsTrue (st.GetHardware()[(size_t) st.FindSerialCard()].switchesSw1BeforePrinter.empty());
+        Assert::IsTrue (st.GetHardware()[card].switchesSw1BeforePrinter.empty());
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
-        AssertSucceeded (st.SetSerialCardSwitches ("off off off on on on on", "on on off on off off off"));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection(), L"communications mode disconnects the printer");
-        Assert::IsTrue (st.TakeNotice().find (L"disconnected") != std::wstring::npos);
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszImageWriterDevice, ""));
+        AssertSucceeded (st.SetSerialCardSwitches (2, "off off off on on on on", "on on off on off off off"));
+        Assert::IsTrue (st.GetPrinterConnections().empty(), L"communications mode disconnects the printer");
+        Assert::AreEqual (std::string(), st.GetSerialAttachment (SerialPortId::Card, 2).device);
+        Assert::IsTrue (st.GetHardware()[card].switchesSw1BeforePrinter.empty(), L"with no mode left to restore");
+
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszSerialLoopback, ""));
+        Assert::IsTrue (switches.TryParseBankText (SscBank::Sw1, st.GetHardware()[card].switchesSw1));
+        Assert::IsTrue (switches.GetMode() == SscMode::Communications, L"the mode the user chose is left alone");
     }
 
 
-    //  The connector the printer takes from the card is put back when the
-    //  printer moves away, with its file, after an Apply in between too.
-    TEST_METHOD (Printer_PutsBackTheSerialCardsConnector)
+    //  With two Super Serial Cards, each is edited by its slot.
+    TEST_METHOD (SerialCards_AreEditedByTheirSlots)
     {
+        using Kind = PrinterConnection::Kind;
+
         SettingsPanelState  st;
-        SettingsPanelState  reloaded;
-        RecordingSink       sink;
-        JsonValue           v     = ParseOrFail (kSerialCardJson);
         JsonValue           outJson;
-        std::string         text;
-        int                 index = -1;
+        RecordingSink       sink;
+        JsonValue           v = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "slots": [
+                { "slot": 2, "device": "super-serial-card", "enabled": true },
+                { "slot": 4, "device": "super-serial-card", "enabled": true }
+            ]
+        })JSON");
+        size_t              first  = 0;
+        size_t              second = 0;
+        HRESULT             hr     = S_OK;
 
 
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
+        first  = (size_t) st.FindSerialCard (2);
+        second = (size_t) st.FindSerialCard (4);
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
-        st.SetPrinterConnection (PrinterConnection());
+        Assert::IsTrue   (first != second);
+        Assert::AreEqual (-1, st.FindSerialCard (3), L"a slot with no card");
+        hr = st.SetSerialCardAttachment (3, "modem", "");
+        Assert::IsTrue   (FAILED (hr));
 
-        index = st.FindSerialCard();
-        Assert::IsTrue (st.GetHardware()[(size_t) index].ports == std::vector<std::string> ({ "serial-file-out" }), L"the file attachment is back");
-        Assert::AreEqual (std::string ("C:\\out.txt"), st.GetHardware()[(size_t) index].portPath);
-        Assert::IsFalse (st.IsDirty(), L"back where it was read");
+        AssertSucceeded (st.SetSerialAttachment (SerialPortId::Card, { kpszImageWriterDevice, "" }, 4));
+        AssertSucceeded (st.SetSerialCardSwitches (2, "on on on on off off on", "off off off off on on off"));
 
-        st.SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, 2 });
+        Assert::IsTrue   (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 4 } });
+        Assert::AreEqual (std::string(), st.GetSerialAttachment (SerialPortId::Card, 2).device, L"the first card's connector is as it was");
+        Assert::AreEqual (std::string ("on on on on off off on"), st.GetHardware()[first].switchesSw1);
+        Assert::IsTrue   (st.GetHardware()[second].switchesSw1 != st.GetHardware()[first].switchesSw1, L"the second card is in printer mode");
+
         AssertSucceeded (st.Apply (sink, outJson));
-        text = WriteCompactOrFail (outJson);
-        Assert::IsTrue (text.find ("\"beforePrinter\":\"serial-file-out\"") != std::string::npos, L"the displaced connector is written with the printer's");
-
-        AssertSucceeded (reloaded.LoadFromMachine ("X", outJson, outJson));
-        reloaded.SetPrinterConnection (PrinterConnection());
-
-        index = reloaded.FindSerialCard();
-        Assert::IsTrue (reloaded.GetHardware()[(size_t) index].ports == std::vector<std::string> ({ "serial-file-out" }), L"and put back after the Apply");
-        Assert::AreEqual (std::string ("C:\\out.txt"), reloaded.GetHardware()[(size_t) index].portPath);
+        Assert::IsTrue   (sink.serialConnects == std::vector<std::string> ({ "4 imagewriter" }));
+        Assert::AreEqual (4, sink.lastSerialSlot, L"each card's switches are sent with its slot");
     }
 
 
-    //  The printer is disconnected from a card turned off, and the
-    //  change is reported; turning the card on again does not reconnect it.
-    TEST_METHOD (Printer_IsDisconnectedFromACardTurnedOff)
+    //  A card turned off isn't listed, and its device is as it was when the
+    //  card is turned on again.
+    TEST_METHOD (Printer_ACardTurnedOffHasItsDeviceWhenTurnedOnAgain)
     {
+        using Kind = PrinterConnection::Kind;
+
         SettingsPanelState  st;
         JsonValue           v = ParseOrFail (R"JSON({
             "$cassoMachineVersion": 1,
@@ -1258,8 +1322,10 @@ public:
         })JSON");
         size_t              card = 0;
 
+
+
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection { PrinterConnection::Kind::ParallelCard, 1 });
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 } });
 
         for (size_t i = 0; i < st.GetHardware().size(); i++)
         {
@@ -1267,12 +1333,79 @@ public:
         }
 
         AssertSucceeded (st.SetHardwareEnabled (card, false));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection());
-        Assert::IsTrue (st.TakeNotice().find (L"parallel card in slot 1") != std::wstring::npos);
+        Assert::IsTrue (st.GetPrinterConnections().empty(), L"a card turned off isn't listed");
+        Assert::IsTrue (st.GetHardware()[card].ports.empty(), L"its connector is as it was read");
 
         AssertSucceeded (st.SetHardwareEnabled (card, true));
-        Assert::IsTrue (st.GetPrinterConnection() == PrinterConnection(), L"the printer is connected again on the Printing tab");
-        Assert::IsTrue (st.TakeNotice().empty());
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 } });
+        Assert::IsFalse (st.IsDirty());
+    }
+
+
+    //  A file saved by a version that stored the connector the printer
+    //  displaced loads, and the keys are not written back.
+    TEST_METHOD (Printer_AFileWithTheDisplacedConnectorLoads)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        JsonValue           outJson;
+        RecordingSink       sink;
+        JsonValue           v = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "slots": [
+                { "slot": 2, "device": "super-serial-card", "enabled": true,
+                  "ports": [ { "device": "imagewriter", "beforePrinter": "serial-file-out", "pathBeforePrinter": "C:\\out.txt" } ] }
+            ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("X", v, v));
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 2 } });
+
+        AssertSucceeded (st.SetSerialCardAttachment (2, "", ""));
+        Assert::AreEqual (std::string(), st.GetSerialAttachment (SerialPortId::Card, 2).device, L"nothing is put back");
+
+        AssertSucceeded (st.Apply (sink, outJson));
+        Assert::IsTrue (WriteCompactOrFail (outJson).find ("beforePrinter") == std::string::npos);
+    }
+
+
+    //  Cancel puts every connector back as it was read.
+    TEST_METHOD (Printer_CancelRestoresEveryConnector)
+    {
+        using Kind = PrinterConnection::Kind;
+
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "slots": [
+                { "slot": 1, "device": "parallel-printer" },
+                { "slot": 2, "device": "super-serial-card", "enabled": true }
+            ],
+            "ports": [ { "name": "serial1", "device": "" },
+                       { "name": "serial2", "device": "modem" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("X", v, v));
+
+        AssertSucceeded (st.SetParallelPrinter (1, false));
+        AssertSucceeded (st.SetSerialCardAttachment (2, kpszImageWriterDevice, ""));
+        st.SetSerialPortDevice (1, kpszImageWriterDevice);
+        st.SetSerialPortDevice (2, kpszImageWriterDevice);
+
+        Assert::IsTrue (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 2 }, { Kind::SerialPort, 1 }, { Kind::SerialPort, 2 } });
+
+        st.Cancel();
+
+        Assert::IsTrue   (st.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 } });
+        Assert::AreEqual (std::string ("modem"), st.GetSerialPortDevice (2));
+        Assert::IsFalse  (st.IsDirty());
     }
 
     // Detaching must write BOTH connectors. A one-element list would take
@@ -1887,7 +2020,7 @@ public:
         Assert::AreEqual (std::string ("off off off on on on on"), st.GetHardware()[index].switchesSw1);
         Assert::AreEqual (std::string ("C:\\out.txt"),             st.GetHardware()[index].portPath);
 
-        AssertSucceeded (st.SetSerialCardSwitches ("on on on on on on on", "off off off off off off off"));
+        AssertSucceeded (st.SetSerialCardSwitches (2, "on on on on on on on", "off off off off off off off"));
         Assert::IsTrue  (st.IsDirty());
         Assert::IsFalse (st.RequiresReset(), L"switches apply without a reset");
 
@@ -1928,8 +2061,8 @@ public:
         Assert::IsTrue (index >= 0);
 
         AssertSucceeded (st.SetHardwareEnabled (static_cast<size_t> (index), true));
-        AssertSucceeded (st.SetSerialCardSwitches ("off off off on off on on", "on on on on off off off"));
-        AssertSucceeded (st.SetSerialCardAttachment ("serial-file-out", "C:\\out.txt"));
+        AssertSucceeded (st.SetSerialCardSwitches (2, "off off off on off on on", "on on on on off off off"));
+        AssertSucceeded (st.SetSerialCardAttachment (2, "serial-file-out", "C:\\out.txt"));
 
         //  OK re-reads the machine's prefs from disk before applying, as
         //  SettingsApplyController::CommitApply does.
@@ -1955,7 +2088,7 @@ public:
 
 
         AssertSucceeded (st.LoadFromMachine ("X", v, v));
-        AssertSucceeded (st.SetSerialCardAttachment ("serial-loopback", ""));
+        AssertSucceeded (st.SetSerialCardAttachment (2, "serial-loopback", ""));
 
         Assert::IsFalse (st.RequiresReset(), L"the connector is attached while the machine runs");
 
@@ -1976,7 +2109,7 @@ public:
 
         Assert::AreEqual (-1, st.FindSerialCard());
         Assert::IsFalse (st.HasEnabledSerialCard());
-        hr = st.SetSerialCardSwitches ("on", "off");
+        hr = st.SetSerialCardSwitches (2, "on", "off");
         Assert::IsTrue (FAILED (hr), L"nothing to stage");
     }
 

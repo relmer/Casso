@@ -24,10 +24,8 @@ class SettingsPanelState;
 //  controller persists them on OK and reverts them on Cancel. None have a live
 //  effect -- they bind at the next delivery.
 //
-//  The one machine setting comes first: the connector the ImageWriter II is
-//  attached to (DxuiComboBox), staged in SettingsPanelState like the Machine
-//  tab's hardware. A change rebuilds the machine on OK. The banner above it
-//  is set from the staged choice.
+//  The banner at the top lists the staged machine's connectors that have
+//  the ImageWriter II. The printer is attached on the Slots and Ports tabs.
 //
 //      * Resolution     (DxuiComboBox: 288 / 576 dpi, FR-028)
 //      * Dot style      (DxuiComboBox: ink / plain, FR-027)
@@ -60,30 +58,25 @@ public:
     // Backing store; seeds the controls and wires their change callbacks.
     void  SetPrefs             (GlobalUserPrefs * prefs);
 
-    // The staged machine, whose printer connector the page edits.
+    // The staged machine, whose printer connectors the banner lists.
     void  SetState             (SettingsPanelState * state);
 
-    // Reports a change the connector's choice made on another tab, such as
-    // the Super Serial Card's mode.
-    void  SetOnNotice          (std::function<void (const std::wstring &)> fn) { m_onNotice = std::move (fn); }
-
-    // Picks up a change made elsewhere in the sheet that adds or removes a
-    // connector, such as a card turned on in the Machine tab. Called each
-    // dialog tick; rebuilds the list only when it differs.
+    // Picks up a change made elsewhere in the sheet that attaches or
+    // detaches the printer. Called each dialog tick; the banner changes
+    // only when the connectors differ.
     void  Sync                 ();
 
     void  SetPopupHost         (DxuiHwndSource * host);
 
-    // Pure helpers: a connector as a choice in the list, and the banner for
-    // the staged connector. Exposed for unit tests.
-    static std::wstring  GetConnectionLabel (const PrinterConnection & connection);
-    static std::wstring  GetBannerText      (const PrinterConnection & connection, const std::wstring & machineName);
+    // Pure helpers: a connector's line in the banner, and the banner for
+    // the staged connectors. Exposed for unit tests.
+    static std::wstring  GetConnectionText (const PrinterConnection & connection);
+    static std::wstring  GetBannerText     (const std::vector<PrinterConnection> & connections, bool hasSerialPorts);
 
     void  Layout               (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Rebuild              ();
 
     // Test / wiring accessors.
-    DxuiComboBox       & GetConnectionDropdown  ()       { return m_connection;   }
     const std::wstring & GetBannerTextShown     () const { return m_bannerText;   }
     DxuiComboBox       & GetResolutionDropdown  ()       { return m_dpi;         }
     DxuiComboBox       & GetDotStyleDropdown    ()       { return m_dotStyle;     }
@@ -116,14 +109,9 @@ private:
 
     GlobalUserPrefs *     m_prefs = nullptr;
     SettingsPanelState *  m_state = nullptr;
-    std::function<void (const std::wstring &)>  m_onNotice;
 
     DxuiInfoBar   m_printerBanner;
     std::wstring  m_bannerText;
-
-    DxuiLabel                       m_connectionLabel;
-    DxuiComboBox                    m_connection;
-    std::vector<PrinterConnection>  m_choices;
 
     // The last layout, for laying out again when the banner's text changes
     // its height.
