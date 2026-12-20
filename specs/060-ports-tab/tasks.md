@@ -87,10 +87,10 @@
 
 **Independent Test**: Quickstart scenarios 11 and 13.
 
-- [ ] T032 [P] [US3] Add `UnitTest/UiTests/PrintingPageTests.cpp`: the text for each kind of connector, for none on a //c and on a machine with slots, and for two connectors; a click and Enter each call the callback with the line's connector; the page controls are enabled with no printer attached
-- [ ] T033 [US3] Replace the banner in `PrintingPage.{h,cpp}` with one `DxuiButton` link for each connector, rebuilt when the staged connectors change
-- [ ] T034 [US3] Add the function to `SettingsSheet.{h,cpp}` that opens the Ports or Slots tab, selects the connector's row, and focuses it. With no printer, it selects the row ui-contract.md specifies. Put the choice of tab and row in a function a unit test can call
-- [ ] T035 [US3] Build, run the touched classes, and commit `feat(settings): Link the Printing tab to the printer's port`
+- [x] T032 [P] [US3] Add `UnitTest/UiTests/PrintingPageTests.cpp`: the text for each kind of connector, for none on a //c and on a machine with slots, and for two connectors; a click and Enter each call the callback with the line's connector; the page controls are enabled with no printer attached
+- [x] T033 [US3] Replace the banner in `PrintingPage.{h,cpp}` with one `DxuiButton` link for each connector, rebuilt when the staged connectors change
+- [x] T034 [US3] Add the function to `SettingsSheet.{h,cpp}` that opens the Ports or Slots tab, selects the connector's row, and focuses it. With no printer, it selects the row ui-contract.md specifies. Put the choice of tab and row in a function a unit test can call
+- [x] T035 [US3] Build, run the touched classes, and commit `feat(settings): Link the Printing tab to the printer's port`
 
 ## Phase 8: User Story 4 - Disk port row (P2)
 

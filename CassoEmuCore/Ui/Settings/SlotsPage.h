@@ -65,6 +65,9 @@ public:
     // A parallel printer card's connector, on the card's slot.
     ParallelCardPane  & GetParallelPane () { return m_parallel; }
 
+    // Selects a slot and moves the focus to its card dropdown.
+    void  FocusRow (int slot);
+
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
     void                  ChooseCard       (int choice);
@@ -147,7 +150,6 @@ private:
     void                 MeasureColumns         ();
     int                  GetDetailLabelColumnPx () const;
     int                  GetPanelMinWidthPx     ();
-    void                 FocusRow               (int slot);
 
     SettingsPanelState            * m_state          = nullptr;
     CardChosenFn                    m_onCardChosen;

@@ -1738,6 +1738,7 @@
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
     <ClCompile Include="UiTests\SlotCardsTests.cpp" />
     <ClCompile Include="UiTests\ParallelCardPaneTests.cpp" />
+    <ClCompile Include="UiTests\PrintingPageTests.cpp" />
     <ClCompile Include="UiTests\SettingsRowPanelTests.cpp" />
     <ClCompile Include="UiTests\DeskDrivePlanTests.cpp" />
   </ItemGroup>

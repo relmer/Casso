@@ -290,6 +290,7 @@ private:
     bool           m_portsTabVisible = true;
 
     void          UpdatePortsTabVisibility ();
+    void          OpenPrinterConnector     (const PrinterConnection & connection);
     bool          BrowseSerialFile         (bool forOutput, std::string & inOutPath);
     bool          IsSerialFirmwareMissing  () const;
     std::wstring  GetSerialFirmwareStatus  () const;

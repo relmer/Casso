@@ -16,6 +16,7 @@ static constexpr int    s_kResetWidthDp    = 130;   // matches DiskPage's restor
 static constexpr int    s_kChildIndentDp   = 18;    // one nesting step (matches DxuiTreeView)
 static constexpr int    s_kSectionGapDp    = 14;
 static constexpr int    s_kPagePadDp       = 16;
+static constexpr float  s_kLinkFontDp      = 13.0f;   // a link's text, for measuring its width
 
 
 
@@ -69,7 +70,14 @@ int PrintingPage::DotStyleToIndex (const std::string & token)
 PrintingPage::PrintingPage (std::wstring title)
     : DxuiPropertyPage (std::move (title))
 {
-    Adopt (m_printerBanner);
+    for (size_t line = 0; line < kMaxLinks; line++)
+    {
+        m_links[line].SetVariant (DxuiButton::Variant::Link);
+        m_links[line].SetVisible (false);
+        m_links[line].SetOnClick ([this, line] () { OnLine (line); });
+        Adopt (m_links[line]);
+    }
+
     Adopt (m_dpiLabel);
     Adopt (m_dpi);
     Adopt (m_styleLabel);
@@ -155,14 +163,16 @@ void PrintingPage::Sync()
 //
 //  PrintingPage::SyncConnection
 //
-//  The banner follows the staged connectors, which the Slots and Ports tabs
+//  The lines follow the staged connectors, which the Slots and Ports tabs
 //  change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PrintingPage::SyncConnection()
 {
-    std::wstring  banner;
+    std::vector<PrinterConnection>  connections;
+    std::vector<std::wstring>       texts;
+    size_t                          line = 0;
 
 
 
@@ -171,17 +181,56 @@ void PrintingPage::SyncConnection()
         return;
     }
 
-    banner = GetBannerText (m_state->GetPrinterConnections(), m_state->HasBuiltInSerialPorts());
+    connections = m_state->GetPrinterConnections();
+    texts       = GetLineTexts (connections, m_state->HasBuiltInSerialPorts());
 
-    if (banner != m_bannerText)
+    if (texts == m_lineTexts && connections == m_lineConnections)
     {
-        m_bannerText = banner;
-        m_printerBanner.SetText (banner);
+        return;
+    }
 
-        if (m_hasLayout)
-        {
-            Layout (m_lastRect, m_lastScaler);
-        }
+    m_lineTexts       = texts;
+    m_lineConnections = connections;
+
+    for (line = 0; line < kMaxLinks; line++)
+    {
+        m_links[line].SetLabel   ((line < texts.size()) ? texts[line] : std::wstring());
+        m_links[line].SetVisible (line < texts.size());
+    }
+
+    if (m_hasLayout)
+    {
+        Layout (m_lastRect, m_lastScaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrintingPage::OnLine
+//
+//  A line's connector, or no connector for the line that is visible when
+//  no printer is attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrintingPage::OnLine (size_t line)
+{
+    PrinterConnection  connection;
+
+
+
+    if (line < m_lineConnections.size())
+    {
+        connection = m_lineConnections[line];
+    }
+
+    if (m_onOpen)
+    {
+        m_onOpen (connection);
     }
 }
 
@@ -228,32 +277,91 @@ std::wstring PrintingPage::GetConnectionText (const PrinterConnection & connecti
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PrintingPage::GetBannerText
+//  PrintingPage::GetLineTexts
 //
 //  A line for each connector with the printer. With none, the tab on which
 //  one is attached: Ports on a machine with built-in serial ports, or Slots.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring PrintingPage::GetBannerText (const std::vector<PrinterConnection> & connections, bool hasSerialPorts)
+std::vector<std::wstring> PrintingPage::GetLineTexts (const std::vector<PrinterConnection> & connections, bool hasSerialPorts)
 {
-    std::wstring  text;
+    std::vector<std::wstring>  texts;
 
 
 
     for (const PrinterConnection & connection : connections)
     {
-        text += text.empty() ? L"" : L"\n";
-        text += GetConnectionText (connection);
+        if (texts.size() < kMaxLinks)
+        {
+            texts.push_back (GetConnectionText (connection));
+        }
     }
 
-    if (text.empty())
+    if (texts.empty())
     {
-        text = hasSerialPorts ? L"No printer is attached. Attach one on the Ports tab."
-                              : L"No printer is attached. Attach one on the Slots tab.";
+        texts.push_back (hasSerialPorts ? L"No printer is attached. Attach one on the Ports tab."
+                                        : L"No printer is attached. Attach one on the Slots tab.");
     }
 
-    return text;
+    return texts;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrintingPage::GetLinkTarget
+//
+//  A port's row on the Ports tab, or a card's slot on the Slots tab. With
+//  no connector, Port 1 on a machine with built-in serial ports; otherwise
+//  the first turned-on parallel card or Super Serial Card, or slot 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+PrinterLinkTarget PrintingPage::GetLinkTarget (const PrinterConnection & connection, const SettingsPanelState & state)
+{
+    constexpr int      kFirstSlot = 1;
+    PrinterLinkTarget  target     = { false, kFirstSlot };
+    int                found      = 0;
+
+
+
+    switch (connection.kind)
+    {
+        case PrinterConnection::Kind::SerialPort:
+            target = { true, connection.number - 1 };
+            break;
+
+        case PrinterConnection::Kind::ParallelCard:
+        case PrinterConnection::Kind::SerialCard:
+            target = { false, connection.number };
+            break;
+
+        default:
+            if (state.HasBuiltInSerialPorts())
+            {
+                target = { true, 0 };
+                break;
+            }
+
+            for (const HardwareEntry & entry : state.GetHardware())
+            {
+                bool  isPrinterCard = entry.type == kpszParallelPrinterDevice || entry.type == kpszSuperSerialCardDevice;
+
+                if (found == 0 && entry.kind == HardwareEntryKind::Slot && entry.enabled && isPrinterCard)
+                {
+                    found = entry.slot;
+                }
+            }
+
+            target = { false, (found != 0) ? found : kFirstSlot };
+            break;
+    }
+
+    return target;
 }
 
 
@@ -264,16 +372,8 @@ std::wstring PrintingPage::GetBannerText (const std::vector<PrinterConnection> &
 //
 //  PrintingPage::Layout
 //
-//  Lays out the Printing page: a status banner across the top, then the
-//  labeled option rows below it.
-//
-//  The banner's height is MEASURED, not fixed, and the running y advances by
-//  whatever it comes back as. Its message wraps, so a long one -- "no printer
-//  card in this machine", say -- pushes every control below it down rather
-//  than being clipped to a guessed height.
-//
-//  Which is why it comes first: reflow only works downward, so anything whose
-//  height depends on content has to be laid out before what follows it.
+//  Lays out the Printing page: a line for each printer connector across the
+//  top, then the labeled option rows below them.
 //
 //  Every control shares one x column so the page reads as an aligned form,
 //  matching the other settings pages.
@@ -299,16 +399,17 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 
 
-    // Printer info banner across the top: as wide as the page minus the control
-    // margin, its height driven by how far the message wraps -- so a long message
-    // pushes every control below it down (reflow) instead of clipping.
-    int    bannerWidth  = (rect.right - rect.left) - pad * 2;
-    int    bannerHeight = (int) std::ceil (m_printerBanner.GetPreferredHeightPx ((float) bannerWidth, scaler));
+    // A line for each connector, as wide as the page until Paint fits it to
+    // its text.
+    m_lineMaxWidthPx = std::max (0, (int) (rect.right - rect.left) - pad * 2);
 
-    m_printerBanner.SetRect (MakeRect (x, y, bannerWidth, bannerHeight));
-    m_printerBanner.Layout (m_printerBanner.GetBounds(), scaler);
-    y += bannerHeight + sectionGap;
+    for (size_t line = 0; line < kMaxLinks; line++)
+    {
+        m_links[line].Layout (MakeRect (x, y, m_lineMaxWidthPx, rowHeight));
+        y += (line < m_lineTexts.size()) ? rowHeight : 0;
+    }
 
+    y += sectionGap;
 
     m_dpiLabel.SetRect  (MakeRect (x, y, labelWidth, rowHeight));
     m_dpiLabel.SetText  (L"Output resolution:");
@@ -370,6 +471,46 @@ void PrintingPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     // Every control here is a fixed height, so the lowest one is where the
     // content ends, whatever the rect.
     SetContentHeightPx (GetLowestChildBottomPx() + scaler.ToPx (s_kPagePadDp) - rect.top);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrintingPage::Paint
+//
+//  Each line is fitted to its text before it is drawn, so only the text is
+//  the target of a click. A text renderer to measure with is first
+//  available when the page is painted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrintingPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    HRESULT  hr       = S_OK;
+    float    fontPx   = m_lastScaler.ToPxf (s_kLinkFontDp);
+    size_t   line     = 0;
+
+
+
+    for (line = 0; m_hasLayout && line < m_lineTexts.size(); line++)
+    {
+        RECT   bounds   = m_links[line].GetBounds();
+        float  widthPx  = 0.0f;
+        float  heightPx = 0.0f;
+
+        hr = text.MeasureString (m_lineTexts[line].c_str(), fontPx, DxuiTheme::GetUiFace(), widthPx, heightPx);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        // With a failed or empty measurement, the line is the full width and
+        // can be clicked anywhere.
+        bounds.right = bounds.left + ((widthPx > 0.0f) ? std::min ((int) std::ceil (widthPx), m_lineMaxWidthPx) : m_lineMaxWidthPx);
+        m_links[line].Layout (bounds);
+    }
+
+    DxuiPanel::Paint (painter, text, theme);
 }
 
 

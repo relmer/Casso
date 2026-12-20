@@ -684,6 +684,7 @@ HRESULT SettingsSheet::OpenModeless (
     // printing prefs too). The printer's connector is staged machine state.
     m_printingPage->SetPrefs (&prefs);
     m_printingPage->SetState (&m_state);
+    m_printingPage->SetOnOpen ([this] (const PrinterConnection & connection) { OpenPrinterConnector (connection); });
 
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
     m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
@@ -1874,6 +1875,43 @@ void SettingsSheet::UpdatePortsTabVisibility()
     if (want)
     {
         m_portsPage->Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OpenPrinterConnector
+//
+//  A Printing tab line: opens the Ports or Slots tab and moves the focus to
+//  the connector's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::OpenPrinterConnector (const PrinterConnection & connection)
+{
+    PrinterLinkTarget  target = PrintingPage::GetLinkTarget (connection, m_state);
+    int                index  = target.isPortsTab ? m_portsPageIndex : m_slotsPageIndex;
+
+
+
+    if (index < 0)
+    {
+        return;
+    }
+
+    SetActivePage (index);
+
+    if (target.isPortsTab)
+    {
+        m_portsPage->FocusRow (target.row);
+    }
+    else
+    {
+        m_slotsPage->FocusRow (target.row);
     }
 }
 
