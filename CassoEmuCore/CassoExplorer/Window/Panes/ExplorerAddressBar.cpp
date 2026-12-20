@@ -1617,6 +1617,13 @@ void ExplorerAddressBar::SearchLocation (const std::wstring & query)
         return;
     }
 
+    //  A new search from a running one ends the running one, so its threads
+    //  stop reading images.
+    if (SearchQuery::IsId (at.path) && SearchQuery::MakeId (scope, query, options) != at.path)
+    {
+        m_context.browser.AbandonSearch();
+    }
+
     m_context.browser.GetNavigator().NavigateToLocation (Location::MakeShellFolder (SearchQuery::MakeId (scope, query, options), (scope == SearchQuery::kEverywhere) ? query : SearchQuery::GetLabel (scope)));
     m_context.listPane.FillList();
     m_context.input.SetFocusPane (ExplorerPane::List);

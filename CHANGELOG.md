@@ -35,6 +35,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Stop a running search when a new search starts.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
