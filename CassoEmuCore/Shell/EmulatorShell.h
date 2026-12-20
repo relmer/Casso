@@ -503,6 +503,7 @@ private:
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
     void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddSwapDiskRow            (const DeskDrive & drive, bool isSlot6, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
     int     StorageDeviceAt           (int x, int y) const;
 

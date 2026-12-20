@@ -18,6 +18,14 @@ Entries before versioning was introduced use dates only.
   pointer moves off them.
 - Label the status bar's monitor entry with a monitor icon and the selected
   color.
+- Move a disk from the drive it is in when you insert it into another drive.
+
+### Added
+
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
 
 ### Fixed
 

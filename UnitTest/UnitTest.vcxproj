@@ -573,6 +573,7 @@
     <ClCompile Include="EmuTests\DiskFlusherTests.cpp" />
     <ClCompile Include="EmuTests\DiskSalvagerTests.cpp" />
     <ClCompile Include="EmuTests\BayFileAccessTests.cpp" />
+    <ClCompile Include="EmuTests\FloppyDiskHistoryTests.cpp" />
     <ClCompile Include="EmuTests\DiskBayTableTests.cpp" />
     <ClCompile Include="EmuTests\DiskFileCommitTests.cpp" />
     <ClCompile Include="EmuTests\DiskStoreMessagesTests.cpp" />
