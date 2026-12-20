@@ -371,6 +371,122 @@ namespace PortsPageTestNs
             }
         }
 
+        //  For every device on either port, Tab goes from the row through
+        //  each visible option and on to the next row (or off the page), and
+        //  Shift+Tab goes back the same way.
+        TEST_METHOD (TabAndShiftTabGoThroughEveryDevicesOptions)
+        {
+            constexpr int                       kWidth    = 900;
+            constexpr int                       kHeight   = 700;
+            SettingsPanelState                  state;
+            std::unique_ptr<PortsPage>          pageOwner = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page      = *pageOwner;
+            DxuiFocusManager                    focus;
+            DxuiDpiScaler                       scaler;
+            RECT                                rect      = { 0, 0, kWidth, kHeight };
+            HRESULT                             hr        = S_OK;
+
+
+
+            Load (state);
+            page.SetState (&state);
+            page.Layout (rect, scaler);
+            focus.Attach (&page);
+
+            for (int row = 0; row < PortsPage::kRowCount; row++)
+            {
+                SerialPortId            port    = (row == PortsPage::kPort1Row) ? SerialPortId::Port1 : SerialPortId::Port2;
+                SerialAttachmentView  & view    = page.GetPort (port);
+                size_t                  devices = view.GetDevices().size();
+
+                for (size_t device = 0; device < devices; device++)
+                {
+                    std::vector<IDxuiControl *>  forward;
+                    std::vector<IDxuiControl *>  back;
+                    std::wstring                 where = std::format (L"row {}, device {}", row, device);
+
+                    hr = state.SetSerialAttachment (port, { view.GetDevices()[device], "" });
+                    Assert::IsTrue (SUCCEEDED (hr), where.c_str());
+
+                    page.Rebuild();
+                    page.FocusRow (row);
+                    focus.Rebuild();
+                    focus.SetFocused (&page.GetRowValue (row));
+
+                    forward.push_back (focus.GetFocusedControl());
+
+                    while (focus.HandleKey (DxuiFocusKey::Tab) && forward.size() < focus.GetTabOrderCount() &&
+                           focus.GetFocusedControl() != &page.GetRowValue (PortsPage::kPort2Row) && focus.GetFocusedControl() != forward.front())
+                    {
+                        forward.push_back (focus.GetFocusedControl());
+                    }
+
+                    Assert::IsTrue (forward.size() >= 2, where.c_str());
+                    Assert::IsTrue (forward[1] == &view.GetAttachDropdown(), (where + L": the device follows its row").c_str());
+
+                    for (IDxuiControl * stop : forward)
+                    {
+                        Assert::IsTrue (stop->IsVisible(), (where + L": every stop is visible").c_str());
+                    }
+
+                    focus.SetFocused (forward.back());
+                    back.push_back (forward.back());
+
+                    while (back.size() < forward.size() && focus.HandleKey (DxuiFocusKey::ShiftTab))
+                    {
+                        back.push_back (focus.GetFocusedControl());
+                    }
+
+                    std::reverse (back.begin(), back.end());
+                    Assert::IsTrue (back == forward, (where + L": Shift+Tab goes back the same way").c_str());
+                }
+
+                hr = state.SetSerialAttachment (port, {});
+                Assert::IsTrue (SUCCEEDED (hr));
+            }
+        }
+
+
+        //  After a device is picked from the keyboard, the focus is on the
+        //  device dropdown, with the new options laid out after it.
+        TEST_METHOD (TheFocusStaysOnTheDeviceAfterAPick)
+        {
+            constexpr int                       kWidth    = 900;
+            constexpr int                       kHeight   = 700;
+            SettingsPanelState                  state;
+            std::unique_ptr<PortsPage>          pageOwner = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page      = *pageOwner;
+            DxuiFocusManager                    focus;
+            DxuiDpiScaler                       scaler;
+            RECT                                rect      = { 0, 0, kWidth, kHeight };
+            DxuiComboBox                      * combo     = nullptr;
+
+
+
+            Load (state);
+            page.SetState (&state);
+            page.Layout (rect, scaler);
+            focus.Attach (&page);
+            page.SetOnLayoutChanged ([&focus] () { focus.Rebuild(); });
+            focus.Rebuild();
+
+            combo = &page.GetPort (SerialPortId::Port1).GetAttachDropdown();
+            focus.SetFocused (combo);
+
+            combo->Open();
+
+            while (combo->GetHighlightIndex() < kTcpChoice)
+            {
+                combo->HandleKey (VK_DOWN);
+            }
+
+            combo->HandleKey (VK_RETURN);
+
+            Assert::IsTrue (focus.GetFocusedControl() == combo);
+            Assert::IsTrue (focus.HandleKey (DxuiFocusKey::Tab));
+            Assert::IsTrue (focus.GetFocusedControl() != &page.GetRowValue (PortsPage::kPort2Row), L"Tab goes to the TCP options first");
+        }
+
         TEST_METHOD (TheComPortListComesFromThePc)
         {
             SettingsPanelState                  state;

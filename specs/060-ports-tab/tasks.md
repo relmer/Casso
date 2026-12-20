@@ -77,9 +77,9 @@
 
 **Independent Test**: The keyboard walk in quickstart.md.
 
-- [ ] T029 [US5] Add tests to `PortsPageTests.cpp` and `SettingsRowPanelTests.cpp`: the Tab order for each row and each device's options, forward and back; Up and Down between rows; the focus stays on the row's control after a rebuild
-- [ ] T030 [US5] Fix what T029 finds in `PortsPage.cpp`, `SettingsRowPanel.cpp`, and `SettingsTextRow.cpp`
-- [ ] T031 [US5] Build, run the touched classes, and commit `feat(settings): Make the Ports tab work from the keyboard`
+- [x] T029 [US5] Add tests to `PortsPageTests.cpp` and `SettingsRowPanelTests.cpp`: the Tab order for each row and each device's options, forward and back; Up and Down between rows; the focus stays on the row's control after a rebuild
+- [x] T030 [US5] Fix what T029 finds in `PortsPage.cpp`, `SettingsRowPanel.cpp`, and `SettingsTextRow.cpp`
+- [x] T031 [US5] Build, run the touched classes, and commit `feat(settings): Make the Ports tab work from the keyboard`
 
 ## Phase 7: User Story 3 - Printing tab lines (P2)
 
