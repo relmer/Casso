@@ -730,11 +730,13 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered() && m_scene->IsClassOnDesk (DeskDriveClass::Floppy); break;
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = DeskSceneActive() && m_scene->IsFloppyPairBesideOffered() &&
+                                                        m_scene->IsClassOnDesk (DeskDriveClass::Floppy);                       break;
 
-            // A place row is for a class the machine has drives of.
-            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
-            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
+            // A place row is for a class the machine has drives of, and only
+            // where there is a desk to place them on.
+            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy) && DeskSceneActive();       break;
+            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
