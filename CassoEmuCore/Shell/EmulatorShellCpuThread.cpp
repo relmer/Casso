@@ -492,13 +492,13 @@ void EmulatorShell::HoldEscapeThroughReset()
 HRESULT EmulatorShell::ConnectSerialPort (int port, const std::string & device, const std::string & path)
 {
     HRESULT            hr   = S_OK;
-    SuperSerialCard  * card = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card = m_machine.GetConnectors().GetSerialCard (port);
 
 
 
     hr = m_machine.GetConnectors().ConnectSerialPort (port, device, path);
 
-    if (card != nullptr && card->GetSlot() == port)
+    if (card != nullptr)
     {
         card->SetAttachmentProblem (FAILED (hr) ? MachineConnectors::DescribeAttachmentFailure (device, path) : std::string());
         m_serialCard->NoteMachineBuilt();
@@ -531,13 +531,14 @@ HRESULT EmulatorShell::ConnectParallelPrinter (int slot, bool attached)
 //  SetSerialCardSwitches
 //
 //  On the CPU thread, where the card reads its switches. A bank that does not
-//  parse does not change the card's current positions.
+//  parse does not change the card's current positions. A slot with no Super
+//  Serial Card is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::SetSerialCardSwitches (const std::string & sw1, const std::string & sw2)
+void EmulatorShell::SetSerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    SuperSerialCard  * card     = m_machine.GetRefs().superSerialCard;
+    SuperSerialCard  * card     = m_machine.GetConnectors().GetSerialCard (slot);
     SscSwitches        switches;
     bool               parsed   = false;
 

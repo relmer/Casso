@@ -17,6 +17,7 @@ class SerialTrafficLog;
 struct MachineConfig;
 struct MachineRefs;
 struct SerialPortDevice;
+class SuperSerialCard;
 
 
 
@@ -28,7 +29,8 @@ struct SerialPortDevice;
 //
 //  The machine's serial connectors and parallel cards, and what is plugged
 //  into each: a loopback plug, a file, TCP, a modem, a COM port, or the
-//  ImageWriter II, which is on one connector at a time.
+//  ImageWriter II. Any number of connectors can have the printer, and all of
+//  them print to the one printout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,8 +70,6 @@ public:
     //  empty when the new device is empty or cannot be attached. TCP, the
     //  modem and a COM port report problems in their connections to the
     //  machine's SerialLinkReports as they occur.
-    //  The ImageWriter II is attached to one connector at a time, so it
-    //  fails with ERROR_BUSY on a port while another connector has it.
     //  Called on the CPU thread.
     void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false);
     HRESULT  ConnectSerialPort  (int port, const std::string & device, const std::string & path = std::string());
@@ -84,11 +84,15 @@ public:
     bool  IsSerialPortOnCard (int port) const;
 
     //  The parallel card in each slot, and the ImageWriter II attached to the
-    //  card in `slot` or taken off it while the machine runs. Attaching fails
-    //  with ERROR_BUSY while another connector has the printer. Called on the
+    //  card in `slot` or taken off it while the machine runs. Called on the
     //  CPU thread.
     void     SetParallelCard        (int slot, PrinterCard * card);
     HRESULT  ConnectParallelPrinter (int slot, bool attached);
+
+    //  The Super Serial Card in each slot, or null.
+    void               SetSerialCard (int slot, SuperSerialCard * card);
+    SuperSerialCard  * GetSerialCard (int slot) const;
+
     HRESULT  AttachSerialStream     (int port, std::shared_ptr<IByteStream> stream, AciaBridgeEndpoint ** outBridge = nullptr);
     void     DetachSerialPorts      ();
 
@@ -116,9 +120,10 @@ private:
 
     //  The kinds of device ConnectSerialPort attaches: the ImageWriter II,
     //  a loopback plug or file, and TCP, the modem or a COM port.
-    HRESULT  AttachSerialPrinter (int port);
+    void     AttachSerialPrinter (int port);
     HRESULT  AttachCardEndpoint  (int port, const std::string & device, const std::string & path);
     void     AttachHostLink      (int port, const SerialPortDevice & device);
+    void     UpdatePrinterRing   ();
 
     //  "Serial port 2" or "Super Serial Card, slot 2", for reports.
     std::string  GetPortTitle (int port) const;
@@ -135,15 +140,16 @@ private:
     std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};
     std::array<uint16_t, kPortCount + 1>                          m_serialTcpPorts  = {};   // each connector's TCP port, 0 for none
 
-    //  The serial port the ImageWriter II is attached to, or 0, and its
-    //  endpoint, ticked with the bridges.
-    int                                  m_printerPort     = 0;
-    AciaPrinterEndpoint                * m_printerEndpoint = nullptr;
+    //  The ImageWriter II's endpoint on each serial port that has the
+    //  printer, ticked with the bridges.
+    std::array<AciaPrinterEndpoint *, kPortCount + 1>             m_printerEndpoints = {};
 
-    //  The parallel cards by slot, and the slot whose card has the printer,
-    //  or 0.
-    ParallelCards                        m_parallelCards   = {};
-    int                                  m_printerSlot     = 0;
+    //  The parallel cards by slot, and whether each has the printer.
+    ParallelCards                                                 m_parallelCards    = {};
+    std::array<bool, kPortCount + 1>                              m_parallelPrinters = {};
+
+    //  The Super Serial Cards by slot.
+    std::array<SuperSerialCard *, kPortCount + 1>                 m_serialCards      = {};
 
     RunningCassoRegistry  * m_runningRegistry = nullptr;
 };

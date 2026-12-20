@@ -8,6 +8,7 @@
 #include "Devices/AciaEndpoints.h"
 #include "Devices/IAciaEndpoint.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/SscSwitches.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
 #include "Seams/IProcessProbe.h"
@@ -497,35 +498,32 @@ namespace SuperSerialCardMachineTestNs
         }
 
 
-        //  On a //c the printer is on one port at a time; unplugged from one,
-        //  it can go on the other.
-        TEST_METHOD (TheApple2csPrinter_IsOnOnePortAtATime)
+        //  On a //c the printer can be on both ports. The machine has the
+        //  ring until the printer is unplugged from the last of them.
+        TEST_METHOD (TheApple2csPrinter_CanBeOnBothPorts)
         {
-            TestMachine  machine ("Apple2c", [] (MachineConfig & config)
-            {
-                for (PortConfig & port : config.ports)
-                {
-                    port.device = (port.name == "serial1") ? std::string (kpszImageWriterDevice) : port.device;
-                }
-            });
+            TestMachine  machine ("Apple2c");
 
 
 
             Assert::IsTrue (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"port 1 has the printer");
-            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
-
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, ""));
-            Assert::IsNull (machine.GetRefs().printerRing, L"unplugged from port 1");
 
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
-            Assert::IsTrue (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"now on port 2");
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (machine.GetRefs().serialChips[0]->GetEndpoint()), L"port 1 has a printer");
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (machine.GetRefs().serialChips[1]->GetEndpoint()), L"port 2 has one too");
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, ""));
+            Assert::IsTrue (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"port 2 has the printer");
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, ""));
+            Assert::IsNull (machine.GetRefs().printerRing, L"unplugged from both");
         }
 
 
-        //  The printer moves between the parallel card and the serial card,
-        //  and the card's connector takes a loopback plug, while the machine
-        //  runs.
-        TEST_METHOD (ThePrinter_MovesBetweenTheCards_WhileTheMachineRuns)
+        //  The parallel card and the serial card can both have the printer,
+        //  and bytes from both are printed in the order they were sent. Each
+        //  connector is plugged and unplugged while the machine runs.
+        TEST_METHOD (ThePrinter_IsOnBothCards_WhileTheMachineRuns)
         {
             TestMachine  machine ("Apple2e", [] (MachineConfig & config)
             {
@@ -534,27 +532,83 @@ namespace SuperSerialCardMachineTestNs
                     slot.enabled = (slot.device == kpszSuperSerialCardDevice) ? true : slot.enabled;
                 }
             });
+            Byte         out     = 0;
 
 
 
             Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"the parallel card has the printer");
-            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_BUSY), machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+            Assert::AreEqual (PrinterCard::kStatusReady, machine.GetMemoryBus().ReadByte (0xC091), L"the parallel card has a printer");
+
+            machine.PowerCycle();
+            StartTransmitter (machine);
+            machine.GetMemoryBus().WriteByte (0xC090, 'P');
+            machine.GetMemoryBus().WriteByte (0xC0A8, 'S');
+            machine.GetRunner().RunCycles (5000);
+
+            Assert::IsTrue (machine.GetPrinterRing().TryPop (out));
+            Assert::AreEqual<Byte> ('P', out, L"the parallel card's byte");
+            Assert::IsTrue (machine.GetPrinterRing().TryPop (out));
+            Assert::AreEqual<Byte> ('S', out, L"the serial card's byte");
 
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectParallelPrinter (1, false));
-            Assert::IsNull   (machine.GetRefs().printerRing, L"taken off the parallel card");
+            Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"the serial card has the printer");
             Assert::AreEqual (PrinterCard::kStatusBusy, machine.GetMemoryBus().ReadByte (0xC091));
 
-            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
-            Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"now on the serial card");
-
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszSerialLoopback));
-            Assert::IsNull   (machine.GetRefs().printerRing, L"a loopback plug in its place");
+            Assert::IsNull   (machine.GetRefs().printerRing, L"a loopback plug in its place, and no printer on either card");
 
             Assert::AreEqual (S_OK, machine.GetConnectors().ConnectParallelPrinter (1, true));
             Assert::IsTrue   (machine.GetRefs().printerRing == &machine.GetPrinterRing(), L"back on the parallel card");
             Assert::AreEqual (PrinterCard::kStatusReady, machine.GetMemoryBus().ReadByte (0xC091));
         }
 
+
+        //  With two Super Serial Cards, each is found by its slot, so a
+        //  change to one doesn't go to the other.
+        TEST_METHOD (TwoCards_AreFoundByTheirSlots)
+        {
+            constexpr int  kSecondSlot = 5;
+            TestMachine    machine ("Apple2e", [] (MachineConfig & config)
+            {
+                SlotConfig  second;
+
+                config.slots.erase (std::remove_if (config.slots.begin(), config.slots.end(), [] (const SlotConfig & slot) { return slot.slot == kSecondSlot; }), config.slots.end());
+
+                for (SlotConfig & slot : config.slots)
+                {
+                    if (slot.device == kpszSuperSerialCardDevice)
+                    {
+                        slot.enabled = true;
+                        second       = slot;
+                    }
+                }
+
+                second.slot = kSecondSlot;
+                config.slots.push_back (second);
+            });
+            SuperSerialCard  * first   = machine.GetConnectors().GetSerialCard (2);
+            SuperSerialCard  * second  = machine.GetConnectors().GetSerialCard (kSecondSlot);
+            SscSwitches        changed = SscSwitches::MakeDefault();
+
+
+
+            Assert::IsNotNull (first);
+            Assert::IsNotNull (second);
+            Assert::IsTrue    (first != second);
+            Assert::AreEqual  (kSecondSlot, second->GetSlot());
+            Assert::IsNull    (machine.GetConnectors().GetSerialCard (3), L"a slot with no card");
+
+            changed.SetOn (SscBank::Sw1, 1, !changed.IsOn (SscBank::Sw1, 1));
+            second->SetSwitches (changed);
+
+            Assert::IsTrue (first->GetSwitches().IsOn (SscBank::Sw1, 1) != second->GetSwitches().IsOn (SscBank::Sw1, 1), L"the first card's switches are as they were");
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (kSecondSlot, kpszImageWriterDevice));
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (first->GetAcia().GetEndpoint()));
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (second->GetAcia().GetEndpoint()), L"both cards have the printer");
+        }
 
         TEST_METHOD (AParallelCardListingNothing_HasThePrinter_AndOneListingAnEmptyPortDoesNot)
         {

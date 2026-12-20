@@ -29,12 +29,12 @@
 
 **Purpose**: Any number of connectors can have the printer, and a Super Serial Card is addressed by slot (FR-013, FR-022).
 
-- [ ] T006 [P] Add tests to `UnitTest/EmuTests/SuperSerialCardMachineTests.cpp`: the printer on a parallel card and a Super Serial Card together, with bytes from both in the ring in order; with one disconnected, the other is attached; `refs.printerRing` is cleared with the last one; switches set on the card in slot 2 don't change the card in slot 1
-- [ ] T007 [P] Add a test to `UnitTest/SerialTests/SerialAttachmentBuildTests.cpp`: the printer on both //c ports, with bytes from both in the ring, and both ports' ready lines dropping when the ring is nearly full
-- [ ] T008 Change `CassoEmuCore/Shell/MachineConnectors.{h,cpp}`: a printer endpoint for each port and an attached flag for each parallel card in place of `m_printerPort`, `m_printerEndpoint`, and `m_printerSlot`; remove both `ERROR_BUSY` checks and the "attached to another connector" text; tick each endpoint; set or clear `refs.printerRing` in one function
-- [ ] T009 Change `CassoEmuCore/Shell/MachineBuilder.cpp`: `WireParallelPrinter` attaches the printer whether or not another connector has it, and `WireSuperSerialCard` registers each card by slot
-- [ ] T010 Add the slot to the switch command: `CassoEmuCore/Shell/CpuCommandDispatcher.cpp`, `CpuCommandTargets.h`, `EmulatorShell.h`, `EmulatorShellCpuThread.cpp` (switches and the attachment problem, both by slot), `SerialCardNotice.{h,cpp}` (report the first enabled card that has a problem), `SettingsApplyAdapter.{h,cpp}`, and the sink interface. Update `UnitTest/EmuTests/CpuCommandDispatcherTests.cpp`, `UnitTest/UiTests/SerialCardNoticeTests.cpp`, and `UnitTest/UiTests/SettingsRecordingSink.h`
-- [ ] T011 Build, run the touched classes, and commit `feat(printer): Allow the printer on several connectors`
+- [x] T006 [P] Add tests to `UnitTest/EmuTests/SuperSerialCardMachineTests.cpp`: the printer on a parallel card and a Super Serial Card together, with bytes from both in the ring in order; with one disconnected, the other is attached; `refs.printerRing` is cleared with the last one; switches set on the card in slot 2 don't change the card in slot 1
+- [x] T007 [P] Add a test to `UnitTest/SerialTests/SerialAttachmentBuildTests.cpp`: the printer on both //c ports, with bytes from both in the ring, and both ports' ready lines dropping when the ring is nearly full
+- [x] T008 Change `CassoEmuCore/Shell/MachineConnectors.{h,cpp}`: a printer endpoint for each port and an attached flag for each parallel card in place of `m_printerPort`, `m_printerEndpoint`, and `m_printerSlot`; remove both `ERROR_BUSY` checks and the "attached to another connector" text; tick each endpoint; set or clear `refs.printerRing` in one function
+- [x] T009 Change `CassoEmuCore/Shell/MachineBuilder.cpp`: `WireParallelPrinter` attaches the printer whether or not another connector has it, and `WireSuperSerialCard` registers each card by slot
+- [x] T010 Add the slot to the switch command: `CassoEmuCore/Shell/CpuCommandDispatcher.cpp`, `CpuCommandTargets.h`, `EmulatorShell.h`, `EmulatorShellCpuThread.cpp` (switches and the attachment problem, both by slot), `SerialCardNotice.{h,cpp}` (report the first enabled card that has a problem), `SettingsApplyAdapter.{h,cpp}`, and the sink interface. Update `UnitTest/EmuTests/CpuCommandDispatcherTests.cpp`, `UnitTest/UiTests/SerialCardNoticeTests.cpp`, and `UnitTest/UiTests/SettingsRecordingSink.h`
+- [x] T011 Build, run the touched classes, and commit `feat(printer): Allow the printer on several connectors`
 
 **Checkpoint**: The machine accepts several printers. Settings offers one until Phase 5.
 

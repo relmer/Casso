@@ -1635,7 +1635,7 @@ HRESULT SettingsPanelState::Apply (
 
         if (!card.switchesSw1.empty())
         {
-            sink.ApplySerialCardSwitches (card.switchesSw1, card.switchesSw2);
+            sink.ApplySerialCardSwitches (card.slot, card.switchesSw1, card.switchesSw2);
         }
     }
 

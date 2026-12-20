@@ -415,20 +415,22 @@ void CpuCommandDispatcher::DispatchResolveChange (const std::string & payload, I
 //
 //  DispatchSerialCardSwitches
 //
-//  "<sw1>|<sw2>", each bank as the card's "on off ..." text. A payload with
-//  no separator is ignored.
+//  "<slot>|<sw1>|<sw2>": the card's slot digit, then each bank as the card's
+//  "on off ..." text. A payload without both separators is ignored.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CpuCommandDispatcher::DispatchSerialCardSwitches (const std::string & payload, ICpuMachineCommands & machine)
 {
-    size_t  split = payload.find ('|');
+    constexpr size_t  kBanksAt = 2;
+    bool              hasSlot  = payload.size() > kBanksAt && payload[0] >= '1' && payload[0] <= '7' && payload[1] == '|';
+    size_t            split    = hasSlot ? payload.find ('|', kBanksAt) : std::string::npos;
 
 
 
     if (split != std::string::npos)
     {
-        machine.SetSerialCardSwitches (payload.substr (0, split), payload.substr (split + 1));
+        machine.SetSerialCardSwitches (payload[0] - '0', payload.substr (kBanksAt, split - kBanksAt), payload.substr (split + 1));
     }
 }
 

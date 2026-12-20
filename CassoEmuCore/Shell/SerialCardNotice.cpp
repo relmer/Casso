@@ -15,59 +15,82 @@
 //  Firmware problems come first: without firmware, PR#n and IN#n jump into an
 //  empty socket. A file that is present but did not load (unreadable, or the
 //  wrong size) reads as invalid. An attachment problem is reported only when
-//  the firmware is in order, since the infobar has room for one report.
+//  the firmware is in order, since the infobar has room for one report. With
+//  several cards, the first one in slot order that has a problem is reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 SerialCardNotice SerialCardNotice::MakeForMachine (
-    const MachineConfig & config,
-    bool                  cardHasFirmware,
-    const string        & attachmentProblem)
+    const MachineConfig           & config,
+    const vector<SerialCardState> & cards)
 {
-    HRESULT             hr      = S_OK;
-    SerialCardNotice    notice;
-    const SlotConfig  * card    = nullptr;
-    bool                hasCard = false;
-    wstring             path;
+    SerialCardNotice  notice;
 
 
 
     for (const SlotConfig & slot : config.slots)
     {
-        if (card == nullptr && slot.enabled && slot.device == kpszSuperSerialCardDevice)
+        SerialCardState  state;
+
+        if (notice.kind != SerialCardNoticeKind::None || !slot.enabled || slot.device != kpszSuperSerialCardDevice)
         {
-            card = &slot;
+            continue;
         }
+
+        state.slot = slot.slot;
+
+        for (const SerialCardState & card : cards)
+        {
+            state = (card.slot == slot.slot) ? card : state;
+        }
+
+        notice = MakeForCard (slot, state);
     }
 
-    hasCard = (card != nullptr);
-    BAIL_OUT_IF (!hasCard, S_OK);
+    return notice;
+}
 
-    path = TextEncoding::NarrowToWide (card->firmwarePath);
 
-    if (card->firmwareStatus == SlotFirmwareStatus::Missing)
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeForCard
+//
+//  One card's problem, or nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SerialCardNotice SerialCardNotice::MakeForCard (const SlotConfig & card, const SerialCardState & state)
+{
+    SerialCardNotice  notice;
+    wstring           path   = TextEncoding::NarrowToWide (card.firmwarePath);
+
+
+
+    if (card.firmwareStatus == SlotFirmwareStatus::Missing)
     {
         notice.kind    = SerialCardNoticeKind::FirmwareMissing;
         notice.text    = format (L"The Super Serial Card in slot {} has no firmware. Casso looked for {}.",
-                                 card->slot, path);
+                                 card.slot, path);
         notice.actions = { kpszDownload, kpszDismiss };
     }
-    else if (card->firmwareStatus != SlotFirmwareStatus::None && !cardHasFirmware)
+    else if (card.firmwareStatus != SlotFirmwareStatus::None && !state.hasFirmware)
     {
         notice.kind    = SerialCardNoticeKind::FirmwareInvalid;
         notice.text    = format (L"The Super Serial Card firmware at {} is not Apple's 2 KB ROM, so the card in "
                                  L"slot {} is running without firmware.",
-                                 path, card->slot);
+                                 path, card.slot);
         notice.actions = { kpszDownload, kpszDismiss };
     }
-    else if (!attachmentProblem.empty())
+    else if (!state.attachmentProblem.empty())
     {
         notice.kind    = SerialCardNoticeKind::AttachmentProblem;
-        notice.text    = TextEncoding::NarrowToWide (attachmentProblem);
+        notice.text    = TextEncoding::NarrowToWide (state.attachmentProblem);
         notice.actions = { kpszDismiss };
     }
 
-Error:
     return notice;
 }
 

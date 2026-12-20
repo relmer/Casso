@@ -135,8 +135,7 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
             break;
 
         case SerialPortDevice::Kind::Printer:
-            hr = AttachSerialPrinter (port);
-            CHR (hr);
+            AttachSerialPrinter (port);
             break;
 
         case SerialPortDevice::Kind::Tcp:
@@ -222,11 +221,7 @@ std::string MachineConnectors::DescribeAttachmentFailure (const std::string & de
 
 
 
-    if (device == kpszImageWriterDevice)
-    {
-        text = "The ImageWriter II is attached to another connector.";
-    }
-    else if (device == kpszSerialFileIn)
+    if (device == kpszSerialFileIn)
     {
         text = "Cannot read " + path + " for the serial connector.";
     }
@@ -308,6 +303,39 @@ void MachineConnectors::SetParallelCard (int slot, PrinterCard * card)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineConnectors::SetSerialCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::SetSerialCard (int slot, SuperSerialCard * card)
+{
+    if (slot >= 1 && slot <= kPortCount)
+    {
+        m_serialCards[(size_t) slot] = card;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::GetSerialCard
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SuperSerialCard * MachineConnectors::GetSerialCard (int slot) const
+{
+    return (slot >= 1 && slot <= kPortCount) ? m_serialCards[(size_t) slot] : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineConnectors::ConnectParallelPrinter
 //
 //  Bytes in the ring when the printer comes off the card are printed; the
@@ -326,24 +354,10 @@ HRESULT MachineConnectors::ConnectParallelPrinter (int slot, bool attached)
     CBRAEx (known, E_INVALIDARG);
     CBREx (card != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
 
-    if (attached)
-    {
-        CBREx (m_refs.printerRing == nullptr || m_printerSlot == slot, HRESULT_FROM_WIN32 (ERROR_BUSY));
+    card->SetByteRing (attached ? &m_printerRing : nullptr);
+    m_parallelPrinters[(size_t) slot] = attached;
 
-        card->SetByteRing (&m_printerRing);
-        m_printerSlot      = slot;
-        m_refs.printerRing = &m_printerRing;
-    }
-    else if (m_printerSlot == slot)
-    {
-        card->SetByteRing (nullptr);
-        m_printerSlot      = 0;
-        m_refs.printerRing = nullptr;
-    }
-    else
-    {
-        card->SetByteRing (nullptr);
-    }
+    UpdatePrinterRing();
 
 Error:
     return hr;
@@ -357,30 +371,49 @@ Error:
 //
 //  MachineConnectors::AttachSerialPrinter
 //
+//  Each port with the printer has an endpoint, and every endpoint writes to
+//  the one ring.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT MachineConnectors::AttachSerialPrinter (int port)
+void MachineConnectors::AttachSerialPrinter (int port)
 {
-    HRESULT                               hr       = S_OK;
-    bool                                  attached = m_refs.printerRing != nullptr;
-    std::unique_ptr<AciaPrinterEndpoint>  printer;
-    AciaPrinterEndpoint                 * raw      = nullptr;
+    std::unique_ptr<AciaPrinterEndpoint>  printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing);
+    AciaPrinterEndpoint                 * raw     = printer.get();
 
 
-
-    CBREx (!attached, HRESULT_FROM_WIN32 (ERROR_BUSY));
-
-    printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing);
-    raw     = printer.get();
 
     InstallSerialEndpoint (port, std::move (printer), nullptr);
 
-    m_printerEndpoint  = raw;
-    m_printerPort      = port;
-    m_refs.printerRing = &m_printerRing;
+    m_printerEndpoints[(size_t) port] = raw;
 
-Error:
-    return hr;
+    UpdatePrinterRing();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConnectors::UpdatePrinterRing
+//
+//  The machine has the ring while any connector has the printer.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineConnectors::UpdatePrinterRing()
+{
+    bool  isAttached = false;
+
+
+
+    for (int port = 1; port <= kPortCount; port++)
+    {
+        isAttached = isAttached || m_printerEndpoints[(size_t) port] != nullptr || m_parallelPrinters[(size_t) port];
+    }
+
+    m_refs.printerRing = isAttached ? &m_printerRing : nullptr;
 }
 
 
@@ -563,11 +596,10 @@ void MachineConnectors::InstallSerialEndpoint (int port, std::unique_ptr<IAciaEn
 
     // The printer the port had is unplugged with it. Its ring is the host's,
     // so bytes not yet drained are printed.
-    if (m_printerPort == port)
+    if (m_printerEndpoints[(size_t) port] != nullptr)
     {
-        m_printerPort      = 0;
-        m_printerEndpoint  = nullptr;
-        m_refs.printerRing = nullptr;
+        m_printerEndpoints[(size_t) port] = nullptr;
+        UpdatePrinterRing();
     }
 
     m_serialPorts[(size_t) port]->SetEndpoint (endpoint.get());
@@ -616,10 +648,10 @@ void MachineConnectors::DetachSerialPorts()
     m_serialEndpoints = {};
     m_serialOnCard    = {};
     m_serialTcpPorts  = {};
-    m_printerPort     = 0;
-    m_printerEndpoint = nullptr;
-    m_parallelCards   = {};
-    m_printerSlot     = 0;
+    m_printerEndpoints = {};
+    m_parallelCards    = {};
+    m_parallelPrinters = {};
+    m_serialCards      = {};
 }
 
 
@@ -648,7 +680,7 @@ void MachineConnectors::WithdrawSerialPorts()
 //
 //  MachineConnectors::Tick
 //
-//  The bridges and the ImageWriter II's endpoint, after every instruction.
+//  The bridges and each ImageWriter II endpoint, after every instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -662,8 +694,11 @@ void MachineConnectors::Tick (Byte cycles)
         }
     }
 
-    if (m_printerEndpoint != nullptr)
+    for (AciaPrinterEndpoint * printer : m_printerEndpoints)
     {
-        m_printerEndpoint->Tick (cycles);
+        if (printer != nullptr)
+        {
+            printer->Tick (cycles);
+        }
     }
 }

@@ -25,7 +25,7 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (NoEnabledCardReportsNothing)
         {
             MachineConfig     config = MakeConfig (false, SlotFirmwareStatus::Missing);
-            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, false, "");
+            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, { { 2, false, "" } });
 
 
 
@@ -36,7 +36,7 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (MissingFirmwareGivesTheSlotAndPathAndOffersDownload)
         {
             MachineConfig     config = MakeConfig (true, SlotFirmwareStatus::Missing);
-            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, false, "");
+            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, { { 2, false, "" } });
 
 
 
@@ -50,7 +50,7 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (WrongSizeFirmwareIsInvalid)
         {
             MachineConfig     config = MakeConfig (true, SlotFirmwareStatus::WrongSize);
-            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, false, "");
+            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, { { 2, false, "" } });
 
 
 
@@ -62,7 +62,7 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (PresentFirmwareThatDidNotLoadIsInvalid)
         {
             MachineConfig     config = MakeConfig (true, SlotFirmwareStatus::Present);
-            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, false, "");
+            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, { { 2, false, "" } });
 
 
 
@@ -73,7 +73,7 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (LoadedFirmwareReportsNothing)
         {
             MachineConfig     config = MakeConfig (true, SlotFirmwareStatus::Present);
-            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, true, "");
+            SerialCardNotice  notice = SerialCardNotice::MakeForMachine (config, { { 2, true, "" } });
 
 
 
@@ -84,15 +84,38 @@ namespace SerialCardNoticeTestNs
         TEST_METHOD (AttachmentProblemIsReportedWhenFirmwareIsFine)
         {
             MachineConfig     config  = MakeConfig (true, SlotFirmwareStatus::Present);
-            SerialCardNotice  fine    = SerialCardNotice::MakeForMachine (config, true, "Cannot open C:\\x.txt.");
+            SerialCardNotice  fine    = SerialCardNotice::MakeForMachine (config, { { 2, true, "Cannot open C:\\x.txt." } });
             MachineConfig     missing = MakeConfig (true, SlotFirmwareStatus::Missing);
-            SerialCardNotice  both    = SerialCardNotice::MakeForMachine (missing, false, "Cannot open C:\\x.txt.");
+            SerialCardNotice  both    = SerialCardNotice::MakeForMachine (missing, { { 2, false, "Cannot open C:\\x.txt." } });
 
 
 
             Assert::IsTrue (fine.kind == SerialCardNoticeKind::AttachmentProblem);
             Assert::AreEqual (wstring (L"Cannot open C:\\x.txt."), fine.text);
             Assert::IsTrue (both.kind == SerialCardNoticeKind::FirmwareMissing, L"firmware first");
+        }
+
+
+        //  With two cards, the first one that has a problem is reported.
+        TEST_METHOD (TheSecondCardsProblemIsReportedWhenTheFirstIsFine)
+        {
+            MachineConfig     config = MakeConfig (true, SlotFirmwareStatus::Present);
+            SlotConfig        second = config.slots[0];
+            SerialCardNotice  notice;
+
+
+
+            second.slot = 4;
+            config.slots.push_back (second);
+
+            notice = SerialCardNotice::MakeForMachine (config, { { 2, true, "" }, { 4, true, "Cannot open C:\\y.txt." } });
+
+            Assert::IsTrue (notice.kind == SerialCardNoticeKind::AttachmentProblem);
+            Assert::AreEqual (wstring (L"Cannot open C:\\y.txt."), notice.text);
+
+            notice = SerialCardNotice::MakeForMachine (config, { { 2, true, "Cannot open C:\\x.txt." }, { 4, true, "Cannot open C:\\y.txt." } });
+
+            Assert::AreEqual (wstring (L"Cannot open C:\\x.txt."), notice.text, L"the first card's problem");
         }
 
 

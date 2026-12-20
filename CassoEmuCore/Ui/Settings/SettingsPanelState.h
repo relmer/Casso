@@ -288,7 +288,7 @@ public:
     virtual void  ApplyMouseConnected         (bool connected)        = 0;
     virtual void  ApplySerialPortDevice       (int port, const std::string & device, const std::string & path) = 0;
     virtual void  ApplyParallelPrinter        (int slot, bool attached)       = 0;
-    virtual void  ApplySerialCardSwitches     (const std::string & sw1, const std::string & sw2) = 0;
+    virtual void  ApplySerialCardSwitches     (int slot, const std::string & sw1, const std::string & sw2) = 0;
     virtual void  ApplyNetworkCard            (const NetworkCardSettings & settings) = 0;
     virtual void  QueueMachineReset           ()                              = 0;
 };

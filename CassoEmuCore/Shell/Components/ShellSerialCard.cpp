@@ -4,6 +4,7 @@
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/BackgroundWorkQueue.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineConnectors.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Core/MachineConfig.h"
 #include "AssetBootstrap.h"
@@ -56,15 +57,23 @@ ShellSerialCard::~ShellSerialCard() = default;
 
 void ShellSerialCard::NoteMachineBuilt()
 {
-    SuperSerialCard  * card        = m_shell.m_machine.GetRefs().superSerialCard;
-    bool               hasFirmware = (card != nullptr) && card->HasFirmware();
-    string             problem     = (card != nullptr) ? card->GetAttachmentProblem() : string();
-    SerialCardNotice   notice      = SerialCardNotice::MakeForMachine (m_shell.m_machine.GetConfig(),
-                                                                       hasFirmware,
-                                                                       problem);
-    lock_guard<mutex>  guard (m_pendingLock);
+    vector<SerialCardState>  cards;
+    SerialCardNotice         notice;
+    lock_guard<mutex>        guard (m_pendingLock);
 
 
+
+    for (int slot = 1; slot <= MachineConnectors::kPortCount; slot++)
+    {
+        SuperSerialCard  * card = m_shell.m_machine.GetConnectors().GetSerialCard (slot);
+
+        if (card != nullptr)
+        {
+            cards.push_back ({ slot, card->HasFirmware(), card->GetAttachmentProblem() });
+        }
+    }
+
+    notice = SerialCardNotice::MakeForMachine (m_shell.m_machine.GetConfig(), cards);
 
     m_pendingNotice = move (notice);
     ++m_pendingGeneration;
