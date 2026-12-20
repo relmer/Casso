@@ -9,6 +9,9 @@
 #include "CassoExplorer/CassoExplorerPromptDialog.h"
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
+#include "CassoExplorer/WizardryCharacterDialog.h"
+#include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
 #include "Core/TextEncoding.h"
@@ -156,6 +159,114 @@ void ExplorerProperties::ShowAppleProperties()
     });
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImageRosterTarget
+//
+//  A roster file on the disk image the browser has open: compared against a
+//  fresh read before the write, and written into its blocks in place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ImageRosterTarget : public IRosterWriteTarget
+{
+public:
+    ImageRosterTarget (DiskOperations & operations, std::string image, std::string name, size_t catalogIndex) :
+        m_operations   (operations),
+        m_image        (std::move (image)),
+        m_name         (std::move (name)),
+        m_catalogIndex (catalogIndex)
+    {
+    }
+
+    bool  IsSameFile (std::span<const Byte> bytes) override
+    {
+        FilePayload  payload;
+
+        return SUCCEEDED (m_operations.Read (m_image, m_name, payload, m_catalogIndex).hr)
+            && std::equal (payload.bytes.begin(), payload.bytes.end(), bytes.begin(), bytes.end());
+    }
+
+    Outcome  Write (std::span<const Byte> bytes) override
+    {
+        DiskOperations::Result  result  = m_operations.RewriteFile (m_image, m_name, bytes);
+        Outcome                 outcome;
+
+        outcome.succeeded = SUCCEEDED (result.hr);
+        outcome.message   = TextEncoding::NarrowToWide (result.message);
+
+        return outcome;
+    }
+
+private:
+    DiskOperations  & m_operations;
+    std::string       m_image;
+    std::string       m_name;
+    size_t            m_catalogIndex = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerProperties::ShowWizardryCharacters
+//
+//  The character editor for the selected roster, which opens only when the
+//  disk can be written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerProperties::ShowWizardryCharacters()
+{
+    CassoExplorerBrowser    & browser    = m_context.browser;
+    std::vector<FileEntry>    entries;
+    std::string               image      = TextEncoding::WideToNarrow (browser.GetLocation().path);
+    std::string               entryPath;
+    std::wstring              fileName;
+    std::wstring              reason;
+    FilePayload               payload;
+    RosterEditSession         session;
+    DiskOperations::Result    result;
+
+
+
+    browser.GetSelection().GetSelectedEntries (entries);
+
+    reason = RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(),
+                                                    browser.IsAppleDriveLocation(), browser.GetPreviewer().GetPreview().rosterCharacters);
+
+    if (entries.size() != 1 || !reason.empty())
+    {
+        return;
+    }
+
+    entryPath = BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]);
+    fileName  = TextEncoding::NarrowToWide (entries[0].name);
+    result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
+
+    if (FAILED (result.hr) || FAILED (session.Open (payload.bytes, fileName)))
+    {
+        DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    {
+        ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
+        std::wstring       title = std::format (L"Characters on {}:{}", TextEncoding::NarrowToWide (browser.GetListing().volumeName), fileName);
+
+        if (WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target))
+        {
+            browser.RefreshKeepingSelection();
+            m_context.listPane.FillList();
+        }
+    }
+}
 
 
 

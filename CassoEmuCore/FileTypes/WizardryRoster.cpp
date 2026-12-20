@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryRoster.h"
+#include "FileTypes/WizardryCharacter.h"
 #include "FileTypes/WizardryScenario.h"
 #include "Core/NumberFormat.h"
 
@@ -471,6 +472,8 @@ HRESULT WizardryRoster::Decode (std::span<const Byte> bytes, const FileFacts & f
 
         ListRoster (bytes, items, outFile.paragraphs);
         DrawPartyLevel (bytes, options.otherDisks, outFile.paragraphs);
+
+        outFile.rosterCharacters = WizardryCharacter::CountListed (bytes, true);
     }
 
 Error:

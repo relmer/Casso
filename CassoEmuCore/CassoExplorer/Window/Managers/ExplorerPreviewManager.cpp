@@ -457,6 +457,7 @@ void ExplorerPreviewManager::FillContent()
     bool                    forms    = picture && m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
     bool                    shell    = preview.kind == PreviewContent::Kind::Shell;
     bool                    woz      = !preview.wozPath.empty();
+    bool                    roster   = preview.rosterCharacters >= 0;
     bool                    random   = preview.recordLength > 0;
     bool                    sets     = preview.charset != Charset::Default;
     bool                    sheet    = preview.sheetForm != SheetForm::None;
@@ -472,6 +473,7 @@ void ExplorerPreviewManager::FillContent()
                                      : random   ? CassoExplorerCommands::kPreviewBarRecords
                                      : sets     ? CassoExplorerCommands::kPreviewBarText
                                      : sheet    ? CassoExplorerCommands::kPreviewBarSheet
+                                     : roster   ? CassoExplorerCommands::kPreviewBarRoster
                                      : woz      ? CassoExplorerCommands::kPreviewBarWoz
                                                 : CassoExplorerCommands::kPreviewBarNone;
 
@@ -553,6 +555,14 @@ void ExplorerPreviewManager::FillContent()
     if (details || warned || hadThem)
     {
         m_context.layout.RecomputeLayout();
+    }
+
+    //  The tip of a disabled Edit characters indicates the reason.
+    if (roster)
+    {
+        std::wstring  block = m_context.commandManager.GetEditCharactersBlock();
+
+        m_context.commands.SetTip (CassoExplorerCommands::kEditCharacters, block.empty() ? std::wstring (L"Edit the characters on the disk") : block);
     }
 
     if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded())

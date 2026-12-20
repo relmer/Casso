@@ -133,6 +133,9 @@ public:
         //  The previewed WOZ image's Disk properties, on its META tab.
         kEditWozMetadata,
 
+        //  The previewed Wizardry roster's characters, in the character editor.
+        kEditCharacters,
+
         //  Help > Check for updates.
         kCheckForUpdates,
 
@@ -293,6 +296,9 @@ public:
 
     //  A spreadsheet with formulas: Values and Formulas.
     static constexpr int  kPreviewBarSheet   = 9;
+
+    //  A Wizardry roster: Edit characters.
+    static constexpr int  kPreviewBarRoster  = 10;
 
     //  Expand is on every bar, and previous and next on every bar of an
     //  expanded preview.
@@ -479,6 +485,7 @@ private:
         { kPictureCrt,        Menu::Count, L"CRT effect",          nullptr,     true  },
         { kGetFonts,          Menu::Count, L"Get fonts",           nullptr,     false },
         { kEditWozMetadata,   Menu::Count, L"&Edit metadata...",   nullptr,     false },
+        { kEditCharacters,    Menu::Count, L"&Edit characters...", nullptr,     false },
         { kTextEncoding,      Menu::Count, L"Text encoding",       nullptr,     false },
         { kCharsetAppleText,  Menu::Count, L"&Apple text",         nullptr,     true  },
         { kCharsetMacOsRoman, Menu::Count, L"&Mac OS Roman",       nullptr,     true  },
@@ -628,6 +635,7 @@ private:
         { kPictureColor,      DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Palette,   L"Color",         L"Draw the picture in color, on the color monitor"      },
         { kPictureCrt,        DxuiToolbar::Kind::Toggle,  0, s_kpszMdl2Monitor,   L"CRT",           L"Apply CRT effects" },
         { kEditWozMetadata,   DxuiToolbar::Kind::Command, 0, s_kpszMdl2Edit,      L"Edit metadata", L"Edit the image's title, publisher and other metadata" },
+        { kEditCharacters,    DxuiToolbar::Kind::Command, 0, s_kpszMdl2Edit,      L"Edit characters", L"Edit the characters on the disk" },
         { kTextEncoding,      DxuiToolbar::Kind::DropDown, 0, nullptr,            L"Text encoding", L"Text encoding"                                         },
         { kRecordLength,      DxuiToolbar::Kind::Command, 1, nullptr,             L"Record length", L"Set the length the file is split into records by"      },
         { kSheetValues,       DxuiToolbar::Kind::Toggle,  0, nullptr,             L"Values",        L"List each cell's value, as VisiCalc draws it"          },

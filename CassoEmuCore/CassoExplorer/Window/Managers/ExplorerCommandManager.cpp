@@ -17,6 +17,7 @@
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/LaunchCommand.h"
 #include "CassoExplorer/Model/SearchQuery.h"
+#include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerSearch.h"
 #include "Config/FileAssociations.h"
 #include "Config/ShellExtensionRegistration.h"
@@ -125,6 +126,33 @@ bool ExplorerCommandManager::IsCommandBarEntryAvailable (int index) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerCommandManager::GetEditCharactersBlock
+//
+//  Why the previewed file's characters can't be edited, empty when they
+//  can. The toolbar's Edit characters tip is set to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
+{
+    CassoExplorerBrowser  & browser = m_context.browser;
+    int                     count   = browser.GetPreviewer().GetPreview().rosterCharacters;
+
+
+
+    if (count < 0)
+    {
+        return L"The file isn't a Wizardry roster.";
+    }
+
+    return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count);
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerCommandManager::IsEnabled
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -174,6 +202,7 @@ bool ExplorerCommandManager::IsEnabled (int id) const
         case CassoExplorerCommands::kPreviousFile:      return m_context.preview.CanStep (false);
         case CassoExplorerCommands::kNextFile:          return m_context.preview.CanStep (true);
         case CassoExplorerCommands::kEditWozMetadata:   return !m_context.browser.GetPreviewer().GetPreview().wozPath.empty();
+        case CassoExplorerCommands::kEditCharacters:    return GetEditCharactersBlock().empty();
         case CassoExplorerCommands::kTextEncoding:
         case CassoExplorerCommands::kCharsetAppleText:
         case CassoExplorerCommands::kCharsetMacOsRoman:
@@ -572,6 +601,7 @@ void ExplorerCommandManager::Dispatch (int id)
         case CassoExplorerCommands::kPictureCrt:         m_context.preview.GetPicture().ToggleCrt();                                    break;
         case CassoExplorerCommands::kGetFonts:           GetFonts();                                                                    break;
         case CassoExplorerCommands::kEditWozMetadata:    m_context.properties.ShowWozProperties (m_context.browser.GetPreviewer().GetPreview().wozPath, WozPropertiesDialog::kMetaTab); break;
+        case CassoExplorerCommands::kEditCharacters:     m_context.properties.ShowWizardryCharacters();                                 break;
 
         case CassoExplorerCommands::kCharsetAppleText:   ChooseCharset (Charset::AppleText);  break;
         case CassoExplorerCommands::kCharsetMacOsRoman:  ChooseCharset (Charset::MacOsRoman); break;

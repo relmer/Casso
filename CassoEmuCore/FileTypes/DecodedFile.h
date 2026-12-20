@@ -404,4 +404,5 @@ struct DecodedFile
     bool                       disassembly  = false;   // the lines are a listing of code, colored as one
     SourceLanguage             language     = SourceLanguage::None;   // the lines are source in this language, colored as it
     std::wstring               viewName;    // the preview switch's label for a disk decoded as a whole; empty for "Saved game"
+    int                        rosterCharacters = -1;   // a Wizardry roster's listed characters; -1 for any other file
 };

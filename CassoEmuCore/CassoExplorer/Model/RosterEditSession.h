@@ -1,3 +1,148 @@
 #pragma once
 
 #include "Pch.h"
+
+#include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryScenario.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterField
+//
+//  An editable field of a character, for its validation message.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class RosterField { Password, Status, Alignment, Level, HpLeft, HpMost, Age, Gold, Experience, Attribute };
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CharacterEdit
+//
+//  One character as read and as edited. A number field whose text isn't a
+//  number is listed in `unreadable`, and the number is left as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct CharacterEdit
+{
+    struct Problem
+    {
+        RosterField   field     = RosterField::Password;
+        int           attribute = -1;   // for an attribute, which one
+        std::wstring  message;
+    };
+
+    WizardryCharacter                    original;
+    WizardryCharacter                    edited;
+    bool                                 lost = false;   // Lost when the editor opened
+    std::set<std::pair<RosterField, int>> unreadable;
+
+    bool                  IsChanged () const { return edited != original || !unreadable.empty(); }
+    std::vector<Problem>  Validate  () const;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession
+//
+//  The characters of a SCENARIO.DATA or a PLAYER.DATA, edited: the file as
+//  read when the editor opened, an edit for each character listed, the
+//  game's rules for the fields, and the actions that bring a character back
+//  or move one into or out of the maze. Commit writes every changed
+//  character in one same-size write, through an IRosterWriteTarget.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class RosterEditSession
+{
+public:
+    using Game = WizardryCharacter::Game;
+
+    static constexpr int  kPartyMax = 6;
+
+    HRESULT  Open (std::span<const Byte> fileBytes, const std::wstring & fileName);
+
+    Game                   GetGame       () const { return m_game; }
+    const std::wstring   & GetFileName   () const { return m_fileName; }
+    size_t                 GetEditCount  () const { return m_edits.size(); }
+    const CharacterEdit  & GetEdit       (size_t edit) const { return m_edits[edit]; }
+
+    //  The edits of the characters that were listed as active and as Lost,
+    //  each in disk order.
+    std::vector<size_t>    GetActive     () const;
+    std::vector<size_t>    GetLost       () const;
+
+    //  The game's labels, as displayed in the roster.
+    std::wstring           GetRaceName      (int race) const;
+    std::wstring           GetClassName     (int kind) const;
+    std::wstring           GetStatusName    (int status) const;
+    std::wstring           GetAlignmentName (int alignment) const;
+
+    //  The statuses offered: Lost only for a character Lost when the editor
+    //  opened. The alignments offered are the class's.
+    std::vector<int>       GetStatusChoices    (size_t edit) const;
+    std::vector<int>       GetAlignmentChoices (size_t edit) const;
+
+    void                   SetPassword   (size_t edit, const std::wstring & password);
+    void                   SetStatus     (size_t edit, int status);
+    void                   SetAlignment  (size_t edit, int alignment);
+
+    //  A number field from its text: a level raises the highest level to
+    //  match, and an age in years is stored with the original weeks past
+    //  the year.
+    void                   SetNumber     (size_t edit, RosterField field, int attribute, const std::wstring & text);
+    std::wstring           GetNumberText (size_t edit, RosterField field, int attribute) const;
+
+    //  The alignment warnings: an equipped item whose alignment doesn't
+    //  match, an out party that would mix Good and Evil, and Wizardry III's
+    //  quest.
+    std::vector<std::wstring>  GetWarnings (size_t edit) const;
+
+    //  A Lost character back to OK, in town.
+    void                   Restore        (size_t edit);
+
+    //  The maze actions, for a game whose maze fields are known.
+    bool                   CanReturnToTown (size_t edit) const;
+    void                   ReturnToTown    (size_t edit);
+    std::vector<size_t>    GetOutMembers   () const;
+    bool                   CanJoinParty    (size_t edit, size_t member, std::wstring & outReason) const;
+    bool                   CanJoinAnyParty (size_t edit) const;
+    void                   JoinParty       (size_t edit, size_t member);
+    std::wstring           GetJoinNote     () const;
+    std::wstring           DescribeLocation (size_t edit) const;
+
+    bool                         CanCommit  () const;
+    std::vector<Byte>            BuildBytes () const;
+    IRosterWriteTarget::Outcome  Commit     (IRosterWriteTarget & target) const;
+
+    //  Why the editor can't open on the file, or empty when it can.
+    static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount);
+
+private:
+    bool  IsOnSquare      (const WizardryCharacter & character, const WizardryCharacter & member) const;
+    int   CountOnSquare   (size_t member) const;
+    void  AddItemWarnings (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
+
+    static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
+
+    std::vector<Byte>            m_fileBytes;
+    std::wstring                 m_fileName;
+    Game                         m_game        = Game::Wizardry1;
+    WizardryScenario::Contents   m_contents;
+    std::vector<CharacterEdit>   m_edits;
+    std::vector<size_t>          m_offsets;
+};

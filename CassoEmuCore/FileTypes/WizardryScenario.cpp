@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "FileTypes/WizardryScenario.h"
+#include "FileTypes/WizardryCharacter.h"
 #include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
 
@@ -1156,6 +1157,8 @@ HRESULT WizardryScenario::Decode (std::span<const Byte> bytes, const FileFacts &
     }
 
     ListRoster     (bytes, contents, outFile.paragraphs, outFile.notes);
+
+    outFile.rosterCharacters = WizardryCharacter::CountListed (bytes, false);
 
 Error:
     return hr;

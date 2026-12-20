@@ -35,7 +35,7 @@ These tasks block every story.
 - [x] T009 [P] Write tests in `UnitTest/CassoExplorer/DiskOperationsTests.cpp` for `DiskOperations::RewriteFile`, with the mocked file I/O that the file's other tests use. Cover success through `CommitEdit`, a refused commit with the image unmodified, and a non-Pascal volume rejected
 - [x] T010 Implement `DiskOperations::RewriteFile (imagePath, name, bytes)` in `CassoEmuCore/CassoExplorer/Model/DiskOperations.cpp`. It opens the volume, calls `RewriteInPlace`, and calls `CommitEdit`, following `WritePayload`
 - [x] T011 Define `IRosterWriteTarget` in `CassoEmuCore/CassoExplorer/Model/IRosterWriteTarget.h`, with `IsSameFile (std::span<const Byte>)` and `Write (std::span<const Byte>) -> Outcome`, per data-model.md
-- [ ] T012 Commit Phase 2
+- [x] T012 Commit Phase 2
 
 ## Phase 3: User Story 1, recover or clear a password (P1) 🎯 MVP
 
@@ -43,23 +43,23 @@ These tasks block every story.
 
 **Independent Test**: The quickstart.md Explorer steps 1 to 4 and game step 1.
 
-- [ ] T013 [P] [US1] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
+- [x] T013 [P] [US1] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
   - Open from file bytes.
   - Edit, clear, and set a password.
   - `CanCommit` false with no change.
   - `BuildBytes` is the same size and differs only in the password bytes.
   - A stale file through a mock `IRosterWriteTarget` causes no write.
   - A failed write is reported
-- [ ] T014 [US1] Implement `RosterEditSession` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`: open, the per-character edits (`CharacterEdit` with `original`, `edited`, `IsChanged`, `Validate`), `CanCommit`, `BuildBytes`, and `Commit (IRosterWriteTarget &)` (FR-012, FR-018, FR-021, FR-022)
-- [ ] T015 [US1] Build `WizardryCharacterDialog` in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`, on `DxuiDialogWindow` and following `AppleFilePropertiesDialog`:
+- [x] T014 [US1] Implement `RosterEditSession` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`: open, the per-character edits (`CharacterEdit` with `original`, `edited`, `IsChanged`, `Validate`), `CanCommit`, `BuildBytes`, and `Commit (IRosterWriteTarget &)` (FR-012, FR-018, FR-021, FR-022)
+- [x] T015 [US1] Build `WizardryCharacterDialog` in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`, on `DxuiDialogWindow` and following `AppleFilePropertiesDialog`:
   - The character list, the read-only race and class, and the password row (masked edit, Show check box, Clear button), per contracts/character-editor-ui.md.
   - OK, Cancel, Enter, and Esc
-- [ ] T016 [US1] Add an editable-roster indicator to the decoded file in `CassoEmuCore/FileTypes/DecodedFile.h`, set by `WizardryScenario::Decode` and by `WizardryRoster::Decode` for `PLAYER.DATA`. Add the "Edit characters..." button to `CassoEmuCore/CassoExplorer/Window/Panes/Preview/PreviewTextView.cpp`, shown only when the decoded file has that indicator
-- [ ] T017 [US1] Add `ExplorerProperties::ShowWizardryCharacters` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerProperties.cpp`:
+- [x] T016 [US1] Add an editable-roster indicator to the decoded file in `CassoEmuCore/FileTypes/DecodedFile.h`, set by `WizardryScenario::Decode` and by `WizardryRoster::Decode` for `PLAYER.DATA`. Add the "Edit characters..." button to `CassoEmuCore/CassoExplorer/Window/Panes/Preview/PreviewTextView.cpp`, shown only when the decoded file has that indicator
+- [x] T017 [US1] Add `ExplorerProperties::ShowWizardryCharacters` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerProperties.cpp`:
   - Read the file and open the dialog.
   - Implement `IRosterWriteTarget` over `DiskOperations::RewriteFile`.
   - Decode the preview again after a successful write (FR-020)
-- [ ] T018 [US1] Commit Phase 3
+- [x] T018 [US1] Commit Phase 3
 
 ## Phase 4: User Story 2, edit a character's stats (P2)
 

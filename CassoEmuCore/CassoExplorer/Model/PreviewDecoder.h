@@ -238,6 +238,10 @@ struct PreviewContent
     size_t                     recordLength = 0;
     SheetForm                  sheetForm    = SheetForm::None;
 
+    //  The characters listed in a Wizardry roster, which the character editor
+    //  opens; -1 for any other file.
+    int                        rosterCharacters = -1;
+
     //  The views in View as besides the default, the current one, and the
     //  default's name.
     std::vector<ViewChoice>    viewChoices;

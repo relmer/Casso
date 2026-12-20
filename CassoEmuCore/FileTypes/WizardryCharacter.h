@@ -57,7 +57,7 @@ public:
     int                location[kLocationWords]    = {};
     std::vector<Item>  items;
 
-    bool               operator                    = = (const WizardryCharacter & other) const = default;
+    bool  operator== (const WizardryCharacter & other) const = default;
 
     //  The record's size, and whether the game's maze fields are known.
     static size_t  GetRecordBytes  (Game game);

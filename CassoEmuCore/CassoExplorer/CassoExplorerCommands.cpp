@@ -819,6 +819,7 @@ int CassoExplorerCommands::GetPreviewBar (int id)
     return (id == kLineAddresses || id == kCrossReference)                         ? kPreviewBarListing
          : (id == kPictureMonochrome || id == kPictureColor || id == kSavePicture || id == kPictureCrt) ? kPreviewBarPicture
          : (id == kEditWozMetadata)                                                ? kPreviewBarWoz
+         : (id == kEditCharacters)                                                 ? kPreviewBarRoster
          : (id >= kTextEncoding && id <= kCharsetIso8859)                          ? kPreviewBarText
          : (id == kRecordLength)                                                   ? kPreviewBarRecords
          : (id == kSheetValues || id == kSheetFormulas)                            ? kPreviewBarSheet
