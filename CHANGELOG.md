@@ -10,6 +10,11 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+
 #### Casso Explorer
 
 - Decode each address field's volume, track, sector, and checksum in the disk
@@ -32,6 +37,7 @@ Entries before versioning was introduced use dates only.
   apart, and center the row on wider windows.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
+- Move a disk from the drive it is in when you insert it into another drive.
 
 ### Fixed
 
@@ -43,6 +49,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Stop a running search when a new search starts.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
