@@ -12,16 +12,16 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Run `scripts/FetchRoms.ps1`, build Debug x64 with `scripts/Build.ps1`, and run the baseline classes with `scripts/RunTests.ps1`: `SlotCardsTests`, `DiskPortPageTests`, `SerialCardPageTests`, `SerialPortsPageTests`, `SerialAttachmentViewTests`, `SerialAttachmentBuildTests`, `SettingsPanelStateTests`, `SuperSerialCardMachineTests`, `CpuCommandDispatcherTests`, `Apple2cBootTests`, `MachineConfigTests`
+- [x] T001 Run `scripts/FetchRoms.ps1`, build Debug x64 with `scripts/Build.ps1`, and run the baseline classes with `scripts/RunTests.ps1`: `SlotCardsTests`, `DiskPortPageTests`, `SerialCardPageTests`, `SerialPortsPageTests`, `SerialAttachmentViewTests`, `SerialAttachmentBuildTests`, `SettingsPanelStateTests`, `SuperSerialCardMachineTests`, `CpuCommandDispatcherTests`, `Apple2cBootTests`, `MachineConfigTests`
 
 ## Phase 2: Foundational - shared row panel
 
 **Purpose**: One implementation of the row list for both tabs (FR-019). No behavior change.
 
-- [ ] T002 Create `SettingsRowPanel.{h,cpp}` from `SlotsPage`: row labels and value controls, `GetRowRect`, `GetRowLabelRect`, selection with a callback, column measurement, the joined outline, the press that selects and focuses a row, the Tab group (`SlotsTabGroup`), and a top offset for the running cards' infobar. Add both files to `CassoEmuCore/CassoEmuCore.vcxproj`
-- [ ] T003 Change `SlotsPage.{h,cpp}` to use `SettingsRowPanel`, and delete the moved code with no forwarders
-- [ ] T004 Add `UnitTest/UiTests/SettingsRowPanelTests.cpp` with stub row controls: selection by press and by focus, row and label rectangles, the top offset, the Tab group's place after the selected row, and a detail change on selection. Add it to `UnitTest/UnitTest.vcxproj`
-- [ ] T005 Build, run T004's class and the Slots tests from T001, and commit `refactor(settings): Factor the row list out of the Slots tab`
+- [x] T002 Create `SettingsRowPanel.{h,cpp}` from `SlotsPage`: row labels and value controls, `GetRowRect`, `GetRowLabelRect`, selection with a callback, column measurement, the joined outline, the press that selects and focuses a row, the Tab group (`SlotsTabGroup`), and a top offset for the running cards' infobar. Add both files to `CassoEmuCore/CassoEmuCore.vcxproj`
+- [x] T003 Change `SlotsPage.{h,cpp}` to use `SettingsRowPanel`, and delete the moved code with no forwarders
+- [x] T004 Add `UnitTest/UiTests/SettingsRowPanelTests.cpp` with stub row controls: selection by press and by focus, row and label rectangles, the top offset, the Tab group's place after the selected row, and a detail change on selection. Add it to `UnitTest/UnitTest.vcxproj`
+- [x] T005 Build, run T004's class and the Slots tests from T001, and commit `refactor(settings): Factor the row list out of the Slots tab`
 
 **Checkpoint**: The Slots tab works the same way on the shared component.
 

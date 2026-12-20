@@ -1734,6 +1734,7 @@
     <ClCompile Include="Ui\Settings\HardwarePage.cpp" />
     <ClCompile Include="Ui\Settings\DiskPortPage.cpp" />
     <ClCompile Include="Ui\Settings\SlotsPage.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsRowPanel.cpp" />
     <ClCompile Include="Ui\Settings\DiskPage.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyAdapter.cpp" />
     <ClCompile Include="Ui\Settings\ControllerReadoutViews.cpp" />
@@ -3550,6 +3551,8 @@
     <ClInclude Include="Ui\Settings\HardwarePage.h" />
     <ClInclude Include="Ui\Settings\DiskPortPage.h" />
     <ClInclude Include="Ui\Settings\SlotsPage.h" />
+    <ClInclude Include="Ui\Settings\SettingsRowPanel.h" />
+    <ClInclude Include="Ui\Settings\SettingsDetailGroup.h" />
     <ClInclude Include="Ui\Settings\DiskPage.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyAdapter.h" />
     <ClInclude Include="Ui\Settings\ControllerReadoutViews.h" />

@@ -5,31 +5,23 @@
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Ui/Settings/HardwarePage.h"
+#include "Ui/Settings/SettingsRowPanel.h"
 #include "Ui/Settings/SlotCards.h"
 
 
 
 
 
-static constexpr int  s_kPagePadDp      = 16;
-static constexpr int  s_kListWidthDp    = 300;
 static constexpr int  s_kAdviceIconDp   = 16;     // the note icon's box
 static constexpr int  s_kAdviceGapDp    = 4;      // between a card's name and its note icon, and after a row's label
 static constexpr int  s_kChevronRoomDp  = 24;     // a dropdown's arrow and the space around it
 static constexpr int  s_kSlotLabelDp    = 48;     // "Slot n:"
-static constexpr int  s_kRowPitchDp     = 32;     // from one slot's row to the next
-static constexpr int  s_kPanelGapDp     = 16;
-static constexpr int  s_kRowHeightDp    = 28;
 static constexpr int  s_kRowGapDp       = 8;
 static constexpr int  s_kLabelGapDp     = 12;     // after the widest option label
 static constexpr int  s_kCheckboxBoxDp  = 24;     // a checkbox's box and the gap before its label (16 + 6, rounded up)
 static constexpr int  s_kIndentDp       = 20;
-static constexpr int  s_kPanelRadiusDp  = 6;
-static constexpr int  s_kRowInsetDp     = 2;
-static constexpr float s_kTextDip       = 13.0f;  // the size the row labels and dropdowns draw their text in
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
-static constexpr float s_kOutlineBrighten = 0.3f;   // how far the outline is mixed from the selection color toward the text color
 
 
 
@@ -349,7 +341,7 @@ void SlotsPage::ApplyRunningCard (int slot, std::vector<SlotCardChoice> & choice
 
 void SlotsPage::LayoutRunningNotice()
 {
-    int  pad     = m_scaler.ToPx (s_kPagePadDp);
+    int  pad     = m_scaler.ToPx (SettingsRowPanel::kPagePadDp);
     int  width   = (int) (m_pageRect.right - m_pageRect.left) - pad;
     int  noticeH = 0;
 
@@ -357,15 +349,15 @@ void SlotsPage::LayoutRunningNotice()
 
     m_baseRect = m_pageRect;
 
-    if (!m_runningNotice.IsVisible() || width <= 0)
+    if (m_runningNotice.IsVisible() && width > 0)
     {
-        return;
+        noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) width, m_scaler));
+
+        m_runningNotice.Layout (MakeRect (m_pageRect.left + pad, m_pageRect.top + pad, width, noticeH), m_scaler);
+        m_baseRect.top += pad + noticeH + m_scaler.ToPx (SettingsRowPanel::kPanelGapDp) - pad / 2;
     }
 
-    noticeH = (int) std::ceil (m_runningNotice.GetPreferredHeightPx ((float) width, m_scaler));
-
-    m_runningNotice.Layout (MakeRect (m_pageRect.left + pad, m_pageRect.top + pad, width, noticeH), m_scaler);
-    m_baseRect.top += pad + noticeH + m_scaler.ToPx (s_kPanelGapDp) - pad / 2;
+    m_rows.SetPlace (m_baseRect, m_scaler);
 }
 
 
@@ -381,6 +373,8 @@ void SlotsPage::LayoutRunningNotice()
 SlotsPage::SlotsPage (std::wstring title)
     : DxuiPropertyPage (std::move (title))
 {
+    m_rows.SetRowCount ((int) kSlotCount);
+
     // The note icons are adopted after the dropdowns, so the pointer reaches
     // an icon before the dropdown it lies inside.
     for (size_t i = 0; i < kSlotCount; i++)
@@ -407,7 +401,7 @@ SlotsPage::SlotsPage (std::wstring title)
         {
             if (focused && slot != m_selectedSlot)
             {
-                m_newlyFocused = slot;
+                m_rows.SetNewlyFocusedRow (slot - kFirstSlot);
                 SelectSlot (slot);
             }
         });
@@ -883,6 +877,7 @@ void SlotsPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_baseRect = rect;
     m_scaler   = scaler;
 
+    m_rows.SetPlace (rect, scaler);
     MeasureColumns();
     LayoutRunningNotice();
     Relayout();
@@ -906,13 +901,13 @@ void SlotsPage::Relayout()
     const DxuiDpiScaler  & s           = m_scaler;
     const RECT           & rect        = m_baseRect;
     UINT                   dpi         = s.GetDpi();
-    int                    pad         = s.ToPx (s_kPagePadDp);
-    int                    rowH        = s.ToPx (s_kRowHeightDp);
+    int                    pad         = s.ToPx (SettingsRowPanel::kPagePadDp);
+    int                    rowH        = s.ToPx (SettingsRowPanel::kRowHeightDp);
     int                    gap         = s.ToPx (s_kRowGapDp);
-    int                    listW       = GetListWidthPx();
+    int                    listW       = m_rows.GetListWidthPx();
     int                    labelW      = GetDetailLabelColumnPx();
     int                    indent      = s.ToPx (s_kIndentDp);
-    int                    x           = rect.left + pad + listW + s.ToPx (s_kPanelGapDp);
+    int                    x           = m_rows.GetDetailLeftPx();
     int                    right       = rect.right - pad;
     int                    y           = rect.top + pad;
     int                    controlsX   = x + labelW;
@@ -942,23 +937,19 @@ void SlotsPage::Relayout()
     // text would end if cut short; Paint moves it to where the text ends.
     for (size_t i = 0; i < kSlotCount; i++)
     {
-        RECT  row      = GetRowRect ((int) i);
-        RECT  label    = GetRowLabelRect ((int) i);
-        int   boxTop   = (row.top + row.bottom - rowH) / 2;
-        int   boxLeft  = label.right + s.ToPx (s_kAdviceGapDp) - s.ToPx (DxuiComboBox::kTextInsetDip);
-        int   boxRight = row.right - s.ToPx (s_kRowInsetDp) * 2;
-        int   side     = s.ToPx (s_kAdviceIconDp);
-        int   tipLeft  = boxRight - s.ToPx (s_kChevronRoomDp) - side;
+        RECT  box     = m_rows.GetRowValueRect ((int) i);
+        int   side    = s.ToPx (s_kAdviceIconDp);
+        int   tipLeft = box.right - s.ToPx (s_kChevronRoomDp) - side;
 
         m_rowLabels[i].Layout    (m_rowLabels[i].GetBounds(), s);
         m_rowDropdowns[i].Layout (m_rowDropdowns[i].GetBounds(), s);
-        m_rowLabels[i].SetRect    (label);
-        m_rowDropdowns[i].SetRect (MakeRect (boxLeft, boxTop, boxRight - boxLeft, rowH));
-        m_adviceTips[i].Layout    (MakeRect (tipLeft, boxTop, side, rowH), s);
-        m_runningTips[i].Layout   (MakeRect (tipLeft, boxTop, side, rowH), s);
+        m_rowLabels[i].SetRect    (m_rows.GetRowLabelRect ((int) i));
+        m_rowDropdowns[i].SetRect (box);
+        m_adviceTips[i].Layout    (MakeRect (tipLeft, box.top, side, rowH), s);
+        m_runningTips[i].Layout   (MakeRect (tipLeft, box.top, side, rowH), s);
     }
 
-    listBottom = GetRowRect ((int) kSlotCount - 1).bottom;
+    listBottom = m_rows.GetListBottomPx();
 
     //  The note wraps to as many lines as it takes, and the rows under it
     //  start below the last.
@@ -1094,57 +1085,7 @@ void SlotsPage::Relayout()
 
     //  The sheet's minimum width is the list and the widest card's options,
     //  so the sheet opens wide enough for every slot and card.
-    SetMinContentWidthPx (pad + listW + s.ToPx (s_kPanelGapDp) + GetPanelMinWidthPx() + pad);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SlotsPage::GetRowRect
-//
-//  A slot's row in the list, in page coordinates. The rows touch, so the
-//  selected one joins the panel's outline.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT SlotsPage::GetRowRect (int row) const
-{
-    const DxuiDpiScaler  & s     = m_scaler;
-    int                    left  = m_baseRect.left + s.ToPx (s_kPagePadDp);
-    int                    top   = m_baseRect.top  + s.ToPx (s_kPagePadDp) + row * s.ToPx (s_kRowPitchDp);
-
-
-
-    return MakeRect (left, top, GetListWidthPx(), s.ToPx (s_kRowPitchDp));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SlotsPage::GetRowLabelRect
-//
-//  Where a row's "Slot n:" is, inside the row's left end.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-RECT SlotsPage::GetRowLabelRect (int row) const
-{
-    RECT  rect = GetRowRect (row);
-    int   left = rect.left + m_scaler.ToPx (DxuiComboBox::kTextInsetDip);
-
-
-
-    int   width = (m_slotLabelPx > 0) ? m_slotLabelPx : m_scaler.ToPx (s_kSlotLabelDp);
-
-
-
-    return MakeRect (left, rect.top, width, rect.bottom - rect.top);
+    SetMinContentWidthPx (pad + listW + s.ToPx (SettingsRowPanel::kPanelGapDp) + GetPanelMinWidthPx() + pad);
 }
 
 
@@ -1212,7 +1153,7 @@ void SlotsPage::MeasureColumns()
         DxuiComboBox  & box = m_rowDropdowns[i];
 
         box.Layout (box.GetBounds(), s);
-        labelPx = std::max (labelPx, MeasureTextPx (m_rowLabels[i].GetText()));
+        labelPx = std::max (labelPx, m_rows.MeasureTextPx (m_rowLabels[i].GetText()));
 
         for (const std::wstring & item : box.GetItems())
         {
@@ -1229,9 +1170,9 @@ void SlotsPage::MeasureColumns()
     //  The label is inset by the dropdown's text inset, and the box starts
     //  the advice gap past it (Relayout), so the list is the label, the gap,
     //  the widest box and the row's insets.
-    labelPx       = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip), s.ToPx (s_kSlotLabelDp));
-    m_slotLabelPx = labelPx;
-    m_listWidthPx = labelPx + s.ToPx (s_kAdviceGapDp) + boxPx + 2 * s.ToPx (s_kRowInsetDp);
+    labelPx = std::max (labelPx + s.ToPx (DxuiComboBox::kTextInsetDip), s.ToPx (s_kSlotLabelDp));
+
+    m_rows.SetColumnsPx (labelPx, labelPx + s.ToPx (SettingsRowPanel::kLabelGapDp) + boxPx + 2 * s.ToPx (SettingsRowPanel::kRowInsetDp));
 }
 
 
@@ -1257,8 +1198,8 @@ int SlotsPage::GetPanelMinWidthPx()
     DxuiComboBox         & probe     = m_countDropdown;
     int                    labelGap  = s.ToPx (s_kLabelGapDp);
     int                    labelMin  = s.ToPx (s_kSlotLabelDp);
-    int                    countPx   = MeasureTextPx (m_countLabel.GetText());
-    int                    timingPx  = s.ToPx (s_kIndentDp) + s.ToPx (s_kCheckboxBoxDp) + MeasureTextPx (m_timingBoxes[0].GetLabel());
+    int                    countPx   = m_rows.MeasureTextPx (m_countLabel.GetText());
+    int                    timingPx  = s.ToPx (s_kIndentDp) + s.ToPx (s_kCheckboxBoxDp) + m_rows.MeasureTextPx (m_timingBoxes[0].GetLabel());
     int                    widest    = 0;
 
 
@@ -1280,7 +1221,7 @@ int SlotsPage::GetPanelMinWidthPx()
 
         for (int port = 0; port < card.portCount && port < (int) kMaxPorts; port++)
         {
-            labelPx = std::max (labelPx, MeasureTextPx (GetPortLabel (isScsi, (size_t) port)));
+            labelPx = std::max (labelPx, m_rows.MeasureTextPx (GetPortLabel (isScsi, (size_t) port)));
         }
 
         for (const char * device : card.drives)
@@ -1333,11 +1274,11 @@ int SlotsPage::GetDetailLabelColumnPx() const
         return m_network.GetLabelColumnPx (m_scaler);
     }
 
-    widest = MeasureTextPx (m_countLabel.GetText());
+    widest = m_rows.MeasureTextPx (m_countLabel.GetText());
 
     for (size_t port = 0; port < m_portRows; port++)
     {
-        widest = std::max (widest, MeasureTextPx (m_portLabels[port].GetText()));
+        widest = std::max (widest, m_rows.MeasureTextPx (m_portLabels[port].GetText()));
     }
 
     return std::max (widest, m_scaler.ToPx (s_kSlotLabelDp)) + m_scaler.ToPx (s_kLabelGapDp);
@@ -1349,116 +1290,19 @@ int SlotsPage::GetDetailLabelColumnPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SlotsPage::GetListWidthPx
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int SlotsPage::GetListWidthPx() const
-{
-    return (m_listWidthPx > 0) ? m_listWidthPx : m_scaler.ToPx (s_kListWidthDp);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SlotsPage::MeasureTextPx
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int SlotsPage::MeasureTextPx (const std::wstring & str) const
-{
-    float    widthDip = 0.0f;
-    HRESULT  hr       = DxuiTextRenderer::MeasureLineDip (str.c_str(), s_kTextDip, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal, widthDip);
-
-
-
-    IGNORE_RETURN_VALUE (hr, S_OK);
-
-    return (int) std::ceil (m_scaler.ToPxf (widthDip));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  SlotsPage::Paint
 //
-//  The controls, then one rounded outline around the selected slot's
-//  controls and the selected row in the list, so the row reads as a tab of
-//  the panel.
+//  The controls, then the outline around the selected slot's controls and
+//  its row in the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SlotsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    RECT                     row       = GetRowRect (m_selectedSlot - kFirstSlot);
-    RECT                     panel     = m_panelRect;
-    float                    thickness = m_scaler.ToPxf (1.0f);
-    int                      inset     = m_scaler.ToPx (s_kRowInsetDp);
-    uint32_t                 argb      = DxuiColor::Mix (theme.ContentSelection(), theme.Foreground(), s_kOutlineBrighten);
-    std::vector<DxuiPointF>  points;
-
-
-
     PlaceAdviceTips (text);
     DxuiPanel::Paint (painter, text, theme);
 
-    if (panel.right <= panel.left)
-    {
-        return;
-    }
-
-    // Clockwise from the panel's top left. With the row in view, the points
-    // on the panel's left side step out around the row and back, so one
-    // outline encloses both. A row level with the panel's top or bottom
-    // replaces that corner with no step.
-    row.top    += inset;
-    row.bottom -= inset;
-
-    if (row.bottom > row.top)
-    {
-        panel.top    = std::min (panel.top,    row.top);
-        panel.bottom = std::max (panel.bottom, row.bottom);
-    }
-
-    points.push_back ({ (float) panel.left,  (float) panel.top    });
-    points.push_back ({ (float) panel.right, (float) panel.top    });
-    points.push_back ({ (float) panel.right, (float) panel.bottom });
-    points.push_back ({ (float) panel.left,  (float) panel.bottom });
-
-    if (row.bottom > row.top)
-    {
-        if (row.bottom < panel.bottom)
-        {
-            points.push_back ({ (float) panel.left, (float) row.bottom });
-        }
-        else
-        {
-            points.pop_back();
-        }
-
-        points.push_back ({ (float) row.left, (float) row.bottom });
-        points.push_back ({ (float) row.left, (float) row.top    });
-
-        if (row.top > panel.top)
-        {
-            points.push_back ({ (float) panel.left, (float) row.top });
-        }
-        else
-        {
-            points.erase (points.begin());
-        }
-    }
-
-    for (const DxuiRoundedOutline::Segment & segment : DxuiRoundedOutline::GetSegments (points, m_scaler.ToPxf ((float) s_kPanelRadiusDp)))
-    {
-        painter.DrawLine (segment.from.x, segment.from.y, segment.to.x, segment.to.y, thickness, argb);
-    }
+    m_rows.PaintOutline (painter, theme, m_selectedSlot - kFirstSlot, m_panelRect);
 }
 
 
@@ -1469,51 +1313,23 @@ void SlotsPage::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const I
 //
 //  SlotsPage::OnMouse
 //
-//  A press on another slot's row, its dropdown included, selects that slot
-//  and moves the focus to its dropdown without opening it. A press on the
-//  selected slot's dropdown opens it, and one on its label focuses it.
-//
-//  In a dialog the window focuses the dropdown under a press before the
-//  press reaches the page, which selects its slot. m_newlyFocused indicates
-//  that slot, so the press is still treated as one on another slot.
+//  A press that selects a row moves the focus to that slot's dropdown
+//  without opening it. Any other event goes to the controls.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SlotsPage::OnMouse (const DxuiMouseEvent & ev)
 {
-    POINT  pt      = ev.positionDip;
-    bool   handled = false;
+    int   row     = m_rows.GetPressedRow (ev, m_selectedSlot - kFirstSlot);
+    bool  handled = row >= 0;
 
 
 
-    if (ev.kind == DxuiMouseEventKind::Move)
+    if (handled)
     {
-        m_newlyFocused = -1;
+        FocusRow (row + kFirstSlot);
     }
-
-    if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
-    {
-        for (int row = 0; row < (int) kSlotCount && !handled; row++)
-        {
-            RECT  rowRect   = GetRowRect (row);
-            RECT  labelRect = GetRowLabelRect (row);
-
-            if (!PtInRect (&rowRect, pt))
-            {
-                continue;
-            }
-
-            if (row + kFirstSlot != m_selectedSlot || row + kFirstSlot == m_newlyFocused || PtInRect (&labelRect, pt))
-            {
-                FocusRow (row + kFirstSlot);
-                handled = true;
-            }
-
-            break;
-        }
-    }
-
-    if (!handled)
+    else
     {
         handled = DxuiPropertyPage::OnMouse (ev);
     }
