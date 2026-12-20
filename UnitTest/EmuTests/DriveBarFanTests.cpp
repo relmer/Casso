@@ -54,7 +54,7 @@ public:
         onDesk.spot = DeskDriveSpot::RightStack;
         plan.push_back (onDesk);
 
-        fan.SetClasses (DriveBarFan::Group (plan));
+        fan.SetClasses (DriveBarFan::Group (plan, false));
         fan.Layout (100, 500, SIZE { 200, 40 }, 20, 4, 6, 10);
 
         return fan;
@@ -97,11 +97,11 @@ public:
 
         Assert::AreEqual (100L, head0.left);
         Assert::AreEqual (500L, head0.top);
-        Assert::AreEqual (320L, head1.left, L"one slot and a gap to the right");
-        Assert::AreEqual (320L, fan1.left,  L"directly above its widget");
+        Assert::AreEqual (342L, head1.left, L"past the first box, its margins and arrow, and a gap");
+        Assert::AreEqual (342L, fan1.left,  L"directly above its widget");
         Assert::AreEqual (456L, fan1.top,   L"one slot and a gap up");
         Assert::AreEqual (412L, fan2.top);
-        Assert::AreEqual (440, DriveBarFan::GetRowWidth (2, 200, 40));
+        Assert::AreEqual (444, fan.GetBoxesWidth(), L"two 222 px boxes");
     }
 
 
@@ -122,7 +122,7 @@ public:
         panel = fan.GetPanelRect (1);
         Assert::AreEqual (546L, panel.bottom, L"the box takes in the widget");
         Assert::AreEqual (406L, panel.top);
-        Assert::AreEqual (536L, panel.right, L"the arrow's room remains, so the box does not change width");
+        Assert::AreEqual (558L, panel.right, L"the arrow's room remains, so the box does not change width");
 
         Assert::IsFalse (fan.UpdateHover (POINT { 370, 498 }), L"between a fan slot and the widget");
         Assert::IsFalse (fan.UpdateHover (POINT { 370, 420 }), L"on the top fan slot");
@@ -139,7 +139,7 @@ public:
 
 
 
-        Assert::IsTrue   (fan.UpdateHover (POINT { 530, 520 }), L"right of the widget, on the arrow");
+        Assert::IsTrue   (fan.UpdateHover (POINT { 552, 520 }), L"right of the widget, on the arrow");
         Assert::AreEqual (1, fan.GetOpenClass());
     }
 
@@ -153,7 +153,7 @@ public:
 
         Assert::AreEqual (494L, panel.top,    L"the widget's top less the margin");
         Assert::AreEqual (546L, panel.bottom);
-        Assert::AreEqual (536L, panel.right,  L"the margin and the arrow's room");
+        Assert::AreEqual (558L, panel.right,  L"the margin and the arrow's room");
     }
 
 
@@ -203,7 +203,7 @@ public:
 
 
 
-        fan.SetClasses (DriveBarFan::Group (plan));
+        fan.SetClasses (DriveBarFan::Group (plan, false));
         fan.Layout (0, 100, SIZE { 200, 40 }, 20, 4, 6, 10);
 
         Assert::IsFalse (fan.UpdateHover (POINT { 10, 110 }));
@@ -232,6 +232,99 @@ public:
     }
 
 
+    TEST_METHOD (Group_TwoFloppiesOnly_SideBySide)
+    {
+        std::vector<DeskDrivePlacement>      plan;
+        std::vector<std::vector<DeskDrive>>  classes;
+
+
+
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 1, 1));
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 0, 0));
+
+        classes = DriveBarFan::Group (plan, false);
+
+        Assert::AreEqual ((size_t) 2, classes.size());
+        Assert::AreEqual ((size_t) 1, classes[0].size());
+        Assert::AreEqual ((size_t) 1, classes[1].size());
+        Assert::AreEqual (0, classes[0][0].drive, L"drive 1 on the left");
+        Assert::AreEqual (1, classes[1][0].drive, L"drive 2 on the right");
+    }
+
+
+    TEST_METHOD (Group_MoreThanTwoFloppiesOnly_Drive1AloneThenTheRestStacked)
+    {
+        std::vector<DeskDrivePlacement>      plan;
+        std::vector<std::vector<DeskDrive>>  classes;
+
+
+
+        plan.push_back (OnBar (DeskDriveModel::UniDisk35,    5, 0, 2));
+        plan.push_back (OnBar (DeskDriveModel::DiskII,       6, 0, 0));
+        plan.push_back (OnBar (DeskDriveModel::Apple35Drive, 4, 0, 1));
+
+        classes = DriveBarFan::Group (plan, false);
+
+        Assert::AreEqual ((size_t) 2, classes.size());
+        Assert::AreEqual ((size_t) 1, classes[0].size());
+        Assert::IsTrue (classes[0][0].model == DeskDriveModel::DiskII);
+        Assert::AreEqual ((size_t) 2, classes[1].size());
+        Assert::IsTrue (classes[1][0].model == DeskDriveModel::Apple35Drive);
+        Assert::IsTrue (classes[1][1].model == DeskDriveModel::UniDisk35);
+    }
+
+
+    TEST_METHOD (Group_FloppiesWithADockedRecorder_OneStack)
+    {
+        std::vector<DeskDrivePlacement>      plan;
+        std::vector<std::vector<DeskDrive>>  classes;
+
+
+
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 0, 0));
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 1, 1));
+
+        classes = DriveBarFan::Group (plan, true);
+
+        Assert::AreEqual ((size_t) 1, classes.size());
+        Assert::AreEqual ((size_t) 2, classes[0].size());
+    }
+
+
+    TEST_METHOD (Group_OneFloppyOnly_OneWidget)
+    {
+        std::vector<DeskDrivePlacement>      plan = { OnBar (DeskDriveModel::DiskII, 6, 0, 0) };
+        std::vector<std::vector<DeskDrive>>  classes;
+
+
+
+        classes = DriveBarFan::Group (plan, false);
+
+        Assert::AreEqual ((size_t) 1, classes.size());
+        Assert::AreEqual ((size_t) 1, classes[0].size());
+    }
+
+
+    TEST_METHOD (HasDrive_OnlyInItsOwnStack)
+    {
+        std::vector<DeskDrivePlacement>  plan;
+        DriveBarFan                      fan;
+        DeskDrive                        drive2 = { DeskDriveModel::DiskII, 6, 1 };
+
+
+
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 0, 0));
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 6, 1, 1));
+        plan.push_back (OnBar (DeskDriveModel::DiskII, 5, 0, 2));
+
+        fan.SetClasses (DriveBarFan::Group (plan, false));
+
+        Assert::IsFalse (fan.HasDrive (0, drive2));
+        Assert::IsTrue  (fan.HasDrive (1, drive2));
+        Assert::IsFalse (fan.HasDrive (2, drive2), L"no such stack");
+    }
+
+
     TEST_METHOD (PutFirst_MovesTheRecentDriveToTheBottomOfItsClass)
     {
         std::vector<DeskDrivePlacement>      plan;
@@ -245,7 +338,7 @@ public:
         plan.push_back (OnBar (DeskDriveModel::HardDisk20SC, 7, 6, 0));
         plan.push_back (OnBar (DeskDriveModel::ProFile,      2, 0, 1));
 
-        classes = DriveBarFan::Group (plan);
+        classes = DriveBarFan::Group (plan, false);
         DriveBarFan::PutFirst (classes, { DeskDrive { DeskDriveModel::UniDisk35, 5, 0 }, DeskDrive { DeskDriveModel::ProFile, 2, 0 } });
 
         Assert::IsTrue (classes[1][0].model == DeskDriveModel::UniDisk35, L"the last floppy clicked is shown while the stack is closed");
@@ -266,7 +359,7 @@ public:
         plan.push_back (OnBar (DeskDriveModel::DiskII,       6, 0, 0));
         plan.push_back (OnBar (DeskDriveModel::Apple35Drive, 4, 0, 1));
 
-        classes = DriveBarFan::Group (plan);
+        classes = DriveBarFan::Group (plan, true);
         DriveBarFan::PutFirst (classes, { DeskDrive { DeskDriveModel::UniDisk35, 5, 0 } });
 
         Assert::IsTrue (classes[0][0].model == DeskDriveModel::DiskII);
@@ -287,17 +380,26 @@ public:
     }
 
 
-    TEST_METHOD (GetFittingGap_NarrowsTheGapsBeforeTheZoom)
+    TEST_METHOD (GetEvenGap_SameBetweenTheBoxesAndAtTheEdges)
     {
-        // Three 180 px widgets with 20 px of margin and arrow each.
-        Assert::AreEqual (300, DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 2000, 10, 5), L"room for the full gap");
-        Assert::AreEqual (85,  DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 750,  10, 5), L"the boxes 65 px apart");
-        Assert::AreEqual (25,  DriveBarFan::GetFittingGap (3, 180, 20, 0, 300, 600,  10, 5), L"no closer than the minimum");
-        Assert::AreEqual (300, DriveBarFan::GetFittingGap (1, 180, 20, 0, 300, 100,  10, 5), L"one widget has no gap");
+        // Three boxes 600 px wide in all across 1000 px: four 100 px gaps.
+        Assert::AreEqual (100, DriveBarFan::GetEvenGap (3, 600, 1000, 5, 200));
+        Assert::AreEqual (5,   DriveBarFan::GetEvenGap (3, 990, 1000, 5, 200), L"no closer than the minimum");
+        Assert::AreEqual (250, DriveBarFan::GetEvenGap (1, 500, 1000, 5, 300), L"one box is centered");
+        Assert::AreEqual (72,  DriveBarFan::GetEvenGap (3, 600, 1000, 5, 72),  L"no farther apart than the maximum");
+    }
 
-        // A docked 100 px recorder after the widgets takes its room and a gap.
-        Assert::AreEqual (30,  DriveBarFan::GetFittingGap (3, 180, 20, 100, 300, 750, 10, 5), L"four boxes 10 px apart");
-        Assert::AreEqual (50,  DriveBarFan::GetFittingGap (1, 180, 20, 100, 300, 350, 10, 5), L"one widget and the recorder 30 px apart");
+
+    TEST_METHOD (GetBoxWidth_ArrowOnlyOnAClosableStack)
+    {
+        DriveBarFan  fan = MakeFan();
+
+
+
+        Assert::AreEqual (222, fan.GetBoxWidth (0), L"widget, both margins and the arrow");
+
+        fan.SetExpandAll (true);
+        Assert::AreEqual (212, fan.GetBoxWidth (0), L"no arrow when everything is open");
     }
 
 

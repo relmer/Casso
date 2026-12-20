@@ -8,6 +8,19 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+
+#### Casso Explorer
+
+- Decode each address field's volume, track, sector, and checksum in the disk
+  inspector's platter and track strip, and mark a wrong value in red there,
+  in the Nibbles view, the sector header, and the fields table.
+
 ### Changed
 
 #### Casso
@@ -18,20 +31,21 @@ Entries before versioning was introduced use dates only.
   pointer moves off them.
 - Label the status bar's monitor entry with a monitor icon and the selected
   color.
+- Place two floppy drives side by side in the drive dock. With more than two
+  and no other drives docked, drive 1 sits alone and the rest share a stack.
+- Space the drive dock's widgets evenly, at most three quarters of an inch
+  apart, and center the row on wider windows.
+- Hide the menu rows that move drives onto the desk on flat themes.
+- Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
-
-### Added
-
-#### Casso
-
-- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
-  the disk last used in that drive.
 
 ### Fixed
 
 #### Casso
 
 - Let auto-hidden drives slide away while the pointer is on the status bar.
+- Show the cassette recorder in the drive dock on flat themes when hard
+  disks are docked.
 
 #### Casso Explorer
 
@@ -47,6 +61,8 @@ Entries before versioning was introduced use dates only.
   written there erased part of the neighboring half tracks.
 - Capture disks with partly unformatted tracks, such as Choplifter, at the
   correct track length.
+- Keep labels on the disk inspector's track strip from overlapping each
+  other or the nibble values.
 - Capture data on half tracks reliably.
 
 ## [1.34.2] - 2026-12-18
