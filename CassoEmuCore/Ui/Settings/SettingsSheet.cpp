@@ -1548,7 +1548,6 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 
 
 
-
     if (m_slotsPageIndex < 0 || want == m_slotsTabVisible)
     {
         return;

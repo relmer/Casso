@@ -106,10 +106,10 @@
 
 ## Phase 9: Documentation and verification
 
-- [ ] T041 Search the tree for text that refers to the Printing tab as the place to connect the printer, or to the Serial ports or Disk port tab, and correct it, including `docs/`
+- [x] T041 Search the tree for text that refers to the Printing tab as the place to connect the printer, or to the Serial ports or Disk port tab, and correct it, including `docs/`
 - [ ] T042 With the owner's approval to open Casso, walk quickstart.md: every scenario, and the keyboard walk on every page and option combination, at the owner's display scale. Capture each tab for the owner's review of the wording
-- [ ] T043 Run the full unit tests with `scripts/RunTests.ps1` and `scripts/CheckStyle.ps1 -Mode Tree`, and fix what they find
-- [ ] T044 Update `README.md` where it mentions the Disk port tab and the printer's setting, and add the `CHANGELOG.md` entries
+- [x] T043 Run the full unit tests with `scripts/RunTests.ps1` and `scripts/CheckStyle.ps1 -Mode Tree`, and fix what they find
+- [x] T044 Update `README.md` where it mentions the Disk port tab and the printer's setting, and add the `CHANGELOG.md` entries
 - [ ] T045 Commit, push `060-ports-tab`, and report the branch, what was verified, and what is left. Merge into `047-serial-connectivity` only with the owner's approval
 
 ## Dependencies

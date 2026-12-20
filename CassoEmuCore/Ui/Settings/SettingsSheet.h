@@ -260,8 +260,6 @@ private:
     int            m_slotsPageIndex    = -1;
     bool           m_slotsTabVisible   = true;
 
-    // The same pair for the Disk port tab, which only a //c or //c Plus has.
-
     // Refresh the Disk and Network tabs' presence from the staged hardware
     // config.
     void  UpdateDiskTabVisibility    ();

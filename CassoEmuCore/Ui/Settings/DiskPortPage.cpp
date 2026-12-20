@@ -400,6 +400,7 @@ int DiskPortPage::Place (int x, int y, int width, const DxuiDpiScaler & scaler)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  DiskPortPage::SetDrives

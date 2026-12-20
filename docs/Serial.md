@@ -1,9 +1,9 @@
 # Serial ports
 
 The Super Serial Card (the ][, ][+, //e and Enhanced //e, in slot 2) and the
-//c's two built-in ports each have a MOS 6551 ACIA/UART. Configure them in
-Settings' **Serial card** tab for the SSC and **Serial ports** tab for a //c,
-where port 1 is the printer port and port 2 the modem port.
+//c's two built-in ports each have a MOS 6551 ACIA/UART. Configure the SSC on
+Settings' **Slots** tab, with the card's slot selected, and a //c's ports on the
+**Ports** tab, where port 1 is the printer port and port 2 the modem port.
 
 | Attachment | What it does |
 |---|---|
