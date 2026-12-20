@@ -157,9 +157,9 @@ LPCWSTR WizardryCharacterPanel::GetCursorForPoint (POINT clientPx) const
 
 bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target)
 {
-    HRESULT                   hr     = S_OK;
-    WizardryCharacterDialog   dialog;
-    DxuiWindow::CreateParams  params;
+    HRESULT                                    hr     = S_OK;
+    std::unique_ptr<WizardryCharacterDialog>   dialog = std::make_unique<WizardryCharacterDialog>();
+    DxuiWindow::CreateParams                   params;
 
 
 
@@ -168,9 +168,9 @@ bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const 
         return false;
     }
 
-    dialog.m_theme   = theme;
-    dialog.m_session = &session;
-    dialog.m_target  = &target;
+    dialog->m_theme   = theme;
+    dialog->m_session = &session;
+    dialog->m_target  = &target;
 
     params.title                    = title;
     params.hInstance                = GetModuleHandleW (nullptr);
@@ -182,16 +182,16 @@ bool WizardryCharacterDialog::Show (HWND owner, const IDxuiTheme * theme, const 
     params.captionStyle             = DxuiCaptionStyle::CloseOnly;
     params.placement                = DxuiWindowPlacement::CenteredOnOwner;
 
-    hr = dialog.Create (params);
+    hr = dialog->Create (params);
 
     if (FAILED (hr))
     {
         return false;
     }
 
-    dialog.SetTheme (theme);
+    dialog->SetTheme (theme);
 
-    return dialog.ShowModalDialog (IDOK) == IDOK;
+    return dialog->ShowModalDialog (IDOK) == IDOK;
 }
 
 

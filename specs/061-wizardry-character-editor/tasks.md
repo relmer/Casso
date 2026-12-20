@@ -126,7 +126,7 @@ These tasks block every story.
 - [ ] T036 Walk the whole dialog with Tab, Shift+Tab, the access keys, Enter, and Esc, with no mouse, in a Debug build (FR-023)
 - [ ] T037 Run every quickstart.md step on copies of the Wizardry I and II captures and the Wizardry V test save
 - [ ] T038 [P] Add a CHANGELOG.md entry, after the owner approves the UI text
-- [ ] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
+- [x] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
 
 ## Dependencies
 
