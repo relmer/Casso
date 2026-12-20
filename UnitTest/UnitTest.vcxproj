@@ -511,6 +511,7 @@
     <ClCompile Include="EmuTests\DiskAnalyzerTests.cpp" />
     <ClCompile Include="EmuTests\DurableCommitTests.cpp" />
     <ClCompile Include="EmuTests\DiskInspectorPaletteTests.cpp" />
+    <ClCompile Include="EmuTests\AddressDecoderTests.cpp" />
     <ClCompile Include="EmuTests\TrackAnalyzerTests.cpp" />
     <ClCompile Include="EmuTests\FieldLocatorTests.cpp" />
     <ClCompile Include="EmuTests\ComparisonSessionTests.cpp" />
