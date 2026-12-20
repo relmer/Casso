@@ -9,7 +9,6 @@
 
 
 
-static constexpr int  s_kPagePadDp       = 16;
 static constexpr int  s_kRowHeightDp     = 28;
 static constexpr int  s_kRowGapDp        = 8;
 static constexpr int  s_kDropdownWidthDp = 240;
@@ -72,10 +71,8 @@ std::wstring DiskPortPage::GetDriveLabel (const std::string & device)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DiskPortPage::DiskPortPage (std::wstring title)
-    : DxuiPropertyPage (std::move (title))
+DiskPortPage::DiskPortPage()
 {
-    Adopt (m_heading);
     Adopt (m_subtitle);
 
     for (size_t i = 0; i < kMaxRows; i++)
@@ -90,9 +87,6 @@ DiskPortPage::DiskPortPage (std::wstring title)
 
     Adopt (m_addDropdown);
 
-    m_heading.SetText        (L"Drives on the disk port");
-    m_heading.SetTextRole    (DxuiTextRole::Heading);
-    m_heading.SetFontWeight  (DxuiFontWeight::SemiBold);
     m_subtitle.SetTextRole   (DxuiTextRole::Muted);
     m_subtitle.SetTextAlign  (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
     m_addDropdown.SetSelect  ([this] (int choice) { AddDrive (choice); });
@@ -253,7 +247,10 @@ void DiskPortPage::Rebuild()
     m_addDropdown.SetSelected     (0);
     m_addDropdown.SetVisible      (addItems.size() > 1);
 
-    Relayout();
+    if (m_isPlaced)
+    {
+        Place (m_origin.x, m_origin.y, m_width, m_scaler);
+    }
 }
 
 
@@ -262,16 +259,23 @@ void DiskPortPage::Rebuild()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskPortPage::Layout
+//  DiskPortPage::GetSummary
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPortPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
+std::wstring DiskPortPage::GetSummary() const
 {
-    m_baseRect = rect;
-    m_scaler   = scaler;
+    std::wstring  text;
 
-    Relayout();
+
+
+    for (const std::string & device : m_drives)
+    {
+        text += text.empty() ? L"" : L", ";
+        text += GetDriveLabel (device);
+    }
+
+    return text.empty() ? std::wstring (L"Empty") : text;
 }
 
 
@@ -280,50 +284,87 @@ void DiskPortPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskPortPage::Relayout
+//  DiskPortPage::GetNoteHeightPx
 //
-//  The heading and the subtitle, then a row for each drive, its dropdown and
-//  its Remove button, then the add row.
+//  The note's height wrapped to the column, or two rows when it can't be
+//  measured.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPortPage::Relayout()
+int DiskPortPage::GetNoteHeightPx (int width, const DxuiDpiScaler & scaler)
 {
-    const DxuiDpiScaler  & s       = m_scaler;
-    const RECT           & rect    = m_baseRect;
-    UINT                   dpi     = s.GetDpi();
-    int                    pad     = s.ToPx (s_kPagePadDp);
+    HRESULT  hr      = S_OK;
+    float    noteDip = 0.0f;
+    int      noteH   = 2 * scaler.ToPx (s_kRowHeightDp);
+
+
+
+    m_subtitle.Layout (m_subtitle.GetBounds(), scaler);
+    hr = m_subtitle.MeasureWrappedDip ((float) width * (float) DxuiDpiScaler::kBaseDpi / (float) scaler.GetDpi(), noteDip);
+
+    if (SUCCEEDED (hr))
+    {
+        noteH = (int) std::ceil (scaler.ToPxf (noteDip));
+    }
+
+    return noteH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPortPage::GetLargestHeightPx
+//
+//  With the port full, the add row is left out, so the pane is the note and
+//  a row for each drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskPortPage::GetLargestHeightPx (int width, const DxuiDpiScaler & scaler)
+{
+    int  rowH = scaler.ToPx (s_kRowHeightDp);
+    int  gap  = scaler.ToPx (s_kRowGapDp);
+
+
+
+    return GetNoteHeightPx (width, scaler) + 2 * gap + (int) kMaxRows * (rowH + gap);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskPortPage::Place
+//
+//  The note, then a row for each drive, its dropdown and its Remove button,
+//  then the add row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskPortPage::Place (int x, int y, int width, const DxuiDpiScaler & scaler)
+{
+    const DxuiDpiScaler  & s       = scaler;
     int                    rowH    = s.ToPx (s_kRowHeightDp);
     int                    gap     = s.ToPx (s_kRowGapDp);
-    int                    dropW   = s.ToPx (s_kDropdownWidthDp);
+    int                    dropW   = std::min (s.ToPx (s_kDropdownWidthDp), std::max (0, width - gap - s.ToPx (s_kButtonWidthDp)));
     int                    buttonW = s.ToPx (s_kButtonWidthDp);
-    int                    x       = rect.left + pad;
-    int                    right   = rect.right - pad;
-    int                    y       = rect.top + pad;
-    float                  noteDip = 0.0f;
-    int                    noteH   = 2 * rowH;
-    HRESULT                hrNote  = S_OK;
+    int                    noteH   = 0;
+    int                    top     = y;
 
 
 
-    if (rect.right <= rect.left)
-    {
-        return;
-    }
+    m_origin   = { x, y };
+    m_width    = width;
+    m_scaler   = scaler;
+    m_isPlaced = true;
 
-    m_heading.Layout (m_heading.GetBounds(), s);
-    m_heading.SetRect (MakeRect (x, y, right - x, rowH));
-    y += rowH;
-
-    m_subtitle.Layout (m_subtitle.GetBounds(), s);
-    hrNote = m_subtitle.MeasureWrappedDip ((float) (right - x) * (float) DxuiDpiScaler::kBaseDpi / (float) dpi, noteDip);
-
-    if (SUCCEEDED (hrNote))
-    {
-        noteH = (int) std::ceil (s.ToPxf (noteDip));
-    }
-
-    m_subtitle.SetRect (MakeRect (x, y, right - x, noteH));
+    noteH = GetNoteHeightPx (width, s);
+    m_subtitle.SetRect (MakeRect (x, y, width, noteH));
     y += noteH + 2 * gap;
 
     for (size_t row = 0; row < kMaxRows; row++)
@@ -351,10 +392,10 @@ void DiskPortPage::Relayout()
         y += rowH + gap;
     }
 
-    DxuiPanel::SetBounds (rect);
-    SetContentHeightPx (y + pad - rect.top);
-}
+    DxuiPanel::SetBounds (MakeRect (x, top, width, y - top));
 
+    return y;
+}
 
 
 
@@ -369,6 +410,11 @@ void DiskPortPage::SetDrives (std::vector<std::string> drives)
 {
     m_state->SetDiskPortDrives (std::move (drives));
     Rebuild();
+
+    if (m_onChange)
+    {
+        m_onChange();
+    }
 }
 
 

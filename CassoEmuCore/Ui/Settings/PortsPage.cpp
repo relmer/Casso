@@ -33,6 +33,7 @@ PortsPage::PortsPage (std::wstring title)
 
     m_rowLabels[kPort1Row].SetText (L"Port 1 (Printer):");
     m_rowLabels[kPort2Row].SetText (L"Port 2 (Modem):");
+    m_rowLabels[kDiskRow].SetText  (L"Disk port:");
 
     for (int row = 0; row < kRowCount; row++)
     {
@@ -52,12 +53,20 @@ PortsPage::PortsPage (std::wstring title)
             FocusRow (std::clamp (row + delta, 0, kRowCount - 1));
         });
 
+    }
+
+    for (int row = 0; row < kSerialRowCount; row++)
+    {
         GetView (row).AdoptInto   (m_portPanels[(size_t) row]);
         GetView (row).SetOnChange ([this, row] (const SerialAttachmentChoice & choice) { OnChanged (row, choice); });
 
         m_portPanels[(size_t) row].SetVisible (row == m_selectedRow);
         m_detailGroup.Adopt (m_portPanels[(size_t) row]);
     }
+
+    m_diskPort.SetVisible  (m_selectedRow == kDiskRow);
+    m_diskPort.SetOnChange ([this] () { OnDiskPortChanged(); });
+    m_detailGroup.Adopt (m_diskPort);
 
     Adopt (m_detailGroup);
 }
@@ -75,6 +84,7 @@ PortsPage::PortsPage (std::wstring title)
 void PortsPage::SetState (SettingsPanelState * state)
 {
     m_state = state;
+    m_diskPort.SetState (state);
     Rebuild();
 }
 
@@ -90,8 +100,9 @@ void PortsPage::SetState (SettingsPanelState * state)
 
 void PortsPage::SetPopupHost (DxuiHwndSource * host)
 {
-    m_port1.SetPopupHost (host);
-    m_port2.SetPopupHost (host);
+    m_port1.SetPopupHost    (host);
+    m_port2.SetPopupHost    (host);
+    m_diskPort.SetPopupHost (host);
 }
 
 
@@ -151,7 +162,8 @@ void PortsPage::SetOnBrowse (SerialAttachmentView::BrowseFn fn)
 //  PortsPage::Rebuild
 //
 //  Each port's device from the staged machine, and its row's text. Port 1
-//  offers TCP port 6501 for CassoLink, and port 2, 6502.
+//  offers TCP port 6501 for CassoLink, and port 2, 6502. The disk port's
+//  row is the drives on it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -162,7 +174,7 @@ void PortsPage::Rebuild()
 
 
 
-    for (row = 0; row < kRowCount; row++)
+    for (row = 0; row < kSerialRowCount; row++)
     {
         SerialAttachmentView  & view = GetView (row);
 
@@ -172,6 +184,9 @@ void PortsPage::Rebuild()
 
         m_rowValues[(size_t) row].SetText (view.GetSummary());
     }
+
+    m_diskPort.Rebuild();
+    m_rowValues[kDiskRow].SetText (m_diskPort.GetSummary());
 
     Relayout();
 }
@@ -282,6 +297,7 @@ void PortsPage::Relayout()
     int                              bottom        = top;
     int                              largest       = 0;
     int                              row           = 0;
+    int                              diskBottom    = 0;
     SerialAttachmentView::Metrics    metrics       = { rowH, s.ToPx (s_kRowGapDp), s.ToPx (s_kSectionGapDp), s.ToPx (s_kNoteHeightDp) };
     std::function<int (const std::wstring &)>  noteHeightPx = [&metrics] (const std::wstring &) { return metrics.noteHeight; };
 
@@ -294,18 +310,27 @@ void PortsPage::Relayout()
 
     for (row = 0; row < kRowCount; row++)
     {
-        SerialAttachmentView  & view       = GetView (row);
-        int                     viewBottom = view.Layout (x, top, labelW, controlsWidth, metrics, s);
-
         m_rowLabels[(size_t) row].Layout  (m_rowLabels[(size_t) row].GetBounds(), s);
         m_rowLabels[(size_t) row].SetRect (m_rows.GetRowLabelRect (row));
         m_rowValues[(size_t) row].Layout  (m_rows.GetRowValueRect (row), s);
+    }
+
+    for (row = 0; row < kSerialRowCount; row++)
+    {
+        SerialAttachmentView  & view       = GetView (row);
+        int                     viewBottom = view.Layout (x, top, labelW, controlsWidth, metrics, s);
 
         m_portPanels[(size_t) row].SetVisible (row == m_selectedRow);
 
         largest = std::max (largest, view.GetLargestHeightPx (metrics, noteHeightPx));
         bottom  = (row == m_selectedRow) ? viewBottom : bottom;
     }
+
+    // The disk port's chain editor, in the same column as the ports' options.
+    diskBottom = m_diskPort.Place (x, top, labelW + controlsWidth, s);
+    largest    = std::max (largest, m_diskPort.GetLargestHeightPx (labelW + controlsWidth, s));
+    bottom     = (m_selectedRow == kDiskRow) ? diskBottom : bottom;
+    m_diskPort.SetVisible (m_selectedRow == kDiskRow);
 
     bottom = std::max ({ top + largest, m_rows.GetListBottomPx(), bottom }) + pad / 2;
 
@@ -317,6 +342,8 @@ void PortsPage::Relayout()
     {
         panel.SetBounds (m_panelRect);
     }
+
+    m_diskPort.SetBounds (m_panelRect);
 
     // Tab goes to the selected row's options right after the row: their group
     // sorts level with the row's text and before the next row.
@@ -469,6 +496,31 @@ void PortsPage::OnChanged (int row, const SerialAttachmentChoice & choice)
     }
 
     m_rowValues[(size_t) row].SetText (GetView (row).GetSummary());
+
+    Relayout();
+    MarkDirty();
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortsPage::OnDiskPortChanged
+//
+//  Sets the disk port row's text to the drives on the port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PortsPage::OnDiskPortChanged()
+{
+    m_rowValues[kDiskRow].SetText (m_diskPort.GetSummary());
 
     Relayout();
     MarkDirty();

@@ -98,11 +98,11 @@
 
 **Independent Test**: Quickstart scenario 5.
 
-- [ ] T036 [P] [US4] Add tests: the summary for an empty chain, one drive, and a full chain in `PortsPageTests.cpp`; the editor in a pane with no heading, and the limits for each model, in `DiskPortPageTests.cpp`; the Tab order through each drive's dropdown and Remove button
-- [ ] T037 [US4] Change `DiskPortPage.{h,cpp}` to lay out in the detail panel with no heading, and report a chain change through a callback
-- [ ] T038 [US4] Add the Disk port row to `PortsPage.{h,cpp}`, with the summary from `DiskPortPage::GetDriveLabel`, and include the editor in the panel's size
-- [ ] T039 [US4] Remove the Disk port tab from `SettingsSheet.{h,cpp}`
-- [ ] T040 [US4] Build, run the touched classes, and commit `feat(settings): Move the disk port to the Ports tab`
+- [x] T036 [P] [US4] Add tests: the summary for an empty chain, one drive, and a full chain in `PortsPageTests.cpp`; the editor in a pane with no heading, and the limits for each model, in `DiskPortPageTests.cpp`; the Tab order through each drive's dropdown and Remove button
+- [x] T037 [US4] Change `DiskPortPage.{h,cpp}` to lay out in the detail panel with no heading, and report a chain change through a callback
+- [x] T038 [US4] Add the Disk port row to `PortsPage.{h,cpp}`, with the summary from `DiskPortPage::GetDriveLabel`, and include the editor in the panel's size
+- [x] T039 [US4] Remove the Disk port tab from `SettingsSheet.{h,cpp}`
+- [x] T040 [US4] Build, run the touched classes, and commit `feat(settings): Move the disk port to the Ports tab`
 
 ## Phase 9: Documentation and verification
 

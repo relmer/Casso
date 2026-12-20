@@ -135,7 +135,7 @@ namespace PortsPageTestNs
                 state.SetSerialAttachment (SerialPortId::Port2, { device, "C:\\file.txt" });
                 page.Rebuild();
 
-                for (int row = 0; row < PortsPage::kRowCount; row++)
+                for (int row = 0; row < PortsPage::kSerialRowCount; row++)
                 {
                     SerialAttachmentView        & view  = page.GetPort ((row == PortsPage::kPort1Row) ? SerialPortId::Port1 : SerialPortId::Port2);
                     std::vector<IDxuiControl *>   shown;
@@ -313,7 +313,13 @@ namespace PortsPageTestNs
             Assert::IsTrue (focused == &page.GetRowValue (PortsPage::kPort2Row));
             Assert::AreEqual (1, refreshes, L"the tab order is refreshed for the new selection");
 
-            Assert::IsTrue (static_cast<IDxuiControl &> (page.GetRowValue (PortsPage::kPort2Row)).OnKey (down), L"Down on the last row is taken");
+            Assert::IsTrue (static_cast<IDxuiControl &> (page.GetRowValue (PortsPage::kPort2Row)).OnKey (down));
+            Assert::AreEqual ((int) PortsPage::kDiskRow, page.GetSelectedRow());
+
+            Assert::IsTrue (static_cast<IDxuiControl &> (page.GetRowValue (PortsPage::kDiskRow)).OnKey (down), L"Down on the last row is taken");
+            Assert::AreEqual ((int) PortsPage::kDiskRow, page.GetSelectedRow());
+
+            Assert::IsTrue (static_cast<IDxuiControl &> (page.GetRowValue (PortsPage::kDiskRow)).OnKey (up));
             Assert::AreEqual ((int) PortsPage::kPort2Row, page.GetSelectedRow());
 
             Assert::IsTrue (static_cast<IDxuiControl &> (page.GetRowValue (PortsPage::kPort2Row)).OnKey (up));
@@ -351,10 +357,11 @@ namespace PortsPageTestNs
             focus.Attach (&page);
             focus.Rebuild();
 
-            Assert::AreEqual ((size_t) 3, focus.GetTabOrderCount(), L"port 1's row, its device, and port 2's row");
+            Assert::AreEqual ((size_t) 4, focus.GetTabOrderCount(), L"port 1's row, its device, port 2's row, and the disk port's row");
             Assert::IsTrue (focus.GetTabOrderAt (0) == &page.GetRowValue (PortsPage::kPort1Row));
             Assert::IsTrue (focus.GetTabOrderAt (1) == &port1->GetAttachDropdown());
             Assert::IsTrue (focus.GetTabOrderAt (2) == &page.GetRowValue (PortsPage::kPort2Row));
+            Assert::IsTrue (focus.GetTabOrderAt (3) == &page.GetRowValue (PortsPage::kDiskRow));
 
             page.SelectRow (PortsPage::kPort2Row);
             focus.Rebuild();
@@ -363,7 +370,8 @@ namespace PortsPageTestNs
             Assert::IsTrue (focus.GetTabOrderAt (0) == &page.GetRowValue (PortsPage::kPort1Row));
             Assert::IsTrue (focus.GetTabOrderAt (1) == &page.GetRowValue (PortsPage::kPort2Row));
             Assert::IsTrue (focus.GetTabOrderAt (2) == &port2->GetAttachDropdown(), L"port 2's device follows its row");
-            Assert::IsTrue (focus.GetTabOrderAt (last) == &port2->GetTelnetInfoTip() || focus.GetTabOrderAt (last) == &port2->GetTelnetCheckbox(), L"its TCP options are the last stops");
+            Assert::IsTrue (focus.GetTabOrderAt (last) == &page.GetRowValue (PortsPage::kDiskRow), L"the disk port's row is the last stop");
+            Assert::IsTrue (focus.GetTabOrderAt (last - 1) == &port2->GetTelnetInfoTip() || focus.GetTabOrderAt (last - 1) == &port2->GetTelnetCheckbox(), L"port 2's TCP options are before it");
 
             for (size_t i = 0; i <= last; i++)
             {
@@ -393,7 +401,7 @@ namespace PortsPageTestNs
             page.Layout (rect, scaler);
             focus.Attach (&page);
 
-            for (int row = 0; row < PortsPage::kRowCount; row++)
+            for (int row = 0; row < PortsPage::kSerialRowCount; row++)
             {
                 SerialPortId            port    = (row == PortsPage::kPort1Row) ? SerialPortId::Port1 : SerialPortId::Port2;
                 SerialAttachmentView  & view    = page.GetPort (port);
@@ -416,7 +424,7 @@ namespace PortsPageTestNs
                     forward.push_back (focus.GetFocusedControl());
 
                     while (focus.HandleKey (DxuiFocusKey::Tab) && forward.size() < focus.GetTabOrderCount() &&
-                           focus.GetFocusedControl() != &page.GetRowValue (PortsPage::kPort2Row) && focus.GetFocusedControl() != forward.front())
+                           focus.GetFocusedControl() != &page.GetRowValue (row + 1) && focus.GetFocusedControl() != forward.front())
                     {
                         forward.push_back (focus.GetFocusedControl());
                     }
@@ -485,6 +493,76 @@ namespace PortsPageTestNs
             Assert::IsTrue (focus.GetFocusedControl() == combo);
             Assert::IsTrue (focus.HandleKey (DxuiFocusKey::Tab));
             Assert::IsTrue (focus.GetFocusedControl() != &page.GetRowValue (PortsPage::kPort2Row), L"Tab goes to the TCP options first");
+        }
+
+        //  The disk port's row is the drives on the port in chain order, or
+        //  "Empty", and changes with the chain editor in its panel.
+        TEST_METHOD (TheDiskPortRowIsTheDrivesOnThePort)
+        {
+            SettingsPanelState                  state;
+            std::unique_ptr<PortsPage>          pageOwner = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page      = *pageOwner;
+            DxuiDpiScaler                       scaler;
+            int                                 changes   = 0;
+
+
+
+            Load (state);
+            page.SetState (&state);
+            page.SetOnLayoutChanged ([&changes] () { changes++; });
+            page.Layout ({ 0, 0, 900, 700 }, scaler);
+
+            Assert::AreEqual (std::wstring (L"Disk port:"), page.GetRowLabel (PortsPage::kDiskRow));
+            Assert::AreEqual (std::wstring (L"Empty"), page.GetRowValue (PortsPage::kDiskRow).GetText());
+            Assert::IsFalse  (page.IsRowDetailVisible (PortsPage::kDiskRow));
+
+            page.SelectRow (PortsPage::kDiskRow);
+            Assert::IsTrue  (page.IsRowDetailVisible (PortsPage::kDiskRow));
+            Assert::IsFalse (page.IsRowDetailVisible (PortsPage::kPort1Row));
+
+            page.GetDiskPort().AddDrive (1);   // UniDisk 3.5
+            Assert::AreEqual (std::wstring (L"UniDisk 3.5"), page.GetRowValue (PortsPage::kDiskRow).GetText());
+
+            page.GetDiskPort().AddDrive (1);   // UniDisk 3.5
+            page.GetDiskPort().AddDrive (2);   // 5.25-inch drive
+            Assert::AreEqual (std::wstring (L"UniDisk 3.5, UniDisk 3.5, 5.25-inch drive"), page.GetRowValue (PortsPage::kDiskRow).GetText(), L"a full chain");
+            Assert::IsTrue   (changes > 0, L"the tab order is refreshed for each change");
+        }
+
+
+        //  Tab goes from the disk port's row through each drive's dropdown
+        //  and Remove button, then the add row.
+        TEST_METHOD (TabGoesThroughEachDrivesControls)
+        {
+            SettingsPanelState                  state;
+            std::unique_ptr<PortsPage>          pageOwner = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page      = *pageOwner;
+            DxuiFocusManager                    focus;
+            DxuiDpiScaler                       scaler;
+            size_t                              first     = 0;
+
+
+
+            Load (state);
+            page.SetState (&state);
+            page.Layout ({ 0, 0, 900, 700 }, scaler);
+            page.SelectRow (PortsPage::kDiskRow);
+            page.GetDiskPort().AddDrive (1);   // UniDisk 3.5
+            page.GetDiskPort().AddDrive (1);   // UniDisk 3.5
+
+            focus.Attach (&page);
+            focus.Rebuild();
+
+            for (first = 0; first < focus.GetTabOrderCount() && focus.GetTabOrderAt (first) != &page.GetRowValue (PortsPage::kDiskRow); first++)
+            {
+            }
+
+            Assert::AreEqual (first + 6, focus.GetTabOrderCount(), L"the row, two drives' dropdowns and Remove buttons, and the add row");
+            Assert::IsTrue (focus.GetTabOrderAt (first + 1) == &page.GetDiskPort().GetRowDropdown (0));
+            Assert::IsTrue (focus.GetTabOrderAt (first + 2) == &page.GetDiskPort().GetRemoveButton (0));
+            Assert::IsTrue (focus.GetTabOrderAt (first + 3) == &page.GetDiskPort().GetRowDropdown (1));
+            Assert::IsTrue (focus.GetTabOrderAt (first + 4) == &page.GetDiskPort().GetRemoveButton (1));
+            Assert::IsTrue (focus.GetTabOrderAt (first + 5) == &page.GetDiskPort().GetAddDropdown());
         }
 
         TEST_METHOD (TheComPortListComesFromThePc)
