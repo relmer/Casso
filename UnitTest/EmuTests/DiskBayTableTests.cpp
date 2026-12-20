@@ -65,16 +65,18 @@ public:
     TEST_METHOD (IsFileInAnotherBay_FindsTheOtherDriveAndSkipsTheExcludedOne)
     {
         DiskBayTable  table;
+        int           slot  = -1;
         int           drive = -1;
 
 
 
         MarkMounted (table, 6, 1, "C:\\disks\\Work.dsk");
 
-        Assert::IsTrue (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 0, drive));
+        Assert::IsTrue (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 0, slot, drive));
+        Assert::AreEqual (6, slot);
         Assert::AreEqual (1, drive);
 
-        Assert::IsFalse (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 1, drive),
+        Assert::IsFalse (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 1, slot, drive),
             L"the bay being mounted into is not another bay");
         Assert::AreEqual (-1, drive);
     }
@@ -83,26 +85,28 @@ public:
     TEST_METHOD (IsFileInAnotherBay_EmptyPathIsNeverAMatch)
     {
         DiskBayTable  table;
+        int           slot  = 0;
         int           drive = 0;
 
 
 
         MarkMounted (table, 5, 0, string());
 
-        Assert::IsFalse (table.IsFileInAnotherBay (string(), 6, 0, drive));
+        Assert::IsFalse (table.IsFileInAnotherBay (string(), 6, 0, slot, drive));
     }
 
 
     TEST_METHOD (IsFileInAnotherBay_IgnoresAnUnmountedBay)
     {
         DiskBayTable  table;
+        int           slot  = 0;
         int           drive = 0;
 
 
 
         table.GetBay (6, 1).path = "C:\\disks\\Work.dsk";
 
-        Assert::IsFalse (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 0, drive));
+        Assert::IsFalse (table.IsFileInAnotherBay ("C:\\disks\\Work.dsk", 6, 0, slot, drive));
     }
 
 

@@ -218,11 +218,9 @@ public:
         Assert::AreEqual ((size_t) 0, rig.watcher.unwatched.size());
     }
 
-    //  ONE FILE, ONE DRIVE. Two bays on one file each hold their own copy of
-    //  the disk, and a flush writes the whole image -- so from the guest's
-    //  first write each drive overwrites whatever the other saved. One
-    //  external change raises the conflict twice and puts two dialogs up.
-    TEST_METHOD (AFileAlreadyInADriveIsRefusedByTheOther)
+    //  ONE FILE, ONE DRIVE. A file already in one drive moves to the other:
+    //  the first drive ejects it, and the second mounts it.
+    TEST_METHOD (AFileAlreadyInADriveMovesToTheOther)
     {
         SharedImageRig  rig;
         MountDiagnosis  diagnosis;
@@ -235,15 +233,9 @@ public:
 
         hr = rig.store.Mount (kSlot, kDrive + 1, kImagePath, diagnosis);
 
-        Assert::IsTrue (FAILED (hr), L"the second drive refuses it");
-        Assert::IsTrue (diagnosis.failure == MountFailure::AlreadyMounted);
-        Assert::AreEqual (kDrive, diagnosis.occupiedDrive,
-                          L"and specifies which drive has it");
-        Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive + 1));
-
-        //  The message specifies which drive has it rather than leaving the
-        //  reader to look in both.
-        Assert::IsTrue (diagnosis.Describe().find ("drive 1") != std::string::npos);
+        AssertSucceeded (hr);
+        Assert::IsFalse (rig.store.IsMounted (kSlot, kDrive), L"the first drive is empty");
+        Assert::IsTrue  (rig.store.IsMounted (kSlot, kDrive + 1));
     }
 
 

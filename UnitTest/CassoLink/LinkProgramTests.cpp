@@ -384,10 +384,10 @@ public:
     //  new version fails here.
     TEST_METHOD (Program_ChangesOnlyWithANewVersion)
     {
-        static constexpr Word      s_kHashedVersion = 126;
-        static constexpr uint64_t  s_kAciaHash      = 0x1E10CA03587D056C;
-        static constexpr uint64_t  s_kW5100Hash     = 0x55AEB6B5BD99B183;
-        static constexpr uint64_t  s_kSosHash       = 0xA2A2B873C2260A70;
+        static constexpr Word      s_kHashedVersion = 127;
+        static constexpr uint64_t  s_kAciaHash      = 0x22FA04DF760C7EDE;
+        static constexpr uint64_t  s_kW5100Hash     = 0x3B63BB1AA18B7EBC;
+        static constexpr uint64_t  s_kSosHash       = 0xB7E14020E87BDF5C;
 
         std::vector<Byte>  acia;
         std::vector<Byte>  w5100;

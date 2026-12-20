@@ -10,6 +10,11 @@ Entries before versioning was introduced use dates only.
 
 ### Added
 
+#### Casso
+
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+
 #### Casso Explorer
 
 - Decode each address field's volume, track, sector, and checksum in the disk
@@ -32,6 +37,7 @@ Entries before versioning was introduced use dates only.
   apart, and center the row on wider windows.
 - Hide the menu rows that move drives onto the desk on flat themes.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
+- Move a disk from the drive it is in when you insert it into another drive.
 
 ### Fixed
 
@@ -40,9 +46,15 @@ Entries before versioning was introduced use dates only.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
 
 #### Casso Explorer
 
+- Switch to the tab already open on a folder or disk image when a command
+  line, a copied folder, or a shell folder name opens it, instead of adding
+  another tab.
+- Stop a running search when a new search starts.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
@@ -57,6 +69,9 @@ Entries before versioning was introduced use dates only.
 - Keep labels on the disk inspector's track strip from overlapping each
   other or the nibble values.
 - Capture data on half tracks reliably.
+- Fix a capture of a copy-protected disk, such as Lode Runner, that
+  occasionally replaced a stretch of repeated data with zero bits and failed
+  to boot.
 
 ## [1.34.2] - 2026-12-18
 
