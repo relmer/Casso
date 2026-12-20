@@ -1584,7 +1584,6 @@ void MachineHost::EjectFloppy35Elsewhere (int slot, int drive, const std::string
 {
     constexpr int  kSlotCount  = 8;
     constexpr int  kDriveLimit = 8;
-
     HRESULT        hr          = S_OK;
     Sony35Drive  * other       = nullptr;
 
