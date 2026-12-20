@@ -8,6 +8,14 @@ Entries before versioning was introduced use dates only.
 
 ## [Unreleased]
 
+### Added
+
+#### Casso Explorer
+
+- Decode each address field's volume, track, sector and checksum in the disk
+  inspector's platter and track strip, and mark a wrong value in red there,
+  in the Nibbles view, the sector header and the fields table.
+
 ### Changed
 
 #### Casso
