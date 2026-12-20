@@ -44,12 +44,12 @@
 
 **Independent Test**: Quickstart scenarios 1, 2, and 4. The Disk port tab is removed in Phase 8.
 
-- [ ] T012 [P] [US1] Rename `UnitTest/UiTests/SerialPortsPageTests.cpp` to `PortsPageTests.cpp` and add: the row labels and text for each kind of device; a device picked for Port 2 changes only Port 2; each port's options stay set while the other is selected; the same devices in the same order for both ports
-- [ ] T013 [P] [US1] Create `SettingsTextRow.{h,cpp}`: a focusable row that draws elided text, selects its row on focus, and reports Up and Down
-- [ ] T014 [US1] Add a function to `SerialAttachmentView.{h,cpp}` that returns the label of the selected item and its main option, such as "COM port COM3", and test it in `UnitTest/UiTests/SerialAttachmentViewTests.cpp`
-- [ ] T015 [US1] Rename `SerialPortsPage.{h,cpp}` to `PortsPage.{h,cpp}` and lay it out with `SettingsRowPanel`: the Port 1 and Port 2 rows, and a `SerialAttachmentView` for each in the detail panel, sized for the tallest device
-- [ ] T016 [US1] Change `SettingsSheet.{h,cpp}`: the tab is "Ports", it comes after Slots, and the focus order is refreshed when the selection or a device's options change. Delete the Serial ports tab's code
-- [ ] T017 [US1] Build, run the touched classes, and commit `feat(settings): Add the Ports tab for the //c serial ports`
+- [x] T012 [P] [US1] Rename `UnitTest/UiTests/SerialPortsPageTests.cpp` to `PortsPageTests.cpp` and add: the row labels and text for each kind of device; a device picked for Port 2 changes only Port 2; each port's options stay set while the other is selected; the same devices in the same order for both ports
+- [x] T013 [P] [US1] Create `SettingsTextRow.{h,cpp}`: a focusable row that draws elided text, selects its row on focus, and reports Up and Down
+- [x] T014 [US1] Add a function to `SerialAttachmentView.{h,cpp}` that returns the label of the selected item and its main option, such as "COM port COM3", and test it in `UnitTest/UiTests/SerialAttachmentViewTests.cpp`
+- [x] T015 [US1] Rename `SerialPortsPage.{h,cpp}` to `PortsPage.{h,cpp}` and lay it out with `SettingsRowPanel`: the Port 1 and Port 2 rows, and a `SerialAttachmentView` for each in the detail panel, sized for the tallest device
+- [x] T016 [US1] Change `SettingsSheet.{h,cpp}`: the tab is "Ports", it comes after Slots, and the focus order is refreshed when the selection or a device's options change. Delete the Serial ports tab's code
+- [x] T017 [US1] Build, run the touched classes, and commit `feat(settings): Add the Ports tab for the //c serial ports`
 
 ## Phase 5: User Story 2 - Printer attached at its connector (P1)
 

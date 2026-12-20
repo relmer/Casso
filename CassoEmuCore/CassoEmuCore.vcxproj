@@ -127,7 +127,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Ui\Settings\SerialPortsPage.cpp" />
+    <ClCompile Include="Ui\Settings\PortsPage.cpp" />
     <ClCompile Include="Ui\Settings\SerialAttachmentView.cpp" />
     <ClCompile Include="Seams\Win32HostSerialPorts.cpp" />
     <ClCompile Include="Seams\Win32HostSerialPort.cpp" />
@@ -1735,6 +1735,7 @@
     <ClCompile Include="Ui\Settings\DiskPortPage.cpp" />
     <ClCompile Include="Ui\Settings\SlotsPage.cpp" />
     <ClCompile Include="Ui\Settings\SettingsRowPanel.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsTextRow.cpp" />
     <ClCompile Include="Ui\Settings\DiskPage.cpp" />
     <ClCompile Include="Ui\Settings\SettingsApplyAdapter.cpp" />
     <ClCompile Include="Ui\Settings\ControllerReadoutViews.cpp" />
@@ -2099,7 +2100,7 @@
     <ClInclude Include="Devices\Disk\DiskListCommand.h" />
     <ClInclude Include="Devices\Disk\DiskSectorCommands.h" />
     <ClInclude Include="Devices\Disk\IDiskCommandContext.h" />
-    <ClInclude Include="Ui\Settings\SerialPortsPage.h" />
+    <ClInclude Include="Ui\Settings\PortsPage.h" />
     <ClInclude Include="Ui\Settings\SerialAttachmentChoice.h" />
     <ClInclude Include="Ui\Settings\SerialAttachmentView.h" />
     <ClInclude Include="Seams\Win32HostSerialPorts.h" />
@@ -3552,6 +3553,7 @@
     <ClInclude Include="Ui\Settings\DiskPortPage.h" />
     <ClInclude Include="Ui\Settings\SlotsPage.h" />
     <ClInclude Include="Ui\Settings\SettingsRowPanel.h" />
+    <ClInclude Include="Ui\Settings\SettingsTextRow.h" />
     <ClInclude Include="Ui\Settings\SettingsDetailGroup.h" />
     <ClInclude Include="Ui\Settings\DiskPage.h" />
     <ClInclude Include="Ui\Settings\SettingsApplyAdapter.h" />

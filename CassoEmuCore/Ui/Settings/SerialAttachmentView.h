@@ -86,6 +86,10 @@ public:
     std::vector<std::string>  GetDevices () const;
     std::wstring              GetNote    () const { return GetItemNote (m_selected); }
 
+    // The item selected and its main option, such as "COM port COM3", for a
+    // one-line description of the connector.
+    std::wstring              GetSummary () const;
+
     // The height Layout adds for the tallest attachment, its note measured
     // by `noteHeightPx`, and the labels of every row, so a page can size and
     // line up its label column for any choice.

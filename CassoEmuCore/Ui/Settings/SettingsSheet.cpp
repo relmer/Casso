@@ -16,7 +16,7 @@
 #include "Shell/Components/ShellSerialCard.h"
 #include "Shell/Components/ShellNetworkCard.h"
 #include "Ui/Settings/SerialCardPage.h"
-#include "Ui/Settings/SerialPortsPage.h"
+#include "Ui/Settings/PortsPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Core/MachineCards.h"
@@ -116,6 +116,7 @@ void SettingsSheet::OnBuildPages()
     m_generalPage  = CreatePage<GeneralPage>  (L"General");
     m_hardwarePage = CreatePage<HardwarePage> (L"Machine");   // machine + CPU + hardware
     m_slotsPage    = CreatePage<SlotsPage>    (L"Slots");
+    m_portsPage    = CreatePage<PortsPage>    (L"Ports");
     m_diskPortPage = CreatePage<DiskPortPage> (L"Disk port");
     m_diskPage     = CreatePage<DiskPage>     (L"Storage");
     m_themePage    = CreatePage<ThemePage>    (L"Theme");
@@ -123,7 +124,6 @@ void SettingsSheet::OnBuildPages()
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
     m_serialPage   = &m_slotsPage->GetSerialPage();
     m_networkPage  = &m_slotsPage->GetNetworkPage();
-    m_serialPortsPage = CreatePage<SerialPortsPage> (L"Serial ports");
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
@@ -300,7 +300,7 @@ HRESULT SettingsSheet::OpenModeless (
     m_diskPageIndex   = IndexOfPage (m_diskPage);
     m_slotsPageIndex  = IndexOfPage (m_slotsPage);
     m_diskPortPageIndex = IndexOfPage (m_diskPortPage);
-    m_serialPortsPageIndex = IndexOfPage (m_serialPortsPage);
+    m_portsPageIndex = IndexOfPage (m_portsPage);
 
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
@@ -563,7 +563,7 @@ HRESULT SettingsSheet::OpenModeless (
     m_themePage->SetPopupHost    (GetPopupHost());
     m_displayPage->SetPopupHost  (GetPopupHost());
     m_printingPage->SetPopupHost (GetPopupHost());
-    m_serialPortsPage->SetPopupHost (GetPopupHost());
+    m_portsPage->SetPopupHost (GetPopupHost());
     m_shotsPage->SetPopupHost    (GetPopupHost());
     m_controllersPage->SetPopupHost (GetPopupHost());
 
@@ -712,11 +712,13 @@ HRESULT SettingsSheet::OpenModeless (
     m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
     m_serialPage->SetAdapters      (&Win32NetworkAdapters::List);
 
-    // Serial ports page, on a //c: the same pickers and the PC's COM ports.
-    m_serialPortsPage->SetState       (&m_state);
-    m_serialPortsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
-    m_serialPortsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
-    m_serialPortsPage->SetAdapters    (&Win32NetworkAdapters::List);
+    // Ports page, on a //c: the same pickers and the PC's COM ports.
+    m_portsPage->SetState       (&m_state);
+    m_portsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_portsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
+    m_portsPage->SetAdapters    (&Win32NetworkAdapters::List);
+    m_portsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_portsPage); });
+    m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
 
     m_shotsPage->SetDefaultFolder (ScreenshotCapture::DefaultFolder().wstring());
     m_shotsPage->SetPrefs (&prefs);
@@ -771,7 +773,7 @@ HRESULT SettingsSheet::OpenModeless (
     m_diskPortPage->Rebuild();
     m_diskPage->Rebuild();
     m_serialPage->Rebuild();
-    m_serialPortsPage->Rebuild();
+    m_portsPage->Rebuild();
     m_displayPage->Rebuild();
     m_networkPage->Rebuild();
     m_printingPage->Sync();
@@ -1174,7 +1176,7 @@ void SettingsSheet::OnDialogTick()
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateSerialPortsTabVisibility();
+    UpdatePortsTabVisibility();
     m_sparkle.Update();
     UpdateTickInterval();
     ShowPendingNotice();
@@ -1443,10 +1445,10 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         m_serialPage->GetAttachment().SetTextRenderer (GetTextRenderer());
     }
 
-    if (m_serialPortsPage != nullptr)
+    if (m_portsPage != nullptr)
     {
-        m_serialPortsPage->GetPort (SerialPortId::Port1).SetTextRenderer (GetTextRenderer());
-        m_serialPortsPage->GetPort (SerialPortId::Port2).SetTextRenderer (GetTextRenderer());
+        m_portsPage->GetPort (SerialPortId::Port1).SetTextRenderer (GetTextRenderer());
+        m_portsPage->GetPort (SerialPortId::Port2).SetTextRenderer (GetTextRenderer());
     }
 
     // Restart notice fills the bottom bar from the left edge to just short of
@@ -1633,7 +1635,7 @@ void SettingsSheet::UpdateSerialTabVisibility()
     if (turnedOn)
     {
         m_serialPage->Rebuild();
-    m_serialPortsPage->Rebuild();
+    m_portsPage->Rebuild();
     }
 
 Error:
@@ -1902,30 +1904,30 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UpdateSerialPortsTabVisibility
+//  UpdatePortsTabVisibility
 //
-//  The Serial ports tab is present only while the staged machine has
-//  built-in serial ports, as the Network tab follows the Uthernet II.
+//  The Ports tab is present only while the staged machine has built-in
+//  serial ports.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdateSerialPortsTabVisibility()
+void SettingsSheet::UpdatePortsTabVisibility()
 {
     bool  want = m_state.HasBuiltInSerialPorts();
 
 
 
-    if (m_serialPortsPageIndex < 0 || want == m_serialPortsTabVisible)
+    if (m_portsPageIndex < 0 || want == m_portsTabVisible)
     {
         return;
     }
 
-    m_serialPortsTabVisible = want;
-    SetPageVisible (m_serialPortsPageIndex, want);
+    m_portsTabVisible = want;
+    SetPageVisible (m_portsPageIndex, want);
 
     if (want)
     {
-        m_serialPortsPage->Rebuild();
+        m_portsPage->Rebuild();
     }
 }
 

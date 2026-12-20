@@ -152,7 +152,7 @@
     <ResourceCompile Include="EmuTests\MachineConfigs.rc" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="UiTests\SerialPortsPageTests.cpp" />
+    <ClCompile Include="UiTests\PortsPageTests.cpp" />
     <ClCompile Include="UiTests\SerialAttachmentViewTests.cpp" />
     <ClCompile Include="SerialTests\SerialIdleCostTests.cpp" />
     <ClCompile Include="EmuTests\ReverseSerialLinkTests.cpp" />

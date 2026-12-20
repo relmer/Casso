@@ -417,6 +417,52 @@ bool SerialAttachmentView::IsSelectedKind (SerialPortDevice::Kind kind) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SerialAttachmentView::GetSummary
+//
+//  The selected item's label, then the option by which one such device
+//  differs from another: a file's name without its folder, the COM port,
+//  or the TCP host and port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SerialAttachmentView::GetSummary() const
+{
+    bool          isValid = m_selected >= 0 && m_selected < (int) m_items.size();
+    bool          isFile  = IsSelected (kpszSerialFileOut) || IsSelected (kpszSerialFileIn);
+    std::wstring  summary = isValid ? m_items[(size_t) m_selected].label : std::wstring (L"None");
+    std::wstring  option;
+    size_t        folder  = 0;
+
+
+
+    if (isFile)
+    {
+        option = TextEncoding::NarrowToWide (m_choice.path);
+        folder = option.find_last_of (L"\\/");
+        option = (folder == std::wstring::npos) ? option : option.substr (folder + 1);
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Com))
+    {
+        option = m_com.comPort;
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Tcp) && m_isTcpConnect)
+    {
+        option = std::format (L"{}:{}", TextEncoding::NarrowToWide (m_tcpHost), m_tcp.tcpPort);
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Tcp))
+    {
+        option = std::format (L"port {}", m_tcp.tcpPort);
+    }
+
+    return option.empty() ? summary : summary + L" " + option;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SerialAttachmentView::GetItemDevice
 //
 //  The device string an item stages.

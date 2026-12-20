@@ -513,6 +513,38 @@ namespace SerialAttachmentViewTestNs
         }
 
 
+        //  The one-line description: the item's label, and the option that
+        //  differs between two such devices.
+        TEST_METHOD (TheSummaryIsTheItemAndItsMainOption)
+        {
+            ViewRig  rig;
+
+
+
+            Assert::AreEqual (std::wstring (L"None"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszSerialLoopback, "" });
+            Assert::AreEqual (std::wstring (L"Loopback plug"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszSerialFileOut, "C:\\Logs\\out.txt" });
+            Assert::AreEqual (std::wstring (L"Write output to file out.txt"), rig.view.GetSummary(), L"the file's name without its folder");
+
+            rig.view.SetChoice ({ "com:COM3", "" });
+            Assert::AreEqual (std::wstring (L"COM port COM3"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "tcp:bbs.example.org:23", "" });
+            Assert::AreEqual (std::wstring (L"TCP connection bbs.example.org:23"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "tcp:1977", "" });
+            Assert::AreEqual (std::wstring (L"TCP connection port 1977"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "modem", "" });
+            Assert::AreEqual (std::wstring (L"Modem"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszImageWriterDevice, "" });
+            Assert::AreEqual (std::wstring (L"ImageWriter II"), rig.view.GetSummary());
+        }
+
         TEST_METHOD (PortsParse)
         {
             int  port = -1;

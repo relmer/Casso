@@ -1481,7 +1481,7 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
     // connected from the Storage menu and the drives' right-click menus,
     // which save it the moment it changes -- so the copy read when the sheet
     // opened is the stale one, and BuildJson writes it out on OK. The serial
-    // ports ARE edited here, on the Serial ports page, so a staged change to one
+    // ports ARE edited here, on the Ports page, so a staged change to one
     // is put back on top of the list read from disk.
     hr = SettingsJson::ExtractMachinePorts (mergedJson, ports);
 

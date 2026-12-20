@@ -36,7 +36,7 @@ class PrintingPage;
 class DiskPage;
 class ScreenshotsPage;
 class SerialCardPage;
-class SerialPortsPage;
+class PortsPage;
 
 
 
@@ -238,7 +238,7 @@ private:
     DisplayPage      * m_displayPage     = nullptr;
     PrintingPage     * m_printingPage    = nullptr;
     SerialCardPage   * m_serialPage      = nullptr;
-    SerialPortsPage  * m_serialPortsPage = nullptr;
+    PortsPage        * m_portsPage       = nullptr;
     NetworkPage      * m_networkPage     = nullptr;
     ScreenshotsPage  * m_shotsPage       = nullptr;
     ControllersPage  * m_controllersPage = nullptr;
@@ -286,16 +286,16 @@ private:
 
     void           UpdateSerialTabVisibility ();
 
-    // The Serial ports tab, present while the staged machine has built-in
+    // The Ports tab, present while the staged machine has built-in
     // serial ports, as the //c does; and the file picker both serial pages
     // use.
-    int            m_serialPortsPageIndex  = -1;
-    bool           m_serialPortsTabVisible = true;
+    int            m_portsPageIndex  = -1;
+    bool           m_portsTabVisible = true;
 
-    void          UpdateSerialPortsTabVisibility ();
-    bool          BrowseSerialFile               (bool forOutput, std::string & inOutPath);
-    bool          IsSerialFirmwareMissing        () const;
-    std::wstring  GetSerialFirmwareStatus        () const;
+    void          UpdatePortsTabVisibility ();
+    bool          BrowseSerialFile         (bool forOutput, std::string & inOutPath);
+    bool          IsSerialFirmwareMissing  () const;
+    std::wstring  GetSerialFirmwareStatus  () const;
 
     // The card is turned on only with Apple's firmware installed. Turning it
     // on without the firmware turns it off again and opens the download
