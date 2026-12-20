@@ -185,9 +185,10 @@ public:
 
     bool  IsSameFile (std::span<const Byte> bytes) override
     {
-        FilePayload  payload;
+        FilePayload             payload;
+        DiskOperations::Result  result = m_operations.Read (m_image, m_name, payload, m_catalogIndex);
 
-        return SUCCEEDED (m_operations.Read (m_image, m_name, payload, m_catalogIndex).hr)
+        return SUCCEEDED (result.hr)
             && std::equal (payload.bytes.begin(), payload.bytes.end(), bytes.begin(), bytes.end());
     }
 
@@ -233,6 +234,7 @@ void ExplorerProperties::ShowWizardryCharacters()
     FilePayload               payload;
     RosterEditSession         session;
     DiskOperations::Result    result;
+    HRESULT                   hr         = S_OK;
 
 
 
@@ -249,8 +251,9 @@ void ExplorerProperties::ShowWizardryCharacters()
     entryPath = BrowserRowPaths::GetEntryPath (browser.GetLocation(), entries[0]);
     fileName  = TextEncoding::NarrowToWide (entries[0].name);
     result    = browser.GetOperations().Read (image, entryPath, payload, entries[0].catalogIndex);
+    hr        = SUCCEEDED (result.hr) ? session.Open (payload.bytes, fileName) : result.hr;
 
-    if (FAILED (result.hr) || FAILED (session.Open (payload.bytes, fileName)))
+    if (FAILED (hr))
     {
         DxuiMessageBox (m_context.window.GetHwnd(), m_context.theme, std::format (L"{} can't be read as a Wizardry roster.", fileName).c_str(), L"Edit characters", MB_OK | MB_ICONWARNING);
         return;
@@ -267,6 +270,7 @@ void ExplorerProperties::ShowWizardryCharacters()
         }
     }
 }
+
 
 
 

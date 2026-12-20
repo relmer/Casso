@@ -42,10 +42,10 @@ struct CharacterEdit
         std::wstring  message;
     };
 
-    WizardryCharacter                    original;
-    WizardryCharacter                    edited;
-    bool                                 lost = false;   // Lost when the editor opened
-    std::set<std::pair<RosterField, int>> unreadable;
+    WizardryCharacter                      original;
+    WizardryCharacter                      edited;
+    bool                                   lost = false;   // Lost when the editor opened
+    std::set<std::pair<RosterField, int>>  unreadable;
 
     bool                  IsChanged () const { return edited != original || !unreadable.empty(); }
     std::vector<Problem>  Validate  () const;
@@ -116,13 +116,13 @@ public:
     void                   Restore        (size_t edit);
 
     //  The maze actions, for a game whose maze fields are known.
-    bool                   CanReturnToTown (size_t edit) const;
-    void                   ReturnToTown    (size_t edit);
-    std::vector<size_t>    GetOutMembers   () const;
-    bool                   CanJoinParty    (size_t edit, size_t member, std::wstring & outReason) const;
-    bool                   CanJoinAnyParty (size_t edit) const;
-    void                   JoinParty       (size_t edit, size_t member);
-    std::wstring           GetJoinNote     () const;
+    bool                   CanReturnToTown  (size_t edit) const;
+    void                   ReturnToTown     (size_t edit);
+    std::vector<size_t>    GetOutMembers    () const;
+    bool                   CanJoinParty     (size_t edit, size_t member, std::wstring & outReason) const;
+    bool                   CanJoinAnyParty  (size_t edit) const;
+    void                   JoinParty        (size_t edit, size_t member);
+    std::wstring           GetJoinNote      () const;
     std::wstring           DescribeLocation (size_t edit) const;
 
     bool                         CanCommit  () const;

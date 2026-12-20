@@ -151,6 +151,7 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  ExplorerCommandManager::IsEnabled

@@ -67,7 +67,7 @@ These tasks block every story.
 
 **Independent Test**: The spec's User Story 2 acceptance scenarios, run through the model tests and in Explorer.
 
-- [ ] T019 [P] [US2] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
+- [x] T019 [P] [US2] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
   - Each field's range is invalid at its bounds plus one.
   - Lost is offered only for a Lost character.
   - The alignment list is limited by class.
@@ -76,9 +76,9 @@ These tasks block every story.
   - A warning appears for an equipped item whose alignment doesn't match, and for an out party that would mix Good and Evil.
   - The Wizardry III alignment warning appears (FR-009).
   - A saved alignment the class doesn't allow shows as invalid until a valid one is chosen
-- [ ] T020 [US2] Add the field edits, validation messages, and `GetWarnings` to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (FR-004, FR-007 to FR-013, FR-017)
-- [ ] T021 [US2] Add the status, alignment, level, hit point, age, gold, experience, and attribute rows, and the note area for warnings, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. Show invalid fields in red, and disable OK while any field is invalid
-- [ ] T022 [US2] Commit Phase 4
+- [x] T020 [US2] Add the field edits, validation messages, and `GetWarnings` to `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (FR-004, FR-007 to FR-013, FR-017)
+- [x] T021 [US2] Add the status, alignment, level, hit point, age, gold, experience, and attribute rows, and the note area for warnings, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. Show invalid fields in red, and disable OK while any field is invalid
+- [x] T022 [US2] Commit Phase 4
 
 ## Phase 5: User Story 3, bring back a lost or deleted character (P2)
 
@@ -86,12 +86,12 @@ These tasks block every story.
 
 **Independent Test**: quickstart.md game step 2.
 
-- [ ] T023 [P] [US3] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
+- [x] T023 [P] [US3] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
   - Lost records with a name are in the lost group. Lost records with an empty name, and Wizardry V `UNSET` slots, are skipped.
   - `Restore` sets status OK, clears the in-maze flag, zeroes the location, and sets hit points left to 1 when they are 0 (research.md R-004)
-- [ ] T024 [US3] Implement the lost group and `Restore` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
-- [ ] T025 [US3] Add the "Lost characters" group and the Restore button to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
-- [ ] T026 [US3] Commit Phase 5
+- [x] T024 [US3] Implement the lost group and `Restore` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
+- [x] T025 [US3] Add the "Lost characters" group and the Restore button to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
+- [x] T026 [US3] Commit Phase 5
 
 ## Phase 6: User Story 4, rescue a character from the maze (P3)
 
@@ -99,16 +99,16 @@ These tasks block every story.
 
 **Independent Test**: quickstart.md game steps 3 and 4.
 
-- [ ] T027 [P] [US4] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
+- [x] T027 [P] [US4] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp`:
   - `ReturnToTown` clears the in-maze flag and all four location words.
   - `JoinParty` copies the in-maze flag and the location from the chosen member.
   - Join party is disabled with no member out, or when the member's square already has six characters.
   - The note text depends on the game (FR-014, FR-015).
   - Both actions are disabled for Wizardry V (R-010)
-- [ ] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
-- [ ] T029 [US4] Add the Location row, the Return to town button, and the Join party... picker, grouped by square, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
+- [x] T028 [US4] Implement `ReturnToTown`, `JoinParty`, and `outMembers` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` (research.md R-005)
+- [x] T029 [US4] Add the Location row, the Return to town button, and the Join party... picker, grouped by square, to `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`
 - [ ] T030 [US4] Run quickstart.md game step 4 on a Wizardry II copy. Record whether the Apple II release has the restart, in `specs/061-wizardry-character-editor/research.md` R-005, and adjust the note text in T028
-- [ ] T031 [US4] Commit Phase 6
+- [x] T031 [US4] Commit Phase 6
 
 ## Phase 7: User Story 5, know when editing is not possible (P3)
 
@@ -116,9 +116,9 @@ These tasks block every story.
 
 **Independent Test**: quickstart.md Explorer step 5.
 
-- [ ] T032 [P] [US5] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for a pure `GetEditBlockReason (isImage, isWriteProtected, isLink, characterCount)` that returns the tooltip strings from contracts/character-editor-ui.md
-- [ ] T033 [US5] Implement `GetEditBlockReason` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`. Wire it to the button state and tooltip in `CassoEmuCore/CassoExplorer/Window/Panes/Preview/PreviewTextView.cpp`, from `CassoExplorerBrowser::IsImageLocation`, `IsWriteProtected`, and the drive source
-- [ ] T034 [US5] Commit Phase 7
+- [x] T032 [P] [US5] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for a pure `GetEditBlockReason (isImage, isWriteProtected, isLink, characterCount)` that returns the tooltip strings from contracts/character-editor-ui.md
+- [x] T033 [US5] Implement `GetEditBlockReason` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`. Wire it to the button state and tooltip in `CassoEmuCore/CassoExplorer/Window/Panes/Preview/PreviewTextView.cpp`, from `CassoExplorerBrowser::IsImageLocation`, `IsWriteProtected`, and the drive source
+- [x] T034 [US5] Commit Phase 7
 
 ## Phase 8: Polish
 

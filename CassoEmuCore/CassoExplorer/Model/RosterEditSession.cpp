@@ -405,7 +405,6 @@ void RosterEditSession::SetAlignment (size_t edit, int alignment)
 bool RosterEditSession::TryParseNumber (const std::wstring & text, uint64_t & outValue)
 {
     constexpr uint64_t  kBase  = 10;
-
     std::wstring        digits = NumberFormat::RemoveThousandsSeparators (text);
     uint64_t            value  = 0;
 
@@ -452,11 +451,11 @@ bool RosterEditSession::TryParseNumber (const std::wstring & text, uint64_t & ou
 
 void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute, const std::wstring & text)
 {
-    CharacterEdit      & target = m_edits[edit];
-    WizardryCharacter  & c      = target.edited;
-    uint64_t             value  = 0;
+    CharacterEdit      & target  = m_edits[edit];
+    WizardryCharacter  & c       = target.edited;
+    uint64_t             value   = 0;
     int                  clamped = 0;
-    auto                 key    = std::make_pair (field, attribute);
+    auto                 key     = std::make_pair (field, attribute);
 
 
 
@@ -490,6 +489,7 @@ void RosterEditSession::SetNumber (size_t edit, RosterField field, int attribute
             {
                 c.attributes[attribute] = clamped;
             }
+
             break;
 
         default:

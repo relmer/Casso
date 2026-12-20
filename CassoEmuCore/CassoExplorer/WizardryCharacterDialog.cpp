@@ -344,9 +344,9 @@ void WizardryCharacterDialog::CreateFields()
 
 void WizardryCharacterDialog::CreateRows()
 {
-    std::vector<AppleFilePropertiesPanel::Row>  rows;
-    std::vector<AppleFilePropertiesPanel::Field> first;
-    std::vector<AppleFilePropertiesPanel::Field> second;
+    std::vector<AppleFilePropertiesPanel::Row>    rows;
+    std::vector<AppleFilePropertiesPanel::Field>  first;
+    std::vector<AppleFilePropertiesPanel::Field>  second;
 
 
 

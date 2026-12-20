@@ -90,16 +90,16 @@ private:
     static constexpr int  s_kAttrInputDip = 46;
     static constexpr int  s_kNoteDip      = 72;
 
-    const IDxuiTheme     * m_theme       = nullptr;
-    RosterEditSession    * m_session     = nullptr;
-    IRosterWriteTarget   * m_target      = nullptr;
-    size_t                 m_current     = 0;
-    bool                   m_loading     = false;
-    std::vector<size_t>    m_rowEdits;
-    std::vector<int>       m_statusShown;
-    std::vector<int>       m_alignShown;
-    std::wstring           m_joinNote;
-    std::vector<std::shared_ptr<DxuiCommand>>  m_menuCommands;
+    const IDxuiTheme                           * m_theme       = nullptr;
+    RosterEditSession                          * m_session     = nullptr;
+    IRosterWriteTarget                         * m_target      = nullptr;
+    size_t                                       m_current     = 0;
+    bool                                         m_loading     = false;
+    std::vector<size_t>                          m_rowEdits;
+    std::vector<int>                             m_statusShown;
+    std::vector<int>                             m_alignShown;
+    std::wstring                                 m_joinNote;
+    std::vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;
 
     DxuiListView              m_list;
     DxuiLabel                 m_raceLabel;
