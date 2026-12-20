@@ -46,6 +46,8 @@ Entries before versioning was introduced use dates only.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
 
 #### Casso Explorer
 
@@ -64,6 +66,9 @@ Entries before versioning was introduced use dates only.
 - Keep labels on the disk inspector's track strip from overlapping each
   other or the nibble values.
 - Capture data on half tracks reliably.
+- Fix a capture of a copy-protected disk, such as Lode Runner, that
+  occasionally replaced a stretch of repeated data with zero bits and failed
+  to boot.
 
 ## [1.34.2] - 2026-12-18
 

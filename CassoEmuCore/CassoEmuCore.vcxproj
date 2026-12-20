@@ -1627,6 +1627,8 @@
     <ClCompile Include="Devices\Floppy35\UniDisk35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\LironCard.cpp" />
     <ClCompile Include="Devices\Floppy35\SmartPortHost.cpp" />
+    <ClCompile Include="Devices\Floppy35\CycleClock.cpp" />
+    <ClCompile Include="Devices\Floppy35\FloppyPhaseGate.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cSmartPort.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cPlusDiskPort.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
@@ -2982,8 +2984,10 @@
     <ClInclude Include="Devices\Floppy35\UniDisk35Drive.h" />
     <ClInclude Include="Devices\Floppy35\LironCard.h" />
     <ClInclude Include="Devices\Floppy35\SmartPortHost.h" />
+    <ClInclude Include="Devices\Floppy35\CycleClock.h" />
+    <ClInclude Include="Devices\Floppy35\FloppyPhaseGate.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cSmartPort.h" />
-    <ClInclude Include="Machines\Apple2\Common\IDiskPortHook.h" />
+    <ClInclude Include="Machines\Apple2\Common\IDiskPort.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cPlusDiskPort.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />

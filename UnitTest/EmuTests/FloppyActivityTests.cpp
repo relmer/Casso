@@ -1,7 +1,9 @@
 #include "Pch.h"
 
+#include "Devices/Floppy35/CycleClock.h"
+#include "Devices/Floppy35/Iwm.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
+#include "Machines/Apple2/Common/IDiskPort.h"
 
 // Disk2Controller has two DiskImage instances; a stack frame with one
 // exceeds the C6262 budget.
@@ -35,13 +37,20 @@ public:
     static constexpr Word  kQ7High    = 0xC0EF;
 
 
-    //  A SmartPort chain that has the IWM, as a hard drive on the //c's port
-    //  does while the guest talks to it.
-    class SmartPortHook : public IDiskPortHook
+    //  A disk port whose IWM drives a SmartPort device, as it does while the
+    //  guest talks to a hard drive on the //c's port.
+    class SmartPortDiskPort : public IDiskPort
     {
     public:
-        bool  OnIwmAccess        (int, bool, Byte, Byte &) override { return true; }
-        bool  AreFloppiesEnabled() override                         { return false; }
+        Iwm         & GetIwm         () override { return m_iwm; }
+        CycleClock  & GetClock       () override { return m_clock; }
+        Byte          Access         (int offset, bool isWrite, Byte value) override { return m_iwm.Access (offset, isWrite, value, m_clock.GetNowNs()); }
+        void          AttachFloppies (IDiskDriveBus &, IDiskDriveBus &) override {}
+        bool          IsFloppyDriven() override { return false; }
+
+    private:
+        Iwm         m_iwm;
+        CycleClock  m_clock;
     };
 
 
@@ -207,13 +216,13 @@ public:
 
     TEST_METHOD (IwmTrafficToASmartPortDeviceDoesNotCount)
     {
-        auto           controller = std::make_unique<Disk2Controller> (kSlot);
-        SmartPortHook  hook;
+        auto               controller = std::make_unique<Disk2Controller> (kSlot);
+        SmartPortDiskPort  port;
 
 
 
         controller->SetIwmMode (true);
-        controller->SetPortHook (&hook);
+        controller->SetPort (&port);
         controller->Write (kMotorOn, 0);
         (void) controller->Read (kQ6Low);
 
