@@ -484,6 +484,7 @@
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
     <ClCompile Include="FileTypes\WizardryRosterTests.cpp" />
     <ClCompile Include="FileTypes\WizardryScenarioTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryCharacterTests.cpp" />
     <ClCompile Include="FileTypes\Ultima3SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima4SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima5SaveTests.cpp" />
@@ -786,6 +787,7 @@
     <ClCompile Include="CassoExplorer\Win32ShellMenuHandlersTests.cpp" />
     <ClCompile Include="CassoExplorer\Win32WindowsCommandsTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesTests.cpp" />
+    <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
     <ClCompile Include="CassoExplorer\CopyOptionRowsTests.cpp" />

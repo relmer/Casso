@@ -1,0 +1,344 @@
+#include "Pch.h"
+#include "../EhmTestHelper.h"
+#include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryScenario.h"
+#include "WizardryScenarioBuilder.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterTests
+//
+//  A Wizardry V record built from the test save's ALPHA, and the character
+//  of WizardryScenarioBuilder's SCENARIO.DATA, decoded and encoded.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (WizardryCharacterTests)
+{
+public:
+
+    using Game = WizardryCharacter::Game;
+
+    static constexpr size_t  kPlayerBytes = 246;
+    static constexpr size_t  kCharacterAt = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
+
+
+    //  ALPHA: a Human Fighter, Good, OK, 18 years old, with attributes 16,
+    //  8, 5, 8, 8 and 9, password SECRET1, 1,234 gold, 56,789,012 experience
+    //  and level 3 of 3, with 7 of 12 hit points.
+    static std::vector<Byte> MakePlayer()
+    {
+        std::vector<Byte>  bytes (kPlayerBytes, 0);
+
+        WizardryScenarioBuilder::PutString (bytes, 0,  "ALPHA");
+        WizardryScenarioBuilder::PutString (bytes, 16, "SECRET1");
+        WizardryScenarioBuilder::PutWord   (bytes, 32, 1);
+        WizardryScenarioBuilder::PutWord   (bytes, 34, 0);
+        WizardryScenarioBuilder::PutWord   (bytes, 36, 1);
+        WizardryScenarioBuilder::PutWord   (bytes, 40, 0);
+        WizardryScenarioBuilder::PutWord   (bytes, 42, 18 * 52 + 7);
+        WizardryScenarioBuilder::PutWord   (bytes, 44, 16 | (8 << 5) | (5 << 10) | 0x8000);
+        WizardryScenarioBuilder::PutWord   (bytes, 46, 8 | (8 << 5) | (9 << 10) | 0x8000);
+        WizardryScenarioBuilder::PutWord   (bytes, 52, 1234);
+        WizardryScenarioBuilder::PutWord   (bytes, 92, 9012);
+        WizardryScenarioBuilder::PutWord   (bytes, 94, 5678);
+        WizardryScenarioBuilder::PutWord   (bytes, 98, 3);
+        WizardryScenarioBuilder::PutWord   (bytes, 100, 3);
+        WizardryScenarioBuilder::PutWord   (bytes, 102, 7);
+        WizardryScenarioBuilder::PutWord   (bytes, 104, 12);
+
+        return bytes;
+    }
+
+
+    static WizardryCharacter Decode (const std::vector<Byte> & bytes, Game game)
+    {
+        WizardryCharacter  character;
+
+        WizardryCharacter::Decode (bytes, game, 0, character);
+
+        return character;
+    }
+
+
+    TEST_METHOD (DecodesEveryFieldOfAWizardry5Record)
+    {
+        WizardryCharacter  alpha   = Decode (MakePlayer(), Game::Wizardry5);
+        int                stats[] = { 16, 8, 5, 8, 8, 9 };
+
+        Assert::AreEqual (std::wstring (L"ALPHA"),   alpha.name);
+        Assert::AreEqual (std::wstring (L"SECRET1"), alpha.password);
+        Assert::AreEqual (1, alpha.race);
+        Assert::AreEqual (0, alpha.kind);
+        Assert::AreEqual (1, alpha.alignment);
+        Assert::AreEqual (0, alpha.status);
+        Assert::AreEqual (18 * 52 + 7, alpha.ageWeeks);
+        Assert::AreEqual ((uint64_t) 1234, alpha.gold);
+        Assert::AreEqual ((uint64_t) 56789012, alpha.experience);
+        Assert::AreEqual (3, alpha.maxLevel);
+        Assert::AreEqual (3, alpha.level);
+        Assert::AreEqual (7, alpha.hpLeft);
+        Assert::AreEqual (12, alpha.hpMost);
+        Assert::IsFalse  (alpha.IsOut());
+
+        for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
+        {
+            Assert::AreEqual (stats[i], alpha.attributes[i]);
+        }
+    }
+
+
+    TEST_METHOD (DecodesTheScenarioCharacterAndItsItems)
+    {
+        std::vector<Byte>  bytes = WizardryScenarioBuilder::MakeScenario();
+        WizardryCharacter  gandalf;
+
+        WizardryScenarioBuilder::PutString (bytes, kCharacterAt + 16, "LUNCH");
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 32, 1);
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 38, 1000);
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 130, 13);
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 200, 4);
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 202, 5);
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 204, 2);
+
+        WizardryCharacter::Decode (std::span<const Byte> (bytes).subspan (kCharacterAt, 208), Game::Wizardry1, 0, gandalf);
+
+        Assert::AreEqual (std::wstring (L"GANDALF"), gandalf.name);
+        Assert::AreEqual (std::wstring (L"LUNCH"),   gandalf.password);
+        Assert::IsTrue   (gandalf.inMaze);
+        Assert::AreEqual (2, gandalf.race);
+        Assert::AreEqual (1, gandalf.kind);
+        Assert::AreEqual (0, gandalf.status);
+        Assert::AreEqual (3, gandalf.alignment);
+        Assert::AreEqual (1000, gandalf.ageWeeks);
+        Assert::AreEqual ((uint64_t) 14321, gandalf.gold);
+        Assert::AreEqual ((uint64_t) 2500, gandalf.experience);
+        Assert::AreEqual (13, gandalf.level);
+        Assert::AreEqual (40, gandalf.hpLeft);
+        Assert::AreEqual (52, gandalf.hpMost);
+        Assert::AreEqual (4, gandalf.location[0]);
+        Assert::AreEqual (5, gandalf.location[1]);
+        Assert::AreEqual (2, gandalf.location[2]);
+        Assert::AreEqual ((size_t) 2, gandalf.items.size());
+        Assert::IsTrue   (gandalf.items[0].equipped);
+        Assert::AreEqual (0, gandalf.items[0].item);
+        Assert::IsFalse  (gandalf.items[1].equipped);
+        Assert::AreEqual (1, gandalf.items[1].item);
+    }
+
+
+    TEST_METHOD (AnUnchangedEncodeKeepsEveryByte)
+    {
+        std::vector<Byte>  bytes  = MakePlayer();
+        std::vector<Byte>  before = bytes;
+        WizardryCharacter  alpha  = Decode (bytes, Game::Wizardry5);
+
+        WizardryCharacter::Encode (alpha, alpha, Game::Wizardry5, bytes);
+
+        Assert::IsTrue (bytes == before);
+    }
+
+
+    TEST_METHOD (EveryFieldRoundTrips)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::span<Byte>    record = std::span<Byte> (bytes).subspan (kCharacterAt, 208);
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+        WizardryCharacter  after;
+
+        WizardryCharacter::Decode (record, Game::Wizardry1, 0, original);
+
+        edited            = original;
+        edited.password   = L"Mixed case";
+        edited.inMaze     = true;
+        edited.ageWeeks   = 30 * 52 + 3;
+        edited.status     = 5;
+        edited.alignment  = 2;
+        edited.gold       = 999'999'999'999ull;
+        edited.experience = 123'456'789ull;
+        edited.maxLevel   = 40;
+        edited.level      = 40;
+        edited.hpLeft     = 9;
+        edited.hpMost     = 9'999;
+        edited.location[0] = 1;
+        edited.location[1] = 2;
+        edited.location[2] = 3;
+
+        for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
+        {
+            edited.attributes[i] = 18 - i;
+        }
+
+        WizardryCharacter::Encode (original, edited, Game::Wizardry1, record);
+        WizardryCharacter::Decode (record, Game::Wizardry1, 0, after);
+
+        Assert::IsTrue (after == edited);
+    }
+
+
+    TEST_METHOD (OneFieldChangesOnlyItsBytes)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::vector<Byte>  before = bytes;
+        std::span<Byte>    record = std::span<Byte> (bytes).subspan (kCharacterAt, 208);
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+
+        WizardryCharacter::Decode (record, Game::Wizardry1, 0, original);
+
+        edited      = original;
+        edited.gold = 77;
+
+        WizardryCharacter::Encode (original, edited, Game::Wizardry1, record);
+
+        for (size_t i = 0; i < bytes.size(); i++)
+        {
+            bool  isGold = i >= kCharacterAt + 52 && i < kCharacterAt + 58;
+
+            if (!isGold)
+            {
+                Assert::AreEqual ((int) before[i], (int) bytes[i]);
+            }
+        }
+
+        Assert::AreEqual (77, WizardryScenario::ReadWord (bytes, kCharacterAt + 52));
+        Assert::AreEqual (0,  WizardryScenario::ReadWord (bytes, kCharacterAt + 54));
+    }
+
+
+    TEST_METHOD (AnAttributeKeepsTheOtherBitsOfItsWord)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        WizardryCharacter  alpha = Decode (bytes, Game::Wizardry5);
+        WizardryCharacter  edited;
+
+        edited               = alpha;
+        edited.attributes[1] = 17;
+        edited.attributes[5] = 3;
+
+        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+
+        Assert::AreEqual ((int) (Word) (16 | (17 << 5) | (5 << 10) | 0x8000), (int) (Word) WizardryScenario::ReadWord (bytes, 44));
+        Assert::AreEqual ((int) (Word) (8 | (8 << 5) | (3 << 10) | 0x8000),  (int) (Word) WizardryScenario::ReadWord (bytes, 46));
+    }
+
+
+    TEST_METHOD (AWizardry5PasswordIsStoredInUpperCase)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        WizardryCharacter  alpha = Decode (bytes, Game::Wizardry5);
+        WizardryCharacter  edited;
+
+        edited          = alpha;
+        edited.password = L"gOnE";
+
+        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+
+        Assert::AreEqual (std::wstring (L"GONE"), Decode (bytes, Game::Wizardry5).password);
+    }
+
+
+    TEST_METHOD (AClearedPasswordHasNoLength)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        WizardryCharacter  alpha = Decode (bytes, Game::Wizardry5);
+        WizardryCharacter  edited;
+
+        edited          = alpha;
+        edited.password = L"";
+
+        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+
+        Assert::AreEqual (0, (int) bytes[16]);
+        Assert::AreEqual (0, (int) bytes[17]);
+    }
+
+
+    TEST_METHOD (DecodesEveryRecordOfAFile)
+    {
+        std::vector<Byte>               bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::vector<Byte>               player = MakePlayer();
+        Game                            game   = Game::Wizardry5;
+        std::vector<WizardryCharacter>  records;
+        std::vector<size_t>             offsets;
+
+        Assert::IsTrue (WizardryCharacter::DecodeFile (bytes, false, game, records, offsets));
+        Assert::IsTrue (game == Game::Wizardry1);
+        Assert::AreEqual ((size_t) 2, records.size());
+        Assert::AreEqual (kCharacterAt, offsets[0]);
+        Assert::AreEqual (kCharacterAt + 208, offsets[1]);
+        Assert::AreEqual (2, WizardryCharacter::CountListed (bytes, false));
+
+        player.resize (2 * kPlayerBytes, 0);
+        WizardryScenarioBuilder::PutString (player, kPlayerBytes + 0,  "UNSET");
+        WizardryScenarioBuilder::PutString (player, kPlayerBytes + 16, "UNSET");
+        WizardryScenarioBuilder::PutWord   (player, kPlayerBytes + 40, 7);
+
+        Assert::IsTrue (WizardryCharacter::DecodeFile (player, true, game, records, offsets));
+        Assert::IsTrue (game == Game::Wizardry5);
+        Assert::AreEqual ((size_t) 2, records.size());
+        Assert::AreEqual (1, WizardryCharacter::CountListed (player, true));
+    }
+
+
+    TEST_METHOD (TheScenarioNameSelectsTheGame)
+    {
+        Assert::IsTrue (WizardryCharacter::GetScenarioGame (L"PROVING GROUNDS OF THE MAD OVERLORD!") == Game::Wizardry1);
+        Assert::IsTrue (WizardryCharacter::GetScenarioGame (L"THE KNIGHT OF DIAMONDS")              == Game::Wizardry2);
+        Assert::IsTrue (WizardryCharacter::GetScenarioGame (L"THE LEGACY OF LLYLGAMYN")             == Game::Wizardry3);
+        Assert::IsTrue (WizardryCharacter::GetScenarioGame (L"SOMETHING ELSE")                      == Game::Wizardry1);
+    }
+
+
+    //  Fighter and Mage any; Priest not Neutral; Thief not Good; Bishop not
+    //  Neutral; Samurai not Evil; Lord Good; Ninja Evil.
+    TEST_METHOD (EachClassAllowsItsAlignments)
+    {
+        using W = WizardryCharacter;
+
+        std::vector<int>  any     = { W::kAlignGood, W::kAlignNeutral, W::kAlignEvil };
+        std::vector<int>  notNeut = { W::kAlignGood, W::kAlignEvil };
+        std::vector<int>  notGood = { W::kAlignNeutral, W::kAlignEvil };
+        std::vector<int>  notEvil = { W::kAlignGood, W::kAlignNeutral };
+
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassFighter) == any);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassMage)    == any);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassPriest)  == notNeut);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassThief)   == notGood);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassBishop)  == notNeut);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassSamurai) == notEvil);
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassLord)    == std::vector<int> { W::kAlignGood });
+        Assert::IsTrue (W::GetAllowedAlignments (W::kClassNinja)   == std::vector<int> { W::kAlignEvil });
+        Assert::IsFalse (W::IsAlignmentAllowed (W::kClassFighter, W::kAlignUnaligned));
+    }
+
+
+    TEST_METHOD (TheRangesMatchTheGame)
+    {
+        using W = WizardryCharacter;
+
+        Assert::IsTrue  (W::IsValidPassword (L""));
+        Assert::IsTrue  (W::IsValidPassword (L"RENEE' 0123456"));
+        Assert::IsTrue  (W::IsValidPassword (L"123456789012345"));
+        Assert::IsFalse (W::IsValidPassword (L"1234567890123456"));
+        Assert::IsFalse (W::IsValidPassword (L"TAB\t"));
+        Assert::IsFalse (W::IsValidPassword (L"\x00E9t\x00E9"));
+
+        Assert::AreEqual (3,  W::kAttributeMin);
+        Assert::AreEqual (18, W::kAttributeMax);
+        Assert::AreEqual (14, W::kAgeYearsMin);
+        Assert::AreEqual (99, W::kAgeYearsMax);
+        Assert::AreEqual ((uint64_t) 999'999'999'999ull, W::kAmountMax);
+        Assert::AreEqual (1,     W::kLevelMin);
+        Assert::AreEqual (9'999, W::kLevelMax);
+        Assert::AreEqual (1,     W::kHpMostMin);
+        Assert::AreEqual (9'999, W::kHpMax);
+    }
+};

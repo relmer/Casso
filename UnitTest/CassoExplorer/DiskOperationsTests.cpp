@@ -7,6 +7,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Machines/Apple2/Common/HfsWriter.h"
+#include "Machines/Apple2/Common/PascalVolume.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -480,6 +481,84 @@ public:
         AssertCleanFacade (ops.WritePayload (kFacadeImage, "COPY", payload));
 
         AssertImagesIdentical (io, kCliImage, kFacadeImage);
+    }
+
+
+
+    static constexpr const char *  kPascalImage = "C:\\disks\\scenario.dsk";
+
+    //  An Apple Pascal disk with one 1,000-byte file.
+    static void SeedPascal (FakeDiskFileIo & io)
+    {
+        std::vector<Byte>  blank (143360, 0);
+        std::vector<Byte>  image;
+        FilePayload        payload;
+
+        PascalVolume::WriteBlank ("WIZ", 0, blank);
+
+        payload.bytes.assign (1000, 0x11);
+
+        AssertSucceeded (PascalVolume (blank).Write (FilePath::Parse ("SCENARIO.DATA"), payload, image));
+
+        io.files[kPascalImage]  = image;
+        io.stamps[kPascalImage] = FileStamp { image.size(), 100 };
+    }
+
+
+
+    TEST_METHOD (RewriteFile_CommitsTheNewBytes)
+    {
+        FakeDiskFileIo     io;
+        DiskOperations     ops (io);
+        std::vector<Byte>  bytes (1000, 0x22);
+        FilePayload        read;
+
+        SeedPascal (io);
+
+        AssertCleanFacade (ops.RewriteFile (kPascalImage, "SCENARIO.DATA", bytes));
+
+        Assert::IsTrue (ops.Read (kPascalImage, "SCENARIO.DATA", read).Succeeded());
+        Assert::IsTrue (read.bytes == bytes);
+        Assert::IsTrue (io.HasNoTemporaryFiles());
+    }
+
+
+
+    TEST_METHOD (RewriteFile_ARefusedCommitLeavesTheImage)
+    {
+        FakeDiskFileIo          io;
+        DiskOperations          ops (io);
+        std::vector<Byte>       bytes (1000, 0x22);
+        std::vector<Byte>       before;
+        DiskOperations::Result  result;
+
+        SeedPascal (io);
+        before             = io.files[kPascalImage];
+        io.failNextReplace = true;
+
+        result = ops.RewriteFile (kPascalImage, "SCENARIO.DATA", bytes);
+
+        Assert::IsFalse (result.Succeeded());
+        Assert::IsTrue  (io.files[kPascalImage] == before);
+        Assert::IsTrue  (io.HasNoTemporaryFiles());
+    }
+
+
+
+    TEST_METHOD (RewriteFile_RefusesADiskThatIsNotPascal)
+    {
+        FakeDiskFileIo          io;
+        DiskOperations          ops (io);
+        std::vector<Byte>       before;
+        DiskOperations::Result  result;
+
+        SeedBoth (io);
+        before = io.files[kFacadeImage];
+
+        result = ops.RewriteFile (kFacadeImage, "HELLO", std::vector<Byte> (10, 0));
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), result.hr);
+        Assert::IsTrue   (io.files[kFacadeImage] == before);
     }
 
 

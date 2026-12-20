@@ -667,12 +667,14 @@
     <ClCompile Include="CassoExplorer\Picker\PickerScope.cpp" />
     <ClCompile Include="CassoExplorer\Picker\StartupDiskPicker.cpp" />
     <ClCompile Include="CassoExplorer\Model\AppleFileProperties.cpp" />
+    <ClCompile Include="CassoExplorer\Model\RosterEditSession.cpp" />
     <ClCompile Include="CassoExplorer\Model\BasicConversion.cpp" />
     <ClCompile Include="CassoExplorer\Model\BasicListingOutput.cpp" />
     <ClCompile Include="CassoExplorer\Model\CopyOptionRows.cpp" />
     <ClCompile Include="CassoExplorer\CassoExplorerCopyOptionsDialog.cpp" />
     <ClCompile Include="CassoExplorer\Model\HostAppleFile.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderOptions.cpp" />
@@ -789,6 +791,7 @@
     <ClCompile Include="FileTypes\WizardryRoster.cpp" />
     <ClCompile Include="FileTypes\SaveSummary.cpp" />
     <ClCompile Include="FileTypes\WizardryScenario.cpp" />
+    <ClCompile Include="FileTypes\WizardryCharacter.cpp" />
     <ClCompile Include="FileTypes\WizardryText.cpp" />
     <ClCompile Include="FileTypes\VisiCalcEvaluator.cpp" />
     <ClCompile Include="FileTypes\GutenbergDocument.cpp" />
@@ -2106,12 +2109,15 @@
     <ClInclude Include="CassoExplorer\Picker\PickerScope.h" />
     <ClInclude Include="CassoExplorer\Picker\StartupDiskPicker.h" />
     <ClInclude Include="CassoExplorer\Model\AppleFileProperties.h" />
+    <ClInclude Include="CassoExplorer\Model\RosterEditSession.h" />
+    <ClInclude Include="CassoExplorer\Model\IRosterWriteTarget.h" />
     <ClInclude Include="CassoExplorer\Model\BasicConversion.h" />
     <ClInclude Include="CassoExplorer\Model\BasicListingOutput.h" />
     <ClInclude Include="CassoExplorer\Model\CopyOptionRows.h" />
     <ClInclude Include="CassoExplorer\CassoExplorerCopyOptionsDialog.h" />
     <ClInclude Include="CassoExplorer\Model\HostAppleFile.h" />
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
+    <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesPage.h" />
     <ClInclude Include="CassoExplorer\Model\FolderOptions.h" />
@@ -2239,6 +2245,7 @@
     <ClInclude Include="FileTypes\WizardryRoster.h" />
     <ClInclude Include="FileTypes\SaveSummary.h" />
     <ClInclude Include="FileTypes\WizardryScenario.h" />
+    <ClInclude Include="FileTypes\WizardryCharacter.h" />
     <ClInclude Include="FileTypes\WizardryText.h" />
     <ClInclude Include="FileTypes\VisiCalcEvaluator.h" />
     <ClInclude Include="FileTypes\GutenbergDocument.h" />

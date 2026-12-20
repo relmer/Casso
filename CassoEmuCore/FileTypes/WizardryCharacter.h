@@ -1,0 +1,157 @@
+#pragma once
+
+#include "Pch.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter
+//
+//  The editable fields of one character record, decoded from the bytes and
+//  encoded back into them. Wizardry I, II and III have 208-byte records in
+//  the character zone of SCENARIO.DATA; Wizardry V has 246-byte records
+//  back to back in PLAYER.DATA, with the fields at other offsets and no
+//  known maze fields.
+//
+//  Encode writes only the fields whose values differ from the record as
+//  decoded, so every other byte of the record stays as it was.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class WizardryCharacter
+{
+public:
+    enum class Game { Wizardry1, Wizardry2, Wizardry3, Wizardry5 };
+
+    static constexpr int  kAttributeCount = 6;
+    static constexpr int  kLocationWords  = 4;
+
+    //  One possession: the item's record number, and whether it is equipped.
+    struct Item
+    {
+        int   item     = 0;
+        bool  equipped = false;
+
+        bool  operator== (const Item & other) const = default;
+    };
+
+    int                index                       = 0;
+    std::wstring       name;
+    std::wstring       password;
+    bool               inMaze                      = false;
+    int                race                        = 0;
+    int                kind                        = 0;
+    int                ageWeeks                    = 0;
+    int                status                      = 0;
+    int                alignment                   = 0;
+    int                attributes[kAttributeCount] = {};
+    uint64_t           gold                        = 0;
+    uint64_t           experience                  = 0;
+    int                maxLevel                    = 0;
+    int                level                       = 0;
+    int                hpLeft                      = 0;
+    int                hpMost                      = 0;
+    int                location[kLocationWords]    = {};
+    std::vector<Item>  items;
+
+    bool               operator                    = = (const WizardryCharacter & other) const = default;
+
+    //  The record's size, and whether the game's maze fields are known.
+    static size_t  GetRecordBytes  (Game game);
+    static bool    HasMazeFields   (Game game) { return game != Game::Wizardry5; }
+
+    static void    Decode          (std::span<const Byte> record, Game game, int index, WizardryCharacter & outCharacter);
+    static void    Encode          (const WizardryCharacter & original, const WizardryCharacter & edited, Game game, std::span<Byte> ioRecord);
+
+    //  Every record of a SCENARIO.DATA or a PLAYER.DATA, with where each
+    //  begins in the file. False for a file that isn't one.
+    static bool    DecodeFile      (std::span<const Byte> file, bool isPlayerData, Game & outGame, std::vector<WizardryCharacter> & outRecords, std::vector<size_t> & outOffsets);
+
+    //  The game of a scenario, from the name in its table of contents. An
+    //  unknown name is read as Wizardry I.
+    static Game    GetScenarioGame (const std::wstring & name);
+
+    //  A record with a name, other than a Wizardry V slot not in use.
+    static bool    IsListed        (const WizardryCharacter & character, Game game);
+    static int     CountListed     (std::span<const Byte> file, bool isPlayerData);
+
+    //  Out in the maze: the in-maze flag or a maze location.
+    bool           IsOut           () const;
+
+    //  The alignments a class allows, by the Training Grounds' rule.
+    static bool              IsAlignmentAllowed    (int kind, int alignment);
+    static std::vector<int>  GetAllowedAlignments  (int kind);
+
+    //  0 to 15 printable ASCII characters.
+    static bool              IsValidPassword       (const std::wstring & password);
+
+    static constexpr int       kClassFighter   = 0;
+    static constexpr int       kClassMage      = 1;
+    static constexpr int       kClassPriest    = 2;
+    static constexpr int       kClassThief     = 3;
+    static constexpr int       kClassBishop    = 4;
+    static constexpr int       kClassSamurai   = 5;
+    static constexpr int       kClassLord      = 6;
+    static constexpr int       kClassNinja     = 7;
+    static constexpr int       kAlignUnaligned = 0;
+    static constexpr int       kAlignGood      = 1;
+    static constexpr int       kAlignNeutral   = 2;
+    static constexpr int       kAlignEvil      = 3;
+    static constexpr int       kStatusOk       = 0;
+    static constexpr int       kStatusLost     = 7;
+    static constexpr int       kStatusCount    = 8;
+
+    static constexpr size_t    kPasswordMax    = 15;
+    static constexpr int       kAttributeMin   = 3;
+    static constexpr int       kAttributeMax   = 18;
+    static constexpr int       kAgeYearsMin    = 14;
+    static constexpr int       kAgeYearsMax    = 99;
+    static constexpr int       kWeeksPerYear   = 52;
+    static constexpr uint64_t  kAmountMax      = 999'999'999'999ull;
+    static constexpr int       kLevelMin       = 1;
+    static constexpr int       kLevelMax       = 9'999;
+    static constexpr int       kHpMostMin      = 1;
+    static constexpr int       kHpMax          = 9'999;
+
+private:
+    //  Where each field begins in a game's record; kNone for a field the
+    //  record doesn't have.
+    struct Layout
+    {
+        size_t  recordBytes;
+        size_t  inMaze;
+        size_t  race;
+        size_t  kind;
+        size_t  alignment;
+        size_t  status;
+        size_t  age;
+        size_t  itemBytes;
+        size_t  itemEquipped;
+        size_t  itemNumber;
+        size_t  experience;
+        size_t  maxLevel;
+        size_t  level;
+        size_t  hpLeft;
+        size_t  hpMost;
+        size_t  location;
+    };
+
+    static constexpr size_t  kNone          = SIZE_MAX;
+    static constexpr size_t  kNameAt        = 0;
+    static constexpr size_t  kPasswordAt    = 16;
+    static constexpr size_t  kAttributesAt  = 44;
+    static constexpr size_t  kGoldAt        = 52;
+    static constexpr size_t  kItemCountAt   = 58;
+    static constexpr size_t  kItemsAt       = 60;
+    static constexpr int     kMaxItems      = 8;
+    static constexpr int     kAttributeBits = 5;
+    static constexpr int     kPerWord       = 3;
+    static constexpr size_t  kNameMax       = 15;
+
+    static const Layout &  GetLayout       (Game game);
+    static int             ReadAttribute   (std::span<const Byte> record, int attribute);
+    static void            WriteAttribute  (std::span<Byte> record, int attribute, int value);
+};

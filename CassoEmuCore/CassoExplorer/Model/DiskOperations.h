@@ -157,6 +157,10 @@ public:
 
     //  Writes through the volume layer, for what the command line cannot say.
     Result  WritePayload (const std::string & imagePath, const std::string & name, const FilePayload & payload);
+
+    //  An Apple Pascal file's bytes replaced in the blocks it has, at the
+    //  same size; the directory isn't changed.
+    Result  RewriteFile  (const std::string & imagePath, const std::string & name, std::span<const Byte> bytes);
     Result  Rename       (const std::string & imagePath, const std::string & from, const std::string & to,
                           size_t catalogIndex = kNoIndex);
     Result  SetAttributes (const std::string & imagePath, const std::string & name, const FileAttributes & attributes,

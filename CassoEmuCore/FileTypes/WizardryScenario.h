@@ -107,6 +107,9 @@ public:
     static int           ReadWord      (std::span<const Byte> bytes, size_t at);
     static uint64_t      ReadAmount    (std::span<const Byte> bytes, size_t at);
     static std::wstring  ReadString    (std::span<const Byte> bytes, size_t at, size_t maximum);
+    static void          WriteWord     (std::span<Byte> bytes, size_t at, int value);
+    static void          WriteAmount   (std::span<Byte> bytes, size_t at, uint64_t value);
+    static void          WriteString   (std::span<Byte> bytes, size_t at, size_t maximum, const std::wstring & text);
     static RunColor      GetHpColor    (int left, int max);
     static Paragraph     MakeParagraph (std::vector<Run> runs);
 

@@ -155,6 +155,68 @@ std::wstring WizardryScenario::ReadString (std::span<const Byte> bytes, size_t a
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryScenario::WriteWord
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::WriteWord (std::span<Byte> bytes, size_t at, int value)
+{
+    bytes[at]     = (Byte) (value & 0xFF);
+    bytes[at + 1] = (Byte) ((value >> 8) & 0xFF);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::WriteAmount
+//
+//  Three words of four decimal digits each, low first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::WriteAmount (std::span<Byte> bytes, size_t at, uint64_t value)
+{
+    WriteWord (bytes, at,     (int) (value % kDigitsPerWord));
+    WriteWord (bytes, at + 2, (int) ((value / kDigitsPerWord) % kDigitsPerWord));
+    WriteWord (bytes, at + 4, (int) (value / kDigitsPerWord / kDigitsPerWord));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::WriteString
+//
+//  A length byte and up to `maximum` characters. The bytes past the text
+//  are cleared to zero.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryScenario::WriteString (std::span<Byte> bytes, size_t at, size_t maximum, const std::wstring & text)
+{
+    size_t  length = std::min (text.size(), maximum);
+
+
+
+    bytes[at] = (Byte) length;
+
+    for (size_t i = 0; i < maximum; i++)
+    {
+        bytes[at + 1 + i] = (i < length) ? (Byte) (text[i] & 0x7F) : (Byte) 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryScenario::ReadPacked
 //
 //  Element y of row x of a packed two-dimensional array, each row whole

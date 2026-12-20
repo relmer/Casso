@@ -1,0 +1,487 @@
+#include "Pch.h"
+
+#include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryScenario.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetLayout
+//
+//  Wizardry I's record is from the TCHAR type of its Pascal source. Wizardry
+//  V's has the race, class and alignment two bytes earlier, the age after
+//  the status, four-byte possessions, and no maze fields that are known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
+{
+    static constexpr Layout  kScenario =
+    {
+        .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
+        .itemBytes = 8, .itemEquipped = 0, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .hpLeft = 134, .hpMost = 136, .location = 200,
+    };
+    static constexpr Layout  kPlayer =
+    {
+        .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
+        .itemBytes = 4, .itemEquipped = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
+        .hpLeft = 102, .hpMost = 104, .location = kNone,
+    };
+
+
+
+    return (game == Game::Wizardry5) ? kPlayer : kScenario;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetRecordBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t WizardryCharacter::GetRecordBytes (Game game)
+{
+    return GetLayout (game).recordBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::ReadAttribute
+//
+//  The attributes are five bits each, three to a word from bit 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacter::ReadAttribute (std::span<const Byte> record, int attribute)
+{
+    size_t  at    = kAttributesAt + 2 * (size_t) (attribute / kPerWord);
+    int     shift = (attribute % kPerWord) * kAttributeBits;
+
+
+
+    return (WizardryScenario::ReadWord (record, at) >> shift) & ((1 << kAttributeBits) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::WriteAttribute
+//
+//  The other bits of the attribute's word stay as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::WriteAttribute (std::span<Byte> record, int attribute, int value)
+{
+    size_t  at    = kAttributesAt + 2 * (size_t) (attribute / kPerWord);
+    int     shift = (attribute % kPerWord) * kAttributeBits;
+    int     mask  = ((1 << kAttributeBits) - 1) << shift;
+    int     word  = WizardryScenario::ReadWord (record, at);
+
+
+
+    WizardryScenario::WriteWord (record, at, (word & ~mask) | ((value << shift) & mask));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::Decode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int index, WizardryCharacter & outCharacter)
+{
+    const Layout  & layout = GetLayout (game);
+    int             count  = std::clamp (WizardryScenario::ReadWord (record, kItemCountAt), 0, kMaxItems);
+
+
+
+    outCharacter = WizardryCharacter();
+
+    outCharacter.index      = index;
+    outCharacter.name       = WizardryScenario::ReadString (record, kNameAt,     kNameMax);
+    outCharacter.password   = WizardryScenario::ReadString (record, kPasswordAt, kPasswordMax);
+    outCharacter.inMaze     = layout.inMaze != kNone && WizardryScenario::ReadWord (record, layout.inMaze) != 0;
+    outCharacter.race       = WizardryScenario::ReadWord   (record, layout.race);
+    outCharacter.kind       = WizardryScenario::ReadWord   (record, layout.kind);
+    outCharacter.ageWeeks   = WizardryScenario::ReadWord   (record, layout.age);
+    outCharacter.status     = WizardryScenario::ReadWord   (record, layout.status);
+    outCharacter.alignment  = WizardryScenario::ReadWord   (record, layout.alignment);
+    outCharacter.gold       = WizardryScenario::ReadAmount (record, kGoldAt);
+    outCharacter.experience = WizardryScenario::ReadAmount (record, layout.experience);
+    outCharacter.maxLevel   = WizardryScenario::ReadWord   (record, layout.maxLevel);
+    outCharacter.level      = WizardryScenario::ReadWord   (record, layout.level);
+    outCharacter.hpLeft     = WizardryScenario::ReadWord   (record, layout.hpLeft);
+    outCharacter.hpMost     = WizardryScenario::ReadWord   (record, layout.hpMost);
+
+    for (int i = 0; i < kAttributeCount; i++)
+    {
+        outCharacter.attributes[i] = ReadAttribute (record, i);
+    }
+
+    for (int i = 0; layout.location != kNone && i < kLocationWords; i++)
+    {
+        outCharacter.location[i] = WizardryScenario::ReadWord (record, layout.location + 2 * (size_t) i);
+    }
+
+    for (int i = 0; i < count; i++)
+    {
+        size_t  at = kItemsAt + (size_t) i * layout.itemBytes;
+        Item    item;
+
+        item.item     = WizardryScenario::ReadWord (record, at + layout.itemNumber);
+        item.equipped = layout.itemEquipped != kNone && WizardryScenario::ReadWord (record, at + layout.itemEquipped) != 0;
+
+        outCharacter.items.push_back (item);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::Encode
+//
+//  Each field that differs between `original` and `edited`, into the record
+//  `original` was decoded from. Wizardry V stores the password in upper
+//  case, as the game converts it. The name, race, class and items are not
+//  written.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::Encode (const WizardryCharacter & original, const WizardryCharacter & edited, Game game, std::span<Byte> ioRecord)
+{
+    const Layout  & layout   = GetLayout (game);
+    std::wstring    password = edited.password;
+
+
+
+    if (game == Game::Wizardry5)
+    {
+        std::transform (password.begin(), password.end(), password.begin(), [] (wchar_t ch) { return (wchar_t) towupper (ch); });
+    }
+
+    if (password != original.password)
+    {
+        WizardryScenario::WriteString (ioRecord, kPasswordAt, kPasswordMax, password);
+    }
+
+    if (layout.inMaze != kNone && edited.inMaze != original.inMaze)
+    {
+        WizardryScenario::WriteWord (ioRecord, layout.inMaze, edited.inMaze ? 1 : 0);
+    }
+
+    for (auto [field, before, after] : { std::tuple<size_t, int, int> { layout.age,       original.ageWeeks,  edited.ageWeeks  },
+                                         std::tuple<size_t, int, int> { layout.status,    original.status,    edited.status    },
+                                         std::tuple<size_t, int, int> { layout.alignment, original.alignment, edited.alignment },
+                                         std::tuple<size_t, int, int> { layout.maxLevel,  original.maxLevel,  edited.maxLevel  },
+                                         std::tuple<size_t, int, int> { layout.level,     original.level,     edited.level     },
+                                         std::tuple<size_t, int, int> { layout.hpLeft,    original.hpLeft,    edited.hpLeft    },
+                                         std::tuple<size_t, int, int> { layout.hpMost,    original.hpMost,    edited.hpMost    } })
+    {
+        if (before != after)
+        {
+            WizardryScenario::WriteWord (ioRecord, field, after);
+        }
+    }
+
+    if (edited.gold != original.gold)
+    {
+        WizardryScenario::WriteAmount (ioRecord, kGoldAt, edited.gold);
+    }
+
+    if (edited.experience != original.experience)
+    {
+        WizardryScenario::WriteAmount (ioRecord, layout.experience, edited.experience);
+    }
+
+    for (int i = 0; i < kAttributeCount; i++)
+    {
+        if (edited.attributes[i] != original.attributes[i])
+        {
+            WriteAttribute (ioRecord, i, edited.attributes[i]);
+        }
+    }
+
+    for (int i = 0; layout.location != kNone && i < kLocationWords; i++)
+    {
+        if (edited.location[i] != original.location[i])
+        {
+            WizardryScenario::WriteWord (ioRecord, layout.location + 2 * (size_t) i, edited.location[i]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetScenarioGame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+WizardryCharacter::Game WizardryCharacter::GetScenarioGame (const std::wstring & name)
+{
+    static constexpr struct { const wchar_t * name; Game game; }  s_kGames[] =
+    {
+        { L"THE KNIGHT OF DIAMONDS",  Game::Wizardry2 },
+        { L"THE LEGACY OF LLYLGAMYN", Game::Wizardry3 },
+    };
+    Game  game = Game::Wizardry1;
+
+
+
+    for (const auto & known : s_kGames)
+    {
+        if (name == known.name)
+        {
+            game = known.game;
+        }
+    }
+
+    return game;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::DecodeFile
+//
+//  A scenario's records are in its character zone, by its table of
+//  contents. A PLAYER.DATA is records back to back from its start.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::DecodeFile (std::span<const Byte> file, bool isPlayerData, Game & outGame, std::vector<WizardryCharacter> & outRecords, std::vector<size_t> & outOffsets)
+{
+    WizardryScenario::Contents  contents;
+    size_t                      bytes    = GetRecordBytes (Game::Wizardry5);
+    size_t                      at       = 0;
+    bool                        isValid  = true;
+
+
+
+    outRecords.clear();
+    outOffsets.clear();
+
+    if (isPlayerData)
+    {
+        outGame = Game::Wizardry5;
+
+        for (at = 0; at + bytes <= file.size(); at += bytes)
+        {
+            outRecords.emplace_back();
+            Decode (file.subspan (at, bytes), outGame, (int) outRecords.size() - 1, outRecords.back());
+            outOffsets.push_back (at);
+        }
+
+        return !outRecords.empty();
+    }
+
+    isValid = WizardryScenario::ReadContents (file, contents);
+
+    if (!isValid)
+    {
+        return false;
+    }
+
+    outGame = GetScenarioGame (contents.name);
+    bytes   = GetRecordBytes (outGame);
+
+    for (int i = 0; i < contents.count[WizardryScenario::kZoneCharacter]; i++)
+    {
+        if (!WizardryScenario::TryLocate (file, contents, WizardryScenario::kZoneCharacter, i, bytes, at))
+        {
+            break;
+        }
+
+        outRecords.emplace_back();
+        Decode (file.subspan (at, bytes), outGame, i, outRecords.back());
+        outOffsets.push_back (at);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::IsListed
+//
+//  Wizardry V fills a slot not in use with the name UNSET.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsListed (const WizardryCharacter & character, Game game)
+{
+    bool  isUnset = game == Game::Wizardry5 && character.name == L"UNSET" && character.status == kStatusLost;
+
+
+
+    return !character.name.empty() && !isUnset;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::CountListed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacter::CountListed (std::span<const Byte> file, bool isPlayerData)
+{
+    Game                            game  = Game::Wizardry1;
+    std::vector<WizardryCharacter>  records;
+    std::vector<size_t>             offsets;
+
+
+
+    if (!DecodeFile (file, isPlayerData, game, records, offsets))
+    {
+        return 0;
+    }
+
+    return (int) std::count_if (records.begin(), records.end(), [game] (const WizardryCharacter & c) { return IsListed (c, game); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::IsOut
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsOut() const
+{
+    return inMaze || std::any_of (std::begin (location), std::end (location), [] (int word) { return word != 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::IsAlignmentAllowed
+//
+//  Fighter and Mage any; Priest not Neutral; Thief not Good; Bishop not
+//  Neutral; Samurai not Evil; Lord Good; Ninja Evil.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsAlignmentAllowed (int kind, int alignment)
+{
+    bool  isAligned = alignment >= kAlignGood && alignment <= kAlignEvil;
+
+
+
+    if (!isAligned)
+    {
+        return false;
+    }
+
+    switch (kind)
+    {
+        case kClassPriest:
+        case kClassBishop:
+            return alignment != kAlignNeutral;
+
+        case kClassThief:
+            return alignment != kAlignGood;
+
+        case kClassSamurai:
+            return alignment != kAlignEvil;
+
+        case kClassLord:
+            return alignment == kAlignGood;
+
+        case kClassNinja:
+            return alignment == kAlignEvil;
+
+        default:
+            return true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetAllowedAlignments
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> WizardryCharacter::GetAllowedAlignments (int kind)
+{
+    std::vector<int>  allowed;
+
+
+
+    for (int alignment = kAlignGood; alignment <= kAlignEvil; alignment++)
+    {
+        if (IsAlignmentAllowed (kind, alignment))
+        {
+            allowed.push_back (alignment);
+        }
+    }
+
+    return allowed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::IsValidPassword
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsValidPassword (const std::wstring & password)
+{
+    return password.size() <= kPasswordMax
+        && std::all_of (password.begin(), password.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; });
+}
+
+
+
+
+

@@ -1150,6 +1150,72 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PascalVolume::RewriteInPlace
+//
+//  New bytes for a file, written into the blocks it has now. The payload
+//  must be the file's size. The directory, the file's date and every other
+//  block stay as they are, so a full volume can be written to.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PascalVolume::RewriteInPlace (const FilePath & path, std::span<const Byte> bytes, vector<Byte> & outBuffer) const
+{
+    HRESULT                hr       = S_OK;
+    bool                   whole    = IsValidSize (m_sectors.size());
+    bool                   found    = false;
+    bool                   sameSize = false;
+    size_t                 index    = 0;
+    size_t                 at       = 0;
+    int                    block    = 0;
+    vector<Byte>           directory;
+    vector<Byte>           result;
+    vector<RawEntry>       entries;
+    vector<std::string>    damage;
+    FileEntry              entry;
+    VolumeIntegrityReport  report;
+
+
+
+    CBREx (whole, E_INVALIDARG);
+
+    ReadDirectory (directory);
+    ReadEntries   (directory, entries, damage);
+
+    found = TryFindEntry (entries, path.ToString(), index);
+    CBREx (found, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    found = entries[index].isValid;
+    CBREx (found, HRESULT_FROM_WIN32 (ERROR_HANDLE_EOF));
+
+    FillEntry (entries[index], index, entry);
+
+    sameSize = bytes.size() == entry.eofBytes;
+    CBREx (sameSize, E_INVALIDARG);
+
+    hr = BuildIntegrityReport (report);
+    CHR (hr);
+
+    result = m_sectors;
+    block  = entries[index].first;
+
+    for (at = 0; at < bytes.size(); at += kBlockBytes, block++)
+    {
+        WriteBlockPart (result, block, 0, bytes.subspan (at, (std::min) (kBlockBytes, bytes.size() - at)));
+    }
+
+    hr = HandBackResult (report, result, outBuffer);
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PascalVolume::Delete
 //
 ////////////////////////////////////////////////////////////////////////////////

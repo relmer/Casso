@@ -318,6 +318,74 @@ public:
 
 
 
+    TEST_METHOD (RewriteInPlaceChangesOnlyTheFilesBlocks)
+    {
+        std::vector<Byte>  image  = BuildSample();
+        PascalVolume       volume (image);
+        std::vector<Byte>  edited;
+        FilePayload        payload = MakePayload (2048, 40);
+        FilePayload        read;
+
+        AssertSucceeded (volume.RewriteInPlace (FilePath::Parse ("NOTES.TEXT"), payload.bytes, edited));
+
+        for (int block = 0; block < kBlocks; block++)
+        {
+            bool  isFile = block >= 10 && block < 14;
+
+            for (size_t i = 0; !isFile && i < kBlockBytes; i++)
+            {
+                Assert::AreEqual ((int) image[GetBlockOffset (block, i)], (int) edited[GetBlockOffset (block, i)], L"Only the file's blocks change");
+            }
+        }
+
+        {
+            PascalVolume  after (edited);
+
+            AssertSucceeded (after.Read (FilePath::Parse ("NOTES.TEXT"), read));
+            Assert::IsTrue (read.bytes == payload.bytes);
+        }
+    }
+
+
+
+    TEST_METHOD (RewriteInPlaceRefusesAnotherSizeOrAMissingFile)
+    {
+        std::vector<Byte>  image  = BuildSample();
+        PascalVolume       volume (image);
+        std::vector<Byte>  edited;
+
+        Assert::AreEqual (E_INVALIDARG, volume.RewriteInPlace (FilePath::Parse ("LOG.DATA"), MakePayload (193, 1).bytes, edited));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND), volume.RewriteInPlace (FilePath::Parse ("NOPE"), MakePayload (192, 1).bytes, edited));
+        Assert::IsTrue (edited.empty());
+    }
+
+
+
+    TEST_METHOD (RewriteInPlaceWritesAFullVolume)
+    {
+        std::vector<Byte>  image   = BuildEmpty();
+        std::vector<Byte>  edited;
+        FilePayload        payload = MakePayload ((size_t) (kBlocks - kFirstFileBlock) * kBlockBytes, 9);
+        FilePayload        read;
+
+        AddFile (image, 1, "SCENARIO.DATA", kFirstFileBlock, kBlocks, PascalVolume::kKindData, 512, 0, 5);
+
+        {
+            PascalVolume  volume (image);
+
+            AssertSucceeded (volume.RewriteInPlace (FilePath::Parse ("SCENARIO.DATA"), payload.bytes, edited));
+        }
+
+        {
+            PascalVolume  after (edited);
+
+            AssertSucceeded (after.Read (FilePath::Parse ("SCENARIO.DATA"), read));
+            Assert::IsTrue (read.bytes == payload.bytes);
+        }
+    }
+
+
+
     TEST_METHOD (ADamagedEntryIsReportedAndKeptOutOfTheList)
     {
         std::vector<Byte>  image = BuildSample();

@@ -82,6 +82,9 @@ public:
                         const FilePayload  & payload,
                         vector<Byte>       & outBuffer) const override;
 
+    //  New bytes for a file, in the blocks it has now; the size must match.
+    HRESULT  RewriteInPlace (const FilePath & path, std::span<const Byte> bytes, vector<Byte> & outBuffer) const;
+
     HRESULT  Delete    (const FilePath & path, vector<Byte> & outBuffer) const override;
 
     HRESULT  Delete    (const FilePath  & path,
