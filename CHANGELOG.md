@@ -46,6 +46,8 @@ Entries before versioning was introduced use dates only.
   written there erased part of the neighboring half tracks.
 - Capture disks with partly unformatted tracks, such as Choplifter, at the
   correct track length.
+- Keep labels on the disk inspector's track strip from overlapping each
+  other or the nibble values.
 - Capture data on half tracks reliably.
 
 ## [1.34.2] - 2026-12-18
