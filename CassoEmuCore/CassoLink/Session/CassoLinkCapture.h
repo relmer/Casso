@@ -209,6 +209,11 @@ public:
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
 
+    //  Removes from a read's windows, each its place in the read and in a
+    //  revolution of `length` bytes, every run found far from where the
+    //  windows before and after it are (AnchorRead).
+    static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
+
     //  The drive's revolution in the Apple's cycles, timed on track 0 by the
     //  capture module. 0 when track 0 has no marker to time it by, as a blank
     //  disk's hasn't, or the drive has no disk.
@@ -544,6 +549,7 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for
     //  a 13-sector one and AD for a data field. RDOS begins its address

@@ -10,11 +10,19 @@ Entries before versioning was introduced use dates only.
 
 ### Fixed
 
+#### Casso
+
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
+
 #### Casso Explorer
 
 - Maintain the correct track start angle relative to the previous track when
   writing a WOZ file to disk, so that copies of disks with protection sensitive
   to track alignment, such as Hard Hat Mack, work.
+- Fix a capture of a copy-protected disk, such as Lode Runner, that
+  occasionally replaced a stretch of repeated data with zero bits and failed
+  to boot.
 
 ## [1.34.2] - 2026-12-18
 
@@ -58,8 +66,6 @@ Entries before versioning was introduced use dates only.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
 - Boot Rocky's Boots and other disks protected the same way on the //c.
-- Match Apple's timing for the //c disk port after its motor is turned off,
-  and stop a SmartPort write when the program runs out of bytes.
 - Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
