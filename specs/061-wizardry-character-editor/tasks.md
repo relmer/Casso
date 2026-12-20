@@ -128,12 +128,45 @@ These tasks block every story.
 - [ ] T038 [P] Add a CHANGELOG.md entry, after the owner approves the UI text
 - [x] T039 Run `scripts/CheckStyle.ps1 -Mode Tree`, the analysis build, and the full unit tests, then commit
 
+## Phase 9: User Story 8, undo changes to one character (P3)
+
+- [x] T040 [US8] Add `RosterEditSession::UndoChanges` and the Undo changes button, Alt+U, enabled when the character has unsaved changes, with a test in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` (FR-034)
+- [x] T041 Save a backup copy of the image before the first write, in `ImageRosterTarget` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerProperties.cpp` (FR-035)
+- [ ] T042 Commit Phase 9
+
+## Phase 10: Level rules and spell table (foundation for US6 and US7)
+
+- [ ] T043 [P] Write tests in `UnitTest/FileTypes/WizardryLevelRulesTests.cpp` for the experience needed for each level from a synthetic `ZEXP` table, including past level 13; the hit point range for each class and vitality, with the Samurai's extra roll and the old-most-plus-1 floor; spell points for each casting class at several levels; and swings and the to-hit bonus (R-011)
+- [ ] T044 Implement `WizardryLevelRules` in `CassoEmuCore/FileTypes/WizardryLevelRules.cpp`: read `ZEXP` through `WizardryScenario`, and the functions T043 tests
+- [ ] T045 [P] Write the Wizardry I spell table in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, and tests that every spell's index falls in its spell level's range (R-012)
+- [ ] T046 Decode `SPELLSKN`, `MAGESP`, and `PRIESTSP` in `WizardryCharacter`, with round-trip tests that leave every other byte of the record identical
+- [ ] T047 Find the disarm, identify, and dispel formulas in W1 and record them in research.md R-011
+- [ ] T048 Commit Phase 10
+
+## Phase 11: User Story 6, level a character up or down (P2)
+
+- [ ] T049 [P] [US6] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for `BuildLevelPlan (edit, experience)` and `ApplyLevelPlan`: level from experience, the hit point range and default, spell points, new spells checked with one per castable spell level guaranteed, the highest level kept on a lower level, hit points left limited, attribute rolls per level gained that repeat for the same slider position, removal of those rolls, declines below the starting level, overrides, and the Vitality floor (FR-025 to FR-029)
+- [ ] T050 [US6] Implement `LevelPlan`, `BuildLevelPlan`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
+- [ ] T051 [US6] Build `WizardryLevelDialog` in `CassoEmuCore/CassoExplorer/WizardryLevelDialog.cpp`: the experience slider, level, hit point range and value, spell points, the new spells, the attributes with +n and -n changes in the theme's good and bad colors and an override for each, and Reroll, keyboard accessible
+- [ ] T052 [US6] Make level and experience read-only in `WizardryCharacterDialog`, beside a Level... button, and remove the level spinner
+- [ ] T053 [US6] Run a level change on a copy of the Wizardry I capture and compare the game's character screen (SC-007)
+- [ ] T054 [US6] Commit Phase 11
+
+## Phase 12: User Story 7, see spells and class abilities (P3)
+
+- [ ] T055 [P] [US7] Write tests for the session's spell point lines, known spells, Spell book checks, swings, and abilities text (FR-030 to FR-033)
+- [ ] T056 [US7] Add the Mage and Priest spell point lines, the known-spells list (Spell, Meaning, Kind, Level, Roll, Effect), swings per round, and class abilities to `WizardryCharacterDialog`
+- [ ] T057 [US7] Build `WizardrySpellBookDialog` in `CassoEmuCore/CassoExplorer/WizardrySpellBookDialog.cpp`: every spell of the game with all details and a check for each known spell
+- [ ] T058 [US7] Commit Phase 12
+
 ## Dependencies
 
 - Phase 2 blocks every story.
 - US1 builds the session, the dialog, the button, and the opener, so US2 to US5 depend on it.
 - US2, US3, US4, and US5 are independent of each other after US1.
 - T030 needs T028 and a Debug build.
+- Phase 10 blocks US6 and US7. US6 and US7 are independent of each other after it; both change `WizardryCharacterDialog`, so do their dialog tasks in order.
+- T035 to T038 also cover the new UI from Phases 9 to 12.
 
 ## Parallel Opportunities
 

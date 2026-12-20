@@ -15,6 +15,15 @@
 - Q: Is Wizardry V included? → A: Yes. A test save made in Casso confirms that `PLAYER.DATA` stores passwords as plain text, in upper case, and that a deleted character keeps its record.
 - Q: Is Wizardry IV included? → A: Deferred until a real saved `WERDNA.DATA` with a saved Werdna is available. Wizardry IV has no roster, only Werdna in each save slot, and every slot on the master disk is the starting Werdna.
 
+### Session 2026-12-20
+
+- Q: Should level be edited directly? → A: No. Level changes only through a Level dialog driven by experience, so level, hit points, spell points, and spells stay consistent with each other, as the game keeps them.
+- Q: Where do spell points appear? → A: For the selected character only, as the game's character screen shows them: one line each for mage and priest, current over most for each of the seven spell levels.
+- Q: How are spells shown? → A: A compact list of the spells the character knows: name, meaning, kind, level, effect roll, and effect. A Spell book button opens the full spell list of the game with every detail, and the known spells checked.
+- Q: Should derived abilities show? → A: Yes, read-only: swings per round, and the class abilities that depend on level.
+- Q: Does the Level dialog change attributes? → A: Yes. For each level gained, it rolls the game's attribute changes, so the result is what the inn could produce. For each level removed below the starting level, it applies a decline. Each attribute shows its change from the starting value as +n or -n, in the theme's good and bad colors, and can be overridden.
+- Q: Can changes to one character be undone? → A: Yes. Undo changes returns the selected character to the values on the disk, even after visiting other characters.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Recover or clear a forgotten password (Priority: P1)
@@ -99,6 +108,58 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 
 ---
 
+### User Story 6 - Level a character up or down (Priority: P2)
+
+A player wants a character at a higher level without the grind, or wants to undo a level drain. They choose Level..., drag the experience slider, and watch the level, hit points, spell points, and new spells follow as the game would set them at the inn.
+
+**Why this priority**: Level, experience, hit points, and spells only make sense together. Editing one alone leaves a character the game never produces.
+
+**Independent Test**: Open the Level dialog on a level 1 Mage, move the slider to the experience the class needs for level 5, and choose OK. Confirm level 5, hit points within the range the game rolls for level 5, and the spell points from the game's formula, and that the same values appear on the game's character screen.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Level dialog, **When** the experience slider moves, **Then** the level shown is the highest level whose experience requirement, from the scenario's experience table for the class, is met.
+2. **Given** a new level, **When** it is shown, **Then** the most hit points are offered within the range the game can roll for that level, class, and vitality, and can be set anywhere in that range.
+3. **Given** a new level above the current one, **When** OK is chosen, **Then** spell points are set by the game's formula, and new spells are offered for every spell level the character can now cast.
+4. **Given** a lower level, **When** OK is chosen, **Then** the highest level reached is kept, as after a level drain in the game.
+6. **Given** the slider moves up past a level, **When** the level is gained, **Then** each attribute changes by the game's roll for that level, and its change from the starting value appears as +n or -n in the theme's good or bad color.
+7. **Given** the slider moves back down, **When** levels gained in the dialog are removed, **Then** their attribute changes are removed too. **When** it moves below the starting level, **Then** attributes decline for each level removed.
+8. **Given** a rolled attribute, **When** the user types or steps a value, **Then** the typed value replaces the roll and stays while the slider moves.
+9. **Given** the Reroll button, **When** it is chosen, **Then** the attribute changes and hit points are rolled again for every level gained.
+5. **Given** the main dialog, **When** a character is selected, **Then** level is shown read-only, beside the Level... button.
+
+---
+
+### User Story 7 - See spells and class abilities (Priority: P3)
+
+A player wants to know what a character can do: its spell points, the spells it knows and what they do, its swings per round, and its class abilities.
+
+**Why this priority**: The game shows little of this, and the values follow from the record and the rules.
+
+**Independent Test**: Select a Bishop of level 8 and compare the spell points, the spells known, and the swings per round with the game's character screen and the formulas in research.md R-011.
+
+**Acceptance Scenarios**:
+
+1. **Given** a spellcaster, **When** it is selected, **Then** the dialog shows a Mage line and a Priest line of spell points, current over most for spell levels 1 to 7.
+2. **Given** a character, **When** it is selected, **Then** a list shows each spell it knows, with name, meaning, kind, level, effect roll, and effect.
+3. **Given** the Spell book button, **When** it is chosen, **Then** a dialog lists every spell of the game with its full details, with the character's known spells checked.
+4. **Given** any character, **When** it is selected, **Then** swings per round and the class abilities that depend on level are shown read-only.
+
+---
+
+### User Story 8 - Undo changes to one character (Priority: P3)
+
+A player has changed several characters and wants to discard the changes to one of them without losing the rest.
+
+**Independent Test**: Change two characters, choose Undo changes on one, and confirm it shows the disk values while the other keeps its changes.
+
+**Acceptance Scenarios**:
+
+1. **Given** a character with unsaved changes, **When** Undo changes is chosen, **Then** every field of that character returns to the value on the disk, and other characters keep their changes.
+2. **Given** a character with no unsaved changes, **When** it is selected, **Then** Undo changes is disabled.
+
+---
+
 ### Edge Cases
 
 - A roster with no character records with a name, active or Lost: the button is disabled, with a tooltip stating that the disk has no characters.
@@ -110,6 +171,9 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 - A Wizardry V slot not in use: the game fills it with the name `UNSET`, password `UNSET`, and status Lost. It isn't listed, in either group.
 - Wizardry V's maze fields aren't confirmed: Return to town and Join party are disabled for Wizardry V until a save with an out party confirms them.
 - Wizardry IV `WERDNA.DATA`: no button in the first release.
+- A character whose experience already exceeds its level, such as one that hasn't visited the inn: the Level dialog opens at the current level, and the slider shows the level the experience allows.
+- A class with no spells: the spell point lines show zeros or are hidden, the spell list is empty, and the Spell book shows every spell with none checked.
+- A game whose experience table or spell offsets are not yet confirmed: the Level dialog and the spell displays are disabled for that game, with a tooltip stating why.
 
 ## Requirements *(mandatory)*
 
@@ -118,14 +182,14 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 - **FR-001**: The preview of a Wizardry I, II, or III `SCENARIO.DATA` file, or a Wizardry V `PLAYER.DATA` file, MUST show an "Edit characters..." button at the top right of the preview.
 - **FR-002**: The button MUST be disabled, with a tooltip stating the reason, when the image is write-protected, the file can't be written, the drive is reached through CassoLink, or no character record has a name.
 - **FR-003**: The dialog MUST list every character in use, in disk order, by name, level, and class. Lost records with a name MUST appear in a separate Lost characters group. Wizardry V `UNSET` slots MUST NOT be listed.
-- **FR-004**: For the selected character, the dialog MUST edit the password, status, alignment, gold, experience, level, hit points left, hit points most, age in years, and the six attributes. Race and class MUST be shown read-only.
+- **FR-004**: For the selected character, the dialog MUST edit the password, status, alignment, gold, hit points left, hit points most, age in years, and the six attributes. Race, class, level, and experience MUST be shown read-only; level and experience change through the Level dialog (FR-025).
 - **FR-005**: The password MUST be masked by default. A Show toggle MUST reveal it, and a Clear button MUST empty it.
 - **FR-006**: The password MUST accept at most 15 printable ASCII characters. It MUST be stored as typed for Wizardry I, II, and III, and in upper case for Wizardry V, as each game stores it.
 - **FR-007**: Status MUST be chosen from the game's status names read from the scenario file. Lost MUST be a choice only for a character that is Lost now.
 - **FR-008**: Alignment MUST be chosen only from those valid for the class: Lord Good; Samurai Good or Neutral; Ninja Evil; Thief Neutral or Evil; Bishop Good or Evil; Priest Good or Evil; Fighter and Mage any.
 - **FR-009**: Changing the alignment MUST show a warning that lists each equipped item whose alignment doesn't match, and a warning when the character's out party would then mix Good and Evil. On Wizardry III, the warning MUST also state that alignment decides which parts of the quest the character can reach.
 - **FR-010**: Gold and experience MUST accept 0 to 999,999,999,999, the range of the game's three-word amount.
-- **FR-011**: Level MUST accept 1 to 9,999; hit points left MUST be 0 to hit points most; hit points most MUST be 1 to 9,999.
+- **FR-011**: Hit points left MUST be 0 to hit points most; hit points most MUST be 1 to 9,999. Level MUST be 1 to 9,999 in the Level dialog.
 - **FR-012**: Each attribute MUST accept 3 to 18, the range the game rolls and allows.
 - **FR-013**: Age MUST be edited in whole years from 14 to 99. The weeks past the last whole year MUST be kept.
 - **FR-014**: Return to town MUST clear the in-maze flag and the maze location of a character out in the maze, since the game treats either one as out.
@@ -139,12 +203,25 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 - **FR-022**: A failed write MUST leave the image as it was before OK and MUST show the error.
 - **FR-023**: Every control in the dialog MUST be reachable and operable by keyboard: Tab order through the list and fields, arrow keys in the list, access keys on the buttons, Enter for OK, and Esc for Cancel.
 - **FR-024**: The edit logic MUST be testable without a window or a disk, with the write performed through a replaceable interface.
+- **FR-025**: A Level... button MUST open a Level dialog with an experience slider, and the resulting level, most hit points, and spell points. Moving the slider MUST set the level from the scenario's experience table for the class: the table's entries for levels 2 to 13, and a fixed step for each level past 13 (research.md R-011).
+- **FR-026**: The Level dialog MUST offer most hit points only within the range the game can produce for the level, class, and vitality (R-011). The value MUST default to the current most hit points when that is in range, and otherwise to the nearest end of the range.
+- **FR-027**: On OK, the Level dialog MUST set experience, level, most hit points, spell points by the game's formula, and the highest level reached when the new level is greater. Hit points left MUST be limited to the new most.
+- **FR-028**: When the level rises, the Level dialog MUST offer the spells of each spell level the character can now cast and doesn't know, checked by default. It MUST guarantee at least one known spell in each castable spell level, as the game does.
+- **FR-029**: For each level gained, the Level dialog MUST apply the game's attribute changes (R-011), with one stored roll per level, so the same slider position produces the same result until Reroll is chosen. Removing a level gained in the dialog MUST remove its changes. Each level removed below the starting level MUST lower each attribute with the chance the game uses for a gain, never below 3. Each attribute's change from the starting value MUST appear as +n or -n in the theme's good or bad color. Each attribute MUST accept an override within 3 to 18 that stays while the slider moves. A Vitality that would fall to 2 MUST stop at 3, with a note that the game would have killed the character of old age.
+- **FR-030**: The main dialog MUST show spell points for the selected character as a Mage line and a Priest line, current over most for spell levels 1 to 7, read-only.
+- **FR-031**: The main dialog MUST show a scrolling list of the spells the selected character knows, with the columns Spell, Meaning, Kind, Level, Roll, and Effect.
+- **FR-032**: A Spell book button MUST open a dialog listing every spell of the character's game with name, meaning, kind, level, roll, effect, target, and where it can be cast, with the character's known spells checked. Changing a check MUST add or remove the spell, and spell points MUST then follow the game's formula.
+- **FR-033**: The main dialog MUST show swings per round and the class abilities that depend on level, read-only, from the formulas in R-011.
+- **FR-034**: An Undo changes button MUST return every field of the selected character to the disk values, discarding its unsaved changes and keeping other characters' changes. It MUST be disabled when the character has no unsaved changes.
+- **FR-035**: Before the first write of a dialog session, a copy of the whole image file MUST be saved beside it, named `<name> backup <date> <time>.<extension>`. If the copy fails, the image MUST NOT be written.
 
 ### Key Entities
 
 - **Character record**: one 208-byte record in the character zone of `SCENARIO.DATA`, or one 246-byte record of Wizardry V's `PLAYER.DATA`, with different offsets (research.md R-010). It contains the name and password (each a Pascal string of up to 15 characters), the in-maze flag, race, class, alignment, status, age in weeks, the six attributes, gold, items, experience, level, hit points left and most, and the maze location (x, y, and level).
 - **Character edit**: the editable fields of one record, its index in the zone, whether it is Lost, and whether any field differs from the disk.
 - **Roster edit session**: the file's bytes as read when the dialog opened, the edits, and their validity.
+- **Spell**: one entry of a game's spell table: index in the known-spells bits, name, meaning, kind (mage or priest), spell level, roll, effect, target, and where it can be cast.
+- **Level plan**: the experience, level, most hit points, spell points, and spells the Level dialog would set, with the hit point range for the level.
 
 ## Success Criteria *(mandatory)*
 
@@ -156,6 +233,7 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 - **SC-004**: A restored Lost character and a character returned to town appear in the game's Training Grounds roster on the first boot after the edit.
 - **SC-005**: Every dialog action can be done without a mouse.
 - **SC-006**: No write occurs on Cancel, on invalid input, or when the file changed underneath the dialog.
+- **SC-007**: After a level change, the level, most hit points, spell points, and spells set in the Level dialog appear on the game's character screen, and the next inn visit raises the level only when experience allows.
 
 ## Assumptions
 
@@ -165,5 +243,6 @@ A user previews `SCENARIO.DATA` on a write-protected image or on a drive reached
 - The class and alignment rules in FR-008 are from the Wizardry I source (research.md R-003). Wizardry II and III are checked in the game during testing.
 - Writing goes through the existing Apple Pascal file writer as a same-size rewrite. Copy-protected WOZ images accept the write, since only the file's data sectors change; this is checked on a copy before release.
 - CassoLink drives are excluded until writes through them are proven for this file.
-- Out of scope for the first release: editing race, class, items, and spells, and Wizardry IV save slots.
+- Out of scope for the first release: editing race, class, and items, and Wizardry IV save slots. Spells are edited through the Level dialog and the Spell book.
+- Wizardry I's rules come from its source (R-011). Wizardry II and III are assumed to match, and are checked in the game. Wizardry V's spell table and experience rules differ and are confirmed before its Level dialog is enabled.
 - Wizardry V's in-maze flag and maze location offsets are not yet known; the maze actions wait for a save with an out party.
