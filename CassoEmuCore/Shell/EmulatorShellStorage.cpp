@@ -462,13 +462,13 @@ DialogDefinition EmulatorShell::MakePortDriveDialog (PortDriveChange change, con
     switch (change)
     {
         case PortDriveChange::PlugIn:
-            def.title = L"Plug in a drive";
-            action    = std::format (L"Plugging in {}", GetPortDriveText (device));
+            def.title = L"Attach a drive";
+            action    = std::format (L"Attaching {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Unplug:
-            def.title = L"Unplug a drive";
-            action    = std::format (L"Unplugging {}", GetPortDriveText (device));
+            def.title = L"Detach a drive";
+            action    = std::format (L"Detaching {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Swap:
@@ -586,7 +586,7 @@ void EmulatorShell::AddPortDriveRows (const std::string & device, int nth, std::
 
 
 
-        unplug->label    = L"&Unplug drive";
+        unplug->label    = L"Deta&ch drive";
         unplug->dispatch = [this, device, nth] () { ChangePortDrive (PortDriveChange::Unplug, device, (size_t) nth); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (unplug));
