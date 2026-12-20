@@ -95,6 +95,8 @@ bool ExplorerRename::HandleRenameMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
+    m_stemSelected = m_stemSelected && ev.kind != DxuiMouseEventKind::Down;
+
     m_renameBox->OnMouse (ev);
     m_context.window.Invalidate();
 
@@ -110,15 +112,27 @@ bool ExplorerRename::HandleRenameMouse (const DxuiMouseEvent & ev)
 //  ExplorerRename::HandleRenameKey
 //
 //  A rename in place has every key: Enter commits the new name, and Escape
-//  puts the old one back.
+//  puts the old one back. Left or Right as the first key after the stem is
+//  selected only clears the selection, leaving the caret before the
+//  extension, where a name is usually typed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerRename::HandleRenameKey (const DxuiKeyEvent & ev)
 {
+    bool  isFirst = m_stemSelected && ev.kind == DxuiKeyEventKind::Down;
+
+
+
+    m_stemSelected = m_stemSelected && !isFirst;
+
     if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_RETURN || ev.vk == VK_ESCAPE))
     {
         EndRename (ev.vk == VK_RETURN);
+    }
+    else if (isFirst && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT) && !ev.shift && !ev.ctrl && !ev.alt)
+    {
+        m_renameBox->ClearSelection();
     }
     else
     {
@@ -190,12 +204,14 @@ void ExplorerRename::BeginRename()
     m_renameBox->SetFocused   (true);
     m_renameBox->SelectAll();
 
-    dot = host ? name.find_last_of (L'.') : std::wstring::npos;
+    dot            = host ? name.find_last_of (L'.') : std::wstring::npos;
+    m_stemSelected = false;
 
     //  The stem only, so typing keeps the type.
     if (dot != std::wstring::npos && dot > 0 && !m_context.browser.GetRows()[(size_t) row].isDirectory)
     {
         m_renameBox->SetSelection (0, dot);
+        m_stemSelected = true;
     }
 
     m_renameRow = row;

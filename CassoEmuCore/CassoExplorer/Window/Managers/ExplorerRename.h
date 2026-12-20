@@ -44,4 +44,5 @@ private:
     int                m_renameRow    = -1;
     std::wstring       m_renameHiddenExtension;   // a shortcut's .lnk, left out of the box
     std::wstring       m_renameTreeId;
+    bool               m_stemSelected = false;   // the stem is selected as the rename began, and no key or click has come since
 };
