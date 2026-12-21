@@ -55,6 +55,18 @@ public:
     }
 
 
+    //  Fast floppies start from the activity of the controllers in this list.
+    TEST_METHOD (Machine_ListsItsDiskLogicForFastFloppies)
+    {
+        TestMachine  machine ("Apple3");
+
+
+
+        Assert::AreEqual ((size_t) 1, machine.GetRefs().diskControllers.size());
+        Assert::IsTrue   (machine.GetRefs().diskControllers[0] == machine.GetRefs().diskController);
+    }
+
+
     TEST_METHOD (EmptyDrive_RetryIsOnTheScreen)
     {
         TestMachine  machine ("Apple3");

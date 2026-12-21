@@ -321,6 +321,61 @@ public:
     }
 
 
+    //  Any access with a disk in and the motor on starts fast floppies: here
+    //  a read of the write protect sense, which is not a data read.
+    TEST_METHOD (FourDrives_AStatusReadOnEachDriveIsActivity)
+    {
+        static constexpr size_t  kDskBytes = 143360;
+        auto                     rig       = std::make_unique<FourDrives>();
+        auto                     internal  = std::make_unique<DiskImage>();
+
+
+
+        internal->LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (kDskBytes, 0), "blank.dsk");
+        rig->controller->SetDisk (0, internal.get());
+
+        for (DiskImage & disk : rig->disks)
+        {
+            disk.LoadFromBytes (DiskFormat::Dsk, std::vector<Byte> (kDskBytes, 0), "blank.dsk");
+        }
+
+        rig->controller->Read (kMotorOn);
+        rig->controller->Read (kSelectInt);
+        (void) rig->controller->GetDiskII().ConsumeActivity();
+
+        rig->controller->Read (kQ6On);
+        Assert::IsTrue (rig->controller->GetDiskII().ConsumeActivity(), L"the built-in drive");
+
+        rig->controller->Read (kSelectExt);
+
+        for (int drive = 2; drive <= 4; drive++)
+        {
+            Select (*rig->controller, drive);
+            (void) rig->controller->GetDiskII().ConsumeActivity();
+
+            rig->controller->Read (kQ6On);
+            Assert::IsTrue (rig->controller->GetDiskII().ConsumeActivity(), std::format (L"drive {}", drive).c_str());
+        }
+    }
+
+
+    TEST_METHOD (UnpluggedDrive_AccessIsNotActivity)
+    {
+        auto  controller = Make();
+
+
+
+        controller->SetExternalDriveCount (1);
+        controller->Read (kMotorOn);
+        controller->Read (kSelectExt);
+        Select (*controller, 3);
+        (void) controller->GetDiskII().ConsumeActivity();
+
+        controller->Read (kQ6On);
+        Assert::IsFalse (controller->GetDiskII().ConsumeActivity());
+    }
+
+
     TEST_METHOD (UnpluggedDrive_HasNoDisk)
     {
         auto  rig = std::make_unique<FourDrives>();
