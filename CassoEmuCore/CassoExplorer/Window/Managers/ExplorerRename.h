@@ -27,6 +27,7 @@ public:
     void  Create            ();
     bool  IsRenaming        () const { return m_renameRow >= 0 || !m_renameTreeId.empty(); }
     int   GetRenameRow      () const { return m_renameRow; }
+    bool  IsCaretOn         () const { return m_renameBox != nullptr && m_renameBox->IsCaretOn(); }
     void  BeginRename       ();
     void  BeginTreeRename   (const std::wstring & id);
     void  EndRename         (bool commit);
