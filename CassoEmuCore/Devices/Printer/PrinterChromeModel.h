@@ -49,7 +49,7 @@ class PrinterChromeModel
 {
 public:
     static constexpr const wchar_t *  kpszHint =
-        L"Scroll to review earlier pages. The view returns to a live print when idle.";
+        L"Scroll to review earlier pages.";
 
     static bool                 IsCommandEnabled (PrinterCommandId id, int rowsUsed, bool isPrinting);
     static std::wstring         GetCommandLabel  (PrinterCommandId id);

@@ -154,7 +154,7 @@ public:
     {
         std::wstring  hint = PrinterChromeModel::kpszHint;
 
-        Assert::AreEqual (L"Scroll to review earlier pages. The view returns to a live print when idle.", hint.c_str());
+        Assert::AreEqual (L"Scroll to review earlier pages.", hint.c_str());
         Assert::IsTrue   (hint.find (L'\x2022') == std::wstring::npos);
     }
 };
