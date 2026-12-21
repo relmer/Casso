@@ -197,6 +197,9 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
         }
     }
 
+    m_machineDisplayNames = displayNames;
+    m_editedMachines.clear();
+
     m_machineDropdown.SetItems    (displayNames);
     m_machineDropdown.SetSelected (m_activeMachineIndex);
 }
@@ -225,6 +228,60 @@ void HardwarePage::SelectMachine (const std::string & machineId)
         m_activeMachineIndex = (int) (found - m_machines.begin());
         m_machineDropdown.SetSelected (m_activeMachineIndex);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetEditedMachines
+//
+//  Called on every dialog tick, so the items are set only when the set of
+//  edited machines changes. The selected item doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
+{
+    std::vector<std::wstring>  labels;
+    int                        selected = m_machineDropdown.GetSelectedIndex();
+    size_t                     i        = 0;
+    bool                       isEdited = false;
+
+
+
+    if (machineIds == m_editedMachines || m_machines.size() != m_machineDisplayNames.size())
+    {
+        return;
+    }
+
+    m_editedMachines = machineIds;
+
+    for (i = 0; i < m_machines.size(); ++i)
+    {
+        isEdited = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isEdited));
+    }
+
+    m_machineDropdown.SetItems    (labels);
+    m_machineDropdown.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeMachineListLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isEdited)
+{
+    return isEdited ? displayName + L" *" : displayName;
 }
 
 

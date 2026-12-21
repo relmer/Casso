@@ -1163,6 +1163,7 @@ void SettingsSheet::OnDialogTick()
 {
     RefreshOkLabel();
     UpdateRestartNotice();
+    m_hardwarePage->SetEditedMachines (m_stages.GetEditedMachines());
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();

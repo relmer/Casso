@@ -67,6 +67,14 @@ public:
     // Select a machine without calling the machine-selected callback.
     void  SelectMachine        (const std::string & machineId);
 
+    // Mark the listed machines' dropdown items as having unsaved edits, and
+    // clear the mark from the rest.
+    void  SetEditedMachines    (const std::set<std::string> & machineIds);
+
+    // A machine's dropdown text: its display name, then a space and an
+    // asterisk when it has unsaved edits.
+    static std::wstring  MakeMachineListLabel (const std::wstring & displayName, bool isEdited);
+
 
     // Routes the machine + speed dropdown menus through the supplied host's
     // popup pool so the menu HWND escapes the page's clipping bounds.
@@ -106,13 +114,13 @@ public:
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
     int                               GetActiveMachineIndex () const { return m_activeMachineIndex; }
 
-    // Friendly display name of the machine the dropdown currently shows
-    // (e.g. "Apple ][") for the FR-131 restart notice. Empty if none.
+    // Display name of the machine selected in the dropdown (e.g. "Apple ]["),
+    // without the unsaved-edits mark. Empty if none.
     std::wstring GetSelectedMachineDisplayName () const
     {
-        int                                idx   = m_machineDropdown.GetSelectedIndex();
-        const std::vector<std::wstring>  & items = m_machineDropdown.GetItems();
-        return (idx >= 0 && idx < (int) items.size()) ? items[(size_t) idx] : std::wstring();
+        int  idx = m_machineDropdown.GetSelectedIndex();
+
+        return (idx >= 0 && idx < (int) m_machineDisplayNames.size()) ? m_machineDisplayNames[(size_t) idx] : std::wstring();
     }
 
     // Pure helper: convert one hardware-entry list into the DxuiTreeNode
@@ -162,6 +170,8 @@ private:
 
     SettingsPanelState                 * m_state              = nullptr;
     std::vector<std::string>             m_machines;
+    std::vector<std::wstring>            m_machineDisplayNames;
+    std::set<std::string>                m_editedMachines;
     int                                  m_activeMachineIndex = -1;
     MachineSelectFn                      m_onMachineSelected;
 
