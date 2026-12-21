@@ -156,11 +156,13 @@ Reply DebugLineInterpreter::ExecuteCommand (const DebugCommand & command)
 //  Removes each bank prefix from the line: a space word (MAIN, AUX, SYSTEM,
 //  ROM or BANK0-BANKE, in any case) and the mode's separator, ahead of a hex
 //  address. The word is returned in capitals. A line may repeat one word,
-//  as AUX:3000:AUX:3FFF does, but two different words are an error.
+//  as AUX:3000:AUX:3FFF does, but two different words are an error. A word
+//  inside quotes is text, and a word that is a symbol is the symbol, as in
+//  the range MAIN:0900.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError)
+bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator, std::string & outWord, std::string & outError) const
 {
     std::string   pattern = std::format ("(^|[^A-Za-z0-9_$])(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])\\{}(?=[$#]?[0-9A-F])", separator);
     std::regex    prefix (pattern, std::regex::icase);
@@ -170,6 +172,7 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
     auto          start   = text.cbegin();
 
 
+    Word          address = 0;
 
     outWord.clear();
 
@@ -180,6 +183,11 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
 
         if (!outWord.empty() && word != outWord)
         {
+        if (std::count (text.cbegin(), (*it)[2].first, '"') % 2 != 0 || m_session.TryResolveSymbol (word, address))
+        {
+            continue;
+        }
+
             outError = std::format ("A command reads one bank, not both {} and {}.", outWord, word);
             isOk     = false;
         }

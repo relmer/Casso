@@ -57,7 +57,7 @@ private:
     Reply                        ExecuteCommand        (const DebugCommand & command);
 
     static std::string           Trim                  (const std::string & text);
-    static bool                  TryTakeBankPrefix     (std::string & text, char separator, std::string & outWord, std::string & outError);
+    bool                         TryTakeBankPrefix     (std::string & text, char separator, std::string & outWord, std::string & outError) const;
 
     DebugSession                  & m_session;
     std::optional<CommandMode>      m_lineMode;

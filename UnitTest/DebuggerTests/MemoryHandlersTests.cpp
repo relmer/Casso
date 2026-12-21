@@ -637,6 +637,11 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Loaded 1 symbol into user from C:\\Work\\prog.sym."), reply.text.at (1));
             Assert::AreEqual (std::string ("$0300 START (user)"), rig.RunOk ("SYM START").text.at (0));
 
+            //  A symbol that is also a bank's word is the symbol: MAIN:0302
+            //  is the range from MAIN, not address 0302 in main memory.
+            rig.RunOk ("SYM MAIN = 0300");
+            Assert::IsTrue (rig.RunOk ("D MAIN:0302").text.at (0).starts_with ("0300: A9 41 60"));
+
             rig.files.WriteAllText (L"C:\\Work\\prog.dbg",
                 "version\tmajor=2,minor=0\n"
                 "file\tid=0,name=\"prog.a65\",size=10,mtime=0,mod=0\n"
