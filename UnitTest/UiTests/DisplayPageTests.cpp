@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/Settings/DisplayPage.h"
+#include "Ui/Settings/SettingsPanelState.h"
+#include "Core/JsonParser.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -167,7 +169,73 @@ public:
     }
 
 
+
+    // After a pick, the page is rebuilt on the picked machine's stage. The
+    // monitor type control is set to that stage's value, and an edit changes
+    // that stage and not the running machine's.
+    TEST_METHOD (RebuiltAfterAPickShowsAndEditsThePickedMachinesMonitor)
+    {
+        DisplayPage                  page;
+        SettingsPanelState           state;
+        SettingsPanelState           iic;
+        SettingsPanelState::Stage    running;
+        DxuiKeyEvent                 down;
+
+
+
+        Load (state, kApple2eJson);
+        Load (iic,   kApple2cJson);
+
+        page.SetState (&state);
+        LayOut (page);
+        page.Rebuild();
+        Assert::AreEqual ((int) SettingsColorMode::Color, page.GetMonitorDropdown().GetSelectedIndex());
+
+        running = state.ExportStage();
+        state.ImportStage (iic.ExportStage());
+        page.Rebuild();
+        Assert::AreEqual ((int) SettingsColorMode::Green, page.GetMonitorDropdown().GetSelectedIndex(), L"the //c's monitor is green");
+
+        down.vk = VK_DOWN;
+        page.GetMonitorDropdown().OnKey (down);
+        Assert::AreEqual ((int) SettingsColorMode::Amber, (int) state.GetPrefs().colorMode, L"the edit lands in the //c's stage");
+
+        state.ImportStage (running);
+        Assert::AreEqual ((int) SettingsColorMode::Color, (int) state.GetPrefs().colorMode, L"the //e's stage is untouched");
+    }
+
+
 private:
+
+    static constexpr const char *  kApple2eJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2e",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "$cassoUiPrefs": { "colorMode": "color" }
+    })JSON";
+
+    static constexpr const char *  kApple2cJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2c",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "$cassoUiPrefs": { "colorMode": "green" }
+    })JSON";
+
+
+    static void  Load (SettingsPanelState & state, const char * text)
+    {
+        JsonValue       json;
+        JsonParseError  error;
+        HRESULT         hr = JsonParser::Parse (text, json, error);
+
+
+
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = state.LoadFromMachine ("X", json, json);
+        Assert::IsTrue (SUCCEEDED (hr));
+    }
+
 
     // Slider ranges and granularity are set in Layout, so nothing below is
     // meaningful until it has run once.

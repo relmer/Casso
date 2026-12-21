@@ -321,6 +321,10 @@ HRESULT SettingsSheet::OpenModeless (
                   },
                   &m_catalog,
                   &m_stages);
+    m_apply.SetOnRestoreRunningSounds ([this] (const SettingsUiPrefs & runningPrefs)
+    {
+        m_audition.PushPrefs (runningPrefs);
+    });
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
@@ -333,7 +337,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
 
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
-    m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
+    m_networkPage->SetListenProblem ([this, &emuShell] ()
+    {
+        return m_stages.IsRunningPicked() ? emuShell.GetNetworkCard().GetListenProblem() : std::wstring();
+    });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
     m_networkPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_networkPage); });
 
@@ -1559,6 +1566,16 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
     BAIL_OUT_IF (!isLoaded, S_OK);
 
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
+
+    // The picture previews the picked machine's monitor type. Picking the
+    // running machine again puts back its drive sounds after an audition of
+    // another machine's.
+    m_emuShell->GetRenderer().SetColorModeLive ((int) m_state.GetPrefs().colorMode);
+
+    if (m_stages.IsRunningPicked())
+    {
+        m_audition.PushPrefs (m_stages.GetRunningPrefs());
+    }
 
     UpdateDiskTabVisibility   (true);
     UpdateSlotsTabVisibility  (true);

@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 class SettingsSheet;
+struct SettingsUiPrefs;
 
 
 
@@ -28,6 +29,10 @@ public:
     void  Audition         (int drive, int kind, bool centered);
     void  SnapshotBaseline ();
     void  RevertIfDirty    ();
+
+    //  Pushes the given drive sound levels, pans and mechanism to the engine
+    //  when an audition changed the mixer, so the mixer matches those prefs.
+    void  PushPrefs        (const SettingsUiPrefs & prefs);
 
 private:
     //  The mechanism is reloaded only when it differs from what the engine

@@ -82,12 +82,12 @@
 
 **Independent Test**: Quickstart steps 6 and 7.
 
-- [ ] T030 [US4] In `SettingsSheet::OnMachinePicked`, after a successful pick, call `m_emuShell->GetRenderer().SetColorModeLive` with the picked machine's staged `colorMode` (FR-020)
-- [ ] T031 [US4] Add `SettingsDriveAudition::PushPrefs (const SettingsUiPrefs & prefs)` to `SettingsDriveAudition.{h,cpp}`, which pushes the given motor, head, and door levels, pans, and mechanism to the engine through the existing `Push`. Call it from `OnMachinePicked` with `m_stages.GetRunningPrefs()` when the running machine is picked again and the audition is dirty (FR-021, FR-022)
-- [ ] T032 [US4] In `SettingsApplyController::CommitApply`, when OK switches machines, set the live monitor type and drive sound levels from the running machine's stage before `DoMachineSelect`, so a switch abandoned at a download ends with the running machine's saved values (research R-008). Pass the audition to the controller through `Bind` or a callback, as `onChromeThemeChanged` is passed
-- [ ] T033 [US4] Confirm in `SettingsApplyController::Cancel` and `SettingsSheet::OnCancel` that the monitor type baseline and `m_audition.RevertIfDirty` restore the running machine whichever machine is picked, and that `SnapshotBaselines` runs only in `Show` (FR-019). Search the pages and `SettingsSheet.cpp` for any other call that changes the running emulator ahead of OK, and make each one do nothing while `m_stages.IsRunningPicked()` is false (FR-023)
-- [ ] T034 [P] [US4] Add a test to `UnitTest/UiTests/DisplayPageTests.cpp`: the monitor type control shows the //c's staged value after the state imports a //c stage and the page is rebuilt, and an edit then changes only that stage
-- [ ] T035 [US4] Build, run the touched classes, and commit `feat(settings): Preview the picked machine's monitor type`
+- [x] T030 [US4] In `SettingsSheet::OnMachinePicked`, after a successful pick, call `m_emuShell->GetRenderer().SetColorModeLive` with the picked machine's staged `colorMode` (FR-020)
+- [x] T031 [US4] Add `SettingsDriveAudition::PushPrefs (const SettingsUiPrefs & prefs)` to `SettingsDriveAudition.{h,cpp}`, which pushes the given motor, head, and door levels, pans, and mechanism to the engine through the existing `Push`. Call it from `OnMachinePicked` with `m_stages.GetRunningPrefs()` when the running machine is picked again and the audition is dirty (FR-021, FR-022)
+- [x] T032 [US4] In `SettingsApplyController::CommitApply`, when OK switches machines, set the live monitor type and drive sound levels from the running machine's stage before `DoMachineSelect`, so a switch abandoned at a download ends with the running machine's saved values (research R-008). Pass the audition to the controller through `Bind` or a callback, as `onChromeThemeChanged` is passed
+- [x] T033 [US4] Confirm in `SettingsApplyController::Cancel` and `SettingsSheet::OnCancel` that the monitor type baseline and `m_audition.RevertIfDirty` restore the running machine whichever machine is picked, and that `SnapshotBaselines` runs only in `Show` (FR-019). Search the pages and `SettingsSheet.cpp` for any other call that changes the running emulator ahead of OK, and make each one do nothing while `m_stages.IsRunningPicked()` is false (FR-023)
+- [x] T034 [P] [US4] Add a test to `UnitTest/UiTests/DisplayPageTests.cpp`: the monitor type control shows the //c's staged value after the state imports a //c stage and the page is rebuilt, and an edit then changes only that stage
+- [x] T035 [US4] Build, run the touched classes, and commit `feat(settings): Preview the picked machine's monitor type`
 
 **Checkpoint**: All four stories work.
 

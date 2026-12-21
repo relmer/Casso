@@ -14,6 +14,7 @@ class SettingsMachineCatalog;
 class SettingsMachineStages;
 class SettingsPreviewController;
 class ControllersPageState;
+struct SettingsUiPrefs;
 class ControllerInputService;
 class SettingsPanelState;
 
@@ -53,6 +54,10 @@ public:
                 std::function<void()>    onChromeThemeChanged,
                 SettingsMachineCatalog * catalog,
                 SettingsMachineStages  * stages);
+
+    //  onRestoreRunningSounds puts the drive sounds back to the running
+    //  machine's prefs ahead of a machine switch on OK.
+    void  SetOnRestoreRunningSounds (std::function<void (const SettingsUiPrefs &)> fn) { m_onRestoreRunningSounds = std::move (fn); }
 
     void  SnapshotBaselines   ();
     void  ClearPending        ();
@@ -99,14 +104,17 @@ public:
 
 
 private:
-    SettingsPanelState     * m_state    = nullptr;
-    UserConfigStore        * m_ucs      = nullptr;
-    GlobalUserPrefs        * m_prefs    = nullptr;
-    IFileSystem            * m_fs       = nullptr;
-    EmulatorShell          * m_emuShell = nullptr;
-    std::function<void()>    m_onChromeThemeChanged;
-    SettingsMachineCatalog * m_catalog  = nullptr;
-    SettingsMachineStages  * m_stages   = nullptr;
+    void  RestoreRunningPreviews ();
+
+    SettingsPanelState                             * m_state    = nullptr;
+    UserConfigStore                                * m_ucs      = nullptr;
+    GlobalUserPrefs                                * m_prefs    = nullptr;
+    IFileSystem                                    * m_fs       = nullptr;
+    EmulatorShell                                  * m_emuShell = nullptr;
+    std::function<void()>                            m_onChromeThemeChanged;
+    std::function<void (const SettingsUiPrefs &)>    m_onRestoreRunningSounds;
+    SettingsMachineCatalog                         * m_catalog  = nullptr;
+    SettingsMachineStages                          * m_stages   = nullptr;
 
     // Staged user picks. Live writes occur on commit; cancel just
     // clears these without touching the running machine / theme.

@@ -675,6 +675,9 @@ void SettingsApplyController::CommitApply()
     {
         if (!isRunningPicked && !pickedMachine.empty())
         {
+            // The previews go back to the running machine first, so after a
+            // switch abandoned at a download, its saved values are in effect.
+            RestoreRunningPreviews();
             m_catalog->DoMachineSelect (pickedMachine);
         }
         else if (adapter.IsResetQueued() && !currentMachineNarrow.empty())
@@ -686,6 +689,40 @@ void SettingsApplyController::CommitApply()
     if (m_stages != nullptr)
     {
         m_stages->Clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestoreRunningPreviews
+//
+//  Sets the picture's monitor type and the drive sounds back to the running
+//  machine's prefs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsApplyController::RestoreRunningPreviews()
+{
+    SettingsUiPrefs  runningPrefs;
+
+
+
+    if (m_stages == nullptr || m_emuShell == nullptr)
+    {
+        return;
+    }
+
+    runningPrefs = m_stages->GetRunningPrefs();
+
+    m_emuShell->GetRenderer().SetColorModeLive ((int) runningPrefs.colorMode);
+
+    if (m_onRestoreRunningSounds)
+    {
+        m_onRestoreRunningSounds (runningPrefs);
     }
 }
 

@@ -116,6 +116,35 @@ void SettingsDriveAudition::RevertIfDirty()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SettingsDriveAudition::PushPrefs
+//
+//  Puts the mixer back to the given prefs after an audition. With no
+//  audition since the sheet opened, the mixer already matches the running
+//  machine, and nothing is posted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsDriveAudition::PushPrefs (const SettingsUiPrefs & prefs)
+{
+    if (!m_isDirty)
+    {
+        return;
+    }
+
+    Push (prefs.driveMotorVolume,
+          prefs.driveHeadVolume,
+          prefs.driveDoorVolume,
+          prefs.driveOnePan,
+          prefs.driveTwoPan,
+          prefs.floppyMechanism);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SettingsDriveAudition::Push
 //
 //  Posts volumes, pan and mechanism to the engine command queue.
