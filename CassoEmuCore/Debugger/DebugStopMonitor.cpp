@@ -334,6 +334,12 @@ void DebugStopMonitor::BuildHookFilter (DebugHookFilter & filter, bool isEvery)
                 filter.pages[page] = true;
             }
 
+            //  A source line's other addresses can be on other pages.
+            for (Word address : entry.moreAddresses)
+            {
+                filter.pages[address >> 8] = true;
+            }
+
             break;
 
         case BreakpointKind::Opcode:

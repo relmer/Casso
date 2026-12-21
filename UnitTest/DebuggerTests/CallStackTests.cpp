@@ -980,6 +980,24 @@ namespace DebuggerTests
         }
 
 
+        //  A source line's breakpoint has an address on each page its code
+        //  is on, and the filter has every one of those pages.
+        TEST_METHOD (ABreakpointWithAddressesOnTwoPages_MarksBoth)
+        {
+            Rig                      rig;
+            const DebugHookFilter  & filter = rig.session.GetFilter();
+
+
+
+            rig.session.GetBreakpoints().AddAddresses ({ 0x1234, 0x4567 }, Expression());
+            rig.session.OnStopConditionsChanged();
+
+            Assert::IsTrue  (filter.pages[0x12]);
+            Assert::IsTrue  (filter.pages[0x45], L"the second address's page");
+            Assert::IsFalse (filter.pages[0x13]);
+        }
+
+
         //  A disk event is tested at every instruction boundary; an RWTS or
         //  driver breakpoint marks its routine's page once it has one.
         TEST_METHOD (DiskBreakpointsSetTheHookFilter)
