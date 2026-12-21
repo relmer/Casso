@@ -730,13 +730,12 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 
 uint32_t Disk2Controller::IwmDrive::GetCellNs() const
 {
-    uint64_t  hz        = m_controller.GetIwmHz();
-    uint64_t  cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
-    uint64_t  remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
-    bool      isReading = m_controller.m_iwm != nullptr && !m_controller.m_iwm->IsWriting();
-    bool      isLagging = m_controller.m_isDriveLagOn && isReading;
-
-    const DriveFaultModel  & faults = m_controller.m_faults[(size_t) m_drive];
+    uint64_t                 hz        = m_controller.GetIwmHz();
+    uint64_t                 cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
+    uint64_t                 remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+    bool                     isReading = m_controller.m_iwm != nullptr && !m_controller.m_iwm->IsWriting();
+    bool                     isLagging = m_controller.m_isDriveLagOn && isReading;
+    const DriveFaultModel  & faults    = m_controller.m_faults[(size_t) m_drive];
 
 
 
