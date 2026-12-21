@@ -260,10 +260,11 @@ public:
 
     //  The screen's picture as it is laid out, empty when it isn't drawn, and
     //  the result line under it.
-    bool                  IsScreenShown () const { return HasScreen(); }
-    RECT                  GetScreenRect () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
-    const std::wstring  & GetResultLine () const { return m_bootLine->GetText(); }
-    const std::wstring  & GetScreenText () const { return m_screen->GetWaitingText(); }
+    bool                  IsScreenShown    () const { return HasScreen(); }
+    RECT                  GetScreenRect    () const { return HasScreen() ? m_screen->GetBounds() : RECT {}; }
+    const std::wstring  & GetResultLine    () const { return m_bootLine->GetText(); }
+    const std::wstring  & GetScreenText    () const { return m_screen->GetWaitingText(); }
+    bool                  ShowKeyboardMenu ();
 
     //  The verdict's infobar above the thumbnail, the pane's bar, and
     //  Inspect... at the platter's bottom right; for a test.
@@ -304,6 +305,7 @@ private:
     bool  HandlePlatterMouse (const DxuiMouseEvent & ev);
     bool  HandleScreenMouse  (const DxuiMouseEvent & ev);
     void  ShowChipTip        (const DxuiMouseEvent & ev);
+    void  ShowScreenMenu     (int x, int y);
     void  SetHot             (bool isHot);
 
     using KeptResult = std::pair<FileStamp, DiskThumbnailResult>;
@@ -366,6 +368,7 @@ private:
     std::wstring                m_listingWarning;
     bool                        m_isVerdictReserved = false;   // the last image's infobar space is reserved while the next is read
     bool                        m_isChipTipShown    = false;
+    bool                        m_isMenuArmed       = false;   // a right press on the screen, whose menu opens on the release
 
     std::shared_ptr<const DxuiIconImage>  m_picture;
     std::wstring                          m_path;

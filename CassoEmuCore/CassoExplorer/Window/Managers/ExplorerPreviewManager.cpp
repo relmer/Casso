@@ -108,7 +108,7 @@ void ExplorerPreviewManager::CreateToolbar()
     m_toolbar->SetFlatStyle    (true);
     m_toolbar->SetTextRenderer (m_context.window.GetTextRenderer());
     m_toolbar->SetPopupHost    (m_context.window.GetPopupHost());
-    m_toolbar->SetIconDip      (ExplorerToolbars::kNavIconDip);
+    m_toolbar->SetIconDip      (ExplorerToolbars::kCommandBarIconDip);
     m_toolbar->SetVisible      (false);
 }
 
@@ -441,7 +441,9 @@ std::vector<DxuiTextView::Row> ExplorerPreviewManager::BuildNoteRows (const Prev
 
 void ExplorerPreviewManager::FillContent()
 {
-    const PreviewContent  & preview  = m_context.browser.GetPreviewer().GetPreview();
+    static const PreviewContent  s_kNoFile = [] () { PreviewContent none; none.kind = PreviewContent::Kind::Error; none.message = s_kpszNoFileText; return none; } ();
+    bool                    noFile   = !HasSelectedFile();
+    const PreviewContent  & preview  = noFile ? s_kNoFile : m_context.browser.GetPreviewer().GetPreview();
     bool                    autoOpen = UpdateAutoPreview();
     bool                    toggled  = UpdateShown() || autoOpen;
     bool                    visible  = m_shown;
@@ -598,6 +600,7 @@ void ExplorerPreviewManager::FillContent()
     m_hex.Fill (preview, hex, opened, charset);
 
     m_message->SetText (!error                  ? std::wstring()
+                        : noFile                ? std::wstring (s_kpszNoFileText)
                         : (hostFile && !opened) ? PreviewText::FormatPreviewError (L"The file could not be read. " + m_hex.DescribeFileError())
                                                 : PreviewText::FormatPreviewError (preview.message));
     m_message->SetVisible (visible && error);
@@ -894,25 +897,42 @@ bool ExplorerPreviewManager::UpdateAutoPreview()
 //
 //  ExplorerPreviewManager::UpdateShown
 //
-//  The pane is on screen while it is turned on and a file is selected, so the
-//  list isn't narrowed by an empty pane. True when that changed.
+//  The pane is on screen while it is turned on, as File Explorer's is, with
+//  a message in it while no file is selected. True when that changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ExplorerPreviewManager::UpdateShown()
 {
-    const std::vector<int> &         selected = m_context.browser.GetSelectedRows();
-    const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
-    bool                             hasFile  = std::any_of (selected.begin(), selected.end(), [&rows] (int row)
-                                                             { return row >= 0 && (size_t) row < rows.size() && !rows[(size_t) row].isDirectory; });
-    bool                             shown    = m_context.prefs.previewVisible && hasFile;
-    bool                             changed  = shown != m_shown;
+    bool  shown   = m_context.prefs.previewVisible;
+    bool  changed = shown != m_shown;
 
 
 
     m_shown = shown;
 
     return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::HasSelectedFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPreviewManager::HasSelectedFile() const
+{
+    const std::vector<int> &         selected = m_context.browser.GetSelectedRows();
+    const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
+
+
+
+    return std::any_of (selected.begin(), selected.end(), [&rows] (int row)
+                        { return row >= 0 && (size_t) row < rows.size() && !rows[(size_t) row].isDirectory; });
 }
 
 
@@ -1013,16 +1033,24 @@ bool ExplorerPreviewManager::HandleMessageMouse (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right)
     {
-        std::vector<DxuiPopupMenuItem>  items;
-
         m_context.input.SetFocusPane (ExplorerPane::Preview);
-        m_context.input.ReleasePressed();
-        m_context.menus.GetMenuCommands().clear();
-        m_context.menus.AddMenuCommand (items, L"&Copy",       [this]() { m_message->Copy(); });
-        m_context.menus.AddMenuCommand (items, L"Select &all", [this]() { m_message->SelectAll(); m_context.window.Invalidate(); });
-        DxuiContextMenu::Show (*m_context.window.GetPopupHost(), point.x, point.y, std::move (items));
+        m_menuArmed = true;
         return true;
     }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_menuArmed)
+    {
+        m_menuArmed = false;
+
+        if (ExplorerLayout::Contains (m_message->GetBounds(), point))
+        {
+            ShowMessageMenu (point.x, point.y);
+        }
+
+        return true;
+    }
+
+    m_menuArmed = m_menuArmed && ev.kind != DxuiMouseEventKind::Leave;
 
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Left)
     {
@@ -1037,6 +1065,67 @@ bool ExplorerPreviewManager::HandleMessageMouse (const DxuiMouseEvent & ev)
     }
 
     return handled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::ShowMessageMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerPreviewManager::ShowMessageMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    m_context.menus.GetMenuCommands().clear();
+    m_context.menus.AddMenuCommand (items, L"&Copy",       [this]() { m_message->Copy(); });
+    m_context.menus.AddMenuCommand (items, L"Select &all", [this]() { m_message->SelectAll(); m_context.window.Invalidate(); });
+    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerPreviewManager::ShowKeyboardMenu
+//
+//  The Menu key's and Shift+F10's menu for the view that is shown: a list's
+//  under its selected row, and the others' at their top left. The hex and
+//  text views' menus go with their widgets' keyboard menus in Dxui.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerPreviewManager::ShowKeyboardMenu()
+{
+    RECT  bounds = m_message->GetBounds();
+
+
+
+    if (m_hex.IsShowing() || m_text.IsShowing())
+    {
+        return false;
+    }
+
+    if (m_listing.ShowKeyboardMenu() || m_picture.ShowKeyboardMenu())
+    {
+        return true;
+    }
+
+    if (m_message->IsVisible() && !m_message->GetText().empty())
+    {
+        ShowMessageMenu (bounds.left, bounds.top);
+        return true;
+    }
+
+    return m_thumbnail.ShowKeyboardMenu();
 }
 
 

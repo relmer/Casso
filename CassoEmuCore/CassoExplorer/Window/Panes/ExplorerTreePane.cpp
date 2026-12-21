@@ -333,6 +333,11 @@ bool ExplorerTreePane::HandleTreeMouse (const DxuiMouseEvent & ev)
     {
         m_menuPress.armed = false;
 
+        if (!ExplorerLayout::Contains (m_tree->GetBounds(), point))
+        {
+            return true;
+        }
+
         if (m_menuPress.id.empty())
         {
             ShowTreeEmptyMenu (point.x, point.y);

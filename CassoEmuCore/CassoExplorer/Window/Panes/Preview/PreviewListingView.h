@@ -56,6 +56,7 @@ public:
     std::wstring          GetVariableNameAt    (int row) const { return (row >= 0 && row < (int) m_varLines.size()) ? m_varLines[(size_t) row].name : std::wstring(); }
 
     bool     HandleShortcutKey   (const DxuiKeyEvent & ev);
+    bool     ShowKeyboardMenu    ();
     bool     HandleKey           (const DxuiKeyEvent & ev) { return (m_isVariables && HandleVariablesKey (ev)) || m_list->OnKey (ev); }
     void     HandleFocusChanged  (bool focused)            { m_list->OnFocusChanged (focused); }
 

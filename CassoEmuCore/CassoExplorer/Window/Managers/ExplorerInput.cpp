@@ -943,6 +943,16 @@ bool ExplorerInput::HandleKey (const DxuiKeyEvent & ev)
         return true;
     }
 
+    //  The Menu key and Shift+F10 open the tab strip's, the address bar's and
+    //  the preview's menus. The list's and the tree's are below.
+    if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift && !ev.ctrl && !ev.alt))
+        && ((m_focus == ExplorerPane::Tabs    && m_context.tabManager.ShowKeyboardMenu())
+         || (m_focus == ExplorerPane::Address && m_context.addressBar.ShowKeyboardMenu())
+         || (m_focus == ExplorerPane::Preview && m_context.preview.ShowKeyboardMenu())))
+    {
+        return true;
+    }
+
     if (m_focus == ExplorerPane::List && m_context.listPane.HandleShortcutKey (ev))
     {
         return true;

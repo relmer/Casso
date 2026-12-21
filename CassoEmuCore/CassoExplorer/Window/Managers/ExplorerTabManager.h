@@ -55,6 +55,7 @@ public:
     RECT                   GetTearOffRect     (POINT screen) const;
     void                   CloseTabAt         (size_t index);
     void                   ShowTabContextMenu (int x, int y, int index);
+    bool                   ShowKeyboardMenu   ();
     void                   OpenInNewWindow    (const std::wstring & path);
 
     bool  HandleEscapeKey     (const DxuiKeyEvent & ev);
@@ -76,4 +77,5 @@ private:
     std::vector<size_t>                                  m_spinningTabs;            // the tabs with the spinner for an icon
     DxuiTabDragVisual                                    m_tabDragVisual;
     HWND                                                 m_tabDragTarget = nullptr;   // the other window whose strip a dragged tab is over
+    int                                                  m_menuTab       = -1;        // the tab a right press went down on, whose menu opens on the release
 };

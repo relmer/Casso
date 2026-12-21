@@ -1420,6 +1420,12 @@ bool PreviewDiskThumbnail::HandleHeaderMouse (const DxuiMouseEvent & ev)
         return true;
     }
 
+    //  A right press on the screen has the events until its release.
+    if (m_isMenuArmed)
+    {
+        return HandleScreenMouse (ev);
+    }
+
     return HandlePlatterMouse (ev) || HandleScreenMouse (ev) || m_header->OnMouse (ev);
 }
 
@@ -1716,10 +1722,23 @@ std::wstring PreviewDiskThumbnail::GetFileSystemText() const
 
 bool PreviewDiskThumbnail::HandleScreenMouse (const DxuiMouseEvent & ev)
 {
-    RECT                            bounds = m_screen->GetBounds();
-    std::vector<DxuiPopupMenuItem>  items;
+    RECT  bounds = m_screen->GetBounds();
 
 
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_isMenuArmed)
+    {
+        m_isMenuArmed = false;
+
+        if (PtInRect (&bounds, ev.positionDip) != FALSE)
+        {
+            ShowScreenMenu (ev.positionDip.x, ev.positionDip.y);
+        }
+
+        return true;
+    }
+
+    m_isMenuArmed = m_isMenuArmed && ev.kind != DxuiMouseEventKind::Leave;
 
     if (!HasScreen() || !m_screen->IsVisible() || PtInRect (&bounds, ev.positionDip) == FALSE)
     {
@@ -1729,11 +1748,58 @@ bool PreviewDiskThumbnail::HandleScreenMouse (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Down && ev.button == DxuiMouseButton::Right)
     {
         m_context.input.SetFocusPane (ExplorerPane::Preview);
-        m_context.input.ReleasePressed();
-        m_context.menus.GetMenuCommands().clear();
-        ExplorerThumbnails::AddPreviewMenu (m_context, items, m_path);
-        DxuiContextMenu::Show (*m_context.window.GetPopupHost(), ev.positionDip.x, ev.positionDip.y, std::move (items));
+        m_isMenuArmed = true;
     }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewDiskThumbnail::ShowScreenMenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PreviewDiskThumbnail::ShowScreenMenu (int x, int y)
+{
+    std::vector<DxuiPopupMenuItem>  items;
+
+
+
+    m_context.menus.GetMenuCommands().clear();
+    ExplorerThumbnails::AddPreviewMenu (m_context, items, m_path);
+    DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewDiskThumbnail::ShowKeyboardMenu
+//
+//  The screen's right-click menu, at its top left, when the screen is shown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewDiskThumbnail::ShowKeyboardMenu()
+{
+    RECT  bounds = {};
+
+
+
+    if (!HasScreen() || !m_screen->IsVisible())
+    {
+        return false;
+    }
+
+    bounds = m_screen->GetBounds();
+    ShowScreenMenu (bounds.left, bounds.top);
 
     return true;
 }

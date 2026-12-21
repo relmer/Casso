@@ -195,6 +195,7 @@ private:
     std::vector<std::wstring>  m_cutPaths;
     bool                       m_dragArmed     = false;   // a press on a row, which drags the selection once it moves
     POINT                      m_dragStart     = {};
+    std::optional<int>         m_headerMenu;   // the column a right press on the header went down on, whose menu opens on the release
     RightPress                 m_rightPress;
     POINT                      m_listTipPoint  = {};   // where the pointer last was over the list
     bool                       m_listTipActive = false;

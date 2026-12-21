@@ -111,7 +111,12 @@ One window at a time, with a build and a real-input check after each.
 - [x] Explorer list and tree: the tree opens on release, the Menu key and
       Shift+F10 open both menus under the selected name, and both views
       have `GetKeyboardMenuPoint`. Not checked with real input yet.
-- [ ] Explorer tabs, address bar, toolbars, and preview panes.
+- [x] Explorer tabs, address bar, toolbars, and preview panes. The tab strip,
+      address bar, preview message, picture, and disk screen open their menus
+      on release. The Menu key and Shift+F10 open them too, with the archive's
+      and VAR file's lists under the selected name. The toolbars have no
+      context menus. The hex and text previews wait for the A2 item on
+      `DxuiTextView` and `DxuiHexView`. Not checked with real input yet.
 - [ ] Full Send dialog, Disk Inspector, and block view.
 - [ ] Emulator window drives and toolbar. The emulator routes keys separately,
       and keys meant for the Apple must go to it.

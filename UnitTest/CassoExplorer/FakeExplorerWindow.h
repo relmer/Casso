@@ -23,7 +23,7 @@ class FakeExplorerWindow : public IExplorerWindow
 public:
     HWND                           GetHwnd         () const override                    { return nullptr; }
     void                           Invalidate      () override                          { invalidates++; }
-    DxuiHwndSource               * GetPopupHost    () const override                    { return nullptr; }
+    DxuiHwndSource               * GetPopupHost    () const override                    { return popupHost; }
     IDxuiTextRenderer            * GetTextRenderer () const override                    { return &text; }
     void                           SetTheme        (const IDxuiTheme *) override        { themesSet++; }
     DxuiPanel                    & GetChildPanel   () override                          { return panel; }
@@ -36,6 +36,7 @@ public:
     bool                           IsInFront       () const override                    { return inFront; }
 
     DxuiPanel                      panel;
+    DxuiHwndSource               * popupHost     = nullptr;   // a host with no window, where a menu's rows are built and none is shown
     mutable MockDxuiTextRenderer   text;
     std::vector<std::wstring>      messages;
     int                            invalidates   = 0;

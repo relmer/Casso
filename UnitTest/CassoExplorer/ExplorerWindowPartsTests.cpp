@@ -1920,6 +1920,131 @@ public:
     }
 
 
+    //  The pane turned on with no file selected is open, with File
+    //  Explorer's message in it.
+    TEST_METHOD (Preview_OnWithNoFileSelected_IsOpenWithItsMessage)
+    {
+        Rig  rig;
+
+
+
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        rig.parts->listPane.SetListSelection ({});
+
+        rig.prefs.previewVisible = true;
+        rig.parts->preview.FillPreview();
+
+        Assert::IsTrue   (rig.parts->preview.IsShown());
+        Assert::AreEqual (std::wstring (L"Select a file to preview."), rig.parts->preview.GetMessageText());
+    }
+
+
+    //  The label of the first row of the menu last built; empty when none was.
+    static std::wstring GetMenuLabel (Rig & rig)
+    {
+        auto &  commands = rig.parts->menus.GetMenuCommands();
+
+
+
+        return commands.empty() ? std::wstring() : commands.front()->label;
+    }
+
+
+    //  A right press at `at`, then its release or the pointer leaving the
+    //  window, returning the label of the menu built at each step.
+    static std::pair<std::wstring, std::wstring> RightClick (Rig & rig, POINT at, bool leave)
+    {
+        DxuiMouseEvent  mouse;
+        std::wstring    afterPress;
+
+
+
+        rig.parts->menus.GetMenuCommands().clear();
+
+        mouse.button      = DxuiMouseButton::Right;
+        mouse.kind        = DxuiMouseEventKind::Down;
+        mouse.positionDip = at;
+        rig.parts->input.HandleMouse (mouse);
+        afterPress = GetMenuLabel (rig);
+
+        if (leave)
+        {
+            mouse.kind = DxuiMouseEventKind::Leave;
+            rig.parts->input.HandleMouse (mouse);
+        }
+
+        mouse.kind = DxuiMouseEventKind::Up;
+        rig.parts->input.HandleMouse (mouse);
+
+        return { afterPress, GetMenuLabel (rig) };
+    }
+
+
+    //  A right-click on a tab or on the address bar opens its menu as the
+    //  button comes up, and none when the pointer left the window first.
+    TEST_METHOD (RightClick_TabAndAddressBar_OpenTheirMenusOnTheRelease)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+        RECT            tab     = {};
+        RECT            address = {};
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        tab     = rig.parts->tabManager.GetTabRect (0);
+        address = rig.parts->addressBar.GetAddressBounds();
+
+        for (const std::pair<RECT, std::wstring> & place : { std::pair { tab, std::wstring (L"&Close tab") }, std::pair { address, std::wstring (L"&Copy Address") } })
+        {
+            const RECT                            & r       = place.first;
+            POINT                                   at      = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 };
+            std::pair<std::wstring, std::wstring>   clicked = RightClick (rig, at, false);
+            std::pair<std::wstring, std::wstring>   left    = RightClick (rig, at, true);
+
+            Assert::AreEqual (std::wstring(), clicked.first, L"no menu on the press");
+            Assert::AreEqual (place.second, clicked.second);
+            Assert::AreEqual (std::wstring(), left.second, L"no menu once the pointer left the window");
+        }
+    }
+
+
+    //  The Menu key and Shift+F10 open the tab strip's and the address bar's
+    //  menus, and the address bar's goes to its text box while it is edited.
+    TEST_METHOD (MenuKey_TabsAndAddressBar_OpenTheirMenus)
+    {
+        Rig             rig;
+        DxuiHwndSource  popup;
+
+
+
+        rig.window.popupHost = &popup;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Tabs);
+        PressKey (rig, VK_APPS);
+        Assert::AreEqual (std::wstring (L"&Close tab"), GetMenuLabel (rig));
+
+        rig.parts->menus.GetMenuCommands().clear();
+        rig.parts->input.SetFocusPane (ExplorerPane::Address);
+        PressKey (rig, VK_F10, false, true);
+        Assert::AreEqual (std::wstring (L"&Copy Address"), GetMenuLabel (rig));
+
+        rig.parts->addressBar.BeginEdit();
+        Assert::IsFalse (rig.parts->addressBar.ShowKeyboardMenu());
+    }
+
+
     //  A press in the list or the tree moves focus to it, through the
     //  window's input with no routing in the pane.
     TEST_METHOD (HandleMouse_PressInTheListOrTreeMovesFocusToIt)

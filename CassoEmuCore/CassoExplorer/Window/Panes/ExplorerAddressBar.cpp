@@ -328,7 +328,7 @@ void ExplorerAddressBar::HandleLocationChanged (const Location & location)
 //  The address bar's mouse handler. It has the mouse captured while its
 //  suggestions are open, and a press anywhere else closes them and goes on
 //  to what is under the pointer. A press on the bar moves focus to it; a
-//  right-click there opens its menu.
+//  right-click there opens its menu as the button comes up.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -349,10 +349,23 @@ bool ExplorerAddressBar::HandleAddressMouse (const DxuiMouseEvent & ev)
 
     if (press && ev.button == DxuiMouseButton::Right && !m_address->IsEditing())
     {
-        m_context.input.ReleasePressed();
-        ShowAddressContextMenu (point.x, point.y);
+        m_menuArmed = true;
         return true;
     }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_menuArmed)
+    {
+        m_menuArmed = false;
+
+        if (inside)
+        {
+            ShowAddressContextMenu (point.x, point.y);
+        }
+
+        return true;
+    }
+
+    m_menuArmed = m_menuArmed && ev.kind != DxuiMouseEventKind::Leave;
 
     if (press)
     {
@@ -1104,6 +1117,35 @@ void ExplorerAddressBar::ShowAddressContextMenu (int x, int y)
     });
 
     DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerAddressBar::ShowKeyboardMenu
+//
+//  The Menu key's and Shift+F10's menu, under the bar's left edge. While
+//  the address is being edited, the text box has the keys and its menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ExplorerAddressBar::ShowKeyboardMenu()
+{
+    RECT  bounds = m_address->GetBounds();
+
+
+
+    if (m_address->IsEditing())
+    {
+        return false;
+    }
+
+    ShowAddressContextMenu (bounds.left, bounds.bottom);
+
+    return true;
 }
 
 

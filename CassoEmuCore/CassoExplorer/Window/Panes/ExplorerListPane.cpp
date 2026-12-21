@@ -504,9 +504,27 @@ bool ExplorerListPane::HandleListMouse (const DxuiMouseEvent & ev)
     //  The header's menu is for its columns.
     if (press && ev.button == DxuiMouseButton::Right && local.positionDip.y < m_list->GetHeaderHeightPx())
     {
-        m_context.input.ReleasePressed();
-        m_menus.ShowListHeaderMenu (point.x, point.y, m_list->HitTestHeaderColumn (local.positionDip.x, local.positionDip.y));
+        m_headerMenu = m_list->HitTestHeaderColumn (local.positionDip.x, local.positionDip.y);
         return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_headerMenu.has_value())
+    {
+        int  column = *m_headerMenu;
+
+        m_headerMenu.reset();
+
+        if (ExplorerLayout::Contains (m_list->GetBounds(), point) && local.positionDip.y < m_list->GetHeaderHeightPx())
+        {
+            m_menus.ShowListHeaderMenu (point.x, point.y, column);
+        }
+
+        return true;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Leave)
+    {
+        m_headerMenu.reset();
     }
 
     if (press && ev.button == DxuiMouseButton::Right)
@@ -608,7 +626,12 @@ bool ExplorerListPane::HandleRightPress (const DxuiMouseEvent & ev)
     if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right)
     {
         m_rightPress.active = false;
-        m_menus.ShowListContextMenu (point.x, point.y, m_rightPress.group);
+
+        if (ExplorerLayout::Contains (m_list->GetBounds(), point))
+        {
+            m_menus.ShowListContextMenu (point.x, point.y, m_rightPress.group);
+        }
+
         return true;
     }
 

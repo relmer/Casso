@@ -26,11 +26,12 @@ class PreviewArchiveView
 public:
     PreviewArchiveView (PreviewListingView & listing, ExplorerContext & context);
 
-    void  OpenRow         (int row);
-    void  CopySelection   (bool cut);
-    void  DeleteSelection ();
+    void  OpenRow          (int row);
+    void  CopySelection    (bool cut);
+    void  DeleteSelection  ();
 
-    bool  HandleMouse     (const DxuiMouseEvent & ev, POINT point);
+    bool  HandleMouse      (const DxuiMouseEvent & ev, POINT point);
+    bool  ShowKeyboardMenu ();
 
 private:
     std::vector<std::wstring>  GetSelectedIds  () const;

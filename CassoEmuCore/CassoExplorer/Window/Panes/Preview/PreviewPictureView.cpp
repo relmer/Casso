@@ -378,10 +378,23 @@ bool PreviewPictureView::HandlePictureMouse (const DxuiMouseEvent & ev)
     if (press && ev.button == DxuiMouseButton::Right && m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor())
     {
         m_context.input.SetFocusPane (ExplorerPane::Preview);
-        m_context.input.ReleasePressed();
-        ShowContextMenu (point.x, point.y);
+        m_menuArmed = true;
         return true;
     }
+
+    if (ev.kind == DxuiMouseEventKind::Up && ev.button == DxuiMouseButton::Right && m_menuArmed)
+    {
+        m_menuArmed = false;
+
+        if (ExplorerLayout::Contains (m_picture->GetBounds(), point))
+        {
+            ShowContextMenu (point.x, point.y);
+        }
+
+        return true;
+    }
+
+    m_menuArmed = m_menuArmed && ev.kind != DxuiMouseEventKind::Leave;
 
     if (press && ev.button == DxuiMouseButton::Left && animation && !m_picture->IsOverScrollbar (point))
     {
@@ -692,6 +705,35 @@ void PreviewPictureView::ShowContextMenu (int x, int y)
     m_context.menus.AddMenuCommand (items, L"&Save picture as...", [this]() { SavePicture(); });
 
     DxuiContextMenu::Show (*m_context.window.GetPopupHost(), x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewPictureView::ShowKeyboardMenu
+//
+//  The right-click menu, at the picture's top left, for a picture whose
+//  form can be switched.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewPictureView::ShowKeyboardMenu()
+{
+    RECT  bounds = m_picture->GetBounds();
+
+
+
+    if (!m_picture->IsVisible() || !m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor())
+    {
+        return false;
+    }
+
+    ShowContextMenu (bounds.left, bounds.top);
+
+    return true;
 }
 
 
