@@ -568,6 +568,30 @@ namespace CallHistoryShellTests
         }
 
 
+        //  A stop requested while no search is queued or running is dropped
+        //  at the next command. One requested while a command is queued or
+        //  running is for that command, and a command posted after it does
+        //  not drop it. At exit every command stops.
+        TEST_METHOD (AStopIsForTheCommandQueuedOrRunning)
+        {
+            ShellRig        rig;
+            ShellHistory  & history = rig.shell->GetDebugger().GetHistory();
+
+
+
+            history.StopReplay();
+            history.PostCommand (ReverseCommand::ReverseContinue);
+            Assert::IsFalse (history.IsStopRequested(), L"a stop from before the command");
+
+            history.StopReplay();
+            history.PostCommand (ReverseCommand::StepBack);
+            Assert::IsTrue  (history.IsStopRequested(), L"the stop is for the command still queued");
+
+            rig.shell->GetCpuManager().Stop();
+            Assert::IsTrue  (history.IsStopRequested(), L"exit stops a search");
+        }
+
+
         //  Closing the debugger drops the rebuild under way: it never runs,
         //  and no result is left behind for a debugger opened later.
         TEST_METHOD (ClosingTheDebuggerDropsTheRebuild)

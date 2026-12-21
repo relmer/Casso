@@ -42,6 +42,9 @@ ShellDebugger::ShellDebugger (IDebuggerHost & host, MachineHost & machine, CpuMa
     m_cpuManager (cpuManager),
     m_settings   (settings)
 {
+    //  A search through history is one CPU thread command, and the thread
+    //  is joined at exit.
+    m_cpuManager.SetStoppingHook ([this] { m_history.StopForExit(); });
 }
 
 
@@ -54,7 +57,10 @@ ShellDebugger::ShellDebugger (IDebuggerHost & host, MachineHost & machine, CpuMa
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ShellDebugger::~ShellDebugger() = default;
+ShellDebugger::~ShellDebugger()
+{
+    m_cpuManager.SetStoppingHook (nullptr);
+}
 
 
 
@@ -232,6 +238,10 @@ void ShellDebugger::OnDebuggerWindowClosed()
 
 
     m_view.SetWindowShown (false);
+
+    //  The close is queued behind a search through history, which has no
+    //  window to report to now.
+    m_history.StopReplay();
     m_cpuManager.PostCommand (IDM_DEBUG_CLOSE, [isDetach] (IDebugCommandTarget & target) { target.CloseDebugChannel (isDetach); });
 }
 

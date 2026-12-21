@@ -431,7 +431,10 @@ Error:
 //  ShellHistory::PostCommand
 //
 //  UI thread: queues the command for the CPU thread, which owns the machine.
-//  A stop asked for before now belongs to an earlier command, and is dropped.
+//
+//  A stop requested while no command was queued or running is dropped here.
+//  One requested while a command runs is for that command, which may not
+//  have seen it yet, so it is dropped when that command ends instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -439,9 +442,22 @@ void ShellHistory::PostCommand (
     ReverseCommand  command,
     uint64_t        argument)
 {
-    m_replayControl.isStopRequested.store (false, memory_order_release);
+    if (m_commandsPosted.fetch_add (1, memory_order_acq_rel) == 0 && !m_isExiting.load (memory_order_acquire))
+    {
+        m_replayControl.isStopRequested.store (false, memory_order_release);
+    }
 
-    m_cpuManager.PostCommand (IDM_DEBUG_REVERSE, [command, argument] (IDebugCommandTarget & target) { target.RunReverseCommand (command, argument); });
+    m_cpuManager.PostCommand (IDM_DEBUG_REVERSE, [this, command, argument] (IDebugCommandTarget & target)
+    {
+        target.RunReverseCommand (command, argument);
+
+        if (!m_isExiting.load (memory_order_acquire))
+        {
+            m_replayControl.isStopRequested.store (false, memory_order_release);
+        }
+
+        m_commandsPosted.fetch_sub (1, memory_order_acq_rel);
+    });
 }
 
 
