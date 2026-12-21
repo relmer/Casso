@@ -5,9 +5,9 @@
 
 .DESCRIPTION
     A disk platter in the style of Disk Inspector's: a dark disc with a thin
-    lighter rim, a light hub with the spindle hole, and a few tracks drawn as
-    colored rings between the hub and the rim. Sizes below 32 px draw fewer
-    rings so each one stays visible.
+    lighter rim, a light hub with the spindle hole, and a few track segments
+    in gray and blue between the hub and the rim. Sizes below
+    32 px draw fewer segments so each one stays visible.
 
     THE OUTPUT IS CHECKED IN. CassoExplorer.rc embeds
     Resources/Icons/Casso-disk-reads.ico as IDI_DISK_READS; run this after
@@ -53,12 +53,15 @@ $design = @{
     # Each segment: its track's middle radius, its width, its start angle and
     # sweep in degrees, and its color.
     Tracks    = @(
-        @{ R = 0.41;  W = 0.03; A = 200; S = 110; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
-        @{ R = 0.41;  W = 0.03; A = 330; S = 60;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
-        @{ R = 0.345; W = 0.03; A = 20;  S = 120; C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
-        @{ R = 0.345; W = 0.03; A = 170; S = 70;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
-        @{ R = 0.28;  W = 0.03; A = 250; S = 140; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
-        @{ R = 0.28;  W = 0.03; A = 60;  S = 80;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) }
+        @{ R = 0.41;  W = 0.03; A = 200; S = 80;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.41;  W = 0.03; A = 300; S = 60;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.41;  W = 0.03; A = 40;  S = 90;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.345; W = 0.03; A = 110; S = 90;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.345; W = 0.03; A = 230; S = 70;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.345; W = 0.03; A = 330; S = 60;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.28;  W = 0.03; A = 0;   S = 100; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.28;  W = 0.03; A = 140; S = 80;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.28;  W = 0.03; A = 250; S = 70;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) }
     )
 }
 
@@ -81,7 +84,7 @@ function New-ReadsIcon
         $g.Clear([System.Drawing.Color]::Transparent)
 
         $c      = $size / 2.0
-        $tracks = if ($size -lt 32) { @($design.Tracks[0], $design.Tracks[2], $design.Tracks[4]) } else { $design.Tracks }
+        $tracks = if ($size -lt 32) { @($design.Tracks[0], $design.Tracks[3], $design.Tracks[6]) } else { $design.Tracks }
         $minW   = if ($size -lt 32) { 1.5 } else { 1.0 }
 
         $fill = {
