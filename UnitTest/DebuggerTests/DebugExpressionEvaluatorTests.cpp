@@ -235,6 +235,12 @@ namespace DebuggerTests
             context.memory[0x0301]   = 0x20;
 
             Expect      (context, "count.b",        0x05);
+
+            //  P.B is the Break flag, a name, not the byte at P.
+            context.symbols["P.B"] = 1;
+            context.memory[0x30]   = 0x77;
+            Expect      (context, "P.B",            1);
+            Expect      (context, "p.b == 1",       1);
             Expect      (context, "count.w",        0x2005);
             Expect      (context, "count.B == 5",   1);
             Expect      (context, "-count.b",       -5);

@@ -544,6 +544,12 @@ size_t DebugExpressionEvaluator::FindWidthSuffix (const std::string & text, size
 
     last = (char) tolower ((unsigned char) text[end - 1]);
 
+    //  P.B is the Break flag, not the byte at P.
+    if (last == 'b' && end - start == kSuffixLength + 1 && tolower ((unsigned char) text[start]) == 'p')
+    {
+        return std::string::npos;
+    }
+
     return (last == 'b' || last == 'w' || last == 's') ? end - kSuffixLength : std::string::npos;
 }
 
