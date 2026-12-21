@@ -11,9 +11,9 @@
 //  PrinterSceneModel
 //
 //  The ImageWriter II's baked mesh, split by material name into what the
-//  printer window draws: the opaque body, the clear plastic (the carriage
-//  cover and the paper bail), and one range of lamp vertices per front-panel
-//  lamp. The measured markers (where the paper lies, where the head travels,
+//  printer window draws: the opaque body, the clear carriage cover, the
+//  print head and ribbon cartridge that move with the head, and one range of
+//  lamp vertices per front-panel lamp. The measured markers (where the paper lies, where the head travels,
 //  the front plane, the brand axis) and the platen's axis are read off the
 //  mesh and never drawn.
 //
@@ -87,6 +87,10 @@ public:
     const std::vector<Dxui3DRenderer::Vertex> &   GetClearVerts  () const { return m_clear; }
     const std::vector<Dxui3DRenderer::Vertex> &   GetLampVerts   () const { return m_lamp; }
 
+    // The head and ribbon parts, built at the head's home: centered in X on
+    // the head line. Empty when the model lacks them.
+    const std::vector<Dxui3DRenderer::Vertex> &   GetHeadVerts   () const { return m_head; }
+
     // Indexed by PrinterLampRole.
     const std::array<PrinterLampAnchor, kLampCount> &  GetLamps () const { return m_lamps; }
 
@@ -104,11 +108,12 @@ public:
     // Part names as the generator writes them.
     static constexpr const char *  s_kpszPlaten       = "platen";
     static constexpr const char *  s_kpszCover        = "cover";
-    static constexpr const char *  s_kpszPaperBail    = "paper_bail";       // the bar and its rollers
     static constexpr const char *  s_kpszPaperAnchor  = "paper_anchor";
     static constexpr const char *  s_kpszHeadAnchor   = "head_anchor";
     static constexpr const char *  s_kpszFrontAnchor  = "front_anchor";
     static constexpr const char *  s_kpszBrandAnchor  = "brand_anchor";
+    static constexpr const char *  s_kpszHeadPrefix   = "head_";
+    static constexpr const char *  s_kpszRibbonPrefix = "ribbon_";
 
     // Lamp part names, indexed by PrinterLampRole.
     static constexpr const char *  s_kpszLamps[kLampCount] =
@@ -137,6 +142,7 @@ private:
     std::vector<Dxui3DRenderer::Vertex>          m_opaque;
     std::vector<Dxui3DRenderer::Vertex>          m_clear;
     std::vector<Dxui3DRenderer::Vertex>          m_lamp;
+    std::vector<Dxui3DRenderer::Vertex>          m_head;
     std::array<PrinterLampAnchor, kLampCount>    m_lamps           = {};
     PrinterLine                                  m_paperLine;
     PrinterLine                                  m_headLine;

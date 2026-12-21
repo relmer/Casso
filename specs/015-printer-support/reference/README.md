@@ -75,6 +75,19 @@ OBJ export. Its dimensions are round inches:
 - The paper slot between the cover and the rear housing, placed where the
   renderer's sheet crosses the housing.
 - The well's depth and the mechanism in it.
+- The print head, its carriage, and the ribbon cartridge. The cartridge is
+  modeled as a wide flat cassette on the carriage in front of the head, with
+  an arm on each side guiding the ribbon past the head's nose. The ribbon is
+  the four-band color ribbon: yellow, red, blue, and black from the top.
+- The paper bail's arms and pivots. In the photos it is a clear bar
+  with rollers; the model uses a metal rod with rubber rollers on an arm at each
+  end pivoting on the platen's shaft.
+- The legends' size and font. In the photo `c_Apple_ImageWriter_II.jpg`,
+  each key's legend is in lower case at its right end ("on/off", "select",
+  "print quality", "line feed", "form feed"), "error" and "pwr" above those
+  lamps, and a second legend under form feed, likely "paper feed/eject",
+  too small to read and not modeled. No marks for the print quality lamps
+  are visible; "draft" and "NLQ" are a guess.
 - Lamp and key heights.
 - Error lamp color (modeled red) and print quality lamp color (modeled green).
 - The rear: positions of the serial port and power cord, and whether the

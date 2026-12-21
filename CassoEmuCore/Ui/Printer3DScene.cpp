@@ -317,70 +317,6 @@ float Printer3DScene::GetLampIntensity (PrinterLampRole role) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Printer3DScene::AppendBox
-//
-//  An axis-aligned box as twelve lit triangles, with one normal per face
-//  so the edges stay crisp.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Printer3DScene::AppendBox (
-    std::vector<Vertex> & out,
-    const float           lo[3],
-    const float           hi[3],
-    const float           rgb[3])
-{
-    // Each face: the axis it faces along, which way, and its four corners as
-    // indices into the eight box corners (bit 0 x, bit 1 y, bit 2 z).
-    static constexpr int  s_kFaces[6][6] =
-    {
-        { 0, -1, 0, 4, 6, 2 },
-        { 0,  1, 1, 3, 7, 5 },
-        { 1, -1, 0, 1, 5, 4 },
-        { 1,  1, 2, 6, 7, 3 },
-        { 2, -1, 0, 2, 3, 1 },
-        { 2,  1, 4, 5, 7, 6 },
-    };
-
-
-
-    for (const int * face : s_kFaces)
-    {
-        Vertex  corner[4];
-
-        for (int i = 0; i < 4; i++)
-        {
-            int  c = face[2 + i];
-
-            corner[i].x = (c & 1) ? hi[0] : lo[0];
-            corner[i].y = (c & 2) ? hi[1] : lo[1];
-            corner[i].z = (c & 4) ? hi[2] : lo[2];
-            corner[i].r = rgb[0];
-            corner[i].g = rgb[1];
-            corner[i].b = rgb[2];
-            corner[i].a = 1.0f;
-
-            corner[i].nx = (face[0] == 0) ? (float) face[1] : 0.0f;
-            corner[i].ny = (face[0] == 1) ? (float) face[1] : 0.0f;
-            corner[i].nz = (face[0] == 2) ? (float) face[1] : 0.0f;
-        }
-
-        out.push_back (corner[0]);
-        out.push_back (corner[1]);
-        out.push_back (corner[2]);
-
-        out.push_back (corner[0]);
-        out.push_back (corner[2]);
-        out.push_back (corner[3]);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Printer3DScene::BuildPaper
 //
 //  The sheet across the paper marker's width. The content canvas's width is
@@ -418,54 +354,25 @@ void Printer3DScene::BuildPaper()
 //
 //  Printer3DScene::BuildHead
 //
-//  The carriage on its two rails under the platen, the print head standing
-//  on it in front of the platen, and the ribbon guide at its nose with the
-//  ribbon across the print line. All of it sits in the open space in
-//  front of the platen.
+//  The model's head and ribbon parts, moved along X from their home in the
+//  middle of the head line to the head's column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Printer3DScene::BuildHead()
 {
-    constexpr float  kHeadRgb[3]   = { 0.050f, 0.050f, 0.055f };
-    constexpr float  kGuideRgb[3]  = { 0.120f, 0.120f, 0.130f };
-    constexpr float  kSledRgb[3]   = { 0.300f, 0.300f, 0.310f };
-    constexpr float  kFinRgb[3]    = { 0.420f, 0.420f, 0.430f };
-    constexpr float  kRibbonRgb[3] = { 0.020f, 0.020f, 0.025f };
+    const PrinterLine  & line   = m_model.GetHeadLine();
+    float                home   = (line.minX + line.maxX) * 0.5f;
+    float                x      = line.minX + m_head01 * (line.maxX - line.minX);
+    float                offset = x - home;
 
 
 
-    const PrinterLine    & line   = m_model.GetHeadLine();
-    const PrinterPlaten  & platen = m_model.GetPlaten();
-    float                  x      = line.minX + m_head01 * (line.maxX - line.minX);
-    float                  y      = platen.y - platen.radius;   // the print line
-    float                  z      = platen.z;
+    m_head = m_model.GetHeadVerts();
 
-
-
-    m_head.clear();
-
-    // Each part as x half-width, then y and z extents from the print line.
+    for (Vertex & v : m_head)
     {
-        struct Part { float halfW, y0, y1, z0, z1; const float * rgb; };
-
-        const Part  parts[] =
-        {
-            { 24.0f, -40.0f, 14.0f, -30.0f, -24.0f, kSledRgb   },   // the sled across both rails
-            { 10.0f, -27.0f, -10.0f, -24.0f, -15.0f, kSledRgb  },   // its column up to the head
-            { 13.0f, -27.0f, -5.0f, -15.0f, 16.0f, kHeadRgb    },   // the head
-            { 13.0f, -25.0f, -9.0f, 16.0f, 18.5f, kFinRgb      },   // its heat sink
-            { 12.0f, -5.0f, -1.5f, -6.0f, 6.0f, kGuideRgb      },   // the ribbon guide at the nose
-            { 30.0f, -1.4f, -1.0f, -3.0f, 3.0f, kRibbonRgb     },   // the ribbon across the print line
-        };
-
-        for (const Part & part : parts)
-        {
-            float  lo[3] = { x - part.halfW, y + part.y0, z + part.z0 };
-            float  hi[3] = { x + part.halfW, y + part.y1, z + part.z1 };
-
-            AppendBox (m_head, lo, hi, part.rgb);
-        }
+        v.x += offset;
     }
 }
 

@@ -31,15 +31,25 @@ with fillets, materials, and detail added. Its dimensions are round inches:
 Published (owner's manual, specifications page; Apple support spec SP444):
 17.0 x 12.0 x 5.0 in, 431.8 x 304.8 x 127.0 mm, width by depth by height.
 
+The legends on the panel follow the photos: each key's in front of it at
+its right end, "error" and "pwr" behind those lamps. No marks for the
+print quality lamps are visible in the photos; "draft" and "NLQ" are a
+guess.
+
+The print head, its carriage, and the ribbon cartridge are built at the
+head's home in the middle of the print line, and the renderer moves them
+with the head. The ribbon is the four-band color ribbon, yellow, red, blue,
+and black from the top. The paper bail is one assembly: a rod with rubber
+rollers on an arm at each end, pivoting on the platen's shaft.
+
 ESTIMATED, not established: every radius, the platen's size and position in
-the housing, the knob, the lamp and key sizes, the feet, and the well. The
-key legends are left out. The print head and ribbon are not modeled; the
-renderer draws the moving head.
+the housing, the knob, the lamp and key sizes, the feet, the well, the head,
+the cartridge, the bail's arms, and the legends' size.
 
 The renderer identifies parts by these material prefixes: case*, cover,
-platen, platen_knob, carriage_rail, paper_bail, tractor*, button_*, lamp_*,
-foot*, legend*, and the markers front_anchor, brand_anchor, paper_anchor,
-and head_anchor.
+platen, head_* and ribbon_* (moved with the head), lamp_*, and the markers
+front_anchor, brand_anchor, paper_anchor, and head_anchor. Every other part
+is drawn opaque.
 """
 
 import math
@@ -181,22 +191,89 @@ CLEAR_Z0 = PLATEN_Z - 25.0
 m.add("carriage_rail", xcyl(4.0, -HOLE_HW, HOLE_HW, CLEAR_Y0 - 6.0, CLEAR_Z0 - 8.0), METAL)
 m.add("carriage_rail_rear", xcyl(3.5, -HOLE_HW, HOLE_HW, PLATEN_Y - 6.0, CLEAR_Z0 - 8.0), METAL)
 
-# The ribbon cartridge, parked at the left on the well's floor, its guide
-# arms reaching back toward the platen under the head's path.
-RIB_X0, RIB_X1 = -HOLE_HW + 6.0, -HOLE_HW + 126.0
-RIB_Z0         = 32.0
-m.add("ribbon_cartridge", box(RIB_X0, 112.0, RIB_Z0, RIB_X1, CLEAR_Y0 - 14.0, RIB_Z0 + 12.0)
-      .edges("|Z").fillet(4.0), DARK)
-for k, ax in enumerate((RIB_X0 + 30.0, RIB_X1 - 38.0)):
-    m.add(f"ribbon_arm{k}", box(ax, CLEAR_Y0 - 15.0, RIB_Z0 + 4.0, ax + 8.0, 175.0, RIB_Z0 + 10.0)
-          .edges("|Y").fillet(1.5), DARK)
+def link(y0, z0, y1, z1, w, xa, xb):
+    # A flat bar with rounded ends from (y0, z0) to (y1, z1), across xa..xb.
+    a      = math.atan2(z1 - z0, y1 - y0)
+    dy, dz = -math.sin(a) * w * 0.5, math.cos(a) * w * 0.5
+    plate  = (cq.Workplane("YZ").polyline([(y0 + dy, z0 + dz), (y1 + dy, z1 + dz),
+                                           (y1 - dy, z1 - dz), (y0 - dy, z0 - dz)]).close()
+              .extrude(xb - xa).translate((xa, 0, 0)))
+    return plate.union(xcyl(w * 0.5, xa, xb, y0, z0)).union(xcyl(w * 0.5, xa, xb, y1, z1))
 
-# The paper bail: a clear bar over the platen's front with rollers on it.
+
+# The paper bail: a metal rod over the platen's front with rubber rollers on
+# it, on an arm at each end that pivots on the platen's shaft just
+# outside the platen.
 BAIL_Y, BAIL_Z = PLATEN_Y - PLATEN_R * 0.5, PLATEN_Z + PLATEN_R + 2.0
-m.add("paper_bail", xcyl(2.5, PX0 + 6.0, PX1 - 6.0, BAIL_Y, BAIL_Z), CLEAR)
+BAIL_ARM_X0    = PX1 + 2.0
+BAIL_ARM_X1    = PX1 + 6.0
+m.add("paper_bail", xcyl(2.5, -BAIL_ARM_X1, BAIL_ARM_X1, BAIL_Y, BAIL_Z), METAL)
 for k in range(6):
     bx = PX0 + 30.0 + k * (PX1 - PX0 - 60.0) / 5
-    m.add(f"paper_bail_roller{k}", xcyl(4.5, bx - 8.0, bx + 8.0, BAIL_Y, BAIL_Z), CLEAR)
+    m.add(f"paper_bail_roller{k}", xcyl(4.5, bx - 8.0, bx + 8.0, BAIL_Y, BAIL_Z)
+          .faces("<X or >X").edges().fillet(1.0), RUBBER, angular=0.2)
+for k, sx in enumerate((-1, 1)):
+    xa, xb = (BAIL_ARM_X0, BAIL_ARM_X1) if sx > 0 else (-BAIL_ARM_X1, -BAIL_ARM_X0)
+    m.add(f"paper_bail_arm{k}", link(PLATEN_Y, PLATEN_Z, BAIL_Y, BAIL_Z, 8.0, xa, xb), METAL)
+    ha, hb = (PX1 + 0.5, BAIL_ARM_X1 + 1.5) if sx > 0 else (-BAIL_ARM_X1 - 1.5, -PX1 - 0.5)
+    m.add(f"paper_bail_pivot{k}", xcyl(6.5, ha, hb, PLATEN_Y, PLATEN_Z), DARK)
+
+# ------------------------------------------------------ the head and ribbon
+#
+# The carriage, the print head, and the ribbon cartridge, built at the head's
+# home: centered on the print line's middle, where head_anchor is centered.
+# The renderer moves every head_* and ribbon_* part along X with the head.
+# Offsets are from the print line (y = PAPER_Y, z = PLATEN_Z).
+#
+# The cartridge is the wide flat cassette on the carriage in front of the
+# head. Its two arms reach back past either side of the head to guide posts
+# by the platen, and the ribbon crosses between them, in front of the head's
+# nose and behind the paper. The color ribbon has four bands across its
+# height, from the top: yellow, red, blue, black.
+
+PAPER_Y     = PLATEN_Y - PLATEN_R
+RIBBON_Y0   = PAPER_Y - 1.2                # the ribbon's face toward the head
+RIBBON_T    = 0.4
+RIBBON_H    = 12.0
+RIBBON_HW   = 30.0                         # half the span between the guide posts
+RIBBON_BANDS = [("yellow", (0.950, 0.800, 0.080)), ("red",   (0.820, 0.080, 0.300)),
+                ("blue",   (0.080, 0.380, 0.800)), ("black", (0.030, 0.030, 0.035))]
+HEAD_RGB    = (0.050, 0.050, 0.055)
+SLED_RGB    = (0.300, 0.300, 0.310)
+FIN_RGB     = (0.420, 0.420, 0.430)
+CART_RGB    = (0.090, 0.090, 0.095)
+
+
+def head_box(x0, y0, z0, x1, y1, z1):
+    return box(x0, PAPER_Y + y0, PLATEN_Z + z0, x1, PAPER_Y + y1, PLATEN_Z + z1)
+
+
+HEAD_PARTS = {
+    "head_sled":   head_box(-24.0, -40.0, -30.0, 24.0, -2.0, -24.0).edges("|Z").fillet(2.0),
+    "head_column": head_box(-10.0, -27.0, -24.0, 10.0, -10.0, -15.0),
+    "head_body":   head_box(-13.0, -27.0, -15.0, 13.0, -5.0, 16.0).edges("|Y").fillet(1.5),
+    "head_nose":   head_box(-5.0, -5.0, -5.0, 5.0, -2.2, 5.0),
+}
+for name, solid in HEAD_PARTS.items():
+    m.add(name, solid, SLED_RGB if name in ("head_sled", "head_column") else HEAD_RGB)
+for k in range(5):
+    fx = -11.0 + k * 5.5
+    m.add(f"head_fin{k}", head_box(fx - 0.6, -25.0, 16.0, fx + 0.6, -9.0, 18.5), FIN_RGB)
+
+CART_Y0, CART_Y1 = -60.0, -28.0
+CART_Z0, CART_Z1 = -24.0, -12.0
+m.add("ribbon_cartridge", head_box(-55.0, CART_Y0, CART_Z0, 55.0, CART_Y1, CART_Z1)
+      .edges("|Z").fillet(6.0).edges(">Z").fillet(1.5), CART_RGB)
+for k, sx in enumerate((-1, 1)):
+    xa, xb = sorted((sx * (RIBBON_HW + 1.0), sx * (RIBBON_HW + 7.0)))
+    arm    = head_box(xa, CART_Y1 - 4.0, CART_Z1 - 6.0, xb, -3.0, CART_Z1 + 2.0).edges("|Y").fillet(1.0)
+    post   = head_box(xa, -6.0, CART_Z1 - 6.0, xb, -1.4, RIBBON_H * 0.5 + 2.0).edges("|Z").fillet(1.0)
+    m.add(f"ribbon_arm{k}", arm.union(post), CART_RGB)
+band_h = RIBBON_H / len(RIBBON_BANDS)
+for k, (band, rgb) in enumerate(RIBBON_BANDS):
+    z1 = RIBBON_H * 0.5 - k * band_h
+    m.add(f"ribbon_{band}", box(-RIBBON_HW - 1.0, RIBBON_Y0, PLATEN_Z + z1 - band_h,
+                                RIBBON_HW + 1.0, RIBBON_Y0 + RIBBON_T, PLATEN_Z + z1), rgb)
 
 # The pin-feed tractors at the ends of 9.5 in paper, behind the platen.
 for k, tx in enumerate((PCX - PAPER_W * 0.5 - 12.0, PCX + PAPER_W * 0.5 - 12.0)):
@@ -340,6 +417,30 @@ for i, k in enumerate(KEYS):
         cy, cz = to_model(y, SLAB_T + LAMP_H * 0.5)
         lamp_centers[name] = (lx + w * 0.5, cy, cz)
 
+# The legends, printed on the slab's top: each key's in front of it, flush
+# with its right end; the lamps' small marks behind them.
+KEY_LEGENDS  = {"power": "on/off", "select": "select", "quality": "print quality",
+                "linefeed": "line feed", "formfeed": "form feed"}
+LAMP_LEGENDS = {"lamp_error": "error", "lamp_power": "pwr",
+                "lamp_quality_0": "draft", "lamp_quality_1": "NLQ"}
+KEY_TEXT, LAMP_TEXT, TEXT_T = 3.4, 2.3, 0.3
+
+
+def panel_text(text, size, x, y, halign):
+    solid = cq.Workplane("XY").text(text, size, TEXT_T, font="Times New Roman", halign=halign, valign="top")
+    return tilt(solid.translate((x, y, SLAB_T - 0.05)))
+
+
+for i, k in enumerate(KEYS):
+    y = KEY_Y_BACK - i * KEY_PITCH
+    m.add(f"legend_key_{k}", panel_text(KEY_LEGENDS[k], KEY_TEXT, KEY_X1, y - KEY_D * 0.5 - 1.2, "right"), INK)
+    for j, (name, _) in enumerate(LAMPS.get(k, [])):
+        if name not in LAMP_LEGENDS:
+            continue
+        lx = LAMP_X0 + j * LAMP_W + LAMP_W * 0.5
+        m.add(f"legend_{name}", panel_text(LAMP_LEGENDS[name], LAMP_TEXT, lx, y + KEY_D * 0.5 + 3.4, "center"),
+              INK)
+
 # ----------------------------------------------------- the badge and legend
 #
 # At the left of the front face.
@@ -382,7 +483,6 @@ m.add("brand_anchor", tilt(box(BADGE_X0 + 4.0, 1.5, BADGE_Z0 + 4.0, BADGE_X0 + 5
 
 # The sheet comes up the platen's front, where the head strikes, and leaves
 # it going up at the front tangent.
-PAPER_Y = PLATEN_Y - PLATEN_R
 m.add("paper_anchor", box(PCX - PAPER_W * 0.5, PAPER_Y - 0.25, PLATEN_Z - 0.25,
                           PCX + PAPER_W * 0.5, PAPER_Y + 0.25, PLATEN_Z + 0.25), PAPER_KD)
 m.add("head_anchor",  box(PCX - PRINT_W * 0.5, PAPER_Y - 0.5, PLATEN_Z - 0.2,
@@ -407,9 +507,22 @@ for part in m.parts:
 
 def check_clearance():
     # The sheet stays inside the cover and clear of its flat front, and the
-    # head's box, as Printer3DScene::BuildHead draws it, stays under the
-    # cover.
+    # head and ribbon parts stay under the cover, in front of the sheet, and
+    # inside the well at both ends of the head's travel.
     bad = []
+    for p in m.parts:
+        if not (p.name.startswith("head_") or p.name.startswith("ribbon_")) or p.name == "head_anchor":
+            continue
+        bb = (p.solid.val() if hasattr(p.solid, "val") else p.solid).BoundingBox()
+        for hy in (bb.ymin, bb.ymax):
+            for hz in (bb.zmin - FOOT_H, bb.zmax - FOOT_H):
+                sy, sz = to_slab(hy, hz)
+                if sz > LID_Z0 - 1.0 and sy < pane_y1:
+                    bad.append((f"{p.name} crosses the cover's pane", hy, hz))
+        if bb.ymax > PAPER_Y - 0.5 - 0.2:          # the sheet lies 0.5 mm off the platen
+            bad.append((f"{p.name} touches the sheet", bb.ymax, bb.zmax))
+        if bb.xmax + PRINT_W * 0.5 > HOLE_HW - 1.0:
+            bad.append((f"{p.name} is outside the well", bb.xmax, bb.zmax))
     for y, z in paper_path():
         sy, sz = to_slab(y, z)
         r      = math.hypot(sy - CYL_Y, sz - CYL_Z)
@@ -418,12 +531,6 @@ def check_clearance():
             bad.append(("sheet crosses the cover's pane", y, z))
         if CYL_R - COVER_T - 1.0 < r < CYL_R + 1.0 and sz > LID_Z0 and not (COVER_A1 < a < REAR_A0):
             bad.append(("sheet crosses the shell", y, z))
-    py = PLATEN_Y - PLATEN_R
-    for hy, hz in ((py - 27.0, PLATEN_Z + 16.0), (py - 25.0, PLATEN_Z + 18.5), (py - 9.0, PLATEN_Z + 18.5),
-                   (py - 5.0, PLATEN_Z + 16.0), (py - 40.0, PLATEN_Z - 24.0)):
-        sy, sz = to_slab(hy, hz)
-        if sz > LID_Z0 - 1.0 and sy < pane_y1:
-            bad.append(("head crosses the cover's pane", hy, hz))
     return bad
 
 

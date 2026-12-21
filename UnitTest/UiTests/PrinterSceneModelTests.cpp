@@ -46,6 +46,8 @@ public:
         { "platen",         { -150.0f, 181.0f,  67.5f }, { 150.0f, 221.0f, 107.5f } },
         { "cover",          { -170.0f, 171.0f,  74.0f }, { 170.0f, 213.0f, 125.0f } },
         { "paper_bail_roller0", { -10.0f, 186.0f, 105.0f }, { 10.0f, 196.0f, 114.0f } },
+        { "head_body",      {  -13.0f, 155.0f,  70.0f }, {  13.0f, 177.0f, 101.0f } },
+        { "ribbon_yellow",  {  -30.0f, 179.8f,  90.0f }, {  30.0f, 180.2f,  93.0f } },
         { "lamp_power",     {  170.0f, 111.0f,  57.5f }, { 175.0f, 113.0f,  58.8f } },
         { "lamp_select",    {  170.0f,  98.0f,  57.5f }, { 175.0f, 100.0f,  58.8f } },
         { "lamp_error",     {  163.0f, 111.0f,  57.5f }, { 168.0f, 113.0f,  58.8f } },
@@ -158,10 +160,12 @@ public:
 
         Assert::AreEqual (S_OK, hr);
 
-        // The case and the platen are the body; the cover and the bail roller
-        // are clear; the five lamps are the lamps.
-        Assert::AreEqual (2 * kVertsPerBox,                       model.GetOpaqueVerts().size());
-        Assert::AreEqual (2 * kVertsPerBox,                       model.GetClearVerts().size());
+        // The case, the platen, and the bail roller are the body; the cover
+        // is clear; the head and the ribbon move with the head; the five
+        // lamps are the lamps.
+        Assert::AreEqual (3 * kVertsPerBox,                       model.GetOpaqueVerts().size());
+        Assert::AreEqual (kVertsPerBox,                           model.GetClearVerts().size());
+        Assert::AreEqual (2 * kVertsPerBox,                       model.GetHeadVerts().size());
         Assert::AreEqual (PrinterSceneModel::kLampCount * kVertsPerBox, model.GetLampVerts().size());
     }
 
@@ -192,7 +196,7 @@ public:
         Assert::AreEqual (S_OK, hr);
 
         for (const std::vector<Dxui3DRenderer::Vertex> * batch :
-             { &model.GetOpaqueVerts(), &model.GetClearVerts(), &model.GetLampVerts() })
+             { &model.GetOpaqueVerts(), &model.GetClearVerts(), &model.GetLampVerts(), &model.GetHeadVerts() })
         {
             for (const Dxui3DRenderer::Vertex & v : *batch)
             {
@@ -315,14 +319,14 @@ public:
         }
     }
 
-    TEST_METHOD (Missing_Bail_Still_Loads)
+    TEST_METHOD (Missing_Head_Parts_Still_Load)
     {
         PrinterSceneModel  model;
-        HRESULT            hr = Load (model, "paper_bail_roller0");
+        HRESULT            hr = Load (model, "head_body");
 
 
 
         Assert::AreEqual (S_OK, hr);
-        Assert::AreEqual (kVertsPerBox, model.GetClearVerts().size());
+        Assert::AreEqual (kVertsPerBox, model.GetHeadVerts().size());
     }
 };

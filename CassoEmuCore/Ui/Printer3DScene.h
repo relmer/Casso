@@ -106,11 +106,6 @@ private:
         int             targetH      = 0;
     };
 
-    static void  AppendBox  (std::vector<Vertex> & out,
-                             const float           lo[3],
-                             const float           hi[3],
-                             const float           rgb[3]);
-
     bool   TryGetTargetSize (int & outWidth, int & outHeight) const;
     void   BuildFrame       (const RECT & targetPx, int targetW, int targetH, Frame & frame) const;
     void   BuildWorld       (float out[16]) const;

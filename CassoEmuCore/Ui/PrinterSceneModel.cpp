@@ -21,6 +21,7 @@ void PrinterSceneModel::Clear()
     m_opaque.clear();
     m_clear.clear();
     m_lamp.clear();
+    m_head.clear();
 
     m_lamps       = {};
     m_paperLine   = {};
@@ -88,8 +89,8 @@ PrinterLine PrinterSceneModel::MakeLine (const Box & box)
 //  PrinterSceneModel::Load
 //
 //  Splits the triangles by material name. Markers are measured and dropped;
-//  the cover and the paper bail go to the clear batch; each lamp has a
-//  separate range; everything else is the opaque body, with the desk scene's finish
+//  the cover goes to the clear batch; the head and ribbon parts go to the
+//  head batch; each lamp has a separate range; everything else is the opaque body, with the desk scene's finish
 //  markers applied. A model without one of the parts the scene places
 //  things against fails, and the model is left empty rather than half
 //  loaded.
@@ -151,10 +152,16 @@ HRESULT PrinterSceneModel::Load (std::span<const uint8_t> meshBlob)
             continue;
         }
 
-        if (part == s_kpszCover || part.rfind (s_kpszPaperBail, 0) == 0)
+        if (part == s_kpszCover)
         {
-            hasCover = hasCover || part == s_kpszCover;
+            hasCover = true;
             DeskSceneModel::AppendLitTri (m_clear, tri, corners);
+            continue;
+        }
+
+        if (part.rfind (s_kpszHeadPrefix, 0) == 0 || part.rfind (s_kpszRibbonPrefix, 0) == 0)
+        {
+            DeskSceneModel::AppendLitTri (m_head, tri, corners);
             continue;
         }
 
@@ -280,7 +287,7 @@ void PrinterSceneModel::ComputeBounds()
 
 
 
-    for (const std::vector<Dxui3DRenderer::Vertex> * batch : { &m_opaque, &m_clear, &m_lamp })
+    for (const std::vector<Dxui3DRenderer::Vertex> * batch : { &m_opaque, &m_clear, &m_lamp, &m_head })
     {
         for (const Dxui3DRenderer::Vertex & v : *batch)
         {
