@@ -48,6 +48,8 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Erase the written stretch from the data a half track to either side of a
+  disk write, as a real drive's head does.
 
 #### Casso Explorer
 

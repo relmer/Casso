@@ -51,6 +51,7 @@ Disk2NibbleEngine::~Disk2NibbleEngine()
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
     CommitPendingWrite();
+    TrimNeighbors();
 
     m_disk             = disk;
     m_bitPos           = 0;
@@ -102,6 +103,7 @@ void Disk2NibbleEngine::SetWriteMode (bool q7)
     if (!q7)
     {
         CommitPendingWrite();
+        TrimNeighbors();
 
         m_isWritePrepared = false;
     }
@@ -169,6 +171,7 @@ void Disk2NibbleEngine::SetCurrentTrack (int track)
         // located -- which on a tight RWTS read loop frequently times
         // out and reports a checksum error.
         CommitPendingWrite();
+        TrimNeighbors();
 
         angle             = GetAngle();
         m_currentTrack    = clamped;
@@ -407,6 +410,7 @@ void Disk2NibbleEngine::RecordFluxWriteBit (uint8_t bit)
     }
 
     m_burstBits.push_back (bit);
+    NoteWrittenCell();
 }
 
 
@@ -437,6 +441,55 @@ void Disk2NibbleEngine::PrepareWrite()
 
     (void) m_disk->PrepareQuarterTrackWrite (m_currentTrack, kUnformattedTrackBits);
     ResolveSlot();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteWrittenCell
+//
+//  A write is counted cell by cell from the angle of its first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::NoteWrittenCell()
+{
+    if (m_trimCells == 0)
+    {
+        m_trimStart = GetAngle();
+    }
+
+    m_trimCells++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrimNeighbors
+//
+//  Called as a write ends: DiskImage::TrimNeighborBands erases the written
+//  stretch from the data a half track to either side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::TrimNeighbors()
+{
+    size_t  turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+
+
+
+    if (m_trimCells > 0 && m_disk != nullptr && turn > 0)
+    {
+        m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells) / static_cast<double> (turn)));
+    }
+
+    m_trimCells = 0;
 }
 
 
@@ -537,6 +590,7 @@ void Disk2NibbleEngine::Reset()
 
 
     CommitPendingWrite();
+    TrimNeighbors();
 
     m_motorOn         = false;
     m_writeMode       = false;
@@ -656,6 +710,7 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
 
         if (writing)
         {
+            NoteWrittenCell();
             m_disk->WriteBit (m_slot, m_bitPos, bit);
         }
 
@@ -824,6 +879,7 @@ void Disk2NibbleEngine::StepLss()
         {
             if (writing)
             {
+                NoteWrittenCell();
                 m_disk->WriteBit (m_slot, m_bitPos, outBit);
             }
 

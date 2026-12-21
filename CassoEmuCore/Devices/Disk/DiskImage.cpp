@@ -252,6 +252,82 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TrimNeighborBands
+//
+//  A write's band overlaps the edge of data centered two quarter tracks to
+//  either side, and a head there no longer reads that stretch. Here that
+//  stretch of the neighbor's turn is erased: `start` and `share` are the
+//  write's first cell and length as parts of a turn. A position that maps to
+//  the written slot, or to a slot centered elsewhere, is skipped, so a write
+//  to a whole track of a sector image trims nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
+{
+    constexpr int    kBandReach = 2;
+    int              written    = ResolveQuarterTrack (quarterTrack);
+    int              neighbor   = 0;
+    int              slot       = -1;
+    size_t           bits       = 0;
+    size_t           first      = 0;
+    size_t           count      = 0;
+    size_t           i          = 0;
+    size_t           at         = 0;
+    uint64_t         turn       = 0;
+    vector<uint8_t>  blank;
+
+
+
+    if (IsWriteProtected() || share <= 0.0)
+    {
+        return;
+    }
+
+    for (neighbor = quarterTrack - kBandReach; neighbor <= quarterTrack + kBandReach; neighbor += 2 * kBandReach)
+    {
+        slot = ResolveQuarterTrack (neighbor);
+
+        if (slot < 0 || slot == written || GetSlotCenter (slot) != neighbor)
+        {
+            continue;
+        }
+
+        if (GetTrackKind (slot) == TrackKind::Flux)
+        {
+            turn = m_fluxTracks[slot].GetRevolutionTicks();
+
+            blank.assign (static_cast<size_t> (share * static_cast<double> (turn * FluxTrack::kCellDenominator / FluxTrack::kCellNumerator)), 0);
+            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)), blank);
+            continue;
+        }
+
+        bits  = m_trackBitCounts[slot];
+        first = static_cast<size_t> (start * static_cast<double> (bits));
+        count = std::min (bits, static_cast<size_t> (std::ceil (share * static_cast<double> (bits))));
+
+        for (i = 0; i < count; i++)
+        {
+            at = (first + i) % bits;
+
+            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~(0x80 >> (at & 7)));
+        }
+
+        if (count > 0)
+        {
+            m_trackDirty[slot]        = true;
+            m_trackGuestWritten[slot] = true;
+            m_dirty                   = true;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetSlotCenter
 //
 ////////////////////////////////////////////////////////////////////////////////

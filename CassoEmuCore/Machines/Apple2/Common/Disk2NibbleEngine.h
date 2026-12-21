@@ -234,6 +234,8 @@ private:
     uint8_t  StepFluxPulse      ();
     void     RecordFluxWriteBit (uint8_t bit);
     void     PrepareWrite       ();
+    void     NoteWrittenCell    ();
+    void     TrimNeighbors      ();
 
     DiskImage *  m_disk          = nullptr;
     int          m_currentTrack  = 0;
@@ -244,6 +246,11 @@ private:
 
     // Whether the write under way has its slot from the disk yet.
     bool         m_isWritePrepared = false;
+
+    // The cells written since the write began, and the angle of the first,
+    // for the trim of neighboring data when the write ends.
+    size_t       m_trimCells       = 0;
+    double       m_trimStart       = 0;
 
     // Logic State Sequencer registers. m_lssState is the 4-bit P6
     // sequencer state (high nibble of the ROM command); m_lssClock is
