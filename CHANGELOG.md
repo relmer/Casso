@@ -14,6 +14,11 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- Add a camera control to the printer window. Turn the printer with a drag,
+  Shift+scroll, or the control at the bottom right, and reset the view with
+  its center button.
+- Light the ImageWriter II's print quality lamps to match the quality a
+  program selects.
 
 #### Casso Explorer
 
@@ -26,6 +31,13 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Start new setups on the Apple //e Enhanced.
+- Replace the printer window's text buttons with an icon toolbar, and add a
+  status bar with the printer state, page number, and zoom.
+- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
+  cartridge, and key labels.
+- Draw flat fanfold paper in the printer window on flat themes.
+- Reopen the printer window where it was closed.
+- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
 - Make color the default monitor color on every machine.
 - Auto-hide the drives by default, and hide them half a second after the
   pointer moves off them.
