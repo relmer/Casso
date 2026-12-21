@@ -426,18 +426,18 @@ namespace DebuggerTests
             pane.Apply (trace);
 
             pane.ProvideRow (0, cells);
-            Assert::IsTrue   (cells[0].text.starts_with (L"Start "), cells[0].text.c_str());
+            Assert::IsTrue   (cells[0].text.starts_with (L"100") && cells[0].text.ends_with (L"  Start"), cells[0].text.c_str());
             Assert::AreEqual (kMarkRow, cells[4].background);
-            Assert::IsNull   (cells[0].icon.get(), L"the word in place of the marker");
             Assert::AreEqual ((size_t) 1, cells[0].colorRanges.size());
+            Assert::AreEqual ((int) cells[0].text.size() - 5, std::get<0> (cells[0].colorRanges[0]));
             Assert::AreEqual (kMarkWord, std::get<2> (cells[0].colorRanges[0]));
 
             pane.ProvideRow (1, cells);
-            Assert::IsFalse  (cells[0].text.starts_with (L"Start "));
+            Assert::IsFalse  (cells[0].text.ends_with (L"Start"));
             Assert::AreNotEqual (kMarkRow, cells[4].background);
 
             pane.ProvideRow (2, cells);
-            Assert::IsTrue   (cells[0].text.starts_with (L"End   "), L"padded to line up with Start");
+            Assert::IsTrue   (cells[0].text.starts_with (L"110") && cells[0].text.ends_with (L"  End"), L"the count first, lined up with every other row");
         }
 
 

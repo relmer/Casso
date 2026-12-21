@@ -55,7 +55,6 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 {
     static constexpr uint64_t  kMaxRows = INT_MAX - 64;
     uint64_t                   total    = std::min (trace.total, kMaxRows);
-    bool                       resized  = total != m_total || trace.next.size() != m_next.size();
 
 
 
@@ -66,10 +65,10 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
     m_markStart = trace.markStart;
     m_markEnd   = trace.markEnd;
 
-    if (resized)
-    {
-        m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
-    }
+    //  Set on every update, not only when the count changes: a full buffer
+    //  has a fixed count while its entries move, and the list redraws its
+    //  rows only when the count is set.
+    m_list->SetVirtualRowCount ((int) (m_total + m_next.size()));
 }
 
 
@@ -312,14 +311,14 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
     isStart = m_markStart.has_value() && *m_markStart == record->cycles;
     isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
 
-    //  The word replaces the marker at the column's left edge, padded so the
-    //  cycles of both mark rows line up.
+    //  The word follows the cycle count, so the counts of the mark rows line
+    //  up with every other row's.
     if (isStart || isEnd)
     {
-        word        = isStart ? L"Start" : L"End";
-        out[0].icon = nullptr;
-        out[0].text = std::format (L"{:<6}{}", word, out[0].text);
-        out[0].colorRanges.push_back ({ 0, (int) word.size(), m_markWord });
+        word         = isStart ? L"Start" : L"End";
+        out[0].text += L"  ";
+        out[0].colorRanges.push_back ({ (int) out[0].text.size(), (int) (out[0].text.size() + word.size()), m_markWord });
+        out[0].text += word;
 
         for (DxuiListView::Cell & cell : out)
         {
