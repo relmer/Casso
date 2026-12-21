@@ -226,22 +226,28 @@ for k, sx in enumerate((-1, 1)):
 # The renderer moves every head_* and ribbon_* part along X with the head.
 # Offsets are from the print line (y = PAPER_Y, z = PLATEN_Z).
 #
-# The cartridge is the wide flat cassette on the carriage in front of the
-# head. Its two arms reach back past either side of the head to guide posts
-# by the platen, and the ribbon crosses between them, in front of the head's
-# nose and behind the paper. The color ribbon has four bands across its
-# height, from the top: yellow, red, blue, black.
+# The cartridge is a black cassette riding on the carriage, about a third of
+# the well wide. Its body is in front of the head, widest there, and narrows
+# toward the platen to two short arms either side of the head, which stands
+# in a notch at the middle of the cassette's rear. The ribbon crosses between
+# the arms' guide posts, in front of the head's nose and behind the paper.
+# The color ribbon has four bands across its height, from the top: yellow,
+# red, blue, black. The head is a round can, its axis toward the platen,
+# with a brass band where its flex cable wraps it. The cassette, the head,
+# and the ribbon are centered on the print line's height, so the ribbon runs
+# level from one arm, across the nose, to the other. The cassette sits on
+# the carriage's deck.
 
 PAPER_Y     = PLATEN_Y - PLATEN_R
 RIBBON_Y0   = PAPER_Y - 1.2                # the ribbon's face toward the head
 RIBBON_T    = 0.4
 RIBBON_H    = 12.0
-RIBBON_HW   = 30.0                         # half the span between the guide posts
+RIBBON_HW   = 21.0                         # half the span between the guide posts
 RIBBON_BANDS = [("yellow", (0.950, 0.800, 0.080)), ("red",   (0.820, 0.080, 0.300)),
                 ("blue",   (0.080, 0.380, 0.800)), ("black", (0.030, 0.030, 0.035))]
 HEAD_RGB    = (0.050, 0.050, 0.055)
 SLED_RGB    = (0.300, 0.300, 0.310)
-FIN_RGB     = (0.420, 0.420, 0.430)
+BRASS_RGB   = (0.560, 0.470, 0.200)
 CART_RGB    = (0.090, 0.090, 0.095)
 
 
@@ -249,32 +255,44 @@ def head_box(x0, y0, z0, x1, y1, z1):
     return box(x0, PAPER_Y + y0, PLATEN_Z + z0, x1, PAPER_Y + y1, PLATEN_Z + z1)
 
 
+def head_can(r, y0, y1, zc):
+    return (cq.Workplane("XZ").circle(r).extrude(y0 - y1)
+            .translate((0.0, PAPER_Y + y0, PLATEN_Z + zc)))
+
+
+HEAD_R, HEAD_ZC = 14.0, 0.0
 HEAD_PARTS = {
     "head_sled":   head_box(-24.0, -40.0, -30.0, 24.0, -2.0, -24.0).edges("|Z").fillet(2.0),
-    "head_column": head_box(-10.0, -27.0, -24.0, 10.0, -10.0, -15.0),
-    "head_body":   head_box(-13.0, -27.0, -15.0, 13.0, -5.0, 16.0).edges("|Y").fillet(1.5),
-    "head_nose":   head_box(-5.0, -5.0, -5.0, 5.0, -2.2, 5.0),
+    "head_column": head_box(-10.0, -27.0, -24.0, 10.0, -10.0, -10.0),
+    "head_body":   head_can(HEAD_R, -27.0, -7.0, HEAD_ZC).edges().fillet(1.2),
+    "head_nose":   head_box(-5.0, -7.0, -5.0, 5.0, -2.2, 5.0),
+    "head_deck":   head_box(-44.0, -60.0, -24.0, 44.0, -33.0, -8.0).edges("|Z").fillet(2.0),
 }
 for name, solid in HEAD_PARTS.items():
-    m.add(name, solid, SLED_RGB if name in ("head_sled", "head_column") else HEAD_RGB)
-for k in range(5):
-    fx = -11.0 + k * 5.5
-    m.add(f"head_fin{k}", head_box(fx - 0.6, -25.0, 16.0, fx + 0.6, -9.0, 18.5), FIN_RGB)
+    m.add(name, solid, SLED_RGB if name in ("head_sled", "head_column", "head_deck") else HEAD_RGB)
+m.add("head_band", head_can(HEAD_R + 0.3, -22.0, -18.0, HEAD_ZC), BRASS_RGB)
 
-CART_HW          = 72.0
-CART_Y0, CART_Y1 = -66.0, -28.0
-CART_Z0, CART_Z1 = -24.0, -12.0
-m.add("ribbon_cartridge", head_box(-CART_HW, CART_Y0, CART_Z0, CART_HW, CART_Y1, CART_Z1)
-      .edges("|Z").fillet(6.0).edges(">Z").fillet(1.5), CART_RGB)
-# The ribbon advance knob on the cassette's lid.
-KNOB_X, KNOB_Y = -CART_HW + 22.0, (CART_Y0 + CART_Y1) * 0.5
-m.add("ribbon_knob", cq.Workplane("XY").circle(7.0).extrude(3.5)
-      .translate((KNOB_X, PAPER_Y + KNOB_Y, PLATEN_Z + CART_Z1)).edges(">Z").fillet(0.8), SLED_RGB)
+CART_HW          = 56.0
+CART_Y0, CART_Y1 = -66.0, -12.0
+CART_Z0, CART_Z1 = -8.0, 8.0
+NOTCH_HW, NOTCH_Y = HEAD_R + 2.0, -31.0
+CART_PLAN = [(-NOTCH_HW - 14.0, CART_Y1), (-NOTCH_HW, CART_Y1), (-NOTCH_HW, NOTCH_Y), (NOTCH_HW, NOTCH_Y),
+             (NOTCH_HW, CART_Y1), (NOTCH_HW + 14.0, CART_Y1), (CART_HW, -36.0), (CART_HW, -56.0),
+             (CART_HW - 10.0, CART_Y0), (-CART_HW + 10.0, CART_Y0), (-CART_HW, -56.0), (-CART_HW, -36.0)]
+cart = (cq.Workplane("XY").polyline(CART_PLAN).close().extrude(CART_Z1 - CART_Z0)
+        .translate((0.0, PAPER_Y, PLATEN_Z + CART_Z0)).edges("|Z").fillet(2.0).edges(">Z").fillet(1.2))
+# The raised lid over the folded ribbon, in front of the notch.
+lid  = (head_box(-CART_HW + 12.0, CART_Y0 + 6.0, CART_Z1 - 1.0, CART_HW - 12.0, NOTCH_Y - 3.0, CART_Z1 + 3.0)
+        .edges("|Z").fillet(5.0).edges(">Z").fillet(1.5))
+m.add("ribbon_cartridge", cart.union(lid), CART_RGB)
+# The ribbon advance knob, on the cassette's left arm.
+KNOB_X, KNOB_Y = -NOTCH_HW - 9.0, -22.0
+m.add("ribbon_knob", cq.Workplane("XY").circle(5.0).extrude(6.0)
+      .translate((KNOB_X, PAPER_Y + KNOB_Y, PLATEN_Z + CART_Z1)).edges(">Z").fillet(0.8), CART_RGB)
 for k, sx in enumerate((-1, 1)):
-    xa, xb = sorted((sx * (RIBBON_HW + 1.0), sx * (RIBBON_HW + 7.0)))
-    arm    = head_box(xa, CART_Y1 - 4.0, CART_Z1 - 6.0, xb, -3.0, CART_Z1 + 2.0).edges("|Y").fillet(1.0)
-    post   = head_box(xa, -6.0, CART_Z1 - 6.0, xb, -1.4, RIBBON_H * 0.5 + 2.0).edges("|Z").fillet(1.0)
-    m.add(f"ribbon_arm{k}", arm.union(post), CART_RGB)
+    xa, xb = sorted((sx * (RIBBON_HW + 1.0), sx * (RIBBON_HW + 6.0)))
+    post   = head_box(xa, CART_Y1 - 1.0, CART_Z0, xb, -1.4, RIBBON_H * 0.5 + 2.0).edges("|Z").fillet(1.0)
+    m.add(f"ribbon_arm{k}", post, CART_RGB)
 band_h = RIBBON_H / len(RIBBON_BANDS)
 for k, (band, rgb) in enumerate(RIBBON_BANDS):
     z1 = RIBBON_H * 0.5 - k * band_h
@@ -435,7 +453,10 @@ KEY_TEXT, LAMP_TEXT, TEXT_T = 3.4, 2.3, 0.3
 
 
 def panel_text(text, size, x, y, halign):
-    solid = cq.Workplane("XY").text(text, size, TEXT_T, font="Times New Roman", halign=halign, valign="top")
+    # The panel's legends are a condensed oblique sans; Arial Narrow Italic
+    # is the nearest face Windows installs.
+    solid = cq.Workplane("XY").text(text, size, TEXT_T, font="Arial Narrow", kind="italic",
+                                    fontPath="C:/Windows/Fonts/ARIALNI.TTF", halign=halign, valign="top")
     return tilt(solid.translate((x, y, SLAB_T - 0.05)))
 
 

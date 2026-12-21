@@ -93,29 +93,14 @@ Ka 0 0 0
 Kd 0.05 0.05 0.055
 d 1
 
-newmtl head_fin0
+newmtl head_deck
 Ka 0 0 0 
-Kd 0.42 0.42 0.43
+Kd 0.3 0.3 0.31
 d 1
 
-newmtl head_fin1
+newmtl head_band
 Ka 0 0 0 
-Kd 0.42 0.42 0.43
-d 1
-
-newmtl head_fin2
-Ka 0 0 0 
-Kd 0.42 0.42 0.43
-d 1
-
-newmtl head_fin3
-Ka 0 0 0 
-Kd 0.42 0.42 0.43
-d 1
-
-newmtl head_fin4
-Ka 0 0 0 
-Kd 0.42 0.42 0.43
+Kd 0.56 0.47 0.2
 d 1
 
 newmtl ribbon_cartridge
@@ -125,7 +110,7 @@ d 1
 
 newmtl ribbon_knob
 Ka 0 0 0 
-Kd 0.3 0.3 0.31
+Kd 0.09 0.09 0.095
 d 1
 
 newmtl ribbon_arm0
