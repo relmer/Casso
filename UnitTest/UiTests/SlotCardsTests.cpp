@@ -386,6 +386,39 @@ public:
     }
 
 
+    //  A slot whose running card differs from settings lists the running
+    //  card until a card is picked for it; then it lists the card picked.
+    TEST_METHOD (Page_ListsTheCardPickedForASlotWithARunningCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        int                 profile = -1;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+        page.SelectSlot (4);
+
+        Assert::AreNotEqual (std::wstring (L"ProFile interface card"), page.GetCardDropdown().GetItems()[(size_t) page.GetCardDropdown().GetSelectedIndex()]);
+
+        for (size_t i = 0; i < page.GetCardDropdown().GetItems().size(); i++)
+        {
+            if (page.GetCardDropdown().GetItems()[i] == L"ProFile interface card")
+            {
+                profile = (int) i;
+            }
+        }
+
+        Assert::IsTrue (profile >= 0);
+        page.ChooseCard (profile);
+
+        Assert::AreEqual (std::wstring (L"ProFile interface card"), page.GetCardDropdown().GetItems()[(size_t) page.GetCardDropdown().GetSelectedIndex()]);
+    }
+
+
     //  A chain card has a number of drives connected, from none to its
     //  limit.
     TEST_METHOD (Page_SetsHowManyDrivesAChainHas)

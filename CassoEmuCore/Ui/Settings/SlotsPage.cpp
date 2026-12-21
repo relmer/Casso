@@ -1723,9 +1723,17 @@ void SlotsPage::ChooseCard (int choice)
 void SlotsPage::ApplyCard (const std::string & device)
 {
     std::wstring  error;
-    HRESULT       hr = m_state->SetSlotCard (m_selectedSlot, device, error);
+    HRESULT       hr     = m_state->SetSlotCard (m_selectedSlot, device, error);
+    int           change = GetRunningChange (m_selectedSlot);
 
 
+
+    //  The slot lists the card picked from here on, the one OK applies,
+    //  and not the running card it listed when the sheet opened.
+    if (SUCCEEDED (hr) && change >= 0)
+    {
+        m_runningChanges.erase (m_runningChanges.begin() + change);
+    }
 
     OnEdited (hr, error);
 
