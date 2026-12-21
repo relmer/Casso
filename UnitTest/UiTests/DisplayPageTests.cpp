@@ -179,7 +179,6 @@ public:
         SettingsPanelState           state;
         SettingsPanelState           iic;
         SettingsPanelState::Stage    running;
-        DxuiKeyEvent                 down;
 
 
 
@@ -196,8 +195,10 @@ public:
         page.Rebuild();
         Assert::AreEqual ((int) SettingsColorMode::Green, page.GetMonitorDropdown().GetSelectedIndex(), L"the //c's monitor is green");
 
-        down.vk = VK_DOWN;
-        page.GetMonitorDropdown().OnKey (down);
+        page.GetMonitorDropdown().SetFocused (true);
+        page.GetMonitorDropdown().Open();
+        page.GetMonitorDropdown().HandleKey (VK_DOWN);
+        page.GetMonitorDropdown().HandleKey (VK_RETURN);
         Assert::AreEqual ((int) SettingsColorMode::Amber, (int) state.GetPrefs().colorMode, L"the edit lands in the //c's stage");
 
         state.ImportStage (running);
