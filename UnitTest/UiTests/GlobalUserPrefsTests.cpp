@@ -658,6 +658,16 @@ public:
         hr = loaded.Load (L"C:\\Casso", fs);
         AssertSucceeded (hr);
         Assert::AreEqual (string ("mine"), loaded.debugger.layout, L"a change of its own is written");
+
+        //  Changed back to what it read: the file has "mine", and the save
+        //  writes this object's value over it.
+        bystander.debugger.layout = "";
+        hr = bystander.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+        Assert::AreEqual (string (""), loaded.debugger.layout, L"a change back is written too");
     }
 
 

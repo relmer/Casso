@@ -282,6 +282,7 @@ struct GlobalUserPrefs
     // What the debugger keeps between sessions, under the same keys as before.
     DebuggerSettings  debugger;
     DebuggerSettings  debuggerAsRead;     // `debugger` as FromJson read it; while the two are equal a save writes the file's
+    mutable bool      isDebuggerChanged = false;   // a save found `debugger` changed; from then on every save writes this object's
 
     // Master output volume (the chrome toolbar's slider + mute): one gain over
     // the completed audio mix, so speaker, drives, printer, and Mockingboard
@@ -343,6 +344,12 @@ struct GlobalUserPrefs
     //  two of them, and the one that skipped it wiped the debugger placements
     //  of every instance but its own.
     void        MergeUntouched (const GlobalUserPrefs & onDisk);
+
+    //  Marks the debugger settings as this object's once they differ from
+    //  what was read. Each writer calls it before copying this object, so a
+    //  setting changed and then changed back is written, not replaced by the
+    //  file's in-between value.
+    void        NoteDebuggerChange () const { isDebuggerChanged = isDebuggerChanged || !(debugger == debuggerAsRead); }
 
     JsonValue   ToJson   () const;
     HRESULT     FromJson (const JsonValue & v);

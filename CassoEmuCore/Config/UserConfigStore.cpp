@@ -2371,6 +2371,9 @@ HRESULT UserConfigStore::BuildCombinedJson (
             hrGlobal = onDisk.FromJson (*existingGlobal);
         }
 
+        prefs->NoteDebuggerChange();
+        merged.isDebuggerChanged = prefs->isDebuggerChanged;
+
         if (SUCCEEDED (hrGlobal))
         {
             merged.MergeUntouched (onDisk);

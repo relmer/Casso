@@ -1090,6 +1090,9 @@ HRESULT GlobalUserPrefs::Save (
     //  triggered by something else never moves another window.
     hrDisk = onDisk.Load (baseDir, fs);
 
+    NoteDebuggerChange();
+    merged.isDebuggerChanged = isDebuggerChanged;
+
     if (SUCCEEDED (hrDisk))
     {
         merged.MergeUntouched (onDisk);
@@ -1158,14 +1161,13 @@ Error:
 //  Placements this object never set come back from the file. A key is this
 //  object's only once a window of THIS instance was put somewhere, which
 //  Touch marks; every other key takes the file's value. The debugger
-//  settings come back from the file too while they are as this object read
-//  them.
+//  settings come back from the file too until a save finds them changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void GlobalUserPrefs::MergeUntouched (const GlobalUserPrefs & onDisk)
 {
-    if (debugger == debuggerAsRead)
+    if (!isDebuggerChanged && debugger == debuggerAsRead)
     {
         debugger = onDisk.debugger;
     }
