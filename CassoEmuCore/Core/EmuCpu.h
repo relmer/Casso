@@ -100,6 +100,8 @@ public:
     void             EnableTrace     (size_t capacity)  { m_cpu6502->EnableTrace (capacity); }
     bool             IsTraceEnabled  () const           { return m_cpu6502->IsTraceEnabled (); }
     void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTracePcs (outPcs); }
+    void             GetTraceSteps   (std::vector<CpuTraceStep> & outSteps) const { m_cpu6502->GetTraceSteps (outSteps); }
+    bool             IsLegalOpcode   (Byte opcode) const { return m_cpu6502->GetMicrocode (opcode).isLegal; }
     uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTraceCount (); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,

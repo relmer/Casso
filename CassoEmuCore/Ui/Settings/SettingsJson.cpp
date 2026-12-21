@@ -513,7 +513,6 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
-    SettingsColorMode   monitorColor   = SettingsColorMode::Color;
 
 
 
@@ -525,18 +524,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
 
     outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
     outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
-
-    // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
-    // Every other field's default is a constant, so the struct can carry it;
-    // this one is a property of the tube the machine ships with, which only
-    // the merged document knows. Seeded before the guard below so a machine
-    // with no saved block at all still opens Settings showing what is
-    // actually on screen. It used to open showing Color, and since the sheet
-    // applies every page on OK, changing the speed dropped the picture out of
-    // green.
-    monitorColor       = (SettingsColorMode) MonitorCatalog::PhosphorSettingsIndex (
-                             MonitorCatalog::ForMachineJson (mergedJson));
-    outPrefs.colorMode = monitorColor;
+    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
     BAIL_OUT_IF (!hasUiPrefs, S_OK);
@@ -546,8 +534,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
         SettingsSpeedMode::Authentic);
 
     outPrefs.colorMode = ColorFromString (
-        GetStringOpt (*uiObj, "colorMode", ColorToString (monitorColor)),
-        monitorColor);
+        GetStringOpt (*uiObj, "colorMode", "color"),
+        SettingsColorMode::Color);
 
     outPrefs.writeMode = WriteModeFromString (
         GetStringOpt (*uiObj, "writeMode", "buffer-and-flush"),
@@ -1406,7 +1394,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
         {
             continue;
         }
@@ -1744,6 +1732,11 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
     }
 
+    if (!prefs.accelerator)
+    {
+        root.emplace_back (kpszAcceleratorKey, JsonValue (false));
+    }
+
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
 
     result = JsonValue (std::move (root));
@@ -1838,6 +1831,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
         && a.noSlotClock            == b.noSlotClock
+        && a.accelerator            == b.accelerator
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

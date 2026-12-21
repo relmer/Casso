@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/TrackMeasures.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
@@ -110,6 +111,38 @@ public:
         Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (0.0));
         Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (2.0));
         Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (230.0));
+    }
+
+    //  A turn counted in the Apple's cycles, as a //c counted its drive on
+    //  2026-12-17: 203,740 and 203,656 cycles, 199.65 and 199.57 ms at
+    //  kCyclesPerMs, within 0.1% of the 199.58 to 199.78 ms timed by the
+    //  PC's clock that day. The bits are the cycles over 4 whatever the
+    //  clock, and a count far from a turn is the default.
+    TEST_METHOD (BitsPerTurn_FromACycleCount_AreTheCyclesOver4)
+    {
+        Assert::AreEqual (199.65, std::round (203740.0 / TrackMeasures::kCyclesPerMs * 100.0) / 100.0);
+        Assert::AreEqual (199.57, std::round (203656.0 / TrackMeasures::kCyclesPerMs * 100.0) / 100.0);
+        Assert::AreEqual (50935, TrackMeasures::GetBitsPerTurn (203740.0 / TrackMeasures::kCyclesPerMs));
+        Assert::AreEqual (50914, TrackMeasures::GetBitsPerTurn (203656.0 / TrackMeasures::kCyclesPerMs));
+        Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (0.0 / TrackMeasures::kCyclesPerMs));
+        Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (102000.0 / TrackMeasures::kCyclesPerMs), L"A count of half a turn");
+        Assert::AreEqual (TrackLayoutWriter::kDefaultBits, TrackMeasures::GetBitsPerTurn (408000.0 / TrackMeasures::kCyclesPerMs), L"A count of two turns");
+    }
+
+    //  A track whose second read didn't wait on a marker from its first, as on
+    //  a blank disk's track 0, isn't timed.
+    TEST_METHOD (ATrackWithNoMarker_IsntTimed)
+    {
+        CassoLinkCapture::Position  track;
+
+        track.reads    = { std::vector<Byte> (13000, 0xFF), std::vector<Byte> (13000, 0xFF), std::vector<Byte> (13000, 0xFF) };
+        track.delays   = { 0, 1, 0 };
+        track.syncFrom = -1;
+
+        Assert::AreEqual (0.0, CassoLinkCapture::TimeTrack (track));
+
+        track.syncFrom = 0;
+        Assert::AreEqual (0.0, CassoLinkCapture::TimeTrack (track), L"A marker to wait on is needed too");
     }
 
     //  A track with no sector 0 and a track whose turn can't fit 16 sectors

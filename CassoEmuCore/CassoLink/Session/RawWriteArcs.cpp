@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoLink/Session/RawWriteArcs.h"
+#include "CassoLink/Session/RawWritePass.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -52,6 +53,21 @@ void RawWriteArcs::Find (std::span<const Source> sources, std::vector<RawWriteAr
 ////////////////////////////////////////////////////////////////////////////////
 
 void RawWriteArcs::Split (const RawWriteStream & stream, std::vector<RawWriteArc> & outArcs, size_t & outTurn)
+{
+    SplitWithBlank (stream, kBlankPercent, outArcs, outTurn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::SplitWithBlank
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::SplitWithBlank (const RawWriteStream & stream, size_t blankPercent, std::vector<RawWriteArc> & outArcs, size_t & outTurn)
 {
     using Run = std::pair<size_t, size_t>;
 
@@ -114,7 +130,7 @@ void RawWriteArcs::Split (const RawWriteStream & stream, std::vector<RawWriteArc
         }
     }
 
-    if (gaps.empty() || blank * kPercent < outTurn * kBlankPercent)
+    if (gaps.empty() || blank * kPercent < outTurn * blankPercent)
     {
         return;
     }
@@ -814,7 +830,9 @@ bool RawWriteArcs::Plan (const RawWriteArcGroup & group, double lean, RawWriteAr
 //  RawWriteArcs::FindOverwritten
 //
 //  Of two arcs at one angle and less than a full track apart, the one found
-//  at fewer positions, or the shorter, is dropped: a read between two arcs
+//  at fewer positions, or the shorter, is dropped. One much shorter than the
+//  other is a part of an arc, and is dropped wherever it is found: a read
+//  between two arcs
 //  mixes them into bytes that match neither. When the one dropped was found
 //  at kRealPositions or more it is data on the disk, and the pair is listed.
 //
@@ -830,7 +848,8 @@ void RawWriteArcs::FindOverwritten (const RawWriteArcPlan & plan, const std::vec
         {
             const RawWriteArcPlan::Arc  & first   = plan.arcs[one];
             const RawWriteArcPlan::Arc  & second  = plan.arcs[other];
-            bool                          isFirst = found[one] != found[other] ? found[one] > found[other] : first.cells >= second.cells;
+            bool                          isPart  = (double) std::min (first.cells, second.cells) < kSameLength * (double) std::max (first.cells, second.cells);
+            bool                          isFirst = !isPart && found[one] != found[other] ? found[one] > found[other] : first.cells >= second.cells;
             size_t                        loser   = isFirst ? other : one;
 
             if (outDropped[one] || outDropped[other] || std::abs (first.position - second.position) >= kFullTrack || !AreAtOneAngle (first, second, plan.turn))
@@ -935,6 +954,9 @@ HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<Ra
     std::vector<Source>            sources;
     RawWriteStream                 stream;
     RawWriteArcPlan                plan;
+    std::vector<RawWriteArcPlan>   rings;
+    std::vector<RawWriteArcPlan>   spirals;
+    WozLoader::Description         description;
     double                         lean   = 0.0;
     bool                           varied = false;
 
@@ -982,8 +1004,784 @@ HRESULT RawWriteArcs::PlanImage (std::span<const Byte> fileBytes, std::vector<Ra
         }
     }
 
+    //  A ring's plan takes the place of the plans of the arcs found in it.
+    PlanRings (sources, rings);
+
+    for (const RawWriteArcPlan & ring : rings)
+    {
+        std::erase_if (outPlans, [&ring] (const RawWriteArcPlan & other)
+        {
+            return other.positions.front() <= ring.positions.back() && other.positions.back() >= ring.positions.front();
+        });
+    }
+
+    outPlans.insert (outPlans.end(), rings.begin(), rings.end());
+
+    //  A spiral's plans take the place of the plans of the arcs found in it.
+    WozLoader::Describe (raw, description);
+
+    if (description.synchronized)
+    {
+        PlanSpirals (sources, GetLean (sources), spirals);
+    }
+
+    for (const RawWriteArcPlan & spiral : spirals)
+    {
+        std::erase_if (outPlans, [&spiral] (const RawWriteArcPlan & other)
+        {
+            return other.positions.front() <= spiral.positions.back() && other.positions.back() >= spiral.positions.front();
+        });
+    }
+
+    outPlans.insert (outPlans.end(), spirals.begin(), spirals.end());
+
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::PlanRings
+//
+//  A sector whose arc ends at sync bytes at one of a ring's positions and at
+//  a bad byte at the other is written at the first. Its first byte is counted
+//  for that position over every ring, so a ring whose two turns read alike
+//  is split the way the others are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::PlanRings (std::span<const Source> sources, std::vector<RawWriteArcPlan> & outPlans)
+{
+    std::map<int, const RawWriteStream *>  streams;
+    std::vector<Ring>                      rings;
+    std::map<Byte, int>                    sides;
+    std::map<Byte, size_t>                 seen;
+    std::map<Byte, double>                 angles;
+    const Ring                           * pattern    = nullptr;
+    size_t                                 mostShared = 0;
+    RawWriteArcPlan                        plan;
+
+
+
+    outPlans.clear();
+
+    for (const Source & source : sources)
+    {
+        streams[source.position] = source.stream;
+    }
+
+    for (const auto & [position, stream] : streams)
+    {
+        auto  upper = streams.find (position + kHalfTrack);
+        Ring  ring;
+
+        if (position % kHalfTrack != 0 || upper == streams.end() || upper->second == stream ||
+            streams.contains (position - kHalfTrack) || streams.contains (position + kFullTrack))
+        {
+            continue;
+        }
+
+        ring.position   = position;
+        ring.streams[0] = stream;
+        ring.streams[1] = upper->second;
+        ring.turns[0]   = stream->GetCellCount();
+        ring.turns[1]   = upper->second->GetCellCount();
+
+        ListSectors (*stream,        ring.sectors[0]);
+        ListSectors (*upper->second, ring.sectors[1]);
+
+        if (ring.sectors[0].empty() || ring.sectors[1].empty())
+        {
+            continue;
+        }
+
+        for (size_t side = 0; side < 2; side++)
+        {
+            for (Sector & sector : ring.sectors[side])
+            {
+                size_t  most = sector.good;
+
+                for (const Sector & other : ring.sectors[1 - side])
+                {
+                    most = other.key == sector.key ? std::max (most, other.good) : most;
+                }
+
+                sector.isComplete = sector.good >= kMinArcBytes && sector.good * kPercent >= most * kNearlyAll;
+            }
+        }
+
+        for (const Sector & lower : ring.sectors[0])
+        {
+            auto  other = std::find_if (ring.sectors[1].begin(), ring.sectors[1].end(), [&lower] (const Sector & sector) { return sector.key == lower.key; });
+            bool  isUp  = other != ring.sectors[1].end() && other->isComplete;
+
+            sides[lower.key] += (lower.isComplete ? -1 : 0) + (isUp ? 1 : 0);
+        }
+
+        for (const Sector & upperSector : ring.sectors[1])
+        {
+            bool  isLow = std::ranges::any_of (ring.sectors[0], [&upperSector] (const Sector & sector) { return sector.key == upperSector.key; });
+
+            sides[upperSector.key] += isLow ? 0 : (upperSector.isComplete ? 1 : 0);
+        }
+
+        rings.push_back (std::move (ring));
+    }
+
+    //  A ring's sectors are those most rings read all of.
+    for (const Ring & ring : rings)
+    {
+        std::set<Byte>  whole;
+
+        for (size_t side = 0; side < 2; side++)
+        {
+            for (const Sector & sector : ring.sectors[side])
+            {
+                if (sector.isComplete)
+                {
+                    whole.insert (sector.key);
+                }
+            }
+        }
+
+        for (Byte key : whole)
+        {
+            seen[key]++;
+        }
+    }
+
+    std::erase_if (sides, [&seen, &rings] (const auto & side) { return seen[side.first] * kHalfTrack < rings.size(); });
+
+    //  The angles of the sectors around a turn, from the ring with the most
+    //  read at both positions.
+    for (const Ring & ring : rings)
+    {
+        size_t  shared = 0;
+
+        for (const Sector & sector : ring.sectors[1])
+        {
+            shared += std::ranges::any_of (ring.sectors[0], [&sector] (const Sector & lower) { return lower.key == sector.key; }) ? 1 : 0;
+        }
+
+        if (shared > mostShared)
+        {
+            mostShared = shared;
+            pattern    = &ring;
+        }
+    }
+
+    if (pattern != nullptr)
+    {
+        size_t  offset = GetRingOffset (*pattern, angles);
+
+        for (const Sector & upper : pattern->sectors[1])
+        {
+            angles[upper.key] = (double) ((upper.start * pattern->turns[0] / pattern->turns[1] + offset) % pattern->turns[0]) / (double) pattern->turns[0];
+        }
+
+        for (const Sector & lower : pattern->sectors[0])
+        {
+            angles[lower.key] = (double) lower.start / (double) pattern->turns[0];
+        }
+    }
+
+    for (const Ring & ring : rings)
+    {
+        if (TryPlanRing (ring, sides, angles, plan))
+        {
+            outPlans.push_back (std::move (plan));
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::TryPlanRing
+//
+//  A ring isn't planned when it has no arc at one of its positions, or two
+//  arcs at one position and angle.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::TryPlanRing (const Ring & ring, const std::map<Byte, int> & sides, const std::map<Byte, double> & angles, RawWriteArcPlan & outPlan)
+{
+    std::vector<RingArc>  arcs;
+    std::vector<size_t>   needs;
+    size_t                count[2] = {};
+
+
+
+    outPlan           = RawWriteArcPlan();
+    outPlan.turn      = ring.turns[0];
+    outPlan.positions = { ring.position, ring.position + 1, ring.position + kHalfTrack };
+    outPlan.erased    = { ring.position, ring.position + kHalfTrack };
+
+    if (!TryListArcs (ring, sides, angles, arcs))
+    {
+        return false;
+    }
+
+    for (const RingArc & each : arcs)
+    {
+        RawWriteArcPlan::Arc  arc;
+
+        arc.position = ring.position + (int) each.side * kHalfTrack;
+        arc.start    = each.start;
+
+        CopyBytes (*ring.streams[each.side], each.first, each.end, arc.stream);
+
+        arc.cells = arc.stream.GetCellCount();
+        count[each.side]++;
+
+        outPlan.arcs.push_back (std::move (arc));
+        needs.push_back (each.need);
+    }
+
+    //  Arcs that overlap in angle write over each other from a half track
+    //  away, so the ring isn't planned.
+    if (!KeepHandoffs (needs, outPlan))
+    {
+        return false;
+    }
+
+    for (size_t one = 0; one < outPlan.arcs.size(); one++)
+    {
+        for (size_t other = one + 1; other < outPlan.arcs.size(); other++)
+        {
+            if (outPlan.arcs[one].position == outPlan.arcs[other].position && AreAtOneAngle (outPlan.arcs[one], outPlan.arcs[other], outPlan.turn))
+            {
+                return false;
+            }
+        }
+    }
+
+    std::stable_sort (outPlan.arcs.begin(), outPlan.arcs.end(), [] (const RawWriteArcPlan::Arc & one, const RawWriteArcPlan::Arc & other)
+    {
+        return one.position != other.position ? one.position < other.position : one.start < other.start;
+    });
+
+    return count[0] > 0 && count[1] > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::KeepHandoffs
+//
+//  Each arc is cut to end kHandoffCells before the next arc in angle starts,
+//  at either position, since a write a half track away trims what it passes.
+//  An arc isn't cut short of `needs`, its sectors' good bytes: one that
+//  can't end in time is added to the plan's crowded, with the next arc's
+//  position. False when an arc can't end before the next starts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::KeepHandoffs (const std::vector<size_t> & needs, RawWriteArcPlan & ioPlan)
+{
+    size_t               turn  = ioPlan.turn;
+    std::vector<size_t>  order (ioPlan.arcs.size());
+    bool                 apart = true;
+
+
+
+    if (turn == 0 || order.size() < 2)
+    {
+        return true;
+    }
+
+    std::iota (order.begin(), order.end(), (size_t) 0);
+    std::ranges::sort (order, {}, [&ioPlan] (size_t at) { return ioPlan.arcs[at].start; });
+
+    for (size_t i = 0; i < order.size(); i++)
+    {
+        RawWriteArcPlan::Arc &  arc   = ioPlan.arcs[order[i]];
+        RawWriteArcPlan::Arc &  next  = ioPlan.arcs[order[(i + 1) % order.size()]];
+        size_t                  room  = (next.start + turn - arc.start) % turn;
+        size_t                  limit = room > kHandoffCells ? room - kHandoffCells : 0;
+
+        while (arc.cells > limit && arc.stream.values.size() > needs[order[i]])
+        {
+            arc.cells -= RawWriteStream::kBitsPerByte + arc.stream.zeros.back();
+            arc.stream.values.pop_back();
+            arc.stream.zeros.pop_back();
+        }
+
+        if (!arc.stream.zeros.empty())
+        {
+            arc.cells -= arc.stream.zeros.back();
+            arc.stream.zeros.back() = 0;
+        }
+
+        if (arc.cells > limit)
+        {
+            ioPlan.crowded.push_back ({ arc.position, next.position });
+        }
+
+        apart = apart && arc.cells <= room;
+    }
+
+    return apart;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::TryListArcs
+//
+//  Each sector is written from the read at its position: the two positions
+//  can have different sectors with the same first byte. Its arc runs to the
+//  next sector's arc in that read or to a bad byte, so a sector after it at
+//  the same position makes one arc with it. False for a sector of neither
+//  side, or one its position doesn't read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::TryListArcs (const Ring & ring, const std::map<Byte, int> & sides, const std::map<Byte, double> & angles, std::vector<RingArc> & outArcs)
+{
+    size_t                offset = GetRingOffset (ring, angles);
+    std::set<Byte>        keys;
+    std::vector<RingArc>  sectors;
+
+
+
+    outArcs.clear();
+
+    for (size_t side = 0; side < 2; side++)
+    {
+        for (const Sector & sector : ring.sectors[side])
+        {
+            keys.insert (sector.key);
+        }
+    }
+
+    for (Byte key : keys)
+    {
+        auto     found = sides.find (key);
+        int      vote  = found == sides.end() ? 0 : found->second;
+        size_t   side  = vote > 0 ? 1 : 0;
+        auto     has   = std::find_if (ring.sectors[side].begin(), ring.sectors[side].end(), [key] (const Sector & sector) { return sector.key == key; });
+        RingArc  arc;
+
+        //  A first byte that isn't one of the rings' sectors is a bad
+        //  stretch's.
+        if (found == sides.end())
+        {
+            continue;
+        }
+
+        if (vote == 0 || has == ring.sectors[side].end() || has->good < kMinArcBytes)
+        {
+            return false;
+        }
+
+        size_t  count = ring.streams[side]->values.size();
+        auto    lower = std::find_if (ring.sectors[0].begin(), ring.sectors[0].end(), [key] (const Sector & sector) { return sector.key == key; });
+
+        arc.side  = side;
+        arc.first = has->first;
+        arc.end   = GetArcEnd (*ring.streams[side], ring.sectors[side], sides, *has);
+        arc.need  = (has->at + count - has->first) % count + has->good;
+        arc.start = side == 0 ? has->start : (has->start * ring.turns[0] / ring.turns[1] + GetLocalOffset (ring, *has, offset)) % ring.turns[0];
+
+        //  An upper sector the lower turn also reads near the same angle goes
+        //  at its angle there. An off-center read is stretched unevenly, so
+        //  one offset for the whole turn can put a sector a percent of a turn
+        //  away from it. A sector with the same first byte farther away is
+        //  another sector.
+        if (side == 1 && lower != ring.sectors[0].end() && lower->good >= kMinArcBytes && IsSameSector (ring, *lower, *has))
+        {
+            size_t  apart = (lower->start + ring.turns[0] - arc.start) % ring.turns[0];
+
+            if (std::min (apart, ring.turns[0] - apart) * kPercent < ring.turns[0] * kNearAngle)
+            {
+                arc.start = lower->start;
+            }
+        }
+
+        sectors.push_back (arc);
+    }
+
+    std::ranges::sort (sectors, {}, &RingArc::start);
+
+    for (const RingArc & sector : sectors)
+    {
+        size_t  count  = ring.streams[sector.side]->values.size();
+        bool    joined = !outArcs.empty() && outArcs.back().side == sector.side && outArcs.back().end % count == sector.first;
+
+        if (!joined)
+        {
+            outArcs.push_back (sector);
+            continue;
+        }
+
+        outArcs.back().need = (sector.first + count - outArcs.back().first) % count + sector.need;
+        outArcs.back().end  = sector.end + (sector.first < outArcs.back().first ? count : 0);
+    }
+
+    //  The last arc of the turn is joined to the first as any other two are.
+    if (outArcs.size() > 1 && outArcs.back().side == outArcs.front().side &&
+        outArcs.back().end % ring.streams[outArcs.front().side]->values.size() == outArcs.front().first)
+    {
+        outArcs.back().need  = outArcs.back().end - outArcs.back().first + outArcs.front().need;
+        outArcs.back().end  += outArcs.front().end - outArcs.front().first;
+        outArcs.erase (outArcs.begin());
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::GetArcEnd
+//
+//  The byte after a sector's arc: the first of the next sector's arc in the
+//  turn, a bad byte before it, or kArcTailBytes past the sector's good bytes,
+//  whichever is first. Past the turn's end when the arc wraps. Without the
+//  last limit, a read that lacks the next sector, as Lode Runner's track
+//  28.5 lacks 9D, runs the arc over that sector at the other position.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteArcs::GetArcEnd (const RawWriteStream & stream, const std::vector<Sector> & sectors, const std::map<Byte, int> & sides, const Sector & sector)
+{
+    size_t  count = stream.values.size();
+    size_t  stop  = sector.at + std::min (count, sector.good + kArcTailBytes);
+    size_t  end   = sector.at + 1;
+
+
+
+    for (const Sector & other : sectors)
+    {
+        size_t  after = (other.first + count - sector.at) % count;
+
+        if (other.key != sector.key && sides.contains (other.key) && after > 0)
+        {
+            stop = std::min (stop, sector.at + after);
+        }
+    }
+
+    while (end < stop && !IsDirty (stream, end % count))
+    {
+        end++;
+    }
+
+    return end;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::CopyBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::CopyBytes (const RawWriteStream & stream, size_t first, size_t end, RawWriteStream & outStream)
+{
+    size_t  count = stream.values.size();
+
+
+
+    outStream = RawWriteStream();
+
+    for (size_t at = first; at < end; at++)
+    {
+        outStream.values.push_back (stream.values[at % count]);
+        outStream.zeros.push_back  (at + 1 == end ? (Byte) 0 : stream.zeros[at % count]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::GetLocalOffset
+//
+//  The offset of the upper sector with the same bytes at both positions that
+//  is nearest before `upper` in the upper turn, or `offset` with none. An
+//  off-center read is stretched unevenly, so the offset near a sector places
+//  it better than the offset of the whole turn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteArcs::GetLocalOffset (const Ring & ring, const Sector & upper, size_t offset)
+{
+    size_t  nearest = ring.turns[1];
+    size_t  local   = offset;
+
+
+
+    for (const Sector & other : ring.sectors[1])
+    {
+        size_t  before = (upper.start + ring.turns[1] - other.start) % ring.turns[1];
+        auto    lower  = std::find_if (ring.sectors[0].begin(), ring.sectors[0].end(), [&other] (const Sector & sector) { return sector.key == other.key; });
+
+        if (lower == ring.sectors[0].end() || before >= nearest || !IsSameSector (ring, *lower, other))
+        {
+            continue;
+        }
+
+        nearest = before;
+        local   = (lower->start + ring.turns[0] - other.start * ring.turns[0] / ring.turns[1] % ring.turns[0]) % ring.turns[0];
+    }
+
+    return local;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::IsSameSector
+//
+//  Whether a lower and an upper sector have the same first kSameBytes bytes,
+//  or as many as both read well.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::IsSameSector (const Ring & ring, const Sector & lower, const Sector & upper)
+{
+    const RawWriteStream &  low   = *ring.streams[0];
+    const RawWriteStream &  high  = *ring.streams[1];
+    size_t                  bytes = std::min ({ kSameBytes, lower.good, upper.good });
+
+
+
+    for (size_t i = 0; i < bytes; i++)
+    {
+        if (low.values[(lower.at + i) % low.values.size()] != high.values[(upper.at + i) % high.values.size()])
+        {
+            return false;
+        }
+    }
+
+    return bytes >= kSameBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::GetRingOffset
+//
+//  A ring is aligned by the sectors with the same bytes at both positions.
+//  A ring whose two turns have no sector in common is aligned by the angles
+//  between sectors, from the ring with the most in common: each pair of a
+//  lower and an upper sector has an offset, and the one most others are
+//  near is taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t RawWriteArcs::GetRingOffset (const Ring & ring, const std::map<Byte, double> & angles)
+{
+    size_t               offset = 0;
+    size_t               best   = 0;
+    size_t               most   = 0;
+    std::vector<size_t>  offsets;
+
+
+
+    //  Sectors with the same bytes at both positions: each pair's offset,
+    //  and the one most pairs are near is taken. A first byte alone can be
+    //  a bad read of another sector's, as Lode Runner's track 18 has a 9F
+    //  where 9D is.
+    for (const Sector & upper : ring.sectors[1])
+    {
+        for (const Sector & lower : ring.sectors[0])
+        {
+            if (lower.key == upper.key && IsSameSector (ring, lower, upper))
+            {
+                offsets.push_back ((lower.start + ring.turns[0] - upper.start * ring.turns[0] / ring.turns[1] % ring.turns[0]) % ring.turns[0]);
+            }
+        }
+    }
+
+    best = offsets.size();
+
+    for (const Sector & upper : best > 0 ? std::span<const Sector>() : std::span<const Sector> (ring.sectors[1]))
+    {
+        for (const Sector & lower : ring.sectors[0])
+        {
+            bool    known = angles.contains (lower.key) && angles.contains (upper.key);
+            double  apart = known ? angles.at (upper.key) - angles.at (lower.key) + 1.0 : 0.0;
+            size_t  ahead = (size_t) (apart * (double) ring.turns[0]) % ring.turns[0];
+
+            if (!known)
+            {
+                continue;
+            }
+
+            offsets.push_back ((lower.start + ahead + ring.turns[0] - upper.start * ring.turns[0] / ring.turns[1] % ring.turns[0]) % ring.turns[0]);
+        }
+    }
+
+    for (size_t candidate : offsets)
+    {
+        size_t  close = 0;
+
+        for (size_t other : offsets)
+        {
+            size_t  apart = (candidate + ring.turns[0] - other) % ring.turns[0];
+
+            close += std::min (apart, ring.turns[0] - apart) < kMarginCells * kFullTrack ? 1 : 0;
+        }
+
+        if (close > most)
+        {
+            most   = close;
+            offset = candidate;
+        }
+    }
+
+    return offset;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::ListSectors
+//
+//  A sync byte is \ and the zero bits after it. A sector begins with a byte
+//  that isn't \ after kRingSyncs sync bytes and one \, and ends at the
+//  next kRingSyncs sync bytes or at a bad byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::ListSectors (const RawWriteStream & stream, std::vector<Sector> & outSectors)
+{
+    size_t               count = stream.values.size();
+    std::vector<size_t>  cellAt (count + 1, 0);
+
+
+
+    outSectors.clear();
+
+    auto  isSyncRun = [&stream, count] (size_t at)
+    {
+        for (size_t i = 0; i < kRingSyncs; i++)
+        {
+            if (stream.values[(at + i) % count] != kSync || stream.zeros[(at + i) % count] == 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    };
+
+    if (count <= kRingSyncs)
+    {
+        return;
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        cellAt[at + 1] = cellAt[at] + RawWriteStream::kBitsPerByte + stream.zeros[at];
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        size_t  first = at + count - kRingSyncs - 1;
+        size_t  lead  = 0;
+        size_t  end   = at + 1;
+        Sector  sector;
+
+        if (stream.values[at] == kSync || (stream.values[at] & kTopBit) == 0 || stream.values[(at + count - 1) % count] != kSync || !isSyncRun (first))
+        {
+            continue;
+        }
+
+        while (lead < kRingLead && stream.values[(at + count - lead - 1) % count] == kSync)
+        {
+            lead++;
+        }
+
+        while (end < at + count && !isSyncRun (end) && !IsDirty (stream, end % count))
+        {
+            end++;
+        }
+
+        sector.key        = stream.values[at];
+        sector.start      = cellAt[(at + count - lead) % count];
+        sector.good       = end - at;
+
+        sector.at    = at;
+        sector.first = (at + count - lead) % count;
+
+        //  A second read of a first byte, as a bad stretch can have, takes
+        //  the place of the first when it has more good bytes.
+        auto  known = std::find_if (outSectors.begin(), outSectors.end(), [&sector] (const Sector & other) { return other.key == sector.key; });
+
+        if (known == outSectors.end())
+        {
+            outSectors.push_back (std::move (sector));
+        }
+        else if (sector.good > known->good)
+        {
+            *known = std::move (sector);
+        }
+    }
+
+    if (outSectors.size() < kMinSectors)
+    {
+        outSectors.clear();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::IsDirty
+//
+//  A byte whose last zero bits and those after it are kDirtyZeros or more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::IsDirty (const RawWriteStream & stream, size_t at)
+{
+    size_t  run   = stream.zeros[at];
+    Byte    value = stream.values[at];
+
+
+
+    for (size_t bit = 0; bit < RawWriteStream::kBitsPerByte && ((value >> bit) & 1) == 0; bit++)
+    {
+        run++;
+    }
+
+    return run >= kDirtyZeros;
 }
 
 
@@ -1021,5 +1819,411 @@ std::string RawWriteArcs::DescribePlan (const RawWriteArcPlan & plan)
         text += std::format (" Tracks {} and {} have data at the same angle, and one of them is lost.", first / (double) kFullTrack, second / (double) kFullTrack);
     }
 
+    for (const auto & [first, second] : plan.crowded)
+    {
+        text += std::format (" An arc at track {} ends less than {} cells before the next, at track {}.", first / (double) kFullTrack, kHandoffCells, second / (double) kFullTrack);
+    }
+
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::PlanSpirals
+//
+//  Every track of a synchronized image starts at the index, so a stretch's
+//  angle is where it starts from the seam, plus the seam. Its arcs are found
+//  by that angle, not by their bytes: a position between two arcs reads
+//  parts of both, and two reads of one arc can share fewer bytes than a match
+//  by bytes takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::PlanSpirals (std::span<const Source> sources, double lean, std::vector<RawWriteArcPlan> & outPlans)
+{
+    std::map<const RawWriteStream *, std::vector<RawWriteArc>>  splits;
+    std::vector<SpiralRead>                                     reads;
+    std::vector<SpiralArc>                                      arcs;
+    std::vector<std::vector<size_t>>                            runs;
+    std::vector<size_t>                                         turns;
+    size_t                                                      turn = 0;
+
+
+
+    outPlans.clear();
+
+    for (const Source & source : sources)
+    {
+        size_t  cells = 0;
+        size_t  whole = source.stream->sourceCells;
+
+        if (whole == 0)
+        {
+            continue;
+        }
+
+        if (!splits.contains (source.stream))
+        {
+            SplitWithBlank (*source.stream, kSpiralBlankPercent, splits[source.stream], cells);
+        }
+
+        turns.push_back (whole);
+
+        for (const RawWriteArc & arc : splits[source.stream])
+        {
+            if (arc.stream.values.size() >= kMinArcBytes)
+            {
+                reads.push_back ({ source.position, (double) ((arc.start + source.stream->seamCell) % whole) / (double) whole, (double) arc.cells / (double) whole, &arc });
+            }
+        }
+    }
+
+    if (turns.empty())
+    {
+        return;
+    }
+
+    std::nth_element (turns.begin(), turns.begin() + (ptrdiff_t) (turns.size() / 2), turns.end());
+    turn = turns[turns.size() / 2];
+
+    ListSpiralArcs (reads, arcs);
+    FindSpiralRuns (arcs, runs);
+
+    for (const std::vector<size_t> & run : runs)
+    {
+        PlanSpiral (arcs, run, turn, lean, outPlans);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::ListSpiralArcs
+//
+//  Reads at different positions less than a full track apart that start
+//  within kSpiralAngle of each other are one arc, and so are the reads each
+//  of those is one arc with. A spiral's arcs are all one length, so an arc's
+//  bytes are those of its read nearest the median length of all reads: a read
+//  between two arcs runs into a part of the other, and is longer. An arc with
+//  no read about that long, or found at fewer than kRealPositions positions,
+//  isn't listed. The arcs are in order of their lowest position, then of the
+//  middle of their positions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::ListSpiralArcs (const std::vector<SpiralRead> & reads, std::vector<SpiralArc> & outArcs)
+{
+    std::vector<size_t>                    root (reads.size());
+    std::vector<size_t>                    lengths;
+    std::map<size_t, std::vector<size_t>>  members;
+    double                                 typical = 0.0;
+
+
+
+    outArcs.clear();
+
+    if (reads.empty())
+    {
+        return;
+    }
+
+    std::iota (root.begin(), root.end(), (size_t) 0);
+
+    for (const SpiralRead & read : reads)
+    {
+        lengths.push_back (read.arc->stream.values.size());
+    }
+
+    std::nth_element (lengths.begin(), lengths.begin() + (ptrdiff_t) (lengths.size() / 2), lengths.end());
+    typical = (double) lengths[lengths.size() / 2];
+
+    auto  find = [&root] (size_t at)
+    {
+        while (root[at] != at)
+        {
+            at = root[at];
+        }
+
+        return at;
+    };
+
+    for (size_t first = 0; first < reads.size(); first++)
+    {
+        for (size_t second = first + 1; second < reads.size(); second++)
+        {
+            int  apart = std::abs (reads[first].position - reads[second].position);
+
+            if (apart > 0 && apart < kFullTrack && GetAngleApart (reads[first].angle, reads[second].angle) <= kSpiralAngle)
+            {
+                root[find (second)] = find (first);
+            }
+        }
+    }
+
+    for (size_t at = 0; at < reads.size(); at++)
+    {
+        members[find (at)].push_back (at);
+    }
+
+    for (auto & [top, list] : members)
+    {
+        SpiralArc      arc;
+        std::set<int>  positions;
+        int            best  = -1;
+        double         off   = 0.0;
+        size_t         bytes = (size_t) typical;
+
+        for (size_t at : list)
+        {
+            double  length = (double) reads[at].arc->stream.values.size();
+
+            //  A part of an arc, read at its edge, is shorter.
+            if (length < kSameLength * typical)
+            {
+                continue;
+            }
+
+            positions.insert (reads[at].position);
+
+            if (best < 0 || std::fabs (length - typical) < off)
+            {
+                best = (int) at;
+                off  = std::fabs (length - typical);
+            }
+        }
+
+        if (best < 0 || positions.size() < kRealPositions)
+        {
+            continue;
+        }
+
+        arc.positions.assign (positions.begin(), positions.end());
+        arc.angle  = reads[(size_t) best].angle;
+        arc.share  = reads[(size_t) best].share;
+        arc.stream = reads[(size_t) best].arc->stream;
+
+        //  An arc read only between two arcs is the start of a longer read,
+        //  which runs on into the other arc.
+        if (off > (1.0 - kSameLength) * typical && arc.stream.values.size() > bytes)
+        {
+            arc.share *= (double) bytes / (double) arc.stream.values.size();
+            arc.stream.values.resize (bytes);
+            arc.stream.zeros.resize  (bytes);
+        }
+
+        outArcs.push_back (std::move (arc));
+    }
+
+    std::sort (outArcs.begin(), outArcs.end(), [] (const SpiralArc & one, const SpiralArc & other)
+    {
+        double  oneMiddle   = std::accumulate (one.positions.begin(),   one.positions.end(),   0.0) / (double) one.positions.size();
+        double  otherMiddle = std::accumulate (other.positions.begin(), other.positions.end(), 0.0) / (double) other.positions.size();
+
+
+
+        return one.positions.front() != other.positions.front() ? one.positions.front() < other.positions.front() : oneMiddle < otherMiddle;
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::FindSpiralRuns
+//
+//  Arcs whose lowest positions rise a full track or less from one to the
+//  next, that don't overlap in angle, and that each start one step of angle
+//  after the one before, within kSpiralAngle, are a run. The step is the
+//  run's first. A run of fewer than kMinSpiralArcs isn't a spiral.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::FindSpiralRuns (const std::vector<SpiralArc> & arcs, std::vector<std::vector<size_t>> & outRuns)
+{
+    std::vector<size_t>  run;
+    double               step = 0.0;
+
+
+
+    outRuns.clear();
+
+    for (size_t at = 0; at <= arcs.size(); at++)
+    {
+        int     rise   = 0;
+        double  turned = 0.0;
+        bool    joins  = false;
+
+        if (at < arcs.size() && !run.empty())
+        {
+            rise   = arcs[at].positions.front() - arcs[run.back()].positions.front();
+            turned = std::fmod (arcs[at].angle - arcs[run.back()].angle + 1.0, 1.0);
+            joins  = rise >= 0 && rise <= kFullTrack && AreApartInAngle (arcs[run.back()], arcs[at]) && (run.size() == 1 || GetAngleApart (turned, step) <= kSpiralAngle);
+        }
+
+        if (joins && run.size() == 1)
+        {
+            step = turned;
+        }
+
+        if (!joins && run.size() >= kMinSpiralArcs)
+        {
+            outRuns.push_back (run);
+        }
+
+        if (!joins)
+        {
+            run.clear();
+        }
+
+        if (at < arcs.size())
+        {
+            run.push_back (at);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::PlanSpiral
+//
+//  The first arc of the run goes to the half or whole track nearest its
+//  lowest position, with the lean taken off, since a spiral's arc is read from
+//  its track to a half track above it, and each arc after it a
+//  half track above the one before. The run is written in pieces of as many
+//  arcs as one pass can write, and its half and whole tracks are erased
+//  before the first piece, since an erase between pieces would trim an arc
+//  written before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteArcs::PlanSpiral (const std::vector<SpiralArc> & arcs, const std::vector<size_t> & run, size_t turn, double lean, std::vector<RawWriteArcPlan> & outPlans)
+{
+    const SpiralArc                    & first  = arcs[run.front()];
+    double                               lowest = (double) first.positions.front() - lean;
+    int                                  base   = (int) std::round (lowest / kHalfTrack) * kHalfTrack;
+    size_t                               begin  = outPlans.size();
+    std::set<int>                        positions;
+    std::vector<RawWriteArcPlan::Arc>    planned;
+    RawWriteArcPlan                      piece;
+    RawWritePass                         pass;
+    int                                  low    = 0;
+    int                                  high   = 0;
+
+
+
+    for (size_t k = 0; k < run.size(); k++)
+    {
+        const SpiralArc       & arc = arcs[run[k]];
+        RawWriteArcPlan::Arc    each;
+
+        each.position = base + (int) k * kHalfTrack;
+        each.start    = (size_t) (arc.angle * (double) turn) % turn;
+        each.stream   = arc.stream;
+        each.cells    = arc.stream.GetCellCount();
+
+        if (each.position < 0 || each.position > RawWriteStream::kWritablePositions - kHalfTrack)
+        {
+            break;
+        }
+
+        positions.insert (arc.positions.begin(), arc.positions.end());
+        planned.push_back (std::move (each));
+    }
+
+    if (planned.size() < kMinSpiralArcs)
+    {
+        return;
+    }
+
+    piece.turn = turn;
+    piece.lean = lean;
+    piece.positions.assign (positions.begin(), positions.end());
+
+    for (RawWriteArcPlan::Arc & each : planned)
+    {
+        RawWriteArcPlan  trial = piece;
+
+        trial.arcs.push_back (each);
+
+        if (!piece.arcs.empty() && !pass.Build (trial, turn))
+        {
+            outPlans.push_back (piece);
+            trial.arcs = { each };
+        }
+
+        piece.arcs = std::move (trial.arcs);
+    }
+
+    outPlans.push_back (piece);
+
+    low  = std::min (planned.front().position, piece.positions.front() + piece.positions.front() % kHalfTrack);
+    high = std::max (planned.back().position,  piece.positions.back()  - piece.positions.back()  % kHalfTrack);
+
+    for (int position = low; position <= high; position += kHalfTrack)
+    {
+        outPlans[begin].erased.push_back (position);
+    }
+
+    for (size_t at = begin; at < outPlans.size(); at++)
+    {
+        const RawWriteArcPlan  & before = outPlans[at == begin ? at : at - 1];
+
+        outPlans[at].piece  = at - begin;
+        outPlans[at].pieces = outPlans.size() - begin;
+        outPlans[at].after  = at == begin ? 0 : (outPlans[at].arcs.front().start + turn - before.arcs.back().start) % turn;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::GetAngleApart
+//
+//  The parts of a turn between two angles, the shorter way around.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+double RawWriteArcs::GetAngleApart (double first, double second)
+{
+    double  apart = std::fabs (first - second);
+
+
+
+    return std::min (apart, 1.0 - apart);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteArcs::AreApartInAngle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RawWriteArcs::AreApartInAngle (const SpiralArc & first, const SpiralArc & second)
+{
+    double  after  = std::fmod (second.angle - first.angle + 1.0, 1.0);
+    double  before = 1.0 - after;
+
+
+
+    return after >= first.share && before >= second.share;
 }

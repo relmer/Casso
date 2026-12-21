@@ -980,6 +980,7 @@ std::wstring FullSendPanel::DescribeStatus (const FullSendRow & row)
                                  : row.boot == FullSendManifest::kBootDidNotBoot  ? L", did not boot"
                                  : row.boot == FullSendManifest::kBootNotBootable ? L", not bootable"
                                  : row.boot == FullSendManifest::kBootUnclear     ? L", boot unclear"
+                                 : row.boot == FullSendManifest::kBootNotTested   ? L", not tested"
                                                                                   : L"";
     const wchar_t  * check       = row.fsCheck == FullSendManifest::kCheckOk                     ? L", file system OK"
                                  : row.fsCheck == FullSendManifest::kCheckSuspect                ? L", file system possible inconsistencies"
@@ -2339,8 +2340,8 @@ std::vector<DxuiPopupMenuItem> FullSendDialog::MakeMenu (const std::string & fil
 
         if (m_rawCapture && IsRunning (m_view.snapshot))
         {
-            AddCommand (items, L"Capture drive &1 raw for a report", [this]() { m_rawCapture (1); });
-            AddCommand (items, L"Capture drive &2 raw for a report", [this]() { m_rawCapture (2); });
+            AddCommand (items, L"Capture drive &1 raw", [this]() { m_rawCapture (1); });
+            AddCommand (items, L"Capture drive &2 raw", [this]() { m_rawCapture (2); });
         }
 
         return items;

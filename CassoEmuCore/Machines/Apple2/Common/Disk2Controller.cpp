@@ -3,14 +3,13 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Audio/IDriveAudioSink.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
+#include "Machines/Apple2/Common/IDiskPort.h"
 #include "Core/Prng.h"
 
 
 
 
-//  The drive select, Q6 and Q7: the switches the IWM has whatever drive is
-//  enabled.
-static constexpr int  s_kFirstSelectSwitch = 0xA;
+static constexpr uint64_t  s_kNsPerSec = 1'000'000'000;
 
 
 
@@ -65,10 +64,74 @@ Disk2Controller::Disk2Controller (int slot)
     m_activeDisk[1] = &m_disks[1];
     m_engine[0].SetDiskImage (m_activeDisk[0]);
     m_engine[1].SetDiskImage (m_activeDisk[1]);
-    m_iwm.AttachDrive (0, &m_iwmDrives[0]);
-    m_iwm.AttachDrive (1, &m_iwmDrives[1]);
+    m_clock.SetSource (nullptr, kAppleCpuClock);
 
     SetDriveLag (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetIwmMode
+//
+//  IWM mode creates the controller's IWM, unless a port's IWM is in use.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetIwmMode (bool v)
+{
+    m_iwmMode = v;
+
+    if (v && m_iwm == nullptr)
+    {
+        m_ownedIwm = std::make_unique<Iwm>();
+        m_iwm      = m_ownedIwm.get();
+        m_iwm->AttachDrive (0, &m_iwmDrives[0]);
+        m_iwm->AttachDrive (1, &m_iwmDrives[1]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetPort
+//
+//  The port's IWM replaces the controller's, and the controller's drives
+//  are the port's 5.25-inch drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetPort (IDiskPort * port)
+{
+    m_port = port;
+    m_ownedIwm.reset();
+    m_iwm  = &port->GetIwm();
+
+    port->AttachFloppies (m_iwmDrives[0], m_iwmDrives[1]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetCpuCycleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz) noexcept
+{
+    m_cpuCycleSource = cycleSource;
+    m_lastCpuSync    = (cycleSource != nullptr) ? *cycleSource : 0;
+
+    m_clock.SetSource (cycleSource, clockHz);
 }
 
 
@@ -210,16 +273,7 @@ void Disk2Controller::UpdateEngineTrack (int drive)
 
 uint32_t Disk2Controller::GetDriveCellNs (int drive) const
 {
-    const DriveFaultModel  & faults = m_faults[(size_t) drive];
-
-
-
-    if (faults.HasSpeedOffset() && !m_iwm.IsWriting())
-    {
-        return faults.GetCellNs (kIwmCellNs);
-    }
-
-    return GetIwmCellNs();
+    return m_iwmDrives[(size_t) drive].GetCellNs();
 }
 
 
@@ -230,18 +284,13 @@ uint32_t Disk2Controller::GetDriveCellNs (int drive) const
 //
 //  GetIwmCellNs
 //
-//  The IWM's cell length: nominal while writing or with the lag off, and
-//  longer by the lag while reading.
+//  The selected drive's cell length.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t Disk2Controller::GetIwmCellNs() const
 {
-    bool  isLagging = m_isDriveLagOn && !m_iwm.IsWriting();
-
-
-
-    return isLagging ? kIwmCellNs + kIwmLagNs : kIwmCellNs;
+    return m_iwmDrives[(size_t) m_activeDrive].GetCellNs();
 }
 
 
@@ -259,10 +308,8 @@ uint32_t Disk2Controller::GetIwmCellNs() const
 
 Byte Disk2Controller::Read (Word address)
 {
-    int   offset  = (address - m_ioStart) & 0x0F;
-    Byte  value   = 0;
-    Byte  port    = 0;
-    bool  enabled = false;
+    int   offset = (address - m_ioStart) & 0x0F;
+    Byte  value  = 0;
 
 
 
@@ -273,25 +320,11 @@ Byte Disk2Controller::Read (Word address)
     else
     {
         CatchUpToCpu();
+        HandleSwitch (offset);
 
-        enabled = PollFloppyEnable();
+        value = HandleReadDispatch();
 
-        if (enabled || offset >= s_kFirstSelectSwitch)
-        {
-            HandleSwitch (offset);
-        }
-
-        if (enabled)
-        {
-            value = HandleReadDispatch();
-        }
-
-        NoteDataAccess (offset, enabled);
-    }
-
-    if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
-    {
-        value = port;
+        NoteAccess (true);
     }
 
     return value;
@@ -312,8 +345,7 @@ Byte Disk2Controller::Read (Word address)
 
 void Disk2Controller::Write (Word address, Byte value)
 {
-    int   offset  = (address - m_ioStart) & 0x0F;
-    bool  enabled = false;
+    int   offset = (address - m_ioStart) & 0x0F;
 
 
 
@@ -324,30 +356,15 @@ void Disk2Controller::Write (Word address, Byte value)
     else
     {
         CatchUpToCpu();
+        HandleSwitch (offset);
 
-        enabled = PollFloppyEnable();
-
-        if (enabled || offset >= s_kFirstSelectSwitch)
-        {
-            HandleSwitch (offset);
-        }
-
-        if (enabled && m_q7 && m_q6)
+        if (m_q7 && m_q6)
         {
             m_engine[m_activeDrive].WriteLatch (value);
             OnLatchLoad();
         }
 
-        NoteDataAccess (offset, enabled);
-    }
-
-    if (m_portHook != nullptr)
-    {
-        Byte  ignored = 0;
-
-
-
-        m_portHook->OnIwmAccess (offset, true, value, ignored);
+        NoteAccess (true);
     }
 }
 
@@ -359,41 +376,40 @@ void Disk2Controller::Write (Word address, Byte value)
 //
 //  AccessIwm
 //
-//  An access to the //c's IWM. With the drives not enabled, only the drive
-//  select, Q6 and Q7 change, and a read returns 0. A write then goes to the
-//  device that has the port, so it doesn't load the mode register. A byte
-//  the IWM finished reading goes to the address mark watcher and the access
-//  log.
+//  An access to the //c's IWM, through the port when there is one. The
+//  motor, the drive select events and the write latch follow the IWM only
+//  while a 5.25-inch drive is driven. A byte the IWM finished reading goes
+//  to the address mark watcher and the access log on a data read of a
+//  5.25-inch drive, and is dropped while another device is driven.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
 {
-    bool  enabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
-    Byte  result  = 0;
-    Byte  fresh   = 0;
+    Byte  result     = 0;
+    Byte  fresh      = 0;
+    bool  isFloppy   = false;
+    bool  isDataRead = false;
+    bool  hasByte    = false;
 
 
 
-    if (!enabled && m_iwm.IsEnabled())
+    if (m_port != nullptr)
     {
-        m_iwm.Disable();
+        result = m_port->Access (offset, isWrite, value);
+    }
+    else
+    {
+        result = m_iwm->Access (offset, isWrite, value, m_clock.GetNowNs());
     }
 
-    if (enabled)
-    {
-        result = m_iwm.Access (offset, isWrite, value, GetIwmNow());
-    }
-    else if (offset >= s_kFirstSelectSwitch)
-    {
-        (void) m_iwm.Access (offset, false, 0, GetIwmNow());
-    }
+    isFloppy      = IsFloppyDriven();
+    m_activeDrive = m_iwm->GetDrive();
+    m_q6          = m_iwm->IsQ6();
+    m_q7          = m_iwm->IsWriting();
+    isDataRead    = !isWrite && !m_q6 && !m_q7;
 
-    m_activeDrive = m_iwm.GetDrive();
-    m_q6          = m_iwm.IsQ6();
-    m_q7          = m_iwm.IsWriting();
-
-    if (enabled && m_eventSink != nullptr)
+    if (isFloppy && m_eventSink != nullptr)
     {
         if (offset == 0x8)
         {
@@ -410,15 +426,20 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
     }
 
     SyncIwmMotor();
-    NoteDataAccess (offset, enabled && m_iwm.IsMotorSwitchOn());
+    NoteAccess (isFloppy && m_iwm->IsMotorSwitchOn());
 
-    if (enabled && isWrite && m_q6 && m_q7 && m_iwm.IsMotorSwitchOn())
+    if (isFloppy && isWrite && m_q6 && m_q7 && m_iwm->IsMotorSwitchOn())
     {
         m_engine[m_activeDrive].WriteLatch (value);
         OnLatchLoad();
     }
 
-    if (enabled && !isWrite && !m_q6 && !m_q7 && m_iwm.ConsumeFreshByte (fresh))
+    if (!isFloppy || isDataRead)
+    {
+        hasByte = m_iwm->ConsumeFreshByte (fresh);
+    }
+
+    if (isFloppy && isDataRead && hasByte)
     {
         m_engine[m_activeDrive].CountReadNibble();
         m_addrMarkWatcher.ObserveNibble (fresh);
@@ -426,7 +447,7 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
                                              static_cast<uint32_t> (m_engine[m_activeDrive].GetCurrentTrackBits()));
     }
 
-    return enabled ? result : 0;
+    return result;
 }
 
 
@@ -435,32 +456,51 @@ Byte Disk2Controller::AccessIwm (int offset, bool isWrite, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetIwmNow
+//  GetIwmClock
 //
-//  The IWM's time, moved on by the CPU's cycles since the last access. With
-//  no cycle source, Tick moves it.
+//  The clock the IWM runs on: the port's, when there is one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint64_t Disk2Controller::GetIwmNow()
+CycleClock & Disk2Controller::GetIwmClock()
 {
-    uint64_t  now = 0;
+    return (m_port != nullptr) ? m_port->GetClock() : m_clock;
+}
 
 
 
-    if (m_cpuCycleSource != nullptr)
-    {
-        now = *m_cpuCycleSource;
 
-        if (now > m_lastCpuSync)
-        {
-            m_iwmCycles += now - m_lastCpuSync;
-        }
 
-        m_lastCpuSync = now;
-    }
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetIwmHz
+//
+//  The IWM clock's rate, or the //c's for a clock that isn't running.
+//
+////////////////////////////////////////////////////////////////////////////////
 
-    return m_iwmCycles * kIwmNsPerCycle;
+uint32_t Disk2Controller::GetIwmHz() const
+{
+    uint32_t  hz = (m_port != nullptr) ? m_port->GetClock().GetHz() : m_clock.GetHz();
+
+
+
+    return (hz != 0) ? hz : kAppleCpuClock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFloppyDriven
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Disk2Controller::IsFloppyDriven() const
+{
+    return m_port == nullptr || m_port->IsFloppyDriven();
 }
 
 
@@ -471,24 +511,30 @@ uint64_t Disk2Controller::GetIwmNow()
 //
 //  TickIwm
 //
-//  While a drive is enabled, its cells move with the CPU, so its motor stops
-//  when the IWM's timer runs out.
+//  While a 5.25-inch drive is driven and enabled, its cells move with the
+//  CPU, so its motor stops when the IWM's timer runs out. While another
+//  device is driven, the port moves the IWM at each access and between
+//  frames, since that device must catch up first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::TickIwm (uint32_t cpuCycles)
 {
+    CycleClock  & clock = GetIwmClock();
+
+
+
     if (m_cpuCycleSource == nullptr)
     {
-        m_iwmCycles += cpuCycles;
+        clock.Advance (cpuCycles);
     }
 
-    if (m_iwm.IsEnabled())
+    if (m_iwm->IsEnabled() && IsFloppyDriven())
     {
-        m_iwm.AdvanceTo (GetIwmNow());
-        SyncIwmMotor();
+        m_iwm->AdvanceTo (clock.GetNowNs());
     }
 
+    SyncIwmMotor();
     PumpIdleCallback (cpuCycles);
 }
 
@@ -638,6 +684,8 @@ Byte Disk2Controller::IwmDrive::ReadCell (uint64_t cellEndNs)
 {
     UNREFERENCED_PARAMETER (cellEndNs);
 
+    EndCell();
+
     if (m_controller.m_isDetached[(size_t) m_drive])
     {
         return 0;
@@ -660,7 +708,82 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 {
     UNREFERENCED_PARAMETER (cellEndNs);
 
+    EndCell();
+
     (void) m_controller.m_engine[m_drive].StepCell (true, bit);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IwmDrive::GetCellNs
+//
+//  Four CPU cycles at the IWM clock's rate, rounded down, the quotient plus
+//  a nanosecond when this cell's remainder completes one. A read cell is
+//  longer by the drive lag. The value is the same until the cell ends,
+//  since the IWM calls this more than once per cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2Controller::IwmDrive::GetCellNs() const
+{
+    uint64_t  hz        = m_controller.GetIwmHz();
+    uint64_t  cellNs    = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec / hz;
+    uint64_t  remainder = Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+    bool      isReading = m_controller.m_iwm != nullptr && !m_controller.m_iwm->IsWriting();
+    bool      isLagging = m_controller.m_isDriveLagOn && isReading;
+
+    const DriveFaultModel  & faults = m_controller.m_faults[(size_t) m_drive];
+
+
+
+    if (m_carry + remainder >= hz)
+    {
+        cellNs++;
+    }
+
+    //  A drive turning at the wrong speed reads cells of another length.
+    if (isReading && faults.HasSpeedOffset())
+    {
+        return faults.GetCellNs (static_cast<uint32_t> (cellNs));
+    }
+
+    if (isLagging)
+    {
+        cellNs += kIwmLagNs;
+    }
+
+    return static_cast<uint32_t> (cellNs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IwmDrive::EndCell
+//
+//  Adds the cell's remainder to the sum of remainders, and subtracts the
+//  clock rate once the sum is at least the clock rate.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::IwmDrive::EndCell()
+{
+    uint64_t  hz = m_controller.GetIwmHz();
+
+
+
+    m_carry += Disk2NibbleEngine::kCyclesPerBit * s_kNsPerSec % hz;
+
+    if (m_carry >= hz)
+    {
+        m_carry -= hz;
+    }
 }
 
 
@@ -675,6 +798,13 @@ void Disk2Controller::IwmDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 
 void Disk2Controller::IwmDrive::SetEnabled (bool isEnabled)
 {
+    //  The cells start at the enable, so the remainders do too.
+    if (isEnabled && !m_isEnabled)
+    {
+        m_carry = 0;
+    }
+
+    m_isEnabled = isEnabled;
     m_controller.OnIwmEnable (m_drive, isEnabled);
 }
 
@@ -684,56 +814,27 @@ void Disk2Controller::IwmDrive::SetEnabled (bool isEnabled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  PollFloppyEnable
+//  NoteAccess
 //
-//  Whether the drives are enabled for this access: always, with no port
-//  hook. A drive whose enable drops stops at the next tick, without the
-//  spin-down a motor-off command starts.
+//  Sets the activity flag for any access to the controller's switches with a
+//  floppy enabled and its motor on: a data read or write, a head step, a
+//  drive select or the motor switch. A motor left on with no access, and the
+//  spindown after the last one, don't set it. Neither does an empty drive,
+//  which the boot ROM reads forever while it waits for a disk, nor a drive
+//  set to load at real speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Disk2Controller::PollFloppyEnable()
+void Disk2Controller::NoteAccess (bool isEnabled)
 {
-    bool  enabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    const DiskImage  * disk    = m_activeDisk[(size_t) m_activeDrive];
+    bool               hasDisk = disk != nullptr && disk->IsLoaded();
 
 
 
-    if (!enabled && m_motorOn)
+    if (isEnabled && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
     {
-        m_motorSpindownCycles = 1;
-    }
-
-    return enabled;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NoteDataAccess
-//
-//  Sets the data activity flag for an access that moves data: the Q6 and Q7
-//  switches, read or written, with a floppy enabled and its motor on. A
-//  motor left on with no such access, and the spindown after the last one,
-//  don't set it. Neither does an empty drive, which the boot ROM reads
-//  forever while it waits for a disk, nor a drive set to load at real speed.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Disk2Controller::NoteDataAccess (int offset, bool isEnabled)
-{
-    constexpr int        kFirstDataSwitch = 0xC;
-    bool                 isData           = offset >= kFirstDataSwitch;
-    const DiskImage    * disk             = m_activeDisk[(size_t) m_activeDrive];
-    bool                 hasDisk          = disk != nullptr && disk->IsLoaded();
-
-
-
-    if (isEnabled && isData && hasDisk && m_motorOn && !m_isRealSpeed[(size_t) m_activeDrive])
-    {
-        m_hasDataActivity = true;
+        m_hasActivity = true;
     }
 }
 
@@ -1707,7 +1808,11 @@ void Disk2Controller::Reset()
     m_q6           = false;
     m_q7           = false;
     m_iwmEnabled.fill (false);
-    m_iwm.Reset();
+
+    if (m_iwm != nullptr)
+    {
+        m_iwm->Reset();
+    }
 
     for (i = 0; i < kDriveCount; i++)
     {

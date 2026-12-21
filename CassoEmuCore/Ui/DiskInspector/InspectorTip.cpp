@@ -3,6 +3,7 @@
 #include "Ui/DiskInspector/InspectorTip.h"
 #include "Ui/DiskInspector/OrphanFields.h"
 #include "Core/UnicodeSymbols.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
@@ -142,6 +143,7 @@ InspectorTip InspectorTip::BuildPlatterTip (const InspectorViewContext & context
     const TrackAnalysis      * fileTrack  = (fileSlot >= 0 && fileSlot < static_cast<int> (analysis.tracks.size())) ? analysis.tracks[fileSlot].get() : nullptr;
     std::wstring               title      = InspectorText::FormatTrackTitle (quarterTrack);
     InspectorTip               tip;
+    AddressPart                part;
     uint32_t                   cell       = 0;
     uint32_t                   first      = 0;
     uint32_t                   last       = 0;
@@ -206,6 +208,11 @@ InspectorTip InspectorTip::BuildPlatterTip (const InspectorViewContext & context
         {
             tip.AddLine (std::format (L"Nibble ${:02X} at offset {}{}cell {} of {}", track->framed.nibbles[nibble].value, InspectorFormat::FormatHexOffset (nibble),
                                       s_kSeparator, NumberFormat::FormatInteger (cell + 1), NumberFormat::FormatInteger (track->framed.cellCount)));
+
+            if (context.analysis != nullptr && AddressDecoder::FindPart (*track, context.analysis->summary.commonVolume, nibble, part))
+            {
+                tip.AddLine (part.detail);
+            }
         }
 
         tip.AddKinds (context, *track, first, count, !isTimed);
@@ -297,6 +304,7 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
     int                   orphan   = -1;
     int                   guess    = -1;
     std::wstring          line;
+    AddressPart           part;
     InspectorTip          tip;
 
 
@@ -309,6 +317,11 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
     }
 
     tip.AddLine (line);
+
+    if (context.analysis != nullptr && AddressDecoder::FindPart (track, context.analysis->summary.commonVolume, nibble, part))
+    {
+        tip.AddLine (part.detail);
+    }
 
     //  A data field whose address field is missing has no sector, but its
     //  sector can usually be worked out from its place on the track.

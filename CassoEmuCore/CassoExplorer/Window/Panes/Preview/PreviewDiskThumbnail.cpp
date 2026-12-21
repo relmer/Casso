@@ -1205,7 +1205,7 @@ int PreviewDiskThumbnail::GetHeightPx (int widthPx) const
         return rows + gap;
     }
 
-    if (HasScreen())
+    if (HasResultLine())
     {
         height += 2 * rows + gap;
     }
@@ -1297,7 +1297,7 @@ int PreviewDiskThumbnail::Layout (const RECT & area, int scrollPx, int bottomPx,
         }
     }
 
-    if (hasScreen)
+    if (HasResultLine())
     {
         m_header->PlaceChild (*m_bootLine, RECT { area.left + gap, chipsTop, area.right - gap, chipsTop + 2 * rows });
         chipsTop += 2 * rows + gap;
@@ -1311,7 +1311,7 @@ int PreviewDiskThumbnail::Layout (const RECT & area, int scrollPx, int bottomPx,
     m_blockMap->SetVisible ((m_state == State::Ready && IsBlocks()) || m_isFilling);
     m_inspect->SetVisible  (m_state == State::Ready);
     m_screen->SetVisible  (hasScreen);
-    m_bootLine->SetVisible  (hasScreen);
+    m_bootLine->SetVisible  (HasResultLine());
     m_verdict->SetVisible (HasVerdict());
 
     //  Laid out whole to measure it, then in the part not scrolled away.

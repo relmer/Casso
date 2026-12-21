@@ -169,14 +169,17 @@ public:
 
 
 
-    //  A few unreadable sectors on the inner tracks are damage, and a custom
-    //  boot disk's missing file system and unknown loader don't make it
-    //  copy-protected.
-    TEST_METHOD (Automatic_ACustomBootDiskWithScatteredBadSectors_IsASectorImage)
+    //  One unreadable sector is enough for a raw capture. With that
+    //  condition off, a few are damage, and a custom boot disk's missing file
+    //  system and unknown loader don't make it copy-protected.
+    TEST_METHOD (Automatic_ADiskWithABadSector_IsCapturedRaw_UnlessTheConditionIsOff)
     {
-        FullSendProtectionChoices  defaults;
+        FullSendProtectionChoices  choices;
 
-        Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), { { 29, 7 }, { 30, 13 }, { 32, 9 }, { 34, 8 } }, defaults));
+        Assert::IsTrue (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), { { 29, 7 } }, choices));
+
+        choices.readErrors = false;
+        Assert::IsFalse (CassoLinkDiskTransfer::IsAutomaticRaw (MakeCustomBootDisk(), { { 29, 7 }, { 30, 13 }, { 32, 9 }, { 34, 8 } }, choices));
     }
 
 

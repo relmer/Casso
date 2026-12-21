@@ -199,6 +199,8 @@ private:
     RightPress                 m_rightPress;
     POINT                      m_listTipPoint  = {};   // where the pointer last was over the list
     bool                       m_listTipActive = false;
+    mutable bool               m_isTopAtStart  = false;   // the last captured view was at the list's start
+    mutable bool               m_isTopOnHeader = false;   // the last captured view had a group's header on top
     ExplorerListColumns        m_columns       { *this, m_context };
     ExplorerListMenus          m_menus         { *this, m_context };
     ExplorerListBars           m_bars          { m_context };

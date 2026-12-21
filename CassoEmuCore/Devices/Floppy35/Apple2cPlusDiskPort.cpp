@@ -85,21 +85,13 @@ void Apple2cPlusDiskPort::Write (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnIwmAccess
-//
-//  The IWM follows every access. A read returns its byte unless the
-//  5.25-inch drives were enabled for the access and Q7 is off: the
-//  controller has the floppy's data and status registers, and the write
-//  handshake is the IWM's whatever drive is enabled. ROM 05 waits on the
-//  handshake while it probes the SmartPort bus with drive 1 selected.
+//  AttachFloppies
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cPlusDiskPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byte & outValue)
+void Apple2cPlusDiskPort::AttachFloppies (IDiskDriveBus & driveOne, IDiskDriveBus & driveTwo)
 {
-    outValue = m_port.Access (offset, isWrite, value);
-
-    return !m_floppies || m_port.GetIwm().IsWriting();
+    m_floppies = { &driveOne, &driveTwo };
 }
 
 
@@ -108,28 +100,17 @@ bool Apple2cPlusDiskPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byt
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AreFloppiesEnabled
-//
-//  Called before each access, with the IWM's state from before it. A
-//  5.25-inch drive has no 3.5 select input: that pin is ground on the Disk
-//  IIc's connector. At startup, ROM 05 reads drive 1 with 3.5 select off; a
-//  5.25-inch drive returns nibbles there, and only then does ROM 05 run the
-//  slot 6 firmware. An Apple 3.5 Drive ahead of it on the chain is drive 1
-//  while 3.5 select is on.
+//  IsFloppyDriven
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cPlusDiskPort::AreFloppiesEnabled()
+bool Apple2cPlusDiskPort::IsFloppyDriven()
 {
-    int   drive  = m_port.GetIwm().GetDrive();
-    bool  hasBus = m_port.GetDriveCount() > 0 && (m_port.GetBus().IsEnabledAt (0) || m_port.GetBus().IsReset());
-    bool  is35   = &GetDriven (drive) != &m_port.GetBus();
+    int  drive = m_port.GetIwm().GetDrive();
 
 
 
-    m_floppies = drive < m_floppyCount && !is35 && !hasBus;
-
-    return m_floppies;
+    return IsFloppy (drive, GetDriven (drive));
 }
 
 
@@ -178,12 +159,24 @@ bool Apple2cPlusDiskPort::IsInternal() const
 //  GetDriven
 //
 //  What IWM drive `drive` (0 or 1) drives: the internal drive, an external
-//  Apple 3.5 Drive or the SmartPort bus.
+//  Apple 3.5 Drive, a 5.25-inch drive or the SmartPort bus.
+//
+//  A 5.25-inch drive has no 3.5 select input: that pin is ground on the Disk
+//  IIc's connector. At startup, ROM 05 reads drive 1 with 3.5 select off; a
+//  5.25-inch drive returns nibbles there, and only then does ROM 05 run the
+//  slot 6 firmware. An Apple 3.5 Drive ahead of it on the chain is drive 1
+//  while 3.5 select is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 IDiskDriveBus & Apple2cPlusDiskPort::GetDriven (int drive)
 {
+    IDiskDriveBus  * floppy = m_floppies[(size_t) drive];
+    SmartPortBus   & bus    = m_port.GetBus();
+    bool             hasBus = m_port.GetDriveCount() > 0 && (bus.IsEnabledAt (0) || bus.IsReset());
+
+
+
     if (drive == kInternalDrive && IsInternal())
     {
         return m_internal;
@@ -194,7 +187,12 @@ IDiskDriveBus & Apple2cPlusDiskPort::GetDriven (int drive)
         return m_externals[(size_t) drive];
     }
 
-    return m_port.GetBus();
+    if (drive < m_floppyCount && floppy != nullptr && !hasBus)
+    {
+        return *floppy;
+    }
+
+    return bus;
 }
 
 
@@ -234,7 +232,8 @@ void Apple2cPlusDiskPort::SyncHeads()
 //
 //  The internal drive is enabled while the IWM enables drive 2 and the
 //  MIG's internal drive is on; an Apple 3.5 Drive on the port while the IWM
-//  enables its drive with 3.5 select on.
+//  enables its drive with 3.5 select on; a 5.25-inch drive while the IWM
+//  enables its drive and it is connected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -251,6 +250,14 @@ void Apple2cPlusDiskPort::SyncEnables()
     {
         m_externals[(size_t) i].SetEnabled (m_iwmEnabled[(size_t) i] && sel35 && !(i == kInternalDrive && internal));
     }
+
+    for (int i = 0; i < Iwm::kDrives; i++)
+    {
+        if (m_floppies[(size_t) i] != nullptr)
+        {
+            m_floppies[(size_t) i]->SetEnabled (m_iwmEnabled[(size_t) i] && IsFloppy (i, GetDriven (i)));
+        }
+    }
 }
 
 
@@ -261,12 +268,15 @@ void Apple2cPlusDiskPort::SyncEnables()
 //
 //  PortDrive::Sync
 //
+//  A 5.25-inch drive newly driven gets the phases less those already on,
+//  since turning a phase on steps its head.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 IDiskDriveBus & Apple2cPlusDiskPort::PortDrive::Sync()
 {
-    IDiskDriveBus        & driven = m_diskPort.GetDriven (m_drive);
-    std::array<bool, 4>  & phases = m_diskPort.m_phases;
+    IDiskDriveBus            & driven = m_diskPort.GetDriven (m_drive);
+    FloppyPhaseGate::Phases    phases = m_diskPort.m_phases;
 
 
 
@@ -275,6 +285,12 @@ IDiskDriveBus & Apple2cPlusDiskPort::PortDrive::Sync()
 
     if (&driven != m_driven)
     {
+        if (m_diskPort.IsFloppy (m_drive, driven))
+        {
+            m_diskPort.m_gates[(size_t) m_drive].Connect (phases);
+            phases = m_diskPort.m_gates[(size_t) m_drive].Filter (phases);
+        }
+
         driven.SetPhases (phases[0], phases[1], phases[2], phases[3]);
         m_driven = &driven;
     }
@@ -294,9 +310,32 @@ IDiskDriveBus & Apple2cPlusDiskPort::PortDrive::Sync()
 
 void Apple2cPlusDiskPort::PortDrive::SetPhases (bool ph0, bool ph1, bool ph2, bool ph3)
 {
-    m_diskPort.m_phases = { ph0, ph1, ph2, ph3 };
+    FloppyPhaseGate::Phases    phases = { ph0, ph1, ph2, ph3 };
+    SmartPortBus             & bus    = m_diskPort.m_port.GetBus();
+    IDiskDriveBus            * driven = &m_diskPort.GetDriven (m_drive);
 
-    Sync().SetPhases (ph0, ph1, ph2, ph3);
+
+
+    m_diskPort.m_phases = phases;
+
+    //  The bus gets the phases first while it or a 5.25-inch drive has the
+    //  port, since they can change which one has it.
+    if (driven == &bus || m_diskPort.IsFloppy (m_drive, *driven))
+    {
+        bus.SetPhases (ph0, ph1, ph2, ph3);
+    }
+
+    driven = &Sync();
+
+    if (m_diskPort.IsFloppy (m_drive, *driven))
+    {
+        phases = m_diskPort.m_gates[(size_t) m_drive].Filter (phases);
+        driven->SetPhases (phases[0], phases[1], phases[2], phases[3]);
+    }
+    else if (driven != &bus)
+    {
+        driven->SetPhases (ph0, ph1, ph2, ph3);
+    }
 }
 
 
@@ -341,7 +380,16 @@ Byte Apple2cPlusDiskPort::PortDrive::ReadCell (uint64_t cellEndNs)
 
 void Apple2cPlusDiskPort::PortDrive::WriteCell (Byte bit, uint64_t cellEndNs)
 {
-    m_diskPort.GetDriven (m_drive).WriteCell (bit, cellEndNs);
+    IDiskDriveBus  & driven = m_diskPort.GetDriven (m_drive);
+
+
+
+    driven.WriteCell (bit, cellEndNs);
+
+    if (m_diskPort.IsFloppy (m_drive, driven))
+    {
+        m_diskPort.m_port.GetBus().WriteCell (bit, cellEndNs);
+    }
 }
 
 

@@ -4,6 +4,7 @@
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Machines/Apple2/Apple2cPlus/Apple2cPlusAccelerator.h"
+#include "Machines/Apple2/Apple2e/Apple2eKeyboard.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
 #include "Devices/Floppy35/LironCard.h"
 #include "CassoLink/RunningCassoRegistry.h"
@@ -18,6 +19,8 @@
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Shell/StorageCardWiring.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/MountedImageState.h"
+#include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Seams/Win32DiskFileIo.h"
@@ -1128,6 +1131,8 @@ void MachineHost::SoftReset()
     {
         m_joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
 }
 
 
@@ -1217,6 +1222,36 @@ void MachineHost::PowerCycle()
     {
         m_joyport->OnMachineReset();
     }
+
+    PressEscapeForReset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::PressEscapeForReset
+//
+//
+//  Esc is down when the user holds it through the reset, and whenever the
+//  machine's accelerator is turned off in its settings.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::PressEscapeForReset()
+{
+    bool  isAcceleratorOff = m_accelerator != nullptr && m_config != nullptr && !m_config->accelerator;
+
+
+
+    if ((m_isEscapeHeld || isAcceleratorOff) && m_refs.iieKeyboard != nullptr)
+    {
+        m_refs.iieKeyboard->HoldEscapeThroughReset();
+    }
+
+    m_isEscapeHeld = false;
 }
 
 
@@ -1522,11 +1557,53 @@ HRESULT MachineHost::InsertFloppy (
     target = FindFloppy35 (slot, drive);
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
+    //  An image in another 3.5-inch drive moves to this one.
+    EjectFloppy35Elsewhere (slot, drive, path);
+
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::EjectFloppy35Elsewhere
+//
+//  Ejects the image at `path` from every 3.5-inch drive but (slot, drive).
+//  An image is attached to one drive at a time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
+{
+    constexpr int  kSlotCount  = 8;
+    constexpr int  kDriveLimit = 8;
+    HRESULT        hr          = S_OK;
+    Sony35Drive  * other       = nullptr;
+
+
+
+    for (int s = 0; s < kSlotCount; s++)
+    {
+        for (int d = 0; d < kDriveLimit; d++)
+        {
+            other = (s == slot && d == drive) ? nullptr : FindFloppy35 (s, d);
+
+            if (other == nullptr || !other->HasDisk() || !MountedImageState::IsSamePath (other->GetImagePath(), path))
+            {
+                continue;
+            }
+
+            hr = other->Eject();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
 }
 
 

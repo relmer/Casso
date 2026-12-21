@@ -25,6 +25,10 @@ static constexpr Word  s_kFirstScreenHoleByte = 0x78;
 // The soft switch page, the only one the I/O observer watches.
 static constexpr Word  s_kIoPage              = 0xC0;
 
+// The soft switches and the slots' space, where a write is I/O.
+static constexpr Word  s_kIoStart             = 0xC000;
+static constexpr Word  s_kIoEnd               = 0xD000;
+
 
 
 
@@ -95,25 +99,30 @@ Byte MemoryBus::ReadByte (Word address)
     {
         value = page[address & 0xFF];
     }
-    else if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
-    {
-        m_floatingBusValue = value;
-    }
     else
     {
-        device = FindDevice (address);
+        m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
 
-        if (device != nullptr)
+        if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
         {
-            value              = device->Read (address);
             m_floatingBusValue = value;
         }
-        else if (address >= 0xC000 && address <= 0xCFFF)
+        else
         {
-            // Unmapped I/O: the video scanner's byte, or the last byte a
-            // device drove without a source. Outside that window an unmapped
-            // address reads as 0 instead -- there is no bus to float.
-            value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+            device = FindDevice (address);
+
+            if (device != nullptr)
+            {
+                value              = device->Read (address);
+                m_floatingBusValue = value;
+            }
+            else if (address >= 0xC000 && address <= 0xCFFF)
+            {
+                // Unmapped I/O: the video scanner's byte, or the last byte a
+                // device drove without a source. Outside that window an unmapped
+                // address reads as 0 instead -- there is no bus to float.
+                value = m_floatingBusSource ? m_floatingBusSource() : m_floatingBusValue;
+            }
         }
     }
 
@@ -180,6 +189,7 @@ void MemoryBus::WriteByte (Word address, Byte value)
                 *cell != value)
             {
                 m_videoDirty = true;
+                m_videoWrites++;
             }
 
             *cell = value;
@@ -188,6 +198,8 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
         // No page mapping -- fall through to device-based write (e.g., for ROM areas)
     }
+
+    m_ioAccesses += (address >= s_kIoStart && address < s_kIoEnd) ? 1 : 0;
 
     if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage)
     {

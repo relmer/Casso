@@ -52,6 +52,32 @@ enum class SpeedMode
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlowdownReason
+//
+//  Why an accelerated CPU is running at the machine's clock: an access to the disk
+//  port or a serial port, a speaker toggle, a paddle trigger, an access to another
+//  slot, or the accelerator turned off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class SlowdownReason
+{
+    None,
+    Disk,
+    SerialPort1,
+    SerialPort2,
+    Speaker,
+    Paddle,
+    Slot,
+    Off
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TurboReason
 //
 //  Why a load runs at Maximum speed over the user's choice: a tape load, a

@@ -106,7 +106,7 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 126;
+    static constexpr Word    kProgramVersion    = 128;
     static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 
@@ -183,8 +183,8 @@ public:
     //  has the same id and kCaptureCardVersion; its reads are
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
-    static constexpr Byte    kCaptureModuleVersion { 19 };
-    static constexpr Byte    kCaptureCardVersion   { 20 };
+    static constexpr Byte    kCaptureModuleVersion { 23 };
+    static constexpr Byte    kCaptureCardVersion   { 24 };
 
     //  A version is one byte in a module's header, so the braces fail the
     //  build for a version past 255. The host tells the two capture builds
@@ -194,6 +194,10 @@ public:
     //  Ready's drive map bit for a language card that is present and free
     //  (Program.s, lccheck). A program before version 118 never sets it.
     static constexpr Byte    kReadyFreeCard     = 0x04;
+
+    //  Ready's drive map bit while a Full Send's screen is up (Program.s,
+    //  sendready). A program before version 127 never sets it.
+    static constexpr Byte    kReadyFullSend     = 0x08;
 
     //  The universal boot disk's payload: the first stage, which finds the
     //  machine's interfaces and waits for the PC on all of them, then each

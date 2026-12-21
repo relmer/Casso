@@ -165,6 +165,10 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  Whether a whole track's stream decodes fewer sectors than one
+    //  revolution of the track's first read.
+    static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
+
     //  Whether a whole track a //c's IWM read is plain, judged from its first
     //  kWholeReads reads alone: each has a revolution with an address field
     //  for every sector of a 16-sector track, its checksum right and ending
@@ -183,9 +187,41 @@ public:
     static double   GetTwoZeroBitCutoff (double syncSet, double syncRead);
     static bool     IsShareNearCutoff   (int set, int read, double cutoff);
 
+    //  Whether the run of FF of `count` bytes from `first`, which can cross
+    //  the end of a revolution, is a sector's data, not sync bytes (FitGap).
+    static bool     IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count);
+
+    //  The zero bits after each weak byte changed by one at a time, each
+    //  weak byte in turn, until ioMissing bits are added, or taken away when
+    //  it is negative, or no weak byte can change: each has 0 to UINT8_MAX.
+    //  ioMissing is left with the bits that couldn't be fitted (FitGap).
+    static void     FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing);
+
+    //  The first s_kSharedBytes bytes of `whole`, from a byte a multiple of
+    //  s_kSharedStep in, with s_kSharedValues values or more, that are once
+    //  in a revolution of `other`, which can wrap past its end: the byte of
+    //  each they start at. High bits are ignored. False when none are. Two
+    //  positions a half track apart read the same sector at the same angle,
+    //  so this lines them up (PlaceTracks).
+    static bool     FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther);
+
     //  The bytes of a position's stream whose zero bits more reads would
     //  settle (CountZeros), 0 when it has no stream.
     static size_t   CountUnsure         (const Position & position);
+
+    //  Removes from a read's windows, each its place in the read and in a
+    //  revolution of `length` bytes, every run found far from where the
+    //  windows before and after it are (AnchorRead).
+    static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
+
+    //  The drive's revolution in the Apple's cycles, timed on track 0 by the
+    //  capture module. 0 when track 0 has no marker to time it by, as a blank
+    //  disk's hasn't, or the drive has no disk.
+    static HRESULT  TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles);
+
+    //  A position's revolution in cycles from its reads, as TimeDrive takes
+    //  them: 0 when its second read didn't wait on a marker from its first.
+    static double   TimeTrack (const Position & position);
 
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
@@ -218,6 +254,8 @@ private:
         size_t                unsureData = 0;    // and those in a data field
         bool                  quiet      = false; // the reads mark bytes as a Disk II does, not as a //c's IWM does (IsQuiet)
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
+        bool                  placed     = true;  // `start` is known: the first read aligns to the revolution
+        bool                  separate   = false; // a half track read kWholeReads times, never a whole track's stream (FindWholeTrack)
     };
 
     //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
@@ -288,6 +326,8 @@ private:
     static bool                 IsUnsure          (const Position & position, bool isStandard);
     static bool                 IsTimed           (const Position & position);
     static HRESULT              ReadUnsure        (Run & run, bool isStandard, Position & ioPosition);
+    static HRESULT              ReadUnsettled     (Run & run, Position & ioPosition);
+    static bool                 IsUnsettled       (const Position & position);
     static HRESULT              Analyze           (Run & run, const std::function<void()> & work);
     static void                 FindMarker        (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void                 PlaceTracks       (const std::vector<Position> & positions, const std::map<int, Stream> & streams, double revolution, std::map<int, size_t> & outRotations, bool & outSynchronized);
@@ -346,6 +386,10 @@ private:
     static bool         IsFourAndFourRun   (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
     static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false, bool raw = false);
     static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         BuildFrom          (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         ChooseReference    (const Position & position, Position & outChosen);
+    static void         CollectAligned     (const Position & position, std::set<size_t> & outAligned);
+    static bool         IsWholeRead        (const Position & position, size_t read);
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
     static bool         CheckPlainReads    (const Position & position);
     static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
@@ -452,6 +496,7 @@ private:
     static constexpr double  s_kQuietBase          = 0.05;     // the baseline below which a byte's marks can settle its zero bits; a Disk II's is about 0.01 and a //c's about 0.1
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
+    static constexpr int     s_kRereads            = 2;        // the times a whole track whose reads don't settle its stream is read kWholeReads more times (ReadUnsettled)
 
     //  A plain track (IsPlainTrack): its sectors, the bytes after a field's
     //  epilog that may be other than sync bytes, the sync bytes in a row that
@@ -505,12 +550,16 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for
     //  a 13-sector one and AD for a data field. RDOS begins its address
     //  fields D4 AA B7. DOS ends a field DE AA.
     static constexpr Byte    s_kEpilog0       = 0xDE;
     static constexpr Byte    s_kEpilog1       = 0xAA;
+    static constexpr size_t  s_kSharedBytes   = 32;       // the bytes FindSharedBytes matches
+    static constexpr size_t  s_kSharedStep    = 16;       // the step between the starts FindSharedBytes tries
+    static constexpr size_t  s_kSharedValues  = 8;        // the fewest values those bytes have, so they aren't filler
     static constexpr Byte    s_kProlog0       = 0xD5;
     static constexpr Byte    s_kProlog1       = 0xAA;
     static constexpr Byte    s_kAddress16     = 0x96;
@@ -548,6 +597,11 @@ private:
     //  the track's bits at s_kBitCycles.
     static constexpr double  s_kSelfSyncCycles   = 25680.0;
     static constexpr double  s_kRevolutionSpread = 0.1;
+
+    //  A 300 rpm drive's turn in the Apple's cycles, and how far from it a
+    //  measured revolution may be.
+    static constexpr double  s_kTurnCycles = 204100.0;
+    static constexpr double  s_kTurnSpread = 0.04;
 
     //  A version 2 WOZ's header, its CRC's place in it, and the INFO chunk's
     //  synchronized flag's place in the file.

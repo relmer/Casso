@@ -231,6 +231,30 @@ public:
             L"Error should mention the invalid CPU type");
     }
 
+    //  The CPU's clock is the machine's unless the timing section has a
+    //  separate one.
+    TEST_METHOD (Load_CpuClockSpeed)
+    {
+        const std::string      kClockKey = "\"clockSpeed\"";
+        std::string            json      = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths     = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (1023000u, config.GetCpuClockHz());
+
+        json.insert (json.find (kClockKey), "\"cpuClockSpeed\": 4000000, ");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (4000000u, config.GetCpuClockHz());
+        Assert::AreEqual (1023000u, config.clockSpeed);
+    }
+
     TEST_METHOD (Load_Cpu65C02_Accepted)
     {
         MachineConfig config;
@@ -873,6 +897,34 @@ public:
         Assert::IsTrue (config.FindPort ("serial1") == nullptr,
             L"A connector the machine does not have is absent, which is a "
             L"different result from present-and-empty.");
+    }
+
+
+    //  The startup picker loads its second choice into the config it loaded
+    //  the first one into. The //c Plus's internal 3.5-inch port must not
+    //  survive into the //c, or the //c's 5.25-inch drive is missing.
+    TEST_METHOD (Load_SecondMachineReplacesTheFirstsPorts)
+    {
+        MachineConfig          config;
+        std::string            error;
+        std::string            first  = MinimalJson();
+        std::string            second = MinimalJson();
+        std::vector<fs::path>  paths  = { "/mock" };
+        HRESULT                hr     = S_OK;
+
+
+
+        first.insert  (first.rfind ('}'),  R"(, "ports": [ { "name": "internal", "device": "apple35-drive" }, { "name": "disk", "device": "" } ])");
+        second.insert (second.rfind ('}'), R"(, "ports": [ { "name": "disk", "device": "" } ])");
+
+        hr = MachineConfigLoader::Load (first, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        hr = MachineConfigLoader::Load (second, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        Assert::AreEqual (size_t (1), config.ports.size());
+        Assert::IsTrue   (config.FindPort ("internal") == nullptr);
     }
 
 

@@ -223,6 +223,13 @@ public:
     //  A raw write's stream is sent in pieces of this many bytes.
     static constexpr size_t  kRawPieceBytes      = 1024;
 
+    //  A raw write's request: the drive, the position, the count, the two
+    //  percentages, then at kRawMarkerAt a marker's length, its position and
+    //  up to kRawMarkerMax nibbles.
+    static constexpr size_t  kRawMarkerAt        = 6;
+    static constexpr size_t  kRawMarkerMax       = 6;
+    static constexpr size_t  kRawRequestBytes    = kRawMarkerAt + 2 + kRawMarkerMax;
+
     //  Casso's client's Status error codes.
     static constexpr Byte    kErrorNone           = 0x00;
     static constexpr Byte    kErrorWriteProtected = 0x10;
@@ -280,6 +287,9 @@ public:
 
     //  How long since the last byte arrived from the Apple.
     DWORD    GetSilenceMs () const;
+
+    //  Whether the Apple runs only while the host reads (IByteStream::IsClockedByReads).
+    bool     IsClockedByReads () const;
 
     void     SetActivitySink   (ActivityFn sink) { m_adtProServer.m_activity = std::move (sink); }
     void     ReportActivity    (const std::string & text) { if (m_adtProServer.m_activity) { m_adtProServer.m_activity (text); } }
@@ -513,8 +523,10 @@ public:
     //  the track's start and end (GetTrackPercents or GetStepPercents).
     HRESULT  WriteRawTrack       (Byte drive, Byte position, const RawWriteStream & stream, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
 
-    //  A pass of arcs written from a quarter-track position on, as
-    //  RawWritePass has built it, with the same command.
+    //  A pass of arcs written from a quarter-track position on, or a track
+    //  written after a marker, as RawWritePass has built it, with the same
+    //  command. With a marker, the status's done is
+    //  RawWritePass::kMarkerMissed when the marker wasn't found.
     HRESULT  WriteRawPass        (Byte drive, const RawWritePass & pass, std::array<Byte, 2> percents, CassoLinkStatus & outStatus);
 
     //  A 13-sector request's last two bytes: the whole disk's percentage at
@@ -616,8 +628,12 @@ public:
 
     //  The rows in as many Session screen packets as their bytes take, each
     //  with the index of its first row.
-    HRESULT  SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows);
-    HRESULT  SendScreenPart    (const std::vector<Byte> & screen);
+    HRESULT  SendSessionScreen  (bool active, Byte tone, const std::vector<std::string> & rows);
+    HRESULT  SendScreenPart     (const std::vector<Byte> & screen);
+
+    //  The standard screen, sent until the Apple's Ready reports it drawn.
+    //  ERROR_RETRY when the Apple reports its Full Send screen after each.
+    HRESULT  ClearSessionScreen ();
 
     static constexpr size_t  kSessionScreenBytes = 255;
 

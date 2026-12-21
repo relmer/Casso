@@ -63,9 +63,18 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
         }
     });
 
-    commands.SetZoomQuery    ([this] () { return (m_zoomPercent > 0) ? m_zoomPercent : EmulatorCommands::kDefaultZoomPercent; });
-    commands.SetZoomPickedFn ([this] (int percent) { m_shell.m_windowCommandManager->SetZoomPercent (percent); });
-    commands.SetTurboQuery   ([this] () { return m_shell.m_cpuManager.GetTurboReason(); });
+    commands.SetZoomQuery     ([this] () { return (m_zoomPercent > 0) ? m_zoomPercent : EmulatorCommands::kDefaultZoomPercent; });
+    commands.SetZoomPickedFn  ([this] (int percent) { m_shell.m_windowCommandManager->SetZoomPercent (percent); });
+    commands.SetTurboQuery    ([this] () { return m_shell.m_cpuManager.GetShownTurboReason(); });
+    commands.SetCpuClockQuery ([this] () { return m_shell.m_machine.GetConfig().GetCpuClockHz(); });
+
+    commands.SetMachineClockQuery ([this] () { return m_shell.m_machine.GetConfig().clockSpeed; });
+    commands.SetSlowdownQuery     ([this] () { return m_shell.m_cpuManager.GetSlowdownReason(); });
+
+    commands.SetAcceleratorOffQuery ([this] ()
+    {
+        return m_shell.m_machine.GetAccelerator() != nullptr && !m_shell.m_machine.GetConfig().accelerator;
+    });
 
     commands.BuildStatusBar (m_bar, volume);
     RefreshMachineList();

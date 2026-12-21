@@ -220,6 +220,36 @@ void Cpu::GetTracePcs (std::vector<Word> & outPcs) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetTraceSteps
+//
+//  The traced instructions, oldest first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Cpu::GetTraceSteps (std::vector<CpuTraceStep> & outSteps) const
+{
+    size_t  total = (m_traceCount < (uint64_t) m_traceCapacity) ? (size_t) m_traceCount : m_traceCapacity;
+    size_t  start = (m_traceCount > (uint64_t) m_traceCapacity) ? m_traceHead : 0;
+
+
+
+    outSteps.clear();
+    outSteps.reserve (total);
+
+    for (size_t i = 0; i < total; i++)
+    {
+        const TraceEntry  & entry = m_trace[(start + i) % m_traceCapacity];
+
+        outSteps.push_back ({ entry.pc, entry.opcode, entry.sp });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DumpInstructionTrace
 //
 //  Dumps the ring buffer newest-first via DEBUGMSG. Format mirrors

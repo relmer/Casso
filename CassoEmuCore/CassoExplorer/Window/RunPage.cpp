@@ -528,11 +528,16 @@ int RunPage::GetTextHeightPx (const DxuiLabel & label, int widthPx) const
     int                   rows      = (std::max) (DriveTestPage::GetLineCount (label), 1);
     float                 widthDip  = (float) widthPx * 96.0f / (float) scaler.GetDpi();
     float                 heightDip = 0.0f;
-    HRESULT               hr        = label.MeasureWrappedDip (widthDip, heightDip);
+    HRESULT               hr        = S_OK;
 
 
 
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    //  A page not laid out yet has no width to wrap to.
+    if (widthDip > 0.0f)
+    {
+        hr = label.MeasureWrappedDip (widthDip, heightDip);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
     return (std::max) (rows * ToPx (DriveTestPage::kLabelHeightDip), (int) std::ceil (scaler.ToPxf (heightDip)));
 }

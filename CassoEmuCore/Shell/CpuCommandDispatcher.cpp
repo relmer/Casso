@@ -48,12 +48,22 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
             targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            if (cmd.payload == "escape")
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
             targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();

@@ -176,3 +176,84 @@ std::wstring PreviewSaveChoices::GetViewText (const PreviewContent & preview)
 
     return text;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewSaveChoices::HasViewText
+//
+//  Each case matches GetViewText's: a document has text once its tables are
+//  flattened into one paragraph or more, and a grid always has its heading
+//  line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewSaveChoices::HasViewText (const PreviewContent & preview)
+{
+    bool  hasText = false;
+
+
+
+    switch (preview.kind)
+    {
+        case PreviewContent::Kind::Document:
+            for (const Paragraph & paragraph : preview.paragraphs)
+            {
+                hasText = hasText || HasFlatParagraph (paragraph);
+            }
+
+            break;
+
+        case PreviewContent::Kind::Grid:
+            hasText = true;
+            break;
+
+        case PreviewContent::Kind::Variables:
+            hasText = !preview.variables.empty();
+            break;
+
+        case PreviewContent::Kind::Hex:
+            hasText = !preview.lines.empty() || !preview.bytes.empty();
+            break;
+
+        default:
+            hasText = !preview.lines.empty();
+            break;
+    }
+
+    return hasText;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PreviewSaveChoices::HasFlatParagraph
+//
+//  Whether FlattenRecordTables turns the paragraph into one paragraph or
+//  more. A table does when it has a title, more than one record, or a record
+//  with a card or details.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PreviewSaveChoices::HasFlatParagraph (const Paragraph & paragraph)
+{
+    bool  hasFlat = paragraph.table == nullptr || !paragraph.table->title.empty() || paragraph.table->records.size() > 1;
+
+
+
+    if (!hasFlat)
+    {
+        for (const RecordTable::Record & record : paragraph.table->records)
+        {
+            hasFlat = hasFlat || !record.card.empty() || !record.details.empty();
+        }
+    }
+
+    return hasFlat;
+}

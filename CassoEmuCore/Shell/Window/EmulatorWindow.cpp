@@ -468,6 +468,11 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->m_driveWidgetPanel.Adopt (m_chrome->m_driveBarFan);
     m_chrome->m_driveWidgetPanel.Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
+
+    // Hidden until the first frame's SyncTapeChrome places it. The window is
+    // painted under a startup error box before that frame, and the recorder
+    // appeared in the title bar at the position of its measuring layout.
+    m_tapeDeck->GetWidget().SetVisible (false);
     m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[0]);
     m_chrome->m_driveWidgetPanel.Adopt (m_disks->GetDriveChrome()[1]);
     m_host->GetRoot().Adopt (m_chrome->m_driveWidgetPanel);
@@ -725,11 +730,13 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered() && m_scene->IsClassOnDesk (DeskDriveClass::Floppy); break;
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = DeskSceneActive() && m_scene->IsFloppyPairBesideOffered() &&
+                                                        m_scene->IsClassOnDesk (DeskDriveClass::Floppy);                       break;
 
-            // A place row is for a class the machine has drives of.
-            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
-            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
+            // A place row is for a class the machine has drives of, and only
+            // where there is a desk to place them on.
+            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy) && DeskSceneActive();       break;
+            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;

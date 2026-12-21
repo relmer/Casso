@@ -268,7 +268,7 @@ TapeDeckView ShellTapeDeck::GetTapeView() const
 void ShellTapeDeck::SyncTapeChrome()
 {
     RECT           drive    = m_shell.m_disks->GetDriveChrome()[0].GetOuterRect();
-    bool           isOnBar  = !m_shell.DeskSceneActive() && IsRecorderDocked();
+    bool           isOnBar  = !m_shell.DeskSceneActive() && IsRecorderOnDriveBar();
     bool           isShown  = IsTapeRecorderShown() && m_hasTapeAnchor &&
                               (m_shell.DeskSceneActive() ? IsRecorderDocked()
                                : isOnBar                 ? m_shell.m_chrome->GetDriveBarFan().IsVisible()
@@ -324,6 +324,35 @@ void ShellTapeDeck::SyncTapeChrome()
 bool ShellTapeDeck::IsRecorderDocked() const
 {
     return IsTapeRecorderShown() && m_shell.m_settings->GetPrefs().recorderInDock;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsRecorderOnDriveBar
+//
+//  With the desk scene, the recorder is on the drive bar when it is docked.
+//  A flat theme has no desk, so the recorder is on the bar whenever the bar
+//  is in use, such as for a hard disk. The flat drive row is not laid out
+//  then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellTapeDeck::IsRecorderOnDriveBar() const
+{
+    bool  onBar = IsRecorderDocked();
+
+
+
+    if (!m_shell.DeskSceneActive())
+    {
+        onBar = IsTapeRecorderShown() && m_shell.m_scene->AreDrivesOnBar();
+    }
+
+    return onBar;
 }
 
 

@@ -45,6 +45,16 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
 
     SetSwitch ((offset >> 1) & 7, (offset & 1) != 0, nowNs);
 
+    //  With Q6 on and Q7 off, the IWM is out of the read state: the shift
+    //  register is cleared, nothing shifts in (MoveCell), and the next
+    //  byte starts at the first 1 bit after Q6 goes off. Copy protection
+    //  reads the status switch to slip the byte framing, as on a Disk II.
+    if (m_q6 && !m_q7 && m_enabled)
+    {
+        m_shift           = 0;
+        m_isUpdatePending = false;
+    }
+
     if (isWrite)
     {
         if (m_q6 && m_q7)
@@ -54,7 +64,7 @@ Byte Iwm::Access (int offset, bool isWrite, Byte value, uint64_t nowNs)
     }
     else
     {
-        result = ReadRegister();
+        result = ReadRegister (nowNs);
     }
 
     return result;
@@ -181,6 +191,7 @@ void Iwm::AdvanceTo (uint64_t nowNs)
     {
         m_cellCarryNs     = 0;
         m_isUpdatePending = false;
+        ClearByTime (m_lastNs);
         return;
     }
 
@@ -212,8 +223,11 @@ void Iwm::AdvanceTo (uint64_t nowNs)
 
         m_cellCarryNs -= cellNs;
         boundary      += cellNs;
+        ClearByTime (boundary);
         MoveCell (boundary);
     }
+
+    ClearByTime (m_lastNs);
 
     if (m_isUpdatePending && m_lastNs >= m_updateAt)
     {
@@ -283,6 +297,7 @@ void Iwm::Reset()
     m_data            = 0;
     m_shift           = 0;
     m_isUpdatePending = false;
+    m_isClearPending  = false;
     m_hasFreshByte    = false;
     m_bufferFull      = false;
     m_writeBits       = 0;
@@ -303,8 +318,8 @@ void Iwm::Reset()
 //
 //  SetSwitch
 //
-//  Turning the enable off waits a second unless the mode's timer bit is
-//  set. Setting Q7 with the drive enabled starts a write.
+//  After the enable switch goes off, the drive is enabled for the timer's
+//  delay unless the mode's timer bit is set. Setting Q7 with the drive enabled starts a write.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -322,7 +337,11 @@ void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
             m_enabled         = true;
             m_motorOffPending = false;
         }
-        else if (m_enabled && (m_mode & kModeNoTimer) == 0)
+        else if (!IsMotorSwitchOn())
+        {
+            //  Already off: the timer starts only when the switch turns off.
+        }
+        else if ((m_mode & kModeNoTimer) == 0)
         {
             m_motorOffPending = true;
             m_motorOffAt      = nowNs + kMotorOffNs;
@@ -365,9 +384,12 @@ void Iwm::SetSwitch (int sw, bool on, uint64_t nowNs)
 //
 //  ReadRegister
 //
+//  In async mode a valid read, one with bit 7 set, clears the data register
+//  14 clocks later. A second read in that time returns the same byte.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte Iwm::ReadRegister()
+Byte Iwm::ReadRegister (uint64_t nowNs)
 {
     IDiskDriveBus  * drive = GetSelected();
     Byte             value = 0xFF;
@@ -380,15 +402,16 @@ Byte Iwm::ReadRegister()
         {
             value = m_data;
 
-            if ((m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0)
+            if ((m_mode & kModeAsync) != 0 && (m_data & s_kTopBit) != 0 && !m_isClearPending)
             {
-                m_data = 0;
+                m_isClearPending = true;
+                m_clearAt        = nowNs + kClearNs;
             }
         }
     }
     else if (!m_q7 && m_q6)
     {
-        value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) | (IsMotorSwitchOn() ? s_kEnableBit : 0) | (m_mode & kModeMask));
+        value = (Byte) (((drive == nullptr || drive->GetSense()) ? s_kSenseBit : 0) | (m_enabled ? s_kEnableBit : 0) | (m_mode & kModeMask));
     }
     else if (m_q7 && !m_q6)
     {
@@ -404,15 +427,37 @@ Byte Iwm::ReadRegister()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ClearByTime
+//
+//  Clears the data register once the time of a pending clear has passed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Iwm::ClearByTime (uint64_t nowNs)
+{
+    if (m_isClearPending && nowNs >= m_clearAt)
+    {
+        m_data           = 0;
+        m_isClearPending = false;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WriteRegister
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Iwm::WriteRegister (Byte value)
 {
-    //  The motor switch counts here, not the one-second delay after it: the
-    //  //c writes the mode right after turning the motor off.
-    if (!m_enabled || m_motorOffPending)
+    //  Through the delay after the enable switch goes off, the drive is
+    //  enabled and the byte goes to the write buffer. The //c ROM writes the
+    //  mode again until the status register returns it.
+    if (!m_enabled)
     {
         m_mode       = (Byte) (value & kModeMask);
         m_ismHistory = (Byte) (((m_ismHistory << 1) | ((value & kIsmBit) != 0 ? 1 : 0)) & kHistoryMask);
@@ -444,7 +489,8 @@ void Iwm::WriteRegister (Byte value)
 //  One cell: read, a bit into the shift register; written, a bit out of it,
 //  reloaded from the buffer every eight. In sync mode a byte shifting in
 //  replaces the finished one in the data register from its third bit, or
-//  eight IWM clocks after its second.
+//  eight IWM clocks after its second. With Q6 on and Q7 off, the cell
+//  passes and nothing shifts in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -460,6 +506,12 @@ void Iwm::MoveCell (uint64_t cellEndNs)
 
 
 
+    if (!m_q7 && m_q6)
+    {
+        (void) drive->ReadCell (cellEndNs);
+        return;
+    }
+
     if (!m_q7)
     {
         m_shift = (Byte) ((m_shift << 1) | drive->ReadCell (cellEndNs));
@@ -471,6 +523,7 @@ void Iwm::MoveCell (uint64_t cellEndNs)
             m_hasFreshByte    = true;
             m_shift           = 0;
             m_isUpdatePending = false;
+            m_isClearPending  = false;
         }
         else if (isSync && m_shift >= kThirdBit)
         {
@@ -487,8 +540,9 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     }
 
     //  With the motor switch off, a write stops: the disk turns through the
-    //  second's delay, and nothing is written to it.
-    if (m_motorOffPending)
+    //  delay, and nothing is written to it. In async mode an underrun stops
+    //  the write until Q7 goes off.
+    if (m_motorOffPending || (m_underrun && !isSync))
     {
         (void) drive->ReadCell (cellEndNs);
         return;
@@ -498,8 +552,17 @@ void Iwm::MoveCell (uint64_t cellEndNs)
     {
         if (!m_bufferFull)
         {
-            m_underrun = m_underrun || m_writeBits == 0;
-            drive->WriteCell (0, cellEndNs);
+            m_underrun = true;
+
+            if (isSync)
+            {
+                drive->WriteCell (0, cellEndNs);
+            }
+            else
+            {
+                (void) drive->ReadCell (cellEndNs);
+            }
+
             return;
         }
 

@@ -109,9 +109,9 @@ public:
 
     EmulatorCommands ();
 
-    // A clock speed in whole MHz, as the speed picker and the Machine page
-    // show it.
-    static std::wstring  FormatMhz (int mhz);
+    // A multiple of a CPU's clock in whole MHz, as the speed picker and the
+    // Machine page show it.
+    static std::wstring  FormatMhz (uint32_t clockHz, uint32_t multiple);
 
     // The menu placement table and its helpers, for the parity test and the
     // generated parity document.
@@ -160,8 +160,23 @@ public:
     void  SetZoomPickedFn       (std::function<void (int percent)> fn) { m_onZoomPicked = std::move (fn); }
 
     // Speed cell: why a load runs at Maximum over the checked speed, if one
-    // does. The cell then reads Max with a floppy or cassette icon.
+    // does. The cell then reads "4 MHz (icon Max)".
     void  SetTurboQuery         (std::function<TurboReason()> fn)      { m_turboReason  = std::move (fn); }
+
+    // The running machine's CPU clock in Hz. The speed picker's rows are
+    // multiples of it.
+    void  SetCpuClockQuery      (std::function<uint32_t()> fn)         { m_cpuClockHz   = std::move (fn); }
+
+    // Speed cell: why the accelerator is slowed, and the machine's clock it is
+    // slowed to. The cell then reads "4 MHz (icon 1 MHz)".
+    void  SetSlowdownQuery      (std::function<SlowdownReason()> fn)   { m_slowdownReason = std::move (fn); }
+    void  SetMachineClockQuery  (std::function<uint32_t()> fn)         { m_machineClockHz = std::move (fn); }
+
+    // Whether the accelerator is turned off in the machine's settings. The
+    // speeds are then the machine clock's, and the cell reads
+    // "1 MHz (4 MHz)" while software has the accelerator on.
+    void  SetAcceleratorOffQuery (std::function<bool()> fn)            { m_isAcceleratorOff = std::move (fn); }
+
     // Every status cell's label in one string; it changes when a cell's
     // width can have changed.
     std::wstring  GetStatusFaceKey() const;
@@ -233,8 +248,12 @@ private:
     void                          RebuildActionTips    ();
     void                          BindStatusFaces      ();
     std::wstring                  GetSpeedLabel        () const;
-    const wchar_t               * GetSpeedGlyph        () const;
+    std::wstring                  GetSpeedTip          () const;
+    uint32_t                      GetCpuClockHz        () const;
+    uint32_t                      GetSettingClockHz    () const;
+    bool                          IsAcceleratorOff     () const { return m_isAcceleratorOff && m_isAcceleratorOff(); }
     std::wstring                  GetThemeLabel        () const;
+    std::wstring                  GetMonitorColorLabel () const;
 
     std::vector<DxuiToolbar::Entry>  MakeEntries          (std::span<const ToolbarRow> rows) const;
     DxuiToolbar::DecorationFn        MakePickerDecoration ();
@@ -267,6 +286,10 @@ private:
     std::function<int()>                       m_zoomPercent;
     std::function<void (int percent)>          m_onZoomPicked;
     std::function<TurboReason()>               m_turboReason;
+    std::function<uint32_t()>                  m_cpuClockHz;
+    std::function<uint32_t()>                  m_machineClockHz;
+    std::function<SlowdownReason()>            m_slowdownReason;
+    std::function<bool()>                      m_isAcceleratorOff;
 
     // The picker as last set, and the player rows built from it, each a
     // submenu of its player's entries and profiles.

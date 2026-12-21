@@ -194,6 +194,56 @@ public:
     }
 
 
+    //  The drive timed in the Apple's cycles by the capture module, as a raw
+    //  write plans its tracks: with track 0 made shorter or longer by sync
+    //  bytes at its end, as a drive faster or slower than 300 rpm would
+    //  have it, the turn timed is the track's bits at 4 cycles each.
+    TEST_METHOD (TheDrive_IsTimedInCycles_ForAnyTurn)
+    {
+        static constexpr size_t  kSyncBits = 10;
+
+        for (size_t target : { (size_t) 50400, (size_t) 51000, (size_t) 51600 })
+        {
+            ProgramRig             rig (MakeDisk());
+            //  The drive reads at the nominal cell, so its turn is its bits at
+            //  4 cycles each.
+            rig.machine.GetRefs().diskController->SetDriveLag (false);
+            DiskImage            * disk   = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+            int                    slot   = disk->ResolveQuarterTrack (0);
+            std::vector<uint8_t>   bits   = GetTrackBits (rig, 0);
+            std::vector<Byte>      module;
+            double                 cycles = 0.0;
+
+            //  The track's last sync bytes are taken off, and sync bytes
+            //  added to the length nearest the target.
+            static constexpr uint8_t  kSync[kSyncBits] = { 1, 1, 1, 1, 1, 1, 1, 1, 0, 0 };
+
+            while (bits.size() >= kSyncBits && std::equal (std::begin (kSync), std::end (kSync), bits.end() - kSyncBits))
+            {
+                bits.resize (bits.size() - kSyncBits);
+            }
+
+            while (bits.size() + kSyncBits <= target)
+            {
+                bits.insert (bits.end(), std::begin (kSync), std::end (kSync));
+            }
+
+            disk->ResizeTrack (slot, bits.size());
+
+            for (size_t at = 0; at < bits.size(); at++)
+            {
+                disk->WriteBit (slot, at, bits[at]);
+            }
+
+            AssertSucceeded (rig.host->BuildCaptureModule (module));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, cycles));
+
+            Logger::WriteMessage (std::format ("A track of {} bits timed at {:.1f} cycles\n", bits.size(), cycles).c_str());
+            Assert::IsTrue (std::abs (cycles / 4.0 - (double) bits.size()) <= 2.0, std::format (L"A turn of {} bits timed at {} cycles", bits.size(), cycles).c_str());
+        }
+    }
+
+
     //  Whether `bits` appears in `track`, which repeats, from some bit.
     static bool  IsWithin (const std::vector<uint8_t> & bits, const std::vector<uint8_t> & track)
     {
@@ -313,6 +363,11 @@ public:
         std::vector<std::vector<uint8_t>>   written;
         std::vector<bool>                   fits;
         std::set<int>                       arcsOver;
+        RawWritePass                        alignedPass;
+        RawWriteStream                      before;
+        RawWriteFit                         fitBefore;
+        int                                 beforeAt       = -1;
+        bool                                aligned        = false;
 
 
 
@@ -352,13 +407,24 @@ public:
             }
         }
 
-        AssertSucceeded (rig.host->TimeDrive (1, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+        //  The drive is timed in the Apple's cycles, as a write from Casso
+        //  Explorer times it. The emulated drive reads about 0.2% slow
+        //  (Disk2Controller::SetDriveLag), so the turn the write is planned
+        //  for is the emulated track's, and the timing is logged beside it.
+        AssertSucceeded (rig.host->BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::TimeDrive (*rig.host, 1, module, revolution));
         AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
         AssertSucceeded (rig.host->EnsureModule (module));
 
-        //  The PC times the drive by its clock, which a stepped machine's
-        //  turn isn't measured against, so the turn is the emulated track's.
         turn = GetTrackBits (rig, 0).size();
+        Logger::WriteMessage (std::format ("Timed at {:.0f} cycles, {:.0f} bits; the track's turn is {} bits\n", revolution, revolution / 4.0, turn).c_str());
+
+        //  CASSO_RAW_WRITE_MEASURED sets the turn the write is planned for,
+        //  when a drive is timed wrong, apart from the disk's turn.
+        if (GetEnvironmentVariableW (L"CASSO_RAW_WRITE_MEASURED", path, MAX_PATH) != 0)
+        {
+            turn = (size_t) _wtoi (path);
+        }
 
         for (RawWriteTrack & track : tracks)
         {
@@ -391,14 +457,46 @@ public:
                     Logger::WriteMessage (std::format ("An arc at position {}, {} cells after the first: {}\n", arc.position, arc.cell, onDisk ? "on the disk" : "MISSING").c_str());
                 }
 
+                if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
+                {
+                    beforeAt = -1;
+                }
+
                 continue;
             }
 
             fits.push_back (track.stream.FitToTurn (turn, fit));
-            Logger::WriteMessage ((RawWriteStream::DescribeTrack (track, fit) + "\n").c_str());
 
-            AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents ((size_t) (&track - tracks.data()), tracks.size()), status));
+            //  Lined up with the track before, as a write from Casso Explorer is.
+            aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && beforeAt >= 0
+                      && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
+                      && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
+
+            Logger::WriteMessage ((RawWriteStream::DescribeTrack (track, fit) + (aligned ? RawWritePass::DescribeLinedUp (beforeAt) : std::string()) + "\n").c_str());
+
+            if (aligned)
+            {
+                AssertSucceeded (rig.host->WriteRawPass (1, alignedPass, CassoLinkHost::GetStepPercents ((size_t) (&track - tracks.data()), tracks.size()), status));
+
+                if (status.done == RawWritePass::kMarkerMissed)
+                {
+                    Logger::WriteMessage ((RawWritePass::DescribeMarkerMissed (beforeAt) + "\n").c_str());
+                }
+            }
+            else
+            {
+                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents ((size_t) (&track - tracks.data()), tracks.size()), status));
+            }
+
             Assert::AreEqual ((Byte) 0, status.error);
+
+            if (track.position % RawWritePass::kEvenPositions == 0)
+            {
+                before    = track.stream;
+                fitBefore = fit;
+                beforeAt  = track.position;
+            }
 
             //  The sync bytes the stream starts with are what the end of the
             //  write overlaps; every bit after them is on the disk.
@@ -601,6 +699,139 @@ public:
     }
 
 
+    //  A source track of `cells` bits: a run of sync bytes, then nibbles that
+    //  differ with a short run of sync bytes every few hundred, turned to
+    //  start `turned` cells in.
+    static std::vector<uint8_t>  MakeSourceTrack (size_t cells, size_t turned, uint32_t seed)
+    {
+        static constexpr size_t  kSeamSyncs = 20;
+        static constexpr size_t  kRunSyncs  = 6;
+        static constexpr size_t  kRunEvery  = 400;
+        static constexpr size_t  kSyncCells = 10;
+        static constexpr Byte    kTop       = 0x96;
+
+        std::vector<uint8_t>  bits;
+        size_t                byte = 0;
+
+
+
+        while (bits.size() + kSyncCells <= cells)
+        {
+            bool  isSync = byte < kSeamSyncs || byte % kRunEvery < kRunSyncs;
+            Byte  value  = 0xFF;
+
+            if (!isSync)
+            {
+                seed  = seed * 1103515245 + 12345;
+                value = (Byte) (kTop | (seed >> 16));
+                value = value == 0xFF ? (Byte) 0xFE : value;
+            }
+
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                bits.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+
+            if (isSync)
+            {
+                bits.insert (bits.end(), RawWriteStream::kSyncZeros, 0);
+            }
+
+            byte++;
+        }
+
+        std::rotate (bits.begin(), bits.begin() + (ptrdiff_t) turned, bits.end());
+
+        return bits;
+    }
+
+
+    //  Three whole tracks written over the link, each after a marker read
+    //  from the one before: the same bits of each source track are as far
+    //  apart in angle on the emulated disk as in the source, to within a
+    //  few cells, wherever each write starts.
+    TEST_METHOD (WholeTracks_AreWrittenAtTheirSourceAngles_OverTheLink)
+    {
+        static constexpr int     kPositions[] = { 40, 44, 48 };
+        static constexpr size_t  kTurned[]    = { 0, 9000, 30000 };
+        static constexpr size_t  kShorter     = 500;
+        static constexpr size_t  kWindowAt    = 20000;
+        static constexpr size_t  kWindow      = 256;
+        static constexpr size_t  kTolerance   = 16;
+
+        ProgramRig                         rig (MakeDisk());
+        std::vector<Byte>                  module;
+        CassoLinkStatus                    status;
+        RawWritePass                       pass;
+        RawWriteStream                     before;
+        RawWriteFit                        fitBefore;
+        std::vector<size_t>                found;
+        std::vector<size_t>                source;
+        size_t                             turn        = 0;
+        size_t                             cells       = 0;
+        size_t                             sourceCells = 0;
+
+
+
+        //  The program waits by counting cycles, so the drive turns at the
+        //  nominal cell.
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+
+        turn  = GetTrackBits (rig, kPositions[0]).size();
+        cells = turn - kShorter;
+
+        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+
+        for (size_t i = 0; i < std::size (kPositions); i++)
+        {
+            std::vector<uint8_t>  bits = MakeSourceTrack (cells, kTurned[i], (uint32_t) (11 + i));
+            RawWriteStream        stream;
+            RawWriteFit           fit;
+            std::vector<uint8_t>  window;
+            ptrdiff_t             at   = 0;
+
+            RawWriteStream::FromBits (bits, stream);
+            Assert::IsTrue (stream.FitToTurn (turn, fit), L"The track fits the turn");
+
+            if (i == 0)
+            {
+                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) kPositions[i], stream, CassoLinkHost::GetTrackPercents ((Byte) (kPositions[i] / 4)), status));
+            }
+            else
+            {
+                Assert::IsTrue (pass.TryBuildAligned (before, fitBefore, kPositions[i - 1], stream, fit, kPositions[i], turn), L"The track is built after a marker");
+                AssertSucceeded (rig.host->WriteRawPass (1, pass, CassoLinkHost::GetTrackPercents ((Byte) (kPositions[i] / 4)), status));
+                Assert::AreNotEqual (RawWritePass::kMarkerMissed, status.done, L"The marker was found");
+            }
+
+            Assert::AreEqual ((Byte) 0, status.error);
+
+            //  The same source bits of each track, a window turned with it.
+            source.push_back ((kWindowAt + bits.size() - kTurned[i]) % bits.size());
+            window.assign (bits.begin() + (ptrdiff_t) source.back(), bits.begin() + (ptrdiff_t) (source.back() + kWindow));
+
+            at = FindBits (window, GetTrackBits (rig, kPositions[i]));
+            Assert::IsTrue (at >= 0, std::format (L"Track at {} has the window", kPositions[i]).c_str());
+            found.push_back ((size_t) at % turn);
+
+            before      = stream;
+            fitBefore   = fit;
+            sourceCells = bits.size();
+        }
+
+        for (size_t i = 1; i < found.size(); i++)
+        {
+            double  inSource = std::fmod ((double) source[i] / (double) sourceCells - (double) source[i - 1] / (double) sourceCells + 1.0, 1.0) * (double) turn;
+            size_t  onDisk   = (found[i] + turn - found[i - 1]) % turn;
+            double  apart    = std::fmod ((double) onDisk - inSource + 1.5 * (double) turn, (double) turn) - 0.5 * (double) turn;
+
+            Logger::WriteMessage (std::format ("Track {} is {} cells after the one before on the disk, {:.1f} in the source: {:+.1f}\n", kPositions[i], onDisk, inSource, apart).c_str());
+            Assert::IsTrue (std::abs (apart) <= (double) kTolerance, std::format (L"Track {} is {:+.1f} cells from its source angle", kPositions[i], apart).c_str());
+        }
+    }
+
+
     //  The arcs of the WOZ image in CASSO_RAW_WRITE_IMAGE at positions less
     //  than a full track apart, and the position each is written at.
     TEST_METHOD (OnDemand_ARawImagesArcs_AreListed)
@@ -650,7 +881,13 @@ public:
 
         for (const RawWriteArcPlan & plan : plans)
         {
+            RawWritePass  pass;
+            bool          fits = pass.Build (plan, plan.turn);
+
+
+
             Logger::WriteMessage (std::format ("lean {:.2f}: {}\n", plan.lean, RawWriteArcs::DescribePlan (plan)).c_str());
+            Logger::WriteMessage (std::format ("fits a pass: {}\n", fits ? "yes" : "no").c_str());
         }
     }
 
@@ -1505,6 +1742,67 @@ public:
         Assert::IsTrue (fileIo.files.contains (std::string (kImage) + ".reads"), L"the reads are saved beside the WOZ");
         AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at (std::string (kImage) + ".reads"), positions));
         Assert::IsFalse (positions.empty());
+
+        session.reset();
+    }
+
+
+    //  A session's sink that counts the drive timings reported.
+    struct TimingSink : EmulatorLink::Sink
+    {
+        std::atomic<int>  timings = 0;
+
+        void  OnActivity (const std::string & text) override
+        {
+            if (text.find (" turns at ") != std::string::npos)
+            {
+                timings++;
+            }
+        }
+    };
+
+
+    //  A read times the drive on track 0 as it is, so a write that follows
+    //  formats track 0 and times the drive again. A second write reuses the
+    //  timing of the first. The emulated drive's turn is its track's bits, so
+    //  a track 0 left by a drive of another speed can't be modeled here.
+    TEST_METHOD (AWrite_TimesTheDriveAgain_AfterARead)
+    {
+        static constexpr DWORD  kTimeoutMs = 15 * 60 * 1000;
+        static constexpr char   kRead[]    = "C:\\Images\\Read.woz";
+        static constexpr char   kWrite[]   = "C:\\Images\\Write.dsk";
+
+        ProgramRig                         rig (MakeDisk());
+        RigStreams                         streams;
+        InMemoryCassoLinkFolder            folder;
+        FakeDiskFileIo                     fileIo;
+        TimingSink                         sink;
+        std::unique_ptr<CassoLinkSession>  session;
+        CassoLinkSettings                  settings;
+
+
+
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+        fileIo.files[kWrite] = MakeDisk();
+
+        streams.stream     = rig.stream;
+        settings.name      = "Rig";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM9";
+
+        session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
+        AssertSucceeded (session->Start (settings));
+        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kTimeoutMs), L"the Apple connects");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->ReadDisk (1, kRead, false), kTimeoutMs)->result);
+        Assert::IsTrue   (fileIo.files.contains (kRead), L"the read saves its WOZ");
+        Assert::AreEqual (1, sink.timings.load(), L"the read times the drive");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
+        Assert::AreEqual (2, sink.timings.load(), L"the write times the drive again");
+
+        AssertSucceeded (EmulatorLink::Finish (sink, session->WriteDisk (1, kWrite), kTimeoutMs)->result);
+        Assert::AreEqual (2, sink.timings.load(), L"the second write reuses the timing");
 
         session.reset();
     }

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "CassoExplorer/Model/BootQueue.h"
 #include "Seams/IFolderThumbnails.h"
 
 
@@ -65,6 +66,7 @@ public:
 
     void  SetWindowTabs     (HWND window, const ThumbnailTabs & tabs) override;
     void  RemoveWindow      (HWND window) override;
+    void  SetFrontWindow    (HWND window) override;
     void  SweepFolder       (const std::wstring & folder) override;
     void  SetKnownFolders   (const std::vector<std::wstring> & folders) override;
     void  SetCassoImages    (const std::vector<std::wstring> & paths) override;
@@ -76,6 +78,9 @@ public:
     //  active tab; kTabRank for the same in another tab; kOtherRank for any
     //  other folder. Called on the boot worker's thread.
     int   GetRank (const std::wstring & folder) const;
+
+    //  The image's level by the tabs. Called on the boot worker's thread.
+    BootQueue::Level  GetLevel (const std::wstring & path) const;
 
     //  The next folder to sweep, removed: a folder open in a tab, then the
     //  Casso node's folders once nowMs is kSettleMs past the start. False
@@ -110,6 +115,7 @@ private:
     mutable std::mutex               m_lock;
     std::condition_variable_any      m_wake;
     std::map<HWND, ThumbnailTabs>    m_windows;
+    HWND                             m_front         = nullptr;
     std::deque<FolderRequest>        m_folders;               // the folders to sweep
     std::vector<std::wstring>        m_known;
     std::vector<std::wstring>        m_cassoImages;

@@ -479,6 +479,30 @@ public:
 
 
 
+    //  A PC that connects to an Apple left on a Full Send's screen, as after
+    //  CE closes during one, sends the standard screen again until the
+    //  Apple's Ready reports it drawn, so a cleared screen lost on the line
+    //  doesn't leave the Apple in the Full Send.
+    TEST_METHOD (AConnectToAnAppleOnAFullSendScreen_ClearsItEvenWhenTheClearIsLost)
+    {
+        Rig  rig;
+
+
+
+        rig.apple.readyEveryMs   = 200;
+        rig.apple.fullSendScreen = true;
+        rig.apple.dropScreens    = 1;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"the first cleared screen was lost");
+        Assert::IsFalse (rig.apple.fullSendScreen.load(), L"the Apple left its Full Send screen");
+    }
+
+
+
+
     static constexpr size_t  kBlockDeviceBlocks = 64;
 
     //  A 32K ProDOS volume with a file, as a block device's disk.

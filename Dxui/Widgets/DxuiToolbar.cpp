@@ -846,11 +846,63 @@ bool DxuiToolbar::IsLabeled (int commandId) const
 //
 //  Measured when the renderer can, and estimated from a character width
 //  when it cannot, so a plan made before the renderer exists still lands
-//  near the truth.
+//  near the truth. Icon glyphs in the label are measured in the icon face.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DxuiToolbar::MeasureLabelPx (const wchar_t * text, float fontPx) const
+{
+    std::wstring  label = (text != nullptr) ? text : L"";
+    int           width = 0;
+    size_t        start = 0;
+    size_t        count = 0;
+
+
+
+    for (start = 0; start < label.size(); start += count)
+    {
+        count  = GetRunLength (label, start);
+        width += MeasureRunPx (label.substr (start, count), IsIconGlyph (label[start]), fontPx);
+    }
+
+    return width;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::GetRunLength
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t DxuiToolbar::GetRunLength (const std::wstring & label, size_t start)
+{
+    size_t  end = start + 1;
+
+
+
+    while (end < label.size() && IsIconGlyph (label[end]) == IsIconGlyph (label[start]))
+    {
+        end++;
+    }
+
+    return end - start;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::MeasureRunPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiToolbar::MeasureRunPx (const std::wstring & run, bool isIcon, float fontPx) const
 {
     float    w         = 0.0f;
     float    h         = 0.0f;
@@ -858,14 +910,15 @@ int DxuiToolbar::MeasureLabelPx (const wchar_t * text, float fontPx) const
 
 
 
-    if (text == nullptr || text[0] == 0)
+    //  A drawn icon is a square the height of the text.
+    if (FindInlineIcon (run) != nullptr)
     {
-        return 0;
+        return (int) (fontPx + 0.5f);
     }
 
     if (m_textRenderer != nullptr)
     {
-        hrMeasure = m_textRenderer->MeasureString (text, fontPx, DxuiTheme::GetUiFace(), w, h);
+        hrMeasure = m_textRenderer->MeasureString (run.c_str(), fontPx, isIcon ? m_iconFace : DxuiTheme::GetUiFace(), w, h);
     }
 
     if (SUCCEEDED (hrMeasure) && w > 0.0f)
@@ -873,7 +926,81 @@ int DxuiToolbar::MeasureLabelPx (const wchar_t * text, float fontPx) const
         return (int) (w + 0.5f);
     }
 
-    return (int) ((float) wcslen (text) * kFallbackCharPx * fontPx / kFallbackFontDip);
+    return (int) ((float) run.size() * kFallbackCharPx * fontPx / kFallbackFontDip);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::FindInlineIcon
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DxuiVectorIcon * DxuiToolbar::FindInlineIcon (const std::wstring & run) const
+{
+    auto  found = (run.size() == 1) ? m_inlineIcons.find (run[0]) : m_inlineIcons.end();
+
+
+
+    return (found != m_inlineIcons.end()) ? found->second : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiToolbar::PaintLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiToolbar::PaintLabel (
+    IDxuiTextRenderer   & text,
+    const std::wstring  & label,
+    float                 left,
+    float                 top,
+    float                 width,
+    float                 height,
+    uint32_t              ink,
+    float                 fontPx) const
+{
+    HRESULT                 hr     = S_OK;
+    float                   x      = left;
+    size_t                  start  = 0;
+    size_t                  count  = 0;
+    bool                    isIcon = false;
+    std::wstring            run;
+    const DxuiVectorIcon  * drawn  = nullptr;
+
+
+
+    for (start = 0; start < label.size(); start += count)
+    {
+        count  = GetRunLength (label, start);
+        run    = label.substr (start, count);
+        isIcon = IsIconGlyph (label[start]);
+        drawn  = FindInlineIcon (run);
+
+        if (drawn != nullptr)
+        {
+            hr = text.FillVectorIcon (*drawn, x, top + (height - fontPx) * 0.5f, fontPx, ink, ink);
+        }
+        else
+        {
+            hr = text.DrawString (run.c_str(), x, top, left + width - x, height, ink, fontPx,
+                                  isIcon ? m_iconFace : DxuiTheme::GetUiFace(),
+                                  DxuiTextHAlign::Left,
+                                  isIcon ? DxuiTextVAlign::Center : DxuiTextVAlign::CenterOnCapHeight);
+        }
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        x += (float) MeasureRunPx (run, isIcon, fontPx);
+    }
 }
 
 
@@ -2307,12 +2434,7 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
                 textX += (float) (std::max) (0, MeasureLabelPx (cmd->widestLabelText().c_str(), fontDip) - MeasureLabelPx (label.c_str(), fontDip)) * 0.5f;
             }
 
-            hr = text.DrawString (label.c_str(), textX, bt,
-                                  (float) slot.rc.right - textX, bh,
-                                  ink, fontDip, DxuiTheme::GetUiFace(),
-                                  DxuiTextHAlign::Left,
-                                  DxuiTextVAlign::CenterOnCapHeight);
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            PaintLabel (text, label, textX, bt, (float) slot.rc.right - textX, bh, ink, fontDip);
         }
     }
 
@@ -2326,17 +2448,9 @@ void DxuiToolbar::PaintSlot (Slot & slot, IDxuiPainter & painter, IDxuiTextRende
                             m_scaler.ToPxf (kGlintDip), *m_sparkleSweep, m_sparkleGlints,
                             [&] (uint32_t argb)
                             {
-                                HRESULT  hrDraw = S_OK;
-
                                 PaintEntryIcon (slot, text, icon, argb, argb);
 
-                                if (!label.empty())
-                                {
-                                    hrDraw = text.DrawString (label.c_str(), textX, bt, (float) slot.rc.right - textX, bh,
-                                                              argb, fontDip, DxuiTheme::GetUiFace(),
-                                                              DxuiTextHAlign::Left, DxuiTextVAlign::CenterOnCapHeight);
-                                    IGNORE_RETURN_VALUE (hrDraw, S_OK);
-                                }
+                                PaintLabel (text, label, textX, bt, (float) slot.rc.right - textX, bh, argb, fontDip);
                             });
     }
 

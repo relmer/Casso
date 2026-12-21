@@ -6,6 +6,7 @@
 #include "Config/Win32FileSystem.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "DiskCheck/BootImage.h"
+#include "DiskCheck/UnemulatedHardware.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/MachineConfig.h"
@@ -400,6 +401,21 @@ bool BootCheck::IsThirteenSector (const std::vector<Byte> & image, DiskFormat fo
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BootCheck::IsFinal
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BootCheck::IsFinal (BootVerdict verdict)
+{
+    return verdict == BootVerdict::Booted || verdict == BootVerdict::NotBootable || verdict == BootVerdict::NotTested;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BootCheck::IsBetter
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -410,7 +426,8 @@ bool BootCheck::IsBetter (BootVerdict verdict, BootVerdict than)
     {
         switch (each)
         {
-            case BootVerdict::Booted:      return 3;
+            case BootVerdict::Booted:      return 4;
+            case BootVerdict::NotTested:   return 3;
             case BootVerdict::NotBootable: return 2;
             case BootVerdict::Unclear:     return 1;
             default:                       return 0;
@@ -449,12 +466,22 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
     bool                      isDone = false;
     std::deque<Attempt>       attempts;
     std::vector<std::thread>  threads;
+    std::string               needs  = UnemulatedHardware::Find (image, format);
 
 
 
     outReport = BootReport();
     outMachine.clear();
     outMissing.clear();
+
+    //  A disk for hardware Casso doesn't emulate is found from its contents,
+    //  with no machine built.
+    if (!needs.empty())
+    {
+        outReport.verdict = BootVerdict::NotTested;
+        outReport.reason  = needs;
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     //  The machines are built on this thread, and each boots on another.
     for (const std::string & id : GetMachines (capturedFrom, IsThirteenSector (image, format), BootProbe::IsThreeAndAHalf (image, format), BootImage::IsHardDisk (image, format)))
@@ -489,7 +516,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
             }
 
             attempt.hrProbe = BootProbe::Probe (*attempt.built.host, *attempt.built.builder, image, format, limits, attempt.report, &attempt.stop);
-            isLast          = SUCCEEDED (attempt.hrProbe) && (attempt.report.verdict == BootVerdict::Booted || attempt.report.verdict == BootVerdict::NotBootable);
+            isLast          = SUCCEEDED (attempt.hrProbe) && IsFinal (attempt.report.verdict);
 
             for (size_t after = at + 1; isLast && after < attempts.size(); after++)
             {
@@ -517,7 +544,7 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
         }
 
         hasAny = true;
-        isDone = outReport.verdict == BootVerdict::Booted || outReport.verdict == BootVerdict::NotBootable;
+        isDone = IsFinal (outReport.verdict);
     }
 
     CBREx (hasAny, HRESULT_FROM_WIN32 (ERROR_NOT_READY));

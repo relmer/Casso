@@ -1104,13 +1104,19 @@ DxuiMessageResult CassoExplorerWindow::OnActivateApp (bool active)
 //  CassoExplorerWindow::OnSetFocus
 //
 //  A walkthrough queued while the window was behind another or minimized
-//  opens once it is in front.
+//  opens once it is in front. The images of this window's active tab are
+//  booted ahead of other windows'.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult CassoExplorerWindow::OnSetFocus()
 {
     m_parts->walkthroughs.OpenQueued();
+
+    if (m_context.folderThumbnails != nullptr)
+    {
+        m_context.folderThumbnails->SetFrontWindow (GetHwnd());
+    }
 
     return DxuiMessageResult::NotHandled;
 }

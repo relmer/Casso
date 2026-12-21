@@ -32,8 +32,9 @@ public:
     void  Update     ();
 
     //  The window, on the newest job's tab, activated.
-    void  ShowWindow ();
-    bool  HasJobs    () const { return !m_jobs.empty(); }
+    void  ShowWindow    ();
+    bool  IsWindowShown () const;
+    bool  HasJobs       () const { return !m_jobs.empty(); }
 
     //  The next disk job on the connection opens no window when it starts or
     //  ends; its tab is listed when the window is opened.
