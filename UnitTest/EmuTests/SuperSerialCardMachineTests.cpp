@@ -520,6 +520,26 @@ namespace SuperSerialCardMachineTestNs
         }
 
 
+        //  A printer in place of a device that left the lines low raises
+        //  them, or the //c firmware waits for the printer forever.
+        TEST_METHOD (APrinter_RaisesTheLinesADeviceBeforeItLeftLow)
+        {
+            TestMachine  machine ("Apple2c");
+            Acia6551   & acia    = *machine.GetRefs().serialChips[1];
+
+
+
+            acia.SetModemInputs (false, false, false);
+            machine.GetRunner().RunCycles (5000);
+            Assert::IsFalse (acia.IsCtsTrue(), L"low before the printer");
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+            machine.GetRunner().RunCycles (5000);
+            Assert::IsTrue (acia.IsCtsTrue(), L"CTS raised");
+            Assert::IsTrue (acia.IsDcdTrue(), L"DCD raised");
+        }
+
+
         //  The parallel card and the serial card can both have the printer,
         //  and bytes from both are printed in the order they were sent. Each
         //  connector is plugged and unplugged while the machine runs.

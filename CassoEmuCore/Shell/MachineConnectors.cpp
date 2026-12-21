@@ -372,7 +372,8 @@ Error:
 //  MachineConnectors::AttachSerialPrinter
 //
 //  Each port with the printer has an endpoint, and every endpoint writes to
-//  the one ring.
+//  the one ring. The printer starts ready, so its lines are raised here: a
+//  modem or a TCP link before it can have left them low.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -384,6 +385,7 @@ void MachineConnectors::AttachSerialPrinter (int port)
 
 
     InstallSerialEndpoint (port, std::move (printer), nullptr);
+    m_serialPorts[(size_t) port]->SetModemInputs (true, true, true);
 
     m_printerEndpoints[(size_t) port] = raw;
 
