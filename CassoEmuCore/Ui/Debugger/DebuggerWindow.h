@@ -176,6 +176,8 @@ protected:
 
     bool     IsCommandBarEntryEnabled (int id) const { return m_runControls.IsEnabled (id); }
     bool     TryStopReplay            ();
+    bool     TryCancelTraceSave       ();
+    bool     IsTraceSaveRunning       () const;
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 

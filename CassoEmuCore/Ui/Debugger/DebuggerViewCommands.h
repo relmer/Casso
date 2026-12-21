@@ -6,6 +6,7 @@
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Debugger/TraceFindProgress.h"
+#include "Debugger/TraceSaveProgress.h"
 
 class CodeViews;
 class DebugSession;
@@ -82,6 +83,7 @@ public:
 
     //  The console's HISTORY FIND progress and cancel. Any thread.
     TraceFindProgress & GetFindProgress () { return *m_findProgress; }
+    TraceSaveProgress & GetSaveProgress () { return *m_saveProgress; }
 
 private:
     void   MoveMemoryPane       (DebugSession & session, const std::string & name, const std::string & argument, Reply & reply);
@@ -116,4 +118,5 @@ private:
     bool                                         m_isActionReplyError = false;
     BreakpointHistory                            m_breakpointHistory;
     std::shared_ptr<TraceFindProgress>           m_findProgress       = std::make_shared<TraceFindProgress>();
+    std::shared_ptr<TraceSaveProgress>           m_saveProgress       = std::make_shared<TraceSaveProgress>();
 };

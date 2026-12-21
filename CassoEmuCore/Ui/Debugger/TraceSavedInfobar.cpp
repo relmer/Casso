@@ -14,15 +14,17 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-TraceSavedInfobar::TraceSavedInfobar (DxuiPanel & parent, ChangedFn onChanged, FileFn onOpen, FileFn onShowInFolder) :
+TraceSavedInfobar::TraceSavedInfobar (DxuiPanel & parent, ChangedFn onChanged, FileFn onOpen, FileFn onShowInFolder, CancelFn onCancel) :
     m_onChanged      (std::move (onChanged)),
     m_onOpen         (std::move (onOpen)),
-    m_onShowInFolder (std::move (onShowInFolder))
+    m_onShowInFolder (std::move (onShowInFolder)),
+    m_onCancel       (std::move (onCancel))
 {
     m_bar          = parent.CreateChild<DxuiInfoBar>();
     m_openButton   = parent.CreateChild<DxuiButton> (L"Open");
     m_folderButton = parent.CreateChild<DxuiButton> (L"Show in folder");
     m_closeButton  = parent.CreateChild<DxuiButton> (s_kpszMdl2Cancel);
+    m_cancelButton = parent.CreateChild<DxuiButton> (L"Cancel");
 
     m_bar->SetSeverity (DxuiInfoBar::Severity::Info);
 
@@ -32,6 +34,13 @@ TraceSavedInfobar::TraceSavedInfobar (DxuiPanel & parent, ChangedFn onChanged, F
 
     m_openButton->SetOnClick   ([this] { OnFileClicked (m_onOpen); });
     m_folderButton->SetOnClick ([this] { OnFileClicked (m_onShowInFolder); });
+    m_cancelButton->SetOnClick ([this]
+    {
+        if (m_onCancel)
+        {
+            m_onCancel();
+        }
+    });
     m_closeButton->SetOnClick  ([this]
     {
         Hide();
@@ -66,6 +75,21 @@ std::wstring TraceSavedInfobar::GetText (const std::wstring & path)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TraceSavedInfobar::GetProgressText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TraceSavedInfobar::GetProgressText (const std::wstring & path, int percent)
+{
+    return std::format (L"Saving the trace to {}: {}%", std::filesystem::path (path).filename().wstring(), percent);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TraceSavedInfobar::Show
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -74,10 +98,48 @@ void TraceSavedInfobar::Show (const std::wstring & path)
 {
     m_path = path;
     m_bar->SetText (GetText (path));
+    SetMode (false);
+}
 
-    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { m_bar, m_openButton, m_folderButton, m_closeButton })
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSavedInfobar::ShowProgress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceSavedInfobar::ShowProgress (const std::wstring & path, int percent)
+{
+    m_path = path;
+    m_bar->SetText (GetProgressText (path, percent));
+    SetMode (true);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSavedInfobar::SetMode
+//
+//  The bar, and the buttons for a save in progress or for a saved file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TraceSavedInfobar::SetMode (bool isSaving)
+{
+    m_isSaving = isSaving;
+
+    m_bar->SetVisible          (true);
+    m_cancelButton->SetVisible (isSaving);
+
+    for (DxuiButton * button : { m_openButton, m_folderButton, m_closeButton })
     {
-        control->SetVisible (true);
+        button->SetVisible (!isSaving);
     }
 }
 
@@ -93,10 +155,12 @@ void TraceSavedInfobar::Show (const std::wstring & path)
 
 void TraceSavedInfobar::Hide()
 {
-    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { m_bar, m_openButton, m_folderButton, m_closeButton })
+    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { m_bar, m_openButton, m_folderButton, m_closeButton, m_cancelButton })
     {
         control->SetVisible (false);
     }
+
+    m_isSaving = false;
 }
 
 
@@ -109,7 +173,8 @@ void TraceSavedInfobar::Hide()
 //
 //  Lays the infobar out across `area`'s top and returns its height in pixels,
 //  zero while it is down. The buttons sit at the trailing edge: Open, then
-//  "Show in folder", then the close button.
+//  "Show in folder", then the close button; or Cancel alone while a save
+//  runs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -128,6 +193,7 @@ int TraceSavedInfobar::Place (const RECT & area, const DxuiDpiScaler & scaler)
     int  closeX  = 0;
     int  folderX = 0;
     int  openX   = 0;
+    int  cancelW = scaler.ToPx ((int) kCancelWidthDip);
 
 
 
@@ -136,7 +202,7 @@ int TraceSavedInfobar::Place (const RECT & area, const DxuiDpiScaler & scaler)
         return 0;
     }
 
-    m_bar->SetTrailingReservePx ((float) (edge + closeW + gap + folderW + gap + openW + gap));
+    m_bar->SetTrailingReservePx ((float) (m_isSaving ? edge + cancelW + gap : edge + closeW + gap + folderW + gap + openW + gap));
 
     height = std::max ((int) std::ceil (m_bar->GetPreferredHeightPx ((float) width, scaler)), buttonH + pad * 2);
     m_bar->Layout (RECT { area.left, area.top, area.right, area.top + height }, scaler);
@@ -149,6 +215,7 @@ int TraceSavedInfobar::Place (const RECT & area, const DxuiDpiScaler & scaler)
     m_openButton->Layout   (RECT { openX,   buttonY, openX + openW,     buttonY + buttonH }, scaler);
     m_folderButton->Layout (RECT { folderX, buttonY, folderX + folderW, buttonY + buttonH }, scaler);
     m_closeButton->Layout  (RECT { closeX,  buttonY, closeX + closeW,   buttonY + buttonH }, scaler);
+    m_cancelButton->Layout (RECT { (int) area.right - edge - cancelW, buttonY, (int) area.right - edge, buttonY + buttonH }, scaler);
 
     return height;
 }
@@ -180,7 +247,7 @@ bool TraceSavedInfobar::IsShown() const
 
 bool TraceSavedInfobar::OwnsControl (const IDxuiControl * control) const
 {
-    return control != nullptr && (control == m_bar || control == m_openButton || control == m_folderButton || control == m_closeButton);
+    return control != nullptr && (control == m_bar || control == m_openButton || control == m_folderButton || control == m_closeButton || control == m_cancelButton);
 }
 
 
@@ -200,7 +267,7 @@ DxuiButton * TraceSavedInfobar::GetButtonAt (POINT atDip) const
         return nullptr;
     }
 
-    for (DxuiButton * button : { m_openButton, m_folderButton, m_closeButton })
+    for (DxuiButton * button : GetShownButtons())
     {
         if (button->HitTest (atDip.x, atDip.y))
         {
@@ -237,7 +304,7 @@ bool TraceSavedInfobar::RouteMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
-    for (DxuiButton * button : { m_openButton, m_folderButton, m_closeButton })
+    for (DxuiButton * button : GetShownButtons())
     {
         bool  isOver = button->HitTest (ev.positionDip.x, ev.positionDip.y);
 
@@ -279,4 +346,24 @@ void TraceSavedInfobar::OnFileClicked (const FileFn & action)
     {
         action (path);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceSavedInfobar::GetShownButtons
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiButton *> TraceSavedInfobar::GetShownButtons() const
+{
+    if (m_isSaving)
+    {
+        return { m_cancelButton };
+    }
+
+    return { m_openButton, m_folderButton, m_closeButton };
 }

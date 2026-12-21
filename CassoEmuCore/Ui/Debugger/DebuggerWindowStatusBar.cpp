@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/TraceSaveProgress.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/TraceSavedInfobar.h"
@@ -201,6 +202,34 @@ void DebuggerWindow::UpdateStatusBar()
         }
 
         m_actionReplySerial = m_latest.Get()->actionReplySerial;
+    }
+
+    //  A save in progress has its percentage in the infobar, and the infobar
+    //  comes down when the save ends without a file.
+    if (m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr)
+    {
+        TraceSaveProgress::State  save = m_latest.Get()->saveProgress->GetState();
+
+
+
+        if (save.isRunning)
+        {
+            bool  wasShown = m_traceSaved->IsShown();
+
+
+
+            m_traceSaved->ShowProgress (save.path, TraceSaveProgress::GetPercent (save.saved, save.total));
+
+            if (!wasShown)
+            {
+                OnInfobarChanged();
+            }
+        }
+        else if (m_traceSaved->IsSaving())
+        {
+            m_traceSaved->Hide();
+            OnInfobarChanged();
+        }
     }
 
     //  A trace the dialog saved raises the infobar that opens it.
@@ -537,7 +566,7 @@ void DebuggerWindow::PaintZoomPopup (IDxuiPainter & painter, IDxuiTextRenderer &
 //
 //  Asks the host to stop a replay that is running, which reaches the CPU
 //  thread without waiting behind the replay in its command queue. False
-//  when no replay is running, so the key that asked can do its usual work.
+//  when no replay is running, so the key does its usual work.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -553,6 +582,39 @@ bool DebuggerWindow::TryStopReplay()
     }
 
     return isReplaying;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsTraceSaveRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsTraceSaveRunning() const
+{
+    return m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr && m_latest.Get()->saveProgress->GetState().isRunning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryCancelTraceSave
+//
+//  Cancels a HISTORY SAVE that is running. False when none is, so the key
+//  does its usual work.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryCancelTraceSave()
+{
+    return m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr && m_latest.Get()->saveProgress->TryRequestCancel();
 }
 
 

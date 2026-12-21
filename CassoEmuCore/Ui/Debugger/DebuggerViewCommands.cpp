@@ -67,6 +67,7 @@ void DebuggerViewCommands::AddRequests (DebuggerViewSnapshot & snapshot) const
     snapshot.suggestion       = m_suggestion;
     snapshot.suggestionSerial = m_suggestionSerial;
     snapshot.findProgress     = m_findProgress;
+    snapshot.saveProgress     = m_saveProgress;
 
     snapshot.canUndoBreakpoints  = m_breakpointHistory.CanUndo();
     snapshot.canRedoBreakpoints  = m_breakpointHistory.CanRedo();

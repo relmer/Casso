@@ -11,6 +11,7 @@
 #include "Debugger/HeatAccessJump.h"
 #include "Debugger/ConditionContext.h"
 #include "Debugger/TraceFindProgress.h"
+#include "Debugger/TraceSaveProgress.h"
 #include "Debugger/TraceRecordContext.h"
 #include "Debugger/TraceRowText.h"
 #include "Disassembler.h"
@@ -240,27 +241,39 @@ void TraceHandlers::Switch (DebugSession & session, const DebugCommand & command
 //
 //  TraceHandlers::Save
 //
-//  The span's entries, or with none the window in memory,
-//  oldest first, one HISTORY line each. Every entry is rebuilt from history
-//  first, so none is saved as one being rebuilt. A span longer than
-//  kMaxSpan fails. The cycle column is left out with CYCLES OFF, and counts
-//  from the first line saved with CYCLES FROM0.
+//  The span's entries, or with none the window in memory, oldest first, one
+//  HISTORY line each. The entries are rebuilt from history, formatted,
+//  filtered and written kSaveChunk at a time, so a span of any length fits
+//  in memory. A loop that runs on past a chunk's end is written with the
+//  next chunk, for up to kMaxHeld entries. The cycle column is left out
+//  with CYCLES OFF, and counts from the first line saved with CYCLES FROM0.
+//  A canceled save deletes the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    HRESULT                    hr      = S_OK;
-    IDebugTarget             & target  = session.GetTarget();
-    IFileSystem              * files   = session.GetHostFiles().GetFileSystem();
-    size_t                     total   = target.GetTraceSize();
-    size_t                     first   = 0;
-    size_t                     last    = total;
-    bool                       hasSpan = command.isFromLastStop || command.fromCycle.has_value() || command.toCycle.has_value() || command.historyRange != HistoryRange::None;
-    uint64_t                   base    = 0;
-    std::vector<TraceRecord>   entries;
+    HRESULT                    hr        = S_OK;
+    IDebugTarget             & target    = session.GetTarget();
+    IFileSystem              * files     = session.GetHostFiles().GetFileSystem();
+    TraceSaveProgress        * progress  = session.GetSaveProgress();
+    std::wstring               path      = session.GetHostFiles().ResolvePath (command.text);
+    size_t                     total     = target.GetTraceSize();
+    size_t                     first     = 0;
+    size_t                     last      = total;
+    size_t                     at        = 0;
+    size_t                     count     = 0;
+    size_t                     used      = 0;
+    uint64_t                   saved     = 0;
+    bool                       hasSpan   = command.isFromLastStop || command.fromCycle.has_value() || command.toCycle.has_value() || command.historyRange != HistoryRange::None;
+    bool                       hasBase   = false;
+    bool                       isWritten = false;
+    bool                       isCancel  = false;
+    uint64_t                   base      = 0;
+    std::vector<TraceRecord>   chunk;
+    std::vector<TraceRecord>   held;
     std::string                text;
-    std::string                saved;
+    std::string                described;
     MessageData                message;
     std::optional<uint64_t>    start;
 
@@ -277,36 +290,55 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
         start = GetStartAfter (target, *command.fromCycle);
     }
 
-    CBRF (!hasSpan || last - first <= kMaxSpan,
-          reply.SetError (CommandStatus::Error, "span too long",
-                          std::format ("HISTORY SAVE writes at most {} instructions, and this span has {}. For a longer run, start Casso with --trace.",
-                                       HeatAccessJump::GroupDigits (kMaxSpan), HeatAccessJump::GroupDigits (last - first))));
-
-    target.GetTraceWindowNow (first, last - first, entries);
-    Describe (session, entries);
-
-    if (!command.expression.IsEmpty())
+    if (progress != nullptr)
     {
-        KeepMatching (session, command.expression, entries);
+        progress->Begin (path, last - first);
     }
 
-    for (const TraceRecord & record : entries)
+    for (at = first; at < last || !held.empty(); at += count)
     {
-        if (record.isAvailable)
+        count = std::min (kSaveChunk, last - at);
+
+        if (count != 0)
         {
-            base = record.cycles;
-            break;
+            target.GetTraceWindowNow (at, count, chunk);
+            Describe (session, chunk);
+
+            if (!command.expression.IsEmpty())
+            {
+                KeepMatching (session, command.expression, chunk);
+            }
+
+            for (size_t i = 0; !hasBase && i < chunk.size(); i++)
+            {
+                hasBase = chunk[i].isAvailable;
+                base    = chunk[i].cycles;
+            }
+
+            saved += chunk.size();
+            held.insert (held.end(), std::make_move_iterator (chunk.begin()), std::make_move_iterator (chunk.end()));
         }
+
+        text.clear();
+        used = AppendLines (held, command.cycleColumn, base, command.isCollapsed, at + count >= last || held.size() >= kMaxHeld, text);
+        held.erase (held.begin(), held.begin() + (ptrdiff_t) used);
+
+        hr = isWritten ? files->AppendAllText (path, text) : files->WriteAllText (path, text);
+        CHRF (hr, reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (command.text))));
+        isWritten = true;
+
+        if (progress != nullptr)
+        {
+            progress->Update (at + count - first);
+            isCancel = progress->IsCancelRequested();
+        }
+
+        CBRF (!isCancel, reply.SetError (CommandStatus::Error, "canceled", "The trace save was canceled, and the file was deleted."));
     }
 
-    text = FormatLines (entries, command.cycleColumn, base, command.isCollapsed);
+    described = (!hasSpan && first > 0) ? std::format ("the newest {} of {}", saved, total) : std::format ("{}", saved);
 
-    hr = files->WriteAllText (session.GetHostFiles().ResolvePath (command.text), text);
-    CHRF (hr, reply.SetError (CommandStatus::Error, "file not written", std::format ("{} could not be written.", session.GetHostFiles().GetFullPath (command.text))));
-
-    saved = (!hasSpan && first > 0) ? std::format ("the newest {} of {}", entries.size(), total) : std::format ("{}", entries.size());
-
-    message.lines.push_back (std::format ("Saved {} trace {}{}.", saved, entries.size() == 1 ? "entry" : "entries", session.GetHostFiles().GetPathEcho (command.text, "to", reply)));
+    message.lines.push_back (std::format ("Saved {} trace {}{}.", described, saved == 1 ? "entry" : "entries", session.GetHostFiles().GetPathEcho (command.text, "to", reply)));
 
     if (start.has_value())
     {
@@ -316,6 +348,20 @@ void TraceHandlers::Save (DebugSession & session, const DebugCommand & command, 
     reply.data = std::move (message);
 
 Error:
+    if (isCancel)
+    {
+        HRESULT  hrDelete = files->Delete (path);
+
+
+
+        IGNORE_RETURN_VALUE (hrDelete, S_OK);
+    }
+
+    if (progress != nullptr)
+    {
+        progress->End();
+    }
+
     return;
 }
 
@@ -358,9 +404,35 @@ void TraceHandlers::KeepMatching (const IDebugExpressionContext & symbols, const
 std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed)
 {
     std::string  text;
-    size_t       at      = 0;
-    size_t       length  = 0;
-    size_t       repeats = 0;
+
+
+
+    (void) AppendLines (entries, column, base, isCollapsed, true, text);
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TraceHandlers::AppendLines
+//
+//  Before the last entries, a run is written only once it is known to end
+//  ahead of the entries' end, since a loop can repeat on into the next
+//  chunk; the rest is left for the next call. Save passes isLast once
+//  kMaxHeld entries are waiting, so a loop longer than that is written in
+//  parts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t TraceHandlers::AppendLines (const std::vector<TraceRecord> & entries, TraceCycleColumn column, uint64_t base, bool isCollapsed, bool isLast, std::string & text)
+{
+    size_t  at      = 0;
+    size_t  length  = 0;
+    size_t  repeats = 0;
+    size_t  span    = 0;
 
 
 
@@ -374,10 +446,17 @@ std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries
         }
 
         length = (repeats != 0) ? length - 1 : 1;
+        span   = length * (repeats + 1);
+
+        if (!isLast && (at + span + length > entries.size() || at + 2 * kMaxLoopLength > entries.size()))
+        {
+            break;
+        }
 
         for (size_t i = at; i < at + length; i++)
         {
-            text += AppleWinFormatter::FormatTraceLine (entries[i], column, base) + "\n";
+            AppleWinFormatter::AppendTraceLine (text, entries[i], column, base);
+            text += '\n';
         }
 
         if (repeats != 0)
@@ -385,10 +464,10 @@ std::string TraceHandlers::FormatLines (const std::vector<TraceRecord> & entries
             text += std::format ("; the {} {} above ran {} more {}\n", length, (length == 1) ? "instruction" : "instructions", repeats, (repeats == 1) ? "time" : "times");
         }
 
-        at += length * (repeats + 1);
+        at += span;
     }
 
-    return text;
+    return at;
 }
 
 

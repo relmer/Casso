@@ -2451,9 +2451,10 @@ the instructions since. A row history cannot replay, because its disks were
 changed since, reads "Not available".
 
 `HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
-in cycles, or `LAST` for the instructions since the last stop, it writes at
-most 5,000,000. For a longer run, start Casso with `--trace`. A window or a span that
-starts before history reports the cycle history starts at.
+in cycles, or `LAST` for the instructions since the last stop, it writes the
+whole span, however long. The status bar has the save's progress, and Esc
+cancels it. A window or a span that starts before history reports the cycle
+history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
@@ -2469,7 +2470,7 @@ Each entry is identified by its cycle count, which no later instruction
 changes.
 
 `HISTORY SAVE` can choose its entries by an event or a count instead of a
-cycle span. The same caps apply: at most 5,000,000 instructions.
+cycle span.
 
 ```text
 HISTORY SAVE run.txt HITS      between the last two hits of the breakpoint that stopped
@@ -2562,7 +2563,8 @@ The window's trace pane lists its keys above its rows, and a click on a key
 there does what the key does. With the pane focused, `Space`, `O` and `R` step
 into, over and out, `Enter` runs, `T` turns the trace off and on, `B` turns
 the bytes column off and on, and `S` saves the trace to a file you pick, as
-`HISTORY SAVE` does. **File > Save trace...** saves it too. While the machine
+`HISTORY SAVE` does. **File > Save trace...** saves it too. After a save, an
+infobar has Open and Show in folder for the file. While the machine
 is stopped, the next few instructions from the PC follow the last entry,
 taking each branch the way the current flags send it and ending at one an
 earlier instruction may have changed the flags for.

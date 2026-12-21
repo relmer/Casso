@@ -17,6 +17,7 @@ class CDebugInfo;
 class HeatMapSymbols;
 class Microcode;
 class TraceFindProgress;
+class TraceSaveProgress;
 struct HeatAccessHover;
 
 class DebugSession;
@@ -573,6 +574,7 @@ struct DebuggerViewSnapshot
     //  reads while the search runs and cancels on Escape. The same object in
     //  every snapshot.
     std::shared_ptr<TraceFindProgress>    findProgress;
+    std::shared_ptr<TraceSaveProgress>    saveProgress;
 
     //  Every device of the machine that publishes a panel, whether its panel
     //  is open, and the rows of each open one.

@@ -430,6 +430,7 @@
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSavedInfobar.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
+    <ClCompile Include="Debugger\TraceSaveProgress.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWalkthroughTopics.cpp" />
@@ -2404,6 +2405,7 @@
     <ClInclude Include="Ui\Debugger\TraceSavedInfobar.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
+    <ClInclude Include="Debugger\TraceSaveProgress.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />
     <ClInclude Include="Ui\Debugger\IDebuggerWalkthroughPrefs.h" />
     <ClInclude Include="Ui\Debugger\WalkthroughOptionsPage.h" />

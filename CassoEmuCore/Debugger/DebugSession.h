@@ -35,6 +35,7 @@ class IIoEventSource;
 class IMachineControl;
 class ITapeControl;
 class TraceFindProgress;
+class TraceSaveProgress;
 struct DebugSessionView;
 enum class HostAccess;
 
@@ -334,6 +335,8 @@ public:
     // its time limit.
     void                       SetFindProgress     (TraceFindProgress * progress)      { m_findProgress = progress; }
     TraceFindProgress        * GetFindProgress     () const                            { return m_findProgress; }
+    void                       SetSaveProgress     (TraceSaveProgress * progress)      { m_saveProgress = progress; }
+    TraceSaveProgress        * GetSaveProgress     () const                            { return m_saveProgress; }
 
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
@@ -521,6 +524,7 @@ private:
     std::vector<Word>             m_branchTargets;
 
     TraceFindProgress   * m_findProgress = nullptr;
+    TraceSaveProgress   * m_saveProgress = nullptr;
 
     //  A counted step over, step out or source step runs as that many single
     //  steps: the one to start after each step completes, how many are left,

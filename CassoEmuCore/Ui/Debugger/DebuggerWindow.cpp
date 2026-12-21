@@ -239,7 +239,8 @@ void DebuggerWindow::OnCreate()
     m_cc65Notice        = std::make_unique<Cc65NoticeInfobar> (*this, [this] { OnInfobarChanged(); });
     m_traceSaved        = std::make_unique<TraceSavedInfobar> (*this, [this] { OnInfobarChanged(); },
                                                                [this] (const std::wstring & path) { if (m_host != nullptr) { m_host->OpenDebuggerFileInApp (path); } },
-                                                               [this] (const std::wstring & path) { if (m_host != nullptr) { m_host->OpenDebuggerFile (path); } });
+                                                               [this] (const std::wstring & path) { if (m_host != nullptr) { m_host->OpenDebuggerFile (path); } },
+                                                               [this] { (void) TryCancelTraceSave(); });
     m_walkthroughs      = std::make_unique<DebuggerWalkthroughs> (static_cast<IDebuggerWalkthroughHost &> (*this), (m_host != nullptr) ? m_host->GetWalkthroughPrefs() : nullptr);
 
     SetWalkthrough (&m_walkthroughs->GetWalkthrough());
@@ -1152,6 +1153,7 @@ bool DebuggerWindow::TickFrame (int64_t now)
     }
 
     isAnimating = m_timelineScrub.IsScrubbing() || isAnimating;
+    isAnimating = IsTraceSaveRunning() || isAnimating;
     isAnimating = m_windowZoom.Tick (now) || isAnimating;
     isAnimating = TickWalkthroughDemo (now) || isAnimating;
 
