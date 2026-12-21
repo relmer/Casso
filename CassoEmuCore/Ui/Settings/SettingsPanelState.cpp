@@ -35,6 +35,55 @@ SettingsPanelState::SettingsPanelState()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExportStage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SettingsPanelState::Stage SettingsPanelState::ExportStage() const
+{
+    Stage  stage;
+
+
+
+    stage.machineName = m_machineName;
+    stage.machineInfo = m_machineInfo;
+    stage.defaultJson = m_defaultJson;
+    stage.mergedJson  = m_mergedJson;
+    stage.original    = m_original;
+    stage.current     = m_current;
+
+    return stage;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ImportStage
+//
+//  Replace the state's contents with a stage. m_connectors reads through
+//  the state, so it is left as it is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsPanelState::ImportStage (const Stage & stage)
+{
+    m_machineName = stage.machineName;
+    m_machineInfo = stage.machineInfo;
+    m_defaultJson = stage.defaultJson;
+    m_mergedJson  = stage.mergedJson;
+    m_original    = stage.original;
+    m_current     = stage.current;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LoadFromMachine
 //
 //  Reload the snapshot from a freshly-merged machine config.

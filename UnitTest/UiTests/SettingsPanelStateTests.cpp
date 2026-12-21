@@ -2203,6 +2203,113 @@ public:
         AssertSucceeded (SettingsJson::ExtractMachineInfo ("Apple2c", v, info));
         Assert::IsFalse (info.supportsGamePortAdapter, L"the //c has no annunciators");
     }
+
+
+    static constexpr const char *  kStageIIeJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2e",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "slots": [ { "slot": 2, "device": "super-serial-card", "enabled": true },
+                   { "slot": 6, "device": "disk-ii" } ]
+    })JSON";
+
+    static constexpr const char *  kStageIIcJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2c",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "ports": [ { "name": "disk",    "device": "" },
+                   { "name": "serial1", "device": "" },
+                   { "name": "serial2", "device": "imagewriter" } ]
+    })JSON";
+
+
+    static size_t FindHardware (const SettingsPanelState & st, const std::string & type)
+    {
+        const std::vector<HardwareEntry>  & hardware = st.GetHardware();
+
+        for (size_t i = 0; i < hardware.size(); ++i)
+        {
+            if (hardware[i].type == type)
+            {
+                return i;
+            }
+        }
+
+        Assert::Fail (L"the fixture must have the hardware entry");
+        return 0;
+    }
+
+
+    //  A stage moved from one state to another has the same edits and the same
+    //  baseline, so the edited machine saves and warns the same way.
+    TEST_METHOD (Stage_ImportedIntoAnotherStateKeepsItsEdits)
+    {
+        SettingsPanelState  edited;
+        SettingsPanelState  copy;
+        JsonValue           v      = ParseOrFail (kStageIIeJson);
+        size_t              serial = 0;
+
+
+
+        AssertSucceeded (edited.LoadFromMachine ("Apple2e", v, v));
+
+        serial = FindHardware (edited, "super-serial-card");
+        edited.SetSpeedMode (SettingsSpeedMode::Maximum);
+        AssertSucceeded (edited.SetHardwareEnabled (serial, false));
+
+        copy.ImportStage (edited.ExportStage());
+
+        Assert::IsTrue   (copy.IsDirty());
+        Assert::IsTrue   (copy.RequiresReset());
+        Assert::AreEqual (WriteCompactOrFail (edited.BuildCurrentJson()), WriteCompactOrFail (copy.BuildCurrentJson()));
+        Assert::AreEqual (edited.GetHardware().size(), copy.GetHardware().size());
+        Assert::IsFalse  (copy.GetHardware().empty());
+
+        for (size_t i = 0; i < copy.GetHardware().size(); ++i)
+        {
+            Assert::AreEqual (edited.GetHardware()[i].type,    copy.GetHardware()[i].type);
+            Assert::AreEqual (edited.GetHardware()[i].enabled, copy.GetHardware()[i].enabled);
+        }
+    }
+
+
+    TEST_METHOD (Stage_IIcImportedOverIIeChangesTheMachine)
+    {
+        SettingsPanelState  iie;
+        SettingsPanelState  iic;
+        JsonValue           ev = ParseOrFail (kStageIIeJson);
+        JsonValue           cv = ParseOrFail (kStageIIcJson);
+
+
+
+        AssertSucceeded (iie.LoadFromMachine ("Apple2e", ev, ev));
+        AssertSucceeded (iic.LoadFromMachine ("Apple2c", cv, cv));
+        Assert::IsFalse (iie.HasBuiltInSerialPorts());
+
+        iie.ImportStage (iic.ExportStage());
+
+        Assert::AreEqual (std::string ("Apple2c"),     iie.GetMachineName());
+        Assert::IsTrue   (iie.HasBuiltInSerialPorts());
+        Assert::AreEqual (std::string ("imagewriter"), iie.GetSerialPortDevice (2));
+    }
+
+
+    TEST_METHOD (Stage_UneditedIsNotDirtyWhenImported)
+    {
+        SettingsPanelState  source;
+        SettingsPanelState  target;
+        JsonValue           v = ParseOrFail (kStageIIeJson);
+
+
+
+        AssertSucceeded (source.LoadFromMachine ("Apple2e", v, v));
+        target.SetSpeedMode (SettingsSpeedMode::Maximum);
+
+        target.ImportStage (source.ExportStage());
+
+        Assert::IsFalse (target.IsDirty());
+        Assert::IsFalse (target.RequiresReset());
+    }
 };
 
 

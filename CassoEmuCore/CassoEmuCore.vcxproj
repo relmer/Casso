@@ -1748,6 +1748,7 @@
     <ClCompile Include="Ui\Settings\SettingsDisplayCrtBridge.cpp" />
     <ClCompile Include="Ui\Settings\SettingsCompositor.cpp" />
     <ClCompile Include="Ui\Settings\SettingsMachineCatalog.cpp" />
+    <ClCompile Include="Ui\Settings\SettingsMachineStages.cpp" />
     <ClCompile Include="Ui\Settings\SettingsSheet.cpp" />
     <ClCompile Include="Ui\Settings\SettingsTabSparkle.cpp" />
     <ClCompile Include="Ui\Settings\SettingsPreviewScene.cpp" />
@@ -3567,6 +3568,8 @@
     <ClInclude Include="Ui\Settings\SettingsApplyController.h" />
     <ClInclude Include="Ui\Settings\SettingsDisplayCrtBridge.h" />
     <ClInclude Include="Ui\Settings\SettingsMachineCatalog.h" />
+    <ClInclude Include="Ui\Settings\SettingsMachineStages.h" />
+    <ClInclude Include="Ui\Settings\IMachineSettingsSource.h" />
     <ClInclude Include="Ui\Settings\SettingsCompositor.h" />
     <ClInclude Include="Ui\Settings\SettingsSheet.h" />
     <ClInclude Include="Ui\Settings\SettingsTabSparkle.h" />

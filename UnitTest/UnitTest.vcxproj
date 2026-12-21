@@ -1354,6 +1354,7 @@
     <ClCompile Include="UiTests\MainMenuDropdownTests.cpp" />
     <ClCompile Include="UiTests\AutoMountTests.cpp" />
     <ClCompile Include="UiTests\SettingsPanelStateTests.cpp" />
+    <ClCompile Include="UiTests\SettingsMachineStagesTests.cpp" />
     <ClCompile Include="UiTests\SettingsPanelSerialTests.cpp" />
     <ClCompile Include="UiTests\DiskPortChainEditTests.cpp" />
     <ClCompile Include="UiTests\DiskPortPageTests.cpp" />
