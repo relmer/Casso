@@ -1,28 +1,3 @@
-newmtl well_floor
-Ka 0 0 0 
-Kd 0.08 0.08 0.085
-d 1
-
-newmtl well_front
-Ka 0 0 0 
-Kd 0.08 0.08 0.085
-d 1
-
-newmtl well_rear
-Ka 0 0 0 
-Kd 0.08 0.08 0.085
-d 1
-
-newmtl well_side0
-Ka 0 0 0 
-Kd 0.08 0.08 0.085
-d 1
-
-newmtl well_side1
-Ka 0 0 0 
-Kd 0.08 0.08 0.085
-d 1
-
 newmtl platen
 Ka 0 0 0 
 Kd 0.07 0.07 0.075
@@ -103,19 +78,44 @@ Ka 0 0 0
 Kd 0.06 0.06 0.06
 d 1
 
+newmtl well_floor
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_front
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_rear
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_side0
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_side1
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
 newmtl button_power
 Ka 0 0 0 
 Kd 0.8 0.785 0.735
 d 1
 
-newmtl lamp_power
-Ka 0 0 0 
-Kd 0.29 0.87 0.38
-d 1
-
 newmtl lamp_error
 Ka 0 0 0 
 Kd 0.9 0.12 0.1
+d 1
+
+newmtl lamp_power
+Ka 0 0 0 
+Kd 0.29 0.87 0.38
 d 1
 
 newmtl button_select
@@ -133,12 +133,12 @@ Ka 0 0 0
 Kd 0.8 0.785 0.735
 d 1
 
-newmtl lamp_quality_1
+newmtl lamp_quality_0
 Ka 0 0 0 
 Kd 0.29 0.87 0.38
 d 1
 
-newmtl lamp_quality_0
+newmtl lamp_quality_1
 Ka 0 0 0 
 Kd 0.29 0.87 0.38
 d 1
@@ -223,7 +223,12 @@ Ka 0 0 0
 Kd 0.835 0.815 0.76
 d 1
 
-newmtl case_lid
+newmtl case_base
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_frame
 Ka 0 0 0 
 Kd 0.835 0.815 0.76
 d 1
@@ -238,14 +243,19 @@ Ka 0 0 0
 Kd 0.835 0.815 0.76
 d 1
 
+newmtl case_collar_left
+Ka 0 0 0 
+Kd 0.72 0.705 0.66
+d 1
+
+newmtl case_collar_right
+Ka 0 0 0 
+Kd 0.72 0.705 0.66
+d 1
+
 newmtl case_rear
 Ka 0 0 0 
 Kd 0.835 0.815 0.76
-d 1
-
-newmtl case_paper_guide
-Ka 0 0 0 
-Kd 0.9 0.9 0.89
 d 1
 
 newmtl platen_knob

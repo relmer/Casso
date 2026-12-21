@@ -49,22 +49,35 @@ ImageWriter II (A9M0320). Photos are not committed.
   vintageapple.org (not fetched). No true side view or straight top view was
   found.
 
-## Measured off the photo (fractions, ESTIMATED)
+## The owner's model
 
-- Base box: about 0.55 of the overall height.
-- Front lid: covers the front half of the depth; its top about 0.76 of the height.
-- Platen housing: a cylinder across the full width at the top, about 0.53 of
-  the height in diameter; clear between the end caps.
-- Paper entry gap under the tractor housing: about 0.3 of the height (rear photo).
-- Platen knob: about 0.11 of the width in diameter, standing out of the right end.
+The exterior follows the owner's original Tinkercad model, measured from its
+OBJ export. Its dimensions are round inches:
+
+- The case: one slab 17 x 12 x 2.5 in, tilted 10 degrees so it rises toward
+  the rear, its front bottom edge on the desk. A block 5 in deep and 0.5 in
+  thick under its middle.
+- Two legs, 2 x 2.5 in, square to the slab, 8.5 in back from the front,
+  half outside the slab's sides. The rear of the slab is in the air on them.
+- The platen housing: a 2.6 in cylinder 19 in long, its axis on the slab's
+  top over the legs, its ends extending past the slab's sides. End caps
+  over the legs, a collar inside each, the smoked cover between the collars.
+- A raised frame 0.5 in high, 16 x 5 in, on the slab's top in front of the
+  housing, open over the carriage well and filled by the smoked cover.
+- Grooves front to back on the slab's top behind the housing, at 12.1 mm.
+- Five keys at the slab's right front, 1 in wide at 12.4 mm, the lamps to
+  their left.
 
 ## Not established (estimated in the model)
 
-- Every fillet radius, the platen diameter (40 mm), and the knob's protrusion.
-- Lamp and key sizes.
+- Every fillet radius, the platen diameter (40 mm) and its position in the
+  housing, and the knob's protrusion.
+- The paper slot between the cover and the rear housing, placed where the
+  renderer's sheet crosses the housing.
+- The well's depth and the mechanism in it.
+- Lamp and key heights.
 - Error lamp color (modeled red) and print quality lamp color (modeled green).
 - The rear: positions of the serial port and power cord, and whether the
   power cord is fixed or detachable.
 - The feet.
-- The lid's slope and the legs' depth, since no side view was found.
 - The cover's tint: nearly clear in the photos with a light smoke.
