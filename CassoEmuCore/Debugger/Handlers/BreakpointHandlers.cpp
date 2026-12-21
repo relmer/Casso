@@ -1278,16 +1278,29 @@ void BreakpointHandlers::SetLog (DebugSession & session, const DebugCommand & co
         text.clear();
     }
 
-    isFound = session.GetBreakpoints().TrySetLog (id, text);
-
-    if (isFound)
+    //  The message sets whether a hit stops and nothing else: an entry is
+    //  as temporary as it was, and CLEAR with no message to take off changes
+    //  nothing.
+    for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
-        session.GetBreakpoints().TrySetFlags (id, false, !isGo);
+        if (entry.id == id)
+        {
+            isFound = true;
+            session.GetBreakpoints().TrySetFlags (id, entry.temporary, (isClear && entry.log.empty()) ? entry.stops : !isGo);
+            session.GetBreakpoints().TrySetLog (id, text);
+            break;
+        }
     }
-    else if (session.GetWatchpoints().TrySetLog (id, text))
+
+    for (const Watchpoint & entry : session.GetWatchpoints().GetAll())
     {
-        session.GetWatchpoints().TrySetFlags (id, false, !isGo);
-        isFound = true;
+        if (!isFound && entry.id == id)
+        {
+            isFound = true;
+            session.GetWatchpoints().TrySetFlags (id, entry.temporary, (isClear && entry.log.empty()) ? entry.stops : !isGo);
+            session.GetWatchpoints().TrySetLog (id, text);
+            break;
+        }
     }
 
     if (!isFound)
@@ -1449,9 +1462,9 @@ void BreakpointHandlers::Save (DebugSession & session, const DebugCommand & comm
 //
 //  BreakpointHandlers::MakeScript
 //
-//  A clear line, one definition per entry in id order, then disable and
-//  flag lines by the sequential ids the replay produces, and BRKUNINIT when
-//  it is on.
+//  A clear line, one definition per entry in id order, then name, message,
+//  group, disable and flag lines by the sequential ids the replay produces,
+//  and BRKUNINIT when it is on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1474,6 +1487,21 @@ std::string BreakpointHandlers::MakeScript (DebugSession & session)
     {
         flags  = list.breakpoints[i].temporary ? "T" : "";
         flags += list.breakpoints[i].stops     ? ""  : "s";
+
+        if (!list.breakpoints[i].name.empty())
+        {
+            script += std::format ("BPNAME {} \"{}\"\n", i, list.breakpoints[i].name);
+        }
+
+        if (!list.breakpoints[i].log.empty())
+        {
+            script += std::format ("BPLOG {} {}\"{}\"\n", i, list.breakpoints[i].stops ? "" : "GO ", list.breakpoints[i].log);
+        }
+
+        if (!list.breakpoints[i].group.empty())
+        {
+            script += std::format ("BPGROUP {} {}\n", list.breakpoints[i].group, i);
+        }
 
         if (!list.breakpoints[i].enabled)
         {
