@@ -1170,6 +1170,7 @@ Error:
 void SettingsSheet::OnDialogTick()
 {
     RefreshOkLabel();
+    RefreshTitle();
     UpdateRestartNotice();
     m_hardwarePage->SetEditedMachines (m_stages.GetEditedMachines());
     UpdateDiskTabVisibility();
@@ -1398,6 +1399,29 @@ void SettingsSheet::RefreshOkLabel()
     {
         SetOkText (std::move (want));
         SetOkWidthDip ((isSwitch || isCycle) ? s_kWideOkDip : 0);   // 0 => standard width, == Cancel
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RefreshTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::RefreshTitle()
+{
+    std::wstring  want = SettingsApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
+
+
+
+    if (m_title != want)   // the title is set only on a change, not every tick
+    {
+        m_title = want;
+        SetTitle (m_title);
     }
 }
 

@@ -511,7 +511,7 @@ public:
 
     TEST_METHOD (MakeMachineListLabel_MarksAnEditedMachine)
     {
-        Assert::AreEqual (std::wstring (L"Apple //e *"), HardwarePage::MakeMachineListLabel (L"Apple //e", true));
+        Assert::AreEqual (std::wstring (L"Apple //e (unsaved)"), HardwarePage::MakeMachineListLabel (L"Apple //e", true));
         Assert::AreEqual (std::wstring (L"Apple //e"),   HardwarePage::MakeMachineListLabel (L"Apple //e", false));
     }
 
@@ -530,12 +530,12 @@ public:
 
         page.SetEditedMachines ({ "Apple2e", "Apple2" });
 
-        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e *", L"Apple //c", L"Apple ][ *" });
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (unsaved)", L"Apple //c", L"Apple ][ (unsaved)" });
         Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
 
         page.SetEditedMachines ({ "Apple2" });
 
-        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e", L"Apple //c", L"Apple ][ *" });
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e", L"Apple //c", L"Apple ][ (unsaved)" });
         Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
         Assert::AreEqual (0, calls);
     }
@@ -550,7 +550,7 @@ public:
         page.SetMachineList ({ "Apple2e", "Apple2c" }, { L"Apple //e", L"Apple //c" }, 1);
         page.SetEditedMachines ({ "Apple2c" });
 
-        Assert::AreEqual (std::wstring (L"Apple //c *"), page.GetMachineDropdown().GetItems()[1]);
+        Assert::AreEqual (std::wstring (L"Apple //c (unsaved)"), page.GetMachineDropdown().GetItems()[1]);
         Assert::AreEqual (std::wstring (L"Apple //c"),   page.GetSelectedMachineDisplayName());
     }
 

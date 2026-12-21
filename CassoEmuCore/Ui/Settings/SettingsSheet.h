@@ -152,6 +152,9 @@ private:
     //  cycle)" for a reset-requiring hardware edit, else "OK".
     void  RefreshOkLabel ();
 
+    //  Set the window title to the picked machine and whether it is running.
+    void  RefreshTitle   ();
+
     //  Show/hide + fill the amber restart-notice caption (list #3 / FR-131).
     void  UpdateRestartNotice ();
 
@@ -184,6 +187,7 @@ private:
     SettingsPanelState        m_state;
     SettingsMachineCatalog    m_catalog;
     SettingsMachineStages     m_stages;
+    std::wstring              m_title;
     SettingsDisplayCrtBridge  m_crt;
     SettingsApplyController   m_apply;
     SettingsPreviewController m_preview;

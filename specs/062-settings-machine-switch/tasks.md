@@ -54,7 +54,7 @@
 
 **Independent Test**: Quickstart step 2.
 
-- [x] T020 [US2] Add to `HardwarePage.{h,cpp}`: a static `MakeMachineListLabel (const std::wstring & displayName, bool isEdited)` that appends a space and an asterisk when `isEdited` is true; `m_machineDisplayNames` set in `SetMachineList`; `SetEditedMachines (const std::set<std::string> & machineIds)`, which sets the dropdown's item text and does nothing when the set equals `m_editedMachines`; and `GetSelectedMachineDisplayName` returning from `m_machineDisplayNames` (FR-025, FR-026)
+- [x] T020 [US2] Add to `HardwarePage.{h,cpp}`: a static `MakeMachineListLabel (const std::wstring & displayName, bool isEdited)` that appends a space and `(unsaved)` when `isEdited` is true; `m_machineDisplayNames` set in `SetMachineList`; `SetEditedMachines (const std::set<std::string> & machineIds)`, which sets the dropdown's item text and does nothing when the set equals `m_editedMachines`; and `GetSelectedMachineDisplayName` returning from `m_machineDisplayNames` (FR-025, FR-026)
 - [x] T021 [P] [US2] Add tests to `UnitTest/UiTests/HardwarePageTests.cpp`: `MakeMachineListLabel` both ways; `SetEditedMachines` marks only the listed machines' items, clears a mark when a machine is no longer in the set, does not change the selected index, and does not raise the machine-selected callback; `GetSelectedMachineDisplayName` returns the unmarked name for a marked item
 - [x] T022 [US2] Call `m_hardwarePage->SetEditedMachines (m_stages.GetEditedMachines())` from the dialog tick in `SettingsSheet.cpp`, beside `UpdateRestartNotice`
 - [x] T023 [US2] Build, run `HardwarePageTests` and `SettingsMachineStagesTests`, and commit `feat(settings): Mark machines that have unsaved changes`

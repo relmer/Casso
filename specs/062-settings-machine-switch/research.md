@@ -64,7 +64,7 @@
 
 ## R-010: The mark in the machine dropdown
 
-**Decision**: `HardwarePage::SetEditedMachines (ids)` rebuilds the dropdown's item text through a static `MakeMachineListLabel (displayName, isEdited)`, which appends a space and an asterisk. The page has the unmarked display names in a member, and `GetSelectedMachineDisplayName` returns from that, so the confirmation and the pending notice never include the mark. The sheet's dialog tick calls `SetEditedMachines` when the set changes.
+**Decision**: `HardwarePage::SetEditedMachines (ids)` rebuilds the dropdown's item text through a static `MakeMachineListLabel (displayName, isEdited)`, which appends a space and `(unsaved)`. The page has the unmarked display names in a member, and `GetSelectedMachineDisplayName` returns from that, so the confirmation and the pending notice never include the mark. The sheet's dialog tick calls `SetEditedMachines` when the set changes.
 
 **Rationale**: FR-025, FR-026, SC-008. The tick already refreshes the pending notice and tab visibility, so no page needs a new edit callback.
 

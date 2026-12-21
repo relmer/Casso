@@ -88,6 +88,10 @@ public:
     static std::wstring  GetOkLabel       (bool isSwitch, bool isCycle);
     static std::wstring  GetPendingNotice (bool isSwitch, bool isCycle, const std::wstring & newMachine);
 
+    // The Settings window's title: the picked machine's display name, and
+    // whether it is the running machine or becomes it at OK.
+    static std::wstring  GetSheetTitle    (const std::wstring & machine, bool isRunning);
+
     void  CommitApply         ();
     void  Cancel              (SettingsPreviewController & preview);
 

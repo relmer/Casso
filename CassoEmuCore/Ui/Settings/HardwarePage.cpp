@@ -281,7 +281,7 @@ void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
 
 std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isEdited)
 {
-    return isEdited ? displayName + L" *" : displayName;
+    return isEdited ? displayName + L" (unsaved)" : displayName;
 }
 
 
