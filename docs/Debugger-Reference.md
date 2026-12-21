@@ -2569,6 +2569,14 @@ is stopped, the next few instructions from the PC follow the last entry,
 taking each branch the way the current flags send it and ending at one an
 earlier instruction may have changed the flags for.
 
+The Mode drop-down above the keys is the console's: a choice in either pane
+sets the command mode for both. In GSSquared mode the trace has GSSquared's
+columns: Cycle in decimal, A, X, Y, SP and P in hex, PC, Bytes, Instruction,
+the address and value an instruction read (`>`) or wrote (`<`), and Label.
+Label is the symbol of that address, or of the PC, or of the operand. Bytes
+is off at first in GSSquared mode, as in GSSquared, and `B` turns it on. Each
+set of columns has separate column widths and a separate Bytes setting.
+
 ## Projects
 
 A debug project, one for each program, has the debugger's configuration:

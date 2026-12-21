@@ -650,8 +650,10 @@ struct TraceRecord
     Byte         accessData    = 0;
     Word         accessAddress = 0;
     std::string  instruction;
+    std::string  plainInstruction;        // the operand's address in hex, not a symbol
     std::string  symbol;
     std::string  accessSymbol;
+    std::string  operandSymbol;           // the name of the operand's address, such as a branch's target
 };
 
 // HISTORY: whether the trace is on, how many entries it retains, and the

@@ -327,6 +327,7 @@
     <ClCompile Include="Ui\Debugger\Panes\DisassemblyBranchArrows.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\FindWidgets.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ConsolePanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommandModeBar.cpp" />
     <ClCompile Include="Ui\Debugger\ViewMenuRows.cpp" />
     <ClCompile Include="Ui\Debugger\TooltipCoordinator.cpp" />
     <ClCompile Include="Ui\Debugger\FloatingPanes.cpp" />
@@ -429,8 +430,8 @@
     <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSavedInfobar.cpp" />
-    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
     <ClCompile Include="Debugger\TraceSaveProgress.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWalkthroughTopics.cpp" />
@@ -2353,6 +2354,7 @@
     <ClInclude Include="Ui\Debugger\Panes\DisassemblyBranchArrows.h" />
     <ClInclude Include="Ui\Debugger\Panes\FindWidgets.h" />
     <ClInclude Include="Ui\Debugger\Panes\ConsolePanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommandModeBar.h" />
     <ClInclude Include="Ui\Debugger\ViewMenuRows.h" />
     <ClInclude Include="Ui\Debugger\TooltipCoordinator.h" />
     <ClInclude Include="Ui\Debugger\FloatingPanes.h" />
@@ -2403,9 +2405,9 @@
     <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
     <ClInclude Include="Ui\Debugger\TraceSavedInfobar.h" />
+    <ClInclude Include="Debugger\TraceSaveProgress.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
-    <ClInclude Include="Debugger\TraceSaveProgress.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />
     <ClInclude Include="Ui\Debugger\IDebuggerWalkthroughPrefs.h" />
     <ClInclude Include="Ui\Debugger\WalkthroughOptionsPage.h" />

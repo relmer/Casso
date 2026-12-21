@@ -42,7 +42,8 @@ TracePaneController::TracePaneController (const DebuggerPaneParts & parts) :
     m_paneFocus (parts.focus),
     m_paneCommands (parts.commands),
     m_latest (parts.latest),
-    m_look (parts.look)
+    m_look (parts.look),
+    m_modeBar (parts, DebuggerLayout::kTrace, L"Trace commands", L"Choose the command mode, which sets the trace's columns")
 {
 }
 
@@ -98,6 +99,7 @@ void TracePaneController::CreateControls()
 
     m_list = parent.CreateChild<DxuiListView>();
     m_hint = parent.CreateChild<KeyHintLine>();
+    m_modeBar.Create();
 
     m_model = std::make_unique<TracePane> (m_list, [this] (std::optional<uint64_t> first)
     {
@@ -152,6 +154,21 @@ IDxuiFindTarget * TracePaneController::GetFindView() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePaneController::GetColumnSet
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TracePaneController::GetColumnSet() const
+{
+    return (m_model != nullptr && m_model->GetLayout() == TraceLayout::GSSquared) ? L"gssquared" : L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePaneController::Configure
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -159,6 +176,7 @@ IDxuiFindTarget * TracePaneController::GetFindView() const
 void TracePaneController::Configure()
 {
     m_model->Configure();
+    m_modeBar.Configure();
     m_hint->SetPairs  (TracePane::GetKeyPairs());
     m_hint->SetOnPick ([this] (int id) { (void) RunTraceAction (id); });
 }
@@ -189,13 +207,15 @@ void TracePaneController::ConfigureLists()
 //
 //  TracePaneController::AddToDock
 //
-//  The keys over the rows, their text where the pane's title starts.
+//  The mode bar over the keys over the rows. The keys' text starts where
+//  the pane's title does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePaneController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (L"Trace");
+    m_frame->AddPart (m_modeBar.GetSlot().GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_hint, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kHintDip); });
     m_frame->AddPart (m_list);
     m_frame->SetPartTextAligned (m_hint);
@@ -230,7 +250,7 @@ IDxuiControl * TracePaneController::GetContent() const
 
 std::vector<IDxuiControl *> TracePaneController::GetControls() const
 {
-    return { m_hint, m_list };
+    return { m_modeBar.GetSlot().GetSlot(), m_modeBar.GetSlot().GetBar(), m_hint, m_list };
 }
 
 
@@ -245,8 +265,9 @@ std::vector<IDxuiControl *> TracePaneController::GetControls() const
 
 void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 {
-    bool  isTraceChanged = false;
-    bool  isSaveChanged  = false;
+    TraceLayout  layout         = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
+    bool         isTraceChanged = false;
+    bool         isSaveChanged  = false;
 
 
 
@@ -259,6 +280,8 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
         m_model->SetStopIcon    (m_look.GetBreakpointIcon (true));
     }
 
+    //  The GSSquared command mode selects GSSquared's columns.
+    m_model->SetLayout  (layout);
     m_model->Apply      (snapshot.trace);
 
     //  The PC's row has the dot of an enabled breakpoint at the PC, however
@@ -281,7 +304,8 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 
     if (m_findView != nullptr)
     {
-        m_findView->Apply (snapshot.traceFind);
+        m_findView->SetLayout (layout);
+        m_findView->Apply     (snapshot.traceFind);
     }
 }
 

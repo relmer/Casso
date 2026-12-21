@@ -370,7 +370,7 @@ void DebuggerWindow::ConfigureWidgets()
         {
             list->SetOnColumnResized ([this, list] (int, int)
             {
-                m_columnWidths[GetPaneOfControl (list)].clear();
+                m_columnWidths[GetColumnWidthsKey (list)].clear();
                 SaveColumnWidths();
             });
         }
@@ -1414,6 +1414,10 @@ void DebuggerWindow::TakeSnapshot (std::shared_ptr<const DebuggerViewSnapshot> s
         m_menuState = GetMenuState();
         SetWindowMenus();
         m_consolePane->GetModeBar().SetMenus();
+        m_tracePane->GetModeBar().SetMenus();
+
+        //  A mode with other trace columns has other saved widths.
+        ApplyColumnWidths();
     }
 }
 

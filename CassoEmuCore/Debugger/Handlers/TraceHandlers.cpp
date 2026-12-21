@@ -553,7 +553,7 @@ void TraceHandlers::Find (DebugSession & session, const DebugCommand & command, 
 
     query.needle    = TextEncoding::NarrowToWide (command.text);
     query.matchCase = command.isCaseMatched;
-    query.columns.assign (TraceRowText::kColumns, true);
+    query.columns.assign (TraceRowText::GetColumnCount (query.layout), true);
     text.SetQuery (query);
 
     if (command.fromCycle.has_value())

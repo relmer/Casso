@@ -94,7 +94,7 @@ namespace DebuggerTests
 
 
             text.Describe (record);
-            TraceRowText::GetCells (record, cells);
+            TraceRowText::GetCells (record, TraceLayout::Casso, cells);
 
             Assert::AreEqual (std::wstring (L"0300"),  cells[1]);
             Assert::AreEqual (std::wstring (L"START"), cells[3]);
@@ -102,6 +102,77 @@ namespace DebuggerTests
             Assert::IsTrue   (cells[4].find (L"KBD") != std::wstring::npos, L"its operand's symbol");
             Assert::IsTrue   (cells[5].find (L"A=41") == 0,             L"the registers");
             Assert::IsTrue   (cells[6].find (L"R C000=41 KBD") == 0,    L"the access");
+        }
+
+
+        TEST_METHOD (GSSquaredCellsAreItsTraceWindowsColumns)
+        {
+            TraceRecord          record = MakeRecord();
+            TraceRowText         text   = MakeText();
+            TraceRowText::Cells  cells;
+
+
+
+            record.cycles = 1234567;
+            record.p      = 0xA5;
+
+            text.Describe (record);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+
+            Assert::AreEqual (std::wstring (L"1234567"),   cells[0], L"the cycle count in decimal, with no commas");
+            Assert::AreEqual (std::wstring (L"41"),        cells[1], L"A");
+            Assert::AreEqual (std::wstring (L"A5"),        cells[5], L"P as a byte");
+            Assert::AreEqual (std::wstring (L"0300"),      cells[6], L"the PC");
+            Assert::AreEqual (std::wstring (L"LDA $C000"), cells[8], L"the operand in hex");
+            Assert::AreEqual (std::wstring (L"C000> 41"),  cells[9], L"the access, > for a read");
+            Assert::AreEqual (std::wstring (L"KBD"),       cells[10], L"the access's name first");
+        }
+
+
+        TEST_METHOD (GSSquaredLabelFallsBackToThePcThenTheOperand)
+        {
+            TraceRecord          record = MakeRecord();
+            TraceRowText         text   = MakeText();
+            TraceRowText::Cells  cells;
+
+
+
+            record.hasAccess = false;
+
+            text.Describe (record);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+
+            Assert::IsTrue   (cells[9].empty(),                                L"no access, no address or value");
+            Assert::AreEqual (std::wstring (L"START"), cells[10],               L"the PC's name");
+
+            record        = MakeRecord();
+            record.pc     = 0x0310;
+            record.opcode = 0x20;           // JSR $C000
+            record.hasAccess = false;
+
+            text.Describe (record);
+            TraceRowText::GetCells (record, TraceLayout::GSSquared, cells);
+
+            Assert::AreEqual (std::wstring (L"KBD"), cells[10], L"the operand's name");
+        }
+
+
+        TEST_METHOD (GSSquaredFindSearchesItsColumns)
+        {
+            TraceRowText    text  = MakeText();
+            TraceFindQuery  query = MakeQuery (L"C000> 41");
+
+
+
+            query.layout = TraceLayout::GSSquared;
+            query.columns.assign (TraceRowText::GetColumnCount (TraceLayout::GSSquared), true);
+
+            text.SetQuery (query);
+            Assert::IsTrue (text.Matches (MakeRecord()), L"the access column");
+
+            query.columns[9] = false;
+            text.SetQuery (query);
+            Assert::IsFalse (text.Matches (MakeRecord()), L"the access column is hidden");
         }
 
 
@@ -156,7 +227,7 @@ namespace DebuggerTests
 
 
 
-            query.columns.assign (TraceRowText::kColumns, true);
+            query.columns.assign (TraceRowText::GetColumnCount (TraceLayout::Casso), true);
             query.columns[3] = false;
 
             text.SetQuery (query);
@@ -541,7 +612,7 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 40, rig.requests[1].first, L"Previous, before it");
             Assert::IsFalse  (rig.requests[1].isForward);
             Assert::IsTrue   (rig.requests[0].query.matchCase && rig.requests[0].query.needle == L"JSR");
-            Assert::AreEqual (TraceRowText::kColumns, rig.requests[0].query.columns.size(), L"the visible columns");
+            Assert::AreEqual (TraceRowText::GetColumnCount (TraceLayout::Casso), rig.requests[0].query.columns.size(), L"the visible columns");
         }
 
 

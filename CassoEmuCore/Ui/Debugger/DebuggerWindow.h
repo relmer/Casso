@@ -367,7 +367,7 @@ protected:
 
     //  The console's modes in its drop-down's order: alphabetical by label,
     //  without regard to case.
-    using ModeChoice = ConsoleModeBar::ModeChoice;
+    using ModeChoice = CommandModeBar::ModeChoice;
 
     static const std::vector<ModeChoice> &  GetModeChoices ();
 
@@ -450,6 +450,7 @@ protected:
     FindWidgetSet          & GetFindWidgets     () const override { return *m_finds; }
     HeatMapPane            & GetHeatMapPane     () const { return *m_heatMapPane; }
     HeatRangesPane         & GetHeatRangesPane  () const { return *m_heatRangesPane; }
+    TracePaneController    & GetTracePane       () const { return *m_tracePane; }
     MemoryWindowGroup      & GetMemoryGroup     () const { return *m_memoryGroup; }
     ProfilerPane           & GetProfilerPane    () const { return *m_profilerPane; }
     RegistersPane          & GetRegistersPane   () const { return *m_registersPane; }
@@ -970,6 +971,7 @@ private:
 
     bool                         ShowColumnMenu      (DxuiListView * list, POINT clientPx);
     bool                         HasOwnColumnWidths  (const DxuiListView * list) const;
+    std::wstring                 GetColumnWidthsKey  (const DxuiListView * list) const;
     bool                         IsTextBox           (const IDxuiControl * control) const;
     void                         NoteListReleased    (DxuiListView * list, POINT clientPx) override;
     std::vector<IDxuiControl *>  GetHoverBoxes       () const override;
