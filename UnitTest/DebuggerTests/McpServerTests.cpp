@@ -2,6 +2,7 @@
 
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
+#include "FakeHostPathResolver.h"
 #include "Cli/McpMode.h"
 #include "Cli/McpServer.h"
 #include "Cli/McpTools.h"
@@ -568,6 +569,30 @@ namespace DebuggerTests
             }
         }
 
+
+
+        //  A disk image launch mounts must be in an allowed folder, as one
+        //  insert_disk mounts must: Casso is not started for one outside.
+        TEST_METHOD (LaunchChecksADiskImageAgainstTheAllowedFolders)
+        {
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Downloads\\game.dsk"})");
+            Assert::IsTrue (IsError (result));
+            Assert::IsTrue (GetText (result).find ("is outside the allowed folders") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue (rig.launcher.launched.empty(), L"Casso was started");
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Documents\\Casso\\game.dsk"})");
+            Assert::IsTrue (rig.launcher.launched.find (L"--disk1") != std::wstring::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
 
 
         //  While a dialog such as the ROM downloads is open, launch waits on

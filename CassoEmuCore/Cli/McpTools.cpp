@@ -7,6 +7,7 @@
 #include "Cli/McpChannel.h"
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
 #include "Debugger/DiskBreakSpecText.h"
@@ -607,6 +608,10 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 //  A dialog open at startup, such as the ROM downloads, delays the channel
 //  until it closes.
 //
+//  A disk image is checked against the client's allowed folders here: the
+//  command line mounts it without the channel, and a mounted disk's folder
+//  is then one of the allowed folders.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
@@ -624,9 +629,22 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
     for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" }, std::pair { "disk1", L"--disk1" }, std::pair { "disk2", L"--disk2" } })
     {
-        std::string  value = GetString (arguments, key);
+        std::string        value  = GetString (arguments, key);
+        bool               isDisk = std::string_view (key).starts_with ("disk");
+        HostAccessVerdict  verdict;
 
 
+
+        if (!value.empty() && isDisk && m_resolver != nullptr)
+        {
+            verdict = HostAccessPolicy (*m_resolver, m_client.allowPaths).Check (TextEncoding::NarrowToWide (value), HostAccess::Read, false);
+
+            if (!verdict.isAllowed)
+            {
+                result.Fail (verdict.reason + "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.");
+                return;
+            }
+        }
 
         if (!value.empty())
         {
