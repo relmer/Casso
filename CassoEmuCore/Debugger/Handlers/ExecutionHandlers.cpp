@@ -1444,6 +1444,13 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
                          pc, instruction.mnemonic, instruction.operand);
 
     m_trace.lines += line;
+
+    //  A long run's lines go to the file as they pile up, not at its stop.
+    if (m_trace.lines.size() >= m_trace.flushBytes)
+    {
+        hr = FlushTrace (session);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 }
 
 
@@ -1455,8 +1462,9 @@ void ExecutionHandlers::RecordTrace (DebugSession & session, Word pc)
 //  ExecutionHandlers::FlushTrace
 //
 //  The first flush of a trace writes the file, and each after it adds the
-//  lines since the last; the lines written are dropped either way, so the
-//  trace takes no more memory than one run's lines. A failed write sets
+//  lines since the last; the lines written are dropped either way. A run's
+//  lines are flushed each time they are TraceState::flushBytes long, so the
+//  trace uses that much memory at most. A failed write sets
 //  m_trace.hasFailed, so turning the trace off reports it even when the write
 //  that failed was made at a stop, where no reply is sent.
 //
@@ -1479,6 +1487,7 @@ HRESULT ExecutionHandlers::FlushTrace (DebugSession & session)
         }
 
         m_trace.isStarted = m_trace.isStarted || SUCCEEDED (hr);
+        m_trace.flushes++;
         m_trace.lines.clear();
     }
 
