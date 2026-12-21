@@ -3,10 +3,13 @@
 #include "Devices/Printer/PrinterViewport.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "PrinterPaperView.h"
+#include "PrinterStatusBand.h"
+#include "PrinterToolbar.h"
 
 
 struct CassoTheme;
 class  PrintRaster;
+class  PrinterChromeFocus;
 class  PrinterWorker;
 class  Printer3DScene;
 
@@ -22,7 +25,8 @@ class  Printer3DScene;
 //  printer's output and doubles as print preview (FR-020): a live ~1-page
 //  viewport (FR-033) follows the print head as printing proceeds -- earlier
 //  pages scroll out of view as if folded into the tray -- with a toolbar to
-//  finish (deliver to the configured destination), copy, discard, or refresh.
+//  print, save, copy, feed a page or discard, and a status bar with the
+//  printer's state, the page and the zoom.
 //
 //  The viewport is the pure PrinterViewport state machine; per frame the shell
 //  calls RefreshLive, which snapshots ONLY the visible row span from the drain
@@ -108,6 +112,12 @@ public:
     void     SetOnDiscard  (ActionFn fn) { m_onDiscard  = std::move (fn); }
     void     SetOnFormFeed (ActionFn fn) { m_onFormFeed = std::move (fn); }
 
+    // Called after the window hides, so the shell can save its placement.
+    void     SetOnHidden   (ActionFn fn) { m_onHidden   = std::move (fn); }
+
+    // The printer's state for the status bar and its light.
+    void     SetPrinterStatus (PrinterStatus status) { m_statusBand.SetStatus (status); }
+
     void     Layout (const RECT          & boundsDip,
                      const DxuiDpiScaler & scaler) override;
 
@@ -115,22 +125,23 @@ public:
                      IDxuiTextRenderer   & text,
                      const IDxuiTheme    & theme) override;
 
-    // Wheel scrolls the viewport back through earlier pages (FR-033); all
-    // other mouse input flows to the toolbar buttons as before.
+    // Wheel scrolls the viewport back through earlier pages (FR-033); other
+    // mouse input goes to the toolbar and the zoom control.
     bool     OnMouse (const DxuiMouseEvent & ev) override;
 
-    // Up/Down/PageUp/PageDown scroll the viewport; Escape hides the preview.
+    // Tab moves focus through the toolbar and the zoom control; Up/Down/
+    // PageUp/PageDown scroll the viewport; Escape hides the preview.
     bool     OnKey   (const DxuiKeyEvent   & ev) override;
 
 protected:
-    void     OnCreate () override;
+    void     OnCreate      () override;
+    void     OnWindowClose () override;
 
 private:
     // Chrome band geometry, in dip. Create sizes the window from these and
-    // Layout places the bands with them, so the two cannot drift apart.
+    // Layout places the bands with them, so the two cannot drift apart. The
+    // toolbar band is at the top and the status band at the bottom.
     static constexpr int  kPadDip      = 10;
-    static constexpr int  kToolbarHDip = 46;   // top and bottom button bands
-    static constexpr int  kHintHDip    = 36;   // two lines of the wrapping hint
     static constexpr int  kCaptionHDip = DxuiCaptionBar::kCaptionHeightDip;
 
     static constexpr int  kPreferredWidthDip = 560;
@@ -146,15 +157,16 @@ private:
     // beyond what that takes.
     //
     //   paper width  at min width = kMinWidthDip - 2 * kPadDip
-    //   paper height              = H - caption - 2 * toolbar - hint
+    //   paper height              = H - caption - toolbar - status bar
     //
-    static constexpr int  kPaperSquareDip     = kMinWidthDip - 2 * kPadDip;
-    static constexpr int  kPreferredHeightDip = kPaperSquareDip
-                                                + kCaptionHDip
-                                                + 2 * kToolbarHDip
-                                                + kHintHDip;
+    static constexpr int  kPaperSquareDip = kMinWidthDip - 2 * kPadDip;
+
+    static int  GetPreferredHeightDip ();
 
     void     ShowBlankSheet ();
+    void     HideWindow     ();
+    void     DispatchCommand (PrinterCommandId id);
+    void     PushBackdropColor ();
     void     UpdateTooltip  (int x, int y);
 
     // Push the pan/zoom transform to the 3D scene and refresh the zoom chrome
@@ -184,25 +196,18 @@ private:
 
     PrinterPaperView  * m_paper    = nullptr;
 
-    // Top toolbar: document actions (Print / Save / Copy -- all
-    // non-destructive) on the left, the zoom cluster on the right.
-    DxuiButton  * m_print     = nullptr;
-    DxuiButton  * m_saveAs    = nullptr;
-    DxuiButton  * m_copy      = nullptr;
-    DxuiButton  * m_zoomOut   = nullptr;
-    DxuiButton  * m_zoomReset = nullptr;
-    DxuiButton  * m_zoomIn    = nullptr;
-
-    // Bottom row: paper handling (Form feed advances a page; Discard is the
-    // one destructive tear-off).
-    DxuiButton        * m_formFeed = nullptr;
-    DxuiButton        * m_discard  = nullptr;
+    // The window's chrome: the command strip along the top, the status bar
+    // along the bottom, and the keyboard focus across both.
+    PrinterToolbar                      m_toolbar;
+    PrinterStatusBand                   m_statusBand;
+    std::unique_ptr<PrinterChromeFocus> m_focus;
 
     ActionFn            m_onPrint;
     ActionFn            m_onSaveAs;
     ActionFn            m_onCopy;
     ActionFn            m_onDiscard;
     ActionFn            m_onFormFeed;
+    ActionFn            m_onHidden;
 
     // The reusable pan + zoom controller (FR-027 zoom is preview-only chrome).
     // Owns the eased vertical scroll position (panY, in native rows), the
@@ -211,13 +216,13 @@ private:
     // two-finger pan. m_viewport is the follow-mode policy layered on its panY.
     DxuiPanZoom         m_panZoom;
 
-    // Last zoom target pushed to the button chrome, so the label / enabled
-    // states only refresh when the zoom actually changes (not every frame).
+    // Last zoom target pushed to the status bar's zoom control, so it only
+    // refreshes when the zoom actually changes (not every frame).
     float               m_zoomChromeSynced = -1.0f;
 
-    // Hover tooltips for the toolbar (disabled buttons explain WHY they are
-    // disabled), plus the guest-activity clock that drives the Form feed
-    // button's enabled state: feeding mid-print would interleave a page
+    // Hover tooltips for the toolbar (a disabled entry's tip is the reason
+    // it is disabled), plus the guest-activity clock that drives the Form feed
+    // entry's enabled state: feeding mid-print would interleave a page
     // break into the guest's stream, so it only arms once the print idles.
     DxuiTooltip         m_tooltip;
     int64_t             m_lastActivityChangeMs = 0;
@@ -301,7 +306,4 @@ private:
     // fallback. unique_ptr so this header stays free of the scene's D3D types.
     std::unique_ptr<Printer3DScene>   m_scene;
     RECT                              m_paperRectPx = {};
-
-    RECT                    m_hintRect         = {};
-    float                   m_hintFontPx       = 12.0f;
 };

@@ -937,7 +937,10 @@
     <ClCompile Include="PrinterTests\ImageWriterCalibrationTests.cpp" />
     <ClCompile Include="PrinterTests\PrintPaginationTests.cpp" />
     <ClCompile Include="PrinterTests\ObjMeshParserTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterChromeModelTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterFocusOrderTests.cpp" />
     <ClCompile Include="PrinterTests\PrinterStatusModelTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterWindowPrefsTests.cpp" />
     <ClCompile Include="PrinterTests\PrinterViewportTests.cpp" />
     <ClCompile Include="Casso\ClipboardTextTests.cpp" />
     <ClCompile Include="Casso\ClipboardSeamTests.cpp" />

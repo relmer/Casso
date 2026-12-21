@@ -137,6 +137,22 @@ public:
 
 
 
+    TEST_METHOD (SetZoomTarget_MovesTargetAndClampsToRange)
+    {
+        DxuiPanZoom  pz;
+
+        pz.SetZoomTarget (2.5f);
+        Assert::AreEqual (2.5f, pz.ZoomTarget(), 0.0001f);
+
+        pz.SetZoomTarget (40.0f);
+        Assert::AreEqual (4.0f, pz.ZoomTarget(), 0.0001f);   // clamped at zoomMax
+
+        pz.SetZoomTarget (0.1f);
+        Assert::AreEqual (1.0f, pz.ZoomTarget(), 0.0001f);   // clamped at zoomMin
+    }
+
+
+
     TEST_METHOD (VerticalWheel_MovesPanYOppositeToDelta)
     {
         DxuiPanZoom::Config  cfg;

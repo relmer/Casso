@@ -483,6 +483,31 @@ void DxuiPanZoom::ResetZoom()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiPanZoom::SetZoomTarget
+//
+//  Moves the zoom target to a value, clamped to the range, about the view
+//  center. A zoom picked on a slider or typed into a box arrives this way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPanZoom::SetZoomTarget (float zoom)
+{
+    double  current = m_zoom.target;
+
+
+
+    if (current > 0.0)
+    {
+        ApplyZoomFactor ((double) zoom / current);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiPanZoom::ApplyZoomFactor
 //
 //  Multiplies the zoom target by a factor, optionally keeping the content

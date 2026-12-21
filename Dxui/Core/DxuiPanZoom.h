@@ -140,6 +140,7 @@ public:
     void   ZoomIn    ();   // one step in  (multiply target by zoomStep)
     void   ZoomOut   ();   // one step out (divide  target by zoomStep)
     void   ResetZoom ();   // zoom target -> zoomMin
+    void   SetZoomTarget (float zoom);   // zoom target -> zoom, clamped to the range
 
     // Eased current transform -- what the host renders this frame.
     float  Zoom    () const { return (float) m_zoom.cur; }

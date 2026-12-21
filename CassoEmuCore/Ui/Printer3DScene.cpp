@@ -111,7 +111,6 @@ static constexpr float   s_kCamPanYSpan = 0.95f;
 // Palette (ARGB): warm ImageWriter platinum + accents.
 // The mat is deliberately lighter than the dark platen roller so the
 // roller's silhouette reads against it (they used to be near-identical).
-static constexpr uint32_t   s_kArgbMat      = 0xFF4A505A;   // panel mat behind everything
 static constexpr uint32_t   s_kArgbCase     = 0xFFD8D3C6;   // platinum case
 static constexpr uint32_t   s_kArgbButton   = 0xFFE8E3D6;   // control caps (lighter cream)
 static constexpr uint32_t   s_kArgbBay      = 0xFF14161A;   // platen bay interior
@@ -1206,7 +1205,7 @@ void Printer3DScene::BuildBackdrop (std::vector<Vertex> & out) const
 
 
 
-    AppendQuad (out, tl, tr, bl, br, 0, 0, 1, 1, s_kArgbMat, 1.0f);
+    AppendQuad (out, tl, tr, bl, br, 0, 0, 1, 1, m_backdropArgb, 1.0f);
 }
 
 

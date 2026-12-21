@@ -84,6 +84,9 @@ public:
     // panned to any part of the machine.
     void     SetCameraPanY (float panYNorm);
 
+    // The flat color the scene fills behind the printer, packed ARGB.
+    void     SetBackdropColor (uint32_t argb) { m_backdropArgb = argb; }
+
     // How much paper has physically fed PAST the head, as a fraction of the
     // content canvas (0 = fresh sheet, its leading edge aligned at the
     // strike line; 1 = a full page risen above the platen). The paper mesh
@@ -164,6 +167,9 @@ private:
     Dxui3DRenderer  m_renderer;
     float           m_head01        = 0.0f;
     float           m_paperFeed01   = 1.0f;
+    static constexpr uint32_t  kDefaultBackdropArgb = 0xFF4A505A;
+
+    uint32_t        m_backdropArgb  = kDefaultBackdropArgb;
     float           m_zoom          = 1.0f;
     float           m_panX          = 0.0f;   // world-space horizontal camera offset
     float           m_worldPanY     = 0.0f;   // world-space vertical shift of the whole scene

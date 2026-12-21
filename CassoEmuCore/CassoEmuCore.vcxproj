@@ -1291,6 +1291,7 @@
     <ClCompile Include="Devices\Printer\MeshBlob.cpp" />
     <ClCompile Include="Devices\Printer\MeshNormals.cpp" />
     <ClCompile Include="Devices\Printer\ObjMeshParser.cpp" />
+    <ClCompile Include="Devices\Printer\PrinterChromeModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterStatusModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterViewport.cpp" />
     <ClCompile Include="Config\BackgroundFileWriter.cpp" />
@@ -1301,6 +1302,7 @@
     <ClCompile Include="Config\MachineInputPrefs.cpp" />
     <ClCompile Include="Config\CrtResolver.cpp" />
     <ClCompile Include="Config\DiskInspectorPrefs.cpp" />
+    <ClCompile Include="Config\PrinterWindowPrefs.cpp" />
     <ClCompile Include="Ui\ThemeLoader.cpp" />
     <ClCompile Include="Ui\ColorUtil.cpp" />
     <ClCompile Include="Ui\InkWriter.cpp" />
@@ -1512,7 +1514,12 @@
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\FullscreenStripState.cpp" />
+    <ClCompile Include="Ui\PrinterChromeFocus.cpp" />
+    <ClCompile Include="Ui\PrinterFocusOrder.cpp" />
     <ClCompile Include="Ui\PrinterPanel.cpp" />
+    <ClCompile Include="Ui\PrinterPlacement.cpp" />
+    <ClCompile Include="Ui\PrinterStatusBand.cpp" />
+    <ClCompile Include="Ui\PrinterToolbar.cpp" />
     <ClCompile Include="Ui\PrinterPaperView.cpp" />
     <ClCompile Include="Shell\ClipboardManager.cpp" />
     <ClCompile Include="Shell\ScreenshotCapture.cpp" />
@@ -2604,11 +2611,13 @@
     <ClInclude Include="Devices\Printer\MeshBlob.h" />
     <ClInclude Include="Devices\Printer\MeshNormals.h" />
     <ClInclude Include="Devices\Printer\ObjMeshParser.h" />
+    <ClInclude Include="Devices\Printer\PrinterChromeModel.h" />
     <ClInclude Include="Devices\Printer\PrinterStatusModel.h" />
     <ClInclude Include="Devices\Printer\PrinterViewport.h" />
     <ClInclude Include="External\StbVorbisWrapper.h" />
     <ClInclude Include="External\stb_vorbis.c" />
     <ClInclude Include="Config\DiskInspectorPrefs.h" />
+    <ClInclude Include="Config\PrinterWindowPrefs.h" />
     <ClInclude Include="Config\IFileSystem.h" />
     <ClInclude Include="Config\BackgroundFileWriter.h" />
     <ClInclude Include="Config\Win32FileSystem.h" />
@@ -2849,7 +2858,12 @@
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
     <ClInclude Include="Ui\Scene\FullscreenStripState.h" />
+    <ClInclude Include="Ui\PrinterChromeFocus.h" />
+    <ClInclude Include="Ui\PrinterFocusOrder.h" />
     <ClInclude Include="Ui\PrinterPanel.h" />
+    <ClInclude Include="Ui\PrinterPlacement.h" />
+    <ClInclude Include="Ui\PrinterStatusBand.h" />
+    <ClInclude Include="Ui\PrinterToolbar.h" />
     <ClInclude Include="Ui\PrinterPaperView.h" />
     <ClInclude Include="Shell\DiskMenuRule.h" />
     <ClInclude Include="Shell\DiskPortChainRule.h" />

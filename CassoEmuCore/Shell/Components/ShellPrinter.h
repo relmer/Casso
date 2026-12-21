@@ -51,6 +51,9 @@ public:
     // Closes the preview window. It holds no machine sinks.
     void    ClosePrinterPanel    ();
 
+    // Saves the preview window's position and size in the prefs.
+    void    SavePanelPlacement   ();
+
     // Force-refresh the printer panel from the drain worker (race-free, without
     // stopping it): the panel snapshots and renders only its visible ~1-page
     // viewport span. Non-destructive: the live interpreter keeps running, so
