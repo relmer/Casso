@@ -287,6 +287,38 @@ public:
     }
 
 
+    //  The Apple ///'s 1 MHz mode runs the CPU at half the machine's clock.
+    TEST_METHOD (SpeedFace_ShowsTheApple3sSlowClock)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason  = SlowdownReason::SlowClock;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+
+
+
+        commands.SetCheckQuery        ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery     ([] () { return 2'040'968u; });
+        commands.SetMachineClockQuery ([] () { return 2'040'968u; });
+        commands.SetSlowdownQuery     ([&reason] () { return reason; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Slowed by software"), cell->tip);
+
+        checked = IDM_MACHINE_SPEED_2X;
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz)"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"2 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+    }
+
+
     TEST_METHOD (SpeedFace_AcceleratorOff_UsesTheMachineClock)
     {
         EmulatorCommands  commands;

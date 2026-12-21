@@ -77,7 +77,8 @@ enum class SpeedChooser
 //
 //  Why an accelerated CPU is running at the machine's clock: an access to the disk
 //  port or a serial port, a speaker toggle, a paddle trigger, an access to another
-//  slot, or the accelerator turned off.
+//  slot, or the accelerator turned off. SlowClock is the Apple ///'s 1 MHz mode,
+//  which software selects: the CPU runs at half the machine's clock.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -90,6 +91,7 @@ enum class SlowdownReason
     Speaker,
     Paddle,
     Slot,
+    SlowClock,
     Off
 };
 

@@ -62,6 +62,17 @@ public:
     }
 
 
+    TEST_METHOD (MakeSpeedChoices_Apple3_StartAt2Mhz)
+    {
+        std::vector<std::wstring>  choices = HardwarePage::MakeSpeedChoices (2'040'968);
+
+
+
+        Assert::AreEqual (std::wstring (L"2 MHz"), choices[0]);
+        Assert::AreEqual (std::wstring (L"4 MHz"), choices[1]);
+    }
+
+
     TEST_METHOD (BuildNodes_BlockCardDrivesAndRealTiming)
     {
         std::vector<HardwareEntry>  entries;

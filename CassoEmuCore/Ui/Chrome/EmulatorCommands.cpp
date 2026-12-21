@@ -480,19 +480,21 @@ void EmulatorCommands::BindStatusFaces()
 //  The speed cell's face: the checked speed row's label. While the CPU runs at
 //  another speed, the label is followed by that speed, with an icon for the
 //  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
-//  "1 MHz (disk Max)" during a fast load. A checked Max is the whole label.
+//  "1 MHz (disk Max)" during a fast load. The Apple ///'s 1 MHz mode is
+//  "2 MHz (1 MHz)", half the machine's clock. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring EmulatorCommands::GetSpeedLabel() const
 {
-    TurboReason       turbo    = m_turboReason ? m_turboReason() : TurboReason::None;
-    SlowdownReason    slowdown = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
-    uint32_t          clockHz  = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
-    const SpeedRow  * selected = &s_kSpeedRows[0];
-    const wchar_t   * icon     = nullptr;
-    std::wstring      label;
-    std::wstring      actual;
+    constexpr uint32_t  kSlowClockDivisor = 2;
+    TurboReason         turbo             = m_turboReason ? m_turboReason() : TurboReason::None;
+    SlowdownReason      slowdown          = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
+    uint32_t            clockHz           = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
+    const SpeedRow    * selected          = &s_kSpeedRows[0];
+    const wchar_t     * icon              = nullptr;
+    std::wstring        label;
+    std::wstring        actual;
 
 
 
@@ -529,7 +531,7 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
     }
     else if (slowdown != SlowdownReason::None)
     {
-        actual = FormatMhz (clockHz, selected->multiple);
+        actual = FormatMhz ((slowdown == SlowdownReason::SlowClock) ? clockHz / kSlowClockDivisor : clockHz, selected->multiple);
 
         switch (slowdown)
         {
@@ -580,6 +582,7 @@ std::wstring EmulatorCommands::GetSpeedTip() const
         case SlowdownReason::Speaker:      return L"Slowed for speaker sound";
         case SlowdownReason::Paddle:       return L"Slowed for paddle or joystick reads";
         case SlowdownReason::Slot:         return L"Slowed for slot access";
+        case SlowdownReason::SlowClock:    return L"Slowed by software";
         case SlowdownReason::Off:          return L"Accelerator off";
         default:                           return L"Speed";
     }

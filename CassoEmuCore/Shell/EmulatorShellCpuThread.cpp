@@ -2,6 +2,7 @@
 #include "Shell/Components/ShellInput.h"
 
 #include "Devices/Tape/TapeTurboGovernor.h"
+#include "Machines/Apple3/Apple3System.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -659,24 +660,26 @@ void EmulatorShell::ApplyLoadTurbo()
 //
 //  UpdateAcceleratorSlowdown
 //
-//  A frame is slow when most of its cycles ran at the machine's clock. The
-//  shown turbo reason is updated here too, since both set the status bar's
-//  speed.
+//  A frame is slow when most of its cycles ran at the machine's clock. An
+//  Apple /// frame is slow when it ends in the 1 MHz mode. The shown turbo
+//  reason is updated here too, since both set the status bar's speed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::UpdateAcceleratorSlowdown()
 {
     Apple2cPlusAccelerator  * accelerator = m_machine.GetAccelerator();
+    Apple3System            * apple3      = m_machine.GetApple3();
+    const void              * source      = (accelerator != nullptr) ? static_cast<const void *> (accelerator) : apple3;
     AcceleratorSpeedSample    sample;
 
 
 
     //  A new machine starts with a new governor. An accelerator turned off in
     //  the settings is reported as off from the first frame.
-    if (accelerator != m_governedAccelerator)
+    if (source != m_governedSource)
     {
-        m_governedAccelerator = accelerator;
+        m_governedSource = source;
         m_slowdownGovernor.Reset ((accelerator != nullptr && !m_machine.GetConfig().accelerator) ? SlowdownReason::Off
                                                                                                  : SlowdownReason::None);
     }
@@ -685,6 +688,10 @@ void EmulatorShell::UpdateAcceleratorSlowdown()
     {
         sample = accelerator->TakeSpeedSample();
         m_slowdownGovernor.Observe (sample.slowCycles * 2 > sample.cycles, sample.reason);
+    }
+    else if (apple3 != nullptr)
+    {
+        m_slowdownGovernor.Observe (apple3->GetTimeBase().IsOneMhz(), SlowdownReason::SlowClock);
     }
 
     m_cpuManager.SetSlowdownReason (m_slowdownGovernor.GetShownReason());
