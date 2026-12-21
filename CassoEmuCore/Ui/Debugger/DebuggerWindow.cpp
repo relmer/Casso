@@ -834,6 +834,20 @@ void DebuggerWindow::UpdateTopLayer()
 
 void DebuggerWindow::OnWindowClose()
 {
+    DebuggerAction  traceOff;
+
+
+
+    //  The live trace is for the trace pane, and no snapshot comes while
+    //  the window is closed to turn it off.
+    if (m_latest.Get() != nullptr && m_host != nullptr && m_latest.Get()->history.isRecording && m_latest.Get()->trace.isOn)
+    {
+        traceOff       = SessionActions::GetTraceToggle (true, GetMode());
+        traceOff.quiet = true;
+        RunAction (traceOff);
+        m_liveTraceRequest.reset();
+    }
+
     m_walkthroughs->OnWindowClosing();
     SavePlacementIfMoved();
     SaveFocusedPane();
