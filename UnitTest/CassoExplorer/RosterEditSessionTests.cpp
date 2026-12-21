@@ -1,7 +1,9 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "../FileTypes/WizardryScenarioBuilder.h"
+#include "CassoExplorer/Model/IWizardryRandom.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/WizardryLevelPlanner.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -552,5 +554,79 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         Assert::AreEqual (std::wstring (L"The disk is write-protected."),                    RosterEditSession::GetEditBlockReason (true,  true,  false, 3));
         Assert::AreEqual (std::wstring (L"The disk has no characters."),                     RosterEditSession::GetEditBlockReason (true,  false, false, 0));
         Assert::IsTrue   (RosterEditSession::GetEditBlockReason (true, false, false, 3).empty());
+    }
+
+
+    struct FixedRandom : IWizardryRandom
+    {
+        int  Next (int) override { return 0; }
+    };
+
+
+    static std::vector<Byte> MakePlayer()
+    {
+        std::vector<Byte>  bytes (246, 0);
+
+        WizardryScenarioBuilder::PutString (bytes, 0,   "ALPHA");
+        WizardryScenarioBuilder::PutWord   (bytes, 100, 3);
+        WizardryScenarioBuilder::PutWord   (bytes, 104, 12);
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (TheLevelDialogIsOfferedForWizardryIOnly)
+    {
+        RosterEditSession  scenario;
+        RosterEditSession  player;
+        std::wstring       reason;
+
+        Open (scenario, MakeScenario());
+        Open (player,   MakePlayer(), L"PLAYER.DATA");
+
+        Assert::IsTrue  (scenario.CanChangeLevel (reason));
+        Assert::IsTrue  (reason.empty());
+        Assert::IsFalse (player.CanChangeLevel (reason));
+        Assert::IsFalse (reason.empty());
+    }
+
+
+    //  GANDALF, a level 13 Mage, taken to level 14 by a table whose levels
+    //  each need 1,000 more.
+    TEST_METHOD (ALevelPlanIsWrittenIntoTheEdit)
+    {
+        RosterEditSession                    session;
+        WizardryLevelPlanner                 planner;
+        FixedRandom                          random;
+        WizardryLevelRules::ExperienceTable  table;
+        std::vector<Byte>                    before = MakeScenario();
+        std::vector<Byte>                    after;
+
+        for (int kind = 0; kind < WizardryLevelRules::kClassCount; kind++)
+        {
+            for (int entry = 0; entry <= WizardryLevelRules::kTableLevels; entry++)
+            {
+                table.entries[kind][entry] = (uint64_t) (entry == 0 ? 1 : entry) * 1'000;
+            }
+        }
+
+        Open (session, before);
+        planner.Init (session.GetEdit (kGandalf).edited, table, random);
+        planner.SetLevel (14);
+        session.ApplyLevelPlan (kGandalf, planner);
+
+        Assert::AreEqual (14, session.GetEdit (kGandalf).edited.level);
+        Assert::AreEqual (14, session.GetEdit (kGandalf).edited.maxLevel);
+        Assert::AreEqual ((uint64_t) 13'000, session.GetEdit (kGandalf).edited.experience);
+        Assert::AreEqual (53, session.GetEdit (kGandalf).edited.hpMost);
+        Assert::IsTrue   (session.GetEdit (kGandalf).edited.IsSpellKnown (21));
+        Assert::IsTrue   (session.CanCommit());
+
+        after = session.BuildBytes();
+
+        Assert::AreEqual (14, WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 132));
+        Assert::AreEqual (53, WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 136));
+        Assert::AreEqual (9,  WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 146));
+        Assert::AreEqual ((int) before.size(), (int) after.size());
     }
 };

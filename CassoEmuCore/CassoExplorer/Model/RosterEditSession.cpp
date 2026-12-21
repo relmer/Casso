@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/WizardryLevelPlanner.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryRoster.h"
 
@@ -141,6 +142,8 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     {
         isValid = WizardryScenario::ReadContents (m_fileBytes, m_contents);
         CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        m_hasExperience = WizardryLevelRules::TryReadExperienceTable (m_fileBytes, m_experience);
     }
 
     for (size_t i = 0; i < records.size(); i++)
@@ -921,6 +924,47 @@ std::wstring RosterEditSession::DescribeLocation (size_t edit) const
     }
 
     return (c.location[s_kLevelWord] >= 1) ? std::format (L"Out: level {}", c.location[s_kLevelWord]) : std::wstring (L"Out");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::CanChangeLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::CanChangeLevel (std::wstring & outReason) const
+{
+    outReason.clear();
+
+    if (!WizardryLevelRules::IsSupported (m_game))
+    {
+        outReason = L"Wizardry V's level rules and spells aren't known yet.";
+    }
+    else if (!m_hasExperience)
+    {
+        outReason = L"The scenario has no experience table.";
+    }
+
+    return outReason.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::ApplyLevelPlan
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RosterEditSession::ApplyLevelPlan (size_t edit, const WizardryLevelPlanner & planner)
+{
+    planner.Apply (m_edits[edit].edited);
 }
 
 

@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
+#include "CassoExplorer/Model/WizardryRandom.h"
 
 class IDxuiTheme;
 class IRosterWriteTarget;
@@ -78,6 +79,7 @@ private:
     void  UpdateState      ();
     void  OnNumberChanged  (RosterField field, int attribute, const std::wstring & text);
     void  ShowJoinMenu     ();
+    void  ShowLevelDialog  ();
     bool  Commit           ();
 
     static constexpr int  s_kWidthDip     = 870;
@@ -100,6 +102,7 @@ private:
     std::vector<int>                             m_alignShown;
     std::wstring                                 m_joinNote;
     std::vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;
+    WizardryRandom                               m_random;
 
     DxuiListView              m_list;
     DxuiLabel                 m_raceLabel;
@@ -113,7 +116,9 @@ private:
     DxuiLabel                 m_alignLabel;
     DxuiComboBox              m_align;
     DxuiLabel                 m_levelLabel;
-    DxuiTextInput             m_level;
+    DxuiLabel                 m_level;
+    DxuiButton                m_levelButton   { L"Level..." };
+    DxuiLabel                 m_levelNote;
     DxuiLabel                 m_hpLabel;
     DxuiTextInput             m_hpLeft;
     DxuiLabel                 m_hpOf;
@@ -124,7 +129,7 @@ private:
     DxuiLabel                 m_goldLabel;
     DxuiTextInput             m_gold;
     DxuiLabel                 m_expLabel;
-    DxuiTextInput             m_exp;
+    DxuiLabel                 m_exp;
     DxuiLabel                 m_attrLabel;
     DxuiLabel                 m_attrNames[WizardryCharacter::kAttributeCount];
     DxuiTextInput             m_attrs[WizardryCharacter::kAttributeCount];

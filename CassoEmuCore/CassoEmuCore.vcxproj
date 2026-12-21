@@ -669,6 +669,8 @@
     <ClCompile Include="CassoExplorer\Picker\StartupDiskPicker.cpp" />
     <ClCompile Include="CassoExplorer\Model\AppleFileProperties.cpp" />
     <ClCompile Include="CassoExplorer\Model\RosterEditSession.cpp" />
+    <ClCompile Include="CassoExplorer\Model\WizardryLevelPlanner.cpp" />
+    <ClCompile Include="CassoExplorer\Model\WizardryRandom.cpp" />
     <ClCompile Include="CassoExplorer\Model\BasicConversion.cpp" />
     <ClCompile Include="CassoExplorer\Model\BasicListingOutput.cpp" />
     <ClCompile Include="CassoExplorer\Model\CopyOptionRows.cpp" />
@@ -676,6 +678,7 @@
     <ClCompile Include="CassoExplorer\Model\HostAppleFile.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderOptions.cpp" />
@@ -2117,6 +2120,9 @@
     <ClInclude Include="CassoExplorer\Model\AppleFileProperties.h" />
     <ClInclude Include="CassoExplorer\Model\RosterEditSession.h" />
     <ClInclude Include="CassoExplorer\Model\IRosterWriteTarget.h" />
+    <ClInclude Include="CassoExplorer\Model\IWizardryRandom.h" />
+    <ClInclude Include="CassoExplorer\Model\WizardryLevelPlanner.h" />
+    <ClInclude Include="CassoExplorer\Model\WizardryRandom.h" />
     <ClInclude Include="CassoExplorer\Model\BasicConversion.h" />
     <ClInclude Include="CassoExplorer\Model\BasicListingOutput.h" />
     <ClInclude Include="CassoExplorer\Model\CopyOptionRows.h" />
@@ -2124,6 +2130,7 @@
     <ClInclude Include="CassoExplorer\Model\HostAppleFile.h" />
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
+    <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesPage.h" />
     <ClInclude Include="CassoExplorer\Model\FolderOptions.h" />

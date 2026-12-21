@@ -4,7 +4,10 @@
 
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardryScenario.h"
+
+class WizardryLevelPlanner;
 
 
 
@@ -128,9 +131,18 @@ public:
     std::wstring           GetJoinNote      () const;
     std::wstring           DescribeLocation (size_t edit) const;
 
+    //  The Level dialog: whether the game's level rules are known, the
+    //  scenario's experience table, and the plan's values into the edit.
+    bool                                         CanChangeLevel     (std::wstring & outReason) const;
+    const WizardryLevelRules::ExperienceTable  & GetExperienceTable () const { return m_experience; }
+    void                                         ApplyLevelPlan     (size_t edit, const WizardryLevelPlanner & planner);
+
     bool                         CanCommit  () const;
     std::vector<Byte>            BuildBytes () const;
     IRosterWriteTarget::Outcome  Commit     (IRosterWriteTarget & target) const;
+
+    //  Digits, with the thousands separators of the user's locale.
+    static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
 
     //  Why the editor can't open on the file, or empty when it can.
     static std::wstring  GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount);
@@ -140,12 +152,12 @@ private:
     int   CountOnSquare   (size_t member) const;
     void  AddItemWarnings (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
 
-    static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
-
-    std::vector<Byte>            m_fileBytes;
-    std::wstring                 m_fileName;
-    Game                         m_game        = Game::Wizardry1;
-    WizardryScenario::Contents   m_contents;
-    std::vector<CharacterEdit>   m_edits;
-    std::vector<size_t>          m_offsets;
+    std::vector<Byte>                     m_fileBytes;
+    std::wstring                          m_fileName;
+    Game                                  m_game          = Game::Wizardry1;
+    WizardryScenario::Contents            m_contents;
+    std::vector<CharacterEdit>            m_edits;
+    std::vector<size_t>                   m_offsets;
+    WizardryLevelRules::ExperienceTable   m_experience;
+    bool                                  m_hasExperience = false;
 };

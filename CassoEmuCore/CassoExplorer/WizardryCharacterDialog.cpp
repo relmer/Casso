@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/WizardryLevelDialog.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
 #include "Core/UnicodeSymbols.h"
 
@@ -217,7 +218,7 @@ void WizardryCharacterDialog::OnCreate()
     //  Alt and the first letter of each label, or of its control when the
     //  letter is taken.
     m_body->SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
-                             { 'L', &m_level }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold }, { 'X', &m_exp },
+                             { 'L', &m_levelButton }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold },
                              { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', &m_undo },
                              { 'N', &m_list } });
 
@@ -242,9 +243,9 @@ void WizardryCharacterDialog::OnCreate()
 
 void WizardryCharacterDialog::CreateFields()
 {
-    std::vector<DxuiTextInput *>  inputs   = { &m_password, &m_level, &m_hpLeft, &m_hpMost, &m_age, &m_gold, &m_exp };
-    std::vector<DxuiLabel *>      labels   = { &m_raceLabel, &m_race, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_levelLabel, &m_hpLabel,
-                                               &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_expLabel, &m_attrLabel, &m_locationLabel, &m_location };
+    std::vector<DxuiTextInput *>  inputs   = { &m_password, &m_hpLeft, &m_hpMost, &m_age, &m_gold };
+    std::vector<DxuiLabel *>      labels   = { &m_raceLabel, &m_race, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_levelLabel, &m_level, &m_levelNote, &m_hpLabel,
+                                               &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_expLabel, &m_exp, &m_attrLabel, &m_locationLabel, &m_location };
 
 
 
@@ -304,15 +305,12 @@ void WizardryCharacterDialog::CreateFields()
     m_show.SetOnChange  ([this] (bool) { LoadPassword(); Invalidate(); });
     m_clear.SetOnClick  ([this]() { m_session->SetPassword (m_current, L""); LoadPassword(); UpdateState(); });
 
-    m_level.SetSpinRange (WizardryCharacter::kLevelMin,    WizardryCharacter::kLevelMax);
     m_age.SetSpinRange   (WizardryCharacter::kAgeYearsMin, WizardryCharacter::kAgeYearsMax);
 
-    m_level.SetOnChange  ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Level,      -1, text); });
     m_hpLeft.SetOnChange ([this] (const std::wstring & text) { OnNumberChanged (RosterField::HpLeft,     -1, text); });
     m_hpMost.SetOnChange ([this] (const std::wstring & text) { OnNumberChanged (RosterField::HpMost,     -1, text); });
     m_age.SetOnChange    ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Age,        -1, text); });
     m_gold.SetOnChange   ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Gold,       -1, text); });
-    m_exp.SetOnChange    ([this] (const std::wstring & text) { OnNumberChanged (RosterField::Experience, -1, text); });
 
     for (DxuiComboBox * combo : { &m_status, &m_align })
     {
@@ -325,6 +323,7 @@ void WizardryCharacterDialog::CreateFields()
     m_returnToTown.SetOnClick ([this]() { m_session->ReturnToTown (m_current); m_joinNote.clear(); LoadFields(); });
     m_joinParty.SetOnClick    ([this]() { ShowJoinMenu(); });
     m_restore.SetOnClick      ([this]() { m_session->Restore (m_current); LoadFields(); });
+    m_levelButton.SetOnClick  ([this]() { ShowLevelDialog(); });
     m_undo.SetOnClick         ([this]() { m_session->UndoChanges (m_current); m_joinNote.clear(); FillList(); SelectEdit (m_current); });
 
     m_list.SetTheme               (m_theme);
@@ -369,11 +368,11 @@ void WizardryCharacterDialog::CreateRows()
     rows.push_back ({ &m_passwordLabel, { { &m_password, s_kLongDip }, { &m_show, s_kShortDip }, { &m_clear, s_kShortDip } }, true });
     rows.push_back ({ &m_statusLabel,   { { &m_status, s_kLongDip } }, true });
     rows.push_back ({ &m_alignLabel,    { { &m_align,  s_kLongDip } } });
-    rows.push_back ({ &m_levelLabel,    { { &m_level,  s_kShortDip } }, true });
+    rows.push_back ({ &m_levelLabel,    { { &m_level,  s_kShortDip }, { &m_levelButton, s_kMediumDip }, { &m_levelNote } }, true });
     rows.push_back ({ &m_hpLabel,       { { &m_hpLeft, s_kShortDip }, { &m_hpOf, 20 }, { &m_hpMost, s_kShortDip } } });
     rows.push_back ({ &m_ageLabel,      { { &m_age,    s_kShortDip }, { &m_ageYears, s_kShortDip } } });
     rows.push_back ({ &m_goldLabel,     { { &m_gold,   s_kLongDip } } });
-    rows.push_back ({ &m_expLabel,      { { &m_exp,    s_kLongDip } } });
+    rows.push_back ({ &m_expLabel,      { { &m_exp } } });
     rows.push_back ({ &m_attrLabel,     std::move (first), true });
     rows.push_back ({ nullptr,          std::move (second) });
     rows.push_back ({ &m_locationLabel, { { &m_location, s_kMediumDip }, { &m_returnToTown, s_kButtonDip }, { &m_joinParty, s_kMediumDip }, { &m_restore, s_kMediumDip } }, true });
@@ -539,11 +538,11 @@ void WizardryCharacterDialog::LoadFields()
     m_align.SetSelected (index (m_alignShown, c.alignment));
 
     m_level.SetText  (m_session->GetNumberText (m_current, RosterField::Level,      -1));
+    m_exp.SetText    (m_session->GetNumberText (m_current, RosterField::Experience, -1));
     m_hpLeft.SetText (m_session->GetNumberText (m_current, RosterField::HpLeft,     -1));
     m_hpMost.SetText (m_session->GetNumberText (m_current, RosterField::HpMost,     -1));
     m_age.SetText    (m_session->GetNumberText (m_current, RosterField::Age,        -1));
     m_gold.SetText   (m_session->GetNumberText (m_current, RosterField::Gold,       -1));
-    m_exp.SetText    (m_session->GetNumberText (m_current, RosterField::Experience, -1));
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
     {
@@ -573,15 +572,6 @@ void WizardryCharacterDialog::OnNumberChanged (RosterField field, int attribute,
     }
 
     m_session->SetNumber (m_current, field, attribute, text);
-
-    //  The list shows each character's level.
-    if (field == RosterField::Level)
-    {
-        FillList();
-        SelectEdit (m_current);
-        return;
-    }
-
     UpdateState();
 }
 
@@ -608,6 +598,7 @@ void WizardryCharacterDialog::UpdateState()
                                                         { RosterField::Age, &m_ageLabel }, { RosterField::Gold, &m_goldLabel }, { RosterField::Experience, &m_expLabel },
                                                         { RosterField::Attribute, &m_attrLabel } };
     bool                                   isLost   = edit.edited.status == WizardryCharacter::kStatusLost;
+    std::wstring                           reason;
 
 
 
@@ -651,6 +642,8 @@ void WizardryCharacterDialog::UpdateState()
     m_undo.SetEnabled         (edit.IsChanged());
     m_returnToTown.SetEnabled (m_session->CanReturnToTown (m_current));
     m_joinParty.SetEnabled    (m_session->CanJoinAnyParty (m_current));
+    m_levelButton.SetEnabled  (m_session->CanChangeLevel (reason));
+    m_levelNote.SetText       (reason);
 
     if (m_ok != nullptr)
     {
@@ -729,6 +722,29 @@ void WizardryCharacterDialog::ShowJoinMenu()
     }
 
     DxuiContextMenu::ShowUnder (*GetPopupHost(), m_joinParty.GetBounds(), std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::ShowLevelDialog
+//
+//  The list and the fields are then filled again for the new level.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::ShowLevelDialog()
+{
+    if (!WizardryLevelDialog::Show (GetHwnd(), m_theme, *m_session, m_current, m_random))
+    {
+        return;
+    }
+
+    FillList();
+    SelectEdit (m_current);
 }
 
 

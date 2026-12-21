@@ -145,12 +145,12 @@ These tasks block every story.
 
 ## Phase 11: User Story 6, level a character up or down (P2)
 
-- [ ] T049 [P] [US6] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for `BuildLevelPlan (edit, experience)` and `ApplyLevelPlan`: level from experience, the hit point range and default, spell points, new spells checked with one per castable spell level guaranteed, the highest level kept on a lower level, hit points left limited, attribute rolls per level gained that repeat for the same slider position, removal of those rolls, declines below the starting level, overrides, and the Vitality floor (FR-025 to FR-029)
-- [ ] T050 [US6] Implement `LevelPlan`, `BuildLevelPlan`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
-- [ ] T051 [US6] Build `WizardryLevelDialog` in `CassoEmuCore/CassoExplorer/WizardryLevelDialog.cpp`: the experience slider, level, hit point range and value, spell points, the new spells, the attributes with +n and -n changes in the theme's good and bad colors and an override for each, and Reroll, keyboard accessible
-- [ ] T052 [US6] Make level and experience read-only in `WizardryCharacterDialog`, beside a Level... button, and remove the level spinner
+- [x] T049 [P] [US6] Write tests in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` for `BuildLevelPlan (edit, experience)` and `ApplyLevelPlan`: level from experience, the hit point range and default, spell points, new spells checked with one per castable spell level guaranteed, the highest level kept on a lower level, hit points left limited, attribute rolls per level gained that repeat for the same slider position, removal of those rolls, declines below the starting level, overrides, and the Vitality floor (FR-025 to FR-029)
+- [x] T050 [US6] Implement `LevelPlan`, `BuildLevelPlan`, and `ApplyLevelPlan` in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`
+- [x] T051 [US6] Build `WizardryLevelDialog` in `CassoEmuCore/CassoExplorer/WizardryLevelDialog.cpp`: the experience slider, level, hit point range and value, spell points, the new spells, the attributes with +n and -n changes in the theme's good and bad colors and an override for each, and Reroll, keyboard accessible
+- [x] T052 [US6] Make level and experience read-only in `WizardryCharacterDialog`, beside a Level... button, and remove the level spinner
 - [ ] T053 [US6] Run a level change on a copy of the Wizardry I capture and compare the game's character screen (SC-007)
-- [ ] T054 [US6] Commit Phase 11
+- [x] T054 [US6] Commit Phase 11
 
 ## Phase 12: User Story 7, see spells and class abilities (P3)
 

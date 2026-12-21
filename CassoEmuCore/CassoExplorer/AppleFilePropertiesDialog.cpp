@@ -189,6 +189,37 @@ bool AppleFilePropertiesPanel::OnMouse (const DxuiMouseEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AppleFilePropertiesPanel::OnKey
+//
+//  Alt and a field's access key call the pressed handler with the field,
+//  for a dialog that sets the keys.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AppleFilePropertiesPanel::OnKey (const DxuiKeyEvent & ev)
+{
+    bool  isAccess = ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl;
+
+
+
+    for (const auto & [key, control] : m_keys)
+    {
+        if (isAccess && ev.vk == key && control->IsVisible() && control->IsEnabled() && m_onPressed)
+        {
+            m_onPressed (control);
+            return true;
+        }
+    }
+
+    return DxuiPanel::OnKey (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AppleFilePropertiesDialog::Show
 //
 ////////////////////////////////////////////////////////////////////////////////
