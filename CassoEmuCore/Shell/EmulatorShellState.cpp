@@ -768,14 +768,17 @@ bool EmulatorShell::ShowHistoryWarning (
 //
 //  The automatic state is deleted here, so the next power-on and the next
 //  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state.
+//  the state. The warning is about the history, so it is shown only when
+//  there is history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::ConfirmPowerCycle()
 {
     std::error_code  ec;
-    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
+    ShellHistory   * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    bool             isProceed = history == nullptr || !history->HasHistory() ||
+                                 ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
 
 
 
