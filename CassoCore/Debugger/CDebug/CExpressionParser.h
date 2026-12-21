@@ -126,6 +126,7 @@ class CExpressionParser
 public:
     static constexpr const char  * kpszCallError       = "Function calls aren't supported in watches.";
     static constexpr const char  * kpszAssignmentError = "Assignments aren't supported in watches; edit the value instead.";
+    static constexpr const char  * kpszTooDeep         = "The expression is nested too deep.";
 
     //  The program's info, when given, supplies the types for casts and the
     //  variables that begin with `$`.
@@ -167,6 +168,13 @@ private:
     static const BinaryLevel  s_kBinaryOperators[18];
 
     static constexpr int       kLowestPrecedence = 1;
+
+    //  Limits on the stack an expression uses: nested calls while it is
+    //  parsed, and levels of its tree, which evaluation recurses through. C
+    //  requires a compiler to accept 63 nested parentheses.
+    static constexpr int       kMaxParseDepth    = 128;
+    static constexpr int       kMaxTreeDepth     = 128;
+
     static constexpr uint32_t  kLongSize         = 4;
     static constexpr uint32_t  kLongLongSize     = 8;
 
@@ -188,7 +196,9 @@ private:
     bool  TryParsePrimary   (int & node, std::string & error);
     bool  TryResolveType    (const std::vector<std::string> & words, int & type, uint32_t & size, bool & isSigned) const;
     bool  IsTypeStart       (size_t index) const;
-    int   AddNode           (CExpressionNode node, size_t firstToken);
+    bool  TryAddNode        (CExpressionNode node, size_t firstToken, int & index, std::string & error);
+    bool  TryParseOperand   (int precedence, int & node, std::string & error);
+    bool  TryParsePrefixed  (int & node, std::string & error);
     bool  IsPunctuator      (const char * text) const;
     bool  IsAssignment      () const;
 
@@ -198,6 +208,8 @@ private:
     const std::string                   & m_text;
     const CDebugInfo                    * m_info;
     std::vector<Token>                    m_tokens;
-    size_t                                m_next  = 0;
+    size_t                                m_next       = 0;
     std::vector<CExpressionNode>          m_nodes;
+    std::vector<int>                      m_treeDepths;
+    int                                   m_parseDepth = 0;
 };

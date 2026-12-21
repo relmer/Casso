@@ -200,5 +200,63 @@ namespace DebuggerTests
             Assert::IsFalse (CExpressionParser::HasCVariable (*info, "@A"));
             Assert::IsFalse (CExpressionParser::HasCVariable (*info, "COUT"));
         }
+
+
+
+        TEST_METHOD (EveryEscapeHasItsCode)
+        {
+            Check ("0",  "'\\0'");
+            Check ("7",  "'\\a'");
+            Check ("8",  "'\\b'");
+            Check ("9",  "'\\t'");
+            Check ("10", "'\\n'");
+            Check ("11", "'\\v'");
+            Check ("12", "'\\f'");
+            Check ("13", "'\\r'");
+            Check ("34", "'\\\"'");
+            Check ("39", "'\\''");
+            Check ("92", "'\\\\'");
+        }
+
+
+
+        //  C requires a compiler to accept 63 nested parentheses.
+        TEST_METHOD (ParenthesesNestedAsDeepAsCAllowsParse)
+        {
+            constexpr size_t  kDepth = 63;
+
+
+
+            Check ("1", std::string (kDepth, '(') + "1" + std::string (kDepth, ')'));
+        }
+
+
+
+        TEST_METHOD (ExpressionNestedTooDeepFails)
+        {
+            constexpr size_t   kDepth    = 10000;
+            const std::string  kExpected = std::string ("error: ") + CExpressionParser::kpszTooDeep;
+            std::string        casts;
+            std::string        indexes;
+            std::string        sum       = "1";
+            std::string        members   = "a";
+
+
+
+            for (size_t i = 0; i < kDepth; i++)
+            {
+                casts   += "(int) ";
+                indexes += "a[";
+                sum     += "+1";
+                members += ".b";
+            }
+
+            Assert::AreEqual (kExpected, Parse (std::string (kDepth, '(') + "1"), L"parentheses");
+            Assert::AreEqual (kExpected, Parse (std::string (kDepth, '~') + "1"), L"unary operators");
+            Assert::AreEqual (kExpected, Parse (casts + "1"),                     L"casts");
+            Assert::AreEqual (kExpected, Parse (indexes + "1"),                   L"indexes");
+            Assert::AreEqual (kExpected, Parse (sum),                             L"a sum, whose tree nests to the left");
+            Assert::AreEqual (kExpected, Parse (members),                         L"members");
+        }
     };
 }
