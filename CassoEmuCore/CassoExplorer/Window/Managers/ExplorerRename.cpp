@@ -12,6 +12,7 @@
 #include "CassoExplorer/Window/Managers/ExplorerFolderSync.h"
 #include "CassoExplorer/Window/Managers/ExplorerLayout.h"
 #include "CassoExplorer/Window/Managers/ExplorerManifestSync.h"
+#include "CassoExplorer/Window/Managers/ExplorerTips.h"
 #include "CassoExplorer/Window/Managers/ExplorerPreviewManager.h"
 #include "CassoExplorer/Window/Panes/Preview/PreviewDiskThumbnail.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
@@ -126,6 +127,11 @@ void ExplorerRename::HandleRenameKey (const DxuiKeyEvent & ev)
 
     m_stemSelected = m_stemSelected && !isFirst;
 
+    if (ev.kind == DxuiKeyEventKind::Down)
+    {
+        m_context.tips.HideHoverTip (ExplorerTips::TipOwner::List);
+    }
+
     if (ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_RETURN || ev.vk == VK_ESCAPE))
     {
         EndRename (ev.vk == VK_RETURN);
@@ -198,6 +204,7 @@ void ExplorerRename::BeginRename()
     }
 
     m_renameBox->SetMaxLength (host ? MAX_PATH : kMaxCatalogName);
+    SetHostNameRules          (!m_context.browser.IsVolumeLocation(), cell);
     m_renameBox->SetText      (name);
     m_renameBox->Layout       (cell, m_context.scaler);
     m_renameBox->SetVisible   (true);
@@ -218,6 +225,47 @@ void ExplorerRename::BeginRename()
     m_context.window.Invalidate();
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerRename::SetHostNameRules
+//
+//  A file or folder on the host can't take the characters Windows reserves.
+//  As in File Explorer, an edit that adds one is undone, and a tip below
+//  the box lists them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerRename::SetHostNameRules (bool host, const RECT & anchor)
+{
+    static constexpr const wchar_t *  s_kReserved = L"\\/:*?\"<>|";
+
+
+
+    if (!host)
+    {
+        m_renameBox->SetValidator (nullptr);
+        return;
+    }
+
+    m_renameBox->SetValidator ([this, anchor] (const std::wstring & text)
+    {
+        bool  isValid = text.find_first_of (s_kReserved) == std::wstring::npos;
+
+
+
+        if (!isValid)
+        {
+            m_context.tips.ShowHoverTipBelow (ExplorerTips::TipOwner::List, anchor,
+                                              L"A file name can't contain any of the following characters:\n\\ / : * ? \" < > |");
+        }
+
+        return isValid;
+    });
+}
 
 
 
@@ -254,6 +302,7 @@ void ExplorerRename::BeginTreeRename (const std::wstring & id)
     }
 
     m_renameBox->SetMaxLength (MAX_PATH);
+    SetHostNameRules          (true, label);
     m_renameBox->SetText      (std::filesystem::path (path).filename().wstring());
     m_renameBox->Layout       (label, m_context.scaler);
     m_renameBox->SetVisible   (true);
@@ -337,6 +386,7 @@ void ExplorerRename::EndRename (bool commit)
     m_renameTreeId.clear();
     m_renameBox->SetFocused (false);
     m_renameBox->SetVisible (false);
+    m_context.tips.HideHoverTip (ExplorerTips::TipOwner::List);
     m_context.window.Invalidate();
 
     //  A folder renamed from its node in the tree, as in File Explorer.

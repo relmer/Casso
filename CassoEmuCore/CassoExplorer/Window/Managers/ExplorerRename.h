@@ -36,6 +36,7 @@ public:
 
 private:
     bool  ResolveTakenName (const std::wstring & path, std::wstring & ioNewName);
+    void  SetHostNameRules (bool host, const RECT & anchor);
 
     ExplorerContext  & m_context;
 
