@@ -68,8 +68,8 @@ public:
     void     SetZoom (float zoom);
 
     // Horizontal pan, normalized: 0 = centered, +/-1 = a paper edge centered in
-    // the view. Slides the camera sideways (only meaningful once zoomed in, when
-    // the paper is wider than the field of view) without moving the eye in.
+    // the view. Slides the camera sideways without moving the eye in. The
+    // caller bounds it.
     void     SetPanX (float panXNorm);
 
     // Whole-world vertical pan, normalized: 0 = resting frame, -1 = the hard
@@ -78,10 +78,23 @@ public:
     // than hitting a wall. Clamped, so it can never leave view.
     void     SetWorldPanY (float panYNorm);
 
-    // Camera vertical framing, normalized: 0 = default eye, +1 = look up toward
-    // the paper top, -1 = look down onto the front panel. Slides the eye and
-    // look-at together, the vertical partner of SetPanX.
+    // Camera vertical framing, in units of GetCamPanYSpanMm: 0 = default eye,
+    // positive = up. Slides the eye and look-at together, the vertical
+    // partner of SetPanX. The caller bounds it.
     void     SetCameraPanY (float panYNorm);
+
+    // What a full pan covers, in mm, and the view's height in mm at the
+    // camera's target, so a drag can move the printer by the pointer's
+    // travel.
+    float         GetPanXSpanMm    () const;
+    static float  GetCamPanYSpanMm ();
+    float         GetViewHeightMm  (float aspect) const;
+
+    // The printer's span about the camera's resting target, in mm on
+    // screen at the current orbit: across it, and up it. The camera looks
+    // down, so a vertical pan of 1 mm moves the view yPerPan mm up the
+    // screen.
+    void          GetPanExtentsMm  (float & xLo, float & xHi, float & yLo, float & yHi, float & yPerPan) const;
 
     // The camera's orbit about the printer: yaw swings the eye around it and
     // pitch raises or lowers it, both in radians, 0 = the authored view. The
@@ -125,6 +138,7 @@ private:
     bool   TryGetTargetSize (int & outWidth, int & outHeight) const;
     void   BuildFrame       (const RECT & targetPx, int targetW, int targetH, Frame & frame) const;
     void   BuildEye         (float eye[3], float at[3], Frame & frame) const;
+    float  GetFovY          (float aspect) const;
     void   BuildWorld       (float out[16]) const;
     void   BuildPaper       ();
     void   BuildHead        ();

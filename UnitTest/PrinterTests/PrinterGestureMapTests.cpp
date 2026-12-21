@@ -135,4 +135,41 @@ public:
 
         Assert::IsTrue (IsGesture (PrinterGesture::None, in));
     }
+
+
+    TEST_METHOD (PanRange_FlatPaperAtFit_IsZero)
+    {
+        Assert::AreEqual (0.0f, PrinterGestureMap::GetPanRange (1.0f));
+        Assert::AreEqual (0.5f, PrinterGestureMap::GetPanRange (2.0f), 0.0001f);
+    }
+
+
+    TEST_METHOD (PanLimit_WideView_KeepsAQuarterOfThePrinter)
+    {
+        float  lo = 0.0f;
+        float  hi = 0.0f;
+
+
+
+        // A printer 200 wide in a view 1000 wide: 50 of it stays on screen.
+        PrinterGestureMap::GetPanLimit (-100.0f, 100.0f, 500.0f, lo, hi);
+
+        Assert::AreEqual (-550.0f, lo, 0.0001f);
+        Assert::AreEqual ( 550.0f, hi, 0.0001f);
+    }
+
+
+    TEST_METHOD (PanLimit_NarrowView_KeepsAQuarterOfTheView)
+    {
+        float  lo = 0.0f;
+        float  hi = 0.0f;
+
+
+
+        // Zoomed in to a view 40 wide: the printer fills 10 of it at the limit.
+        PrinterGestureMap::GetPanLimit (-100.0f, 300.0f, 20.0f, lo, hi);
+
+        Assert::AreEqual (-110.0f, lo, 0.0001f);
+        Assert::AreEqual ( 310.0f, hi, 0.0001f);
+    }
 };

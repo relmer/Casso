@@ -636,4 +636,22 @@ public:
         Assert::AreEqual (0.0f, pz.GetOverscrollY(), 0.0001f);
         Assert::AreEqual (0.0f, pz.GetPanY(),        0.0001f);
     }
+
+
+    TEST_METHOD (ResetPan_CentersPanXAndLeavesPanY)
+    {
+        DxuiPanZoom::Config  cfg;
+        cfg.userPanInstant = true;
+        DxuiPanZoom  pz (cfg);
+        pz.SetPanXBounds (-100.0f, 100.0f);
+        pz.SetPanYBounds (-100.0f, 100.0f);
+        pz.PanByUser (40.0f, 30.0f);
+
+        Assert::AreEqual (40.0f, pz.GetPanX(), 0.0001f);
+
+        pz.ResetPan();
+
+        Assert::AreEqual (0.0f,  pz.GetPanX(), 0.0001f);
+        Assert::AreEqual (30.0f, pz.GetPanY(), 0.0001f);
+    }
 };

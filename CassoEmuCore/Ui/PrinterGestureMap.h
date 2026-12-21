@@ -60,7 +60,7 @@ struct PrinterGestureInput
 //
 //  The printer window's gestures, matching the desk scene's while the 3D
 //  printer is visible: a left drag, with or without Shift, turns the camera,
-//  Shift+slide turns it, and Ctrl+drag moves the zoomed view. The wheel and
+//  Shift+slide turns it, and Ctrl+drag moves the view. The wheel and
 //  a two-finger slide scroll the paper back through earlier pages in either
 //  view, and Ctrl+wheel zooms. On the flat paper a drag scrolls it.
 //
@@ -69,5 +69,19 @@ struct PrinterGestureInput
 class PrinterGestureMap
 {
 public:
-    static PrinterGesture  GetGesture (const PrinterGestureInput & in);
+    // The part of the printer, or of the view when that is smaller, that is
+    // on screen at a pan limit.
+    static constexpr float  kPanVisible = 0.25f;
+
+    static PrinterGesture  GetGesture  (const PrinterGestureInput & in);
+
+    // How far the flat paper may pan sideways at this zoom, 0 = not at all
+    // and 1 = an edge centered: (1 - 1/zoom).
+    static float           GetPanRange (float zoom);
+
+    // The camera offsets, along one screen axis, at which kPanVisible of the
+    // printer is on screen. The printer spans extentLo..extentHi about the
+    // camera's resting target and the view covers halfView either side of
+    // the camera.
+    static void            GetPanLimit (float extentLo, float extentHi, float halfView, float & lo, float & hi);
 };

@@ -48,13 +48,6 @@ static constexpr float     s_kZoomStep = 1.25f;
 static constexpr float     s_kZoomMin  = 1.0f;
 static constexpr float     s_kZoomMax  = 4.0f;
 
-// Framing reach: a plain (1 - 1/Z) can only center the content EDGE, but the
-// status LEDs + switches sit just inside the lower-right corner and need a
-// touch more camera travel to bring to the middle at ~300%. Boost the reach
-// so the corners are framable by 3x, clamped to 1 so the printer can't be
-// panned clear out of the view.
-static constexpr float     s_kFramingReach = 1.5f;
-
 // Fanfold paper furniture (FR-032; panel-only per FR-027), all in px at the
 // fixed 144 dpi preview scale. The stock is in PrinterFanfoldLayout.
 static constexpr int       s_kStockWidthPx   = PrinterFanfoldLayout::kStockWidthPx;
@@ -594,34 +587,58 @@ void PrinterPanel::SyncTransform()
 
 
 
-    // Framing is only possible once zoomed in. Horizontal: at zoom Z the paper
-    // is Z times wider than the view, so panX may slide +/- half the hidden
-    // width (content px; the scene takes a normalized -1..1 paper edge).
-    // Vertical camera framing spans a normalized +/-(1 - 1/Z): zero at fit,
-    // approaching +/-1 (full up/down reach) as the zoom climbs.
     // The flat paper has no camera: its horizontal pan stops at the paper's
-    // edges, and the vertical is the scroll alone.
+    // edges, growing with zoom, and the vertical is the scroll alone. panX is
+    // in content px, +/- half the stock's width = a paper edge centered.
+    if (!Is3DShown())
     {
-        float   reach     = Is3DShown() ? s_kFramingReach : 1.0f;
-        float   f         = (std::min) (1.0f, reach * (1.0f - 1.0f / zoom));
-        float   halfRange = (float) s_kStockWidthPx * 0.5f * f;
-        float   camRange  = Is3DShown() ? f : 0.0f;
+        float   halfRange = (float) s_kStockWidthPx * 0.5f * PrinterGestureMap::GetPanRange (zoom);
 
         m_panZoom.SetPanXBounds (-halfRange, halfRange);
-        m_panZoom.SetPanYCamBounds (-camRange, camRange);
+        m_panZoom.SetPanYCamBounds (0.0f, 0.0f);
     }
 
-    // Drag scale: a screen-pixel drag moves this much. panX is content px (paper
-    // width shrinks with zoom -> fewer content px per dragged pixel). panYCam is
-    // the normalized camera framing -- a fixed fraction per pixel so a partial
-    // drag reaches the up/down limit at any zoom (it clamps to the bounds above).
+    // Drag scale: what one dragged screen pixel moves. In the 3D view the
+    // printer moves by the pointer's travel, so the scale is the view's mm
+    // per pixel over the mm a unit of each pan covers.
     {
-        constexpr float  kCamSpanPerHeight = 2.2f;
-
         int    pw     = m_paperRectPx.right - m_paperRectPx.left;
         int    ph     = m_paperRectPx.bottom - m_paperRectPx.top;
         float  perPxX = (pw > 0) ? (float) s_kStockWidthPx / ((float) pw * zoom) : 1.0f;
-        float  perPxY = (ph > 0) ? kCamSpanPerHeight / (float) ph : 1.0f;
+        float  perPxY = 0.0f;
+
+        if (Is3DShown() && m_scene != nullptr && pw > 0 && ph > 0)
+        {
+            float  mmPerPx = m_scene->GetViewHeightMm ((float) pw / (float) ph) / (float) ph;
+            float  spanX   = m_scene->GetPanXSpanMm();
+
+            float  halfH   = mmPerPx * (float) ph * 0.5f;
+            float  halfW   = mmPerPx * (float) pw * 0.5f;
+            float  pxPerMm = (spanX > 0.0f) ? (float) s_kStockWidthPx * 0.5f / spanX : 0.0f;
+            float  xLo     = 0.0f;
+            float  xHi     = 0.0f;
+            float  yLo     = 0.0f;
+            float  yHi     = 0.0f;
+            float  yPerPan = 1.0f;
+            float  camSpan = Printer3DScene::GetCamPanYSpanMm();
+            float  panLo   = 0.0f;
+            float  panHi   = 0.0f;
+
+            perPxX = (pxPerMm > 0.0f) ? mmPerPx * pxPerMm : perPxX;
+
+            // The 3D view pans at any zoom, up to where only part of the
+            // printer is on screen.
+            m_scene->GetPanExtentsMm (xLo, xHi, yLo, yHi, yPerPan);
+
+            yPerPan = (std::max) (yPerPan, 0.05f);
+            perPxY  = mmPerPx / (yPerPan * camSpan);
+
+            PrinterGestureMap::GetPanLimit (xLo, xHi, halfW, panLo, panHi);
+            m_panZoom.SetPanXBounds (panLo * pxPerMm, panHi * pxPerMm);
+
+            PrinterGestureMap::GetPanLimit (yLo, yHi, halfH, panLo, panHi);
+            m_panZoom.SetPanYCamBounds (panLo / (yPerPan * camSpan), panHi / (yPerPan * camSpan));
+        }
 
         if (!Is3DShown() && m_paper != nullptr)
         {
@@ -2058,6 +2075,7 @@ void PrinterPanel::ResetView()
     m_orbitPitch = 0.0f;
 
     m_panZoom.ResetZoom();
+    m_panZoom.ResetPan();
     m_viewport.ResumeFollowing();
     m_panZoom.SetPanYTarget ((float) m_viewport.GetLiveRow());
 }

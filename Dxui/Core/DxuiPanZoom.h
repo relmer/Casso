@@ -137,15 +137,16 @@ public:
     // content is torn off and replaced, so the view does not slide across it.
     void   SnapPanY (float y);
 
-    void   ZoomIn    ();   // one step in  (multiply target by zoomStep)
-    void   ZoomOut   ();   // one step out (divide  target by zoomStep)
-    void   ResetZoom ();   // zoom target -> zoomMin
-    void   SetZoomTarget (float zoom);   // zoom target -> zoom, clamped to the range
+    void  ZoomIn        ();   // one step in  (multiply target by zoomStep)
+    void  ZoomOut       ();   // one step out (divide  target by zoomStep)
+    void  ResetZoom     ();   // zoom target -> zoomMin
+    void  ResetPan      ();   // panX and the camera framing targets -> 0, within their bounds
+    void  SetZoomTarget (float zoom);   // zoom target -> zoom, clamped to the range
 
     // Eased current transform -- what the host renders this frame.
-    float  Zoom    () const { return (float) m_zoom.cur; }
-    float  GetPanX () const { return (float) m_panX.cur; }
-    float  GetPanY () const { return (float) m_panY.cur; }
+    float  Zoom       () const { return (float) m_zoom.cur; }
+    float  GetPanX    () const { return (float) m_panX.cur; }
+    float  GetPanY    () const { return (float) m_panY.cur; }
     float  GetPanYCam () const { return (float) m_panYCam.cur; }   // camera vertical framing
     float  ZoomTarget () const { return (float) m_zoom.target; }
 
@@ -169,8 +170,8 @@ private:
     // the view center.
     void  ApplyZoomFactor (double factor, bool anchored = false,
                            float anchorX = 0.0f, float anchorY = 0.0f);
-    void  NudgePanX (double deltaContent);
-    void  NudgePanY (double deltaContent, bool user);
+    void  NudgePanX    (double deltaContent);
+    void  NudgePanY    (double deltaContent, bool user);
     void  NudgePanYCam (double deltaContent);   // camera vertical framing (drag / zoom anchor)
     void  GetSpillPanY (double deltaContent);      // apply a delta, overflowing into overscroll
     void  ClampTargets ();
@@ -180,7 +181,7 @@ private:
     // three event kinds put together.
     bool  OnWheel (const DxuiMouseEvent & ev);
 
-    bool  EaseToward (Eased & v, double dtSec, double tauSec);
+    bool  EaseToward    (Eased & v, double dtSec, double tauSec);
     void  NotifyChanged ();
 
     Config  m_cfg;

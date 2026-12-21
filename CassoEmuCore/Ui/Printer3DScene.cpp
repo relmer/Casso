@@ -219,12 +219,137 @@ void Printer3DScene::SetZoom (float zoom)
 
 void Printer3DScene::SetPanX (float panXNorm)
 {
-    const PrinterLine  & paper     = m_model.GetPaperLine();
-    float                halfWidth = (paper.maxX - paper.minX) * 0.5f;
+    m_panX = panXNorm * GetPanXSpanMm();
+}
 
 
 
-    m_panX = std::clamp (panXNorm, -1.0f, 1.0f) * halfWidth;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::GetPanXSpanMm
+//
+//  Half the paper's width.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float Printer3DScene::GetPanXSpanMm() const
+{
+    const PrinterLine  & paper = m_model.GetPaperLine();
+
+
+
+    return (paper.maxX - paper.minX) * 0.5f;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::GetCamPanYSpanMm
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float Printer3DScene::GetCamPanYSpanMm()
+{
+    return s_kCamPanYSpanMm;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::GetViewHeightMm
+//
+//  The height the view covers at the camera target's distance, for the
+//  current zoom and orbit.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float Printer3DScene::GetViewHeightMm (float aspect) const
+{
+    float  dx   = s_kEye[0] - s_kAt[0];
+    float  dy   = s_kEye[1] - s_kAt[1];
+    float  dz   = s_kEye[2] - s_kAt[2];
+    float  dist = std::sqrt (dx * dx + dy * dy + dz * dz);
+
+
+
+    return 2.0f * dist * std::tan (GetFovY (aspect) * 0.5f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::GetPanExtentsMm
+//
+//  The box's corners measured along the view's right and up at the current
+//  orbit. Model Z is world Y and model Y is world -Z (see BuildWorld).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::GetPanExtentsMm (float & xLo, float & xHi, float & yLo, float & yHi, float & yPerPan) const
+{
+    float  lo[3]       = {};
+    float  hi[3]       = {};
+    float  orbitEye[3] = {};
+    float  dx          = 0.0f;
+    float  dy          = 0.0f;
+    float  dz          = 0.0f;
+    float  yaw         = 0.0f;
+    float  elev        = 0.0f;
+    float  right[3]    = {};
+    float  up[3]       = {};
+
+
+
+    m_model.GetBoundsMin (lo);
+    m_model.GetBoundsMax (hi);
+
+    SceneOrbit::GetOrbitEye (s_kEye, s_kAt, m_orbitYaw, m_orbitPitch, s_kMinElevRad, s_kMaxElevRad, orbitEye);
+
+    dx   = orbitEye[0] - s_kAt[0];
+    dy   = orbitEye[1] - s_kAt[1];
+    dz   = orbitEye[2] - s_kAt[2];
+    yaw  = std::atan2 (dx, dz);
+    elev = std::atan2 (dy, std::hypot (dx, dz));
+
+    right[0] = std::cos (yaw);
+    right[2] = -std::sin (yaw);
+
+    // Up is the eye's direction tipped a quarter turn further over the top.
+    up[0] = -std::sin (elev) * std::sin (yaw);
+    up[1] = std::cos (elev);
+    up[2] = -std::sin (elev) * std::cos (yaw);
+
+    xLo = (std::numeric_limits<float>::max)();
+    yLo = (std::numeric_limits<float>::max)();
+    xHi = std::numeric_limits<float>::lowest();
+    yHi = std::numeric_limits<float>::lowest();
+
+    for (int i = 0; i < 8; i++)
+    {
+        float  x = ((i & 1) ? hi[0] : lo[0]) - s_kAt[0];
+        float  y = ((i & 4) ? hi[2] : lo[2]) - s_kAt[1];
+        float  z = -((i & 2) ? hi[1] : lo[1]) - s_kAt[2];
+        float  r = x * right[0] + z * right[2];
+        float  u = x * up[0] + y * up[1] + z * up[2];
+
+        xLo = (std::min) (xLo, r);
+        xHi = (std::max) (xHi, r);
+        yLo = (std::min) (yLo, u);
+        yHi = (std::max) (yHi, u);
+    }
+
+    yPerPan = up[1];
 }
 
 
@@ -259,7 +384,7 @@ void Printer3DScene::SetWorldPanY (float panYNorm)
 
 void Printer3DScene::SetCameraPanY (float panYNorm)
 {
-    m_camPanY = std::clamp (panYNorm, -1.0f, 1.0f) * s_kCamPanYSpanMm;
+    m_camPanY = panYNorm * s_kCamPanYSpanMm;
 }
 
 
@@ -638,17 +763,7 @@ Error:
 //
 //  Printer3DScene::BuildFrame
 //
-//  The frame's matrices. Zoom narrows the field of view about a fixed eye,
-//  so the paper grows in place instead of the near plane cutting into the
-//  printer. A viewport narrower than square widens the field of view by the
-//  shortfall, so the printer's width stays in view at any window size;
-//  wider viewports use the authored framing.
-//
-//  A turned camera brings a corner of the printer toward the eye, where it
-//  would run past the view's edge. The field of view widens by as much as
-//  the printer's box needs to stay inside the sides and the bottom at the
-//  current orbit. The pans and the zoom are left out of that fit, so they
-//  move and magnify the fitted view.
+//  The frame's matrices, from the field of view GetFovY returns.
 //
 //  The projection then maps the view into the paper rect's part of the
 //  target, and the viewport is the whole target. The occlusion pass reads
@@ -657,31 +772,21 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH, Frame & frame) const
+float Printer3DScene::GetFovY (float aspect) const
 {
     constexpr float  kFovY      = 34.0f * std::numbers::pi_v<float> / 180.0f;
     constexpr float  kFitAspect = 1.0f;
-    constexpr float  kNearMm    = 10.0f;
-    constexpr float  kFarMm     = 5000.0f;
     constexpr float  kFitLimit  = 0.96f;
 
 
 
-    float   w          = (float) (targetPx.right - targetPx.left);
-    float   h          = (float) (targetPx.bottom - targetPx.top);
-    float   aspect     = w / h;
-    float   fovY       = kFovY / m_zoom;
-    float   eye[3]     = {};
-    float   at[3]      = {};
-    float   view[16]   = {};
-    float   lens[16]   = {};
-    float   toRect[16] = {};
-    float   fitTan     = std::tan (kFovY * 0.5f);
-    float   fitEye[3]  = {};
-    float   lo[3]      = {};
-    float   hi[3]      = {};
-    float   boxMin[3]  = {};
-    float   boxMax[3]  = {};
+    float   fovY      = kFovY / m_zoom;
+    float   fitTan    = std::tan (kFovY * 0.5f);
+    float   fitEye[3] = {};
+    float   lo[3]     = {};
+    float   hi[3]     = {};
+    float   boxMin[3] = {};
+    float   boxMax[3] = {};
 
 
 
@@ -701,8 +806,45 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
 
     SceneOrbit::GetOrbitEye (s_kEye, s_kAt, m_orbitYaw, m_orbitPitch, s_kMinElevRad, s_kMaxElevRad, fitEye);
 
-    fovY = 2.0f * std::atan (std::tan (fovY * 0.5f)
+    return 2.0f * std::atan (std::tan (fovY * 0.5f)
                              * SceneOrbit::GetFitScale (fitEye, s_kAt, boxMin, boxMax, fitTan, aspect, kFitLimit));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::BuildFrame
+//
+//  The frame's matrices, from the field of view GetFovY returns.
+//
+//  The projection then maps the view into the paper rect's part of the
+//  target, and the viewport is the whole target. The occlusion pass reads
+//  its buffer by target pixel and rebuilds positions with the projection's
+//  inverse, so both have to match.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH, Frame & frame) const
+{
+    constexpr float  kNearMm    = 10.0f;
+    constexpr float  kFarMm     = 5000.0f;
+
+
+
+    float   w          = (float) (targetPx.right - targetPx.left);
+    float   h          = (float) (targetPx.bottom - targetPx.top);
+    float   aspect     = w / h;
+    float   fovY       = GetFovY (aspect);
+    float   eye[3]     = {};
+    float   at[3]      = {};
+    float   view[16]   = {};
+    float   lens[16]   = {};
+    float   toRect[16] = {};
+
+
 
     BuildEye (eye, at, frame);
 

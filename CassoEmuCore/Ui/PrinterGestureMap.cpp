@@ -60,3 +60,33 @@ PrinterGesture PrinterGestureMap::GetGesture (const PrinterGestureInput & in)
 
 
 
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterGestureMap::GetPanRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float PrinterGestureMap::GetPanRange (float zoom)
+{
+    return 1.0f - 1.0f / (std::max) (zoom, 1.0f);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterGestureMap::GetPanLimit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PrinterGestureMap::GetPanLimit (float extentLo, float extentHi, float halfView, float & lo, float & hi)
+{
+    float  part = kPanVisible * (std::min) (extentHi - extentLo, 2.0f * halfView);
+
+
+
+    lo = extentLo - halfView + part;
+    hi = extentHi + halfView - part;
+}
