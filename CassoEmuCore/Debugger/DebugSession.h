@@ -352,11 +352,24 @@ public:
         uint64_t                    owner = 0;
     };
 
-    void      SetPendingScript      (PendingScript script)          { script.owner = m_scriptOwner; m_pendingScript = std::move (script); }
+    //
+    // More than one can wait: a script run by another script sets its rest
+    // aside first, and the outer script's rest runs after it.
+    void      SetPendingScript      (PendingScript script);
     void      SetScriptOwner        (uint64_t owner)                { m_scriptOwner = owner; }
-    uint64_t  GetPendingScriptOwner () const                    { return m_pendingScript.has_value() ? m_pendingScript->owner : 0; }
+    uint64_t  GetPendingScriptOwner () const                        { return m_pendingScripts.empty() ? 0 : m_pendingScripts.front().owner; }
+    bool      IsScriptPendingFor    (uint64_t owner) const;
     bool      TakePendingScript     (PendingScript & outScript);
-    bool      HasPendingScript      () const                        { return m_pendingScript.has_value(); }
+    bool      HasPendingScript      () const                        { return !m_pendingScripts.empty(); }
+
+    // A state file load the host took has not run yet. A script waits on it
+    // as it waits on a run, so its next lines run in the loaded machine.
+    void      SetStateLoadPending   (bool isPending)                { m_isStateLoadPending = isPending; }
+    bool      IsStateLoadPending    () const                        { return m_isStateLoadPending; }
+
+    // Whether a script's next line waits: for a run to stop, a move through
+    // history to land, or a state file to load.
+    bool      IsScriptHeld          () const                        { return GetRunState() != RunState::Paused || m_isReversePending || m_isStateLoadPending; }
 
     // Reverse execution, where the host records the machine's history: the
     // requester carries a reverse command to the machine and returns whether
@@ -526,10 +539,12 @@ private:
     SYSTEMTIME                            m_runStartTime      = {};
     TraceMarks                            m_traceMarks;
 
-    std::optional<PendingScript>  m_pendingScript;
-    uint64_t                      m_scriptOwner      = 0;
-    bool                          m_isReversePending = false;
-    std::vector<Word>             m_branchTargets;
+    std::vector<PendingScript>  m_pendingScripts;
+    size_t                      m_pendingInsertAt    = 0;
+    bool                        m_isStateLoadPending = false;
+    uint64_t                    m_scriptOwner        = 0;
+    bool                        m_isReversePending   = false;
+    std::vector<Word>           m_branchTargets;
 
     TraceFindProgress   * m_findProgress = nullptr;
     TraceSaveProgress   * m_saveProgress = nullptr;

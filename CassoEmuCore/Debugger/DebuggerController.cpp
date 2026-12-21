@@ -190,13 +190,9 @@ Reply DebuggerController::RunLine (const std::string          & line,
 
 void DebuggerController::NotePendingScript (uint64_t owner, const ChannelClient & client, bool overwrite)
 {
-    uint64_t  pending = m_session.GetPendingScriptOwner();
+    std::erase_if (m_scriptOwners, [this] (const auto & each) { return !m_session.IsScriptPendingFor (each.first); });
 
-
-
-    std::erase_if (m_scriptOwners, [pending] (const auto & each) { return each.first != pending; });
-
-    if (pending == owner)
+    if (m_session.IsScriptPendingFor (owner))
     {
         m_scriptOwners[owner] = { client, overwrite };
     }

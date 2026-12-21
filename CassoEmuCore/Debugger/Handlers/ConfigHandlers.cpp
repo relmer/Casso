@@ -134,7 +134,7 @@ void ConfigHandlers::RunScript (DebugSession & session, const std::string & cont
                 lineMode = session.GetMode();
             }
 
-            if ((session.GetRunState() != RunState::Paused || session.IsReversePending()) && end != std::string::npos &&
+            if (session.IsScriptHeld() && end != std::string::npos &&
                 content.find_first_not_of (" \t\r\n", end + 1) != std::string::npos)
             {
                 session.SetPendingScript ({ content.substr (end + 1), mode.has_value() ? mode : std::optional<CommandMode> (lineMode) });

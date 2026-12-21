@@ -1502,8 +1502,7 @@ void ShellDebugger::ServicePendingScript()
 
 
 
-    if (m_debugController->GetSession().GetRunState() != RunState::Paused || m_debugController->GetSession().IsReversePending() ||
-        !m_debugController->GetSession().HasPendingScript())
+    if (m_debugController->GetSession().IsScriptHeld() || !m_debugController->GetSession().HasPendingScript())
     {
         return;
     }
@@ -1653,6 +1652,15 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path)
     {
         m_host.PostCommand ((request == StateFileRequest::Load) ? IDM_FILE_LOAD_STATE : IDM_FILE_SAVE_STATE, CpuCommandDispatcher::PathToPayload (path));
+
+        //  A script's lines after a load wait for it: the call below runs
+        //  after the load, whether or not the load went through.
+        if (request == StateFileRequest::Load)
+        {
+            m_debugController->GetSession().SetStateLoadPending (true);
+            m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [this] (IDebugCommandTarget &) { if (m_debugController != nullptr) { m_debugController->GetSession().SetStateLoadPending (false); } });
+        }
+
         return true;
     });
 

@@ -1592,14 +1592,55 @@ CallStackData DebugSession::GetCallStack()
 
 bool DebugSession::TakePendingScript (PendingScript & outScript)
 {
-    if (!m_pendingScript.has_value())
+    if (m_pendingScripts.empty())
     {
         return false;
     }
 
-    outScript = std::move (*m_pendingScript);
-    m_pendingScript.reset();
+    outScript = std::move (m_pendingScripts.front());
+    m_pendingScripts.erase (m_pendingScripts.begin());
+    m_pendingInsertAt = 0;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetPendingScript
+//
+//  The scripts set aside while one runs go ahead of those already waiting,
+//  in the order they were set aside: an inner script's rest, then the rest
+//  of the script that ran it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetPendingScript (PendingScript script)
+{
+    size_t  at = std::min (m_pendingInsertAt, m_pendingScripts.size());
+
+
+
+    script.owner = m_scriptOwner;
+    m_pendingScripts.insert (m_pendingScripts.begin() + (ptrdiff_t) at, std::move (script));
+    m_pendingInsertAt = at + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsScriptPendingFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsScriptPendingFor (uint64_t owner) const
+{
+    return std::ranges::any_of (m_pendingScripts, [owner] (const PendingScript & each) { return each.owner == owner; });
 }
 
 
