@@ -259,8 +259,8 @@ void ExplorerRename::SetHostNameRules (bool host, const RECT & anchor)
 
         if (!isValid)
         {
-            m_context.tips.ShowHoverTipBelow (ExplorerTips::TipOwner::List, anchor,
-                                              L"A file name can't contain any of the following characters:\n\\ / : * ? \" < > |");
+            m_context.tips.ShowNoticeBelow (ExplorerTips::TipOwner::List, anchor,
+                                            L"A file name can't contain any of the following characters:\n\\ / : * ? \" < > |");
         }
 
         return isValid;
