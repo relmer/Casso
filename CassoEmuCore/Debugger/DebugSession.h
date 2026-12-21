@@ -341,15 +341,22 @@ public:
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
     // machine stops. TakePendingScript returns false with no script waiting.
+    //
+    // `owner` is the script owner in force when the script was set aside: 0
+    // for a script the window ran, else the number of the channel client's
+    // line, and the rest runs under that client's file access policy.
     struct PendingScript
     {
         std::string                 content;
         std::optional<CommandMode>  mode;
+        uint64_t                    owner = 0;
     };
 
-    void                       SetPendingScript    (PendingScript script)          { m_pendingScript = std::move (script); }
-    bool                       TakePendingScript   (PendingScript & outScript);
-    bool                       HasPendingScript    () const                        { return m_pendingScript.has_value(); }
+    void      SetPendingScript      (PendingScript script)          { script.owner = m_scriptOwner; m_pendingScript = std::move (script); }
+    void      SetScriptOwner        (uint64_t owner)                { m_scriptOwner = owner; }
+    uint64_t  GetPendingScriptOwner () const                    { return m_pendingScript.has_value() ? m_pendingScript->owner : 0; }
+    bool      TakePendingScript     (PendingScript & outScript);
+    bool      HasPendingScript      () const                        { return m_pendingScript.has_value(); }
 
     // Reverse execution, where the host records the machine's history: the
     // requester carries a reverse command to the machine and returns whether
@@ -419,14 +426,14 @@ public:
     void  OnFreeRunSlice () override;
 
     // IDebugExpressionContext
-    bool      TryGetRegister     (const std::string & name, Word & value) const override;
-    bool      TryPeek            (Word address, Byte & value) const override;
-    bool      TryPeekIo          (Word address, Byte & value) const override;
-    bool          TryResolveSymbol   (const std::string & name, Word & address) const override;
-    NumberSyntax  GetNumberSyntax    () const override;
-    uint64_t      GetSymbolRevision  (const std::string & name) const override;
-    bool          IsCExpression      (const std::string & text) const override;
-    HRESULT       EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
+    bool          TryGetRegister    (const std::string & name, Word & value) const override;
+    bool          TryPeek           (Word address, Byte & value) const override;
+    bool          TryPeekIo         (Word address, Byte & value) const override;
+    bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
+    NumberSyntax  GetNumberSyntax   () const override;
+    uint64_t      GetSymbolRevision (const std::string & name) const override;
+    bool          IsCExpression     (const std::string & text) const override;
+    HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
@@ -520,7 +527,8 @@ private:
     TraceMarks                            m_traceMarks;
 
     std::optional<PendingScript>  m_pendingScript;
-    bool                          m_isReversePending   = false;
+    uint64_t                      m_scriptOwner      = 0;
+    bool                          m_isReversePending = false;
     std::vector<Word>             m_branchTargets;
 
     TraceFindProgress   * m_findProgress = nullptr;

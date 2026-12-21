@@ -1508,6 +1508,13 @@ void ShellDebugger::ServicePendingScript()
         return;
     }
 
+    //  A channel client's script goes on under that client's file policy.
+    if (m_debugController->TryRunPendingClientScript())
+    {
+        m_viewModel.MarkDirty();
+        return;
+    }
+
     {
         std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
