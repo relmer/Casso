@@ -50,11 +50,15 @@ $design = @{
     RimColor  = [System.Drawing.Color]::FromArgb(255, 0x5A, 0x61, 0x6C)
     HubColor  = [System.Drawing.Color]::FromArgb(255, 0xC9, 0xCE, 0xD6)
     HoleColor = [System.Drawing.Color]::FromArgb(255, 0x26, 0x2A, 0x31)
-    # Each track: its middle radius, its width, its color.
+    # Each segment: its track's middle radius, its width, its start angle and
+    # sweep in degrees, and its color.
     Tracks    = @(
-        @{ R = 0.41; W = 0.022; C = [System.Drawing.Color]::FromArgb(255, 0x3F, 0xC8, 0x6E) },
-        @{ R = 0.345; W = 0.022; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0xA5, 0xF0) },
-        @{ R = 0.28; W = 0.022; C = [System.Drawing.Color]::FromArgb(255, 0xF2, 0xB1, 0x3A) }
+        @{ R = 0.41;  W = 0.03; A = 200; S = 110; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.41;  W = 0.03; A = 330; S = 60;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.345; W = 0.03; A = 20;  S = 120; C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) },
+        @{ R = 0.345; W = 0.03; A = 170; S = 70;  C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.28;  W = 0.03; A = 250; S = 140; C = [System.Drawing.Color]::FromArgb(255, 0x3D, 0x9B, 0xF0) },
+        @{ R = 0.28;  W = 0.03; A = 60;  S = 80;  C = [System.Drawing.Color]::FromArgb(255, 0x9A, 0xA1, 0xAC) }
     )
 }
 
@@ -77,7 +81,7 @@ function New-ReadsIcon
         $g.Clear([System.Drawing.Color]::Transparent)
 
         $c      = $size / 2.0
-        $tracks = if ($size -lt 32) { @($design.Tracks[0], $design.Tracks[2]) } else { $design.Tracks }
+        $tracks = if ($size -lt 32) { @($design.Tracks[0], $design.Tracks[2], $design.Tracks[4]) } else { $design.Tracks }
         $minW   = if ($size -lt 32) { 1.5 } else { 1.0 }
 
         $fill = {
@@ -96,7 +100,7 @@ function New-ReadsIcon
             $w   = [Math]::Max($minW, $t.W * $size)
             $r   = $t.R * $size
             $pen = New-Object System.Drawing.Pen($t.C, [float] $w)
-            $g.DrawEllipse($pen, [float] ($c - $r), [float] ($c - $r), [float] (2 * $r), [float] (2 * $r))
+            $g.DrawArc($pen, [float] ($c - $r), [float] ($c - $r), [float] (2 * $r), [float] (2 * $r), [float] $t.A, [float] $t.S)
             $pen.Dispose()
         }
 
