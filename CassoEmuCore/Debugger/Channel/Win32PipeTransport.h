@@ -118,4 +118,5 @@ private:
     Listener                                      m_listener;
     std::vector<std::unique_ptr<Connection>>      m_connections;
     ChannelConnectionId                           m_nextId          = 1;
+    size_t                                        m_nextReader      = 0;   // the connection TryReadLine reads first
 };

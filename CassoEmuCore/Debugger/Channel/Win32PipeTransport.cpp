@@ -452,13 +452,18 @@ bool Win32PipeTransport::TryReadLine (ChannelConnectionId & connection, std::str
         PollRead (*each);
     }
 
-    for (auto & each : m_connections)
+    //  Each client in turn, from the one after the client read last, so the
+    //  others are read while one client sends without pause.
+    for (size_t i = 0; i < m_connections.size(); i++)
     {
-        if (!each->lines.empty())
+        Connection  & each = *m_connections[(m_nextReader + i) % m_connections.size()];
+
+        if (!each.lines.empty())
         {
-            connection = each->id;
-            line       = std::move (each->lines.front());
-            each->lines.pop_front();
+            connection   = each.id;
+            line         = std::move (each.lines.front());
+            m_nextReader = (m_nextReader + i + 1) % m_connections.size();
+            each.lines.pop_front();
             return true;
         }
     }

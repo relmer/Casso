@@ -380,6 +380,36 @@ namespace Win32PipeTransportTests
 
 
 
+        //  Two clients are read a line each in turn, however many lines the
+        //  first has waiting.
+        TEST_METHOD (ClientsAreReadInTurn)
+        {
+            Rig                  rig;
+            ChannelConnectionId  busy  = 0;
+            ChannelConnectionId  quiet = 0;
+            ChannelConnectionId  from  = 0;
+            std::string          line;
+
+
+
+            rig.ListenOk();
+            busy  = rig.AcceptOk (0);
+            quiet = rig.AcceptOk (1);
+
+            rig.api.ClientSend (0, "one\ntwo\nthree\n");
+            rig.api.ClientSend (1, "pause\n");
+
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (busy, from);
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (quiet, from, L"the second client's line is read before the first client's second");
+            Assert::AreEqual (std::string ("pause"), line);
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (std::string ("two"), line);
+        }
+
+
+
         //  A client that leaves in the middle of a read is dropped, and the
         //  handles its instance held are released.
         TEST_METHOD (ADisconnectDuringAReadReleasesTheConnection)
