@@ -371,5 +371,16 @@ HRESULT FullSendManifestFile::Write (IDiskFileIo & fileIo, const std::string & p
         s_sleep (s_kWriteRetryMs);
     }
 
+    //  Nobody edits the manifest by hand, so it stays out of the folder's
+    //  listing. Each save copies the attribute forward.
+    if (SUCCEEDED (hr))
+    {
+        HRESULT  hideHr = fileIo.SetHidden (path, true);
+
+
+
+        IGNORE_RETURN_VALUE (hideHr, S_OK);
+    }
+
     return hr;
 }
