@@ -44,7 +44,29 @@ public:
     std::vector<BYTE>             expectedSid;
 
     //  When set, writes go pending and never complete.
-    bool                          stallWrites = false;
+    bool   stallWrites   = false;
+    DWORD  longestWaitMs = 0;
+
+
+
+    //  The client reads: each stalled write ends with its bytes taken.
+    void CompleteStalledWrites()
+    {
+        stallWrites = false;
+
+        for (auto & [handle, pipe] : m_pipes)
+        {
+            if (pipe.pendingWriteOverlapped != nullptr)
+            {
+                pipe.written            += pipe.pendingWrite;
+                pipe.completedWrite      = pipe.pendingWriteOverlapped;
+                pipe.completedWriteSize  = (DWORD) pipe.pendingWrite.size();
+                Signal (pipe.pendingWriteOverlapped->hEvent);
+                pipe.pendingWriteOverlapped = nullptr;
+                pipe.pendingWrite.clear();
+            }
+        }
+    }
 
 
 
@@ -268,7 +290,9 @@ public:
         if (stallWrites)
         {
             Unsignal (overlapped->hEvent);
-            m_lastError = ERROR_IO_PENDING;
+            pipe.pendingWrite.assign ((const char *) data, size);
+            pipe.pendingWriteOverlapped = overlapped;
+            m_lastError                 = ERROR_IO_PENDING;
             return FALSE;
         }
 
@@ -295,6 +319,13 @@ public:
             pipe.cancelled = nullptr;
             m_lastError    = ERROR_OPERATION_ABORTED;
             return FALSE;
+        }
+
+        if (overlapped == pipe.completedWrite)
+        {
+            *transferred        = pipe.completedWriteSize;
+            pipe.completedWrite = nullptr;
+            return TRUE;
         }
 
         //  A read that completed before the client left still delivers its
@@ -361,8 +392,10 @@ public:
 
 
 
-    DWORD WaitForHandle (HANDLE handle, DWORD) override
+    DWORD WaitForHandle (HANDLE handle, DWORD milliseconds) override
     {
+        longestWaitMs = std::max (longestWaitMs, milliseconds);
+
         return m_events[handle] ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
     }
 
@@ -376,16 +409,20 @@ public:
 private:
     struct Pipe
     {
-        bool          isClientConnected = false;
-        bool          isBroken          = false;
-        OVERLAPPED  * connectOverlapped = nullptr;
-        OVERLAPPED  * pendingRead       = nullptr;
-        OVERLAPPED  * cancelled         = nullptr;
-        char        * pendingBuffer     = nullptr;
-        DWORD         pendingSize       = 0;
-        DWORD         lastTransfer      = 0;
-        std::string   incoming;
-        std::string   written;
+        bool           isClientConnected      = false;
+        bool           isBroken               = false;
+        OVERLAPPED   * connectOverlapped      = nullptr;
+        OVERLAPPED   * pendingRead            = nullptr;
+        OVERLAPPED   * cancelled              = nullptr;
+        char         * pendingBuffer          = nullptr;
+        DWORD          pendingSize            = 0;
+        DWORD          lastTransfer           = 0;
+        std::string    incoming;
+        std::string    written;
+        std::string    pendingWrite;
+        OVERLAPPED   * pendingWriteOverlapped = nullptr;
+        OVERLAPPED   * completedWrite         = nullptr;
+        DWORD          completedWriteSize     = 0;
     };
 
     struct Failure

@@ -448,6 +448,7 @@ bool Win32PipeTransport::TryReadLine (ChannelConnectionId & connection, std::str
 {
     for (auto & each : m_connections)
     {
+        PumpWrites (*each, 0);
         PollRead (*each);
     }
 
@@ -474,20 +475,22 @@ bool Win32PipeTransport::TryReadLine (ChannelConnectionId & connection, std::str
 //
 //  Win32PipeTransport::WriteLine
 //
-//  A connection that has gone, or that fails or stalls a write, is marked
-//  broken and removed on the next read. Nothing is reported: IPipeTransport's
-//  contract is that writing to a departed client is not an error.
+//  The line is queued and written as far as the pipe takes it without
+//  waiting: the caller is the CPU thread, and a client that is not reading,
+//  as an MCP server between tool calls, must not stop the machine. What is
+//  left goes out as the client reads, on later calls here and to
+//  TryReadLine.
+//
+//  A connection that has gone, that fails a write, or that has more than
+//  kMaxQueuedBytes unread is marked broken and removed on the next read.
+//  Nothing is reported: IPipeTransport's contract is that writing to a
+//  departed client is not an error.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Win32PipeTransport::WriteLine (ChannelConnectionId connection, const std::string & line)
 {
-    Connection   * target      = nullptr;
-    std::string    data        = line + "\n";
-    size_t         offset      = 0;
-    DWORD          written     = 0;
-    OVERLAPPED     overlapped  = {};
-    DWORD          error       = ERROR_SUCCESS;
+    Connection  * target = nullptr;
 
 
 
@@ -505,44 +508,90 @@ void Win32PipeTransport::WriteLine (ChannelConnectionId connection, const std::s
         return;
     }
 
-    while (offset < data.size())
+    target->outbox += line;
+    target->outbox += '\n';
+
+    PumpWrites (*target, 0);
+
+    if (target->outbox.size() + (target->writing.size() - target->writeOffset) > kMaxQueuedBytes)
     {
-        overlapped        = OVERLAPPED();
-        overlapped.hEvent = target->writeEvent;
-        written           = 0;
+        target->isBroken = true;
+    }
+}
 
-        if (!m_api.WritePipe (target->pipe, data.data() + offset, (DWORD) (data.size() - offset), &written, &overlapped))
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32PipeTransport::PumpWrites
+//
+//  Writes the queued bytes until the pipe has them all or a write goes
+//  pending. A pending write is waited on for waitMs, which is zero except
+//  when the connection is closing, and the bytes of a write in progress
+//  stay where they are until it ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Win32PipeTransport::PumpWrites (Connection & connection, DWORD waitMs)
+{
+    DWORD  written = 0;
+
+
+
+    while (!connection.isBroken)
+    {
+        if (connection.isWritePending)
         {
-            error = m_api.GetLastErrorCode();
-
-            if (error != ERROR_IO_PENDING)
+            if (m_api.WaitForHandle (connection.writeEvent, waitMs) != WAIT_OBJECT_0)
             {
-                target->isBroken = true;
                 return;
             }
 
-            if (m_api.WaitForHandle (target->writeEvent, kWriteTimeoutMs) != WAIT_OBJECT_0)
+            written = 0;
+
+            if (!m_api.GetResult (connection.pipe, &connection.writeOverlapped, &written, FALSE) || written == 0)
             {
-                m_api.CancelIo (target->pipe, &overlapped);
-                m_api.GetResult (target->pipe, &overlapped, &written, TRUE);
-                target->isBroken = true;
+                connection.isBroken = true;
                 return;
             }
 
-            if (!m_api.GetResult (target->pipe, &overlapped, &written, FALSE))
-            {
-                target->isBroken = true;
-                return;
-            }
+            connection.isWritePending  = false;
+            connection.writeOffset    += written;
         }
 
-        if (written == 0)
+        if (connection.writeOffset >= connection.writing.size())
         {
-            target->isBroken = true;
-            return;
+            connection.writing.clear();
+            connection.writeOffset = 0;
+
+            if (connection.outbox.empty())
+            {
+                return;
+            }
+
+            connection.writing.swap (connection.outbox);
         }
 
-        offset += written;
+        connection.writeOverlapped        = OVERLAPPED();
+        connection.writeOverlapped.hEvent = connection.writeEvent;
+        written                           = 0;
+
+        if (m_api.WritePipe (connection.pipe, connection.writing.data() + connection.writeOffset,
+                             (DWORD) (connection.writing.size() - connection.writeOffset), &written, &connection.writeOverlapped))
+        {
+            connection.isBroken     = written == 0;
+            connection.writeOffset += written;
+        }
+        else if (m_api.GetLastErrorCode() == ERROR_IO_PENDING)
+        {
+            connection.isWritePending = true;
+        }
+        else
+        {
+            connection.isBroken = true;
+        }
     }
 }
 
@@ -574,6 +623,20 @@ void Win32PipeTransport::ReleaseConnection (Connection & connection, bool isOrde
             m_api.CancelIo (connection.pipe, &connection.readOverlapped);
             m_api.GetResult (connection.pipe, &connection.readOverlapped, &transferred, TRUE);
             connection.isReadPending = false;
+        }
+
+        //  What is queued is given its time to go out, the closing record
+        //  among it; a write that has not ended by then is canceled.
+        if (isOrderly)
+        {
+            PumpWrites (connection, kWriteTimeoutMs);
+        }
+
+        if (connection.isWritePending)
+        {
+            m_api.CancelIo (connection.pipe, &connection.writeOverlapped);
+            m_api.GetResult (connection.pipe, &connection.writeOverlapped, &transferred, TRUE);
+            connection.isWritePending = false;
         }
 
         if (!isOrderly)

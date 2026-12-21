@@ -43,6 +43,10 @@ public:
     //  is dropped.
     static constexpr DWORD  kWriteTimeoutMs = 2000;
 
+    //  The most bytes that wait for a client to read before it is dropped.
+    //  One reply can be several megabytes, a long disassembly for one.
+    static constexpr size_t  kMaxQueuedBytes = 64 * 1024 * 1024;
+
     //  The size of one overlapped read, and of the pipe's own buffers.
     static constexpr DWORD  kReadChunkBytes  = 4096;
     static constexpr DWORD  kPipeBufferBytes = 65536;
@@ -77,15 +81,20 @@ private:
 
     struct Connection
     {
-        ChannelConnectionId                id             = 0;
-        HANDLE                             pipe           = INVALID_HANDLE_VALUE;
-        HANDLE                             readEvent      = nullptr;
-        HANDLE                             writeEvent     = nullptr;
-        OVERLAPPED                         readOverlapped = {};
-        bool                               isReadPending  = false;
-        bool                               isBroken       = false;
-        bool                               isDiscarding   = false;
-        std::array<char, kReadChunkBytes>  readBuffer     = {};
+        ChannelConnectionId                id              = 0;
+        HANDLE                             pipe            = INVALID_HANDLE_VALUE;
+        HANDLE                             readEvent       = nullptr;
+        HANDLE                             writeEvent      = nullptr;
+        OVERLAPPED                         readOverlapped  = {};
+        bool                               isReadPending   = false;
+        OVERLAPPED                         writeOverlapped = {};
+        bool                               isWritePending  = false;
+        std::string                        writing;   // the bytes of the write in progress
+        size_t                             writeOffset     = 0;
+        std::string                        outbox;   // lines waiting for that write to end
+        bool                               isBroken        = false;
+        bool                               isDiscarding    = false;
+        std::array<char, kReadChunkBytes>  readBuffer      = {};
         std::string                        partial;
         std::deque<std::string>            lines;
     };
@@ -94,6 +103,7 @@ private:
     void     ReleaseListener    ();
     void     StartRead          (Connection & connection);
     void     PollRead           (Connection & connection);
+    void     PumpWrites         (Connection & connection, DWORD waitMs);
     void     Append             (Connection & connection, const char * bytes, DWORD count);
     void     ReleaseConnection  (Connection & connection, bool isOrderly = false);
     void     RemoveBroken       ();
