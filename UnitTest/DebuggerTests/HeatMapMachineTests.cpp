@@ -116,6 +116,23 @@ namespace DebuggerTests
 
 
 
+        //  A state loaded into the same machine clears the map: the CPU is
+        //  the same one, so its sinks are taken off the map too.
+        TEST_METHOD (AMachineChangeTakesTheCpusSinksOffTheMap)
+        {
+            Rig  rig;
+
+
+
+            rig.target.SetHeatMapOn (true);
+            rig.target.ClearHeatMap();
+
+            Assert::IsNull  (dynamic_cast<MemoryBusCpu *> (rig.machine.GetCpu()->GetCpu())->GetAccessSink());
+            Assert::IsFalse (rig.machine.GetMemoryBus().AreAllPagesWatched());
+        }
+
+
+
         TEST_METHOD (OffGivesTheBusItsPagesBack)
         {
             Rig  rig;

@@ -231,12 +231,19 @@ void MachineDebugTarget::ConfigureBankMap (
 //  MachineDebugTarget::ClearHeatMap
 //
 //  After a machine switch the CPU that held the map is gone; the new bus is
-//  given back its pages and the map is forgotten.
+//  given back its pages and the map is forgotten. A state loaded into the
+//  same machine has the same CPU, so its sinks are taken off the map.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineDebugTarget::ClearHeatMap()
 {
+    bool  isConnected = m_heat.IsOn() && TryConnectHeatMap (m_host, nullptr);
+
+
+
+    IGNORE_RETURN_VALUE (isConnected, false);
+
     m_host.GetMemoryBus().SetAllPagesWatched (false);
     m_heatHistory.OnMapStopped();
     m_heat.Stop();
