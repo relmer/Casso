@@ -364,5 +364,158 @@ namespace DebuggerTests
             Assert::AreEqual ((Byte) 0x7F, storage[0]);
             Assert::AreEqual ((Byte) 0x01, storage[1]);
         }
+
+
+
+        TEST_METHOD (TypeThatPointsToItselfHasAnUnknownName)
+        {
+            CDebugInfo  info;
+            int         ptr   = AddType (info, { .kind = CType::Kind::Pointer, .byteSize = 2, .target = 0 });
+            int         cycle = AddWrapper (info, CType::Kind::Const, 1);
+
+
+
+            Assert::AreEqual (std::string ("<unknown>"), CTypeFormatter::GetTypeName (info, ptr));
+            Assert::AreEqual (std::string ("<unknown>"), CTypeFormatter::GetTypeName (info, cycle));
+            Assert::AreEqual (std::string ("$1234"),     Format (info, ptr, { 0x34, 0x12 }));
+        }
+
+
+
+        //  Each function type has two parameters of the next one, so the full
+        //  name would have 2^40 parts.
+        TEST_METHOD (NameThatDoublesAtEachLevelIsUnknown)
+        {
+            constexpr int  kLevels = 40;
+            CDebugInfo     info;
+            CType          fn      = { .kind = CType::Kind::Function, .target = -1 };
+
+
+
+            for (int i = 0; i < kLevels; i++)
+            {
+                fn.parameterTypes = { i + 1, i + 1 };
+                AddType (info, fn);
+            }
+
+            AddBase (info, "int", 2, CBaseEncoding::Signed);
+
+            Assert::AreEqual (std::string ("<unknown>"), CTypeFormatter::GetTypeName (info, 0));
+        }
+
+
+
+        TEST_METHOD (NameWithManyParametersIsWhole)
+        {
+            constexpr size_t  kParameters = 127;
+            CDebugInfo        info;
+            int               sint        = AddBase (info, "int", 2, CBaseEncoding::Signed);
+            CType             fn          = { .kind = CType::Kind::Function, .target = sint };
+            std::string       expected    = "int (int";
+
+
+
+            fn.parameterTypes.assign (kParameters, sint);
+
+            for (size_t i = 1; i < kParameters; i++)
+            {
+                expected += ", int";
+            }
+
+            Assert::AreEqual (expected + ")", CTypeFormatter::GetTypeName (info, AddType (info, fn)));
+        }
+
+
+
+        TEST_METHOD (ArrayOfItselfHasNoSize)
+        {
+            CDebugInfo  info;
+            int         arr   = AddType (info, { .kind = CType::Kind::Array, .target = 0, .dimensions = { 2 } });
+            uint32_t    count = 0;
+
+
+
+            Assert::AreEqual (0u, CTypeFormatter::GetSize (info, arr));
+            Assert::AreEqual (0u, CTypeFormatter::GetElementSize (info, arr, count));
+            Assert::AreEqual (std::string ("{...}"), Format (info, arr, { 1, 2 }));
+        }
+
+
+
+        TEST_METHOD (ArrayOfArraysHasTheProductOfItsDimensions)
+        {
+            CDebugInfo  info;
+            int         u16   = AddBase (info, "unsigned int", 2, CBaseEncoding::Unsigned);
+            int         row   = AddType (info, { .kind = CType::Kind::Array, .target = u16, .dimensions = { 3 } });
+            int         alias = AddWrapper (info, CType::Kind::Typedef, row, "row_t");
+            int         grid  = AddType (info, { .kind = CType::Kind::Array, .target = alias, .dimensions = { 4, 5 } });
+            uint32_t    count = 0;
+
+
+
+            Assert::AreEqual (120u, CTypeFormatter::GetSize (info, grid));
+            Assert::AreEqual (30u,  CTypeFormatter::GetElementSize (info, grid, count));
+            Assert::AreEqual (4u,   count);
+        }
+
+
+
+        TEST_METHOD (SizeIsCappedAtTheAddressSpace)
+        {
+            CDebugInfo  info;
+            int         huge = AddBase (info, "huge", 0xffffffff, CBaseEncoding::Unsigned);
+            int         arr  = AddType (info, { .kind = CType::Kind::Array, .target = huge, .dimensions = { 0xffffffff, 0xffffffff } });
+
+
+
+            Assert::AreEqual (CValueBytes::kMaxSize, CTypeFormatter::GetSize (info, huge));
+            Assert::AreEqual (CValueBytes::kMaxSize, CTypeFormatter::GetSize (info, arr));
+        }
+
+
+
+        TEST_METHOD (BitFieldOfACyclicConstTypeFormats)
+        {
+            CDebugInfo  info;
+            int         cycle = AddWrapper (info, CType::Kind::Const, 0);
+            CMember     field = { "f", cycle, 0, 0, 4 };
+
+
+
+            Assert::AreEqual (std::string ("5"), CTypeFormatter::FormatBitField (info, field, MakeBytes ({ 0x05 })));
+        }
+
+
+
+        TEST_METHOD (StructThatContainsItselfHasAnEndedSummary)
+        {
+            CDebugInfo   info;
+            CType        self = { .kind = CType::Kind::Struct, .name = "self", .byteSize = 1 };
+            std::string  text;
+
+
+
+            for (int i = 0; i < 8; i++)
+            {
+                self.members.push_back ({ "m", 0, 0 });
+            }
+
+            text = Format (info, AddType (info, self), { 1 });
+            Assert::IsTrue (text.find ("{...}") != std::string::npos);
+        }
+
+
+
+        TEST_METHOD (BitsPastSixtyFourAreIgnored)
+        {
+            std::vector<Byte>  storage = { 0, 0, 0, 0, 0, 0, 0, 0, 1 };
+
+
+
+            Assert::AreEqual ((uint64_t) 0, CTypeFormatter::GetBits (storage, 0, 72));
+
+            CTypeFormatter::SetBits (storage, 0, 72, 0);
+            Assert::AreEqual ((Byte) 1, storage[8]);
+        }
     };
 }

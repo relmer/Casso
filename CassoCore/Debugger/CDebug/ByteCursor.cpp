@@ -30,7 +30,7 @@ ByteCursor::ByteCursor (std::span<const Byte> bytes, size_t offset) :
 //
 //  ReadUnsigned
 //
-//  A little-endian unsigned value of 1 to 8 bytes.
+//  A little-endian unsigned value of up to 8 bytes. A larger size fails.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,7 +40,7 @@ uint64_t ByteCursor::ReadUnsigned (size_t size)
 
 
 
-    if (size > GetRemaining() || m_failed)
+    if (size > GetRemaining() || size > sizeof (uint64_t) || m_failed)
     {
         m_failed = true;
         m_offset = m_bytes.size();
@@ -168,9 +168,8 @@ uint64_t ByteCursor::ReadUleb128()
         if (shift < kU64Bits)
         {
             value |= (uint64_t) (b & kLebPayload) << shift;
+            shift += kLebPayloadBits;
         }
-
-        shift += kLebPayloadBits;
     }
 
     return value;
@@ -206,9 +205,8 @@ int64_t ByteCursor::ReadSleb128()
         if (shift < kU64Bits)
         {
             value |= (uint64_t) (b & kLebPayload) << shift;
+            shift += kLebPayloadBits;
         }
-
-        shift += kLebPayloadBits;
     }
 
     if (shift < kU64Bits && (b & kLebSign) != 0)

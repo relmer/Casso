@@ -246,6 +246,7 @@
     <ClCompile Include="DebuggerTests\CDebug\CTypeFormatterTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
+    <ClCompile Include="DebuggerTests\CDebug\DwarfInfoReaderTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfLineProgramTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfLocationTests.cpp" />
     <ClCompile Include="DebuggerTests\CDebug\DwarfSectionsTests.cpp" />

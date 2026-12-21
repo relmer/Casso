@@ -43,13 +43,59 @@ int CTypeFormatter::GetUnderlyingType (const CDebugInfo & info, int type)
 //  CTypeFormatter::GetTypeName
 //
 //  C's declarator syntax: `struct ball *`, `const char *`, `unsigned int
-//  [3]`, `int (*)(int, int)`. A typedef is written as its name.
+//  [3]`, `int (*)(int, int)`. A typedef is written as its name. A name that
+//  does not end, such as a pointer to itself, is `<unknown>`.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string CTypeFormatter::GetTypeName (const CDebugInfo & info, int type)
 {
-    std::string  name = GetDeclaratorName (info, type, "");
+    Nesting      nesting;
+    std::string  name    = GetNestedName (info, type, nesting);
+
+
+
+    return nesting.isCut ? kpszUnknownName : name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::TryEnter
+//
+//  One level deeper into a type, unless it is past the limits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CTypeFormatter::TryEnter (Nesting & nesting)
+{
+    if (nesting.isCut || nesting.depth >= Nesting::kMaxDepth || nesting.parts >= Nesting::kMaxParts)
+    {
+        nesting.isCut = true;
+        return false;
+    }
+
+    nesting.depth++;
+    nesting.parts++;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::GetNestedName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CTypeFormatter::GetNestedName (const CDebugInfo & info, int type, Nesting & nesting)
+{
+    std::string  name = GetDeclaratorName (info, type, "", nesting);
 
 
 
@@ -75,9 +121,10 @@ std::string CTypeFormatter::GetTypeName (const CDebugInfo & info, int type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CTypeFormatter::GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner)
+std::string CTypeFormatter::GetDeclaratorName (const CDebugInfo & info, int type, const std::string & inner, Nesting & nesting)
 {
     const CType  * t        = nullptr;
+    std::string    name;
     std::string    suffix;
     std::string    wrapped  = inner.starts_with ("*") ? "(" + inner + ")" : inner;
 
@@ -88,16 +135,23 @@ std::string CTypeFormatter::GetDeclaratorName (const CDebugInfo & info, int type
         return inner.empty() ? "void" : "void " + inner;
     }
 
+    if (!TryEnter (nesting))
+    {
+        return kpszUnknownName;
+    }
+
     t = &info.types[type];
 
     switch (t->kind)
     {
         case CType::Kind::Pointer:
-            return GetDeclaratorName (info, t->target, "*" + inner);
+            name = GetDeclaratorName (info, t->target, "*" + inner, nesting);
+            break;
 
         case CType::Kind::Const:
         case CType::Kind::Volatile:
-            return std::string (t->kind == CType::Kind::Const ? "const " : "volatile ") + GetDeclaratorName (info, t->target, inner);
+            name = std::string (t->kind == CType::Kind::Const ? "const " : "volatile ") + GetDeclaratorName (info, t->target, inner, nesting);
+            break;
 
         case CType::Kind::Array:
             for (uint32_t count : t->dimensions)
@@ -105,22 +159,30 @@ std::string CTypeFormatter::GetDeclaratorName (const CDebugInfo & info, int type
                 suffix += count == 0 ? std::string ("[]") : std::format ("[{}]", count);
             }
 
-            return GetDeclaratorName (info, t->target, wrapped.empty() ? suffix : wrapped + suffix);
+            name = GetDeclaratorName (info, t->target, wrapped.empty() ? suffix : wrapped + suffix, nesting);
+            break;
 
         case CType::Kind::Function:
-            return GetDeclaratorName (info, t->target, wrapped + GetParameterList (info, *t));
+            name = GetDeclaratorName (info, t->target, wrapped + GetParameterList (info, *t, nesting), nesting);
+            break;
 
         case CType::Kind::Enum:
-            return "enum " + (t->name.empty() ? std::string ("<anonymous>") : t->name) + (inner.empty() ? "" : " " + inner);
+            name = "enum " + (t->name.empty() ? std::string ("<anonymous>") : t->name) + (inner.empty() ? "" : " " + inner);
+            break;
 
         case CType::Kind::Struct:
         case CType::Kind::Union:
-            return (t->kind == CType::Kind::Struct ? "struct " : "union ") + (t->name.empty() ? std::string ("<anonymous>") : t->name) +
+            name = (t->kind == CType::Kind::Struct ? "struct " : "union ") + (t->name.empty() ? std::string ("<anonymous>") : t->name) +
                    (inner.empty() ? "" : " " + inner);
+            break;
 
         default:
-            return (t->name.empty() ? std::string ("<unknown>") : t->name) + (inner.empty() ? "" : " " + inner);
+            name = (t->name.empty() ? std::string (kpszUnknownName) : t->name) + (inner.empty() ? "" : " " + inner);
+            break;
     }
+
+    nesting.depth--;
+    return name;
 }
 
 
@@ -133,15 +195,15 @@ std::string CTypeFormatter::GetDeclaratorName (const CDebugInfo & info, int type
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CTypeFormatter::GetParameterList (const CDebugInfo & info, const CType & function)
+std::string CTypeFormatter::GetParameterList (const CDebugInfo & info, const CType & function, Nesting & nesting)
 {
     std::string  list = "(";
 
 
 
-    for (size_t i = 0; i < function.parameterTypes.size(); i++)
+    for (size_t i = 0; i < function.parameterTypes.size() && !nesting.isCut; i++)
     {
-        list += (i == 0 ? "" : ", ") + GetTypeName (info, function.parameterTypes[i]);
+        list += (i == 0 ? "" : ", ") + GetNestedName (info, function.parameterTypes[i], nesting);
     }
 
     if (function.isVariadic)
@@ -160,33 +222,49 @@ std::string CTypeFormatter::GetParameterList (const CDebugInfo & info, const CTy
 //
 //  CTypeFormatter::GetSize
 //
+//  At most CValueBytes::kMaxSize. The size of an array with a byteSize of 0 is
+//  its dimensions times its element's size, through arrays of arrays. An array
+//  that contains itself has no size.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t CTypeFormatter::GetSize (const CDebugInfo & info, int type)
 {
-    int        underlying = GetUnderlyingType (info, type);
-    uint32_t   count      = 0;
-    uint32_t   element    = 0;
+    int       underlying = GetUnderlyingType (info, type);
+    uint64_t  elements   = 1;
+    uint32_t  size       = 0;
+    size_t    guard      = 0;
 
 
+
+    while (underlying >= 0 && info.types[underlying].kind == CType::Kind::Array && info.types[underlying].byteSize == 0)
+    {
+        if (info.types[underlying].dimensions.empty() || guard++ >= info.types.size())
+        {
+            return 0;
+        }
+
+        for (uint32_t count : info.types[underlying].dimensions)
+        {
+            elements = std::min (elements * count, (uint64_t) CValueBytes::kMaxSize);
+        }
+
+        underlying = GetUnderlyingType (info, info.types[underlying].target);
+    }
 
     if (underlying < 0)
     {
         return 0;
     }
 
-    if (info.types[underlying].kind == CType::Kind::Array && info.types[underlying].byteSize == 0)
+    size = info.types[underlying].byteSize;
+
+    if (info.types[underlying].kind == CType::Kind::Pointer && size == 0)
     {
-        element = GetElementSize (info, underlying, count);
-        return element * count;
+        size = kPointerSize;
     }
 
-    if (info.types[underlying].kind == CType::Kind::Pointer && info.types[underlying].byteSize == 0)
-    {
-        return kPointerSize;
-    }
-
-    return info.types[underlying].byteSize;
+    return (uint32_t) std::min (elements * size, (uint64_t) CValueBytes::kMaxSize);
 }
 
 
@@ -203,7 +281,7 @@ uint32_t CTypeFormatter::GetElementSize (const CDebugInfo & info, int arrayType,
 {
     int               underlying = GetUnderlyingType (info, arrayType);
     const CType     * array      = nullptr;
-    uint32_t          size       = 0;
+    uint64_t          size       = 0;
 
 
 
@@ -220,10 +298,10 @@ uint32_t CTypeFormatter::GetElementSize (const CDebugInfo & info, int arrayType,
 
     for (size_t i = 1; i < array->dimensions.size(); i++)
     {
-        size *= array->dimensions[i];
+        size = std::min (size * array->dimensions[i], (uint64_t) CValueBytes::kMaxSize);
     }
 
-    return size;
+    return (uint32_t) size;
 }
 
 
@@ -411,8 +489,31 @@ std::string CTypeFormatter::GetPlaceText (const CLocationExpression & expression
 
 std::string CTypeFormatter::FormatValue (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup)
 {
+    Nesting  nesting;
+
+
+
+    return FormatNested (info, type, value, lookup, nesting);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CTypeFormatter::FormatNested
+//
+//  FormatValue for a value or one of its parts. A part past the nesting
+//  limits is `{...}`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CTypeFormatter::FormatNested (const CDebugInfo & info, int type, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting)
+{
     int          underlying = GetUnderlyingType (info, type);
     std::string  missing    = GetMissingText (value);
+    std::string  text;
     uint32_t     size       = 0;
 
 
@@ -423,10 +524,16 @@ std::string CTypeFormatter::FormatValue (const CDebugInfo & info, int type, cons
         {
             case CType::Kind::Struct:
             case CType::Kind::Union:
-                return FormatAggregate (info, info.types[underlying], value, lookup);
-
             case CType::Kind::Array:
-                return FormatArray (info, underlying, value, lookup);
+                if (!TryEnter (nesting))
+                {
+                    return "{...}";
+                }
+
+                text = info.types[underlying].kind == CType::Kind::Array ? FormatArray     (info, underlying, value, lookup, nesting)
+                                                                         : FormatAggregate (info, info.types[underlying], value, lookup, nesting);
+                nesting.depth--;
+                return text;
 
             case CType::Kind::Unsupported:
             case CType::Kind::Function:
@@ -473,10 +580,11 @@ std::string CTypeFormatter::FormatScalar (const CDebugInfo & info, int type, uin
     int64_t         signedRaw  = SignExtend (raw, bitCount);
     std::string     symbol;
     int             outer      = type;
+    size_t          guard      = 0;
 
 
 
-    while (outer >= 0 && (info.types[outer].kind == CType::Kind::Const || info.types[outer].kind == CType::Kind::Volatile))
+    while (outer >= 0 && guard++ < info.types.size() && (info.types[outer].kind == CType::Kind::Const || info.types[outer].kind == CType::Kind::Volatile))
     {
         outer = info.types[outer].target;
     }
@@ -608,7 +716,7 @@ std::string CTypeFormatter::FormatRawBytes (const CValueBytes & value)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CTypeFormatter::FormatAggregate (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup)
+std::string CTypeFormatter::FormatAggregate (const CDebugInfo & info, const CType & type, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting)
 {
     std::string  text = "{";
 
@@ -630,7 +738,7 @@ std::string CTypeFormatter::FormatAggregate (const CDebugInfo & info, const CTyp
         }
 
         text += std::format ("{}{}=", i == 0 ? "" : ", ", member.name);
-        text += member.bitSize != 0 ? FormatBitField (info, member, part) : FormatValue (info, member.type, part, lookup);
+        text += member.bitSize != 0 ? FormatBitField (info, member, part) : FormatNested (info, member.type, part, lookup, nesting);
     }
 
     return text + "}";
@@ -646,7 +754,7 @@ std::string CTypeFormatter::FormatAggregate (const CDebugInfo & info, const CTyp
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string CTypeFormatter::FormatArray (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup)
+std::string CTypeFormatter::FormatArray (const CDebugInfo & info, int arrayType, const CValueBytes & value, const SymbolLookup & lookup, Nesting & nesting)
 {
     uint32_t       count       = 0;
     uint32_t       elementSize = GetElementSize (info, arrayType, count);
@@ -684,7 +792,7 @@ std::string CTypeFormatter::FormatArray (const CDebugInfo & info, int arrayType,
             break;
         }
 
-        text += (i == 0 ? "" : ", ") + FormatValue (info, element, Slice (value, i * elementSize, elementSize), lookup);
+        text += (i == 0 ? "" : ", ") + FormatNested (info, element, Slice (value, i * elementSize, elementSize), lookup, nesting);
     }
 
     return text + "}";
@@ -730,7 +838,8 @@ std::string CTypeFormatter::FormatBitField (const CDebugInfo & info, const CMemb
 //
 //  CTypeFormatter::GetBits
 //
-//  Bits count from the low bit of the first byte.
+//  Bits count from the low bit of the first byte. Bits past the 64th are
+//  left out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -740,7 +849,7 @@ uint64_t CTypeFormatter::GetBits (std::span<const Byte> storage, uint32_t bitOff
 
 
 
-    for (uint32_t i = 0; i < bitSize; i++)
+    for (uint32_t i = 0; i < bitSize && i < kMaxIntegerBits; i++)
     {
         uint32_t  bit  = bitOffset + i;
         size_t    byte = bit / kBitsPerByte;
@@ -766,7 +875,7 @@ uint64_t CTypeFormatter::GetBits (std::span<const Byte> storage, uint32_t bitOff
 
 void CTypeFormatter::SetBits (std::span<Byte> storage, uint32_t bitOffset, uint32_t bitSize, uint64_t value)
 {
-    for (uint32_t i = 0; i < bitSize; i++)
+    for (uint32_t i = 0; i < bitSize && i < kMaxIntegerBits; i++)
     {
         uint32_t  bit  = bitOffset + i;
         size_t    byte = bit / kBitsPerByte;
@@ -801,7 +910,7 @@ CValueBytes CTypeFormatter::Slice (const CValueBytes & value, uint32_t offset, u
 
     part.missingText = value.missingText;
 
-    for (uint32_t i = offset; i < offset + size; i++)
+    for (size_t i = offset; i < (size_t) offset + size; i++)
     {
         part.bytes.push_back (i < value.bytes.size() ? value.bytes[i] : 0);
         part.states.push_back (i < value.states.size() ? value.states[i] : CByteState::NotAvailable);

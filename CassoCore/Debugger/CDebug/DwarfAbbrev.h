@@ -94,8 +94,15 @@ struct DwarfFormValue
 class DwarfAbbrev
 {
 public:
+    //  The offset of a reference that points outside 64 bits: no DIE is there.
+    static constexpr uint64_t  kNoReference = UINT64_MAX;
+
     static HRESULT  Parse     (std::span<const Byte> section, uint64_t offset, DwarfAbbrev & out, std::string & error);
     static HRESULT  ReadValue (ByteCursor & cursor, const DwarfAttributeSpec & spec, uint64_t unitOffset, Byte addressSize, DwarfFormValue & out, std::string & error);
+
+    //  A unit-relative reference as a .debug_info offset, or kNoReference when
+    //  the sum does not fit in 64 bits.
+    static uint64_t  GetReferenceOffset (uint64_t unitOffset, uint64_t relative) { return relative <= kNoReference - unitOffset ? unitOffset + relative : kNoReference; }
 
     const DwarfAbbreviation  * Find     (uint64_t code) const;
     size_t                     GetCount () const { return m_byCode.size(); }

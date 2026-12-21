@@ -37,6 +37,7 @@ HRESULT DwarfLineProgram::Parse (
     uint16_t          version      = 0;
     bool              isCut        = cursor.HasFailed();
     bool              fitsSection  = end <= sections.line.size();
+    bool              fitsUnit     = false;
 
 
 
@@ -44,6 +45,8 @@ HRESULT DwarfLineProgram::Parse (
     CBRF (unitLength != kDwarf64Escape, error = "The 64-bit DWARF format is not supported.");
     CBRF (fitsSection,                 error = std::format ("The line program at {:#x} runs past the end of .debug_line.", offset));
 
+    //  Every read from here on ends at the end of the unit.
+    cursor  = ByteCursor (sections.line.first (end), cursor.GetOffset());
     version = cursor.ReadU16();
     CBRF (version == kVersion, error = std::format ("Line program version {} is not supported. Only DWARF 5 is read.", version));
 
@@ -54,6 +57,9 @@ HRESULT DwarfLineProgram::Parse (
 
     hr = program.ParseHeader (sections, cursor, header, error);
     CHR (hr);
+
+    fitsUnit = programStart <= end;
+    CBRF (fitsUnit, error = "The line program's header runs past the end of its unit.");
 
     cursor.SetOffset (programStart);
 
@@ -126,7 +132,9 @@ Error:
 //  ParseEntries
 //
 //  A directory or file table: an entry format of content type and form
-//  pairs, then the entries. A file's path joins its directory and name.
+//  pairs, then the entries. A file's path joins its directory and name. An
+//  entry has at least one byte, so a count larger than the bytes left in the
+//  unit fails.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -148,6 +156,7 @@ HRESULT DwarfLineProgram::ParseEntries (
     uint64_t            dirIndex    = 0;
     Byte                formatCount = cursor.ReadU8();
     bool                isCut       = false;
+    bool                fitsUnit    = false;
     uint32_t            contentType = 0;
     uint32_t            contentForm = 0;
 
@@ -163,6 +172,9 @@ HRESULT DwarfLineProgram::ParseEntries (
     count = cursor.ReadUleb128();
     isCut = cursor.HasFailed();
     CBRF (!isCut, error = "The line program's directory or file table is cut short.");
+
+    fitsUnit = count <= cursor.GetRemaining();
+    CBRF (fitsUnit, error = std::format ("The line program's directory or file table has a count of {}, which is more than its unit has room for.", count));
 
     for (uint64_t i = 0; i < count; i++)
     {
@@ -343,13 +355,17 @@ HRESULT DwarfLineProgram::RunExtended (
 {
     HRESULT   hr       = S_OK;
     uint64_t  length   = cursor.ReadUleb128();
-    size_t    next     = cursor.GetOffset() + (size_t) length;
+    size_t    next     = 0;
     Byte      opcode   = 0;
     bool      isCut    = false;
+    bool      fitsUnit = length <= cursor.GetRemaining();
 
 
 
     CBRF (length != 0, error = "The line program has an empty extended opcode.");
+    CBRF (fitsUnit,    error = "A line program extended opcode runs past the end of its unit.");
+
+    next   = cursor.GetOffset() + (size_t) length;
 
     opcode = cursor.ReadU8();
 
@@ -371,7 +387,7 @@ HRESULT DwarfLineProgram::RunExtended (
 
     cursor.SetOffset (next);
     isCut = cursor.HasFailed();
-    CBRF (!isCut, error = "A line program extended opcode runs past the end of its unit.");
+    CBRF (!isCut, error = "A line program extended opcode cannot be read.");
 
 Error:
     return hr;
