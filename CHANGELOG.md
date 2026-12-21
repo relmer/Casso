@@ -20,6 +20,9 @@ Entries before versioning was introduced use dates only.
 - Decode each address field's volume, track, sector, and checksum in the disk
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
+- Block the characters Windows doesn't allow in a file name when renaming a
+  file in a folder, and list them in a tip, like File Explorer.
+- Add an icon for Full Send reads files.
 
 ### Changed
 
@@ -39,6 +42,16 @@ Entries before versioning was introduced use dates only.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
 
+#### Casso Explorer
+
+- Capture a disk raw when any sector can't be read, not only when it looks
+  copy-protected.
+- Save a blank disk as a sector image instead of a raw capture.
+- Rename a disk image's reads file with it, and update the Full Send list and
+  manifest to match.
+- Hide the Full Send folder's manifest file.
+- Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+
 ### Fixed
 
 #### Casso
@@ -51,6 +64,11 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
+- Fix weak bytes in raw captures that mostly read one way, which could make a
+  capture fail to boot.
+- Fix raw writes that started inside a sector, which broke the sector at the
+  start of the track.
+- Fix stray bytes left by erasing a raw track before writing it.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
@@ -72,6 +90,9 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Fix the rename box's caret, which disappeared after an arrow key and only
+  blinked while the mouse moved.
+- Place the caret before the extension when renaming starts.
 
 ## [1.34.2] - 2026-12-18
 
