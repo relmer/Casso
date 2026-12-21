@@ -465,6 +465,29 @@ namespace DebuggerTests
         }
 
 
+        //  A count of 10 is 0A, which a parser cannot read as the A register,
+        //  and a breakpoint's id is decimal, as BPC reads it.
+        TEST_METHOD (ACountOrAnIdIsNeverABareLetter)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+
+
+
+            (void) rig.Call ("step",             R"({"count":10})");
+            (void) rig.Call ("read_memory",      R"({"address":"300","length":10})");
+            (void) rig.Call ("disassemble",      R"({"address":"300","length":175})");
+            (void) rig.Call ("clear_breakpoint", R"({"id":16})");
+            (void) rig.Call ("write_memory",     R"({"address":"300","bytes":[1,"2",300]})");
+
+            Assert::AreEqual (std::string ("T 0A"),      lines.at (0));
+            Assert::AreEqual (std::string ("D 300,0A"),  lines.at (1));
+            Assert::AreEqual (std::string ("U 300,0AF"), lines.at (2));
+            Assert::AreEqual (std::string ("BPC 16"),    lines.at (3));
+            Assert::AreEqual ((size_t) 4, lines.size(), L"bytes that are not 0 to 255 run no line");
+        }
+
+
 
         //  A bare U continues from the last listing, so disassemble with no
         //  address lists from the PC.

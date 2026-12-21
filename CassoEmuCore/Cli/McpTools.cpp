@@ -9,6 +9,7 @@
 #include "Core/TextEncoding.h"
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
+#include "Debugger/DiskBreakSpecText.h"
 
 
 
@@ -925,7 +926,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("{} {:X}", verb, count), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
+    RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
 }
 
 
@@ -1071,7 +1072,7 @@ void McpTools::ReadMemory (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("D {}{},{:X}", GetBankPrefix (arguments), address, length), result);
+    RunLine (std::format ("D {}{},{}", GetBankPrefix (arguments), address, DiskBreakSpecText::FormatHex ((uint32_t) length)), result);
 }
 
 
@@ -1102,7 +1103,15 @@ void McpTools::WriteMemory (const JsonValue & arguments, McpToolResult & result)
 
     for (size_t i = 0; i < bytes->GetArraySize(); i++)
     {
-        line += std::format (" {:02X}", bytes->GetArrayElement (i).GetInt() & 0xFF);
+        const JsonValue  & each = bytes->GetArrayElement (i);
+
+        if (each.GetType() != JsonType::Number || each.GetNumber() != std::floor (each.GetNumber()) || each.GetNumber() < 0 || each.GetNumber() > 0xFF)
+        {
+            result.Fail ("write_memory's bytes are integers from 0 to 255.");
+            return;
+        }
+
+        line += std::format (" {:02X}", each.GetInt());
     }
 
     RunLine (line, result);
@@ -1132,7 +1141,7 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
         address = "PC";
     }
 
-    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+    line = "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1188,7 +1197,7 @@ void McpTools::ClearBreakpoint (const JsonValue & arguments, McpToolResult & res
         return;
     }
 
-    RunLine (all ? std::string ("BPC *") : std::format ("BPC {:X}", id), result);
+    RunLine (all ? std::string ("BPC *") : std::format ("BPC {}", id), result);
 }
 
 
