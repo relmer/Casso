@@ -8,13 +8,14 @@
 
 
 // Layout metrics (DIP). The panel's rows match the Super Serial Card's.
-static constexpr int  s_kValueWidthDp    = 190;     // a row's text, cut short past this
-static constexpr int  s_kLabelGapDp      = 12;      // after the panel's label column
-static constexpr int  s_kControlsWidthDp = 400;
-static constexpr int  s_kControlsMinDp   = 300;
-static constexpr int  s_kSectionGapDp    = 14;
-static constexpr int  s_kRowGapDp        = 8;
-static constexpr int  s_kNoteHeightDp    = 36;
+static constexpr int    s_kValueWidthDp    = 190;     // a row's text, cut short past this
+static constexpr int    s_kLabelGapDp      = 12;      // after the panel's label column
+static constexpr int    s_kControlsWidthDp = 400;
+static constexpr int    s_kControlsMinDp   = 300;
+static constexpr int    s_kSectionGapDp    = 14;
+static constexpr int    s_kRowGapDp        = 8;
+static constexpr int    s_kNoteHeightDp    = 36;      // a note that can't be measured
+static constexpr float  s_kNoteFontDp      = 12.0f;   // the device's note
 
 
 
@@ -275,6 +276,43 @@ int PortsPage::GetDetailLabelColumnPx() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PortsPage::GetNoteHeightPx
+//
+//  The height of a device's note wrapped to `widthPx`, or two lines when it
+//  can't be measured.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int PortsPage::GetNoteHeightPx (const std::wstring & note, int widthPx) const
+{
+    HRESULT  hr      = S_OK;
+    float    noteDip = 0.0f;
+    int      noteH   = m_scaler.ToPx (s_kNoteHeightDp);
+
+
+
+    if (note.empty() || widthPx <= 0)
+    {
+        return noteH;
+    }
+
+    hr = DxuiTextRenderer::MeasureWrappedDip (note.c_str(), s_kNoteFontDp, DxuiTheme::GetUiFace(), DxuiFontWeight::Normal,
+                                              (float) widthPx * (float) DxuiDpiScaler::kBaseDpi / (float) m_scaler.GetDpi(), noteDip);
+
+    if (SUCCEEDED (hr) && noteDip > 0.0f)
+    {
+        noteH = (int) std::ceil (m_scaler.ToPxf (noteDip));
+    }
+
+    return noteH;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PortsPage::Relayout
 //
 //  The rows at the left and the selected row's device and options in the
@@ -299,7 +337,7 @@ void PortsPage::Relayout()
     int                              row           = 0;
     int                              diskBottom    = 0;
     SerialAttachmentView::Metrics    metrics       = { rowH, s.ToPx (s_kRowGapDp), s.ToPx (s_kSectionGapDp), s.ToPx (s_kNoteHeightDp) };
-    std::function<int (const std::wstring &)>  noteHeightPx = [&metrics] (const std::wstring &) { return metrics.noteHeight; };
+    std::function<int (const std::wstring &)>  noteHeightPx = [this, &controlsWidth] (const std::wstring & note) { return GetNoteHeightPx (note, controlsWidth); };
 
 
 
@@ -318,7 +356,13 @@ void PortsPage::Relayout()
     for (row = 0; row < kSerialRowCount; row++)
     {
         SerialAttachmentView  & view       = GetView (row);
-        int                     viewBottom = view.Layout (x, top, labelW, controlsWidth, metrics, s);
+        int                     viewBottom = 0;
+
+
+
+        // The note wraps to the controls' width, so it is as tall as its lines.
+        metrics.noteHeight = GetNoteHeightPx (view.GetNote(), controlsWidth);
+        viewBottom         = view.Layout (x, top, labelW, controlsWidth, metrics, s);
 
         m_portPanels[(size_t) row].SetVisible (row == m_selectedRow);
 

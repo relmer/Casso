@@ -85,6 +85,7 @@ private:
     void  Relayout               ();
     void  MeasureColumns         ();
     int   GetDetailLabelColumnPx () const;
+    int   GetNoteHeightPx        (const std::wstring & note, int widthPx) const;
 
     SettingsPanelState                    * m_state       = nullptr;
     std::function<void()>                   m_onLayoutChanged;
