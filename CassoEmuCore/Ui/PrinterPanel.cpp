@@ -379,13 +379,14 @@ HRESULT PrinterPanel::Create (
 
     m_tooltip.SetPopupHost (GetPopupHost());
 
-    // 3D presentation (FR-032): build the scene on THIS window's own device
-    // (its swap chain does not live on the emulator renderer's device) and
-    // draw it from the before-present hook -- under the panel chrome, which
-    // deliberately leaves the paper rect unfilled. Failure falls back to the
-    // flat PrinterPaperView silently.
+    // 3D presentation: build the scene on THIS window's own device (its swap
+    // chain does not live on the emulator renderer's device) and draw it from
+    // the before-present hook, under the panel chrome, which leaves the paper
+    // rect unfilled. If the scene cannot start or the printer model fails to
+    // load, the failure is logged and the flat PrinterPaperView stays.
     {
         std::unique_ptr<Printer3DScene>   scene   = std::make_unique<Printer3DScene> ();
+        std::span<const uint8_t>          mesh    = LoadBinaryResource (IDR_MODEL_IMAGEWRITER_MESH);
         HRESULT                           hrScene = E_FAIL;
 
         if (GetPopupHost() != nullptr)
@@ -395,19 +396,16 @@ HRESULT PrinterPanel::Create (
 
         if (SUCCEEDED (hrScene))
         {
+            hrScene = scene->SetModel (mesh);
+        }
+
+        if (FAILED (hrScene))
+        {
+            DEBUGMSG (L"Printer window: 3D scene unavailable (0x%08X); showing the flat paper view\n", hrScene);
+        }
+        else
+        {
             m_scene = std::move (scene);
-
-            // The user's ImageWriter CAD model, embedded as a baked mesh.
-            // Failure silently keeps the procedural body.
-            {
-                std::span<const uint8_t>   mesh = LoadBinaryResource (IDR_MODEL_IMAGEWRITER_MESH);
-
-                if (!mesh.empty())
-                {
-                    hr = m_scene->SetModel (mesh);
-                    IGNORE_RETURN_VALUE (hr, S_OK);
-                }
-            }
 
             GetPopupHost()->SetBeforePresentHook ([this] ()
             {
@@ -856,11 +854,11 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
             // not follow it).
             m_scene->SetHeadColumn01 ((float) worker.GetCarriageCol() / (float) PrinterGrid::kDotsPerRow);
 
-            // Front-panel status lamps carry fixed per-lamp meanings (see
-            // Printer3DScene::LampRole): Power + Select sit steady-lit while the
-            // emulated printer is powered + online, while Print Quality (draft) and
-            // the red fault lamp stay dark. They no longer pulse together with the
-            // receive activity -- the carriage motion and sound convey that.
+            // Each front-panel lamp has its meaning on the real machine (see
+            // PrinterLampRole): Power and Select are steady while the emulated
+            // printer is powered and online, the left print quality lamp shows
+            // draft, and the red Error lamp is dark. Receive activity shows in
+            // the carriage motion and sound, not in the lamps.
             m_scene->SetLeds (/*online*/ true, /*error*/ false);
         }
 
