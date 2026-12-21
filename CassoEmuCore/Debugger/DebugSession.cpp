@@ -43,6 +43,15 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts  (std::make_unique<Parts> (target, *this)),
     m_state  (initialState)
 {
+    //  A machine already running when the debugger opens is in a run that
+    //  began, as far as the debugger knows, here.
+    if (initialState != RunState::Paused)
+    {
+        m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
+        GetLocalTime (&m_runStartTime);
+    }
+
     SetFilter (&m_parts->hookFilter);
 
     m_target.SetStopConditions               (this);
@@ -680,7 +689,6 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
-    NoteStopCycle();
     UpdateHookInstalled();
     m_parts->callRecords.Settle();
 
@@ -691,24 +699,6 @@ void DebugSession::OnUserPaused()
     m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     stop.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (stop);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebugSession::NoteStopCycle
-//
-//  The machine stopped here, so the stop before becomes the previous one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebugSession::NoteStopCycle()
-{
-    m_previousStopCycle = m_lastStopCycle;
-    m_lastStopCycle     = m_target.GetHistoryCycleCount();
 }
 
 
@@ -731,7 +721,9 @@ void DebugSession::OnUserResumed()
         return;
     }
 
-    m_state = RunState::FreeRunning;
+    m_state         = RunState::FreeRunning;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
     UpdateHookInstalled();
     m_sink.OnResumed();
 }
@@ -812,7 +804,6 @@ void DebugSession::OnStopped (const StopEvent & stop)
     m_lastStopBreakpoint = event.breakpointId;
     m_lastStopText       = AppleWinFormatter::FormatStop (event);
     m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
-    NoteStopCycle();
     m_parts->callRecords.NoteStopPc (event.pc);
 
     m_parts->stops.OnStopped();
@@ -1040,6 +1031,24 @@ bool DebugSession::TryPeek (Word address, Byte & value) const
 bool DebugSession::TryPeekIo (Word address, Byte & value) const
 {
     return m_target.TryPeekIo (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::GetNumberSyntax
+//
+//  The console's mode, so a value typed in a dialog reads as it would in the
+//  console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+NumberSyntax DebugSession::GetNumberSyntax() const
+{
+    return CommandModeHelp::GetNumberSyntax (GetLineMode());
 }
 
 
@@ -1378,7 +1387,9 @@ void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
 
     m_parts->stops.OnRunStarting();
 
-    m_state = isStep ? RunState::Stepping : RunState::DebugRun;
+    m_state         = isStep ? RunState::Stepping : RunState::DebugRun;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
     UpdateHookInstalled();
 
     hr = m_parts->countedSteps.Begin (m_target, request);
@@ -1683,6 +1694,8 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.runNotice          = m_runNotice;
     out.traceMarkStart   = m_traceMarks.start;
     out.traceMarkEnd     = m_traceMarks.end;
+    out.runStartCycle    = m_runStartCycle;
+    out.runStartTime     = m_runStartTime;
     out.searchResults    = m_searchResults;
     out.searchRegions    = m_searchRegions;
     out.searchSerial     = m_searchSerial;
@@ -1750,6 +1763,8 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_runNotice          = view.runNotice;
     m_traceMarks.start = view.traceMarkStart;
     m_traceMarks.end   = view.traceMarkEnd;
+    m_runStartCycle    = view.runStartCycle;
+    m_runStartTime     = view.runStartTime;
     m_searchResults    = view.searchResults;
     m_searchRegions    = view.searchRegions;
     m_searchSerial     = view.searchSerial;

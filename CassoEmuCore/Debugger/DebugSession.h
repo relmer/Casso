@@ -292,10 +292,12 @@ public:
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
     const std::string & GetLastStopText       () const { return m_lastStopText; }
 
-    //  The cycle on history's clock the run up to now began at: the stop
-    //  before this one while paused, the last stop while running, and 0
-    //  before any.
-    uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
+    //  The cycle on history's clock the last run, or the one under way,
+    //  began at; 0 before any.
+    uint64_t            GetLastRunStart       () const { return m_runStartCycle; }
+
+    //  The local time the last run began at.
+    const SYSTEMTIME  & GetLastRunStartTime   () const { return m_runStartTime; }
 
     //  The cycles HISTORY MARK START and END set, which HISTORY SAVE MARKS
     //  spans; either is absent until set.
@@ -417,10 +419,11 @@ public:
     bool      TryGetRegister     (const std::string & name, Word & value) const override;
     bool      TryPeek            (Word address, Byte & value) const override;
     bool      TryPeekIo          (Word address, Byte & value) const override;
-    bool      TryResolveSymbol   (const std::string & name, Word & address) const override;
-    uint64_t  GetSymbolRevision  (const std::string & name) const override;
-    bool      IsCExpression      (const std::string & text) const override;
-    HRESULT   EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
+    bool          TryResolveSymbol   (const std::string & name, Word & address) const override;
+    NumberSyntax  GetNumberSyntax    () const override;
+    uint64_t      GetSymbolRevision  (const std::string & name) const override;
+    bool          IsCExpression      (const std::string & text) const override;
+    HRESULT       EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
@@ -437,7 +440,6 @@ private:
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
     void     UpdateHookInstalled     ();
-    void     NoteStopCycle           ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
     void     PauseForNextStep        () override;
@@ -510,8 +512,8 @@ private:
     StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
     std::string                           m_lastStopText;      // the last stop's reason, as the console reports it
-    uint64_t                              m_lastStopCycle     = 0;
-    uint64_t                              m_previousStopCycle = 0;
+    uint64_t                              m_runStartCycle     = 0;
+    SYSTEMTIME                            m_runStartTime      = {};
     TraceMarks                            m_traceMarks;
 
     std::optional<PendingScript>  m_pendingScript;

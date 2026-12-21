@@ -70,6 +70,23 @@ int DxuiRadioGroup::HitTest (int x, int y) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetLabelLeft
+//
+//  Where an option's label begins, for text lined up under it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DxuiRadioGroup::GetLabelLeft (int index) const
+{
+    return m_options[(size_t) index].rect.left + (int) std::ceil (m_scaler.ToPxf (kBoxSizeDip + kLabelGapDip));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetLabelRight
 //
 //  Where an option's label ends, for a control placed just past it.

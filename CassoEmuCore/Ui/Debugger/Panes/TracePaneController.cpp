@@ -5,6 +5,7 @@
 #include "Ui/Debugger/SessionActions.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/BreakpointDefinitionCheck.h"
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -13,6 +14,7 @@
 #include "Ui/Debugger/Panes/TraceFindView.h"
 #include "Ui/Debugger/Panes/TracePane.h"
 #include "Ui/Debugger/TraceSaveDialog.h"
+#include "Debugger/AccessHeatMap.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/Channel/Win32HostPathResolver.h"
 
@@ -450,13 +452,14 @@ void TracePaneController::Save()
     const DebuggerViewSnapshot            * snapshot  = m_latest.Get();
     HWND                                    owner     = m_paneRouting.GetOwnerHwnd();
     std::optional<TraceSaveDialog::Fields>  fields;
-    TraceSaveDialog::Fields                 initial   = TraceSaveDialog::GetInitialFields (true);
+    TraceSaveDialog::Fields                 initial   = TraceSaveDialog::GetInitialFields (true, false);
     TraceSaveDialog::Marks                  marks;
     DebuggerAction                          action;
     std::wstring                            error;
     std::wstring                            documents;
     Win32HostPathResolver                   resolver;
     SYSTEMTIME                              now       = {};
+    std::error_code                         ec;
 
 
 
@@ -466,14 +469,39 @@ void TracePaneController::Save()
     //  so a save doesn't replace the last one.
     if (m_traceFolder.empty() && resolver.TryGetKnownFolder (HostKnownFolder::Documents, documents))
     {
-        m_traceFolder = documents;
+        m_traceFolder = std::filesystem::path (documents) / L"Casso";
     }
+
+    //  The folder is made here so Browse opens in it and the save finds it.
+    std::filesystem::create_directories (m_traceFolder, ec);
 
     GetLocalTime (&now);
     initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
 
-    marks.start = snapshot->trace.markStart;
-    marks.end   = snapshot->trace.markEnd;
+    marks.start         = snapshot->trace.markStart;
+    marks.end           = snapshot->trace.markEnd;
+    marks.startWallTime = snapshot->trace.markStartWallTime;
+    marks.endWallTime   = snapshot->trace.markEndWallTime;
+    marks.runStart      = snapshot->trace.runStart;
+    marks.runStartTime  = snapshot->trace.runStartTime;
+    marks.historyBegin  = snapshot->history.hasHistory ? snapshot->history.beginCycle : 0;
+    marks.stopCycle     = snapshot->history.cycle;
+
+    //  A filter's names are checked against the symbols of this snapshot.
+    marks.checkFilter = [kept = m_latest.GetShared()] (const std::string & text)
+    {
+        return BreakpointDefinitionCheck::GetConditionError (text, *kept);
+    };
+
+    if (TraceSaveDialog::HasMarkedSpan (marks))
+    {
+        initial.range = TraceSaveDialog::Range::Marks;
+    }
+
+    //  The most entries, and the most frames, there are to save.
+    marks.entryCount = snapshot->trace.total;
+    marks.frameCount = snapshot->history.hasHistory ? (snapshot->history.cycle - snapshot->history.beginCycle) / AccessHeatMap::kCyclesPerFrame + 1
+                                                   : TraceSaveDialog::kMaxNumber;
 
     //  HITS takes an address breakpoint.
     for (const DebuggerViewSnapshot::BreakpointLine & line : snapshot->breakpoints)
@@ -509,6 +537,7 @@ void TracePaneController::Save()
     hr            = TraceSaveDialog::TryMakeSave (SourcePathList::WideToUtf8 (fields->path), *fields, m_latest.GetMode(), action, error) ? S_OK : E_FAIL;
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
+    action.isSavedFileOffered = true;
     m_paneCommands.RunAction (action);
 
 Error:

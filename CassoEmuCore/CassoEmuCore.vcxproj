@@ -353,6 +353,7 @@
     <ClCompile Include="Ui\Debugger\UndoText.cpp" />
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
@@ -427,6 +428,7 @@
     <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
     <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceSavedInfobar.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
@@ -2282,6 +2284,7 @@
     <ClInclude Include="Ui\Debugger\UndoText.h" />
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
@@ -2398,6 +2401,7 @@
     <ClInclude Include="Ui\Debugger\Panes\CInfoVisibility.h" />
     <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
+    <ClInclude Include="Ui\Debugger\TraceSavedInfobar.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />

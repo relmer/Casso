@@ -268,13 +268,17 @@ struct DebuggerViewSnapshot
     //  symbol and instruction filled.
     struct TraceState
     {
-        bool                      isOn  = false;
-        uint64_t                  total = 0;
-        uint64_t                  first = 0;
+        bool                      isOn              = false;
+        uint64_t                  total             = 0;
+        uint64_t                  first             = 0;
         std::vector<TraceRecord>  entries;
         std::vector<TraceRecord>  next;
-        std::optional<uint64_t>   markStart;    // the HISTORY MARK cycles
+        std::optional<uint64_t>   markStart;   // the HISTORY MARK cycles
         std::optional<uint64_t>   markEnd;
+        uint64_t                  markStartWallTime = 0;   // their host times, UTC FILETIME; 0 when unknown
+        uint64_t                  markEndWallTime   = 0;
+        uint64_t                  runStart          = 0;   // the cycle the last run began at
+        SYSTEMTIME                runStartTime      = {};   // the local time it began at
     };
 
     Word                         pc     = 0;
@@ -319,6 +323,8 @@ struct DebuggerViewSnapshot
     uint32_t                     actionReplySerial  = 0;
     std::wstring                 actionReplyPane;
     bool                         isActionReplyBoxed = false;
+    std::wstring                 savedFile;               // the file an action saved, which the window offers to open
+    uint32_t                     savedFileSerial    = 0;
     bool                         isActionReplyError = false;
 
     //  The cards' and ports' bus registers, for the operand tips.

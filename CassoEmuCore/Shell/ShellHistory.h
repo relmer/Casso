@@ -89,6 +89,10 @@ public:
     //  while the machine has not moved since it landed.
     HistoryStatus   GetStatus          ();
 
+    //  The host time the machine was at `cycle` live, UTC FILETIME; 0 when
+    //  unknown.
+    uint64_t        GetWallTimeAt      (uint64_t cycle) const;
+
     //  The caption's replay note, updated with the machine on the CPU thread
     //  and read on any thread.
     void            UpdateCaption      ();

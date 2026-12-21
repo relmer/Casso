@@ -111,6 +111,8 @@ private:
     uint32_t                                     m_actionReplySerial  = 0;
     std::wstring                                 m_actionReplyPane;
     bool                                         m_isActionReplyBoxed = false;
+    std::wstring                                 m_savedFile;
+    uint32_t                                     m_savedFileSerial    = 0;
     bool                                         m_isActionReplyError = false;
     BreakpointHistory                            m_breakpointHistory;
     std::shared_ptr<TraceFindProgress>           m_findProgress       = std::make_shared<TraceFindProgress>();

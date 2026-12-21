@@ -3,6 +3,7 @@
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
+#include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -200,6 +201,18 @@ void DebuggerWindow::UpdateStatusBar()
         }
 
         m_actionReplySerial = m_latest.Get()->actionReplySerial;
+    }
+
+    //  A trace the dialog saved raises the infobar that opens it.
+    if (m_latest.Get() != nullptr && m_savedFileSerial != m_latest.Get()->savedFileSerial)
+    {
+        if (m_savedFileSerial.has_value() && !m_latest.Get()->savedFile.empty())
+        {
+            m_traceSaved->Show (m_latest.Get()->savedFile);
+            OnInfobarChanged();
+        }
+
+        m_savedFileSerial = m_latest.Get()->savedFileSerial;
     }
 
     if (m_statusBar == nullptr)

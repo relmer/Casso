@@ -948,6 +948,21 @@ HistoryStatus ShellHistory::GetStatus()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellHistory::GetWallTimeAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ShellHistory::GetWallTimeAt (uint64_t cycle) const
+{
+    return (m_reverseHost != nullptr) ? m_reverseHost->GetController().GetTimeline().GetWallTimeAt (cycle) : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellHistory::SyncHeat
 //
 //  CPU thread. Attached, the debugger's heat map keeps its counts in the

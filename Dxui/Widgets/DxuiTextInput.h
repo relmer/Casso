@@ -79,6 +79,11 @@ public:
     void  SetOnChange           (ChangeFn fn)                 { m_change = std::move (fn); }
     void  SetHwnd               (HWND hwnd)                   { m_hwnd = hwnd; }
 
+    //  Draws the field's edge in the theme's error color, for text the
+    //  host can't use.
+    void  SetError (bool error)                        { m_hasError = error; }
+    bool  HasError () const                            { return m_hasError; }
+
     //  Called when the focus moves off the field.
     void  SetOnFocusLost (std::function<void()> fn)   { m_focusLost = std::move (fn); }
 
@@ -279,6 +284,7 @@ private:
     size_t                    m_anchor            = 0;
     bool                      m_focused           = false;
     bool                      m_enabled           = true;
+    bool                      m_hasError          = false;
     bool                      m_hover             = false;
     bool                      m_dragging          = false;
     bool                      m_chromeless        = false;

@@ -129,6 +129,9 @@ public:
     //  test's is, opens nothing.
     virtual void  OpenDebuggerFile        (const std::wstring & path)      { (void) path; }
 
+    //  Opens a file in the app Windows opens its type with.
+    virtual void  OpenDebuggerFileInApp   (const std::wstring & path)      { (void) path; }
+
     virtual void  OnDebuggerWindowClosed  ()                               = 0;
 
     //  Detach: the close that follows leaves the machine running with the

@@ -38,8 +38,16 @@ namespace DebuggerTests
 
         TEST_METHOD (SinceTheLastStopIsChosenWhileStopped)
         {
-            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true).range);
-            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false).range);
+            Assert::AreEqual ((int) Range::SinceStop, (int) TraceSaveDialog::GetInitialFields (true,  false).range);
+            Assert::AreEqual ((int) Range::Newest,    (int) TraceSaveDialog::GetInitialFields (false, false).range);
+        }
+
+
+
+        TEST_METHOD (TheMarksAreChosenWhenBothAreSet)
+        {
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (true,  true).range);
+            Assert::AreEqual ((int) Range::Marks, (int) TraceSaveDialog::GetInitialFields (false, true).range);
         }
 
 
@@ -132,30 +140,66 @@ namespace DebuggerTests
 
 
 
-        TEST_METHOD (TheNumberFieldIsLabeledForTheChoice)
+        TEST_METHOD (ANumberOutsideItsRangeHasTheRange)
         {
-            Assert::AreEqual (std::wstring (L"Entries"),    TraceSaveDialog::GetNumberLabel (Range::Newest));
-            Assert::IsTrue   (TraceSaveDialog::GetNumberLabel (Range::Hits).empty(),   L"the breakpoint list in its place");
-            Assert::AreEqual (std::wstring (L"Frames"),     TraceSaveDialog::GetNumberLabel (Range::Frames));
-            Assert::IsTrue   (TraceSaveDialog::GetNumberLabel (Range::SinceStop).empty(), L"no number");
-            Assert::IsTrue   (TraceSaveDialog::GetNumberLabel (Range::Marks).empty(),     L"the marks in its place");
-            Assert::IsFalse  (TraceSaveDialog::GetNumberPlaceholder (Range::Frames).empty());
+            std::wstring  expected = L"Enter a number from 1 to 100.";
+
+
+
+            Assert::IsTrue   (TraceSaveDialog::GetNumberError (Range::Newest, L"",    100).empty(), L"blank is every entry");
+            Assert::IsTrue   (TraceSaveDialog::GetNumberError (Range::Newest, L"100", 100).empty());
+            Assert::AreEqual (expected, TraceSaveDialog::GetNumberError (Range::Newest, L"101", 100));
+            Assert::AreEqual (expected, TraceSaveDialog::GetNumberError (Range::Newest, L"0",   100));
+            Assert::AreEqual (expected, TraceSaveDialog::GetNumberError (Range::Frames, L"",    100));
+        }
+
+
+
+        TEST_METHOD (TheMarkedSpanNeedsBothMarksInOrder)
+        {
+            TraceSaveDialog::Marks  marks;
+
+
+
+            marks.start = 100;
+            Assert::IsFalse (TraceSaveDialog::HasMarkedSpan (marks), L"no end");
+
+            marks.end = 50;
+            Assert::IsFalse (TraceSaveDialog::HasMarkedSpan (marks), L"end before start");
+
+            marks.end = 200;
+            Assert::IsTrue  (TraceSaveDialog::HasMarkedSpan (marks));
+        }
+
+
+
+        TEST_METHOD (EachChoiceIsASentence)
+        {
+            Assert::AreEqual (std::wstring (L"The most recent"), TraceSaveDialog::GetRangeText (Range::Newest).first);
+            Assert::AreEqual (std::wstring (L"entries"),         TraceSaveDialog::GetRangeText (Range::Newest).second);
+            Assert::AreEqual (std::wstring (L"frames of video at 59.92 fps"), TraceSaveDialog::GetRangeText (Range::Frames).second);
+            Assert::IsTrue   (TraceSaveDialog::GetRangeText (Range::Marks).second.empty());
         }
 
 
 
         TEST_METHOD (TheMarksShowTheirCyclesOrThatTheyAreNotSet)
         {
-            TraceSaveDialog::Marks  marks;
-            std::wstring            text;
+            TraceSaveDialog::Marks       marks;
+            std::array<std::wstring, 3>  line;
 
 
 
             marks.start = 1023000;
-            text        = TraceSaveDialog::GetMarksText (marks, L"en-US");
+            line        = TraceSaveDialog::GetMarkLine (marks, true, L"en-US");
 
-            Assert::IsTrue (text.find (L"Start at cycle 1023000") != std::wstring::npos, text.c_str());
-            Assert::IsTrue (text.find (L"End not set")            != std::wstring::npos, text.c_str());
+            Assert::AreEqual (std::wstring (L"Start"),             line[0]);
+            Assert::AreEqual (std::wstring (L"cycle 1,023,000"),   line[2]);
+
+            line = TraceSaveDialog::GetMarkLine (marks, false, L"en-US");
+            Assert::AreEqual (std::wstring (L"End"),     line[0]);
+            Assert::AreEqual (std::wstring (L"not set"), line[1]);
+            Assert::IsTrue   (line[2].empty());
         }
 
 
@@ -183,6 +227,47 @@ namespace DebuggerTests
             Assert::IsTrue  (TraceSaveDialog::GetFilterError (L"").empty(),       L"no filter");
             Assert::IsTrue  (TraceSaveDialog::GetFilterError (L"X == 0").empty());
             Assert::IsFalse (TraceSaveDialog::GetFilterError (L"((").empty());
+        }
+
+
+
+        TEST_METHOD (AFilterNameTheCheckRefusesHasItsReason)
+        {
+            TraceSaveDialog::Marks  marks;
+            std::wstring            error;
+
+
+
+            marks.checkFilter = [] (const std::string & text) { return text.find ("zxcv") != std::string::npos ? std::string ("zxcv is not defined.") : std::string(); };
+
+            Assert::IsTrue (TraceSaveDialog::GetFilterError (L"A < 10", &marks).empty());
+
+            error = TraceSaveDialog::GetFilterError (L"zxcv < 10", &marks);
+            Assert::IsTrue (error.find (L"zxcv is not defined.") != std::wstring::npos, error.c_str());
+        }
+
+
+
+        TEST_METHOD (TheLastRunShowsItsStartOrNothing)
+        {
+            TraceSaveDialog::Marks  marks;
+            std::wstring            text;
+
+
+
+            Assert::IsTrue (TraceSaveDialog::GetRunText (marks, L"en-US").empty());
+
+            marks.runStart                   = 1000000;
+            marks.stopCycle                  = 1023000;
+            marks.runStartTime.wHour         = 19;
+            marks.runStartTime.wMinute       = 35;
+            marks.runStartTime.wSecond       = 24;
+            marks.runStartTime.wMilliseconds = 7;
+            text                             = TraceSaveDialog::GetRunText (marks, L"en-US");
+            Assert::AreEqual (std::wstring (L"7:35:24 PM, cycle 1,000,000"), text);
+
+            marks.historyBegin = 2000000;
+            Assert::IsTrue (TraceSaveDialog::GetRunText (marks, L"en-US").empty(), L"a run that began before the oldest entry");
         }
 
 

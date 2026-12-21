@@ -315,6 +315,7 @@ public:
     }
 
     void    OpenDebuggerFile   (const std::wstring & path) override;
+    void    OpenDebuggerFileInApp (const std::wstring & path) override;
 
     // Makes the controller the shell's debugger: the shell's debug pointers
     // at it, and the session's requests routed to the CPU thread.

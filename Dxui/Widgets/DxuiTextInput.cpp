@@ -572,6 +572,12 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         }
     }
 
+    if (m_hasError && m_theme != nullptr)
+    {
+        edgeArgb  = m_theme->ErrorForeground();
+        focusArgb = edgeArgb;
+    }
+
     //  Over another control's text, the fill goes through the text renderer,
     //  which draws after every painter fill and would otherwise show that
     //  text through the field. It is two bands that stop short of the

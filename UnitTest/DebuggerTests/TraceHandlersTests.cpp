@@ -238,7 +238,7 @@ namespace DebuggerTests
 
 
 
-        TEST_METHOD (Save_LastIsFromTheLastStop)
+        TEST_METHOD (Save_LastIsFromTheRunStart)
         {
             Rig        rig;
             StopEvent  stop;
@@ -249,7 +249,7 @@ namespace DebuggerTests
 
             rig.target.cycleCount = 60;
             stop.reason           = StopReason::Pause;
-            rig.target.Stop (stop);
+            rig.session.OnUserResumed();
 
             rig.target.cycleCount = 147;
             rig.target.Stop (stop);

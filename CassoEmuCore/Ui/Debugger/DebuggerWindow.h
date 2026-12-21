@@ -101,6 +101,7 @@ class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
 class Cc65NoticeInfobar;
+class TraceSavedInfobar;
 class TracePaneController;
 
 
@@ -337,6 +338,7 @@ protected:
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+    TraceSavedInfobar  * GetTraceSavedForTest () const { return m_traceSaved.get(); }
 
     DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
     RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
@@ -809,8 +811,9 @@ private:
 
     //  The infobar under the menu bar for a cc65 debug file with C symbols.
     std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    std::unique_ptr<TraceSavedInfobar>      m_traceSaved;
     void                                    ApplyCc65Notice      ();
-    void                                    OnCc65NoticeChanged  ();
+    void                                    OnInfobarChanged     ();
 
     //  The window's parts the find widgets reach (IFindWidgetHost).
     IDxuiFindTarget      * GetFindView      (const std::wstring & pane) const override;
@@ -850,6 +853,7 @@ private:
     //  m_isAfterDialog is set once a modal dialog closes, until the next
     //  input event, so an action the dialog ran is known as the dialog's.
     std::optional<uint32_t>               m_actionReplySerial;
+    std::optional<uint32_t>               m_savedFileSerial;
     DxuiTimedInfoBar                    * m_replyBanner         = nullptr;
     std::wstring                          m_replyBannerPane;
     std::optional<std::wstring>           m_pendingReplyBox;
