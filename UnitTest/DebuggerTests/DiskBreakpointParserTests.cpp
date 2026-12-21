@@ -167,9 +167,9 @@ namespace DebuggerTests
 
         TEST_METHOD (WhatBpsaveWritesReadsBackTheSame)
         {
-            for (const char * arguments : { "D1 READ 11 0", "READ * F PASSED", "ADDRESS 3 BADSUM", "HEAD T 11:12 BUMP", "HEAD HALF",
-                                            "WRITE QT 10:20", "WRITE 11 0 ADDR D4 AA 96", "WRITE BLOCKED", "DOS 11 F", "BLOCK 2 PASSED",
-                                            "DOS 11 F WRITTEN", "BLOCK 2 EITHER PASSED",
+            for (const char * arguments : { "D1 READ 11 0", "READ * 0F PASSED", "ADDRESS 3 BADSUM", "HEAD T 11:12 BUMP", "HEAD HALF",
+                                            "WRITE QT 10:20", "WRITE 11 0 ADDR D4 AA 96", "WRITE BLOCKED", "DOS 11 0F", "BLOCK 2 PASSED",
+                                            "DOS 11 0F WRITTEN", "BLOCK 2 EITHER PASSED",
                                             "RWTS 11 0 READ", "DRIVER BLOCK 2 FORMAT", "MOTOR STOPPED", "D2 SELECT EVERY", "INSERT", "EJECT",
                                             "READ 0 0 ADDR D4 AA ?? SECTORS 13" })
             {

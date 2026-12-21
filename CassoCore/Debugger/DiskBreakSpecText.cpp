@@ -70,9 +70,9 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
     case DiskEvent::WritePrologue:  text += "WRITE";   AddNumbers ({ spec.track, spec.sector }, text);                          break;
     case DiskEvent::WriteBlocked:   text += "WRITE BLOCKED";                                                                      break;
     case DiskEvent::DosSector:      text += "DOS";     AddNumbers ({ spec.track, spec.sector }, text);                          break;
-    case DiskEvent::ProDosBlock:    text += std::format ("BLOCK {:X}", spec.block.value_or (0));                                  break;
+    case DiskEvent::ProDosBlock:    text += "BLOCK " + FormatHex (spec.block.value_or (0));                                  break;
     case DiskEvent::RwtsCall:       text += "RWTS";    AddFields  (spec, text);                                                   break;
-    case DiskEvent::DriverCall:     text += "DRIVER";  text += spec.block.has_value() ? std::format (" BLOCK {:X}", *spec.block) : std::string();  break;
+    case DiskEvent::DriverCall:     text += "DRIVER";  text += spec.block.has_value() ? " BLOCK " + FormatHex (*spec.block) : std::string();  break;
     case DiskEvent::Motor:          text += "MOTOR";                                                                              break;
     case DiskEvent::DriveSelect:    text += "SELECT";                                                                             break;
     case DiskEvent::Inserted:       text += "INSERT";                                                                             break;
@@ -107,6 +107,28 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskBreakSpecText::FormatHex
+//
+//  A number in hex that begins with a digit, so the command parser reads it
+//  as a number and never as the A register or a symbol.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskBreakSpecText::FormatHex (uint32_t value)
+{
+    std::string  text = std::format ("{:X}", value);
+
+
+
+    return (text[0] > '9') ? "0" + text : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskBreakSpecText::AddNumbers
 //
 //  Each number in hex after a space; a sector read, a written prologue and a
@@ -118,7 +140,7 @@ void DiskBreakSpecText::AddNumbers (std::initializer_list<std::optional<Byte>> n
 {
     for (const std::optional<Byte> & number : numbers)
     {
-        text += number.has_value() ? std::format (" {:X}", *number) : std::string (" *");
+        text += number.has_value() ? " " + FormatHex (*number) : std::string (" *");
     }
 }
 
@@ -149,7 +171,7 @@ void DiskBreakSpecText::AddFields (const DiskBreakSpec & spec, std::string & tex
 
     for (size_t i = 0; i < count; i++)
     {
-        text += fields[i].has_value() ? std::format (" {:X}", *fields[i]) : std::string (" *");
+        text += fields[i].has_value() ? " " + FormatHex (*fields[i]) : std::string (" *");
     }
 }
 
@@ -180,8 +202,8 @@ void DiskBreakSpecText::AddRange (const DiskBreakSpec & spec, std::string & text
     }
     else if (spec.head == DiskHeadFilter::Range)
     {
-        text += std::format (" {} {:X}", spec.isWholeTracks ? "T" : "QT", first);
-        text += (last != first) ? std::format (":{:X}", last) : std::string();
+        text += std::format (" {} {}", spec.isWholeTracks ? "T" : "QT", FormatHex ((uint32_t) first));
+        text += (last != first) ? ":" + FormatHex ((uint32_t) last) : std::string();
     }
 }
 
