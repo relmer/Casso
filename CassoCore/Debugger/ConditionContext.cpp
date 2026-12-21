@@ -58,7 +58,9 @@ bool ConditionContext::IsMet (
 //  A condition with a C variable in it is evaluated as C. One that fails
 //  is met, so the program stops with the reason in error. A condition that
 //  only C's grammar accepts, with no C variable of the loaded program in it,
-//  is not met, as a classic condition that fails is not.
+//  cannot be evaluated: the C debug information it was written for is not
+//  loaded, or was turned off when the program changed. It is met too, with
+//  the reason in error, since a breakpoint that never stops reports nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -89,7 +91,8 @@ bool ConditionContext::IsMet (
 
     if (condition.isC && !isC)
     {
-        return false;
+        error = std::format ("The condition {} is a C expression, and no C debug information for it is loaded.", condition.text);
+        return true;
     }
 
     if (isC)

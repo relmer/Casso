@@ -212,6 +212,30 @@ namespace DebuggerTests
 
 
 
+        //  A condition only C's grammar reads, with the C debug information
+        //  it was written for not loaded, stops with the reason too.
+        TEST_METHOD (CConditionWithNoDebugInformation_StopsWithTheReason)
+        {
+            int                    nextId  = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            Expression             cOnly;
+            std::string            error;
+            int                    hitId   = -1;
+
+
+
+            Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseCondition ("grid[1][2] == 60", cOnly, error));
+            Assert::IsTrue   (cOnly.isC);
+
+            table.AddAddress (0x1000, 0x1000, cOnly);
+
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::IsTrue   (table.GetLastConditionError().find ("no C debug information") != std::string::npos);
+        }
+
+
+
         TEST_METHOD (OpcodeBrkAndCondition_Match)
         {
             int                    nextId  = 0;
