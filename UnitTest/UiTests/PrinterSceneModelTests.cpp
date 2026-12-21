@@ -57,6 +57,7 @@ public:
         { "head_anchor",    { -100.0f, 179.0f, kMarkerZ }, { 100.0f, 181.0f, kMarkerZ + 4.0f } },
         { "front_anchor",   {   -0.5f,   1.5f, kMarkerZ }, {   0.5f,   2.5f, kMarkerZ + 1.0f } },
         { "brand_anchor",   { -180.0f,   1.5f, kMarkerZ }, { -178.0f,  2.5f, kMarkerZ + 1.0f } },
+        { "ground_anchor",  { -190.0f,  10.0f, kMarkerZ }, { 190.0f, 250.0f, kMarkerZ + 0.5f } },
     };
 
     static constexpr size_t  kVertsPerBox = 36;
@@ -317,6 +318,44 @@ public:
             Assert::IsTrue (model.GetClearVerts().empty());
             Assert::IsTrue (model.GetLampVerts().empty());
         }
+    }
+
+    TEST_METHOD (Ground_Marker_Sets_The_Footprint)
+    {
+        PrinterSceneModel  model;
+        HRESULT            hr     = Load (model);
+        float              lo[2]  = {};
+        float              hi[2]  = {};
+
+
+
+        Assert::AreEqual (S_OK, hr);
+
+        model.GetFootprintMin (lo);
+        model.GetFootprintMax (hi);
+
+        Assert::AreEqual (-190.0f, lo[0]);
+        Assert::AreEqual ( 190.0f, hi[0]);
+        Assert::AreEqual (  10.0f, lo[1]);
+        Assert::AreEqual ( 250.0f, hi[1]);
+    }
+
+    TEST_METHOD (Footprint_Without_A_Ground_Marker_Comes_From_The_Body)
+    {
+        PrinterSceneModel  model;
+        HRESULT            hr     = Load (model, "ground_anchor");
+        float              lo[2]  = {};
+        float              hi[2]  = {};
+
+
+
+        Assert::AreEqual (S_OK, hr);
+
+        model.GetFootprintMin (lo);
+        model.GetFootprintMax (hi);
+
+        Assert::AreEqual (-200.0f, lo[0]);
+        Assert::AreEqual ( 200.0f, hi[0]);
     }
 
     TEST_METHOD (Missing_Head_Parts_Still_Load)

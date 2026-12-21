@@ -48,7 +48,8 @@ the cartridge, the bail's arms, and the legends' size.
 
 The renderer identifies parts by these material prefixes: case*, cover,
 platen, head_* and ribbon_* (moved with the head), lamp_*, and the markers
-front_anchor, brand_anchor, paper_anchor, and head_anchor. Every other part
+front_anchor, brand_anchor, paper_anchor, head_anchor, and ground_anchor.
+Every other part
 is drawn opaque.
 """
 
@@ -260,10 +261,15 @@ for k in range(5):
     fx = -11.0 + k * 5.5
     m.add(f"head_fin{k}", head_box(fx - 0.6, -25.0, 16.0, fx + 0.6, -9.0, 18.5), FIN_RGB)
 
-CART_Y0, CART_Y1 = -60.0, -28.0
+CART_HW          = 72.0
+CART_Y0, CART_Y1 = -66.0, -28.0
 CART_Z0, CART_Z1 = -24.0, -12.0
-m.add("ribbon_cartridge", head_box(-55.0, CART_Y0, CART_Z0, 55.0, CART_Y1, CART_Z1)
+m.add("ribbon_cartridge", head_box(-CART_HW, CART_Y0, CART_Z0, CART_HW, CART_Y1, CART_Z1)
       .edges("|Z").fillet(6.0).edges(">Z").fillet(1.5), CART_RGB)
+# The ribbon advance knob on the cassette's lid.
+KNOB_X, KNOB_Y = -CART_HW + 22.0, (CART_Y0 + CART_Y1) * 0.5
+m.add("ribbon_knob", cq.Workplane("XY").circle(7.0).extrude(3.5)
+      .translate((KNOB_X, PAPER_Y + KNOB_Y, PLATEN_Z + CART_Z1)).edges(">Z").fillet(0.8), SLED_RGB)
 for k, sx in enumerate((-1, 1)):
     xa, xb = sorted((sx * (RIBBON_HW + 1.0), sx * (RIBBON_HW + 7.0)))
     arm    = head_box(xa, CART_Y1 - 4.0, CART_Z1 - 6.0, xb, -3.0, CART_Z1 + 2.0).edges("|Y").fillet(1.0)
@@ -338,7 +344,9 @@ frame = (box(-FRAME_HW, FRAME_Y0, SLAB_T - 0.5, FRAME_HW, CYL_Y, FRAME_TOP)
          .cut(box(-HOLE_HW, HOLE_Y0, 0, HOLE_HW, SLAB_D, FRAME_TOP + 1.0)))
 
 # Its dark floor and walls.
-m.add("well_floor", tilt(box(-HOLE_HW, HOLE_Y0, WELL_Z0 - 0.5, HOLE_HW, WELL_Y1, WELL_Z0)), WELL)
+# The liners sit inside the pocket, clear of its faces: a liner face in the
+# pocket's plane flickers against it.
+m.add("well_floor", tilt(box(-HOLE_HW, HOLE_Y0, WELL_Z0, HOLE_HW, WELL_Y1, WELL_Z0 + 0.5)), WELL)
 m.add("well_front", tilt(box(-HOLE_HW, HOLE_Y0, WELL_Z0, HOLE_HW, HOLE_Y0 + 0.6, LID_Z0)), WELL)
 m.add("well_rear", tilt(box(-HOLE_HW, WELL_Y1 - 0.6, WELL_Z0, HOLE_HW, WELL_Y1, SLAB_T)), WELL)
 for k, (xa, xb) in enumerate(((-HOLE_HW, -HOLE_HW + 0.6), (HOLE_HW - 0.6, HOLE_HW))):
@@ -488,6 +496,14 @@ m.add("paper_anchor", box(PCX - PAPER_W * 0.5, PAPER_Y - 0.25, PLATEN_Z - 0.25,
 m.add("head_anchor",  box(PCX - PRINT_W * 0.5, PAPER_Y - 0.5, PLATEN_Z - 0.2,
                           PCX + PRINT_W * 0.5, PAPER_Y - 0.1, PLATEN_Z + 0.2), HEAD_KD)
 
+# The contact shadow's footprint on the desk: the slab's width, from its
+# front edge back to the legs' feet. The legs stand outside the slab, so a
+# footprint measured from every part near the desk is a dark band past the
+# slab's sides.
+GROUND_MARGIN = 6.0
+m.add("ground_anchor", box(-HALF_W - GROUND_MARGIN, 0.0, -FOOT_H,
+                           HALF_W + GROUND_MARGIN, 255.0, -FOOT_H + 0.5), KD["front_anchor"])
+
 # --------------------------------------------------------------------- feet
 #
 # Two under the slab's front, two under each leg.
@@ -523,6 +539,8 @@ def check_clearance():
             bad.append((f"{p.name} touches the sheet", bb.ymax, bb.zmax))
         if bb.xmax + PRINT_W * 0.5 > HOLE_HW - 1.0:
             bad.append((f"{p.name} is outside the well", bb.xmax, bb.zmax))
+        if to_slab(bb.ymin, bb.zmin - FOOT_H)[0] < HOLE_Y0 + 1.0:
+            bad.append((f"{p.name} crosses the well's front wall", bb.ymin, bb.zmin))
     for y, z in paper_path():
         sy, sz = to_slab(y, z)
         r      = math.hypot(sy - CYL_Y, sz - CYL_Z)

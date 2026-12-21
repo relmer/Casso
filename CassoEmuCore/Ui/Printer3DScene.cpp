@@ -331,13 +331,8 @@ void Printer3DScene::SetLeds (bool online, bool error)
 
 float Printer3DScene::GetLampIntensity (PrinterLampRole role) const
 {
-    constexpr float  kStandardFrom = 1.0f / 3.0f;
-    constexpr float  kLetterFrom   = 2.0f / 3.0f;
-
-
-
-    bool   isDraft    = m_ledQuality01 < kStandardFrom;
-    bool   isLetter   = m_ledQuality01 >= kLetterFrom;
+    bool   isDraft    = m_quality == PrintQuality::Draft;
+    bool   isLetter   = m_quality == PrintQuality::NearLetter;
     bool   lit        = false;
 
 
@@ -649,6 +644,12 @@ Error:
 //  shortfall, so the printer's width stays in view at any window size;
 //  wider viewports use the authored framing.
 //
+//  A turned camera brings a corner of the printer toward the eye, where it
+//  would run past the view's edge. The field of view widens by as much as
+//  the printer's box needs to stay inside the sides and the bottom at the
+//  current orbit. The pans and the zoom are left out of that fit, so they
+//  move and magnify the fitted view.
+//
 //  The projection then maps the view into the paper rect's part of the
 //  target, and the viewport is the whole target. The occlusion pass reads
 //  its buffer by target pixel and rebuilds positions with the projection's
@@ -662,6 +663,7 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
     constexpr float  kFitAspect = 1.0f;
     constexpr float  kNearMm    = 10.0f;
     constexpr float  kFarMm     = 5000.0f;
+    constexpr float  kFitLimit  = 0.96f;
 
 
 
@@ -674,13 +676,33 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
     float   view[16]   = {};
     float   lens[16]   = {};
     float   toRect[16] = {};
+    float   fitTan     = std::tan (kFovY * 0.5f);
+    float   fitEye[3]  = {};
+    float   lo[3]      = {};
+    float   hi[3]      = {};
+    float   boxMin[3]  = {};
+    float   boxMax[3]  = {};
 
 
 
     if (aspect < kFitAspect)
     {
-        fovY = 2.0f * std::atan (std::tan (fovY * 0.5f) * (kFitAspect / aspect));
+        fovY    = 2.0f * std::atan (std::tan (fovY * 0.5f) * (kFitAspect / aspect));
+        fitTan *= kFitAspect / aspect;
     }
+
+    // The printer's box in world space: model Z is world Y and model Y is
+    // world -Z (see BuildWorld).
+    m_model.GetBoundsMin (lo);
+    m_model.GetBoundsMax (hi);
+
+    boxMin[0] = lo[0];  boxMin[1] = lo[2];  boxMin[2] = -hi[1];
+    boxMax[0] = hi[0];  boxMax[1] = hi[2];  boxMax[2] = -lo[1];
+
+    SceneOrbit::GetOrbitEye (s_kEye, s_kAt, m_orbitYaw, m_orbitPitch, s_kMinElevRad, s_kMaxElevRad, fitEye);
+
+    fovY = 2.0f * std::atan (std::tan (fovY * 0.5f)
+                             * SceneOrbit::GetFitScale (fitEye, s_kAt, boxMin, boxMax, fitTan, aspect, kFitLimit));
 
     BuildEye (eye, at, frame);
 

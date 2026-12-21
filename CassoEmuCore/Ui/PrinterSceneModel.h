@@ -112,6 +112,7 @@ public:
     static constexpr const char *  s_kpszHeadAnchor   = "head_anchor";
     static constexpr const char *  s_kpszFrontAnchor  = "front_anchor";
     static constexpr const char *  s_kpszBrandAnchor  = "brand_anchor";
+    static constexpr const char *  s_kpszGroundAnchor = "ground_anchor";
     static constexpr const char *  s_kpszHeadPrefix   = "head_";
     static constexpr const char *  s_kpszRibbonPrefix = "ribbon_";
 

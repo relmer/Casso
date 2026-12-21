@@ -57,4 +57,17 @@ public:
                                   float         minElevRad,
                                   float         maxElevRad,
                                   float         outEye[3]);
+
+    // How much the field of view's tangent has to grow for a world-space box
+    // to stay inside the view's sides and bottom edge, seen from `eye`
+    // looking at `at`. 1 when the box already fits. `limit` is the largest
+    // allowed distance from the view's center, as a fraction of the half
+    // view. The top edge is not tested.
+    static float  GetFitScale    (const float   eye[3],
+                                  const float   at[3],
+                                  const float   boxMin[3],
+                                  const float   boxMax[3],
+                                  float         tanHalfFovY,
+                                  float         aspect,
+                                  float         limit);
 };

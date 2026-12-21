@@ -846,10 +846,12 @@ void PrinterPanel::RefreshLive (PrinterWorker & worker, int64_t nowMs, bool forc
 
             // Each front-panel lamp has its meaning on the real machine (see
             // PrinterLampRole): Power and Select are steady while the emulated
-            // printer is powered and online, the left print quality lamp shows
-            // draft, and the red Error lamp is dark. Receive activity shows in
-            // the carriage motion and sound, not in the lamps.
+            // printer is powered and online, the print quality lamps follow
+            // the quality the guest selected, and the red Error lamp is dark.
+            // Receive activity shows in the carriage motion and sound, not in
+            // the lamps.
             m_scene->SetLeds (/*online*/ true, /*error*/ false);
+            m_scene->SetPrintQuality (worker.GetPrintQuality());
         }
 
         // The viewport follows the REVEALED edge, not the raster's -- so a paced

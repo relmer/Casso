@@ -146,4 +146,61 @@ public:
 
         Assert::AreEqual (100.0f * std::sin (0.1f), eye[1], 0.01f);
     }
+
+
+    TEST_METHOD (GetFitScale_BoxInsideTheView_IsOne)
+    {
+        const float  eye[3] = { 0.0f, 0.0f, 100.0f };
+        const float  at[3]  = { 0.0f, 0.0f, 0.0f };
+        const float  lo[3]  = { -10.0f, -10.0f, -10.0f };
+        const float  hi[3]  = {  10.0f,  10.0f,  10.0f };
+
+
+
+        Assert::AreEqual (1.0f, SceneOrbit::GetFitScale (eye, at, lo, hi, 1.0f, 1.0f, 0.9f));
+    }
+
+
+    TEST_METHOD (GetFitScale_BoxPastTheSide_BringsItToTheLimit)
+    {
+        // The nearest corners are 50 from the eye and 90 across: 1.8 half
+        // views at a tangent of 1, so the tangent doubles for a 0.9 limit.
+        const float  eye[3] = { 0.0f, 0.0f, 100.0f };
+        const float  at[3]  = { 0.0f, 0.0f, 0.0f };
+        const float  lo[3]  = { -90.0f, -1.0f, 0.0f };
+        const float  hi[3]  = {  90.0f,  1.0f, 50.0f };
+
+
+
+        Assert::AreEqual (2.0f, SceneOrbit::GetFitScale (eye, at, lo, hi, 1.0f, 1.0f, 0.9f), 0.001f);
+    }
+
+
+    TEST_METHOD (GetFitScale_BoxPastTheBottom_Grows_PastTheTop_DoesNot)
+    {
+        const float  eye[3]     = { 0.0f, 0.0f, 100.0f };
+        const float  at[3]      = { 0.0f, 0.0f, 0.0f };
+        const float  belowLo[3] = { -1.0f, -180.0f, 0.0f };
+        const float  belowHi[3] = {  1.0f,    0.0f, 0.0f };
+        const float  aboveLo[3] = { -1.0f,    0.0f, 0.0f };
+        const float  aboveHi[3] = {  1.0f,  180.0f, 0.0f };
+
+
+
+        Assert::AreEqual (2.0f, SceneOrbit::GetFitScale (eye, at, belowLo, belowHi, 1.0f, 1.0f, 0.9f), 0.001f);
+        Assert::AreEqual (1.0f, SceneOrbit::GetFitScale (eye, at, aboveLo, aboveHi, 1.0f, 1.0f, 0.9f));
+    }
+
+
+    TEST_METHOD (GetFitScale_CornerBehindTheEye_IsSkipped)
+    {
+        const float  eye[3] = { 0.0f, 0.0f, 100.0f };
+        const float  at[3]  = { 0.0f, 0.0f, 0.0f };
+        const float  lo[3]  = { -500.0f, 0.0f, 150.0f };
+        const float  hi[3]  = {  500.0f, 0.0f, 200.0f };
+
+
+
+        Assert::AreEqual (1.0f, SceneOrbit::GetFitScale (eye, at, lo, hi, 1.0f, 1.0f, 0.9f));
+    }
 };

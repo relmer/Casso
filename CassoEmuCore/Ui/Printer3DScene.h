@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Printer/PrinterTypes.h"
 #include "Ui/PrinterPaperPath.h"
 #include "Ui/PrinterSceneModel.h"
 
@@ -57,6 +58,9 @@ public:
     // red Error lamp. Power is lit while the printer is drawn, and the
     // two print quality lamps follow the selected quality.
     void     SetLeds (bool online, bool error);
+
+    // The quality shown by the two print quality lamps.
+    void     SetPrintQuality (PrintQuality quality) { m_quality = quality; }
 
     // Preview magnification, 1 = fit (default). The camera narrows its field
     // of view by this factor, so 2 shows the paper at twice the size without
@@ -153,7 +157,7 @@ private:
     float           m_orbitYaw      = 0.0f;   // camera orbit about the printer, radians
     float           m_orbitPitch    = 0.0f;
     bool            m_ledOnline     = true;   // Select: printer online / ready
-    float           m_ledQuality01  = 0.0f;   // print quality: 0 draft, 0.5 standard, 1 near letter quality
+    PrintQuality    m_quality       = PrintQuality::Draft;
     bool            m_ledError      = false;  // Error: paper out / fault
     int             m_contentWidth  = 0;
     int             m_contentHeight = 0;

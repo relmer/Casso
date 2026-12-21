@@ -109,6 +109,7 @@ HRESULT PrinterSceneModel::Load (std::span<const uint8_t> meshBlob)
     Box                                                           headBox;
     Box                                                           frontBox;
     Box                                                           brandBox;
+    Box                                                           groundBox;
     bool                                                          hasPart     = false;
     bool                                                          hasCover    = false;
 
@@ -129,6 +130,7 @@ HRESULT PrinterSceneModel::Load (std::span<const uint8_t> meshBlob)
                                                : (part == s_kpszHeadAnchor)  ? &headBox
                                                : (part == s_kpszFrontAnchor) ? &frontBox
                                                : (part == s_kpszBrandAnchor) ? &brandBox
+                                               : (part == s_kpszGroundAnchor) ? &groundBox
                                                : nullptr;
 
         // Markers are measured, never drawn.
@@ -217,6 +219,14 @@ HRESULT PrinterSceneModel::Load (std::span<const uint8_t> meshBlob)
 
     m_frontPlaneY = frontBox.IsEmpty() ? m_boundsMin[1] : (frontBox.lo[1] + frontBox.hi[1]) * 0.5f;
     m_brandAxisX  = brandBox.IsEmpty() ? 0.0f           : (brandBox.lo[0] + brandBox.hi[0]) * 0.5f;
+
+    // The model's ground marker, when it has one, replaces the footprint
+    // measured from the parts near the desk.
+    if (!groundBox.IsEmpty())
+    {
+        m_footprintMin[0] = groundBox.lo[0];  m_footprintMax[0] = groundBox.hi[0];
+        m_footprintMin[1] = groundBox.lo[1];  m_footprintMax[1] = groundBox.hi[1];
+    }
 
 Error:
     if (FAILED (hr))

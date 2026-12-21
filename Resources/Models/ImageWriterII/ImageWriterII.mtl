@@ -123,6 +123,11 @@ Ka 0 0 0
 Kd 0.09 0.09 0.095
 d 1
 
+newmtl ribbon_knob
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
 newmtl ribbon_arm0
 Ka 0 0 0 
 Kd 0.09 0.09 0.095
@@ -416,6 +421,11 @@ d 1
 newmtl head_anchor
 Ka 0 0 0 
 Kd 0.01 0.64 0.98
+d 1
+
+newmtl ground_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
 d 1
 
 newmtl foot0
