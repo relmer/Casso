@@ -357,6 +357,7 @@ public:
     // aside first, and the outer script's rest runs after it.
     void      SetPendingScript      (PendingScript script);
     void      SetScriptOwner        (uint64_t owner)                { m_scriptOwner = owner; }
+    bool      IsClientLine          () const                        { return m_scriptOwner != 0; }
     uint64_t  GetPendingScriptOwner () const                        { return m_pendingScripts.empty() ? 0 : m_pendingScripts.front().owner; }
     bool      IsScriptPendingFor    (uint64_t owner) const;
     bool      TakePendingScript     (PendingScript & outScript);

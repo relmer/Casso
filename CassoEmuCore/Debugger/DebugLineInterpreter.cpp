@@ -47,7 +47,9 @@ DebugLineInterpreter::~DebugLineInterpreter() = default;
 //  DebugLineInterpreter::ExecuteLine
 //
 //  The line goes to the parser for the mode. A line while the assembler is
-//  active is source for it, whichever mode that is. Parse failures become
+//  active is source for it, whichever mode that is, when it is from where
+//  the block was opened: the console's block takes the console's lines and
+//  a channel client's block takes the clients'. Parse failures become
 //  replies with the parser's message as the detail.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -61,7 +63,7 @@ Reply DebugLineInterpreter::ExecuteLine (const std::string & line, CommandMode m
 
     //  A handler that depends on the mode, such as HELP, reads the line's
     //  mode: a pipe request carries its own, whatever the session's is.
-    if (m_assemblyAddress.has_value())
+    if (m_assemblyAddress.has_value() && m_isClientAssembly == m_session.IsClientLine())
     {
         m_lineMode = mode;
         ExecuteAssemblyLine (Trim (line), reply);
@@ -170,9 +172,9 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
     std::string   word;
     bool          isOk    = true;
     auto          start   = text.cbegin();
-
-
     Word          address = 0;
+
+
 
     outWord.clear();
 
@@ -181,13 +183,13 @@ bool DebugLineInterpreter::TryTakeBankPrefix (std::string & text, char separator
         word = (*it)[2].str();
         std::ranges::transform (word, word.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
 
-        if (!outWord.empty() && word != outWord)
-        {
         if (std::count (text.cbegin(), (*it)[2].first, '"') % 2 != 0 || m_session.TryResolveSymbol (word, address))
         {
             continue;
         }
 
+        if (!outWord.empty() && word != outWord)
+        {
             outError = std::format ("A command reads one bank, not both {} and {}.", outWord, word);
             isOk     = false;
         }
@@ -553,8 +555,9 @@ bool DebugLineInterpreter::TryResolveIdOrAddress (DebugCommand & command, Reply 
 
 void DebugLineInterpreter::BeginAssembly (Word address)
 {
-    m_assemblyAddress = address;
-    m_assemblyOpcodes = std::make_unique<OpcodeTable> (m_session.GetTarget().GetInstructionSet());
+    m_assemblyAddress  = address;
+    m_isClientAssembly = m_session.IsClientLine();
+    m_assemblyOpcodes  = std::make_unique<OpcodeTable> (m_session.GetTarget().GetInstructionSet());
 }
 
 

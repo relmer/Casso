@@ -63,6 +63,7 @@ private:
     std::optional<CommandMode>      m_lineMode;
     std::string                     m_lineSpace;   // the line's bank prefix word, or empty
     std::optional<Word>             m_assemblyAddress;
+    bool                            m_isClientAssembly = false;   // a channel client's line opened the block
     std::unique_ptr<OpcodeTable>    m_assemblyOpcodes;
     MonitorState                    m_monitorState;
 };
