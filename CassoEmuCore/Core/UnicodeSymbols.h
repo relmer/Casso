@@ -100,7 +100,7 @@ static constexpr LPCWSTR s_kpszMdl2Document        = L"\xE8A5";       // U+E8A5 
 static constexpr LPCWSTR s_kpszMdl2SaveAs          = L"\xE792";       // U+E792 SaveAs (a floppy disk and a pencil)
 static constexpr LPCWSTR s_kpszMdl2Code            = L"\xE943";       // U+E943 Code (braces)
 static constexpr LPCWSTR s_kpszMdl2Tag             = L"\xE8EC";       // U+E8EC Tag (a label tag)
-static constexpr LPCWSTR s_kpszMdl2Contrast        = L"\xE7A1";       // U+E7A1 Contrast (a half-filled circle)
+static constexpr LPCWSTR s_kpszMdl2Contrast        = L"\xE793";       // U+E793 Contrast (a half-filled circle)
 static constexpr LPCWSTR s_kpszMdl2Preview   = L"\xE8A1";       // U+E8A1 Segoe MDL2 PreviewLink
 static constexpr LPCWSTR s_kpszMdl2Search = L"\xE721";       // U+E721 Segoe MDL2 Search (magnifying glass)
 

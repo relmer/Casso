@@ -122,6 +122,10 @@ CassoExplorerCommands::CassoExplorerCommands (Handlers handlers)
         {
             command->checkedTip = L"Don't apply CRT effects";
         }
+        else if (command->id == kPictureMonitor)
+        {
+            command->checkedTip = L"Show the image in monochrome";
+        }
     }
 }
 
@@ -645,6 +649,10 @@ const DxuiVectorIcon * CassoExplorerCommands::GetCommandBarIcon (int id)
         case kTheme:         return &CassoExplorerIcons::s_kTheme;
         case kInspectDiskImage:  return &CassoExplorerIcons::s_kInspect;
         case kCompareDiskImages: return &CassoExplorerIcons::s_kCompare;
+        case kPictureMonochrome: return &CassoExplorerIcons::s_kMonochrome;
+        case kPictureColor:      return &CassoExplorerIcons::s_kPictureColor;
+        case kPictureCrt:        return &CassoExplorerIcons::s_kCrt;
+        case kPictureMonitor:    return &CassoExplorerIcons::s_kMonochrome;
         default:             return nullptr;
     }
 }
@@ -759,6 +767,9 @@ std::vector<DxuiToolbar::Entry> CassoExplorerCommands::BuildPreviewToolbarEntrie
         entry.iconOnly   = row.iconOnly;
         entry.vectorIcon = GetCommandBarIcon (row.id);
 
+        //  The monitor button's icon is the picture's current monitor.
+        entry.checkedVectorIcon = (row.id == kPictureMonitor) ? &CassoExplorerIcons::s_kPictureColor : nullptr;
+
         //  Expand and View as stay on the strip at any width.
         entry.pinned     = row.id == kExpandPreview || row.id == kViewAs;
         entry.custom     = (row.id == kFind)       ? search
@@ -817,7 +828,7 @@ std::vector<int> CassoExplorerCommands::GetPreviewToolbarCommandIds (int bar, bo
 int CassoExplorerCommands::GetPreviewBar (int id)
 {
     return (id == kLineAddresses || id == kCrossReference)                         ? kPreviewBarListing
-         : (id == kPictureMonochrome || id == kPictureColor || id == kSavePicture || id == kPictureCrt) ? kPreviewBarPicture
+         : (id == kPictureMonitor || id == kSavePicture || id == kPictureCrt) ? kPreviewBarPicture
          : (id == kEditWozMetadata)                                                ? kPreviewBarWoz
          : (id >= kTextEncoding && id <= kCharsetIso8859)                          ? kPreviewBarText
          : (id == kRecordLength)                                                   ? kPreviewBarRecords

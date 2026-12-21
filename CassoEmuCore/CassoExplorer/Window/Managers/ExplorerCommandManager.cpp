@@ -160,7 +160,8 @@ bool ExplorerCommandManager::IsEnabled (int id) const
         case CassoExplorerCommands::kLineAddresses:
         case CassoExplorerCommands::kCrossReference:    return m_context.preview.GetBarMode() == CassoExplorerCommands::kPreviewBarListing;
         case CassoExplorerCommands::kPictureMonochrome:
-        case CassoExplorerCommands::kPictureColor:      return m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
+        case CassoExplorerCommands::kPictureColor:
+        case CassoExplorerCommands::kPictureMonitor:    return m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor();
         case CassoExplorerCommands::kGetFonts:          return !m_context.browser.GetPreviewer().GetPreview().fontNotes.empty() && !AssetBootstrap::AreIIgsFontsCached();
         case CassoExplorerCommands::kPictureCrt:
         case CassoExplorerCommands::kSavePicture:       return m_context.browser.GetPreviewer().GetPreview().kind == PreviewContent::Kind::Picture && !m_context.browser.GetPreviewer().GetPreview().bgra.empty();
@@ -289,7 +290,8 @@ bool ExplorerCommandManager::IsChecked (int id) const
         case CassoExplorerCommands::kPictureCrt:        return m_context.prefs.previewCrt;
         case CassoExplorerCommands::kCrossReference:    return m_context.preview.GetText().IsCrossReference();
         case CassoExplorerCommands::kPictureMonochrome: return m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor() && m_context.browser.GetPreviewer().GetPreview().pictureMode == PicturePreview::Mode::DoubleHiResMono;
-        case CassoExplorerCommands::kPictureColor:      return m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor() && m_context.browser.GetPreviewer().GetPreview().pictureMode != PicturePreview::Mode::DoubleHiResMono;
+        case CassoExplorerCommands::kPictureColor:
+        case CassoExplorerCommands::kPictureMonitor:    return m_context.browser.GetPreviewer().GetMonitorChoice().CanTogglePictureColor() && m_context.browser.GetPreviewer().GetPreview().pictureMode != PicturePreview::Mode::DoubleHiResMono;
         case CassoExplorerCommands::kCharsetAppleText:  return m_context.browser.GetPreviewer().GetPreview().charset == Charset::AppleText;
         case CassoExplorerCommands::kCharsetMacOsRoman: return m_context.browser.GetPreviewer().GetPreview().charset == Charset::MacOsRoman;
         case CassoExplorerCommands::kCharsetIso8859:    return m_context.browser.GetPreviewer().GetPreview().charset == Charset::Iso8859_1;
@@ -568,6 +570,7 @@ void ExplorerCommandManager::Dispatch (int id)
 
         case CassoExplorerCommands::kPictureMonochrome:  m_context.preview.GetPicture().ShowForm (false);                               break;
         case CassoExplorerCommands::kPictureColor:       m_context.preview.GetPicture().ShowForm (true);                                break;
+        case CassoExplorerCommands::kPictureMonitor:     m_context.preview.GetPicture().ShowForm (m_context.browser.GetPreviewer().GetPreview().pictureMode == PicturePreview::Mode::DoubleHiResMono); break;
         case CassoExplorerCommands::kSavePicture:        m_context.preview.GetPicture().SavePicture();                                  break;
         case CassoExplorerCommands::kPictureCrt:         m_context.preview.GetPicture().ToggleCrt();                                    break;
         case CassoExplorerCommands::kGetFonts:           GetFonts();                                                                    break;

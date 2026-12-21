@@ -155,6 +155,11 @@ public:
         //  at the glyph size.
         bool  fillsButton = false;
 
+        //  Drawn in place of `vectorIcon` while the command is checked, for a
+        //  button whose icon is different in each of two states. Constant
+        //  data; not owned.
+        const DxuiVectorIcon  * checkedVectorIcon = nullptr;
+
         //  An unlabeled entry's face drawn as lines of text, split at '\n',
         //  in `faceFont`, as large as the button allows less a thin margin.
         //  For a button whose icon is text, such as code or hex digits. The

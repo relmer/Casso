@@ -2129,9 +2129,16 @@ void DxuiToolbar::PaintEntryIcon (const Slot & slot, IDxuiTextRenderer & text, c
 
 
 
-    if (slot.entry.vectorIcon != nullptr)
+    const DxuiVectorIcon *  vector = slot.entry.vectorIcon;
+
+    if (slot.entry.checkedVectorIcon != nullptr && slot.entry.command != nullptr && slot.entry.command->IsChecked())
     {
-        hr = text.FillVectorIcon (*slot.entry.vectorIcon, icon.x, icon.top + (icon.rowH - icon.size) * 0.5f, icon.size, ink, accent);
+        vector = slot.entry.checkedVectorIcon;
+    }
+
+    if (vector != nullptr)
+    {
+        hr = text.FillVectorIcon (*vector, icon.x, icon.top + (icon.rowH - icon.size) * 0.5f, icon.size, ink, accent);
         IGNORE_RETURN_VALUE (hr, S_OK);
         return;
     }
