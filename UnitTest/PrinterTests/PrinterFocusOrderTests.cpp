@@ -130,4 +130,37 @@ public:
         Assert::AreEqual (1, PrinterFocusOrder::GetNext (stops, 2, 1, true, false));
         Assert::AreEqual (0, PrinterFocusOrder::GetNext (stops, 2, 1, true, true));
     }
+
+
+    TEST_METHOD (MakeStops_PutsTheZoomControlThenTheCompassAfterTheEntries)
+    {
+        std::vector<bool>  stops = PrinterFocusOrder::MakeStops ({ true, false, true }, true);
+
+        Assert::AreEqual ((size_t) 5, stops.size());
+        Assert::IsTrue   (stops[(size_t) PrinterFocusOrder::GetZoomStop (3)]);
+        Assert::IsTrue   (stops[(size_t) PrinterFocusOrder::GetCompassStop (3)]);
+        Assert::IsFalse  (stops[1]);
+    }
+
+
+    TEST_METHOD (WithTheCompass_TabGoesFromZoomToCompassAndWraps)
+    {
+        std::vector<bool>  stops   = PrinterFocusOrder::MakeStops ({ true, true }, true);
+        int                zoom    = PrinterFocusOrder::GetZoomStop (2);
+        int                compass = PrinterFocusOrder::GetCompassStop (2);
+
+        Assert::AreEqual (compass, Next (stops, zoom,    true,  true));
+        Assert::AreEqual (0,       Next (stops, compass, true,  true));
+        Assert::AreEqual (compass, Next (stops, 0,       false, true));
+    }
+
+
+    TEST_METHOD (WithoutTheCompass_TabSkipsIt)
+    {
+        std::vector<bool>  stops = PrinterFocusOrder::MakeStops ({ true, true }, false);
+        int                zoom  = PrinterFocusOrder::GetZoomStop (2);
+
+        Assert::AreEqual (0,    Next (stops, zoom, true,  true));
+        Assert::AreEqual (zoom, Next (stops, 0,    false, true));
+    }
 };

@@ -8,6 +8,28 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrinterFocusOrder::MakeStops
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> PrinterFocusOrder::MakeStops (const std::vector<bool> & entries, bool isCompassShown)
+{
+    std::vector<bool>  stops = entries;
+
+
+
+    stops.push_back (true);
+    stops.push_back (isCompassShown);
+
+    return stops;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PrinterFocusOrder::GetNext
 //
 //  Walks at most `count` stops from `current`, so a wrapping walk that finds

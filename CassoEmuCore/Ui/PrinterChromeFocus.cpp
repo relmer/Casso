@@ -16,11 +16,17 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PrinterChromeFocus::PrinterChromeFocus (PrinterToolbar & toolbar, PrinterStatusBand & band, ZoomStepFn onZoomStep, ActionFn onZoomReset) :
+PrinterChromeFocus::PrinterChromeFocus (
+    PrinterToolbar     & toolbar,
+    PrinterStatusBand  & band,
+    ZoomStepFn           onZoomStep,
+    ActionFn             onZoomReset,
+    CompassFns           compass) :
     m_toolbar     (toolbar),
     m_band        (band),
     m_onZoomStep  (std::move (onZoomStep)),
     m_onZoomReset (std::move (onZoomReset)),
+    m_compass     (std::move (compass)),
     m_stop        (PrinterFocusOrder::kNone)
 {
 }
@@ -33,14 +39,14 @@ PrinterChromeFocus::PrinterChromeFocus (PrinterToolbar & toolbar, PrinterStatusB
 //
 //  PrinterChromeFocus::GetStops
 //
-//  One flag per stop: each toolbar entry, then the zoom control, which can
-//  always take focus.
+//  One flag per stop: each toolbar entry, the zoom control, which can always
+//  take focus, and the compass, which can while it is visible.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<bool> PrinterChromeFocus::GetStops() const
 {
-    std::vector<bool>  stops;
+    std::vector<bool>  entries;
     int                entryCount = m_toolbar.GetEntryCount();
     int                index      = 0;
 
@@ -48,12 +54,10 @@ std::vector<bool> PrinterChromeFocus::GetStops() const
 
     for (index = 0; index < entryCount; index++)
     {
-        stops.push_back (m_toolbar.CanFocusEntry (index));
+        entries.push_back (m_toolbar.CanFocusEntry (index));
     }
 
-    stops.push_back (true);
-
-    return stops;
+    return PrinterFocusOrder::MakeStops (entries, m_isCompassShown);
 }
 
 
@@ -88,7 +92,22 @@ void PrinterChromeFocus::SetStop (int stop)
 
 bool PrinterChromeFocus::IsZoomFocused() const
 {
-    return m_stop >= 0 && m_stop == m_toolbar.GetEntryCount();
+    return m_stop >= 0 && m_stop == PrinterFocusOrder::GetZoomStop (m_toolbar.GetEntryCount());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterChromeFocus::IsCompassFocused
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterChromeFocus::IsCompassFocused() const
+{
+    return m_isCompassShown && m_stop == PrinterFocusOrder::GetCompassStop (m_toolbar.GetEntryCount());
 }
 
 
@@ -194,6 +213,11 @@ bool PrinterChromeFocus::HandleStopKey (const DxuiKeyEvent & ev)
 
 
 
+    if (IsCompassFocused())
+    {
+        return HandleCompassKey (ev);
+    }
+
     if (isZoom && isActivate)
     {
         m_onZoomReset();
@@ -213,3 +237,48 @@ bool PrinterChromeFocus::HandleStopKey (const DxuiKeyEvent & ev)
 
     return isActivate || isMove;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PrinterChromeFocus::HandleCompassKey
+//
+//  The arrow keys map as the compass's arrows do: Left and Right turn the
+//  camera around the printer, Up and Down tip it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PrinterChromeFocus::HandleCompassKey (const DxuiKeyEvent & ev)
+{
+    bool  isHandled = true;
+
+
+
+    switch (ev.vk)
+    {
+        case VK_LEFT:   m_compass.onStep (-1,  0); break;
+        case VK_RIGHT:  m_compass.onStep ( 1,  0); break;
+        case VK_UP:     m_compass.onStep ( 0, -1); break;
+        case VK_DOWN:   m_compass.onStep ( 0,  1); break;
+
+        case VK_RETURN:
+        case VK_SPACE:
+        case VK_HOME:
+            m_compass.onHome();
+            break;
+
+        default:
+            isHandled = false;
+            break;
+    }
+
+    return isHandled;
+}
+
+
+
+
+

@@ -79,6 +79,16 @@ public:
     // look-at together, the vertical partner of SetPanX.
     void     SetCameraPanY (float panYNorm);
 
+    // The camera's orbit about the printer: yaw swings the eye around it and
+    // pitch raises or lowers it, both in radians, 0 = the authored view. The
+    // eye's elevation is clamped between just above the desk and nearly
+    // overhead.
+    void     SetOrbit (float yawRad, float pitchRad);
+
+    // The orbit pitch range within the eye's elevation bounds, so a pitch
+    // pinned at a limit turns back at once.
+    static void  GetPitchRange (float & loRad, float & hiRad);
+
     // The flat color the scene fills behind the printer, packed ARGB.
     void     SetBackdropColor (uint32_t argb) { m_backdropArgb = argb; }
 
@@ -104,10 +114,13 @@ private:
         float           mvp[16]      = {};
         int             targetW      = 0;
         int             targetH      = 0;
+        float           eyeYawRad    = 0.0f;   // the eye's direction around the printer
+        float           eyeElevShift = 0.0f;   // the eye's elevation above the authored one
     };
 
     bool   TryGetTargetSize (int & outWidth, int & outHeight) const;
     void   BuildFrame       (const RECT & targetPx, int targetW, int targetH, Frame & frame) const;
+    void   BuildEye         (float eye[3], float at[3], Frame & frame) const;
     void   BuildWorld       (float out[16]) const;
     void   BuildPaper       ();
     void   BuildHead        ();
@@ -137,6 +150,8 @@ private:
     float           m_panX          = 0.0f;   // world-space horizontal camera offset, mm
     float           m_worldPanY     = 0.0f;   // world-space vertical shift of the printer, mm
     float           m_camPanY       = 0.0f;   // world-space vertical camera offset, mm
+    float           m_orbitYaw      = 0.0f;   // camera orbit about the printer, radians
+    float           m_orbitPitch    = 0.0f;
     bool            m_ledOnline     = true;   // Select: printer online / ready
     float           m_ledQuality01  = 0.0f;   // print quality: 0 draft, 0.5 standard, 1 near letter quality
     bool            m_ledError      = false;  // Error: paper out / fault

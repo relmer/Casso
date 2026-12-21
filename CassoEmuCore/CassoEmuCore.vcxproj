@@ -1516,9 +1516,12 @@
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\SceneLighting.cpp" />
+    <ClCompile Include="Ui\Scene\SceneOrbit.cpp" />
     <ClCompile Include="Ui\Scene\FullscreenStripState.cpp" />
     <ClCompile Include="Ui\PrinterChromeFocus.cpp" />
+    <ClCompile Include="Ui\PrinterFanfoldLayout.cpp" />
     <ClCompile Include="Ui\PrinterFocusOrder.cpp" />
+    <ClCompile Include="Ui\PrinterGestureMap.cpp" />
     <ClCompile Include="Ui\PrinterPanel.cpp" />
     <ClCompile Include="Ui\PrinterPlacement.cpp" />
     <ClCompile Include="Ui\PrinterStatusBand.cpp" />
@@ -2863,9 +2866,12 @@
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
     <ClInclude Include="Ui\Scene\SceneLighting.h" />
+    <ClInclude Include="Ui\Scene\SceneOrbit.h" />
     <ClInclude Include="Ui\Scene\FullscreenStripState.h" />
     <ClInclude Include="Ui\PrinterChromeFocus.h" />
+    <ClInclude Include="Ui\PrinterFanfoldLayout.h" />
     <ClInclude Include="Ui\PrinterFocusOrder.h" />
+    <ClInclude Include="Ui\PrinterGestureMap.h" />
     <ClInclude Include="Ui\PrinterPanel.h" />
     <ClInclude Include="Ui\PrinterPlacement.h" />
     <ClInclude Include="Ui\PrinterStatusBand.h" />

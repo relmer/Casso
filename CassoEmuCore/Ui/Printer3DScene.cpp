@@ -4,6 +4,7 @@
 
 #include "Render/SceneCamera.h"
 #include "Ui/Scene/SceneLighting.h"
+#include "Ui/Scene/SceneOrbit.h"
 
 
 
@@ -22,6 +23,11 @@
 // above it for about a page of paper.
 static constexpr float   s_kEye[3]   = { 0.0f, 470.0f, 700.0f };
 static constexpr float   s_kAt[3]    = { 0.0f, 190.0f, -130.0f };
+
+// The orbit's elevation range: from just above the desk to nearly overhead,
+// short of straight down, where the view's up direction is undefined.
+static constexpr float   s_kMinElevRad = 0.05f;
+static constexpr float   s_kMaxElevRad = 1.45f;
 
 // How far the camera may slide, in mm, at the ends of each pan.
 static constexpr float   s_kWorldPanYSpanMm = 120.0f;
@@ -254,6 +260,43 @@ void Printer3DScene::SetWorldPanY (float panYNorm)
 void Printer3DScene::SetCameraPanY (float panYNorm)
 {
     m_camPanY = std::clamp (panYNorm, -1.0f, 1.0f) * s_kCamPanYSpanMm;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::SetOrbit
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::SetOrbit (float yawRad, float pitchRad)
+{
+    m_orbitYaw   = yawRad;
+    m_orbitPitch = pitchRad;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Printer3DScene::GetPitchRange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::GetPitchRange (float & loRad, float & hiRad)
+{
+    float  baseElev = std::atan2 (s_kEye[1] - s_kAt[1],
+                                  std::hypot (s_kEye[0] - s_kAt[0], s_kEye[2] - s_kAt[2]));
+
+
+
+    loRad = s_kMinElevRad - baseElev;
+    hiRad = s_kMaxElevRad - baseElev;
 }
 
 
@@ -626,8 +669,8 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
     float   h          = (float) (targetPx.bottom - targetPx.top);
     float   aspect     = w / h;
     float   fovY       = kFovY / m_zoom;
-    float   eye[3]     = { s_kEye[0] + m_panX, s_kEye[1] + m_camPanY, s_kEye[2] };
-    float   at[3]      = { s_kAt[0]  + m_panX, s_kAt[1]  + m_camPanY, s_kAt[2]  };
+    float   eye[3]     = {};
+    float   at[3]      = {};
     float   view[16]   = {};
     float   lens[16]   = {};
     float   toRect[16] = {};
@@ -638,6 +681,8 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
     {
         fovY = 2.0f * std::atan (std::tan (fovY * 0.5f) * (kFitAspect / aspect));
     }
+
+    BuildEye (eye, at, frame);
 
     SceneCamera::LookAtRH         (eye, at, view);
     SceneCamera::PerspectiveFovRH (fovY, aspect, kNearMm, kFarMm, lens);
@@ -670,18 +715,75 @@ void Printer3DScene::BuildFrame (const RECT & targetPx, int targetW, int targetH
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Printer3DScene::BuildEye
+//
+//  The eye orbited about the authored target, then both slid by the pans:
+//  sideways along the view's right, so a pan moves across the screen at
+//  any yaw, and vertically in world space. The eye's direction goes in the
+//  frame for the lighting's sheen.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Printer3DScene::BuildEye (float eye[3], float at[3], Frame & frame) const
+{
+    float  orbitEye[3] = {};
+    float  dx          = 0.0f;
+    float  dy          = 0.0f;
+    float  dz          = 0.0f;
+    float  baseElev    = std::atan2 (s_kEye[1] - s_kAt[1],
+                                     std::hypot (s_kEye[0] - s_kAt[0], s_kEye[2] - s_kAt[2]));
+    float  rightX      = 0.0f;
+    float  rightZ      = 0.0f;
+
+
+
+    SceneOrbit::GetOrbitEye (s_kEye, s_kAt, m_orbitYaw, m_orbitPitch, s_kMinElevRad, s_kMaxElevRad, orbitEye);
+
+    dx = orbitEye[0] - s_kAt[0];
+    dy = orbitEye[1] - s_kAt[1];
+    dz = orbitEye[2] - s_kAt[2];
+
+    frame.eyeYawRad    = std::atan2 (dx, dz);
+    frame.eyeElevShift = std::atan2 (dy, std::hypot (dx, dz)) - baseElev;
+
+    rightX = std::cos (frame.eyeYawRad);
+    rightZ = -std::sin (frame.eyeYawRad);
+
+    eye[0] = orbitEye[0] + rightX * m_panX;
+    eye[1] = orbitEye[1] + m_camPanY;
+    eye[2] = orbitEye[2] + rightZ * m_panX;
+
+    at[0]  = s_kAt[0] + rightX * m_panX;
+    at[1]  = s_kAt[1] + m_camPanY;
+    at[2]  = s_kAt[2] + rightZ * m_panX;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Printer3DScene::MakeLighting
 //
 //  The desk scene's room, in the printer's model space, with the shadow
-//  lookups when the maps are ready.
+//  lookups when the maps are ready. The sheen's eye direction is turned by
+//  the orbit, so a highlight stays where it is in the camera's view. Model X is world
+//  X, model Y is world -Z and model Z is world Y.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Dxui3DRenderer::Lighting Printer3DScene::MakeLighting (const Frame & frame) const
 {
     Dxui3DRenderer::Lighting  lighting = SceneLighting::MakeRoomLighting (frame.world);
+    float                     elev     = std::atan2 (lighting.eye[2], std::hypot (lighting.eye[0], lighting.eye[1]))
+                                         + frame.eyeElevShift;
 
 
+
+    lighting.eye[0] =  std::sin (frame.eyeYawRad) * std::cos (elev);
+    lighting.eye[1] = -std::cos (frame.eyeYawRad) * std::cos (elev);
+    lighting.eye[2] =  std::sin (elev);
 
     if (m_shadowsReady)
     {

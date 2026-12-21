@@ -76,7 +76,15 @@ public:
     // easing. The shell forces a present each frame while true so the motion
     // runs at the present rate instead of stepping on the idle loop's coarse
     // sleep tick (which a print with a static guest screen would otherwise hit).
-    bool     NeedsAnimationFrame () const { return m_sweeping || m_panZoomEasing || m_printingActive; }
+    bool     NeedsAnimationFrame () const
+    {
+        return m_sweeping || m_panZoomEasing || m_printingActive || (m_compass != nullptr && m_compass->WantsTick());
+    }
+
+    // Whether the 3D printer is visible: true in the theme with the desk's 3D
+    // peripherals, false elsewhere, where the window draws the paper flat.
+    // Called every frame; a change swaps the view at once.
+    void     SetShow3D (bool show3D);
 
     // Paced carriage position for the printer audio (Option A / FR-034): a
     // monotonic revealed-dot counter, the within-line sweep column (both in
@@ -125,12 +133,14 @@ public:
                      IDxuiTextRenderer   & text,
                      const IDxuiTheme    & theme) override;
 
-    // Wheel scrolls the viewport back through earlier pages (FR-033); other
-    // mouse input goes to the toolbar and the zoom control.
+    // Wheel scrolls the viewport back through earlier pages (FR-033); a drag
+    // turns the 3D camera or scrolls the flat paper; other mouse input goes
+    // to the compass, the toolbar and the zoom control.
     bool     OnMouse (const DxuiMouseEvent & ev) override;
 
-    // Tab moves focus through the toolbar and the zoom control; Up/Down/
-    // PageUp/PageDown scroll the viewport; Escape hides the preview.
+    // Tab moves focus through the toolbar, the zoom control and the compass;
+    // Up/Down/PageUp/PageDown/Home/End scroll the viewport; Escape hides the
+    // preview.
     bool     OnKey   (const DxuiKeyEvent   & ev) override;
 
 protected:
@@ -180,17 +190,30 @@ private:
 
     static DxuiPanZoom::Config  GetPanZoomConfig ();
 
+    // The view: the 3D scene when it exists and is enabled, else the flat paper.
+    bool     Is3DShown         () const { return m_show3D && m_scene != nullptr; }
+    void     ApplyPresentation ();
+    void     PushCanvas        ();
+    void     LayoutCompass     ();
+    void     WireCompass       ();
+
+    // The camera: a turn by a yaw and a pitch, and the reset of the whole
+    // view, orbit, zoom, pan and scroll.
+    void     OrbitBy           (float yawRad, float pitchRad);
+    void     ResetView         ();
+    float    GetOrbitRadPerPx  () const;
+
+    // Pointer gestures over the paper area, and the drags they begin.
+    bool     OnPaperGesture    (const DxuiMouseEvent & ev);
+    bool     OnDragMouse       (const DxuiMouseEvent & ev);
+    void     ScrollToEnd       (bool toStart);
+
     void     RenderSpan     (const PrintRaster & spanRaster, int firstAbsRow, int lastAbsRow,
                              int dirtyFromAbs, int revealBandTopAbs, int revealLoDots, int revealHiDots);
     void     ComposeCanvas  (const RgbaImage * content, int contentFirstAbsRow, int bottomAbsRow,
                              int revealBandTopAbs, int revealLoDots, int revealHiDots, int contentDirtyFromAbs);
 
     static int64_t  GetNowMs ();
-
-    // Fanfold-paper furniture helpers (panel-only): the hole / perforation
-    // phase modulus, the perforation-dash pixel darken, and the embedded
-    static int          FloorMod         (int a, int m);
-    static void         DarkenPerf       (uint32_t & px);
 
     const CassoTheme  * m_theme   = nullptr;
 
@@ -201,6 +224,11 @@ private:
     PrinterToolbar                      m_toolbar;
     PrinterStatusBand                   m_statusBand;
     std::unique_ptr<PrinterChromeFocus> m_focus;
+
+    // The scene compass over the 3D printer, at the paper area's bottom
+    // right, and the scaler its focus ring is drawn with.
+    DxuiOrbitControl                  * m_compass = nullptr;
+    DxuiDpiScaler                       m_scaler;
 
     ActionFn            m_onPrint;
     ActionFn            m_onSaveAs;
@@ -306,4 +334,22 @@ private:
     // fallback. unique_ptr so this header stays free of the scene's D3D types.
     std::unique_ptr<Printer3DScene>   m_scene;
     RECT                              m_paperRectPx = {};
+    bool                              m_show3D      = true;
+
+    // A view swap re-renders the visible span on the next refresh.
+    bool                              m_forceRender = false;
+
+    // The camera orbit, and the left drag that turns it: armed by the press,
+    // an orbit once it travels past the slop, absolute from the press.
+    float                             m_orbitYaw        = 0.0f;
+    float                             m_orbitPitch      = 0.0f;
+    bool                              m_orbitArmed      = false;
+    bool                              m_orbitDragging   = false;
+    POINT                             m_orbitStartPx    = {};
+    float                             m_orbitStartYaw   = 0.0f;
+    float                             m_orbitStartPitch = 0.0f;
+
+    // The left drag that scrolls the flat paper.
+    bool                              m_scrollDragging  = false;
+    POINT                             m_scrollLastPx    = {};
 };

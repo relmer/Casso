@@ -158,6 +158,7 @@ void ShellPrinter::ShowPrinterPanel (bool activate)
         // The window's placement is saved each time it hides.
         m_printerPanel->SetOnHidden ([this] () { SavePanelPlacement(); });
         m_printerPanel->SetPrinterStatus (m_printerStatusShown);
+        m_printerPanel->SetShow3D        (m_shell.DeskSceneActive());
 
         // Toolbar actions route through the existing command path (which
         // quiesces the worker, delivers/clears, and resumes), then re-snapshot.
@@ -511,6 +512,10 @@ HRESULT ShellPrinter::RenderPanelFrame()
 
     if (m_printerPanel != nullptr)
     {
+        // The 3D printer follows the rule for the desk's 3D peripherals, so a
+        // theme switch swaps the window's view on the next frame.
+        m_printerPanel->SetShow3D (m_shell.DeskSceneActive());
+
         hr = m_printerPanel->RenderFrame();
     }
 
