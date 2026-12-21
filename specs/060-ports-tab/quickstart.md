@@ -23,7 +23,7 @@
 | 10 | //e with cards in slots 1 and 2 | Edit the card in slot 2 | Slot 1's switches and attachment don't change |
 | 11 | any with a printer | Activate each Printing tab line by mouse and by keyboard | The connector's row opens, selected and focused |
 | 12 | any | Make changes, then Cancel and reopen | Every connector has its earlier device |
-| 13 | //c, then //e, in the machine list | Switch the staged machine | The Ports and Slots tabs replace each other; the Printing lines follow |
+| 13 | //c | Pick the //e on the Machine tab, then OK (switch machine), and reopen Settings | The Slots tab replaces the Ports tab; the Printing lines follow |
 
 ## Keyboard walk
 
