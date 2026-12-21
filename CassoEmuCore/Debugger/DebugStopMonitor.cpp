@@ -801,7 +801,8 @@ void DebugStopMonitor::OnRunStarting()
 //  DebugStopMonitor::OnMachineChanged
 //
 //  A different machine makes every stored cause meaningless. With
-//  isKeepingStops the breakpoints stay, so the last one's id does too.
+//  isKeepingStops the breakpoints stay, so the last one's id does too, and
+//  so do the beam breaks and the read-before-written break.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -814,9 +815,14 @@ void DebugStopMonitor::OnMachineChanged (bool isKeepingStops)
 
     m_watchpoints.ClearPending();
     m_target.ClearUnwrittenStop();
-    m_beamBreaks.ClearAll();
-    m_isUnwrittenBreak = false;
-    m_target.SetUnwrittenBreak (false);
+
+    if (!isKeepingStops)
+    {
+        m_beamBreaks.ClearAll();
+        m_isUnwrittenBreak = false;
+    }
+
+    m_target.SetUnwrittenBreak (m_isUnwrittenBreak);
     m_beforeHit.reset();
     m_monitorReturn.reset();
     m_monitorReturned = false;

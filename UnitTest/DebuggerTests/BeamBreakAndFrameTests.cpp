@@ -47,6 +47,24 @@ namespace DebuggerTests
         }
 
 
+        //  After a state loads into the same machine the breakpoints are set, the
+        //  beam break among them; another machine clears it.
+        TEST_METHOD (BPBEAM_IsKeptWhenAStateLoads)
+        {
+            Rig  rig;
+
+
+
+            rig.RunOk ("BPBEAM 10 20");
+
+            rig.session.OnMachineChanged ("Apple //e", true, true);
+            Assert::IsTrue  (rig.session.GetStops().GetBeamBreaks().HasBeamBreak());
+
+            rig.session.OnMachineChanged ("Apple //c");
+            Assert::IsFalse (rig.session.GetStops().GetBeamBreaks().HasBeamBreak());
+        }
+
+
 
         TEST_METHOD (BPBEAM_RejectsAPlaceOutsideTheFrame)
         {
