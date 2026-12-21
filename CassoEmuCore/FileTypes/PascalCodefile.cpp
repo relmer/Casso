@@ -658,7 +658,8 @@ HRESULT PascalCodefile::Decode (std::span<const Byte> bytes, const FileFacts & f
         outFile.notes.push_back (L"The segment dictionary is empty.");
     }
 
-    outFile.kind = DecodedFile::Kind::Document;
+    outFile.kind        = DecodedFile::Kind::Document;
+    outFile.disassembly = true;
 
     return S_OK;
 }

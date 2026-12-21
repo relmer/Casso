@@ -194,8 +194,10 @@ bool PreviewTextView::TickScrollbars (int64_t nowMs)
 void PreviewTextView::Fill (const PreviewContent & preview)
 {
     //  An image's details are metadata, which reads better in the body face
-    //  than in the fixed-width face an Apple's text is drawn in.
-    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || preview.kind == PreviewContent::Kind::Document);
+    //  than in the fixed-width face an Apple's text is drawn in. A document
+    //  of code, such as a Pascal code file, is in the fixed-width face, as any
+    //  other listing is.
+    m_text->SetProportional (preview.kind == PreviewContent::Kind::Details || (preview.kind == PreviewContent::Kind::Document && !preview.disassembly));
 
     //  A catalog is a table, so its rows stay whole and scroll sideways.
     m_text->SetNoWrap (preview.kind == PreviewContent::Kind::Catalog);

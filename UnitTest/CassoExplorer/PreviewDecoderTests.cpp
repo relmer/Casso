@@ -492,6 +492,41 @@ public:
 
 
 
+    //  A Business BASIC program previews as a BASIC listing: its keywords
+    //  are colored, and a ^ in a string is a caret, not an escape.
+    TEST_METHOD (Listing_BusinessBasic_IsColoredAsBasic)
+    {
+        DecodedFile                     decoded;
+        PreviewContent                  preview;
+        SourceSyntax::Colors            colors;
+        std::vector<DxuiTextView::Row>  rows;
+        bool                            invoke = false;
+
+
+
+        decoded.format = FileFormat::BusinessBasic;
+        decoded.lines  = { L"10 INVOKE \"^D\":PRINT A" };
+
+        PreviewDecoder::FromDecoded (decoded, preview);
+
+        Assert::IsTrue (preview.kind == PreviewContent::Kind::Listing);
+        Assert::IsTrue (preview.businessBasic);
+
+        colors.mnemonic = 0xFF000001;
+        colors.string   = 0xFF000003;
+        rows            = PreviewText::BuildTextRows (preview, false, colors);
+
+        for (const DxuiTextView::Span & span : rows[0].spans)
+        {
+            invoke = invoke || (span.start == 0 && span.length == 6 && span.argb == colors.mnemonic);
+        }
+
+        Assert::IsTrue (invoke, L"INVOKE is a keyword");
+        Assert::IsTrue (GetInverseSpans (rows[0]).empty(), L"no ^ escapes");
+    }
+
+
+
     TEST_METHOD (Hex_ABinaryOfDataOpensAsBytes_AndOfCodeAsADisassembly)
     {
         PreviewContent  content;

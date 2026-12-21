@@ -194,6 +194,10 @@ struct PreviewContent
     //  from Applesoft's.
     bool                       integerBasic = false;
 
+    //  Set for an Apple /// Business BASIC listing, which has no bytes to find
+    //  its lines' addresses in and no caret escapes.
+    bool                       businessBasic = false;
+
     //  Set for a text preview of an assembler's source, drawn with its line
     //  numbers.
     bool                       source = false;
