@@ -137,6 +137,16 @@ public:
     const WizardryLevelRules::ExperienceTable  & GetExperienceTable () const { return m_experience; }
     void                                         ApplyLevelPlan     (size_t edit, const WizardryLevelPlanner & planner);
 
+    //  The spells and abilities: spell points as current over most for
+    //  spell levels 1 to 7, the spells known, a spell added or removed with
+    //  the spell points set by the game's formula, swings per round, and
+    //  the abilities that follow from the class and level.
+    std::wstring               GetSpellPointText (size_t edit, bool isMage) const;
+    std::vector<int>           GetKnownSpells    (size_t edit) const;
+    void                       SetSpellKnown     (size_t edit, int spell, bool known);
+    int                        GetSwings         (size_t edit) const;
+    std::vector<std::wstring>  GetAbilities      (size_t edit) const;
+
     bool                         CanCommit  () const;
     std::vector<Byte>            BuildBytes () const;
     IRosterWriteTarget::Outcome  Commit     (IRosterWriteTarget & target) const;

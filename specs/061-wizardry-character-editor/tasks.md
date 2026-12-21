@@ -154,10 +154,10 @@ These tasks block every story.
 
 ## Phase 12: User Story 7, see spells and class abilities (P3)
 
-- [ ] T055 [P] [US7] Write tests for the session's spell point lines, known spells, Spell book checks, swings, and abilities text (FR-030 to FR-033)
-- [ ] T056 [US7] Add the Mage and Priest spell point lines, the known-spells list (Spell, Meaning, Kind, Level, Roll, Effect), swings per round, and class abilities to `WizardryCharacterDialog`
-- [ ] T057 [US7] Build `WizardrySpellBookDialog` in `CassoEmuCore/CassoExplorer/WizardrySpellBookDialog.cpp`: every spell of the game with all details and a check for each known spell
-- [ ] T058 [US7] Commit Phase 12
+- [x] T055 [P] [US7] Write tests for the session's spell point lines, known spells, Spell book checks, swings, and abilities text (FR-030 to FR-033)
+- [x] T056 [US7] Add the Mage and Priest spell point lines, the known-spells list (Spell, Meaning, Kind, Level, Roll, Effect), swings per round, and class abilities to `WizardryCharacterDialog`
+- [x] T057 [US7] Build `WizardrySpellBookDialog` in `CassoEmuCore/CassoExplorer/WizardrySpellBookDialog.cpp`: every spell of the game with all details and a check for each known spell
+- [x] T058 [US7] Commit Phase 12
 
 ## Dependencies
 

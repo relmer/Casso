@@ -2,6 +2,7 @@
 
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryLevelPlanner.h"
+#include "FileTypes/WizardrySpells.h"
 #include "Core/NumberFormat.h"
 #include "FileTypes/WizardryRoster.h"
 
@@ -965,6 +966,144 @@ bool RosterEditSession::CanChangeLevel (std::wstring & outReason) const
 void RosterEditSession::ApplyLevelPlan (size_t edit, const WizardryLevelPlanner & planner)
 {
     planner.Apply (m_edits[edit].edited);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetSpellPointText
+//
+//  Current over most for each spell level: the current points as the
+//  record has them, and the most by the game's formula.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetSpellPointText (size_t edit, bool isMage) const
+{
+    const WizardryCharacter          & c      = m_edits[edit].edited;
+    WizardryLevelRules::SpellPoints    mage   = {};
+    WizardryLevelRules::SpellPoints    priest = {};
+    std::wstring                       text;
+
+
+
+    if (!WizardryCharacter::HasSpellFields (m_game))
+    {
+        return text;
+    }
+
+    WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
+
+    for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
+    {
+        text += std::format (L"{}{}/{}", text.empty() ? L"" : L"   ", isMage ? c.mageSp[i] : c.priestSp[i], isMage ? mage[(size_t) i] : priest[(size_t) i]);
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetKnownSpells
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> RosterEditSession::GetKnownSpells (size_t edit) const
+{
+    std::vector<int>  known;
+
+
+
+    for (const WizardrySpell & spell : WizardrySpells::GetSpells (m_game))
+    {
+        if (m_edits[edit].edited.IsSpellKnown (spell.index))
+        {
+            known.push_back (spell.index);
+        }
+    }
+
+    return known;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::SetSpellKnown
+//
+//  The spell points of every spell level are then the formula's, as the
+//  inn sets them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RosterEditSession::SetSpellKnown (size_t edit, int spell, bool known)
+{
+    WizardryCharacter                & c      = m_edits[edit].edited;
+    WizardryLevelRules::SpellPoints    mage   = {};
+    WizardryLevelRules::SpellPoints    priest = {};
+
+
+
+    if (!WizardryCharacter::HasSpellFields (m_game) || WizardrySpells::FindSpell (m_game, spell) == nullptr)
+    {
+        return;
+    }
+
+    c.SetSpellKnown (spell, known);
+    WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
+
+    std::copy (mage.begin(),   mage.end(),   c.mageSp);
+    std::copy (priest.begin(), priest.end(), c.priestSp);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetSwings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RosterEditSession::GetSwings (size_t edit) const
+{
+    const WizardryCharacter  & c = m_edits[edit].edited;
+
+
+
+    return WizardryLevelRules::GetSwings (c.kind, c.level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetAbilities
+//
+//  None for Wizardry V, whose rules aren't known.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> RosterEditSession::GetAbilities (size_t edit) const
+{
+    if (!WizardryLevelRules::IsSupported (m_game))
+    {
+        return {};
+    }
+
+    return WizardryLevelRules::GetAbilities (m_edits[edit].edited);
 }
 
 

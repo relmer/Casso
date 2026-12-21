@@ -679,6 +679,7 @@
     <ClCompile Include="CassoExplorer\AppleFilePropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterDialog.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelDialog.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySpellBookDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesDialog.cpp" />
     <ClCompile Include="CassoExplorer\WozPropertiesPage.cpp" />
     <ClCompile Include="CassoExplorer\Model\FolderOptions.cpp" />
@@ -2131,6 +2132,7 @@
     <ClInclude Include="CassoExplorer\AppleFilePropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryCharacterDialog.h" />
     <ClInclude Include="CassoExplorer\WizardryLevelDialog.h" />
+    <ClInclude Include="CassoExplorer\WizardrySpellBookDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesDialog.h" />
     <ClInclude Include="CassoExplorer\WozPropertiesPage.h" />
     <ClInclude Include="CassoExplorer\Model\FolderOptions.h" />

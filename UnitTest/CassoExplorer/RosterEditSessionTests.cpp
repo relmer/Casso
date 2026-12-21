@@ -629,4 +629,61 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         Assert::AreEqual (9,  WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 146));
         Assert::AreEqual ((int) before.size(), (int) after.size());
     }
+
+
+    //  GANDALF, a level 13 Mage, with HALITO and MOGREF known and 2 points
+    //  left in spell level 1.
+    static std::vector<Byte> MakeCaster()
+    {
+        std::vector<Byte>  bytes = MakeScenario();
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 138, (1 << 1) | (1 << 2));
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 146, 2);
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (TheSpellPointsAreCurrentOverMost)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakeCaster());
+
+        Assert::AreEqual (std::wstring (L"2/9   0/9   0/9   0/7   0/5   0/3   0/1"), session.GetSpellPointText (kGandalf, true));
+        Assert::AreEqual (std::wstring (L"0/0   0/0   0/0   0/0   0/0   0/0   0/0"), session.GetSpellPointText (kGandalf, false));
+        Assert::IsTrue   (session.GetKnownSpells (kGandalf) == std::vector<int> { 1, 2 });
+        Assert::IsTrue   (session.GetKnownSpells (kArthur).empty());
+    }
+
+
+    TEST_METHOD (ASpellBookCheckSetsTheSpellPoints)
+    {
+        RosterEditSession  session;
+
+        Open (session, MakeCaster());
+        session.SetSpellKnown (kGandalf, 22, true);
+        session.SetSpellKnown (kGandalf, 2,  false);
+
+        Assert::IsTrue   (session.GetKnownSpells (kGandalf) == std::vector<int> { 1, 22 });
+        Assert::AreEqual (std::wstring (L"9/9   9/9   9/9   7/7   5/5   3/3   1/1"), session.GetSpellPointText (kGandalf, true));
+        Assert::AreEqual (1, session.GetEdit (kGandalf).edited.priestSp[0]);
+        Assert::IsTrue   (session.CanCommit());
+    }
+
+
+    TEST_METHOD (SwingsAndAbilitiesFollowTheClassAndLevel)
+    {
+        RosterEditSession  session;
+        RosterEditSession  player;
+
+        Open (session, MakeScenario());
+        Open (player,  MakePlayer(), L"PLAYER.DATA");
+
+        Assert::AreEqual (1, session.GetSwings (kGandalf));
+        Assert::AreEqual (std::wstring (L"To-hit bonus: +2"), session.GetAbilities (kGandalf)[0]);
+        Assert::IsTrue   (player.GetAbilities (0).empty());
+        Assert::IsTrue   (player.GetSpellPointText (0, true).empty());
+        Assert::IsTrue   (player.GetKnownSpells (0).empty());
+    }
 };
