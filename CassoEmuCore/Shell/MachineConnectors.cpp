@@ -372,18 +372,24 @@ Error:
 //  MachineConnectors::AttachSerialPrinter
 //
 //  Each port with the printer has an endpoint, and every endpoint writes to
-//  the one ring.
+//  the one ring. The printer starts ready, so its lines are raised here: a
+//  modem or a TCP link before it can have left them low.
+//
+//  The //c's port 2 firmware sends no line feed after a carriage return, so
+//  the printer there is set to add one, as its switch SW1-8 would be.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineConnectors::AttachSerialPrinter (int port)
 {
-    std::unique_ptr<AciaPrinterEndpoint>  printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing);
+    bool                                  addLf   = port == 2 && !m_serialOnCard[(size_t) port];
+    std::unique_ptr<AciaPrinterEndpoint>  printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing, addLf);
     AciaPrinterEndpoint                 * raw     = printer.get();
 
 
 
     InstallSerialEndpoint (port, std::move (printer), nullptr);
+    m_serialPorts[(size_t) port]->SetModemInputs (true, true, true);
 
     m_printerEndpoints[(size_t) port] = raw;
 

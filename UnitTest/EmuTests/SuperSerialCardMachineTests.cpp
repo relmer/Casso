@@ -520,6 +520,52 @@ namespace SuperSerialCardMachineTestNs
         }
 
 
+        //  A printer in place of a device that left the lines low raises
+        //  them, or the //c firmware waits for the printer forever.
+        TEST_METHOD (APrinter_RaisesTheLinesADeviceBeforeItLeftLow)
+        {
+            TestMachine  machine ("Apple2c");
+            Acia6551   & acia    = *machine.GetRefs().serialChips[1];
+
+
+
+            acia.SetModemInputs (false, false, false);
+            machine.GetRunner().RunCycles (5000);
+            Assert::IsFalse (acia.IsCtsTrue(), L"low before the printer");
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+            machine.GetRunner().RunCycles (5000);
+            Assert::IsTrue (acia.IsCtsTrue(), L"CTS raised");
+            Assert::IsTrue (acia.IsDcdTrue(), L"DCD raised");
+        }
+
+
+        //  The //c's port 2 firmware sends no line feed after a carriage
+        //  return, so the printer there adds one. Port 1's firmware sends one,
+        //  so its printer adds none.
+        TEST_METHOD (TheApple2cPort2Printer_AddsALineFeedAfterACarriageReturn)
+        {
+            TestMachine        machine ("Apple2c");
+            PrinterByteRing  & ring    = machine.GetPrinterRing();
+            Byte               out     = 0;
+
+
+
+            Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (2, kpszImageWriterDevice));
+
+            machine.GetRefs().serialChips[1]->GetEndpoint()->OnByteTransmitted (0x8D);
+            Assert::IsTrue (ring.TryPop (out));
+            Assert::AreEqual<Byte> (0x8D, out, L"port 2's carriage return");
+            Assert::IsTrue (ring.TryPop (out));
+            Assert::AreEqual<Byte> (0x0A, out, L"the line feed the printer adds");
+
+            machine.GetRefs().serialChips[0]->GetEndpoint()->OnByteTransmitted (0x8D);
+            Assert::IsTrue  (ring.TryPop (out));
+            Assert::AreEqual<Byte> (0x8D, out, L"port 1's carriage return");
+            Assert::IsFalse (ring.TryPop (out), L"no line feed on port 1");
+        }
+
+
         //  The parallel card and the serial card can both have the printer,
         //  and bytes from both are printed in the order they were sent. Each
         //  connector is plugged and unplugged while the machine runs.
