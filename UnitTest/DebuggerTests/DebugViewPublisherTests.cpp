@@ -98,12 +98,14 @@ namespace DebugViewPublisherTests
 
             live.panels.push_back ({ "disk", "Disk II", true });
             live.history.isBehindLive = true;
+            live.traceFind.id         = 7;
 
             publisher->Submit (MakeInput (rig, 0x0300), live);
 
             Assert::AreEqual ((size_t) 1, published.size(), L"with no queue the build runs at once");
             Assert::AreEqual ((size_t) 1, published[0]->panels.size(), L"the device panels came from the machine's thread");
             Assert::IsTrue   (published[0]->history.isBehindLive, L"and the history status");
+            Assert::AreEqual ((uint64_t) 7, published[0]->traceFind.id, L"and the trace find's result");
             Assert::AreEqual ((Word) 0x0300, published[0]->pc, L"merged into the built panes");
         }
 
