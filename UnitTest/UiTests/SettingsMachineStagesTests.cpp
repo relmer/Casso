@@ -315,4 +315,155 @@ public:
         AssertSucceeded  (f.stages.Pick ("Apple2e"));
         Assert::AreEqual (2, f.source.loads["Apple2e"], L"the //e loads again");
     }
+
+
+    //  A refresh that returns each machine's document as the fake source has
+    //  it, counting the machines it was called for.
+    static SettingsMachineStages::RefreshFn MakeRefresh (const FakeMachineSettingsSource & source, std::vector<std::string> & refreshed)
+    {
+        return [&source, &refreshed] (const std::string & machineId, const JsonValue &, JsonValue & outMergedJson)
+        {
+            JsonParseError  error;
+
+            refreshed.push_back (machineId);
+            return JsonParser::Parse (source.documents.at (machineId), outMergedJson, error);
+        };
+    }
+
+
+    static SettingsSpeedMode GetSavedSpeed (const SettingsMachineStages::MachineSave & save)
+    {
+        SettingsPanelState  st;
+
+        AssertSucceeded (st.LoadFromMachine (save.machineId, save.defaultJson, save.savedJson));
+        return st.GetPrefs().speedMode;
+    }
+
+
+    //  The //e and //c were edited and stored; the ][ is picked and edited.
+    static void EditThreeMachines (Fixture & f)
+    {
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+        AssertSucceeded (f.stages.Pick ("Apple2c"));
+        f.state->SetSpeedMode (SettingsSpeedMode::Double);
+        AssertSucceeded (f.stages.Pick ("Apple2"));
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+    }
+
+
+    TEST_METHOD (BuildSaves_ListsTheEditedStoredMachines)
+    {
+        Fixture                                          f;
+        std::vector<std::string>                         refreshed;
+        std::vector<SettingsMachineStages::MachineSave>  saves;
+
+
+
+        EditThreeMachines (f);
+        AssertSucceeded (f.stages.Pick ("Apple2e"));
+        AssertSucceeded (f.stages.Pick ("Apple2"));
+
+        f.stages.BuildSaves (MakeRefresh (f.source, refreshed), saves);
+
+        Assert::AreEqual ((size_t) 2, saves.size(), L"the picked ][ is not listed");
+        Assert::AreEqual (std::string ("Apple2c"), saves[0].machineId);
+        Assert::AreEqual (std::string ("Apple2e"), saves[1].machineId);
+    }
+
+
+    TEST_METHOD (BuildSaves_EachDocumentHasOnlyItsMachinesEdit)
+    {
+        Fixture                                          f;
+        std::vector<std::string>                         refreshed;
+        std::vector<SettingsMachineStages::MachineSave>  saves;
+
+
+
+        EditThreeMachines (f);
+
+        f.stages.BuildSaves (MakeRefresh (f.source, refreshed), saves);
+
+        Assert::AreEqual ((size_t) 2, saves.size());
+        Assert::IsTrue   (GetSavedSpeed (saves[0]) == SettingsSpeedMode::Double,  L"the //c's edit");
+        Assert::IsTrue   (GetSavedSpeed (saves[1]) == SettingsSpeedMode::Maximum, L"the //e's edit");
+        Assert::IsTrue   (refreshed == std::vector<std::string> { "Apple2c", "Apple2e" });
+    }
+
+
+    //  A key written to a machine's saved settings while the window was open
+    //  is in the document saved for it.
+    TEST_METHOD (BuildSaves_KeepsAKeyOnlyInTheRefreshedDocument)
+    {
+        Fixture                                          f;
+        std::vector<SettingsMachineStages::MachineSave>  saves;
+        std::string                                      text;
+        JsonWriter::Options                              opts;
+        auto                                             refresh = [] (const std::string &, const JsonValue &, JsonValue & outMergedJson)
+        {
+            JsonParseError  error;
+
+            return JsonParser::Parse (R"JSON({
+                "$cassoMachineVersion": 1,
+                "name": "Apple2e",
+                "internalDevices": [ { "type": "keyboard" } ],
+                "slots": [ { "slot": 6, "device": "disk-ii" } ],
+                "$cassoUiPrefs": { "probeKey": "written while open" }
+            })JSON", outMergedJson, error);
+        };
+
+
+
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+        AssertSucceeded (f.stages.Pick ("Apple2c"));
+
+        f.stages.BuildSaves (refresh, saves);
+
+        Assert::AreEqual ((size_t) 1, saves.size());
+        opts.fPretty = false;
+        AssertSucceeded (JsonWriter::Write (saves[0].savedJson, opts, text));
+        Assert::IsTrue  (text.find ("\"probeKey\"") != std::string::npos);
+        Assert::IsTrue  (GetSavedSpeed (saves[0]) == SettingsSpeedMode::Maximum);
+    }
+
+
+    TEST_METHOD (BuildSaves_AFailedRefreshKeepsTheOtherMachines)
+    {
+        Fixture                                          f;
+        std::vector<SettingsMachineStages::MachineSave>  saves;
+        auto                                             refresh = [&f] (const std::string & machineId, const JsonValue &, JsonValue & outMergedJson)
+        {
+            JsonParseError  error;
+
+            return (machineId == "Apple2e") ? E_FAIL
+                                            : JsonParser::Parse (f.source.documents.at (machineId), outMergedJson, error);
+        };
+
+
+
+        EditThreeMachines (f);
+
+        f.stages.BuildSaves (refresh, saves);
+
+        Assert::AreEqual ((size_t) 2, saves.size());
+        Assert::IsTrue   (GetSavedSpeed (saves[0]) == SettingsSpeedMode::Double);
+        Assert::IsTrue   (GetSavedSpeed (saves[1]) == SettingsSpeedMode::Maximum, L"built over the settings read at load");
+    }
+
+
+    TEST_METHOD (BuildSaves_IsEmptyWithNoEditedStoredMachine)
+    {
+        Fixture                                          f;
+        std::vector<std::string>                         refreshed;
+        std::vector<SettingsMachineStages::MachineSave>  saves;
+
+
+
+        AssertSucceeded (f.stages.Pick ("Apple2c"));
+        f.state->SetSpeedMode (SettingsSpeedMode::Maximum);
+
+        f.stages.BuildSaves (MakeRefresh (f.source, refreshed), saves);
+
+        Assert::IsTrue (saves.empty());
+        Assert::IsTrue (refreshed.empty());
+    }
 };

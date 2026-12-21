@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/JsonValue.h"
 #include "Ui/Settings/SettingsPanelState.h"
 
 class IMachineSettingsSource;
@@ -29,6 +30,18 @@ class IMachineSettingsSource;
 class SettingsMachineStages
 {
 public:
+    // A stored machine's settings to save on OK.
+    struct MachineSave
+    {
+        std::string  machineId;
+        JsonValue    savedJson;
+        JsonValue    defaultJson;
+    };
+
+    // Reads a machine's saved settings as they are on disk now, merged over
+    // its default document.
+    using RefreshFn = std::function<HRESULT (const std::string & machineId, const JsonValue & defaultJson, JsonValue & outMergedJson)>;
+
     void     Bind              (SettingsPanelState * state, IMachineSettingsSource * source);
 
     HRESULT  Open              (const std::string & runningMachineId);
@@ -39,6 +52,12 @@ public:
     bool                   IsRunningPicked   () const { return m_pickedMachine == m_runningMachine; }
     std::set<std::string>  GetEditedMachines () const;
     SettingsUiPrefs        GetRunningPrefs   () const;
+
+    // The document to save for every stored machine with unsaved edits,
+    // built over its saved settings as efresh reads them now. A machine
+    // whose refresh fails is built over the settings read when it was
+    // loaded. The picked machine is not listed.
+    void     BuildSaves        (const RefreshFn & refresh, std::vector<MachineSave> & outSaves) const;
 
     void     Clear             ();
 

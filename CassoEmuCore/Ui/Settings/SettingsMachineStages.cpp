@@ -220,6 +220,55 @@ SettingsUiPrefs SettingsMachineStages::GetRunningPrefs() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BuildSaves
+//
+//  Each edited stored stage is imported into a scratch state, which is
+//  pointed at the machine's saved settings as they are now, so keys another
+//  part of Casso wrote while the window was open are saved as they are on
+//  disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsMachineStages::BuildSaves (const RefreshFn & refresh, std::vector<MachineSave> & outSaves) const
+{
+    std::unique_ptr<SettingsPanelState>  scratch = std::make_unique<SettingsPanelState>();
+    JsonValue                            freshJson;
+    MachineSave                          save;
+    HRESULT                              hr      = S_OK;
+
+
+
+    for (const auto & [id, stored] : m_stored)
+    {
+        if (!stored.isEdited)
+        {
+            continue;
+        }
+
+        scratch->ImportStage (stored.stage);
+
+        freshJson = JsonValue();
+        hr        = refresh ? refresh (id, stored.stage.defaultJson, freshJson) : E_NOTIMPL;
+
+        if (SUCCEEDED (hr))
+        {
+            scratch->RefreshMergedJson (freshJson);
+        }
+
+        save.machineId   = id;
+        save.savedJson   = scratch->BuildCurrentJson();
+        save.defaultJson = stored.stage.defaultJson;
+
+        outSaves.push_back (std::move (save));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Clear
 //
 //  Drop every stored stage, at Cancel and after OK.

@@ -10,6 +10,7 @@
 #include "SettingsApplyAdapter.h"
 
 #include "SettingsMachineCatalog.h"
+#include "SettingsMachineStages.h"
 #include "SettingsPreviewController.h"
 
 #include "Shell/EmulatorShell.h"
@@ -35,7 +36,8 @@ void SettingsApplyController::Bind (
     IFileSystem            * fs,
     EmulatorShell          * emuShell,
     std::function<void()>    onChromeThemeChanged,
-    SettingsMachineCatalog * catalog)
+    SettingsMachineCatalog * catalog,
+    SettingsMachineStages  * stages)
 {
     m_state                = state;
     m_ucs                  = ucs;
@@ -44,6 +46,7 @@ void SettingsApplyController::Bind (
     m_emuShell             = emuShell;
     m_onChromeThemeChanged = std::move (onChromeThemeChanged);
     m_catalog              = catalog;
+    m_stages               = stages;
 }
 
 
@@ -185,26 +188,10 @@ void SettingsApplyController::SnapshotBaselines()
 
 void SettingsApplyController::ClearPending()
 {
-    m_pendingMachine.clear();
     m_pendingTheme.clear();
     m_pendingCrtMonitor.reset();
     m_pendingAutoHideDrives.reset();
     m_pendingSwitchBar.reset();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StagePendingMachine
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsApplyController::StagePendingMachine (const std::string & name)
-{
-    m_pendingMachine = name;
 }
 
 
@@ -266,39 +253,16 @@ void SettingsApplyController::ApplyThemeLive (const std::string & name)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WillMachineChange  (FR-131)
+//  WillMachineChange
 //
-//  True when a machine is staged that differs from the running machine,
-//  so clicking OK (CommitApply -> DoMachineSelect) would power-cycle into
-//  a different machine. Mirrors the guard CommitApply uses before it
-//  triggers the switch.
+//  True when the picked machine is not the running machine, so OK
+//  (CommitApply -> DoMachineSelect) switches to it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SettingsApplyController::WillMachineChange() const
 {
-    std::wstring  current;
-    std::string   currentNarrow;
-    bool          changes = false;
-
-
-
-    // Nothing staged means nothing to change. Machine ids are ASCII, so the
-    // narrowing is a straight byte copy rather than a codepage conversion.
-    if (!m_pendingMachine.empty() && m_emuShell != nullptr)
-    {
-        current = m_emuShell->GetCurrentMachineName();
-        currentNarrow.reserve (current.size());
-
-        for (wchar_t c : current)
-        {
-            currentNarrow.push_back ((char) (unsigned char) c);
-        }
-
-        changes = (m_pendingMachine != currentNarrow);
-    }
-
-    return changes;
+    return m_stages != nullptr && !m_stages->IsRunningPicked();
 }
 
 
@@ -396,13 +360,15 @@ std::wstring SettingsApplyController::GetPendingNotice (bool isSwitch, bool isCy
 
 void SettingsApplyController::CommitApply()
 {
-    JsonValue             currentJson;
-    JsonValue             freshJson;
-    HRESULT               hr             = S_OK;
-    bool                  savesRefused   = false;
-    std::string           pendingMachine;
-    std::wstring          currentMachine;
-    std::string           currentMachineNarrow;
+    JsonValue                                       currentJson;
+    JsonValue                                       freshJson;
+    HRESULT                                         hr              = S_OK;
+    bool                                            savesRefused    = false;
+    bool                                            isRunningPicked = m_stages == nullptr || m_stages->IsRunningPicked();
+    std::string                                     pickedMachine   = (m_stages != nullptr) ? m_stages->GetPickedMachine() : std::string();
+    std::wstring                                    currentMachine;
+    std::string                                     currentMachineNarrow;
+    std::vector<SettingsMachineStages::MachineSave> storedSaves;
 
 
 
@@ -413,6 +379,30 @@ void SettingsApplyController::CommitApply()
     if (m_state == nullptr || m_emuShell == nullptr)
     {
         return;
+    }
+
+    // Every other visited machine with unsaved edits, each built over its
+    // saved settings as they are on disk now. A failed save is reported and
+    // the rest are saved.
+    if (m_stages != nullptr && m_ucs != nullptr && m_fs != nullptr)
+    {
+        m_stages->BuildSaves ([this] (const std::string & machineId, const JsonValue & defaultJson, JsonValue & outMergedJson)
+                              {
+                                  return m_ucs->Load (machineId, defaultJson, *m_fs, outMergedJson);
+                              },
+                              storedSaves);
+
+        for (const SettingsMachineStages::MachineSave & save : storedSaves)
+        {
+            hr = m_ucs->SaveDelta (save.machineId, save.savedJson, save.defaultJson, *m_fs);
+
+            if (FAILED (hr))
+            {
+                savesRefused = true;
+            }
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
     }
 
     // Re-read before building the save. The sheet is modeless, so the machine's
@@ -434,8 +424,17 @@ void SettingsApplyController::CommitApply()
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
-    hr = m_state->Apply (adapter, currentJson);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    // The live sink changes the running emulator, so it gets only the running
+    // machine's edits. A machine that is not running is only saved.
+    if (isRunningPicked)
+    {
+        hr = m_state->Apply (adapter, currentJson);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else
+    {
+        currentJson = m_state->BuildCurrentJson();
+    }
 
     if (m_ucs != nullptr && m_fs != nullptr && !m_state->GetMachineName().empty())
     {
@@ -454,8 +453,6 @@ void SettingsApplyController::CommitApply()
 
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
-
-    pendingMachine.swap (m_pendingMachine);
 
     // CRT sliders were already mutating the active monitor block live;
     // CommitApply diffs ALL monitor blocks (the user may have edited
@@ -613,7 +610,10 @@ void SettingsApplyController::CommitApply()
             L"the file, then restart Casso.");
     }
 
-    m_baselineColorMode = (int) m_state->GetPrefs().colorMode;
+    // The baseline is the running machine's monitor type, whichever machine
+    // is picked.
+    m_baselineColorMode = (m_stages != nullptr) ? (int) m_stages->GetRunningPrefs().colorMode
+                                                : (int) m_state->GetPrefs().colorMode;
 
     // Apply the staged theme BEFORE any machine switch so the chrome
     // is already in its final geometry when SwitchMachine triggers a
@@ -667,20 +667,25 @@ void SettingsApplyController::CommitApply()
     }
 
     // m_catalog->DoMachineSelect handles the ROM bootstrap modal +
-    // posts the SwitchMachine command to the CPU thread. Either an
-    // explicit machine change OR a hardware-reset-requiring edit
-    // drives a full switch; pendingMachine wins because it's the
-    // user's explicit choice.
+    // posts the SwitchMachine command to the CPU thread, after every save
+    // above. Either a pick of another machine OR a hardware-reset-requiring
+    // edit drives a full switch; the pick goes first because it's the user's
+    // explicit choice.
     if (m_catalog != nullptr)
     {
-        if (!pendingMachine.empty() && pendingMachine != currentMachineNarrow)
+        if (!isRunningPicked && !pickedMachine.empty())
         {
-            m_catalog->DoMachineSelect (pendingMachine);
+            m_catalog->DoMachineSelect (pickedMachine);
         }
         else if (adapter.IsResetQueued() && !currentMachineNarrow.empty())
         {
             m_catalog->DoMachineSelect (currentMachineNarrow);
         }
+    }
+
+    if (m_stages != nullptr)
+    {
+        m_stages->Clear();
     }
 }
 
@@ -701,7 +706,11 @@ void SettingsApplyController::CommitApply()
 
 void SettingsApplyController::Cancel (SettingsPreviewController & preview)
 {
-    m_pendingMachine.clear();
+    if (m_stages != nullptr)
+    {
+        m_stages->Clear();
+    }
+
     m_pendingTheme.clear();
     m_pendingCrtMonitor.reset();
     m_pendingAutoHideDrives.reset();

@@ -319,7 +319,8 @@ HRESULT SettingsSheet::OpenModeless (
                       SetTheme (&m_emuShell->GetChrome().GetTheme());
                       m_crt.AdoptThemeDefaults();
                   },
-                  &m_catalog);
+                  &m_catalog,
+                  &m_stages);
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
@@ -1556,8 +1557,6 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
     }
 
     BAIL_OUT_IF (!isLoaded, S_OK);
-
-    m_apply.StagePendingMachine (machineId);
 
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
 

@@ -11,6 +11,7 @@ class UserConfigStore;
 class IFileSystem;
 class EmulatorShell;
 class SettingsMachineCatalog;
+class SettingsMachineStages;
 class SettingsPreviewController;
 class ControllersPageState;
 class ControllerInputService;
@@ -50,11 +51,11 @@ public:
                 IFileSystem            * fs,
                 EmulatorShell          * emuShell,
                 std::function<void()>    onChromeThemeChanged,
-                SettingsMachineCatalog * catalog);
+                SettingsMachineCatalog * catalog,
+                SettingsMachineStages  * stages);
 
     void  SnapshotBaselines   ();
     void  ClearPending        ();
-    void  StagePendingMachine (const std::string & name);
     void  StagePendingTheme   (const std::string & name);
     void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }
     void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
@@ -66,10 +67,9 @@ public:
     // theme captured at panel open.
     void  ApplyThemeLive      (const std::string & name);
 
-    // FR-131: true iff a machine switch is staged that differs from the
-    // running machine (so OK would restart into a different machine).
+    // True when the picked machine is not the running machine, so OK
+    // switches machines.
     bool  WillMachineChange   () const;
-    const std::string & GetPendingMachine () const { return m_pendingMachine; }
 
     bool  IsResetRequired     () const;
 
@@ -106,10 +106,10 @@ private:
     EmulatorShell          * m_emuShell = nullptr;
     std::function<void()>    m_onChromeThemeChanged;
     SettingsMachineCatalog * m_catalog  = nullptr;
+    SettingsMachineStages  * m_stages   = nullptr;
 
     // Staged user picks. Live writes occur on commit; cancel just
     // clears these without touching the running machine / theme.
-    std::string           m_pendingMachine;
     std::string           m_pendingTheme;
     std::optional<bool>   m_pendingCrtMonitor;
     std::optional<bool>   m_pendingAutoHideDrives;
