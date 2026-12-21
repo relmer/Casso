@@ -1008,20 +1008,26 @@ bool CTypeFormatter::IsSignedType (const CDebugInfo & info, int type)
 //  CTypeFormatter::TryParseInteger
 //
 //  A value typed for an integer, character, Boolean, enum, or pointer type.
+//  A number above INT64_MAX is accepted only for an unsigned 8-byte type, and
+//  `value` has its 64 bits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CTypeFormatter::TryParseInteger (const CDebugInfo & info, int type, const std::string & text, int64_t & value, std::string & error)
 {
-    constexpr int     kHex       = 16;
-    constexpr int     kDecimal   = 10;
-    constexpr size_t  kQuoted    = 3;      // 'c'
-    int               underlying = GetUnderlyingType (info, type);
-    std::string       trimmed    = text;
-    std::string_view  digits;
-    int               base       = kDecimal;
-    bool              isNegative = false;
-    uint64_t          magnitude  = 0;
+    constexpr int           kHex       = 16;
+    constexpr int           kDecimal   = 10;
+    constexpr size_t        kQuoted    = 3;   // 'c'
+    constexpr uint64_t      kMaxSigned = (uint64_t) INT64_MAX;
+    int                     underlying = GetUnderlyingType (info, type);
+    std::string             trimmed    = text;
+    std::string_view        digits;
+    int                     base       = kDecimal;
+    bool                    isNegative = false;
+    bool                    isWide     = GetSize (info, type) == kMaxIntegerBytes && !IsSignedType (info, type);
+    uint64_t                magnitude  = 0;
+    uint64_t                limit      = 0;
+    std::from_chars_result  parsed     = {};
 
 
 
@@ -1067,13 +1073,22 @@ bool CTypeFormatter::TryParseInteger (const CDebugInfo & info, int type, const s
         base = kHex;
     }
 
-    if (digits.empty() || std::from_chars (digits.data(), digits.data() + digits.size(), magnitude, base).ptr != digits.data() + digits.size())
+    parsed = std::from_chars (digits.data(), digits.data() + digits.size(), magnitude, base);
+    limit  = isNegative ? kMaxSigned + 1 : isWide ? UINT64_MAX : kMaxSigned;
+
+    if (digits.empty() || parsed.ptr != digits.data() + digits.size())
     {
         error = std::format ("'{}' isn't a value for {}.", trimmed, GetTypeName (info, type));
         return false;
     }
 
-    value = isNegative ? -(int64_t) magnitude : (int64_t) magnitude;
+    if (parsed.ec == std::errc::result_out_of_range || magnitude > limit)
+    {
+        error = std::format ("{} is out of range for {}.", trimmed, GetTypeName (info, type));
+        return false;
+    }
+
+    value = (int64_t) (isNegative ? 0 - magnitude : magnitude);
     return true;
 }
 
@@ -1099,6 +1114,8 @@ bool CTypeFormatter::TryParseValue (const CDebugInfo & info, int type, const std
     uint32_t     bits       = size * kBitsPerByte;
     int64_t      lowest     = 0;
     int64_t      highest    = 0;
+    bool         isWide     = size == kMaxIntegerBytes;
+    bool         isNegative = text.find ('-') < text.find_first_not_of (" \t-");
     CType::Kind  kind       = underlying >= 0 ? info.types[underlying].kind : CType::Kind::Unsupported;
 
 
@@ -1111,7 +1128,7 @@ bool CTypeFormatter::TryParseValue (const CDebugInfo & info, int type, const std
         return false;
     }
 
-    if (kind == CType::Kind::Unsupported || kind == CType::Kind::Function || size == 0 || size >= kMaxIntegerBytes ||
+    if (kind == CType::Kind::Unsupported || kind == CType::Kind::Function || size == 0 || size > kMaxIntegerBytes ||
         (kind == CType::Kind::Base && (info.types[underlying].encoding == CBaseEncoding::Float || info.types[underlying].encoding == CBaseEncoding::None)))
     {
         error = std::format ("A {} value can't be edited.", GetTypeName (info, type));
@@ -1123,8 +1140,10 @@ bool CTypeFormatter::TryParseValue (const CDebugInfo & info, int type, const std
         return false;
     }
 
-    lowest  = isSigned ? -((int64_t) 1 << (bits - 1)) : 0;
-    highest = isSigned ? ((int64_t) 1 << (bits - 1)) - 1 : ((int64_t) 1 << bits) - 1;
+    //  TryParseInteger has checked the range of an 8-byte type, except for a
+    //  negative number for an unsigned one.
+    lowest  = isWide ? (isSigned || !isNegative ? INT64_MIN : 0) : isSigned ? -((int64_t) 1 << (bits - 1)) : 0;
+    highest = isWide ? INT64_MAX : isSigned ? ((int64_t) 1 << (bits - 1)) - 1 : ((int64_t) 1 << bits) - 1;
 
     if (value < lowest || value > highest)
     {

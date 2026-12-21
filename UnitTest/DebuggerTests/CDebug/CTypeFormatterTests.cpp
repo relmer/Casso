@@ -506,6 +506,55 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (NumberPastSixtyFourBitsIsOutOfRange)
+        {
+            CDebugInfo         info;
+            int                sint  = AddBase (info, "int", 2, CBaseEncoding::Signed);
+            std::vector<Byte>  bytes;
+            std::string        error;
+
+
+
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, sint, "99999999999999999999", bytes, error));
+            Assert::AreEqual (std::string ("99999999999999999999 is out of range for int."), error);
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, sint, "$FFFFFFFFFFFFFFFFF", bytes, error));
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, sint, "$FFFFFFFFFFFFFFFF", bytes, error), L"2^64 - 1 is not -1");
+        }
+
+
+
+        TEST_METHOD (EightByteIntegersCanBeEdited)
+        {
+            CDebugInfo         info;
+            int                s64     = AddBase (info, "long long", 8, CBaseEncoding::Signed);
+            int                u64     = AddWrapper (info, CType::Kind::Typedef, AddBase (info, "unsigned long long", 8, CBaseEncoding::Unsigned), "uint64_t");
+            int                s128    = AddBase (info, "__int128", 16, CBaseEncoding::Signed);
+            std::vector<Byte>  ones (8, 0xff);
+            std::vector<Byte>  lowest  = { 0, 0, 0, 0, 0, 0, 0, 0x80 };
+            std::vector<Byte>  bytes;
+            std::string        error;
+
+
+
+            Assert::IsTrue (CTypeFormatter::TryParseValue (info, u64, "5", bytes, error));
+            Assert::IsTrue (bytes == std::vector<Byte> { 5, 0, 0, 0, 0, 0, 0, 0 });
+            Assert::IsTrue (CTypeFormatter::TryParseValue (info, u64, "18446744073709551615", bytes, error));
+            Assert::IsTrue (bytes == ones);
+            Assert::IsTrue (CTypeFormatter::TryParseValue (info, s64, "-1", bytes, error));
+            Assert::IsTrue (bytes == ones);
+            Assert::IsTrue (CTypeFormatter::TryParseValue (info, s64, "-9223372036854775808", bytes, error));
+            Assert::IsTrue (bytes == lowest);
+
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, s64, "9223372036854775808", bytes, error));
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, s64, "-9223372036854775809", bytes, error));
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, u64, "18446744073709551616", bytes, error));
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, u64, "-1", bytes, error));
+            Assert::AreEqual (std::string ("-1 is out of range for uint64_t."), error);
+            Assert::IsFalse  (CTypeFormatter::TryParseValue (info, s128, "5", bytes, error));
+        }
+
+
+
         TEST_METHOD (BitsPastSixtyFourAreIgnored)
         {
             std::vector<Byte>  storage = { 0, 0, 0, 0, 0, 0, 0, 0, 1 };
