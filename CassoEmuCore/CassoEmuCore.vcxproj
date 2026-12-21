@@ -793,6 +793,8 @@
     <ClCompile Include="FileTypes\SaveSummary.cpp" />
     <ClCompile Include="FileTypes\WizardryScenario.cpp" />
     <ClCompile Include="FileTypes\WizardryCharacter.cpp" />
+    <ClCompile Include="FileTypes\WizardryLevelRules.cpp" />
+    <ClCompile Include="FileTypes\WizardrySpells.cpp" />
     <ClCompile Include="FileTypes\WizardryText.cpp" />
     <ClCompile Include="FileTypes\VisiCalcEvaluator.cpp" />
     <ClCompile Include="FileTypes\GutenbergDocument.cpp" />
@@ -2250,6 +2252,8 @@
     <ClInclude Include="FileTypes\SaveSummary.h" />
     <ClInclude Include="FileTypes\WizardryScenario.h" />
     <ClInclude Include="FileTypes\WizardryCharacter.h" />
+    <ClInclude Include="FileTypes\WizardryLevelRules.h" />
+    <ClInclude Include="FileTypes\WizardrySpells.h" />
     <ClInclude Include="FileTypes\WizardryText.h" />
     <ClInclude Include="FileTypes\VisiCalcEvaluator.h" />
     <ClInclude Include="FileTypes\GutenbergDocument.h" />

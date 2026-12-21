@@ -28,6 +28,7 @@ public:
 
     static constexpr int  kAttributeCount = 6;
     static constexpr int  kLocationWords  = 4;
+    static constexpr int  kSpellLevels    = 7;
 
     //  One possession: the item's record number, and whether it is equipped.
     struct Item
@@ -56,12 +57,19 @@ public:
     int                hpMost                      = 0;
     int                location[kLocationWords]    = {};
     std::vector<Item>  items;
+    uint64_t           spellsKnown                 = 0;    // bit n is spell n
+    int                mageSp[kSpellLevels]        = {};
+    int                priestSp[kSpellLevels]      = {};
 
     bool  operator== (const WizardryCharacter & other) const = default;
 
     //  The record's size, and whether the game's maze fields are known.
     static size_t  GetRecordBytes  (Game game);
     static bool    HasMazeFields   (Game game) { return game != Game::Wizardry5; }
+    static bool    HasSpellFields  (Game game) { return game != Game::Wizardry5; }
+
+    bool           IsSpellKnown    (int spell) const { return spell >= 0 && spell < kSpellBits && ((spellsKnown >> spell) & 1) != 0; }
+    void           SetSpellKnown   (int spell, bool known);
 
     static void    Decode          (std::span<const Byte> record, Game game, int index, WizardryCharacter & outCharacter);
     static void    Encode          (const WizardryCharacter & original, const WizardryCharacter & edited, Game game, std::span<Byte> ioRecord);
@@ -100,6 +108,12 @@ public:
     static constexpr int       kAlignGood      = 1;
     static constexpr int       kAlignNeutral   = 2;
     static constexpr int       kAlignEvil      = 3;
+    static constexpr int       kStrength       = 0;
+    static constexpr int       kIq             = 1;
+    static constexpr int       kPiety          = 2;
+    static constexpr int       kVitality       = 3;
+    static constexpr int       kAgility        = 4;
+    static constexpr int       kLuck           = 5;
     static constexpr int       kStatusOk       = 0;
     static constexpr int       kStatusLost     = 7;
     static constexpr int       kStatusCount    = 8;
@@ -115,6 +129,7 @@ public:
     static constexpr int       kLevelMax       = 9'999;
     static constexpr int       kHpMostMin      = 1;
     static constexpr int       kHpMax          = 9'999;
+    static constexpr int       kSpellBits      = 64;
 
 private:
     //  Where each field begins in a game's record; kNone for a field the
@@ -137,6 +152,9 @@ private:
         size_t  hpLeft;
         size_t  hpMost;
         size_t  location;
+        size_t  spellsKnown;
+        size_t  mageSp;
+        size_t  priestSp;
     };
 
     static constexpr size_t  kNone          = SIZE_MAX;
@@ -150,8 +168,11 @@ private:
     static constexpr int     kAttributeBits = 5;
     static constexpr int     kPerWord       = 3;
     static constexpr size_t  kNameMax       = 15;
+    static constexpr int     kSpellWords    = 4;
+    static constexpr int     kWordBits      = 16;
 
     static const Layout &  GetLayout       (Game game);
     static int             ReadAttribute   (std::span<const Byte> record, int attribute);
     static void            WriteAttribute  (std::span<Byte> record, int attribute, int value);
+    static void            EncodeSpells    (const WizardryCharacter & original, const WizardryCharacter & edited, const Layout & layout, std::span<Byte> ioRecord);
 };

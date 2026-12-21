@@ -132,16 +132,16 @@ These tasks block every story.
 
 - [x] T040 [US8] Add `RosterEditSession::UndoChanges` and the Undo changes button, Alt+U, enabled when the character has unsaved changes, with a test in `UnitTest/CassoExplorer/RosterEditSessionTests.cpp` (FR-034)
 - [x] T041 Save a backup copy of the image before the first write, in `ImageRosterTarget` in `CassoEmuCore/CassoExplorer/Window/Managers/ExplorerProperties.cpp` (FR-035)
-- [ ] T042 Commit Phase 9
+- [x] T042 Commit Phase 9
 
 ## Phase 10: Level rules and spell table (foundation for US6 and US7)
 
-- [ ] T043 [P] Write tests in `UnitTest/FileTypes/WizardryLevelRulesTests.cpp` for the experience needed for each level from a synthetic `ZEXP` table, including past level 13; the hit point range for each class and vitality, with the Samurai's extra roll and the old-most-plus-1 floor; spell points for each casting class at several levels; and swings and the to-hit bonus (R-011)
-- [ ] T044 Implement `WizardryLevelRules` in `CassoEmuCore/FileTypes/WizardryLevelRules.cpp`: read `ZEXP` through `WizardryScenario`, and the functions T043 tests
-- [ ] T045 [P] Write the Wizardry I spell table in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, and tests that every spell's index falls in its spell level's range (R-012)
-- [ ] T046 Decode `SPELLSKN`, `MAGESP`, and `PRIESTSP` in `WizardryCharacter`, with round-trip tests that leave every other byte of the record identical
-- [ ] T047 Find the disarm, identify, and dispel formulas in W1 and record them in research.md R-011
-- [ ] T048 Commit Phase 10
+- [x] T043 [P] Write tests in `UnitTest/FileTypes/WizardryLevelRulesTests.cpp` for the experience needed for each level from a synthetic `ZEXP` table, including past level 13; the hit point range for each class and vitality, with the Samurai's extra roll and the old-most-plus-1 floor; spell points for each casting class at several levels; and swings and the to-hit bonus (R-011)
+- [x] T044 Implement `WizardryLevelRules` in `CassoEmuCore/FileTypes/WizardryLevelRules.cpp`: read `ZEXP` through `WizardryScenario`, and the functions T043 tests
+- [x] T045 [P] Write the Wizardry I spell table in `CassoEmuCore/FileTypes/WizardrySpells.cpp`, and tests that every spell's index falls in its spell level's range (R-012)
+- [x] T046 Decode `SPELLSKN`, `MAGESP`, and `PRIESTSP` in `WizardryCharacter`, with round-trip tests that leave every other byte of the record identical
+- [x] T047 Find the disarm, identify, and dispel formulas in W1 and record them in research.md R-011
+- [x] T048 Commit Phase 10
 
 ## Phase 11: User Story 6, level a character up or down (P2)
 

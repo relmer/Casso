@@ -11,7 +11,10 @@
 //
 //  WizardryCharacter::GetLayout
 //
-//  Wizardry I's record is from the TCHAR type of its Pascal source. Wizardry
+//  Wizardry I's record is from the TCHAR type of its Pascal source: the
+//  spells known are a packed array of 50 bits in four words after the most
+//  hit points, then the mage's and the priest's spell points, seven words
+//  each. Wizardry
 //  V's has the race, class and alignment two bytes earlier, the age after
 //  the status, four-byte possessions, and no maze fields that are known.
 //
@@ -23,13 +26,13 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     {
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
         .itemBytes = 8, .itemEquipped = 0, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
-        .hpLeft = 134, .hpMost = 136, .location = 200,
+        .hpLeft = 134, .hpMost = 136, .location = 200, .spellsKnown = 138, .mageSp = 146, .priestSp = 160,
     };
     static constexpr Layout  kPlayer =
     {
         .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
         .itemBytes = 4, .itemEquipped = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
-        .hpLeft = 102, .hpMost = 104, .location = kNone,
+        .hpLeft = 102, .hpMost = 104, .location = kNone, .spellsKnown = kNone, .mageSp = kNone, .priestSp = kNone,
     };
 
 
@@ -143,6 +146,17 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
         outCharacter.location[i] = WizardryScenario::ReadWord (record, layout.location + 2 * (size_t) i);
     }
 
+    for (int i = 0; layout.spellsKnown != kNone && i < kSpellWords; i++)
+    {
+        outCharacter.spellsKnown |= (uint64_t) (uint16_t) WizardryScenario::ReadWord (record, layout.spellsKnown + 2 * (size_t) i) << (kWordBits * i);
+    }
+
+    for (int i = 0; layout.mageSp != kNone && i < kSpellLevels; i++)
+    {
+        outCharacter.mageSp[i]   = WizardryScenario::ReadWord (record, layout.mageSp   + 2 * (size_t) i);
+        outCharacter.priestSp[i] = WizardryScenario::ReadWord (record, layout.priestSp + 2 * (size_t) i);
+    }
+
     for (int i = 0; i < count; i++)
     {
         size_t  at = kItemsAt + (size_t) i * layout.itemBytes;
@@ -231,6 +245,73 @@ void WizardryCharacter::Encode (const WizardryCharacter & original, const Wizard
             WizardryScenario::WriteWord (ioRecord, layout.location + 2 * (size_t) i, edited.location[i]);
         }
     }
+
+    EncodeSpells (original, edited, layout, ioRecord);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::EncodeSpells
+//
+//  Each word of the spells known and each spell level's points that
+//  differ.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::EncodeSpells (const WizardryCharacter & original, const WizardryCharacter & edited, const Layout & layout, std::span<Byte> ioRecord)
+{
+    for (int i = 0; layout.spellsKnown != kNone && i < kSpellWords; i++)
+    {
+        int  before = (uint16_t) (original.spellsKnown >> (kWordBits * i));
+        int  after  = (uint16_t) (edited.spellsKnown   >> (kWordBits * i));
+
+        if (before != after)
+        {
+            WizardryScenario::WriteWord (ioRecord, layout.spellsKnown + 2 * (size_t) i, after);
+        }
+    }
+
+    for (int i = 0; layout.mageSp != kNone && i < kSpellLevels; i++)
+    {
+        if (edited.mageSp[i] != original.mageSp[i])
+        {
+            WizardryScenario::WriteWord (ioRecord, layout.mageSp + 2 * (size_t) i, edited.mageSp[i]);
+        }
+
+        if (edited.priestSp[i] != original.priestSp[i])
+        {
+            WizardryScenario::WriteWord (ioRecord, layout.priestSp + 2 * (size_t) i, edited.priestSp[i]);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::SetSpellKnown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacter::SetSpellKnown (int spell, bool known)
+{
+    uint64_t  bit = 0;
+
+
+
+    if (spell < 0 || spell >= kSpellBits)
+    {
+        return;
+    }
+
+    bit         = 1ull << spell;
+    spellsKnown = known ? (spellsKnown | bit) : (spellsKnown & ~bit);
 }
 
 

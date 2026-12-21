@@ -341,4 +341,85 @@ public:
         Assert::AreEqual (1,     W::kHpMostMin);
         Assert::AreEqual (9'999, W::kHpMax);
     }
+
+
+    //  The known spells are four words from offset 138, then the mage's and
+    //  the priest's spell points, seven words each from 146 and 160.
+    TEST_METHOD (DecodesTheSpellsAndSpellPoints)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        WizardryCharacter  gandalf;
+
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 138, (1 << 1) | (1 << 3));
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 140, 1 << (22 - 16));
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 144, 1 << (50 - 48));
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 146, 3);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 158, 9);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 160, 5);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 172, 2);
+
+        WizardryCharacter::Decode (std::span<const Byte> (bytes).subspan (kCharacterAt, 208), Game::Wizardry1, 0, gandalf);
+
+        Assert::IsTrue  (gandalf.IsSpellKnown (1));
+        Assert::IsFalse (gandalf.IsSpellKnown (2));
+        Assert::IsTrue  (gandalf.IsSpellKnown (3));
+        Assert::IsTrue  (gandalf.IsSpellKnown (22));
+        Assert::IsTrue  (gandalf.IsSpellKnown (50));
+        Assert::AreEqual (3, gandalf.mageSp[0]);
+        Assert::AreEqual (9, gandalf.mageSp[6]);
+        Assert::AreEqual (5, gandalf.priestSp[0]);
+        Assert::AreEqual (2, gandalf.priestSp[6]);
+    }
+
+
+    TEST_METHOD (ASpellChangesOnlyItsWordAndTheSpellPoints)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::vector<Byte>  before = bytes;
+        std::span<Byte>    record = std::span<Byte> (bytes).subspan (kCharacterAt, 208);
+        WizardryCharacter  original;
+        WizardryCharacter  edited;
+        WizardryCharacter  after;
+
+        WizardryCharacter::Decode (record, Game::Wizardry1, 0, original);
+
+        edited = original;
+        edited.SetSpellKnown (23, true);
+        edited.priestSp[1] = 4;
+
+        WizardryCharacter::Encode (original, edited, Game::Wizardry1, record);
+
+        for (size_t i = 0; i < bytes.size(); i++)
+        {
+            bool  isSpellWord = i >= kCharacterAt + 140 && i < kCharacterAt + 142;
+            bool  isPoints    = i >= kCharacterAt + 162 && i < kCharacterAt + 164;
+
+            if (!isSpellWord && !isPoints)
+            {
+                Assert::AreEqual ((int) before[i], (int) bytes[i]);
+            }
+        }
+
+        WizardryCharacter::Decode (record, Game::Wizardry1, 0, after);
+
+        Assert::IsTrue (after == edited);
+    }
+
+
+    TEST_METHOD (AWizardry5RecordHasNoSpells)
+    {
+        std::vector<Byte>  bytes  = MakePlayer();
+        std::vector<Byte>  before = bytes;
+        WizardryCharacter  alpha  = Decode (bytes, Game::Wizardry5);
+        WizardryCharacter  edited = alpha;
+
+        edited.SetSpellKnown (1, true);
+        edited.mageSp[0] = 4;
+
+        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+
+        Assert::IsFalse (WizardryCharacter::HasSpellFields (Game::Wizardry5));
+        Assert::AreEqual ((uint64_t) 0, alpha.spellsKnown);
+        Assert::IsTrue  (bytes == before);
+    }
 };

@@ -487,6 +487,8 @@
     <ClCompile Include="FileTypes\WizardryRosterTests.cpp" />
     <ClCompile Include="FileTypes\WizardryScenarioTests.cpp" />
     <ClCompile Include="FileTypes\WizardryCharacterTests.cpp" />
+    <ClCompile Include="FileTypes\WizardryLevelRulesTests.cpp" />
+    <ClCompile Include="FileTypes\WizardrySpellsTests.cpp" />
     <ClCompile Include="FileTypes\Ultima3SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima4SaveTests.cpp" />
     <ClCompile Include="FileTypes\Ultima5SaveTests.cpp" />
