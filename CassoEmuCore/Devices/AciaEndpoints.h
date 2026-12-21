@@ -86,7 +86,9 @@ public:
     static constexpr uint32_t  kBusyFreeBytes  = 1024;
     static constexpr uint32_t  kReadyFreeBytes = 4096;
 
-    AciaPrinterEndpoint (Acia6551 * acia, class PrinterByteRing * ring) : m_acia (acia), m_ring (ring) {}
+    //  `addLineFeed` sets the printer to add a line feed after each carriage
+    //  return, for a port whose firmware sends none.
+    AciaPrinterEndpoint (Acia6551 * acia, class PrinterByteRing * ring, bool addLineFeed = false) : m_acia (acia), m_ring (ring), m_addLineFeed (addLineFeed) {}
 
     void        OnByteTransmitted (Byte value) override;
 
@@ -102,10 +104,11 @@ private:
 
     void        Update            ();
 
-    Acia6551                * m_acia      = nullptr;
-    class PrinterByteRing   * m_ring      = nullptr;
-    bool                      m_ready     = true;
-    int64_t                   m_checkWait = 0;
+    Acia6551                * m_acia        = nullptr;
+    class PrinterByteRing   * m_ring        = nullptr;
+    bool                      m_ready       = true;
+    bool                      m_addLineFeed = false;
+    int64_t                   m_checkWait   = 0;
 };
 
 
