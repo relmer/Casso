@@ -662,6 +662,23 @@ bool DebugProject::TryParse (const std::string & text, const std::wstring & dire
         return false;
     }
 
+    //  A known member of the wrong type: the file is damaged, and reading
+    //  the rest would save a project without it over the file.
+    for (const auto & [name, type] : { std::pair { "symbolFiles", JsonType::Array },     std::pair { "engineScript", JsonType::Array },
+                                       std::pair { "logs", JsonType::Array },            std::pair { "groups", JsonType::Array },
+                                       std::pair { "names", JsonType::Array },           std::pair { "startupCommands", JsonType::Array },
+                                       std::pair { "scope", JsonType::Object },          std::pair { "window", JsonType::Object } })
+    {
+        for (const auto & [key, member] : root.GetObjectEntries())
+        {
+            if (key == name && member.GetType() != type)
+            {
+                error = std::format ("The project's \"{}\" member is damaged.", name);
+                return false;
+            }
+        }
+    }
+
     if (root.HasObject ("scope", scope))
     {
         scope->HasString ("key",   project.scope.key);
