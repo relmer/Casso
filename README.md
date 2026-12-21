@@ -556,8 +556,8 @@ next launch rebuilds it.
 
 ### CPU
 
-All 56 standard 6502 mnemonics plus the 65C02 set, and the stable undocumented
-NMOS opcodes (SAX, LAX, DCP, ISC, SLO, RLA, SRE, RRA and the NOP family).
+All 56 standard 6502 mnemonics plus the 65C02 set, and every undocumented NMOS
+opcode, including the unstable ones and the JAMs that halt the CPU.
 Cycle-accurate IRQ/NMI infrastructure. Validated against
 [Klaus Dormann's functional test suite](https://github.com/Klaus2m5/6502_65C02_functional_tests)
 (full pass) and [Tom Harte's SingleStepTests](https://github.com/SingleStepTests/ProcessorTests),

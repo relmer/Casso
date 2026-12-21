@@ -101,7 +101,7 @@ public:
     bool             IsTraceEnabled  () const           { return m_cpu6502->IsTraceEnabled (); }
     void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTracePcs (outPcs); }
     void             GetTraceSteps   (std::vector<CpuTraceStep> & outSteps) const { m_cpu6502->GetTraceSteps (outSteps); }
-    bool             IsLegalOpcode   (Byte opcode) const { return m_cpu6502->GetMicrocode (opcode).isLegal; }
+    const Microcode * GetInstructionSet () const        { return m_cpu6502->GetInstructionSet (); }
     uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTraceCount (); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,
