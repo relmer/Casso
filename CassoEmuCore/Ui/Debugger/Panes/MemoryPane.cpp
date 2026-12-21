@@ -625,7 +625,7 @@ std::vector<Word> MemoryPane::FindHits (const DebugMemoryImage & image, const st
     {
         std::wstring  digits = word.starts_with (L'$') ? word.substr (1) : word;
 
-        isBytes = !digits.empty() && digits.size() <= 2 && std::ranges::all_of (digits, [] (wchar_t ch) { return iswxdigit (ch) != 0; });
+        isBytes = !digits.empty() && digits.size() <= 2 && std::ranges::all_of (digits, [] (wchar_t ch) { return ch < 0x80 && iswxdigit (ch) != 0; });
 
         if (isBytes)
         {

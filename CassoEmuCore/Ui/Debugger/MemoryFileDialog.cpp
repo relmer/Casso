@@ -33,7 +33,7 @@ bool MemoryFileDialog::TryParseHex (const std::wstring & text, size_t maxDigits,
         digits.erase (0, 1);
     }
 
-    if (digits.empty() || digits.size() > maxDigits || !std::ranges::all_of (digits, [] (wchar_t ch) { return iswxdigit (ch) != 0; }))
+    if (digits.empty() || digits.size() > maxDigits || !std::ranges::all_of (digits, [] (wchar_t ch) { return ch < 0x80 && iswxdigit (ch) != 0; }))
     {
         return false;
     }
