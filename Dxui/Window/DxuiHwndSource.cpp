@@ -2007,6 +2007,7 @@ bool DxuiHwndSource::HandleMessage (UINT msg, WPARAM wp, LPARAM lp, LRESULT & ou
 //  The theme's typography is attached to the window before the root panel
 //  hears of the change, so a layout pass that follows measures in the new
 //  face. Without a theme, the window draws in the process default.
+//  The process default is set to the theme's typography too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2020,6 +2021,11 @@ void DxuiHwndSource::SetTheme (const IDxuiTheme * theme)
     {
         ApplyTypographySpec (theme->GetTypography(), m_typography);
         DxuiTextRenderer::AttachTypography (m_hwnd, &m_typography);
+
+        //  The static measures have no window to find a typography by, and
+        //  use the process default: the theme set last, which is the one
+        //  theme every window of the app has.
+        ApplyTypographySpec (theme->GetTypography(), DxuiTextRenderer::GetDefaultTypography());
     }
     else
     {
