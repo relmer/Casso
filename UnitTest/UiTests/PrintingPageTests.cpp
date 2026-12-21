@@ -155,4 +155,40 @@ public:
         Assert::IsTrue (static_cast<IDxuiControl &> (page.GetLine (1)).OnKey (enter));
         Assert::IsTrue (opened.back() == PrinterConnection { Kind::ParallelCard, 5 });
     }
+
+
+    //  A mouse press and release on a line's text calls back with its
+    //  connector.
+    TEST_METHOD (AMouseClickOnALineCallsBackWithItsConnector)
+    {
+        SettingsPanelState                  state;
+        GlobalUserPrefs                     prefs;
+        std::unique_ptr<PrintingPage>       pageOwner = std::make_unique<PrintingPage>();
+        PrintingPage                      & page      = *pageOwner;
+        DxuiDpiScaler                       scaler;
+        std::vector<PrinterConnection>      opened;
+        DxuiMouseEvent                      ev        = {};
+        RECT                                bounds    = {};
+
+
+
+        Load (state, kSlots);
+        page.SetPrefs  (&prefs);
+        page.SetState  (&state);
+        page.SetOnOpen ([&opened] (const PrinterConnection & connection) { opened.push_back (connection); });
+        page.Layout    ({ 0, 0, 800, 600 }, scaler);
+
+        bounds         = page.GetLine (0).GetBounds();
+        ev.positionDip = { bounds.left + 4, (bounds.top + bounds.bottom) / 2 };
+        ev.button      = DxuiMouseButton::Left;
+
+        ev.kind = DxuiMouseEventKind::Move;
+        static_cast<IDxuiControl &> (page).OnMouse (ev);
+        ev.kind = DxuiMouseEventKind::Down;
+        static_cast<IDxuiControl &> (page).OnMouse (ev);
+        ev.kind = DxuiMouseEventKind::Up;
+        static_cast<IDxuiControl &> (page).OnMouse (ev);
+
+        Assert::AreEqual ((size_t) 1, opened.size());
+    }
 };
