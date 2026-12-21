@@ -483,7 +483,7 @@ passes three.
 | `END` | End of assembly |
 | `PUT` `USE` | Include another file. The operand is a short name; Merlin prepends `T.` to reach the file on disk. |
 | `DO` `ELSE` `FIN` | Conditional assembly |
-| `MAC` `<<<` | Macro definition and its terminator |
+| `MAC` `<<<` `EOM` | Macro definition and its terminators |
 | `LUP` `--^` | Repeat block and its terminator |
 | `DUM` `DEND` | Dummy section: assigns addresses, emits nothing |
 | `ERR` | Assembly-time assertion. `ERR expr` fails when the expression is non-zero; `ERR \expr` fails when the assembly has grown past `expr`. |

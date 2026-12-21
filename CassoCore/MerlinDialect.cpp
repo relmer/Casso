@@ -63,8 +63,10 @@ static constexpr MerlinDirectiveTable::Spelling  s_kMerlinSpellings[] =
 
     //  Macros. `<<<` is the TERMINATOR of a definition, not an invocation --
     //  every macro in the vendor library ends with it.
+    //  EOM is the other terminator Merlin accepts.
     { "MAC",  Directive::MacroDef         },   //  18
     { "<<<",  Directive::MacroEnd         },   //  18
+    { "EOM",  Directive::MacroEnd         },   //   0
 
     //  Structure.
     { "LUP",  Directive::Loop             },
