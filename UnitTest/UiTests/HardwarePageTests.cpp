@@ -455,7 +455,75 @@ public:
         Assert::IsFalse (page.IsRunningCardsNoticeShown());
     }
 
+    //  A pick that is taken back selects the machine again without a second
+    //  pick.
+    TEST_METHOD (SelectMachine_SelectsWithoutTheCallback)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        int                              calls     = 0;
+
+
+
+        page.SetMachineList ({ "Apple2e", "Apple2c", "Apple2" }, { L"Apple //e", L"Apple //c", L"Apple ][" }, 0);
+        page.SetOnMachineSelected ([&calls] (const std::string &) { ++calls; });
+
+        page.SelectMachine ("Apple2c");
+
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
+        Assert::AreEqual (1, page.GetActiveMachineIndex());
+        Assert::AreEqual (0, calls);
+    }
+
+    //  Rebuilt after the state takes a //c's stage, the tree is the //c's.
+    TEST_METHOD (Rebuild_AfterAnImportedStageShowsThatMachine)
+    {
+        SettingsPanelState               iie;
+        SettingsPanelState               iic;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        std::unique_ptr<HardwarePage>    iicOwner  = std::make_unique<HardwarePage>();
+        HardwarePage                   & iicPage   = *iicOwner;
+
+
+
+        LoadMachine (iie, "Apple2e", false);
+        LoadMachine (iic, "Apple2c");
+        iicPage.SetState (&iic);
+        iicPage.Rebuild();
+
+        page.SetState (&iie);
+        page.Rebuild();
+        Assert::IsFalse (HasMouseNode (page), L"the //e has no mouse row");
+
+        iie.ImportStage (iic.ExportStage());
+        page.Rebuild();
+
+        Assert::IsTrue   (HasMouseNode (page), L"the //c has a mouse row");
+        Assert::IsFalse  (page.GetTree().GetNodes().empty());
+        Assert::AreEqual (iicPage.GetTree().GetNodes().size(), page.GetTree().GetNodes().size());
+
+        for (size_t i = 0; i < page.GetTree().GetNodes().size(); ++i)
+        {
+            Assert::AreEqual (iicPage.GetTree().GetNodes()[i].label, page.GetTree().GetNodes()[i].label);
+        }
+    }
+
 private:
+
+    static bool HasMouseNode (const HardwarePage & page)
+    {
+        for (const DxuiTreeNode & node : page.GetTree().GetNodes())
+        {
+            if (node.label == L"Mouse")
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
 
     //  A banked system ROM loads as a //c, which has no Slots tab.
     static void LoadMachine (SettingsPanelState & st, const std::string & machineId, bool isBanked = true)

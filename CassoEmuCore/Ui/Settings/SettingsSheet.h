@@ -6,6 +6,7 @@
 
 #include "SettingsPanelState.h"
 #include "SettingsMachineCatalog.h"
+#include "SettingsMachineStages.h"
 #include "SettingsDisplayCrtBridge.h"
 #include "SettingsApplyController.h"
 #include "SettingsPreviewController.h"
@@ -154,6 +155,13 @@ private:
     //  Show/hide + fill the amber restart-notice caption (list #3 / FR-131).
     void  UpdateRestartNotice ();
 
+    //  Rebuild every page with the picked machine's settings.
+    void  RebuildMachinePages ();
+
+    //  Put the machine picked in the Machine tab's dropdown on every tab, or
+    //  report that it can't be loaded and select the machine picked before.
+    void  OnMachinePicked     (const std::string & machineId);
+
     //  The prompt over the sheet while the Controllers page waits for a
     //  control to be pressed.
     void  PaintCapturePrompt  (IDxuiTextRenderer & text, const IDxuiTheme & theme);
@@ -175,6 +183,7 @@ private:
 
     SettingsPanelState        m_state;
     SettingsMachineCatalog    m_catalog;
+    SettingsMachineStages     m_stages;
     SettingsDisplayCrtBridge  m_crt;
     SettingsApplyController   m_apply;
     SettingsPreviewController m_preview;
@@ -260,10 +269,11 @@ private:
     int            m_slotsPageIndex    = -1;
     bool           m_slotsTabVisible   = true;
 
-    // Refresh the Disk and Network tabs' presence from the staged hardware
-    // config.
-    void  UpdateDiskTabVisibility    ();
-    void  UpdateSlotsTabVisibility   ();
+    // Refresh the Disk and Slots tabs' presence from the staged hardware
+    // config. After a pick of another machine, a tab that appears doesn't
+    // sparkle.
+    void  UpdateDiskTabVisibility    (bool isPick = false);
+    void  UpdateSlotsTabVisibility   (bool isPick = false);
 
     // Whether the staged hardware had the Super Serial Card turned on at the
     // last tick, so turning it on offers its firmware download.
@@ -275,7 +285,7 @@ private:
 
     void           OfferCardFirmware ();
 
-    void           UpdateSerialTabVisibility ();
+    void           UpdateSerialTabVisibility (bool isPick = false);
 
     // The Ports tab, present while the staged machine has built-in
     // serial ports, as the //c does; and the file picker both serial pages
@@ -283,7 +293,7 @@ private:
     int            m_portsPageIndex  = -1;
     bool           m_portsTabVisible = true;
 
-    void          UpdatePortsTabVisibility ();
+    void          UpdatePortsTabVisibility (bool isPick = false);
     void          OpenPrinterConnector     (const PrinterConnection & connection);
     bool          BrowseSerialFile         (bool forOutput, std::string & inOutPath);
     bool          IsSerialFirmwareMissing  () const;

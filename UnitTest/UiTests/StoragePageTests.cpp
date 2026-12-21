@@ -3,6 +3,7 @@
 #include "Ui/Settings/DiskPage.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "Ui/Settings/SettingsPanelState.h"
+#include "Core/JsonParser.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -255,5 +256,91 @@ public:
         Assert::IsNotNull (autoStop);
         Assert::IsTrue    (autoStop->GetRect().bottom <= page.GetRestoreDefaultsButton().GetBounds().top,
                            L"it restores the whole page, so it follows both sections");
+    }
+
+
+    //  Built on a //e and rebuilt after the state takes a //c's stage, the
+    //  page has the //c's drive settings, and Tab goes through them as it
+    //  does on a page built on the //c.
+    TEST_METHOD (RebuiltAfterAPickShowsThePickedMachinesDrives)
+    {
+        std::unique_ptr<DiskPage>    pageOwner = std::make_unique<DiskPage> (L"Storage");   // heap: the page overflows the frame (C6262)
+        DiskPage                   & page      = *pageOwner;
+        std::unique_ptr<DiskPage>    iicOwner  = std::make_unique<DiskPage> (L"Storage");
+        DiskPage                   & iicPage   = *iicOwner;
+        SettingsPanelState           state;
+        SettingsPanelState           iic;
+        DxuiFocusManager             focus;
+        DxuiFocusManager             iicFocus;
+        RECT                         actual    = {};
+        RECT                         want      = {};
+
+
+
+        Load (state, kApple2eJson);
+        Load (iic,   kApple2cJson);
+
+        page.SetState (&state);
+        LayOut (page, 0, 600);
+        page.Rebuild();
+        Assert::AreEqual (0, page.GetMechanismDropdown().GetSelectedIndex(), L"the //e's drives are Shugart");
+
+        state.ImportStage (iic.ExportStage());
+        page.Rebuild();
+        LayOut (page, 0, 600);
+
+        iicPage.SetState (&iic);
+        LayOut (iicPage, 0, 600);
+        iicPage.Rebuild();
+
+        Assert::AreEqual (1, page.GetMechanismDropdown().GetSelectedIndex(), L"the //c's drives are Alps");
+
+        focus.Attach (&page);
+        focus.Rebuild();
+        iicFocus.Attach (&iicPage);
+        iicFocus.Rebuild();
+
+        Assert::IsTrue   (iicFocus.GetTabOrderCount() > 0);
+        Assert::AreEqual (iicFocus.GetTabOrderCount(), focus.GetTabOrderCount());
+
+        for (size_t i = 0; i < focus.GetTabOrderCount(); i++)
+        {
+            actual = focus.GetTabOrderAt (i)->GetBounds();
+            want   = iicFocus.GetTabOrderAt (i)->GetBounds();
+            Assert::IsTrue (EqualRect (&actual, &want) != FALSE);
+        }
+    }
+
+
+private:
+
+    static constexpr const char *  kApple2eJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2e",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "slots": [ { "slot": 6, "device": "disk-ii" } ]
+    })JSON";
+
+    static constexpr const char *  kApple2cJson = R"JSON({
+        "$cassoMachineVersion": 1,
+        "name": "Apple2c",
+        "internalDevices": [ { "type": "keyboard" } ],
+        "ports": [ { "name": "disk", "device": "" } ],
+        "$cassoUiPrefs": { "floppyMechanism": "alps" }
+    })JSON";
+
+
+    static void Load (SettingsPanelState & state, const char * text)
+    {
+        JsonValue       json;
+        JsonParseError  error;
+        HRESULT         hr = JsonParser::Parse (text, json, error);
+
+
+
+        Assert::IsTrue (SUCCEEDED (hr));
+
+        hr = state.LoadFromMachine ("X", json, json);
+        Assert::IsTrue (SUCCEEDED (hr));
     }
 };

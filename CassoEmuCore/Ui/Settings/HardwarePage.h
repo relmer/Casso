@@ -64,6 +64,9 @@ public:
                           int                       activeIndex);
     void  SetOnMachineSelected (MachineSelectFn fn) { m_onMachineSelected = std::move (fn); }
 
+    // Select a machine without calling the machine-selected callback.
+    void  SelectMachine        (const std::string & machineId);
+
 
     // Routes the machine + speed dropdown menus through the supplied host's
     // popup pool so the menu HWND escapes the page's clipping bounds.

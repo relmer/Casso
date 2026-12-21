@@ -592,5 +592,83 @@ namespace PortsPageTestNs
 
             Assert::AreEqual (std::string ("com:COM4"), state.GetSerialAttachment (SerialPortId::Port2).device, L"the PC's only port is chosen");
         }
+
+        //  Built on a //e and rebuilt after the state takes a //c's stage, the
+        //  page has the //c's ports, and Tab goes through them as it does on
+        //  a page built on the //c.
+        TEST_METHOD (RebuiltAfterAPickShowsThePickedMachinesPorts)
+        {
+            constexpr int                       kWidth    = 900;
+            constexpr int                       kHeight   = 600;
+            SettingsPanelState                  state;
+            SettingsPanelState                  iic;
+            std::unique_ptr<PortsPage>          pageOwner = std::make_unique<PortsPage>();   // heap: the page overflows the frame (C6262)
+            PortsPage                         & page      = *pageOwner;
+            std::unique_ptr<PortsPage>          iicOwner  = std::make_unique<PortsPage>();
+            PortsPage                         & iicPage   = *iicOwner;
+            DxuiDpiScaler                       scaler;
+            RECT                                rect      = { 0, 0, kWidth, kHeight };
+            JsonValue                           json;
+            JsonParseError                      error;
+            HRESULT                             hr        = S_OK;
+
+
+
+            hr = JsonParser::Parse (kApple2eJson, json, error);
+            Assert::IsTrue (SUCCEEDED (hr));
+            hr = state.LoadFromMachine ("Apple2e", json, json);
+            Assert::IsTrue (SUCCEEDED (hr));
+            Load (iic);
+
+            page.SetState (&state);
+            page.Layout   (rect, scaler);
+
+            state.ImportStage (iic.ExportStage());
+            page.Rebuild();
+            page.Layout (rect, scaler);
+
+            iicPage.SetState (&iic);
+            iicPage.Layout   (rect, scaler);
+
+            Assert::AreEqual (std::wstring (L"None"),                                 page.GetRowValue (PortsPage::kPort1Row).GetText());
+            Assert::AreEqual (std::wstring (L"TCP connection peer.example.org:1977"), page.GetRowValue (PortsPage::kPort2Row).GetText());
+            AssertSameTabOrder (page, iicPage);
+        }
+
+    private:
+
+        static constexpr const char *  kApple2eJson = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple2e",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 6, "device": "disk-ii" } ]
+        })JSON";
+
+
+        //  The same stops, in the same places, so in the same reading order.
+        static void AssertSameTabOrder (PortsPage & page, PortsPage & expected)
+        {
+            DxuiFocusManager  focus;
+            DxuiFocusManager  expectedFocus;
+            RECT              actual = {};
+            RECT              want   = {};
+
+
+
+            focus.Attach (&page);
+            focus.Rebuild();
+            expectedFocus.Attach (&expected);
+            expectedFocus.Rebuild();
+
+            Assert::IsTrue   (expectedFocus.GetTabOrderCount() > 0);
+            Assert::AreEqual (expectedFocus.GetTabOrderCount(), focus.GetTabOrderCount());
+
+            for (size_t i = 0; i < focus.GetTabOrderCount(); i++)
+            {
+                actual = focus.GetTabOrderAt (i)->GetBounds();
+                want   = expectedFocus.GetTabOrderAt (i)->GetBounds();
+                Assert::IsTrue (EqualRect (&actual, &want) != FALSE);
+            }
+        }
     };
 }

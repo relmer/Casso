@@ -191,4 +191,59 @@ public:
 
         Assert::AreEqual ((size_t) 1, opened.size());
     }
+
+
+    //  Built on a //e and synced after the state takes a //c's stage, the
+    //  page has the //c's printer, and Tab goes through it as it does on a
+    //  page built on the //c.
+    TEST_METHOD (SyncedAfterAPickShowsThePickedMachinesPrinter)
+    {
+        SettingsPanelState                  state;
+        SettingsPanelState                  iic;
+        GlobalUserPrefs                     prefs;
+        std::unique_ptr<PrintingPage>       pageOwner = std::make_unique<PrintingPage>();
+        PrintingPage                      & page      = *pageOwner;
+        std::unique_ptr<PrintingPage>       iicOwner  = std::make_unique<PrintingPage>();
+        PrintingPage                      & iicPage   = *iicOwner;
+        DxuiDpiScaler                       scaler;
+        DxuiFocusManager                    focus;
+        DxuiFocusManager                    iicFocus;
+        RECT                                actual    = {};
+        RECT                                want      = {};
+
+
+
+        Load (state, kSlots);
+        Load (iic,   kApple2c);
+        page.SetPrefs (&prefs);
+        page.SetState (&state);
+        page.Layout   ({ 0, 0, 800, 600 }, scaler);
+        Assert::AreEqual (std::wstring (L"No printer is attached. Attach one on the Slots tab."), page.GetLineText (0));
+
+        state.ImportStage (iic.ExportStage());
+        page.Sync();
+        page.Layout ({ 0, 0, 800, 600 }, scaler);
+
+        iicPage.SetPrefs (&prefs);
+        iicPage.SetState (&iic);
+        iicPage.Layout   ({ 0, 0, 800, 600 }, scaler);
+
+        Assert::AreEqual ((size_t) 1, page.GetLineCount());
+        Assert::AreEqual (std::wstring (L"ImageWriter II on Port 2"), page.GetLineText (0));
+
+        focus.Attach (&page);
+        focus.Rebuild();
+        iicFocus.Attach (&iicPage);
+        iicFocus.Rebuild();
+
+        Assert::IsTrue   (iicFocus.GetTabOrderCount() > 0);
+        Assert::AreEqual (iicFocus.GetTabOrderCount(), focus.GetTabOrderCount());
+
+        for (size_t i = 0; i < focus.GetTabOrderCount(); i++)
+        {
+            actual = focus.GetTabOrderAt (i)->GetBounds();
+            want   = iicFocus.GetTabOrderAt (i)->GetBounds();
+            Assert::IsTrue (EqualRect (&actual, &want) != FALSE);
+        }
+    }
 };
