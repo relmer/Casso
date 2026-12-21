@@ -270,6 +270,7 @@ void ExplorerRename::SetHostNameRules (bool host, const RECT & anchor)
 
 
 
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  ExplorerRename::BeginTreeRename
