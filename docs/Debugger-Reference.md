@@ -814,7 +814,8 @@ is set, so an unknown symbol or a read of an I/O address is an error then, not
 at the first hit.
 
 An expression has `+ - * / %`, `& | ^ ~`, `! && ||`, the comparisons `== != <
-> <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A register is
+> <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
+typed in a dialog reads numbers as the console's mode does. A register is
 `A`, `X`, `Y`, `P`, `S` or `PC`, and a symbol is its address; `*addr` is the
 byte at an address, and `<` and `>` before a value are its low and high byte.
 After a value, `.b` is the byte at that address and `.w` the word there, as in
@@ -2626,8 +2627,8 @@ The debugger reads each line in one of five modes.
 
 - **AppleWin** (the default) uses AppleWin's debugger commands: `BP`, `G`,
   `T`, `D`, `U`, `SYM` and so on. Values may be expressions and symbols. A
-  bare number is hex; `$` or `#` also marks hex, as in AppleWin, and `0n`
-  marks decimal, as in `0n192`. A word is a loaded symbol first, as in
+  bare number is hex; `$` or `#` also marks hex, as in AppleWin, so does
+  `0x`, and `0n` marks decimal, as in `0n192`. A word is a loaded symbol first, as in
   AppleWin, then a register, then a hex number, so with Applesoft's symbols
   loaded `FADD` is the routine and `$FADD` the number. `@A`, `@X`, `@Y`, `@P`,
   `@S` and `@PC` are always the register. A word resolves the same way in
@@ -2651,7 +2652,8 @@ Switch with `MODE MONITOR`, `MODE GSSQUARED`, `MODE WINDBG`, `MODE CASSO` and
 sets. Every mode's commands are in [Debugger-Commands.md](Debugger-Commands.md).
 
 In Monitor mode, a line starting with `/` is read as a Casso command, so it
-gets to everything the Monitor has no command for:
+gets to everything the Monitor has no command for. Its numbers are read as
+in AppleWin mode:
 
 ```
 */BPL
@@ -2675,10 +2677,10 @@ gets to everything the Monitor has no command for:
 | `sload "file"`, `slookup addr`, `sclear` | load, look up and clear symbols |
 | `s`, `o`, `r`, `g` | step into, step over, step out, run |
 
-- Addresses and bytes are hex with no prefix, and `0n` marks a decimal one, as
-  in `bp 0n768`; ids are decimal and may also have `0n`. Command words are
-  case-insensitive. `bp`, `bpd` and `bpi` take a trailing `IF expression`, as
-  in AppleWin mode.
+- Addresses and bytes are hex. `$` or `0x` also marks hex, and `0n` marks a
+  decimal one, as in `bp 0n768`; ids are decimal and may also have `0n`.
+  Command words are case-insensitive. `bp`, `bpd` and `bpi` take a trailing
+  `IF expression`, as in AppleWin mode.
 - An address may have a bank, as on a IIgs: `00/300` is $0300. Any other bank
   is an error, since only bank 00 exists on these machines.
 - `map` lists the current machine's memory map, as `MAP` does. `m`, `x`,

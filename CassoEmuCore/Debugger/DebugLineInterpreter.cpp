@@ -324,9 +324,9 @@ Reply DebugLineInterpreter::ExecuteMonitorLine (const std::string & text, Comman
 
 
     //  A `/` line was never the Monitor's.
-    if (!parsed.appleWinLine.empty())
+    if (!parsed.cassoLine.empty())
     {
-        return ExecuteAppleWinLine (parsed.appleWinLine);
+        return ExecuteAppleWinLine (parsed.cassoLine);
     }
 
     if (parsed.status == ParseStatus::Invalid)

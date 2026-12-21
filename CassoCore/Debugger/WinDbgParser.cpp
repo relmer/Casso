@@ -8,7 +8,7 @@
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/DebugExpressionEvaluator.h"
 #include "Debugger/IDebugExpressionContext.h"
-#include "Debugger/WinDbgExpressionContext.h"
+#include "Debugger/NumberSyntaxContext.h"
 
 
 
@@ -163,7 +163,7 @@ WinDbgParseResult WinDbgParser::Parse (const std::string & line, const IDebugExp
     size_t                     restFrom  = 0;
     size_t                     bangName  = (first == std::string::npos) ? std::string::npos : line.find_first_not_of (" \t", first + 1);
     const WinDbgExclusion    * exclusion = nullptr;
-    WinDbgExpressionContext    windbg (context);
+    NumberSyntaxContext        windbg (context, NumberSyntax::WinDbg);
 
 
 
@@ -308,7 +308,7 @@ bool WinDbgParser::TryParseEngine (const std::string & line, const IDebugExpress
         return true;
     }
 
-    parsed                    = AppleWinParser::Parse (text, WinDbgExpressionContext (context));
+    parsed                    = AppleWinParser::Parse (text, NumberSyntaxContext (context, NumberSyntax::WinDbg));
     result.status             = parsed.status;
     result.command            = parsed.command;
     result.command.sourceName = "!" + tokens[0];

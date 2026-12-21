@@ -77,6 +77,47 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointDefinitionCheck::GetConditionError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetConditionError (const std::string & text, const DebuggerViewSnapshot & snapshot)
+{
+    SnapshotContext  context (snapshot);
+    Expression       expression;
+    std::string      error;
+    HRESULT          hr = S_OK;
+
+
+
+    if (text.find_first_not_of (" \t") == std::string::npos)
+    {
+        return std::string();
+    }
+
+    hr = DebugExpressionEvaluator::ParseCondition (text, expression, error, context.GetNumberSyntax());
+
+    //  The C parser reads what this grammar can't, such as a number past 32
+    //  bits; with no C program loaded that reading is no use.
+    if (SUCCEEDED (hr) && expression.isC && snapshot.cInfo == nullptr)
+    {
+        hr = DebugExpressionEvaluator::Parse (text, expression, error, context.GetNumberSyntax());
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        hr = ConditionContext::Validate (expression, context, false, false, error);
+    }
+
+    return FAILED (hr) ? error : GetCError (expression, context, snapshot);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointDefinitionCheck::GetCError
 //
 //  Why the C parser can't read a condition that reads as C while debug info is

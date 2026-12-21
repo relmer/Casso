@@ -441,6 +441,9 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return true;
     }
 
+    //  # marks hex only in AppleWin's syntax.
+    lead = (lead == '#' && syntax != NumberSyntax::AppleWin) ? '\0' : lead;
+
     if (lead == '$' || lead == '#')
     {
         ++pos;
@@ -471,7 +474,7 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return isNumber;
     }
 
-    if (upper.size() > 2 && (upper.starts_with ("0N") || (syntax == NumberSyntax::WinDbg && upper.starts_with ("0X"))))
+    if (upper.size() > 2 && (upper.starts_with ("0N") || upper.starts_with ("0X")))
     {
         isNumber = TryParseNumber (word.substr (2), upper[1] == 'N' ? 10 : 16, token.value);
 

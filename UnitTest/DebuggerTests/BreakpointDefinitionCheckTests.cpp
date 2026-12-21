@@ -107,6 +107,18 @@ namespace BreakpointDefinitionCheckTests
 
 
 
+        TEST_METHOD (ANumberPastThirtyTwoBitsIsNotACondition)
+        {
+            DebuggerViewSnapshot  snapshot = MakeSnapshot();
+
+
+
+            Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetConditionError ("A < $10", snapshot));
+            Assert::IsFalse (BreakpointDefinitionCheck::GetConditionError ("A < 88888888888888888888", snapshot).empty());
+        }
+
+
+
         //  A source line breakpoint's file is one of the debug file's.
         TEST_METHOD (ASourceLineNeedsAFileOfTheDebugFile)
         {

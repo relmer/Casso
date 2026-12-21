@@ -8,8 +8,9 @@
 //
 //  NumberSyntax
 //
-//  How a number is written. AppleWin marks hex with $ or #, and decimal
-//  with 0n; WinDbg also takes 0x for hex. A bare number is hex in both.
+//  How a number is written. A bare number is hex in every mode; $ and 0x
+//  mark hex and 0n marks decimal. AppleWin's syntax, which Casso and the
+//  Monitor's / lines also use, takes # for hex as well.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -17,6 +18,7 @@ enum class NumberSyntax
 {
     AppleWin,
     WinDbg,
+    GSSquared,
 };
 
 

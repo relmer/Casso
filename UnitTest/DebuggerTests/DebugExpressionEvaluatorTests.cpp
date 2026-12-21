@@ -88,24 +88,33 @@ namespace DebuggerTests
 
 
 
-        //  WinDbg's 0x and 0n prefixes are numbers only in WinDbg's syntax.
-        TEST_METHOD (Numbers_WinDbgPrefixes)
+        //  0x and $ mark hex and 0n decimal in every syntax; # marks hex only
+        //  in AppleWin's.
+        TEST_METHOD (Numbers_Prefixes)
         {
             MockExpressionContext  appleWin;
             MockExpressionContext  winDbg;
+            MockExpressionContext  gsSquared;
 
 
 
-            winDbg.syntax = NumberSyntax::WinDbg;
+            winDbg.syntax    = NumberSyntax::WinDbg;
+            gsSquared.syntax = NumberSyntax::GSSquared;
 
-            Expect      (winDbg,   "0x300",      0x300);
-            Expect      (winDbg,   "0X1f",       0x1F);
-            Expect      (winDbg,   "0n10",       10);
-            Expect      (winDbg,   "0n10+0x10",  26);
-            Expect      (winDbg,   "$300",       0x300);
-            Expect      (winDbg,   "300",        0x300);
-            ExpectError (winDbg,   "0n1A",       "0n1A is not a decimal number.");
-            ExpectError (appleWin, "0x300",      "not a hex number");
+            for (MockExpressionContext * context : { &appleWin, &winDbg, &gsSquared })
+            {
+                Expect      (*context, "0x300",      0x300);
+                Expect      (*context, "0X1f",       0x1F);
+                Expect      (*context, "0n10",       10);
+                Expect      (*context, "0n10+0x10",  26);
+                Expect      (*context, "$300",       0x300);
+                Expect      (*context, "300",        0x300);
+                ExpectError (*context, "0n1A",       "0n1A is not a decimal number.");
+            }
+
+            Expect      (appleWin,  "#10", 0x10);
+            ExpectError (winDbg,    "#10", "A value was expected");
+            ExpectError (gsSquared, "#10", "A value was expected");
         }
 
 

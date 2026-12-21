@@ -638,9 +638,31 @@ const char * CommandModeHelp::GetNumberNote (CommandMode mode)
     switch (mode)
     {
         case CommandMode::Monitor:   return "Numbers are hex digits, with no prefix.";
-        case CommandMode::GSSquared: return "A bare number is hex; 0n marks decimal, as in 0n192.";
-        case CommandMode::WinDbg:    return "A bare number is hex; 0x or $ also marks hex, and 0n marks decimal, as in 0n192.";
-        default:                     return "A bare number is hex; $ also marks hex, and # or 0n marks decimal, as in 0n192.";
+        case CommandMode::GSSquared: return "A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.";
+        case CommandMode::WinDbg:    return "A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.";
+        default:                     return "A bare number is hex; $, 0x or # also marks hex, and 0n marks decimal, as in 0n192.";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandModeHelp::GetNumberSyntax
+//
+//  The Monitor's / lines and Casso mode read numbers as AppleWin mode does.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+NumberSyntax CommandModeHelp::GetNumberSyntax (CommandMode mode)
+{
+    switch (mode)
+    {
+        case CommandMode::GSSquared: return NumberSyntax::GSSquared;
+        case CommandMode::WinDbg:    return NumberSyntax::WinDbg;
+        default:                     return NumberSyntax::AppleWin;
     }
 }
 
