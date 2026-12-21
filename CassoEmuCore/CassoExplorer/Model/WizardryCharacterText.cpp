@@ -1,0 +1,210 @@
+#include "Pch.h"
+
+#include "CassoExplorer/Model/WizardryCharacterText.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetIdentityLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetIdentityLine (const std::wstring & alignment, const std::wstring & race, const std::wstring & className)
+{
+    std::wstring  line;
+
+
+
+    for (const std::wstring * part : { &alignment, &race, &className })
+    {
+        if (part->empty())
+        {
+            continue;
+        }
+
+        line += (line.empty() ? L"" : L" ") + *part;
+    }
+
+    std::transform (line.begin(), line.end(), line.begin(), [] (wchar_t ch) { return (wchar_t) towlower (ch); });
+
+    if (!line.empty())
+    {
+        line[0] = (wchar_t) towupper (line[0]);
+    }
+
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetSpellCell
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetSpellCell (int current, int most)
+{
+    return (most == 0) ? std::wstring (L"-") : std::format (L"{}/{}", current, most);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetKnownSpellsLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetKnownSpellsLine (const std::vector<std::wstring> & names)
+{
+    std::wstring  list;
+
+
+
+    if (names.empty())
+    {
+        return L"Knows no spells";
+    }
+
+    for (const std::wstring & name : names)
+    {
+        list += (list.empty() ? L"" : L", ") + name;
+    }
+
+    return std::format (L"Knows {} {}: {}", names.size(), (names.size() == 1) ? L"spell" : L"spells", list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetLevelSpellsLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetLevelSpellsLine (bool isMage, int level, const std::vector<std::wstring> & names)
+{
+    std::wstring  list;
+
+
+
+    for (const std::wstring & name : names)
+    {
+        list += (list.empty() ? L"" : L", ") + name;
+    }
+
+    return std::format (L"{} level {}: {}", isMage ? L"Mage" : L"Priest", level, list.empty() ? std::wstring (L"none known") : list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetKnowsCountText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetKnowsCountText (int known, int total)
+{
+    return std::format (L"\u00B7 knows {} of {}", known, total);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetCastsText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetCastsText (int current, int most)
+{
+    return (most == 0) ? std::wstring (L"no casts") : std::format (L"{}/{} casts", current, most);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetSpellRowText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetSpellRowText (const std::wstring & spell, const std::wstring & meaning, const std::wstring & effect, size_t & outMutedAt)
+{
+    std::wstring  muted = meaning;
+
+
+
+    if (!effect.empty())
+    {
+        muted += (muted.empty() ? L"" : L" \u00B7 ") + effect;
+    }
+
+    outMutedAt = spell.size() + 2;
+
+    return spell + L"  " + muted;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetSpellTitleLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetSpellTitleLine (const std::wstring & spell, const std::wstring & meaning)
+{
+    return meaning.empty() ? spell : spell + L" \u00B7 " + meaning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterText::GetSpellFactsLine
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacterText::GetSpellFactsLine (bool isMage, int level, const std::wstring & where, const std::wstring & target, const std::wstring & roll)
+{
+    std::wstring  line = std::format (L"{} level {}", isMage ? L"Mage" : L"Priest", level);
+
+
+
+    for (const std::wstring * part : { &where, &target, &roll })
+    {
+        if (!part->empty())
+        {
+            line += L" \u00B7 " + *part;
+        }
+    }
+
+    return line;
+}
+
+
+
+
+

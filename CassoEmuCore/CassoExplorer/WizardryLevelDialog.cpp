@@ -41,7 +41,7 @@ bool WizardryLevelDialog::Show (HWND owner, const IDxuiTheme * theme, RosterEdit
     dialog.m_edit    = edit;
     dialog.m_planner.Init (session.GetEdit (edit).edited, session.GetExperienceTable(), random);
 
-    params.title                    = std::format (L"Level of {}", session.GetEdit (edit).edited.name);
+    params.title                    = std::format (L"{}: Level up", session.GetEdit (edit).edited.name);
     params.hInstance                = GetModuleHandleW (nullptr);
     params.ownerHwnd                = owner;
     params.initialSizeDip           = { s_kWidthDip, s_kHeightDip };

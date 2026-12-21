@@ -793,6 +793,8 @@
     <ClCompile Include="CassoExplorer\Win32WindowsCommandsTests.cpp" />
     <ClCompile Include="CassoExplorer\AppleFilePropertiesTests.cpp" />
     <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />

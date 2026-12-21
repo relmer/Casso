@@ -5,6 +5,7 @@
 #include "CassoExplorer/AppleFilePropertiesDialog.h"
 #include "CassoExplorer/Model/RosterEditSession.h"
 #include "CassoExplorer/Model/WizardryRandom.h"
+#include "CassoExplorer/WizardrySpellGrid.h"
 
 class IDxuiTheme;
 class IRosterWriteTarget;
@@ -17,33 +18,75 @@ class IRosterWriteTarget;
 //
 //  WizardryCharacterPanel
 //
-//  The dialog's content: the character list at the left, the selected
-//  character's rows beside it, and its spells and abilities at the right.
-//  Alt with a field's access key focuses the field.
+//  The dialog's content: the character list at the left, and beside it the
+//  selected character's header, the attributes and condition columns, and
+//  the spells, abilities and location below them. Alt with a field's
+//  access key focuses the field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class WizardryCharacterPanel : public DxuiPanel
+class WizardryCharacterPanel : public DxuiPanel, public IDxuiMeasuredContent
 {
 public:
-    void     Init              (DxuiListView & list, AppleFilePropertiesPanel & rows, AppleFilePropertiesPanel & extra);
-    void     SetOnChildPressed (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
-    void     SetAccessKeys     (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
-    void     Layout            (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
-    bool     OnMouse           (const DxuiMouseEvent & ev) override;
-    bool     OnKey             (const DxuiKeyEvent & ev) override;
-    LPCWSTR  GetCursorForPoint (POINT clientPx) const override;
+    struct Parts
+    {
+        DxuiListView              * list       = nullptr;
+        AppleFilePropertiesPanel  * header     = nullptr;
+        AppleFilePropertiesPanel  * attributes = nullptr;
+        AppleFilePropertiesPanel  * condition  = nullptr;
+        AppleFilePropertiesPanel  * spells     = nullptr;
+        AppleFilePropertiesPanel  * abilities  = nullptr;
+        AppleFilePropertiesPanel  * location   = nullptr;
+        IDxuiControl              * grid       = nullptr;
+    };
 
-    static constexpr int  kListWidthDip = 300;
-    static constexpr int  kRowsWidthDip = 560;
-    static constexpr int  kGapDip       = 16;
+    void     Init               (const Parts & parts);
+    void     SetOnChildPressed  (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
+    void     SetAccessKeys      (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
+    void     SetOnMouse         (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
+    void     SetIsItemRow       (std::function<bool (int)> fn) { m_isItemRow = std::move (fn); }
+    void     SetOnListKey       (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
+    void     SetTextRenderer    (IDxuiTextRenderer * text) { m_text = text; }
+    void     Layout             (const RECT & boundsPx, const DxuiDpiScaler & scaler) override;
+    bool     OnMouse            (const DxuiMouseEvent & ev) override;
+    bool     OnKey              (const DxuiKeyEvent & ev) override;
+    bool     OnDescendantKey    (const DxuiKeyEvent & ev) override;
+    LPCWSTR  GetCursorForPoint  (POINT clientPx) const override;
+    void     Paint              (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
+    bool     TryMeasureHeightPx (IDxuiTextRenderer & text, const IDxuiTheme & theme, int widthPx, int & heightPx) override;
+
+    static constexpr int    kListMinWidthDip    = 160;
+    static constexpr int    kListMaxWidthDip    = 280;
+    static constexpr int    kAttributesWidthDip = 140;
+    static constexpr int    kGapDip             = 16;
+    static constexpr int    kSectionGapDip      = 8;
+    static constexpr int    kRosterPadDip       = 12;
+    static constexpr int    kSheetPadDip        = 16;
+    static constexpr float  kCardRadiusDip      = 8.0f;
+    static constexpr float  kInsetShadeDark     = 0.25f;
+    static constexpr float  kInsetShadeLight    = 0.06f;
+
+    //  The card's fill, a darker shade of the dialog's background.
+    static uint32_t  GetInsetColor (const IDxuiTheme & theme);
+
+    //  True when a press over the list lands on a heading, which can't be
+    //  selected; false for an item, empty space or the scrollbar.
+    static bool  IsHeadingPress (const DxuiListView & list, const DxuiMouseEvent & ev, const std::function<bool (int)> & isItemRow);
 
 private:
-    DxuiListView              * m_list  = nullptr;
-    AppleFilePropertiesPanel  * m_rows  = nullptr;
-    AppleFilePropertiesPanel  * m_extra = nullptr;
+    int  GetRightHeightDip () const;
+    int  GetListWidthPx    (const RECT & boundsPx, const DxuiDpiScaler & scaler) const;
+
+    Parts                m_parts;
+    IDxuiTextRenderer  * m_text    = nullptr;
+    std::vector<RECT>    m_rules;
+    RECT                 m_divider = {};
+    DxuiDpiScaler        m_scaler;
     std::function<void (IDxuiControl *)>              m_onPressed;
+    std::function<void (const DxuiMouseEvent &)>      m_onMouse;
     std::vector<std::pair<WPARAM, IDxuiControl *>>    m_keys;
+    std::function<bool (int)>                         m_isItemRow;
+    std::function<bool (WPARAM)>                      m_onListKey;
 };
 
 
@@ -54,10 +97,10 @@ private:
 //
 //  WizardryCharacterDialog
 //
-//  The characters of a Wizardry roster: a list of the characters and the
-//  Lost characters, and the selected one's password, status, alignment,
-//  level, hit points, age, gold, experience, attributes and place in the
-//  maze. OK writes every change through the target in one write, and is
+//  The characters of a Wizardry roster, grouped as in town, in the maze
+//  and Lost, and the selected one's level, experience, attributes,
+//  status, alignment, hit points, age, gold, password, spells, abilities
+//  and place in the maze. OK writes every change through the target in one write, and is
 //  disabled while nothing changed or a field is invalid.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -69,62 +112,94 @@ public:
     static bool  Show (HWND owner, const IDxuiTheme * theme, const std::wstring & title, RosterEditSession & session, IRosterWriteTarget & target);
 
 protected:
-    void  OnCreate() override;
+    void  OnCreate     () override;
+    void  OnDialogTick () override;
+    void  Paint        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
 
 private:
-    void  CreateFields     ();
-    void  CreateRows       ();
-    void  FillList         ();
-    void  SelectEdit       (size_t edit);
-    void  LoadFields       ();
-    void  LoadPassword     ();
-    void  UpdateState      ();
-    void  OnNumberChanged  (RosterField field, int attribute, const std::wstring & text);
-    void  ShowJoinMenu     ();
-    void  ShowLevelDialog  ();
-    void  ShowSpellBook    ();
-    void  LoadSpells       ();
-    bool  Commit           ();
+    void                      ShowTip         (const DxuiMouseEvent & ev);
+    void                      CreateFields    ();
+    void                      CreateRows      ();
+    std::vector<DxuiLabel *>  GetFieldLabels  ();
+    void                      FillList        ();
+    void                      RefreshList     ();
+    void                      OnListSelection (int row);
+    bool                      OnListKey       (WPARAM vk);
+    bool                      IsItemRow       (int row) const;
+    void                      SetTabOrder     ();
+    void                      SelectEdit      (size_t edit);
+    void                      LoadFields      ();
+    void                      LoadPassword    ();
+    void                      UpdateState     ();
+    void                      Relayout        ();
+    void                      OnNumberChanged (RosterField field, int attribute, const std::wstring & text);
+    void                      OnSpellCell     (const WizardrySpellGrid::Cell & cell);
+    void                      ShowJoinMenu    ();
+    void                      ShowLevelDialog ();
+    void                      ShowSpellBook   ();
+    void                      LoadSpells      ();
+    bool                      Commit          ();
 
-    static constexpr int  s_kWidthDip     = 1440;
-    static constexpr int  s_kHeightDip    = 700;
-    static constexpr int  s_kShortDip     = 70;
-    static constexpr int  s_kMediumDip    = 110;
-    static constexpr int  s_kLongDip      = 170;
-    static constexpr int  s_kButtonDip    = 130;
-    static constexpr int  s_kAttrLabelDip = 62;
-    static constexpr int  s_kAttrInputDip = 46;
-    static constexpr int  s_kNoteDip      = 72;
-    static constexpr int  s_kSpellsDip    = 260;
-    static constexpr int  s_kAbilitiesDip = 150;
+    static constexpr int    s_kWidthDip         = 800;
+    static constexpr int    s_kHeightDip        = 840;
+    static constexpr int    s_kRowDip           = 28;
+    static constexpr int    s_kRowGapDip        = 4;
+    static constexpr int    s_kButtonDip        = 26;
+    static constexpr int    s_kHeadingDip       = 26;
+    static constexpr int    s_kLineDip          = 20;
+    static constexpr int    s_kAbilityLines     = 6;
+    static constexpr int    s_kNoteDip          = 44;
+    static constexpr int    s_kShortDip         = 56;
+    static constexpr int    s_kComboDip         = 150;
+    static constexpr int    s_kPasswordDip      = 96;
+    static constexpr int    s_kCheckDip         = 62;
+    static constexpr int    s_kOfDip            = 18;
+    static constexpr int    s_kYearsDip         = 50;
+    static constexpr int    s_kGoldDip          = 120;
+    static constexpr int    s_kLevelDip         = 70;
+    static constexpr int    s_kExperienceDip    = 200;
+    static constexpr int    s_kAttrLabelDip     = 70;
+    static constexpr int    s_kAttrInputDip     = 56;
+    static constexpr int    s_kFormLabelDip     = 80;
+    static constexpr float  s_kNameFontDip      = 20.0f;
+    static constexpr float  s_kHeadingFontDip   = 12.0f;
+    static constexpr size_t s_kNoEdit           = SIZE_MAX;
+    static constexpr UINT   s_kTipTickMs        = 50;
 
-    const IDxuiTheme                           * m_theme       = nullptr;
-    RosterEditSession                          * m_session     = nullptr;
-    IRosterWriteTarget                         * m_target      = nullptr;
-    size_t                                       m_current     = 0;
-    bool                                         m_loading     = false;
+    using LevelNames = std::array<std::vector<std::wstring>, WizardryCharacter::kSpellLevels>;
+
+    const IDxuiTheme                           * m_theme        = nullptr;
+    RosterEditSession                          * m_session      = nullptr;
+    IRosterWriteTarget                         * m_target       = nullptr;
+    size_t                                       m_current      = 0;
+    int                                          m_listRow      = -1;
+    bool                                         m_loading      = false;
     std::vector<size_t>                          m_rowEdits;
     std::vector<int>                             m_statusShown;
     std::vector<int>                             m_alignShown;
     std::wstring                                 m_joinNote;
     std::vector<std::shared_ptr<DxuiCommand>>    m_menuCommands;
     WizardryRandom                               m_random;
+    std::wstring                                 m_spellSummary;
+    LevelNames                                   m_mageNames;
+    LevelNames                                   m_priestNames;
 
     DxuiListView              m_list;
-    DxuiLabel                 m_raceLabel;
-    DxuiLabel                 m_race;
-    DxuiLabel                 m_passwordLabel;
-    DxuiTextInput             m_password;
-    DxuiCheckbox              m_show          { L"Show" };
-    DxuiButton                m_clear         { L"Clear" };
+    DxuiLabel                 m_name;
+    DxuiLabel                 m_identity;
+    DxuiLabel                 m_level;
+    DxuiButton                m_levelButton   { L"Level up..." };
+    std::wstring              m_levelReason;
+    DxuiTooltip               m_tip;
+    DxuiLabel                 m_exp;
+    DxuiLabel                 m_attrLabel;
+    DxuiLabel                 m_attrNames[WizardryCharacter::kAttributeCount];
+    DxuiTextInput             m_attrs[WizardryCharacter::kAttributeCount];
+    DxuiLabel                 m_conditionLabel;
     DxuiLabel                 m_statusLabel;
     DxuiComboBox              m_status;
     DxuiLabel                 m_alignLabel;
     DxuiComboBox              m_align;
-    DxuiLabel                 m_levelLabel;
-    DxuiLabel                 m_level;
-    DxuiButton                m_levelButton   { L"Level..." };
-    DxuiLabel                 m_levelNote;
     DxuiLabel                 m_hpLabel;
     DxuiTextInput             m_hpLeft;
     DxuiLabel                 m_hpOf;
@@ -134,31 +209,29 @@ private:
     DxuiLabel                 m_ageYears;
     DxuiLabel                 m_goldLabel;
     DxuiTextInput             m_gold;
-    DxuiLabel                 m_expLabel;
-    DxuiLabel                 m_exp;
-    DxuiLabel                 m_attrLabel;
-    DxuiLabel                 m_attrNames[WizardryCharacter::kAttributeCount];
-    DxuiTextInput             m_attrs[WizardryCharacter::kAttributeCount];
+    DxuiLabel                 m_passwordLabel;
+    DxuiTextInput             m_password;
+    DxuiCheckbox              m_show          { L"Show" };
+    DxuiButton                m_clear         { L"Clear" };
+    DxuiLabel                 m_spellsLabel;
+    DxuiButton                m_spellBook     { L"Spell book..." };
+    WizardrySpellGrid         m_grid;
+    DxuiLabel                 m_spellLine;
+    DxuiLabel                 m_abilitiesLabel;
+    DxuiLabel                 m_abilities;
     DxuiLabel                 m_locationLabel;
     DxuiLabel                 m_location;
     DxuiButton                m_returnToTown  { L"Return to town" };
     DxuiButton                m_joinParty     { L"Join party..." };
     DxuiButton                m_restore       { L"Restore" };
-    DxuiButton                m_undo          { L"Undo changes" };
     DxuiLabel                 m_note;
-    DxuiLabel                 m_mageLabel;
-    DxuiLabel                 m_mage;
-    DxuiLabel                 m_priestLabel;
-    DxuiLabel                 m_priest;
-    DxuiLabel                 m_spellsLabel;
-    DxuiListView              m_spells;
-    DxuiButton                m_spellBook     { L"Spell book..." };
-    DxuiLabel                 m_swingsLabel;
-    DxuiLabel                 m_swings;
-    DxuiLabel                 m_abilitiesLabel;
-    DxuiLabel                 m_abilities;
-    AppleFilePropertiesPanel  m_rows;
-    AppleFilePropertiesPanel  m_extra;
+    AppleFilePropertiesPanel  m_header;
+    AppleFilePropertiesPanel  m_attributes;
+    AppleFilePropertiesPanel  m_condition;
+    AppleFilePropertiesPanel  m_spellsPart;
+    AppleFilePropertiesPanel  m_abilitiesPart;
+    AppleFilePropertiesPanel  m_locationPart;
     WizardryCharacterPanel  * m_body          = nullptr;
     DxuiButton              * m_ok            = nullptr;
+    DxuiButton              * m_undo          = nullptr;
 };

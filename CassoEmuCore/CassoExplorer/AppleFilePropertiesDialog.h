@@ -23,8 +23,10 @@ class AppleFilePropertiesPanel : public DxuiPanel
 public:
     struct Field
     {
-        IDxuiControl  * control  = nullptr;
-        int             widthDip = 0;   // 0 takes the rest of the row
+        IDxuiControl  * control   = nullptr;
+        int             widthDip  = 0;       // 0 takes the rest of the row
+        bool            atRight   = false;   // at the row's right edge, after the others
+        int             heightDip = 0;       // 0 fills the row; otherwise centered in it
     };
 
     struct Row
@@ -40,6 +42,8 @@ public:
     void  SetRows              (std::vector<Row> rows);
     void  SetOnChildPressed    (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
     void  SetAccessKeys        (std::vector<std::pair<WPARAM, IDxuiControl *>> keys) { m_keys = std::move (keys); }
+    void  SetLabelWidthDip     (int widthDip) { m_labelWidthDip = widthDip; }
+    void  SetRowGapDip         (int gapDip)   { m_rowGapDip = gapDip; }
     int   GetRequiredHeightDip () const;
 
     void  Layout  (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
@@ -58,6 +62,8 @@ private:
     std::vector<Row>                                  m_rows;
     std::function<void (IDxuiControl *)>              m_onPressed;
     std::vector<std::pair<WPARAM, IDxuiControl *>>    m_keys;
+    int                                               m_labelWidthDip = kLabelWidthDip;
+    int                                               m_rowGapDip     = kRowGapDip;
 };
 
 

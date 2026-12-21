@@ -2,11 +2,15 @@
 
 #include "CassoExplorer/WizardryCharacterDialog.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/Model/WizardryCharacterText.h"
+#include "CassoExplorer/Model/WizardryListKeys.h"
 #include "CassoExplorer/WizardryLevelDialog.h"
 #include "CassoExplorer/WizardrySpellBookDialog.h"
 #include "FileTypes/WizardrySpells.h"
 #include "CassoExplorer/Window/ExplorerTextStyles.h"
+#include "Core/NumberFormat.h"
 #include "Core/UnicodeSymbols.h"
+#include "FileTypes/WizardryLevelRules.h"
 
 
 
@@ -28,15 +32,73 @@ static constexpr const wchar_t *  s_kAttributeNames[WizardryCharacter::kAttribut
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryCharacterPanel::Init (DxuiListView & list, AppleFilePropertiesPanel & rows, AppleFilePropertiesPanel & extra)
+void WizardryCharacterPanel::Init (const Parts & parts)
 {
-    m_list  = &list;
-    m_rows  = &rows;
-    m_extra = &extra;
+    m_parts = parts;
 
-    Adopt (list);
-    Adopt (rows);
-    Adopt (extra);
+    Adopt (*parts.list);
+    Adopt (*parts.header);
+    Adopt (*parts.attributes);
+    Adopt (*parts.condition);
+    Adopt (*parts.spells);
+    Adopt (*parts.abilities);
+    Adopt (*parts.location);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::GetRightHeightDip
+//
+//  The header, the taller of the two columns, and the sections below, each
+//  section after a rule with a gap above and below it. Every section has a
+//  fixed height, so the total is the same for every character.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacterPanel::GetRightHeightDip() const
+{
+    int  columns = (std::max) (m_parts.attributes->GetRequiredHeightDip(), m_parts.condition->GetRequiredHeightDip());
+    int  rules   = 4 * 2 * kSectionGapDip + 2 * kSheetPadDip;
+
+
+
+    return m_parts.header->GetRequiredHeightDip() + columns + m_parts.spells->GetRequiredHeightDip()
+         + m_parts.abilities->GetRequiredHeightDip() + m_parts.location->GetRequiredHeightDip() + rules;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::GetListWidthPx
+//
+//  Wide enough for the roster's longest row and a scrollbar, within a
+//  minimum and a maximum. The list is laid out first: its measurement uses
+//  the scale of its last layout.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int WizardryCharacterPanel::GetListWidthPx (const RECT & boundsPx, const DxuiDpiScaler & scaler) const
+{
+    int  minPx = scaler.ToPx (kListMinWidthDip);
+    int  maxPx = scaler.ToPx (kListMaxWidthDip);
+    int  fitPx = minPx;
+
+
+
+    if (m_text != nullptr)
+    {
+        m_parts.list->Layout (RECT { boundsPx.left, boundsPx.top, boundsPx.left + minPx, boundsPx.bottom }, scaler);
+        fitPx = m_parts.list->MeasureColumnContentPx (*m_text, 0) + m_parts.list->GetScrollbarWidthPx() + 2 * (std::max) (1, scaler.ToPx (1));
+    }
+
+    return (std::clamp) (fitPx, minPx, maxPx);
 }
 
 
@@ -51,17 +113,94 @@ void WizardryCharacterPanel::Init (DxuiListView & list, AppleFilePropertiesPanel
 
 void WizardryCharacterPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
-    int  listRight = boundsPx.left + scaler.ToPx (kListWidthDip);
-    int  rowsLeft  = listRight + scaler.ToPx (kGapDip);
-    int  rowsRight = (std::min) ((int) boundsPx.right, rowsLeft + scaler.ToPx (kRowsWidthDip));
+    int  divider    = boundsPx.left + GetListWidthPx (boundsPx, scaler);
+    int  sheetPad   = scaler.ToPx (kSheetPadDip);
+    int  rosterPad  = scaler.ToPx (kRosterPadDip);
+    int  left       = divider + sheetPad;
+    int  right      = boundsPx.right - sheetPad;
+    int  top        = boundsPx.top + sheetPad;
+    int  split      = left + scaler.ToPx (kAttributesWidthDip);
+    int  gap        = scaler.ToPx (kSectionGapDip);
+    int  y          = top + scaler.ToPx (m_parts.header->GetRequiredHeightDip());
+    int  columnsDip = (std::max) (m_parts.attributes->GetRequiredHeightDip(), m_parts.condition->GetRequiredHeightDip());
+    int  hairline   = (std::max) (1, scaler.ToPx (1));
+    auto rule       = [&] () { y += gap; m_rules.push_back (RECT { left, y, right, y + hairline }); y += gap; };
+    auto section    = [&] (AppleFilePropertiesPanel * part, int heightDip) { int at = y; y += scaler.ToPx (heightDip); part->Layout (RECT { left, at, right, y }, scaler); };
 
 
 
     SetBounds (boundsPx);
+    m_scaler = scaler;
+    m_rules.clear();
+    m_divider = RECT { divider, boundsPx.top, divider + hairline, boundsPx.bottom };
 
-    m_list->Layout  (RECT { boundsPx.left, boundsPx.top, listRight, boundsPx.bottom }, scaler);
-    m_rows->Layout  (RECT { rowsLeft, boundsPx.top, rowsRight, boundsPx.bottom }, scaler);
-    m_extra->Layout (RECT { rowsRight + scaler.ToPx (kGapDip), boundsPx.top, boundsPx.right, boundsPx.bottom }, scaler);
+    m_parts.list->Layout   (RECT { boundsPx.left + hairline, boundsPx.top + rosterPad, divider - hairline, boundsPx.bottom - rosterPad }, scaler);
+    m_parts.header->Layout (RECT { left, top, right, y }, scaler);
+
+    rule();
+    m_parts.attributes->Layout (RECT { left, y, split, y + scaler.ToPx (columnsDip) }, scaler);
+    m_parts.condition->Layout  (RECT { split + scaler.ToPx (kGapDip), y, right, y + scaler.ToPx (columnsDip) }, scaler);
+    y += scaler.ToPx (columnsDip);
+
+    rule();
+    section (m_parts.spells, m_parts.spells->GetRequiredHeightDip());
+    rule();
+    section (m_parts.abilities, m_parts.abilities->GetRequiredHeightDip());
+    rule();
+    section (m_parts.location, m_parts.location->GetRequiredHeightDip());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::Paint
+//
+//  One rounded card in the list's surface color around the roster and the
+//  sheet, a hairline between them, and a hairline above each section, all
+//  in the theme's border color.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterPanel::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    float  x      = (float) m_boundsDip.left;
+    float  y      = (float) m_boundsDip.top;
+    float  width  = (float) (m_boundsDip.right - m_boundsDip.left);
+    float  height = (float) (m_boundsDip.bottom - m_boundsDip.top);
+    float  radius = m_scaler.ToPxf (kCardRadiusDip);
+
+
+
+    painter.FillRoundedRect    (x, y, width, height, radius, GetInsetColor (theme));
+    painter.OutlineRoundedRect (x, y, width, height, radius, (std::max) (1.0f, m_scaler.ToPxf (1.0f)), theme.Border());
+    painter.FillRect ((float) m_divider.left, (float) m_divider.top, (float) (m_divider.right - m_divider.left), (float) (m_divider.bottom - m_divider.top), theme.Border());
+
+    DxuiPanel::Paint (painter, text, theme);
+
+    for (const RECT & rule : m_rules)
+    {
+        painter.FillRect ((float) rule.left, (float) rule.top, (float) (rule.right - rule.left), (float) (rule.bottom - rule.top), theme.Border());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::TryMeasureHeightPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacterPanel::TryMeasureHeightPx (IDxuiTextRenderer & /*text*/, const IDxuiTheme & /*theme*/, int /*widthPx*/, int & heightPx)
+{
+    heightPx = m_scaler.ToPx (GetRightHeightDip());
+
+    return true;
 }
 
 
@@ -72,31 +211,58 @@ void WizardryCharacterPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler 
 //
 //  WizardryCharacterPanel::OnMouse
 //
-//  The list has the pointer while it drags, wherever the pointer goes.
+//  The list has the pointer while it drags, wherever the pointer goes. The
+//  spell grid sees every move, so its hover ends when the pointer leaves.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WizardryCharacterPanel::OnMouse (const DxuiMouseEvent & ev)
 {
-    RECT  bounds = m_list->GetBounds();
+    RECT  bounds = m_parts.list->GetBounds();
     POINT point  = { ev.positionDip.x, ev.positionDip.y };
     bool  taken  = false;
 
 
 
-    if (m_list->IsInteracting() || PtInRect (&bounds, point))
+    if (m_onMouse)
     {
-        taken = m_list->AsControl().OnMouse (ev);
+        m_onMouse (ev);
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave)
+    {
+        taken = m_parts.grid->OnMouse (ev);
+        IGNORE_RETURN_VALUE (taken, false);
+    }
+
+    if (m_parts.list->IsInteracting() || PtInRect (&bounds, point))
+    {
+        //  A heading is never pressed, hovered or selected; a press on one
+        //  only focuses the list.
+        taken = IsHeadingPress (*m_parts.list, ev, m_isItemRow) || m_parts.list->AsControl().OnMouse (ev);
+
+        if (m_isItemRow && m_parts.list->GetHoveredRow() >= 0 && !m_isItemRow (m_parts.list->GetHoveredRow()))
+        {
+            m_parts.list->SetHoveredRow (-1);
+        }
 
         if (taken && ev.kind == DxuiMouseEventKind::Down && m_onPressed)
         {
-            m_onPressed (m_list);
+            m_onPressed (m_parts.list);
         }
 
         return taken;
     }
 
-    return m_rows->OnMouse (ev) || m_extra->OnMouse (ev);
+    for (AppleFilePropertiesPanel * part : { m_parts.header, m_parts.attributes, m_parts.condition, m_parts.spells, m_parts.abilities, m_parts.location })
+    {
+        if (part->OnMouse (ev))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 
@@ -135,19 +301,95 @@ bool WizardryCharacterPanel::OnKey (const DxuiKeyEvent & ev)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacterPanel::OnDescendantKey
+//
+//  The arrows, Home, End, Page Up and Page Down in the focused list move
+//  between characters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacterPanel::OnDescendantKey (const DxuiKeyEvent & ev)
+{
+    bool  isMove = ev.kind == DxuiKeyEventKind::Down && !ev.alt && !ev.ctrl && WizardryListKeys::IsMoveKey (ev.vk);
+
+
+
+    if (!isMove || !m_parts.list->IsListFocused() || !m_onListKey)
+    {
+        return false;
+    }
+
+    return m_onListKey (ev.vk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::GetInsetColor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t WizardryCharacterPanel::GetInsetColor (const IDxuiTheme & theme)
+{
+    uint32_t  background = theme.Background();
+    bool      isLight    = ((background >> 8) & 0xFF) >= 0x80;
+
+
+
+    return DxuiColor::Mix (background, 0xFF000000, isLight ? kInsetShadeLight : kInsetShadeDark);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterPanel::IsHeadingPress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacterPanel::IsHeadingPress (const DxuiListView & list, const DxuiMouseEvent & ev, const std::function<bool (int)> & isItemRow)
+{
+    RECT  bounds = list.GetBounds();
+    int   x      = ev.positionDip.x - bounds.left;
+    int   y      = ev.positionDip.y - bounds.top;
+    int   row    = -1;
+
+
+
+    if (ev.kind != DxuiMouseEventKind::Down || !isItemRow || list.IsInteracting() || list.IsOverBarStrip (x, y))
+    {
+        return false;
+    }
+
+    row = list.HitTestRow (x, y);
+
+    return row >= 0 && !isItemRow (row);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacterPanel::GetCursorForPoint
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 LPCWSTR WizardryCharacterPanel::GetCursorForPoint (POINT clientPx) const
 {
-    RECT  bounds = m_list->GetBounds();
+    RECT  bounds = m_parts.list->GetBounds();
 
 
 
     if (PtInRect (&bounds, clientPx))
     {
-        return m_list->AsControl().GetCursorForPoint (clientPx);
+        return m_parts.list->AsControl().GetCursorForPoint (clientPx);
     }
 
     return DxuiPanel::GetCursorForPoint (clientPx);
@@ -218,25 +460,78 @@ void WizardryCharacterDialog::OnCreate()
     CreateRows();
 
     m_body = CreateDialogContent<WizardryCharacterPanel>();
-    m_body->Init (m_list, m_rows, m_extra);
+    m_body->Init ({ &m_list, &m_header, &m_attributes, &m_condition, &m_spellsPart, &m_abilitiesPart, &m_locationPart, &m_grid });
     m_body->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
-    m_rows.SetOnChildPressed  ([this] (IDxuiControl * child) { FocusControl (child); });
-    m_extra.SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
+    m_body->SetOnMouse        ([this] (const DxuiMouseEvent & ev) { ShowTip (ev); });
+    m_body->SetIsItemRow      ([this] (int row) { return IsItemRow (row); });
+    m_body->SetOnListKey      ([this] (WPARAM vk) { return OnListKey (vk); });
+    m_body->SetTextRenderer   (GetTextRenderer());
+
+    m_tip.SetPopupHost (GetPopupHost());
+    m_tip.SetTheme     (*m_theme);
+    SetDialogTickIntervalMs (s_kTipTickMs);
+
+    for (AppleFilePropertiesPanel * part : { &m_header, &m_attributes, &m_condition, &m_spellsPart, &m_abilitiesPart, &m_locationPart })
+    {
+        part->SetOnChildPressed ([this] (IDxuiControl * child) { FocusControl (child); });
+    }
+
+    m_undo = AddDialogButton (L"Undo changes", 0, DxuiButtonRow::Anchor::Left);
+    m_undo->SetOnClick ([this]() { m_session->UndoChanges (m_current); m_joinNote.clear(); FillList(); SelectEdit (m_current); });
 
     //  Alt and the first letter of each label, or of its control when the
     //  letter is taken.
     m_body->SetAccessKeys ({ { 'P', &m_password }, { 'H', &m_show }, { 'C', &m_clear }, { 'S', &m_status }, { 'A', &m_align },
                              { 'L', &m_levelButton }, { 'I', &m_hpLeft }, { 'G', &m_age }, { 'D', &m_gold },
-                             { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', &m_undo },
-                             { 'N', &m_list }, { 'K', &m_spells }, { 'B', &m_spellBook } });
+                             { 'T', &m_attrs[0] }, { 'R', &m_returnToTown }, { 'J', &m_joinParty }, { 'E', &m_restore }, { 'U', m_undo },
+                             { 'N', &m_list }, { 'K', &m_grid }, { 'B', &m_spellBook } });
 
     m_ok = AddDialogButton (L"OK", IDOK);
     m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
     AddDialogButton (L"Cancel", IDCANCEL);
 
     FillList();
-    SelectEdit (m_rowEdits.empty() ? 0 : m_rowEdits[0]);
+    SelectEdit ((m_rowEdits.size() < 2) ? 0 : m_rowEdits[1]);
+    SetTabOrder();
     SetInitialFocus (&m_list);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::SetTabOrder
+//
+//  The roster and Level up..., then down the attributes column, down the
+//  condition column, and through the sections below. The dialog's buttons
+//  follow in their row's order.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::SetTabOrder()
+{
+    std::vector<IDxuiControl *>  order = { &m_list, &m_levelButton };
+    int                          index = 0;
+
+
+
+    for (DxuiTextInput & attr : m_attrs)
+    {
+        order.push_back (&attr);
+    }
+
+    for (IDxuiControl * control : std::initializer_list<IDxuiControl *> { &m_status, &m_align, &m_hpLeft, &m_hpMost, &m_age, &m_gold, &m_password, &m_show, &m_clear,
+                                                                           &m_grid, &m_spellBook, &m_returnToTown, &m_joinParty, &m_restore })
+    {
+        order.push_back (control);
+    }
+
+    for (IDxuiControl * control : order)
+    {
+        control->SetTabIndex (index++);
+    }
 }
 
 
@@ -252,9 +547,9 @@ void WizardryCharacterDialog::OnCreate()
 void WizardryCharacterDialog::CreateFields()
 {
     std::vector<DxuiTextInput *>  inputs   = { &m_password, &m_hpLeft, &m_hpMost, &m_age, &m_gold };
-    std::vector<DxuiLabel *>      labels   = { &m_raceLabel, &m_race, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_levelLabel, &m_level, &m_levelNote, &m_hpLabel,
-                                               &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_expLabel, &m_exp, &m_attrLabel, &m_locationLabel, &m_location,
-                                               &m_mageLabel, &m_mage, &m_priestLabel, &m_priest, &m_spellsLabel, &m_swingsLabel, &m_swings, &m_abilitiesLabel };
+    std::vector<DxuiLabel *>      labels   = { &m_identity, &m_level, &m_exp, &m_passwordLabel, &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf,
+                                               &m_ageLabel, &m_ageYears, &m_goldLabel, &m_locationLabel, &m_location, &m_spellLine };
+    std::vector<DxuiLabel *>      headings = { &m_attrLabel, &m_conditionLabel, &m_spellsLabel, &m_abilitiesLabel };
 
 
 
@@ -274,6 +569,19 @@ void WizardryCharacterDialog::CreateFields()
         label->SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
     }
 
+    //  The headings and the field labels are muted, below the values.
+    for (DxuiLabel * heading : headings)
+    {
+        ExplorerTextStyles::Apply (*heading, ExplorerTextStyles::kPropertiesLabel);
+        heading->SetFontSizeDip (s_kHeadingFontDip);
+        heading->SetTextAlign   (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    }
+
+    for (DxuiLabel * label : GetFieldLabels())
+    {
+        ExplorerTextStyles::Apply (*label, ExplorerTextStyles::kPropertiesLabel);
+    }
+
     for (DxuiTextInput * input : inputs)
     {
         input->SetTheme        (m_theme);
@@ -281,30 +589,36 @@ void WizardryCharacterDialog::CreateFields()
         input->SetTextRenderer (GetTextRenderer());
     }
 
+    ExplorerTextStyles::Apply (m_name, ExplorerTextStyles::kPropertiesName);
+    m_name.SetFontSizeDip (s_kNameFontDip);
+    m_name.SetFontWeight  (DxuiFontWeight::Bold);
+
+    m_name.SetTextAlign   (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
+    m_identity.SetTextRole (DxuiTextRole::Muted);
+    m_identity.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+    m_level.SetTextAlign   (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
+    m_exp.SetTextRole      (DxuiTextRole::Muted);
+    m_exp.SetTextAlign     (DxuiTextHAlign::Right, DxuiTextVAlign::Top);
+    m_spellLine.SetElide   (DxuiElide::Tail);
+
     ExplorerTextStyles::Apply (m_note, ExplorerTextStyles::kFormNote);
     m_note.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
-    ExplorerTextStyles::Apply (m_abilities, ExplorerTextStyles::kFormLabel);
+    ExplorerTextStyles::Apply (m_abilities, ExplorerTextStyles::kFormNote);
     m_abilities.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
-    m_abilitiesLabel.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Top);
 
-    m_raceLabel.SetText     (L"Race and class:");
-    m_passwordLabel.SetText (L"Password:");
-    m_statusLabel.SetText   (L"Status:");
-    m_alignLabel.SetText    (L"Alignment:");
-    m_levelLabel.SetText    (L"Level:");
-    m_hpLabel.SetText       (L"Hit points:");
-    m_hpOf.SetText          (L"of");
-    m_ageLabel.SetText      (L"Age:");
-    m_ageYears.SetText      (L"years");
-    m_goldLabel.SetText     (L"Gold:");
-    m_expLabel.SetText      (L"Experience:");
-    m_attrLabel.SetText     (L"Attributes:");
-    m_locationLabel.SetText (L"Location:");
-    m_mageLabel.SetText      (L"Mage spells:");
-    m_priestLabel.SetText    (L"Priest spells:");
-    m_spellsLabel.SetText    (L"Spells known:");
-    m_swingsLabel.SetText    (L"Swings:");
-    m_abilitiesLabel.SetText (L"Abilities:");
+    m_attrLabel.SetText      (L"Attributes");
+    m_conditionLabel.SetText (L"Condition");
+    m_spellsLabel.SetText    (L"Spells");
+    m_abilitiesLabel.SetText (L"Abilities");
+    m_passwordLabel.SetText  (L"Password");
+    m_statusLabel.SetText    (L"Status");
+    m_alignLabel.SetText     (L"Alignment");
+    m_hpLabel.SetText        (L"Hit points");
+    m_hpOf.SetText           (L"of");
+    m_ageLabel.SetText       (L"Age");
+    m_ageYears.SetText       (L"years");
+    m_goldLabel.SetText      (L"Gold");
+    m_locationLabel.SetText  (L"Location");
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
     {
@@ -337,27 +651,20 @@ void WizardryCharacterDialog::CreateFields()
     m_status.SetSelect ([this] (int index) { if (!m_loading && index >= 0 && index < (int) m_statusShown.size()) { m_session->SetStatus    (m_current, m_statusShown[(size_t) index]); UpdateState(); } });
     m_align.SetSelect  ([this] (int index) { if (!m_loading && index >= 0 && index < (int) m_alignShown.size())  { m_session->SetAlignment (m_current, m_alignShown[(size_t) index]);  UpdateState(); } });
 
-    m_returnToTown.SetOnClick ([this]() { m_session->ReturnToTown (m_current); m_joinNote.clear(); LoadFields(); });
+    m_returnToTown.SetOnClick ([this]() { m_session->ReturnToTown (m_current); m_joinNote.clear(); RefreshList(); LoadFields(); });
     m_joinParty.SetOnClick    ([this]() { ShowJoinMenu(); });
-    m_restore.SetOnClick      ([this]() { m_session->Restore (m_current); LoadFields(); });
+    m_restore.SetOnClick      ([this]() { m_session->Restore (m_current); RefreshList(); LoadFields(); });
     m_levelButton.SetOnClick  ([this]() { ShowLevelDialog(); });
     m_spellBook.SetOnClick    ([this]() { ShowSpellBook(); });
-    m_undo.SetOnClick         ([this]() { m_session->UndoChanges (m_current); m_joinNote.clear(); FillList(); SelectEdit (m_current); });
+    m_grid.SetOnCellChange    ([this] (const WizardrySpellGrid::Cell & cell) { OnSpellCell (cell); });
 
     m_list.SetTheme               (m_theme);
     m_list.SetOwnerWindow         (GetHwnd());
-    m_list.SetColumns             ({ DxuiListView::Column { L"Name", 0 }, DxuiListView::Column { L"Level", 0 }, DxuiListView::Column { L"Class", 0, true } });
-    m_list.SetPreciseAutoFit      (true);
-    m_list.SetKeyboardColumnNav   (true);
+    m_list.SetColumns             ({ DxuiListView::Column { L"Character", 0, true } });
+    m_list.SetShowHeader          (false);
     m_list.SetAlwaysShowSelection (true);
-    m_list.SetOnSelectionChanged  ([this] (int row) { if (row >= 0 && (size_t) row < m_rowEdits.size()) { SelectEdit (m_rowEdits[(size_t) row]); } });
-
-    m_spells.SetTheme               (m_theme);
-    m_spells.SetOwnerWindow         (GetHwnd());
-    m_spells.SetColumns             ({ DxuiListView::Column { L"Spell", 0 }, DxuiListView::Column { L"Meaning", 0 }, DxuiListView::Column { L"Kind", 0 },
-                                       DxuiListView::Column { L"Level", 0 }, DxuiListView::Column { L"Roll", 0 }, DxuiListView::Column { L"Effect", 0, true } });
-    m_spells.SetKeyboardColumnNav   (true);
-    m_spells.SetAlwaysShowSelection (true);
+    m_list.SetRowBackground       (WizardryCharacterPanel::GetInsetColor (*m_theme));
+    m_list.SetOnSelectionChanged  ([this] (int row) { OnListSelection (row); });
 }
 
 
@@ -368,50 +675,84 @@ void WizardryCharacterDialog::CreateFields()
 //
 //  WizardryCharacterDialog::CreateRows
 //
-//  The rows in Tab order, top to bottom. A Lost character has Restore in
-//  place of the location row.
+//  The header, the two columns and the sections below, in Tab order.
+//  Every row is visible for every character, so the sheet keeps one size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::CreateRows()
 {
-    std::vector<AppleFilePropertiesPanel::Row>    rows;
-    std::vector<AppleFilePropertiesPanel::Field>  first;
-    std::vector<AppleFilePropertiesPanel::Field>  second;
+    using Row = AppleFilePropertiesPanel::Row;
+
+    constexpr int               kRowDip    = s_kRowDip;
+    std::vector<Row>            attributes;
+    auto                        fit        = [] (const DxuiButton & button) { return DxuiButtonRow::GetWidthForLabel (button.GetAccessibleName()); };
 
 
+
+    for (AppleFilePropertiesPanel * part : { &m_header, &m_attributes, &m_condition, &m_spellsPart, &m_abilitiesPart, &m_locationPart })
+    {
+        part->SetRowGapDip (s_kRowGapDip);
+    }
+
+    m_header.SetLabelWidthDip (0);
+    m_header.Init ({ Row { nullptr, { { &m_name, 0 }, { &m_level, s_kLevelDip, true }, { &m_levelButton, fit (m_levelButton), true, s_kButtonDip } }, false, kRowDip, true },
+                     Row { nullptr, { { &m_identity, 0 }, { &m_exp, s_kExperienceDip, true } }, false, s_kLineDip, true } });
+
+    attributes.push_back ({ &m_attrLabel, {}, false, s_kHeadingDip, true });
 
     for (int i = 0; i < WizardryCharacter::kAttributeCount; i++)
     {
-        std::vector<AppleFilePropertiesPanel::Field> & half = (i < WizardryCharacter::kAttributeCount / 2) ? first : second;
-
-        half.push_back ({ &m_attrNames[i], s_kAttrLabelDip });
-        half.push_back ({ &m_attrs[i],     s_kAttrInputDip });
+        attributes.push_back ({ &m_attrNames[i], { { &m_attrs[i], s_kAttrInputDip } }, false, kRowDip });
     }
 
-    rows.push_back ({ &m_raceLabel,     { { &m_race } } });
-    rows.push_back ({ &m_passwordLabel, { { &m_password, s_kLongDip }, { &m_show, s_kShortDip }, { &m_clear, s_kShortDip } }, true });
-    rows.push_back ({ &m_statusLabel,   { { &m_status, s_kLongDip } }, true });
-    rows.push_back ({ &m_alignLabel,    { { &m_align,  s_kLongDip } } });
-    rows.push_back ({ &m_levelLabel,    { { &m_level,  s_kShortDip }, { &m_levelButton, s_kMediumDip }, { &m_levelNote } }, true });
-    rows.push_back ({ &m_hpLabel,       { { &m_hpLeft, s_kShortDip }, { &m_hpOf, 20 }, { &m_hpMost, s_kShortDip } } });
-    rows.push_back ({ &m_ageLabel,      { { &m_age,    s_kShortDip }, { &m_ageYears, s_kShortDip } } });
-    rows.push_back ({ &m_goldLabel,     { { &m_gold,   s_kLongDip } } });
-    rows.push_back ({ &m_expLabel,      { { &m_exp } } });
-    rows.push_back ({ &m_attrLabel,     std::move (first), true });
-    rows.push_back ({ nullptr,          std::move (second) });
-    rows.push_back ({ &m_locationLabel, { { &m_location, s_kMediumDip }, { &m_returnToTown, s_kButtonDip }, { &m_joinParty, s_kMediumDip }, { &m_restore, s_kMediumDip } }, true });
-    rows.push_back ({ nullptr,          { { &m_undo, s_kButtonDip } }, true });
-    rows.push_back ({ &m_note,          {}, true, s_kNoteDip });
+    m_attributes.SetLabelWidthDip (s_kAttrLabelDip);
+    m_attributes.Init (std::move (attributes));
 
-    m_rows.Init (std::move (rows));
+    m_condition.SetLabelWidthDip (s_kFormLabelDip);
+    m_condition.Init ({ Row { &m_conditionLabel, {}, false, s_kHeadingDip, true },
+                        Row { &m_statusLabel,    { { &m_status, s_kComboDip } }, false, kRowDip },
+                        Row { &m_alignLabel,     { { &m_align,  s_kComboDip } }, false, kRowDip },
+                        Row { &m_hpLabel,        { { &m_hpLeft, s_kShortDip }, { &m_hpOf, s_kOfDip }, { &m_hpMost, s_kShortDip } }, false, kRowDip },
+                        Row { &m_ageLabel,       { { &m_age,    s_kShortDip }, { &m_ageYears, s_kYearsDip } }, false, kRowDip },
+                        Row { &m_goldLabel,      { { &m_gold,   s_kGoldDip } }, false, kRowDip },
+                        Row { &m_passwordLabel,  { { &m_password, s_kPasswordDip }, { &m_show, s_kCheckDip }, { &m_clear, fit (m_clear), false, s_kButtonDip } }, false, kRowDip } });
 
-    m_extra.Init ({ { &m_mageLabel,      { { &m_mage } } },
-                    { &m_priestLabel,    { { &m_priest } } },
-                    { &m_spellsLabel,    { { &m_spells } }, true, s_kSpellsDip },
-                    { nullptr,           { { &m_spellBook, s_kButtonDip } } },
-                    { &m_swingsLabel,    { { &m_swings } }, true },
-                    { &m_abilitiesLabel, { { &m_abilities } }, false, s_kAbilitiesDip } });
+    m_spellsPart.Init ({ Row { nullptr, { { &m_spellsLabel, 0 }, { &m_spellBook, fit (m_spellBook), true, s_kButtonDip } }, false, s_kHeadingDip, true },
+                         Row { nullptr, { { &m_grid, 0 } }, false, m_grid.GetHeightDip(), true },
+                         Row { nullptr, { { &m_spellLine, 0 } }, false, s_kLineDip, true } });
+
+    m_abilitiesPart.Init ({ Row { &m_abilitiesLabel, {}, false, s_kHeadingDip, true },
+                            Row { &m_abilities,      {}, false, s_kAbilityLines * s_kLineDip, true } });
+
+    m_locationPart.SetLabelWidthDip (s_kFormLabelDip);
+    m_locationPart.Init ({ Row { &m_locationLabel, { { &m_location, 0 }, { &m_returnToTown, fit (m_returnToTown), true, s_kButtonDip }, { &m_joinParty, fit (m_joinParty), true, s_kButtonDip },
+                                                     { &m_restore, fit (m_restore), true, s_kButtonDip } }, false, kRowDip },
+                           Row { &m_note,          {}, false, s_kNoteDip, true } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::GetFieldLabels
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DxuiLabel *> WizardryCharacterDialog::GetFieldLabels()
+{
+    std::vector<DxuiLabel *>  labels = { &m_statusLabel, &m_alignLabel, &m_hpLabel, &m_hpOf, &m_ageLabel, &m_ageYears, &m_goldLabel, &m_passwordLabel, &m_locationLabel };
+
+
+
+    for (DxuiLabel & name : m_attrNames)
+    {
+        labels.push_back (&name);
+    }
+
+    return labels;
 }
 
 
@@ -422,43 +763,179 @@ void WizardryCharacterDialog::CreateRows()
 //
 //  WizardryCharacterDialog::FillList
 //
-//  The characters, then the Lost characters, each in disk order, under a
-//  group's heading.
+//  The characters in town, those in the maze, then the Lost characters,
+//  each in disk order, under a heading.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::FillList()
 {
-    std::vector<std::vector<DxuiListView::Cell>>  rows;
-    std::vector<DxuiListView::Group>              groups;
-    std::vector<size_t>                           active = m_session->GetActive();
-    std::vector<size_t>                           lost   = m_session->GetLost();
+    std::vector<std::vector<DxuiListView::Cell>>        rows;
+    std::vector<size_t>                                 town;
+    std::vector<size_t>                                 maze;
+    std::vector<size_t>                                 lost    = m_session->GetLost();
+    std::pair<const wchar_t *, std::vector<size_t> *>   parts[] = { { L"In town", &town }, { L"In the maze", &maze }, { L"Lost", &lost } };
 
 
+
+    for (size_t edit : m_session->GetActive())
+    {
+        (m_session->CanReturnToTown (edit) ? maze : town).push_back (edit);
+    }
 
     m_rowEdits.clear();
 
-    for (const std::vector<size_t> * part : { &active, &lost })
+    //  A heading is a muted row of its own; the characters under it are
+    //  indented a step, each with its class and level muted after the name.
+    for (auto & [heading, part] : parts)
     {
+        DxuiListView::Cell  title { heading };
+
         if (part->empty())
         {
             continue;
         }
 
-        groups.push_back ({ (part == &active) ? L"Characters" : L"Lost characters", (int) m_rowEdits.size() });
+        title.dim = true;
+        rows.push_back ({ title });
+        m_rowEdits.push_back (s_kNoEdit);
 
         for (size_t edit : *part)
         {
-            const WizardryCharacter  & c = m_session->GetEdit (edit).edited;
+            const WizardryCharacter  & c    = m_session->GetEdit (edit).edited;
+            std::wstring               rest = m_session->GetClassName (c.kind) + std::format (L" {}", c.level);
+            DxuiListView::Cell         cell { c.name + L"  " + rest };
 
-            rows.push_back ({ DxuiListView::Cell { c.name }, DxuiListView::Cell { std::format (L"{}", c.level) }, DxuiListView::Cell { m_session->GetClassName (c.kind) } });
+            cell.treeDepth = 0;
+            cell.dimRanges = { { (int) (cell.text.size() - rest.size()), (int) cell.text.size() } };
+            rows.push_back ({ cell });
             m_rowEdits.push_back (edit);
         }
     }
 
-    m_list.SetRows   (std::move (rows));
-    m_list.SetGroups (std::move (groups));
-    m_list.FitAllColumnsToContent();
+    m_list.SetRows (std::move (rows));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::OnListSelection
+//
+//  A heading can't be selected: the selection moves on to the next
+//  character in the direction it moved, or back the other way at the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnListSelection (int row)
+{
+    int  step = (row < m_listRow) ? -1 : 1;
+    int  next = row;
+
+
+
+    if (row < 0 || (size_t) row >= m_rowEdits.size())
+    {
+        return;
+    }
+
+    while (next >= 0 && (size_t) next < m_rowEdits.size() && m_rowEdits[(size_t) next] == s_kNoEdit)
+    {
+        next += step;
+    }
+
+    if (next < 0 || (size_t) next >= m_rowEdits.size())
+    {
+        next = (m_listRow >= 0 && (size_t) m_listRow < m_rowEdits.size()) ? m_listRow : 1;
+    }
+
+    m_listRow = next;
+    SelectEdit (m_rowEdits[(size_t) next]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::IsItemRow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacterDialog::IsItemRow (int row) const
+{
+    return row >= 0 && (size_t) row < m_rowEdits.size() && m_rowEdits[(size_t) row] != s_kNoEdit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::OnListKey
+//
+//  A key that moves in the roster selects the character it lands on.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacterDialog::OnListKey (WPARAM vk)
+{
+    std::vector<bool>  isItem;
+    int                row    = -1;
+
+
+
+    for (size_t edit : m_rowEdits)
+    {
+        isItem.push_back (edit != s_kNoEdit);
+    }
+
+    row = WizardryListKeys::GetTargetRow (isItem, m_listRow, vk, m_list.GetVisibleRowCapacity());
+
+    if (row < 0)
+    {
+        return false;
+    }
+
+    if (row != m_listRow)
+    {
+        SelectEdit (m_rowEdits[(size_t) row]);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::RefreshList
+//
+//  The list filled again, as after a character moves to another group,
+//  with the current character selected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::RefreshList()
+{
+    auto  row = m_rowEdits.end();
+
+
+
+    FillList();
+
+    row = std::find (m_rowEdits.begin(), m_rowEdits.end(), m_current);
+
+    if (row != m_rowEdits.end())
+    {
+        m_list.SetSelectedRow ((int) (row - m_rowEdits.begin()));
+    }
 }
 
 
@@ -485,7 +962,8 @@ void WizardryCharacterDialog::SelectEdit (size_t edit)
     m_current = edit;
     m_joinNote.clear();
     m_show.SetChecked (false);
-    m_list.SetSelectedRow ((int) (row - m_rowEdits.begin()));
+    m_listRow = (int) (row - m_rowEdits.begin());
+    m_list.SetSelectedRow (m_listRow);
 
     LoadFields();
 }
@@ -538,7 +1016,7 @@ void WizardryCharacterDialog::LoadFields()
 
     m_loading = true;
 
-    m_race.SetText (m_session->GetRaceName (c.race) + L" " + m_session->GetClassName (c.kind));
+    m_name.SetText (c.name);
     LoadPassword();
     m_loading = true;
 
@@ -569,8 +1047,8 @@ void WizardryCharacterDialog::LoadFields()
     m_align.SetItems    (items);
     m_align.SetSelected (index (m_alignShown, c.alignment));
 
-    m_level.SetText  (m_session->GetNumberText (m_current, RosterField::Level,      -1));
-    m_exp.SetText    (m_session->GetNumberText (m_current, RosterField::Experience, -1));
+    m_level.SetText  (L"Level " + m_session->GetNumberText (m_current, RosterField::Level, -1));
+    m_exp.SetText    (L"Experience " + NumberFormat::FormatInteger ((int64_t) c.experience));
     m_hpLeft.SetText (m_session->GetNumberText (m_current, RosterField::HpLeft,     -1));
     m_hpMost.SetText (m_session->GetNumberText (m_current, RosterField::HpMost,     -1));
     m_age.SetText    (m_session->GetNumberText (m_current, RosterField::Age,        -1));
@@ -616,28 +1094,31 @@ void WizardryCharacterDialog::OnNumberChanged (RosterField field, int attribute,
 //
 //  WizardryCharacterDialog::UpdateState
 //
-//  The label of each invalid field in red, the note with the fields'
-//  messages and the warnings, the maze actions, and OK.
+//  The label of each invalid field in red, the identity line, the note
+//  with the fields' messages and the warnings, the location's action, and
+//  OK.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::UpdateState()
 {
     const CharacterEdit                  & edit     = m_session->GetEdit (m_current);
+    const WizardryCharacter              & c        = edit.edited;
     std::vector<CharacterEdit::Problem>    problems = edit.Validate();
     std::wstring                           note;
     std::pair<RosterField, DxuiLabel *>    labels[] = { { RosterField::Password, &m_passwordLabel }, { RosterField::Status, &m_statusLabel }, { RosterField::Alignment, &m_alignLabel },
-                                                        { RosterField::Level, &m_levelLabel }, { RosterField::HpLeft, &m_hpLabel }, { RosterField::HpMost, &m_hpLabel },
-                                                        { RosterField::Age, &m_ageLabel }, { RosterField::Gold, &m_goldLabel }, { RosterField::Experience, &m_expLabel },
+                                                        { RosterField::Level, &m_level }, { RosterField::HpLeft, &m_hpLabel }, { RosterField::HpMost, &m_hpLabel },
+                                                        { RosterField::Age, &m_ageLabel }, { RosterField::Gold, &m_goldLabel }, { RosterField::Experience, &m_exp },
                                                         { RosterField::Attribute, &m_attrLabel } };
-    bool                                   isLost   = edit.edited.status == WizardryCharacter::kStatusLost;
+    bool                                   isLost   = c.status == WizardryCharacter::kStatusLost;
+    bool                                   inMaze   = m_session->CanReturnToTown (m_current);
     std::wstring                           reason;
 
 
 
     for (auto & [field, label] : labels)
     {
-        label->SetTextRole (DxuiTextRole::Body);
+        label->SetTextRole ((label == &m_level) ? DxuiTextRole::Body : DxuiTextRole::Muted);
     }
 
     for (const CharacterEdit::Problem & problem : problems)
@@ -663,24 +1144,55 @@ void WizardryCharacterDialog::UpdateState()
         note += (note.empty() ? L"" : L"\n") + m_joinNote;
     }
 
-    m_note.SetText       (note);
-    m_note.SetTextRole   (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
-    m_location.SetText   (m_session->DescribeLocation (m_current));
+    m_identity.SetText (WizardryCharacterText::GetIdentityLine (m_session->GetAlignmentName (c.alignment), m_session->GetRaceName (c.race), m_session->GetClassName (c.kind)));
+    m_note.SetText     (note);
+    m_note.SetTextRole (problems.empty() ? DxuiTextRole::Muted : DxuiTextRole::Error);
+    m_location.SetText (m_session->DescribeLocation (m_current));
 
+    //  Only the action that applies to where the character is.
     m_location.SetVisible     (!edit.lost);
-    m_returnToTown.SetVisible (!edit.lost);
-    m_joinParty.SetVisible    (!edit.lost);
+    m_returnToTown.SetVisible (!edit.lost && inMaze);
+    m_joinParty.SetVisible    (!edit.lost && !inMaze);
     m_restore.SetVisible      (edit.lost);
     m_restore.SetEnabled      (isLost);
-    m_undo.SetEnabled         (edit.IsChanged());
-    m_returnToTown.SetEnabled (m_session->CanReturnToTown (m_current));
     m_joinParty.SetEnabled    (m_session->CanJoinAnyParty (m_current));
     m_levelButton.SetEnabled  (m_session->CanChangeLevel (reason));
-    m_levelNote.SetText       (reason);
+    m_levelReason = reason;
+
+    if (m_undo != nullptr)
+    {
+        m_undo->SetEnabled (edit.IsChanged());
+    }
 
     if (m_ok != nullptr)
     {
         m_ok->SetEnabled (m_session->CanCommit());
+    }
+
+    Relayout();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::Relayout
+//
+//  Sections and rows that appear or go away move the ones below them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::Relayout()
+{
+    const DxuiDpiScaler  * scaler = GetScaler();
+
+
+
+    if (scaler != nullptr)
+    {
+        Layout (GetBounds(), *scaler);
     }
 
     Invalidate();
@@ -747,6 +1259,7 @@ void WizardryCharacterDialog::ShowJoinMenu()
         {
             m_session->JoinParty (m_current, member);
             m_joinNote = m_session->GetJoinNote();
+            RefreshList();
             LoadFields();
         };
 
@@ -755,6 +1268,79 @@ void WizardryCharacterDialog::ShowJoinMenu()
     }
 
     DxuiContextMenu::ShowUnder (*GetPopupHost(), m_joinParty.GetBounds(), std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::ShowTip
+//
+//  With the pointer over a disabled Level up... button, the tip has the reason.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::ShowTip (const DxuiMouseEvent & ev)
+{
+    int64_t  now  = (int64_t) GetTickCount64();
+    RECT     rect = m_levelButton.GetBounds();
+    POINT    pt   = { ev.positionDip.x, ev.positionDip.y };
+
+
+
+    if (ev.kind != DxuiMouseEventKind::Move)
+    {
+        return;
+    }
+
+    if (!m_levelReason.empty() && PtInRect (&rect, pt))
+    {
+        m_tip.RequestShow (rect, m_levelReason, now);
+    }
+    else
+    {
+        m_tip.RequestHide (now);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::OnDialogTick
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnDialogTick()
+{
+    m_tip.Tick ((int64_t) GetTickCount64());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::Paint
+//
+//  The margins around the card in a shade apart from the card's fill.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    RECT  bounds = GetBounds();
+
+
+
+    painter.FillRect ((float) bounds.left, (float) bounds.top, (float) (bounds.right - bounds.left), (float) (bounds.bottom - bounds.top), theme.Background());
+
+    DxuiDialogWindow::Paint (painter, text, theme);
 }
 
 
@@ -788,44 +1374,99 @@ void WizardryCharacterDialog::ShowLevelDialog()
 //
 //  WizardryCharacterDialog::LoadSpells
 //
-//  The spell points, the spells known, swings per round, and the
+//  The spell grid, the spells known, swings per round, and the
 //  abilities, for a game whose rules are known.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::LoadSpells()
 {
-    std::vector<std::vector<DxuiListView::Cell>>  rows;
-    std::wstring                                  abilities;
-    RosterEditSession::Game                       game = m_session->GetGame();
-    bool                                          has  = WizardryCharacter::HasSpellFields (game);
+    const WizardryCharacter                                   & c       = m_session->GetEdit (m_current).edited;
+    RosterEditSession::Game                                     game    = m_session->GetGame();
+    bool                                                        has     = WizardryCharacter::HasSpellFields (game);
+    WizardryLevelRules::SpellPoints                             mage    = {};
+    WizardryLevelRules::SpellPoints                             priest  = {};
+    std::array<std::wstring, WizardryCharacter::kSpellLevels>   cells[2];
+    std::vector<std::wstring>                                   all;
+    std::vector<std::wstring>                                   lines;
+    std::wstring                                                abilities;
 
 
 
-    for (int index : m_session->GetKnownSpells (m_current))
+    m_mageNames   = {};
+    m_priestNames = {};
+
+    if (has)
     {
-        const WizardrySpell  * spell = WizardrySpells::FindSpell (game, index);
+        WizardryLevelRules::GetSpellPoints (c.kind, c.level, c.spellsKnown, mage, priest);
 
-        if (spell != nullptr)
+        for (int index : m_session->GetKnownSpells (m_current))
         {
-            rows.push_back ({ DxuiListView::Cell { spell->name }, DxuiListView::Cell { spell->meaning }, DxuiListView::Cell { WizardrySpells::GetKindName (spell->isMage) },
-                              DxuiListView::Cell { std::format (L"{}", spell->level) }, DxuiListView::Cell { spell->roll }, DxuiListView::Cell { spell->effect } });
+            const WizardrySpell  * spell = WizardrySpells::FindSpell (game, index);
+
+            if (spell == nullptr || spell->level < 1 || spell->level > WizardryCharacter::kSpellLevels)
+            {
+                continue;
+            }
+
+            (spell->isMage ? m_mageNames : m_priestNames)[(size_t) spell->level - 1].push_back (spell->name);
+            all.push_back (spell->name);
         }
+
+        lines.push_back (std::format (L"Swings per round: {}", m_session->GetSwings (m_current)));
+    }
+
+    //  A game whose spells aren't read has a hyphen in every cell.
+    for (int i = 0; i < WizardryCharacter::kSpellLevels; i++)
+    {
+        cells[0][(size_t) i] = WizardryCharacterText::GetSpellCell (has ? c.mageSp[i]   : 0, mage[(size_t) i]);
+        cells[1][(size_t) i] = WizardryCharacterText::GetSpellCell (has ? c.priestSp[i] : 0, priest[(size_t) i]);
     }
 
     for (const std::wstring & line : m_session->GetAbilities (m_current))
     {
+        lines.push_back (line);
+    }
+
+    for (const std::wstring & line : lines)
+    {
         abilities += (abilities.empty() ? L"" : L"\n") + line;
     }
 
-    m_mage.SetText      (m_session->GetSpellPointText (m_current, true));
-    m_priest.SetText    (m_session->GetSpellPointText (m_current, false));
-    m_swings.SetText    (has ? std::format (L"{}", m_session->GetSwings (m_current)) : std::wstring());
+    m_spellSummary = WizardryCharacterText::GetKnownSpellsLine (all);
+
+    m_grid.SetRow       (true,  true, cells[0]);
+    m_grid.SetRow       (false, true, cells[1]);
+    m_spellLine.SetText (m_spellSummary);
     m_abilities.SetText (abilities);
     m_spellBook.SetEnabled (has);
+}
 
-    m_spells.SetRows (std::move (rows));
-    m_spells.FitAllColumnsToContent();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::OnSpellCell
+//
+//  The line under the grid lists the spells of the active cell's kind and
+//  level, or with no active cell, every spell the character knows.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnSpellCell (const WizardrySpellGrid::Cell & cell)
+{
+    if (!cell.isValid)
+    {
+        m_spellLine.SetText (m_spellSummary);
+    }
+    else
+    {
+        m_spellLine.SetText (WizardryCharacterText::GetLevelSpellsLine (cell.isMage, cell.level + 1, (cell.isMage ? m_mageNames : m_priestNames)[(size_t) cell.level]));
+    }
+
+    Invalidate();
 }
 
 

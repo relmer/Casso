@@ -89,7 +89,7 @@ int AppleFilePropertiesPanel::GetRequiredHeightDip() const
     {
         if (IsRowShown (row))
         {
-            height += (row.gapAbove ? kGroupGapDip : kRowGapDip) + row.heightDip;
+            height += (row.gapAbove ? kGroupGapDip : m_rowGapDip) + row.heightDip;
         }
     }
 
@@ -111,7 +111,7 @@ int AppleFilePropertiesPanel::GetRequiredHeightDip() const
 
 void AppleFilePropertiesPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & scaler)
 {
-    int  fieldX = boundsDip.left + scaler.ToPx (kLabelWidthDip);
+    int  fieldX = boundsDip.left + scaler.ToPx (m_labelWidthDip);
     int  y      = boundsDip.top;
 
 
@@ -120,28 +120,52 @@ void AppleFilePropertiesPanel::Layout (const RECT & boundsDip, const DxuiDpiScal
 
     for (const Row & row : m_rows)
     {
-        int  height = scaler.ToPx (row.heightDip);
-        int  x      = row.fromLeft ? (int) boundsDip.left : fieldX;
+        int  height    = scaler.ToPx (row.heightDip);
+        int  x         = row.fromLeft ? (int) boundsDip.left : fieldX;
+        int  rightEdge = boundsDip.right;
 
         if (!IsRowShown (row))
         {
             continue;
         }
 
-        y += scaler.ToPx (row.gapAbove ? kGroupGapDip : kRowGapDip);
+        y += scaler.ToPx (row.gapAbove ? kGroupGapDip : m_rowGapDip);
 
         if (row.label != nullptr)
         {
             row.label->Layout (row.fields.empty() ? RECT { x, y, boundsDip.right, y + height } : RECT { boundsDip.left, y, fieldX, y + height }, scaler);
         }
 
+        //  The fields at the right edge come off the room of the others.
         for (const Field & field : row.fields)
         {
-            int  right = (field.widthDip == 0) ? boundsDip.right : (std::min) ((int) boundsDip.right, x + scaler.ToPx (field.widthDip));
-
-            if (field.control->IsVisible())
+            if (field.atRight && field.control->IsVisible())
             {
-                field.control->Layout (RECT { x, y, right, y + height }, scaler);
+                rightEdge -= scaler.ToPx (field.widthDip) + scaler.ToPx (kFieldGapDip);
+            }
+        }
+
+        for (const Field & field : row.fields)
+        {
+            int  left  = field.atRight ? rightEdge + scaler.ToPx (kFieldGapDip) : x;
+            int  limit = field.atRight ? (int) boundsDip.right : rightEdge;
+            int  right = (field.widthDip == 0) ? limit : (std::min) (limit, left + scaler.ToPx (field.widthDip));
+            int  tall  = (field.heightDip == 0) ? height : (std::min) (height, scaler.ToPx (field.heightDip));
+            int  top   = y + (height - tall) / 2;
+
+            if (!field.control->IsVisible())
+            {
+                continue;
+            }
+
+            field.control->Layout (RECT { left, top, right, top + tall }, scaler);
+
+            if (field.atRight)
+            {
+                rightEdge = right;
+            }
+            else
+            {
                 x = right + scaler.ToPx (kFieldGapDip);
             }
         }

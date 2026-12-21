@@ -480,7 +480,7 @@ std::vector<std::wstring> WizardryLevelRules::GetAbilities (const WizardryCharac
 
     lines.push_back (std::format (L"To-hit bonus: {:+}", GetToHitBonus (kind, level, character.attributes[W::kStrength])));
     lines.push_back (std::format (L"Disarm a trap on maze level 1: {} in {}, 1 less on each level below", disarm, kDisarmRoll));
-    lines.push_back (std::format (L"Find a chest's trap: {}%", inspect));
+    lines.push_back (std::format (L"Inspect a chest for traps: {}%", inspect));
 
     if (kind == W::kClassBishop)
     {

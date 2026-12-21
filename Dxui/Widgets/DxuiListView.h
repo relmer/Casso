@@ -497,6 +497,7 @@ public:
     // keyboard focus (its focus cue). File-picker-style consumers keep the
     // selection visible regardless, like a real list view.
     void  SetAlwaysShowSelection   (bool enabled)                { m_alwaysShowSelection = enabled; }
+    void  SetRowBackground         (uint32_t argb)               { m_rowBackground = argb; }
 
     // A host that marks the selected row itself, as the Slots page's outline
     // does, turns off the row's selection fill and focus cue. The hover
@@ -745,6 +746,7 @@ private:
     int                        m_hovered             = -1;
     int                        m_dropRow             = -1;
     bool                       m_alwaysShowSelection = false;
+    uint32_t                   m_rowBackground       = 0;       // 0: the theme's color
     bool                       m_selectionPainted    = true;
     float                      m_rowCornerDip        = 0.0f;
     bool                       m_textSelectionColors = false;

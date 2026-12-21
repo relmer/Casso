@@ -256,7 +256,7 @@ public:
 
         Assert::AreEqual (std::wstring (L"To-hit bonus: +0"),                                      lines[0]);
         Assert::AreEqual (std::wstring (L"Disarm a trap on maze level 1: 3 in 70, 1 less on each level below"), lines[1]);
-        Assert::AreEqual (std::wstring (L"Find a chest's trap: 10%"),                              lines[2]);
+        Assert::AreEqual (std::wstring (L"Inspect a chest for traps: 10%"),                              lines[2]);
         Assert::AreEqual (std::wstring (L"Identify an item: 30%, with a 23% chance of a curse"),   lines[3]);
         Assert::AreEqual (std::wstring (L"Dispel undead of level 1: 40%, 10% less for each level more"), lines[4]);
 
