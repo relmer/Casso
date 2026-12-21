@@ -57,7 +57,8 @@ public:
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
     //  become spaces, unless SetPasteKeepsBreaks (true) was called; then they
-    //  are inserted as pasted, for the owner to report.
+    //  are inserted as pasted, for the owner to report, and a paste with a
+    //  line break is inserted whole, whatever the maximum length.
     void  PasteText           (std::wstring ins);
     void  SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
 
