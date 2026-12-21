@@ -580,8 +580,12 @@ public:
 
     //  The rows in as many Session screen packets as their bytes take, each
     //  with the index of its first row.
-    HRESULT  SendSessionScreen (bool active, Byte tone, const std::vector<std::string> & rows);
-    HRESULT  SendScreenPart    (const std::vector<Byte> & screen);
+    HRESULT  SendSessionScreen  (bool active, Byte tone, const std::vector<std::string> & rows);
+    HRESULT  SendScreenPart     (const std::vector<Byte> & screen);
+
+    //  The standard screen, sent until the Apple's Ready reports it drawn.
+    //  ERROR_RETRY when the Apple reports its Full Send screen after each.
+    HRESULT  ClearSessionScreen ();
 
     static constexpr size_t  kSessionScreenBytes = 255;
 
