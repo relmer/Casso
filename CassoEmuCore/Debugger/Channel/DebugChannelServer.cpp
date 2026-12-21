@@ -173,6 +173,8 @@ void DebugChannelServer::HandleRequest (ChannelConnectionId connection, const Ch
     Reply           reply;
     bool            wasRunning = false;
     bool            isRunning  = false;
+    Reply           tooLong;
+    std::string     json;
 
 
 
@@ -250,7 +252,21 @@ void DebugChannelServer::HandleRequest (ChannelConnectionId connection, const Ch
         m_causeId.reset();
     }
 
-    m_transport.WriteLine (connection, ReplyJson::WriteReply (reply, request.id, isRunning));
+    json = ReplyJson::WriteReply (reply, request.id, isRunning);
+
+    //  A client reads lines up to kMaxLineBytes and closes at a longer one.
+    //  The command ran; its output is replaced with an error the client
+    //  can read.
+    if (json.size() >= ChannelProtocol::kMaxLineBytes)
+    {
+        tooLong.command = reply.command;
+        tooLong.mode    = reply.mode;
+        tooLong.SetError (CommandStatus::Error, "reply too long", "The output is longer than one reply holds. Ask for a smaller range or fewer lines.");
+        tooLong.text = { "Error: " + tooLong.error.label, std::string (7, ' ') + tooLong.error.detail };
+        json         = ReplyJson::WriteReply (tooLong, request.id, isRunning);
+    }
+
+    m_transport.WriteLine (connection, json);
 }
 
 
