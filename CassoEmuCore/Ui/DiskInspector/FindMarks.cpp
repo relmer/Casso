@@ -2,6 +2,7 @@
 
 #include "Ui/DiskInspector/FindMarks.h"
 #include "Devices/Disk/DiskFieldFormat.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Ui/DiskInspector/PlatterGeometry.h"
 
 
@@ -324,10 +325,20 @@ bool FindMarks::GetNibbles (const SearchHit & hit, int & outFirst, int & outCoun
         {
             const LocatedField &  field = track->fields[track->sectors[hit.sectorIndex].dataField];
 
-            body     = (field.kind == DiskFieldKind::Thirteen) ? DiskFieldFormat::kBodyLength53 : DiskFieldFormat::kBodyLength62;
-            aux      = body - DiskFieldFormat::kSectorBytes;
-            outFirst = (field.bodyNibble + aux + hit.offset) % size;
-            outCount = std::max (hit.length, 1);
+            if (field.kind == DiskFieldKind::Rw18)
+            {
+                //  A group of four nibbles has one byte of each page.
+                Rw18Format::GetByteNibbles (hit.offset, body, aux);
+                outFirst = (field.bodyNibble + body) % size;
+                outCount = std::max (hit.length, 1) * Rw18Format::kGroupNibbles;
+            }
+            else
+            {
+                body     = (field.kind == DiskFieldKind::Thirteen) ? DiskFieldFormat::kBodyLength53 : DiskFieldFormat::kBodyLength62;
+                aux      = body - DiskFieldFormat::kSectorBytes;
+                outFirst = (field.bodyNibble + aux + hit.offset) % size;
+                outCount = std::max (hit.length, 1);
+            }
         }
     }
     else if (!hit.isAligned)

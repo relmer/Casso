@@ -28,7 +28,7 @@ static constexpr int  s_kMaxTrackChars = 2;
 //
 //  DecodeSettingsBody
 //
-//  A labeled field per row, the four switches, then the error line, laid out
+//  A labeled field per row, the five switches, then the error line, laid out
 //  in physical pixels as the other dialog bodies are.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +36,7 @@ static constexpr int  s_kMaxTrackChars = 2;
 class DecodeSettingsBody : public DxuiPanel
 {
 public:
-    void  Init (std::array<DxuiLabel, 7> & labels, std::array<DxuiTextInput, 7> & inputs, std::array<DxuiCheckbox *, 4> checks, DxuiLabel & error)
+    void  Init (std::array<DxuiLabel, 7> & labels, std::array<DxuiTextInput, 7> & inputs, std::array<DxuiCheckbox *, 5> checks, DxuiLabel & error)
     {
         size_t  i = 0;
 
@@ -115,7 +115,7 @@ private:
 
     std::array<DxuiLabel, 7> *      m_labels = nullptr;
     std::array<DxuiTextInput, 7> *  m_inputs = nullptr;
-    std::array<DxuiCheckbox *, 4>   m_checks = {};
+    std::array<DxuiCheckbox *, 5>   m_checks = {};
     DxuiLabel *                     m_error  = nullptr;
 };
 
@@ -177,6 +177,7 @@ void DecodeSettingsDialog::OnCreate()
     m_checkAddress.SetChecked  (m_form.checkAddress);
     m_checkData.SetChecked     (m_form.checkData);
     m_checkEpilogue.SetChecked (m_form.checkEpilogues);
+    m_decodeRw18.SetChecked    (m_form.decodeRw18);
 
     m_error.SetTextRole  (m_form.isFromStamp ? DxuiTextRole::Body : DxuiTextRole::Error);
     m_error.SetTextAlign (DxuiTextHAlign::Left, DxuiTextVAlign::Center);
@@ -187,7 +188,7 @@ void DecodeSettingsDialog::OnCreate()
     }
 
     body = CreateDialogContent<DecodeSettingsBody>();
-    body->Init (m_labels, m_inputs, { &m_matchStandard, &m_checkAddress, &m_checkData, &m_checkEpilogue }, m_error);
+    body->Init (m_labels, m_inputs, { &m_matchStandard, &m_checkAddress, &m_checkData, &m_checkEpilogue, &m_decodeRw18 }, m_error);
 
     reset = AddDialogButton (L"Reset to standard", IDRETRY);
     ok    = AddDialogButton (L"OK", IDOK);
@@ -230,6 +231,7 @@ void DecodeSettingsDialog::OnOkClicked()
     m_form.checkAddress     = m_checkAddress.IsChecked();
     m_form.checkData        = m_checkData.IsChecked();
     m_form.checkEpilogues   = m_checkEpilogue.IsChecked();
+    m_form.decodeRw18       = m_decodeRw18.IsChecked();
 
     if (m_form.TryBuildRange (range, error))
     {

@@ -37,6 +37,10 @@ Entries before versioning was introduced use dates only.
 - Decode each address field's volume, track, sector, and checksum in the disk
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
+- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
+  Persia: six sectors of three pages each, checked by checksum.
+- Check a captured RW18 track by its sector checksums, so a good track is
+  not read again or reported as unstable.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.

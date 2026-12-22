@@ -199,6 +199,11 @@ InspectorTip InspectorTip::BuildPlatterTip (const InspectorViewContext & context
             tip.AddLine (std::format (L"{} of {} sectors good", track->sectorsGood, track->sectorsFound));
         }
 
+        if (track->rw18Found > 0)
+        {
+            tip.AddLine (std::format (L"{} of {} RW18 sectors good", track->rw18Good, track->rw18Found));
+        }
+
         if (track->measurements.sector0Angle >= 0)
         {
             tip.AddLine (std::format (L"Sector 0 starts {:.0f} degrees after the index", track->measurements.sector0Angle * 360.0));
