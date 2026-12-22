@@ -90,6 +90,10 @@ public:
     void  Layout   (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Rebuild  ();
 
+    // The label of a kAttachmentDevices choice, which the Apple ///'s built-in
+    // port also offers.
+    static const wchar_t *  GetPlugLabel (int choice);
+
     // Test accessors.
     int                          GetRowCount       () const { return static_cast<int> (m_rowSettings.size()); }
     SscSetting                   GetRowSetting     (int row) const { return m_rowSettings[static_cast<size_t> (row)]; }

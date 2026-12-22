@@ -15,11 +15,14 @@
 
 
 
-//  The Apple /// input for each game port paddle and button: paddles 0 to 3
-//  are port A X, port A Y, port B X and port B Y; buttons 0 to 2 are
-//  $C061, $C063 and $C062, port A switches 0 and 1 and port B switch 0.
-static constexpr int  s_kApple3Axis[GamePortContribution::kAxisCount]     = { 0, 2, 1, 3 };
-static constexpr int  s_kApple3Button[GamePortContribution::kButtonCount] = { 1, 3, 2 };
+//  The Apple /// inputs of ports A and B: the X and Y axes, and switches 0
+//  and 1 as offsets from $C060. Each player's joystick is two paddles and the
+//  buttons wired to them, -1 for a switch with no button.
+static constexpr size_t  s_kApple3PortCount          = 2;
+static constexpr int     s_kApple3AxisX[]            = { 0, 1 };
+static constexpr int     s_kApple3AxisY[]            = { 2, 3 };
+static constexpr int     s_kApple3Switches[][2]      = { { 1, 3 }, { 2, 0 } };
+static constexpr int     s_kPlayerButtons[][2]       = { { 0, 1 }, { 2, -1 } };
 
 
 
@@ -249,9 +252,14 @@ void MachineGamePortSink::WritePaddles (
             targets.iieSwitches->SetPaddle (axis, target.paddle[axis]);
         }
 
-        if (targets.apple3 != nullptr)
+        for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
         {
-            targets.apple3->SetAxis (s_kApple3Axis[axis], target.paddle[axis]);
+            std::optional<size_t>  player = targets.apple3Players[port];
+
+            if (player.has_value() && (size_t) axis / 2 == *player)
+            {
+                targets.apple3->SetAxis ((axis % 2 == 0) ? s_kApple3AxisX[port] : s_kApple3AxisY[port], target.paddle[axis]);
+            }
         }
     }
 }
@@ -297,9 +305,17 @@ void MachineGamePortSink::WriteButtons (
             targets.gamePort->SetButton (index, isPressed);
         }
 
-        if (targets.apple3 != nullptr)
+        for (size_t port = 0; targets.apple3 != nullptr && port < s_kApple3PortCount; port++)
         {
-            targets.apple3->SetButton (s_kApple3Button[index], isPressed);
+            std::optional<size_t>  player = targets.apple3Players[port];
+
+            for (size_t number = 0; player.has_value() && number < std::size (s_kPlayerButtons[*player]); number++)
+            {
+                if (s_kPlayerButtons[*player][number] == index)
+                {
+                    targets.apple3->SetButton (s_kApple3Switches[port][number], isPressed);
+                }
+            }
         }
 
         if (targets.iieKeyboard == nullptr)

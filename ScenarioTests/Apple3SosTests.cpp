@@ -12,6 +12,8 @@
 #include "Debugger/Basic/BasicProgramFactory.h"
 #include "Debugger/Basic/BasicStopMonitor.h"
 #include "Debugger/BreakpointTable.h"
+#include "Core/MachineConfig.h"
+#include "Shell/MachineConnectors.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -341,6 +343,7 @@ public:
 
 
 
+        AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback, nullptr, nullptr));
         MountBusinessBasic (machine);
         Assert::IsTrue (RunUntilScreenHas (machine, "BLOCKS FREE", kSecondsToPrompt));
 

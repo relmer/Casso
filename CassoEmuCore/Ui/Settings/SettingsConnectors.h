@@ -35,15 +35,28 @@ public:
     // What a //c serial port, 1 or 2, or the Apple ///'s serial port 1,
     // connects to: its back-panel port's device (see SerialPortDevice). A
     // change is applied to the running machine, with no reset.
-    // HasSerialPorts is true on the //c only, which can take the printer.
+    // HasSerialPorts is true on the //c only.
     bool         HasSerialPorts      () const;
     int          GetSerialPortCount  () const;
     std::string  GetSerialPortDevice (int port) const;
     void         SetSerialPortDevice (int port, const std::string & device);
 
+    // The host file a file attachment on a built-in serial port uses.
+    std::string  GetSerialPortPath   (int port) const;
+    void         SetSerialPortPath   (int port, const std::string & path);
+
+    // The Apple ///'s joystick ports, 0 for A and 1 for B: what each port's
+    // device specifies (see MachineConfig::GetJoystickPortPlayer). A change
+    // takes a reset.
+    bool         HasJoystickPorts        () const;
+    std::string  GetJoystickPortDevice   (int port) const;
+    void         SetJoystickPortDevice   (int port, const std::string & device);
+    bool         AreJoystickPortsChanged () const;
+
     // Where the ImageWriter II is attached: nothing, or one of the staged
     // machine's connectors that can take it, which are each turned-on
-    // parallel card and Super Serial Card, then a //c's ports 1 and 2. It is
+    // parallel card and Super Serial Card, then a //c's ports 1 and 2 or the
+    // Apple ///'s serial port. It is
     // on one connector at a time, so staging it on one, here or as a serial
     // port's or the card's device, empties the connector that had it. A
     // change is applied to the running machine, with no reset.
@@ -89,6 +102,8 @@ private:
 
     // The rule MachineConfig::FindPrinterConnection applies, to staged state.
     static PrinterConnection  FindPrinterConnection (const std::vector<HardwareEntry> & hardware, const std::vector<SettingsMachinePort> & machinePorts);
+
+    static std::string  ReadPortPath (const std::vector<SettingsMachinePort> & ports, const std::string & name);
 
     void  StageSerialPortDevice (int port, const std::string & device);
     void  ApplyConnectors       (ISettingsApplySink & sink) const;

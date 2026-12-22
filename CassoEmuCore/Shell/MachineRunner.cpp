@@ -218,9 +218,13 @@ Byte MachineRunner::FinishStep()
         refs.mockingboard->Tick (cycles);
     }
 
-    for (Acia6551 * acia : refs.serialChips)
+    //  The Apple /// ticks its 6551 with its VIAs.
+    if (m_parts.apple3 == nullptr)
     {
-        acia->Tick (cycles);
+        for (Acia6551 * acia : refs.serialChips)
+        {
+            acia->Tick (cycles);
+        }
     }
 
     m_connectors.Tick (cycles);

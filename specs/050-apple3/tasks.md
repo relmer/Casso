@@ -159,7 +159,7 @@ it back with Casso's disk tools.
 
 - [x] T055 [US6] Get the owner's approval of the machine list, settings (the ProFile placement options included), menu and message strings in `specs/050-apple3/contracts/ui-strings.md` and mark each approved
 - [x] T056 [P] [US6] Write settings model tests (options offered per machine; Apple II-only options absent; values saved and applied on restart) in `UnitTest/UiTests/Apple3SettingsTests.cpp`
-- [ ] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`. Memory, external drives, slots 1 to 4 and the serial port are done. Open: the joystick ports A and B, since nothing reads the `joystickA` and `joystickB` port devices and the Controllers page has no Apple /// port choice
+- [x] T057 [US6] Add the Apple /// options (memory, external drives, slots, serial port, joystick ports) to the machine settings page in `CassoEmuCore/Ui/Settings/`. The choices in each joystick port row are Player 1, Player 2, or no joystick. The row is saved as the `joystickA` and `joystickB` port devices. An empty device is Player 1 on port A and Player 2 on port B
 - [ ] T058 [US6] Audit every feature that depends on the machine type (menus, command line, debug channel, MCP adapter, screenshot capture, disk tools, game controllers, drive audio, cassette, printer, update check) and make each work or be disabled with "Not available on the Apple ///" (FR-035); list the audit in `specs/050-apple3/validation/feature-audit.md`
 - [x] T059 [P] [US6] Add `--machine Apple3` and `--machine Apple3Plus` handling (both in `--help`) and drag-and-drop mounting to the built-in drive in `CassoEmuCore/Cli/` and `CassoEmuCore/Shell/`
 - [x] T060 [P] [US6] Extend the flat themes' drive and status widgets to four drives (FR-067) in `CassoEmuCore/Ui/Chrome/`
@@ -231,7 +231,7 @@ reads the clock and both joystick ports.
 
 - [x] T088 [P] [US5] Write a loopback test through `.RS232` at each baud rate in `ScenarioTests/Apple3SosTests.cpp` and a wiring test in `UnitTest/Apple3Tests/Apple3SerialTests.cpp`. Business BASIC reads back a line it wrote to `.RS232`, at the driver's default rate; Business BASIC can't set the rate, so the unit test programs the 6551 at each internal rate. A looped-back byte arrives after two character times. A real plug returns it after one, because the receiver shifts the bits in as they are sent; the shared 6551 model queues the byte when the transmitter finishes
 - [x] T089 [US5] Create the `Acia6551` at its documented address with its interrupt wired, and attach it through the `serial` port configuration, in `CassoEmuCore/Shell/Apple3MachineBuilder.cpp`
-- [ ] T090 [US5] Offer every attachment the Super Serial Card offers for the built-in port in settings, and label its traffic "Built-in" in the serial log (FR-053), in `CassoEmuCore/Ui/Settings/` and `CassoEmuCore/Debugger/Events/`
+- [x] T090 [US5] Offer every attachment the Super Serial Card offers for the built-in port in settings, and label its traffic "Built-in" in the serial log (FR-053), in `CassoEmuCore/Ui/Settings/` and `CassoEmuCore/Debugger/Events/`
 
 ---
 

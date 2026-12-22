@@ -211,6 +211,14 @@ static constexpr const char *  kpszSerialLoopback = "serial-loopback";
 static constexpr const char *  kpszSerialFileOut  = "serial-file-out";
 static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 
+// The Apple ///'s joystick ports, and what a port's device specifies: the
+// player whose joystick is plugged into it, or none. An empty device is
+// Player 1 on port A and Player 2 on port B.
+static constexpr const char *  kpszJoystickPortNames[] = { "joystickA", "joystickB" };
+static constexpr const char *  kpszJoystickPlayer1     = "player1";
+static constexpr const char *  kpszJoystickPlayer2     = "player2";
+static constexpr const char *  kpszJoystickNone        = "none";
+
 // The emulated ImageWriter II, as the device of a //c serial port, of a Super
 // Serial Card's connector or of a parallel card's connector. A parallel card
 // with no ports listed has it attached, as it did before a printer could be
@@ -454,6 +462,12 @@ struct MachineConfig
     // enabled slots, in the order they are listed, then the //c's ports 1
     // and 2.
     PrinterConnection  FindPrinterConnection () const;
+
+
+    // The player, from 0, whose joystick is plugged into joystick port `port`
+    // (0 for A, 1 for B) with `device` as its setting, or nullopt for none.
+    // A device that is empty or not one of the choices is the port's default.
+    static std::optional<size_t>  GetJoystickPortPlayer (const string & device, size_t port);
 
 
     // The machine's own named connector, or nullptr when it has none by that

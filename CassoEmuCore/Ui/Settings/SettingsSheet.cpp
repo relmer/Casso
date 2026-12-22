@@ -704,31 +704,9 @@ HRESULT SettingsSheet::OpenModeless (
     });
     m_serialPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
-    m_serialPage->SetOnBrowse ([this] (bool forOutput, std::string & inOutPath) -> bool
-    {
-        FileDialogSpec  spec;
-        fs::path        picked;
-        bool            isPicked = false;
-        HRESULT         hr       = S_OK;
-
-        spec.filters = { { L"All files", L"*.*" } };
-
-        if (!inOutPath.empty())
-        {
-            spec.initialFolder   = fs::path (inOutPath).parent_path();
-            spec.defaultFileName = fs::path (inOutPath).filename().wstring();
-        }
-
-        hr = forOutput ? m_emuShell->GetHostDialogs().PickFileToSave (GetHwnd(), spec, picked, isPicked)
-                       : m_emuShell->GetHostDialogs().PickFileToOpen (GetHwnd(), spec, picked, isPicked);
-
-        if (SUCCEEDED (hr) && isPicked)
-        {
-            inOutPath = picked.string();
-        }
-
-        return SUCCEEDED (hr) && isPicked;
-    });
+    m_serialPage->SetOnBrowse        ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_hardwarePage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_hardwarePage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_hardwarePage); });
 
     m_shotsPage->SetDefaultFolder (ScreenshotCapture::DefaultFolder().wstring());
     m_shotsPage->SetPrefs (&prefs);
@@ -1833,6 +1811,47 @@ void SettingsSheet::OfferCardFirmware()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrowseSerialFile
+//
+//  The file a serial attachment sends into (`forOutput`) or reads from,
+//  picked for the Serial card page and the Machine page.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsSheet::BrowseSerialFile (bool forOutput, std::string & inOutPath)
+{
+    FileDialogSpec  spec;
+    fs::path        picked;
+    bool            isPicked = false;
+    HRESULT         hr       = S_OK;
+
+
+
+    spec.filters = { { L"All files", L"*.*" } };
+
+    if (!inOutPath.empty())
+    {
+        spec.initialFolder   = fs::path (inOutPath).parent_path();
+        spec.defaultFileName = fs::path (inOutPath).filename().wstring();
+    }
+
+    hr = forOutput ? m_emuShell->GetHostDialogs().PickFileToSave (GetHwnd(), spec, picked, isPicked)
+                   : m_emuShell->GetHostDialogs().PickFileToOpen (GetHwnd(), spec, picked, isPicked);
+
+    if (SUCCEEDED (hr) && isPicked)
+    {
+        inOutPath = picked.string();
+    }
+
+    return SUCCEEDED (hr) && isPicked;
 }
 
 

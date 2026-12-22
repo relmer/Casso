@@ -482,6 +482,11 @@ public:
     int                             GetSerialPortCount      () const { return m_connectors.GetSerialPortCount(); }
     std::string                     GetSerialPortDevice     (int port) const { return m_connectors.GetSerialPortDevice (port); }
     void                            SetSerialPortDevice     (int port, const std::string & device) { m_connectors.SetSerialPortDevice (port, device); }
+    std::string                     GetSerialPortPath       (int port) const { return m_connectors.GetSerialPortPath (port); }
+    void                            SetSerialPortPath       (int port, const std::string & path) { m_connectors.SetSerialPortPath (port, path); }
+    bool                            HasJoystickPorts        () const { return m_connectors.HasJoystickPorts(); }
+    std::string                     GetJoystickPortDevice   (int port) const { return m_connectors.GetJoystickPortDevice (port); }
+    void                            SetJoystickPortDevice   (int port, const std::string & device) { m_connectors.SetJoystickPortDevice (port, device); }
     std::vector<PrinterConnection>  GetPrinterChoices       () const { return m_connectors.GetPrinterChoices(); }
     PrinterConnection               GetPrinterConnection    () const { return m_connectors.GetPrinterConnection(); }
     void                            SetPrinterConnection    (const PrinterConnection & connection) { m_connectors.SetPrinterConnection (connection); }

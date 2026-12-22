@@ -291,6 +291,7 @@ private:
     // dialog; the card is turned on when the download succeeds.
     // DownloadSerialFirmware returns true when the firmware was written.
     bool           DownloadSerialFirmware (const std::wstring & intro);
+    bool           BrowseSerialFile       (bool forOutput, std::string & inOutPath);
 
     // Displays `notice`, a change one tab made to another's settings, on the
     // next tick, and syncs the connector tabs to it.

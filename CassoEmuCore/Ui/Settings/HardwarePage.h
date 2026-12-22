@@ -64,6 +64,15 @@ public:
                           int                       activeIndex);
     void  SetOnMachineSelected (MachineSelectFn fn) { m_onMachineSelected = std::move (fn); }
 
+    // `forOutput` is true for the file the port sends into, false for the file
+    // sent into the port.
+    using BrowseFn = std::function<bool (bool forOutput, std::string & inOutPath)>;
+
+    void  SetOnBrowse          (BrowseFn fn)                { m_onBrowse        = std::move (fn); }
+
+    // Called after rows appear or go, to rebuild the tab order.
+    void  SetOnLayoutChanged   (std::function<void()> fn)   { m_onLayoutChanged = std::move (fn); }
+
     // Reports a change a card turned off made on another tab, such as the
     // ImageWriter II disconnected from it.
     void  SetOnNotice          (std::function<void (const std::wstring &)> fn) { m_onNotice = std::move (fn); }
@@ -105,6 +114,10 @@ public:
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
+    DxuiComboBox                    & GetSerialDropdown     (int port)   { return m_serialDropdowns[(size_t) port]; }
+    DxuiButton                      & GetSerialBrowseButton ()           { return m_serialBrowse; }
+    const DxuiLabel                 & GetSerialPathValue    () const     { return m_serialPathValue; }
+    DxuiComboBox                    & GetJoystickDropdown   (int port)   { return m_joystickDropdowns[(size_t) port]; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
@@ -150,7 +163,15 @@ public:
     // as it is so a visit to the page does not change it. Exposed for unit
     // tests.
     static void  BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                     std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected);
+                                     std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected,
+                                     bool takesPlugs = false);
+
+    // The Apple ///'s joystick port choices, "None" then the players, the
+    // choice `device` selects on port `port` (0 for A), and the device a
+    // choice writes, empty for the port's default. Exposed for unit tests.
+    static std::vector<std::wstring>  MakeJoystickChoices ();
+    static int                        GetJoystickChoice   (const std::string & device, size_t port);
+    static std::string                MakeJoystickDevice  (int choice, size_t port);
 
     // A serial device in words, "TCP port 6600 on this PC" for "tcp:6600";
     // one that does not parse is shown as it is. The Serial card page uses
@@ -170,6 +191,7 @@ public:
     // 6502 for port 2.
     static constexpr uint16_t  kSerialTcpBasePort = 6500;
     static constexpr int       kSerialPortCount   = 2;
+    static constexpr int       kJoystickPortCount = 2;
 
 private:
     static RECT                    MakeRect            (int l, int t, int w, int h);
@@ -177,6 +199,12 @@ private:
     static std::wstring            Widen               (const std::string & narrow);
     void                           RebuildSerialPorts  (SettingsPanelState & state);
     void                           RebuildBanked       (SettingsPanelState & state);
+    void                           RebuildSerialPath   (SettingsPanelState & state);
+    void                           RebuildJoysticks    (SettingsPanelState & state);
+    void                           OnBrowseSerialFile  ();
+    void                           RelayoutRows        ();
+    int                            PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    int                            PlaceJoystickRows   (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
@@ -224,6 +252,18 @@ private:
     std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
     std::vector<std::wstring>                                m_comPorts;
     int                                                      m_serialCount = 0;
+
+    // The Apple ///'s serial port file attachment, and its joystick ports.
+    DxuiLabel                                                m_serialPathLabel;
+    DxuiLabel                                                m_serialPathValue;
+    DxuiButton                                               m_serialBrowse;
+    std::string                                              m_serialPath;
+    bool                                                     m_showSerialPath = false;
+    BrowseFn                                                 m_onBrowse;
+    std::function<void()>                                    m_onLayoutChanged;
+    std::array<DxuiLabel, kJoystickPortCount>                m_joystickLabels;
+    std::array<DxuiComboBox, kJoystickPortCount>             m_joystickDropdowns;
+    bool                                                     m_showJoysticks  = false;
 
     // The Apple ///'s memory size, on the Memory row, its external drives and
     // where its ProFile is drawn.

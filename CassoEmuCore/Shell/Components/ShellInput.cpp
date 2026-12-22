@@ -1683,6 +1683,16 @@ HRESULT ShellInput::Start()
             targets.axisCount = static_cast<size_t> (definition->gamePortAxisCount);
         }
 
+        for (size_t port = 0; port < targets.apple3Players.size(); port++)
+        {
+            const PortConfig  * joystick = m_machine.GetConfig().FindPort (kpszJoystickPortNames[port]);
+
+            if (joystick != nullptr)
+            {
+                targets.apple3Players[port] = MachineConfig::GetJoystickPortPlayer (joystick->device, port);
+            }
+        }
+
         return targets;
     });
 

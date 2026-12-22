@@ -16,6 +16,9 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Machine page, slots | Slot 1, Slot 2, Slot 3, Slot 4 | approved 2026-11-18 |
 | Slot options | Empty, ProFile interface card | approved 2026-11-18 |
 | Machine page, ports | Serial port, Joystick port A, Joystick port B | approved 2026-11-18 |
+| Machine page, serial port options | Not connected, Loopback plug, Write output to file, Read input from file (the Super Serial Card page's and the //c ports' strings) | awaiting approval |
+| Machine page, serial port file | File:, (none chosen), Browse... (the Super Serial Card page's strings) | awaiting approval |
+| Machine page, joystick port options | None, Player 1, Player 2 | awaiting approval |
 | Monitor list | Apple Monitor /// | approved 2026-11-18 |
 | Desk page | ProFile placement | approved 2026-11-18 |
 | Desk page options | On the computer, To the side, Hidden | approved 2026-11-18 |
