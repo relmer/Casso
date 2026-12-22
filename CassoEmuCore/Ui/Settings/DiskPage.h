@@ -17,9 +17,10 @@ class DxuiHwndSource;
 //
 //  DiskPage
 //
-//  Settings page for the Disk ][ controller's per-drive user knobs, split
-//  out of MachinePage (GH #84) so drive configuration lives on its own tab
-//  that only exists when the machine actually has a Disk ][ controller:
+//  Settings page for the Disk ][ controller's per-drive user knobs and the
+//  cassette tape settings, split out of MachinePage (GH #84). The tab exists
+//  when the machine has a Disk ][ controller or a cassette port, and the disk
+//  drive settings are hidden when it has no controller:
 //
 //      * Write protect (one DxuiCheckbox per drive: D1 / D2)
 //      * Write mode    (DxuiComboBox: buffer+flush / copy-on-write)
@@ -59,6 +60,12 @@ public:
     void  Layout                (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Rebuild               ();
 
+    // Sets the visibility of the disk drive settings and the rule below them
+    // and lays the page out again. The tape settings move to the top when the
+    // disk drive settings are hidden.
+    void  SetDiskSectionVisible (bool visible);
+    bool  IsDiskSectionVisible  () const { return m_isDiskSectionVisible; }
+
     // Test / wiring accessors.
     DxuiComboBox          & WriteModeDropdown    () { return m_writeMode; }
     DxuiComboBox          & GetMechanismDropdown () { return m_mechanism; }
@@ -89,6 +96,12 @@ private:
     TestSoundFn                  m_onTestSound;
     IDxuiTextRenderer          * m_textRenderer = nullptr;
     DxuiHwndSource             * m_popupHost    = nullptr;
+
+    // The last Layout's rect and scaler, for a change in what is visible.
+    bool           m_isDiskSectionVisible = true;
+    bool           m_hasLayout            = false;
+    RECT           m_lastRect             = {};
+    DxuiDpiScaler  m_lastScaler;
 
     DxuiLabel                        m_writeModeLabel;
     DxuiLabel                        m_floppyLabel;

@@ -180,6 +180,9 @@ void DiskPage::SetState (SettingsPanelState * state)
 //  the dropdown, so it reads as an affordance attached to that control rather
 //  than as another form field.
 //
+//  With the disk section hidden, its controls get the same rects but are not
+//  drawn or hit, and y goes back to the top for the tape section.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
@@ -200,6 +203,10 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int  right        = rect.right - pad;
 
 
+
+    m_hasLayout  = true;
+    m_lastRect   = rect;
+    m_lastScaler = scaler;
 
     m_diskHeading.SetRect (MakeRect (x, y, right - x, rowHeight));
     y += rowHeight + sectionGap;
@@ -264,6 +271,11 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_tapeDivider.SetRect (MakeRect (x, y, right - x, sectionGap));
     y += sectionGap * 2;
 
+    if (!m_isDiskSectionVisible)
+    {
+        y = rect.top + pad;
+    }
+
     m_tapeHeading.SetRect (MakeRect (x, y, right - x, rowHeight));
     y += rowHeight + sectionGap;
 
@@ -300,7 +312,7 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  L"tapes; recording onto an existing tape keeps its bit depth.");
     y += rowHeight + sectionGap;
 
-    // Below both sections, because it restores the whole page.
+    // Below both sections, because it restores every visible setting.
     m_reset.SetLabel (L"Restore defaults");
     m_reset.Layout   (MakeRect (controlsX, y, resetW, rowHeight));
 
@@ -497,6 +509,52 @@ void DiskPage::Rebuild()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskPage::SetDiskSectionVisible
+//
+//  DxuiIconButton::SetVisible is not virtual, so the icon buttons are in a
+//  list of that type.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskPage::SetDiskSectionVisible (bool visible)
+{
+    IDxuiControl    * controls[] = { &m_diskHeading, &m_writeModeLabel, &m_writeMode, &m_floppyLabel, &m_fastFloppy,
+                                     &m_audioLabel, &m_driveAudio, &m_mechLabel, &m_mechanism, &m_motorLabel, &m_motorVol,
+                                     &m_headLabel, &m_headVol, &m_doorLabel, &m_doorVol, &m_panOneLabel, &m_panOne,
+                                     &m_panTwoLabel, &m_panTwo, &m_tapeDivider };
+    DxuiIconButton  * buttons[]  = { &m_motorPlay, &m_headPlay, &m_doorPlay, &m_panOnePlay, &m_panTwoPlay };
+
+
+
+    if (visible == m_isDiskSectionVisible)
+    {
+        return;
+    }
+
+    m_isDiskSectionVisible = visible;
+
+    for (IDxuiControl * control : controls)
+    {
+        control->SetVisible (visible);
+    }
+
+    for (DxuiIconButton * button : buttons)
+    {
+        button->SetVisible (visible);
+    }
+
+    if (m_hasLayout)
+    {
+        Layout (m_lastRect, m_lastScaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskPage::SetPopupHost
 //
 //  Routes each owned dropdown's menu through the supplied host's popup pool
@@ -638,8 +696,9 @@ void DiskPage::ConfigurePanSlider (DxuiSlider & slider, const RECT & rect)
 //
 //  DiskPage::ResetPageToDefaults
 //
-//  Restores every setting on the page, disk drives and cassette tape alike,
-//  to its SettingsUiPrefs default, then re-syncs the widgets from the state.
+//  Restores every visible setting on the page to its SettingsUiPrefs default,
+//  then re-syncs the widgets from the state. Hidden disk drive settings are
+//  not changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -652,20 +711,24 @@ void DiskPage::ResetPageToDefaults()
 
     CBRA (m_state != nullptr);
 
-    m_state->SetWriteMode         (defaults.writeMode);
-    m_state->SetFloppySound       (defaults.floppySoundEnabled);
-    m_state->SetMechanism         (defaults.floppyMechanism);
-    m_state->SetDriveMotorVolume  (defaults.driveMotorVolume);
-    m_state->SetDriveHeadVolume   (defaults.driveHeadVolume);
-    m_state->SetDriveDoorVolume   (defaults.driveDoorVolume);
-    m_state->SetDriveOnePan       (defaults.driveOnePan);
-    m_state->SetDriveTwoPan       (defaults.driveTwoPan);
-    m_state->SetFastFloppyLoading (defaults.fastFloppyLoading);
-    m_state->SetFastTapeLoading   (defaults.fastTapeLoading);
-    m_state->SetTapeVolume        (defaults.tapeVolume);
-    m_state->SetTapeAutoStop      (defaults.tapeAutoStop);
-    m_state->SetTapeIdleStop      (defaults.tapeIdleStop);
-    m_state->SetTapeEightBit      (defaults.tapeEightBit);
+    if (m_isDiskSectionVisible)
+    {
+        m_state->SetWriteMode         (defaults.writeMode);
+        m_state->SetFloppySound       (defaults.floppySoundEnabled);
+        m_state->SetMechanism         (defaults.floppyMechanism);
+        m_state->SetDriveMotorVolume  (defaults.driveMotorVolume);
+        m_state->SetDriveHeadVolume   (defaults.driveHeadVolume);
+        m_state->SetDriveDoorVolume   (defaults.driveDoorVolume);
+        m_state->SetDriveOnePan       (defaults.driveOnePan);
+        m_state->SetDriveTwoPan       (defaults.driveTwoPan);
+        m_state->SetFastFloppyLoading (defaults.fastFloppyLoading);
+    }
+
+    m_state->SetFastTapeLoading (defaults.fastTapeLoading);
+    m_state->SetTapeVolume      (defaults.tapeVolume);
+    m_state->SetTapeAutoStop    (defaults.tapeAutoStop);
+    m_state->SetTapeIdleStop    (defaults.tapeIdleStop);
+    m_state->SetTapeEightBit    (defaults.tapeEightBit);
 
     Rebuild();
 
