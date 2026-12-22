@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Devices/Disk/DiskFieldFormat.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Devices/Disk/Inspector/DiskCopy.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
@@ -302,7 +303,7 @@ SideNames DiskComparer::GetSideNames (const std::filesystem::path & pathA, const
 //
 //  DiskComparer::IsSectorImage
 //
-//  A .dsk, .do or .po file: sector data only, laid out on tracks by the
+//  A .dsk, .do, .po or .d13 file: sector data only, laid out on tracks by the
 //  nibblizer, so its sync, gaps, volume numbers and timing are invented.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -313,7 +314,7 @@ bool DiskComparer::IsSectorImage (const DiskAnalysis & disk)
 
 
 
-    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
+    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po || format == DiskFormat::D13;
 }
 
 
@@ -644,13 +645,16 @@ int DiskComparer::CompareSectors (const TrackAnalysis & a, const TrackAnalysis &
         isPaired[match] = true;
 
         const AnalyzedSector  & sb     = b.sectors[match];
-        const Byte            * bytesA = (sa.dataField >= 0) ? a.fields[sa.dataField].data.bytes.data() : nullptr;
-        const Byte            * bytesB = (sb.dataField >= 0) ? b.fields[sb.dataField].data.bytes.data() : nullptr;
+        std::span<const Byte>   spanA  = (sa.dataField >= 0) ? a.fields[sa.dataField].GetSectorBytes() : std::span<const Byte>();
+        std::span<const Byte>   spanB  = (sb.dataField >= 0) ? b.fields[sb.dataField].GetSectorBytes() : std::span<const Byte>();
+        const Byte            * bytesA = (sa.dataField >= 0) ? spanA.data() : nullptr;
+        const Byte            * bytesB = (sb.dataField >= 0) ? spanB.data() : nullptr;
+        int                     size   = (sa.kind == DiskFieldKind::Rw18) ? Rw18Format::kSectorBytes : DiskFieldFormat::kSectorBytes;
         int                     count  = 0;
         int                     first  = -1;
         int                     last   = -1;
 
-        for (int k = 0; bytesA != nullptr && bytesB != nullptr && k < DiskFieldFormat::kSectorBytes; k++)
+        for (int k = 0; bytesA != nullptr && bytesB != nullptr && k < size; k++)
         {
             first  = (bytesA[k] != bytesB[k] && first < 0) ? k : first;
             last   = (bytesA[k] != bytesB[k]) ? k : last;
@@ -661,9 +665,9 @@ int DiskComparer::CompareSectors (const TrackAnalysis & a, const TrackAnalysis &
         {
             Difference  d { DifferenceKind::SectorBytes, quarterTrack, sa.sector };
 
-            d.count       = (bytesA == nullptr || bytesB == nullptr) ? DiskFieldFormat::kSectorBytes : count;
+            d.count       = (bytesA == nullptr || bytesB == nullptr) ? size : count;
             d.firstOffset = (first < 0) ? 0 : first;
-            d.lastOffset  = (last < 0) ? DiskFieldFormat::kSectorBytes - 1 : last;
+            d.lastOffset  = (last < 0) ? size - 1 : last;
             d.cell        = (first >= 0) ? GetByteCell (a, sa, first) : GetSectorCell (a, sa);
             inOutDiffs.push_back (d);
             differing++;
@@ -773,7 +777,12 @@ uint32_t DiskComparer::GetByteCell (const TrackAnalysis & track, const AnalyzedS
 
 
 
-    if (sector.dataField >= 0 && count > 0)
+    if (sector.dataField >= 0 && count > 0 && sector.kind == DiskFieldKind::Rw18)
+    {
+        Rw18Format::GetByteNibbles (byte, high, first);
+        cell = track.framed.nibbles[(track.fields[sector.dataField].bodyNibble + high) % count].startCell;
+    }
+    else if (sector.dataField >= 0 && count > 0)
     {
         DiskFieldFormat::GetByteNibbles (sector.kind, byte, high, low);
 

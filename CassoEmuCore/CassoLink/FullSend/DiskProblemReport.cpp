@@ -98,7 +98,7 @@ HRESULT DiskProblemReport::MakeZip (const DiskProblemFacts & facts, std::vector<
 
     files.push_back ({ kReportFile, std::span<const Byte> ((const Byte *) report.data(), report.size()) });
     files.push_back ({ facts.image, facts.imageBytes });
-    files.push_back ({ facts.image + FullSendFolder::kReadsSuffix, facts.reads });
+    files.push_back ({ FullSendFolder::GetReadsName (facts.image), facts.reads });
     files.push_back ({ kLogFile, std::span<const Byte> ((const Byte *) facts.captureLog.data(), facts.captureLog.size()) });
     files.push_back ({ kScreenFile, facts.bootScreen });
 

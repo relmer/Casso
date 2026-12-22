@@ -1984,24 +1984,21 @@ bgwp:   sta wpbit
 ; connects to an Apple left on it can tell whether its screen was cleared;
 ; the EOR changes by the bit that changed.
 READYFS = $08
-sendready: lda fsmode
-        beq srplain
-        lda readymap
-        ora #READYFS
-        bne srmap
-srplain: lda readymap
-        and #$FF ^ READYFS
-srmap:  pha
+sendready: lda readymap
+        and #READYFS
+        ldx fsmode
+        beq srflip
+        eor #READYFS
+srflip: pha
         eor readymap
+        sta readymap
+        pla
         eor readychk
         sta readychk
-        pla
-        sta readymap
-        ldx #0
-srloop: lda readypkt,x
+        ldx #256-(readyend-readypkt)
+srloop: lda readyend-256,x
         jsr putb
         inx
-        cpx #readyend-readypkt
         bne srloop
         rts
 

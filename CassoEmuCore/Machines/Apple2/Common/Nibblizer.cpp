@@ -53,14 +53,15 @@ Byte Nibblizer::GetAddressVolume (const vector<Byte> & raw, const int * interlea
 HRESULT Nibblizer::NibblizeWithMap (
     const vector<Byte>  &  raw,
     const int           *  interleave,
-    DiskImage           &  out)
+    DiskImage           &  out,
+    std::optional<Byte>    volume)
 {
     HRESULT   hr        = S_OK;
     int       track     = 0;
     int       physical  = 0;
     size_t    offset    = 0;
     size_t    rawSize   = 0;
-    Byte      volume    = 0;
+    Byte      address   = 0;
 
 
 
@@ -79,7 +80,7 @@ HRESULT Nibblizer::NibblizeWithMap (
     // message it writes cannot say which one happened.
     CBREx (rawSize == NibbleFormat::kImageByteSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH));
 
-    volume = GetAddressVolume (raw, interleave);
+    address = volume.has_value() ? *volume : GetAddressVolume (raw, interleave);
 
     for (track = 0; track < NibbleFormat::kTrackCount; track++)
     {
@@ -93,7 +94,7 @@ HRESULT Nibblizer::NibblizeWithMap (
                    * NibbleFormat::kSectorByteSize;
 
             NibbleFieldWriter::AppendAddressField (out.GetTrackBitsForWrite (track), bitOffset,
-                                                   volume,
+                                                   address,
                                                    static_cast<Byte> (track),
                                                    static_cast<Byte> (physical));
             NibbleFieldWriter::AppendDataField    (out.GetTrackBitsForWrite (track), bitOffset, &raw[offset]);
@@ -312,7 +313,7 @@ HRESULT Nibblizer::NibblizePo (const vector<Byte> & raw, DiskImage & out)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Nibblizer::Nibblize (const vector<Byte> & raw, DiskFormat fmt, DiskImage & out)
+HRESULT Nibblizer::Nibblize (const vector<Byte> & raw, DiskFormat fmt, DiskImage & out, std::optional<Byte> volume)
 {
     HRESULT  hr = S_OK;
 
@@ -320,10 +321,15 @@ HRESULT Nibblizer::Nibblize (const vector<Byte> & raw, DiskFormat fmt, DiskImage
 
     switch (fmt)
     {
-        case DiskFormat::Dsk: hr = NibblizeDsk (raw, out); break;
-        case DiskFormat::Do:  hr = NibblizeDo  (raw, out); break;
-        case DiskFormat::Po:  hr = NibblizePo  (raw, out); break;
-        default:              hr = E_INVALIDARG;           break;
+        case DiskFormat::Dsk: hr = NibblizeWithMap (raw, SectorInterleave::kDsk_PhysicalToFile, out, volume); break;
+        case DiskFormat::Do:  hr = NibblizeWithMap (raw, SectorInterleave::kDsk_PhysicalToFile, out, volume); break;
+        case DiskFormat::Po:  hr = NibblizeWithMap (raw, SectorInterleave::kPo_PhysicalToFile,  out, volume); break;
+        default:              hr = E_INVALIDARG;                                                              break;
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        out.SetSourceFormat (fmt);
     }
 
     return hr;

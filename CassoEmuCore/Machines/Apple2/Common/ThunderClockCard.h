@@ -1,0 +1,66 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Core/MemoryDevice.h"
+#include "Machines/Apple2/Common/HostClock.h"
+
+struct DeviceConfig;
+
+class MemoryBus;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThunderClockCard
+//
+//  A clock card ProDOS recognizes and reads the date and time from, set to
+//  the PC's local time. The firmware in the card's $Cn00 page is Casso's.
+//
+//  Any write to the card's 16 I/O locations ($C080 + slot * $10) copies the
+//  time to them as text: "mo,da,dt,hr,mn" and a return, one character per
+//  location, high bit set. The text doesn't change until the next write, so
+//  the firmware never reads half of one minute and half of the next.
+//
+//  The real card's clock chip, interrupts, and other text formats are not
+//  emulated.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class ThunderClockCard : public MemoryDevice
+{
+public:
+    using TimeSource = std::function<HostTime ()>;
+
+    static constexpr Word    kSlotIoBase   = 0xC080;
+    static constexpr Word    kSlotIoStride = 0x10;
+    static constexpr Word    kSlotIoSize   = 0x10;
+    static constexpr size_t  kTextLength   = 15;
+
+    ThunderClockCard (int slot, TimeSource timeSource);
+
+    static std::unique_ptr<MemoryDevice>  Create            (const DeviceConfig & config, MemoryBus & bus);
+    static std::vector<Byte>              GetFirmware       ();
+    static std::string                    GetFirmwareSource ();
+
+    Byte  Read     (Word address) override;
+    void  Write    (Word address, Byte value) override;
+    Word  GetStart () const override { return m_ioStart; }
+    Word  GetEnd   () const override { return static_cast<Word> (m_ioStart + kSlotIoSize - 1); }
+    void  Reset    () override;
+
+    void  SetTimeSource (TimeSource timeSource) { m_timeSource = std::move (timeSource); }
+
+    static std::string  FormatTime (const HostTime & time);
+
+private:
+    static constexpr int   kDefaultSlot = 4;
+    static constexpr Byte  kHighBit     = 0x80;
+
+    TimeSource                     m_timeSource;
+    std::array<Byte, kSlotIoSize>  m_text    = {};
+    Word                           m_ioStart = 0;
+};

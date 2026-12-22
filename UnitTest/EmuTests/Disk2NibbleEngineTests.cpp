@@ -253,6 +253,77 @@ public:
     }
 
 
+    //  Writes 32 cells at track 2.5, between two tracks of 64 one bits.
+    static void WriteBetweenTracks (DiskImage & img, Disk2NibbleEngine & eng)
+    {
+        for (int track = 2; track <= 3; track++)
+        {
+            img.ResizeTrack (track, 64);
+
+            for (size_t at = 0; at < 64; at++)
+            {
+                img.WriteBit (track, at, 1);
+            }
+        }
+
+        eng.SetDiskImage    (&img);
+        eng.SetMotorOn      (true);
+        eng.SetCurrentTrack (10);
+        eng.SetWriteMode    (true);
+
+        for (int cell = 0; cell < 32; cell++)
+        {
+            eng.StepCell (true, 1);
+        }
+    }
+
+
+    static int CountOnes (const DiskImage & img, int track)
+    {
+        int  ones = 0;
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            ones += img.ReadBit (track, at);
+        }
+
+        return ones;
+    }
+
+
+    TEST_METHOD (AHalfTrackWrite_TrimsTheTracksBeside_WhenItEnds)
+    {
+        DiskImage          img;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+        Assert::AreEqual (64, CountOnes (img, 2), L"track 2 before the write ends");
+
+        eng.SetWriteMode (false);
+
+        Assert::IsTrue (CountOnes (img, 2) < 64, L"track 2 is trimmed");
+        Assert::IsTrue (CountOnes (img, 3) < 64, L"track 3 is trimmed");
+    }
+
+
+    //  The disk store frees an image before the engine gets the next one, so
+    //  the engine must not access the old image. Here the old image is alive,
+    //  and a trim of it would clear bits.
+    TEST_METHOD (ADiskChange_DuringAWrite_LeavesTheOldImageAlone)
+    {
+        DiskImage          img;
+        DiskImage          next;
+        Disk2NibbleEngine  eng;
+
+        WriteBetweenTracks (img, eng);
+
+        eng.SetDiskImage (&next);
+        eng.SetWriteMode (false);
+
+        Assert::AreEqual (64, CountOnes (img, 2), L"track 2 of the old image");
+        Assert::AreEqual (64, CountOnes (img, 3), L"track 3 of the old image");
+    }
+
     ////////////////////////////////////////////////////////////////////////////
     //
     //  ConsumeFreshNibble helpers

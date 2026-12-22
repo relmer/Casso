@@ -52,6 +52,10 @@ class CompareDialog : public DxuiDialogWindow
 public:
     void  Configure (const IDxuiTheme * theme, int driveCount, const ComparisonSource & a, const ComparisonSource & b, bool isVersioned = true);
 
+    //  Each drive in a sentence, "drive 1". Without them the disk lists have
+    //  the drives by number.
+    void  SetDriveNames (vector<std::wstring> names) { m_driveNames = std::move (names); }
+
     //  The app's dialogs, for Browse to open Casso's disk image picker, or
     //  null for Windows' dialogs.
     void  SetHostDialogs (IHostDialogs * dialogs) { m_dialogs = dialogs; }
@@ -61,7 +65,7 @@ public:
 
     static constexpr SIZE  kSizeDip = { 720, 320 };
 
-    static vector<std::wstring>  GetDiskLabels    (int driveCount);
+    static vector<std::wstring>  GetDiskLabels    (int driveCount, const vector<std::wstring> & driveNames = {});
     static vector<std::wstring>  GetVersionLabels (int driveCount);
     static ComparisonSource      MakeSource       (int driveCount, int disk, int version, const std::wstring & path);
     static void                  SplitSource      (int driveCount, const ComparisonSource & source, int & disk, int & version);
@@ -81,6 +85,7 @@ private:
     const IDxuiTheme *               m_theme       = nullptr;   // non-owning
     IHostDialogs *                   m_dialogs     = nullptr;   // non-owning
     int                              m_driveCount  = 0;
+    vector<std::wstring>             m_driveNames;
     std::array<ComparisonSource, 2>  m_sources;
     bool                             m_isChosen    = false;
     bool                             m_isVersioned = true;      // the disk has a version other than now

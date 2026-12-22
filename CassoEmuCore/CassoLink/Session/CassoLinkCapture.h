@@ -7,6 +7,7 @@
 class CassoLinkHost;
 class DiskImage;
 struct CaptureTiming;
+enum class DiskFieldKind;
 
 
 
@@ -165,19 +166,30 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  The RW18 sectors of a revolution whose address field's check value is
+    //  right and whose data field decodes with a good checksum, each sector
+    //  number counted once.
+    static int      CountRw18Sectors (std::span<const Byte> revolution);
+
     //  Whether a whole track's stream decodes fewer sectors than one
     //  revolution of the track's first read.
     static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
 
-    //  Whether a whole track a //c's IWM read is plain, judged from its first
-    //  kWholeReads reads alone: each has a revolution with an address field
-    //  for every sector of a 16-sector track, its checksum right and ending
-    //  DE AA, a data field after it that decodes and ends DE AA, and gaps of
-    //  at most s_kPlainJunk bytes after a field's epilog and then
-    //  s_kPlainSyncs sync bytes or more; and the reads have the same data
-    //  fields. Such a track is given no more reads, and its stream is its
-    //  first read's revolution. Its weak bytes are those the whole reads'
-    //  stream marks weak, kept only in a gap's junk (MakePlainStream).
+    //  Whether a whole track a //c's IWM read is plain, judged from its
+    //  first kWholeReads reads alone: each has a revolution with an address
+    //  field for every sector of a 16-sector or a 13-sector track, its
+    //  checksum right and ending DE AA, a data field after it that decodes
+    //  and ends DE AA, and gaps of at most s_kPlainJunk bytes after a
+    //  field's epilog and then s_kPlainSyncs sync bytes or more; and the
+    //  reads have the same data fields. A gap can have a run of sync bytes
+    //  before those bytes too, as the gap a format ends in has
+    //  (IsPlainGap), when the reads mark that run as sync bytes
+    //  (AreEarlierMarked). A 13-sector track's gap before sector 0 can have
+    //  the bytes an earlier format left, and its reads settle its sync
+    //  bytes' zero bits (CountPlainZeros). Such a track is given no more
+    //  reads, and its stream is its first read's revolution. Only bytes of
+    //  a gap's junk can be weak: those the whole reads' stream marks weak
+    //  (MakePlainStream).
     static bool     IsPlainTrack    (const Position & position);
 
     //  The share of a byte's catches at 10 cycles from which it is counted
@@ -213,6 +225,11 @@ public:
     //  revolution of `length` bytes, every run found far from where the
     //  windows before and after it are (AnchorRead).
     static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
+
+    //  Removes from the windows of one revolution of a read, in the read's
+    //  order, those that can't be at their place in the revolution
+    //  (AnchorRead).
+    static void     DropMisplacedHits   (std::vector<std::pair<size_t, size_t>> & ioHits);
 
     //  The drive's revolution in the Apple's cycles, timed on track 0 by the
     //  capture module. 0 when track 0 has no marker to time it by, as a blank
@@ -276,16 +293,18 @@ private:
         std::vector<bool>  stretch;
     };
 
-    //  A read's revolution as a plain track's (ReadPlainTurn): each sector's
-    //  data field, the sync bytes that end each gap, and each gap's junk and
-    //  its first byte's place, the gap after sector n's address field at 2n
-    //  and after its data field at 2n + 1.
+    //  A read's revolution as a plain track's (ReadPlainTurn): its sectors'
+    //  format, each sector's data field, the sync bytes that end each gap,
+    //  and each gap's junk and its first byte's place, the gap after sector
+    //  n's address field at 2n and after its data field at 2n + 1.
     struct PlainTurn
     {
         size_t                          start = 0;
+        DiskFieldKind                   kind  = {};
         std::vector<Byte>               revolution;
         std::vector<std::vector<Byte>>  sectors;
         std::vector<bool>               syncs;
+        std::vector<bool>               earlier;
         std::vector<std::vector<Byte>>  junk;
         std::vector<size_t>             junkAt;
     };
@@ -342,9 +361,13 @@ private:
     static bool                 FindNoisyStart    (std::span<const Byte> read, size_t & outStart, size_t & outLength);
     static void                 AnchorRead        (std::span<const Byte> ring, const std::unordered_map<uint64_t, size_t> & places, size_t read,
                                                    std::span<const Byte> bytes, bool allowPart, std::vector<Alignment> & ioAlignments);
+    static bool                 CanFollow         (const std::pair<size_t, size_t> & before, const std::pair<size_t, size_t> & after);
     static bool                 MapAnchored       (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
     static void                 MapGap            (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
     static bool                 TryMapInside      (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
+    static void                 MarkDiffering     (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int before, int after, Alignment & ioAlignment);
+    static bool                 FindSameBits      (std::string_view mine, const std::vector<std::pair<std::string_view, size_t>> & windows, size_t & ioMine, size_t & ioTheirs);
+    static std::string          UnpackBits        (std::span<const Byte> bytes);
     static size_t               CountSameBits     (std::span<const Byte> a, std::span<const Byte> b, bool fromEnd);
     static uint64_t             HashWindow        (std::span<const Byte> bytes, size_t at);
     static void                 FitNoise          (const Position & position, const std::vector<Alignment> & alignments, Stream & ioStream);
@@ -370,8 +393,11 @@ private:
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
     static bool               IsAddressPrologAt    (std::span<const Byte> revolution, size_t at);
     static void               MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak);
+    static std::vector<bool>  FindProtectedEndings (const std::vector<Byte> & bytes);
+    static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
+    static bool               HasEverySector       (std::span<const Byte> revolution, int track);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);
@@ -391,20 +417,22 @@ private:
     static void         CollectAligned     (const Position & position, std::set<size_t> & outAligned);
     static bool         IsWholeRead        (const Position & position, size_t read);
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
-    static bool         CheckPlainReads    (const Position & position);
+    static bool         CheckPlainReads    (const Position & position, uint8_t & outSyncZeros);
+    static uint8_t      CountPlainZeros    (const Position & position, std::span<const PlainTurn> turns);
+    static bool         AreEarlierMarked   (const Position & position, std::span<const PlainTurn> turns);
     static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
     static bool         FindRawShift       (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift);
     static void         CutToWholeReads    (const Position & position, Position & outFirst);
     static bool         ReadPlainTurn      (std::span<const Byte> read, int track, PlainTurn & outTurn);
-    static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap);
+    static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, size_t mostJunk, PlainTurn & ioTurn, size_t gap);
     static uint64_t     HashReads          (const Position & position, bool tolerant, bool raw);
     static int          FindWholeTrack     (const std::map<int, Stream> & streams, int position);
     static bool         IsSameStream       (std::span<const Byte> a, std::span<const Byte> b);
-    static size_t       FindDataField      (std::span<const Byte> bytes, size_t at);
+    static size_t       FindDataField      (std::span<const Byte> bytes, size_t at, DiskFieldKind kind);
     static bool         RepairFields       (const Position & position, std::vector<Byte> & ioRevolution);
     static bool         RepairProlog       (const Position & position, std::vector<Byte> & ioRevolution, std::vector<int> & outSectors);
     static std::string  DescribeResult     (const Result & result, Byte drive);
-    static bool         IsAddressAt        (std::span<const Byte> bytes, size_t at);
+    static bool         IsAddressAt        (std::span<const Byte> bytes, size_t at, DiskFieldKind kind);
     static size_t       FindNextField      (std::span<const Byte> bytes, size_t at);
     static void         UniteSyncZeros     (std::map<int, Stream> & ioStreams);
     static bool         FindGap            (const Stream & stream, size_t & outFirst, size_t & outEnd);
@@ -457,6 +485,7 @@ private:
     static constexpr size_t    s_kCrosstalkShare = 4;      // a half track's stream weak in more than one byte in this many is read across two tracks
     static constexpr size_t    s_kInsideStep     = 16;     // the step between the windows a gap is searched for inside (TryMapInside)
     static constexpr size_t    s_kInsideDrift    = 200;    // and how far from its place a window is looked for
+    static constexpr size_t    s_kSameBits       = 64;     // the bits in a row a read has the same as the revolution where it doesn't differ (MarkDiffering)
     static constexpr size_t    s_kSkipLook       = 8;      // the bits after a zero bit only one framing has that must be the same to pass over it
     static constexpr size_t    s_kRandomPasses   = 3;      // the revolutions that must each read a stretch otherwise for it to be random
 
@@ -476,6 +505,8 @@ private:
     static constexpr size_t  s_kEndingFieldShare   = 2;      // one address field in this many, at least, has a marked ending for any to count
     static constexpr size_t  s_kProbeShare         = 4;
     static constexpr int     s_kWeakReads          = 2;
+    static constexpr int     s_kSteadyReads        = 3;      // the reads of a lone weak byte's most common value, at least, for KeepSteadyBytes
+    static constexpr int     s_kSteadyShare        = 2;      // how many times as often as the next value it is read, at least
     static constexpr size_t  s_kConsensusGap       = 4;
     static constexpr Byte    s_kStepPair           = 1;
     static constexpr Byte    s_kStepFewer          = 2;
@@ -500,12 +531,26 @@ private:
 
     //  A plain track (IsPlainTrack): its sectors, the bytes after a field's
     //  epilog that may be other than sync bytes, the sync bytes in a row that
-    //  end each gap, and the zero bits written after each of those.
+    //  end each gap, and the zero bits written after each of those on a
+    //  16-sector track.
     static constexpr size_t   s_kPlainSectors   = 16;
+    static constexpr size_t   s_kPlainSectors13 = 13;
     static constexpr size_t   s_kPlainJunk      = 16;
     static constexpr size_t   s_kPlainSyncs     = 4;
     static constexpr uint8_t  s_kPlainSyncZeros = 2;
     static constexpr size_t   s_kPlainRawShift  = 1;
+
+    //  CountPlainZeros: the share of a 13-sector track's sync bytes that
+    //  the read at 12 cycles marks, at most with one zero bit after each and
+    //  at least with two. Real disks measured 0.03 to 0.09 and 0.54 to 0.71.
+    static constexpr double  s_kMostOneZeroSyncs  = 0.2;
+    static constexpr double  s_kLeastTwoZeroSyncs = 0.4;
+
+    //  AreEarlierMarked: the least share of a gap's earlier run of sync
+    //  bytes that the reads at 8 cycles mark. A real //c marked nearly every
+    //  sync byte of a CassoLink format's gap, and 1 in 15 of the FF bytes
+    //  with no zero bits in Lode Runner's gaps.
+    static constexpr double  s_kLeastEarlierMarked = 0.5;
 
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
     //  byte, and the share of its catches there that count two on a track
@@ -550,6 +595,7 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kGapRatio      = 2;           // how many times as many bytes one read can have between two windows as another (CanFollow)
     static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for

@@ -398,6 +398,7 @@ private:
     static std::wstring  DescribeCutOff        (const ApplesoftListingError & error);
 
     static constexpr size_t  s_kTextSampleBytes   = 4096;
+    static constexpr size_t  kTabStop             = 8;
 
     //  Where ProDOS loads a SYS file. A SYS file's directory entry doesn't have a
     //  load address.

@@ -465,9 +465,8 @@ bool PreviewDecoder::LooksLikeText (std::span<const Byte> bytes)
 
 void PreviewDecoder::SplitAppleText (std::span<const Byte> bytes, std::vector<std::wstring> & outLines)
 {
-    static constexpr size_t  kTabStop = 8;
-    std::wstring             line;
-    Byte                     previous = 0;
+    std::wstring  line;
+    Byte          previous = 0;
 
 
 
@@ -508,6 +507,9 @@ void PreviewDecoder::SplitAppleText (std::span<const Byte> bytes, std::vector<st
 //
 //  PreviewDecoder::SplitIntoLines
 //
+//  Tabs are expanded, since a row's colors are spans of its characters and a
+//  tab is drawn wider than one.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void PreviewDecoder::SplitIntoLines (const std::string & text, std::vector<std::wstring> & outLines)
@@ -524,6 +526,10 @@ void PreviewDecoder::SplitIntoLines (const std::string & text, std::vector<std::
         {
             outLines.push_back (line);
             line.clear();
+        }
+        else if (c == '\t')
+        {
+            line.append (kTabStop - line.size() % kTabStop, L' ');
         }
         else if (c != '\r')
         {
@@ -1120,7 +1126,7 @@ HRESULT PreviewDecoder::RenderByType (
                 //  indicates its language.
                 if (kind == VolumeKind::Cpm)
                 {
-                    outContent.language = LanguageSyntax::GetLanguageForName (entry.name);
+                    outContent.language = LanguageSyntax::GetLanguageForCpmName (entry.name);
                 }
             }
             else if (LooksLikeText (payload.bytes))

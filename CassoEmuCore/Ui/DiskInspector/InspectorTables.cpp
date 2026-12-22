@@ -441,7 +441,8 @@ vector<TableRow> InspectorTables::BuildTracks (const DiskAnalysis & analysis, co
             FormatContent (e),
             FormatSharesWith (e),
             InspectorText::FormatTrackClass (e.trackClass),
-            (e.sectorsFound > 0) ? std::format (L"{} of {}", e.sectorsGood, e.sectorsFound) : std::wstring (s_kpszNone),
+            (e.sectorsFound > 0) ? std::format (L"{} of {}", e.sectorsGood, e.sectorsFound) :
+            (e.rw18Found > 0)    ? std::format (L"{} of {} RW18", e.rw18Good, e.rw18Found) : std::wstring (s_kpszNone),
             has  ? NumberFormat::FormatInteger (track->framed.nibbles.size()) : std::wstring (s_kpszNone),
             has  ? NumberFormat::FormatInteger (track->framed.cellCount) + L" (" + InspectorFormat::FormatPercent (track->framed.cellCount / kNominalCells - 1.0) + L")"
                  : std::wstring (s_kpszNone),
@@ -535,7 +536,7 @@ vector<TableRow> InspectorTables::BuildFields (const DiskAnalysis & analysis, in
             data != nullptr ? FormatMarks (data->prologueFound) + L" / " + FormatMarks (std::span<const Byte> (data->epilogueFound.data(), data->hasEpilogueTail ? 3 : 2))
                             : L"No data field",
             data == nullptr ? std::wstring (s_kpszNone) : (checks.isDataChecksumOn ? FormatChecksum (data->data.storedChecksum, data->data.computedChecksum, data->data.isChecksumGood) : FormatUnchecked (data->data.storedChecksum, data->data.computedChecksum)),
-            field.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3",
+            field.kind == DiskFieldKind::Rw18 ? L"RW18" : field.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3",
             (f < track->fieldGaps.size() && track->fieldGaps[f].syncBefore.count > 0)
                 ? std::format (L"{} {} {}", track->fieldGaps[f].syncBefore.count, s_kpszMultiplyX, track->fieldGaps[f].syncBefore.widthCells)
                 : std::wstring (s_kpszNone),
@@ -1272,6 +1273,7 @@ std::wstring InspectorTables::FormatImageFormat (const ImageDetails & image)
         case DiskFormat::Po:  text = L"ProDOS-order sector image";                                                      break;
         case DiskFormat::Nib: text = L"Nibble image";                                                                   break;
         case DiskFormat::App: text = L"Trackstar image";                                                                break;
+        case DiskFormat::D13: text = L"13-sector image";                                                                break;
         default:              text = L"DOS-order sector image";                                                         break;
     }
 

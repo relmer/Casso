@@ -8,6 +8,7 @@
 #include "CassoLink/Session/CaptureStream.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/FatTrackWrite.h"
 #include "CassoLink/Session/CassoLinkThirteenSector.h"
 #include "CassoLink/Session/RawWriteArcs.h"
 #include "CassoLink/Session/RawWritePass.h"
@@ -537,6 +538,194 @@ public:
 
             AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), saved));
             std::ofstream (path, std::ios::binary).write (reinterpret_cast<const char *> (saved.data()), (std::streamsize) saved.size());
+        }
+
+        Assert::AreEqual (0, failed);
+    }
+
+
+    //  A bit track at one quarter-track position: runs of sync bytes, each
+    //  followed by nibbles that differ with the seed.
+    static WozSyntheticTrack MakeFatWozTrack (uint32_t seed, int quarterTrack)
+    {
+        static constexpr size_t  kSectors = 16;
+        static constexpr size_t  kSyncs   = 20;
+        static constexpr size_t  kNibbles = 340;
+
+        std::vector<uint8_t>  bits;
+        WozSyntheticTrack     track;
+
+
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            for (size_t sync = 0; sync < kSyncs; sync++)
+            {
+                AppendBits (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (size_t nibble = 0; nibble < kNibbles; nibble++)
+            {
+                seed = seed * 1103515245 + 12345;
+                AppendBits ((Byte) (0x96 | (seed >> 16)), 0, bits);
+            }
+        }
+
+        track.data.assign ((bits.size() + RawWriteStream::kBitsPerByte - 1) / RawWriteStream::kBitsPerByte, 0);
+
+        for (size_t at = 0; at < bits.size(); at++)
+        {
+            track.data[at / RawWriteStream::kBitsPerByte] |= (Byte) (bits[at] << (RawWriteStream::kBitsPerByte - 1 - at % RawWriteStream::kBitsPerByte));
+        }
+
+        track.bitCount      = bits.size();
+        track.quarterTracks = { quarterTrack };
+
+        return track;
+    }
+
+
+    static void AppendBits (Byte value, size_t zeros, std::vector<uint8_t> & ioBits)
+    {
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            ioBits.push_back ((uint8_t) ((value >> bit) & 1));
+        }
+
+        ioBits.insert (ioBits.end(), zeros, 0);
+    }
+
+
+    //  The bits of a stream the drive has after its leading sync bytes, which
+    //  the end of the write overlaps.
+    static std::vector<uint8_t> GetBitsAfterSyncs (const RawWriteStream & stream)
+    {
+        std::vector<uint8_t>  bits;
+        size_t                padding = 0;
+        size_t                syncs   = 0;
+
+
+
+        while (syncs < stream.values.size()
+               && stream.values[syncs] == 0xFF
+               && stream.zeros[syncs] >= 1
+               && stream.zeros[syncs] <= RawWriteStream::kSyncZeros)
+        {
+            padding += RawWriteStream::kBitsPerByte + stream.zeros[syncs];
+            syncs++;
+        }
+
+        stream.ToWrittenBits (bits);
+        bits.erase (bits.begin(), bits.begin() + (ptrdiff_t) padding);
+
+        return bits;
+    }
+
+
+    //  The fat-track write over the link: the erases with no flux, the ring
+    //  (track 5 of a WOZ built in memory) at 5 and 5.5, then the tracks
+    //  outside the ring. A write erases what is a half track to either side of
+    //  it, so the write at 5.5 erases the ring at 5, and only the last ring is
+    //  on the disk. An erased position the rings don't use has no flux at all,
+    //  and tracks 0, 4 and 7 are there. The emulated stepper moves half tracks,
+    //  so a write at a quarter position (odd) lands a half track away, where
+    //  the arm stays; those steps are built and checked in the unit tests and
+    //  left out here.
+    TEST_METHOD (TheFatTrackWrite_LeavesTheLastRing_AndTracksFourAndSevenBeside)
+    {
+        static constexpr int     kRingLow  = 20;
+        static constexpr int     kRingHigh = 22;
+        static constexpr int     kLow      = 0;
+        static constexpr int     kHalf     = 18;
+        static constexpr int     kHalfHigh = 24;
+        static constexpr int     kHalfStep = 2;
+
+        ProgramRig                      rig (MakeDisk());
+        std::vector<Byte>               module;
+        std::vector<Byte>               file;
+        std::vector<WozSyntheticTrack>  woz;
+        std::vector<FatTrackStep>       steps;
+        std::vector<int>                rings      = { kRingLow, kRingHigh };
+        CassoLinkStatus                 status;
+        double                          revolution = 0.0;
+        size_t                          turn       = 0;
+        size_t                          written    = 0;
+        uint32_t                        seed       = 1;
+        int                             failed     = 0;
+
+
+
+        for (int position : { kLow, FatTrackWrite::kBelow, kHalf, FatTrackWrite::kRingTrack, kHalfHigh, FatTrackWrite::kAbove })
+        {
+            woz.push_back (MakeFatWozTrack (seed++, position));
+        }
+
+        AssertSucceeded (WozLoader::BuildSyntheticV21 (woz, file));
+        AssertSucceeded (rig.host->TimeDrive (1, 0, CassoLinkDiskTransfer::kTimedRevolutions, revolution, status));
+        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+
+        turn = GetTrackBits (rig, 0).size();
+
+        AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, turn, steps));
+        Assert::IsFalse (steps.empty());
+
+        for (int position : { FatTrackWrite::kBelow, FatTrackWrite::kAbove })
+        {
+            auto  isTrackAtPosition = [position] (const FatTrackStep & step) { return step.kind == FatTrackStep::Kind::Track && step.position == position; };
+
+            Assert::IsTrue (std::any_of (steps.begin(), steps.end(), isTrackAtPosition), std::format (L"A step writes the track at position {}", position).c_str());
+        }
+
+        for (size_t i = 0; i < steps.size(); i++)
+        {
+            Logger::WriteMessage ((FatTrackWrite::DescribeStep (steps[i]) + "\n").c_str());
+
+            if (steps[i].position % kHalfStep != 0)
+            {
+                continue;
+            }
+
+            AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) steps[i].position, steps[i].stream, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+            Assert::AreEqual ((Byte) 0, status.error);
+            written++;
+        }
+
+        Assert::IsTrue (written > rings.size() + 1, L"the erases, rings and tracks at whole and half tracks are written");
+
+        for (size_t i = 0; i < steps.size(); i++)
+        {
+            const FatTrackStep   & step      = steps[i];
+            std::vector<uint8_t>   onDisk    = GetTrackBits (rig, step.position);
+            size_t                 flux      = (size_t) std::count (onDisk.begin(), onDisk.end(), (uint8_t) 1);
+            bool                   isRing    = std::find (rings.begin(), rings.end(), step.position) != rings.end();
+            auto                   isBeside  = [&step] (const FatTrackStep & later) { return std::abs (later.position - step.position) == kHalfStep; };
+            bool                   isTrimmed = std::any_of (steps.begin() + (ptrdiff_t) i + 1, steps.end(), isBeside);
+
+            if (step.position % kHalfStep != 0)
+            {
+                continue;
+            }
+
+            if (step.kind == FatTrackStep::Kind::Erase && !isRing)
+            {
+                bool  isQuiet = flux == 0;
+
+                failed += isQuiet ? 0 : 1;
+                Logger::WriteMessage (std::format ("Erased position {}: {} flux changes{}\n", step.position, flux, isQuiet ? "" : ", not erased").c_str());
+            }
+            else if (step.kind != FatTrackStep::Kind::Erase && isTrimmed)
+            {
+                failed += flux == 0 ? 0 : 1;
+                Logger::WriteMessage (std::format ("Ring at position {}: {} flux changes after the write beside it\n", step.position, flux).c_str());
+            }
+            else if (step.kind != FatTrackStep::Kind::Erase)
+            {
+                bool  isThere = IsWithin (GetBitsAfterSyncs (step.stream), onDisk);
+
+                failed += isThere ? 0 : 1;
+                Logger::WriteMessage (std::format ("{} at position {}: {}\n", step.kind == FatTrackStep::Kind::Ring ? "Ring" : "Track", step.position, isThere ? "on the disk" : "MISSING").c_str());
+            }
         }
 
         Assert::AreEqual (0, failed);
@@ -1739,8 +1928,8 @@ public:
         Assert::IsTrue (snapshot.drives[0].elapsed > 0.0 && snapshot.drives[0].elapsed <= took);
         Assert::AreEqual (std::string ("Slot 6 Drive 1"), snapshot.drives[0].title);
 
-        Assert::IsTrue (fileIo.files.contains (std::string (kImage) + ".reads"), L"the reads are saved beside the WOZ");
-        AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at (std::string (kImage) + ".reads"), positions));
+        Assert::IsTrue (fileIo.files.contains ("C:\\Captures\\Slot 6 Drive 1.reads"), L"the reads are saved beside the WOZ");
+        AssertSucceeded (CassoLinkCapture::ParseReads (fileIo.files.at ("C:\\Captures\\Slot 6 Drive 1.reads"), positions));
         Assert::IsFalse (positions.empty());
 
         session.reset();

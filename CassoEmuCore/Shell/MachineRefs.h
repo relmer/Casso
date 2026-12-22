@@ -72,6 +72,9 @@ struct MachineRefs
     // follows the CPU clock.
     std::vector<class Acia6551 *> serialChips;
 
+    // Every Mockingboard in a slot. `mockingboard` is the first of them.
+    std::vector<class MockingboardCard *>         mockingboards;
+
     // Every SmartPort, SCSI and ProFile device, and every 3.5-inch mechanism,
     // for MachineHost::AttachObservers to point at the observers' sinks.
     std::vector<class IBlockDeviceEventSource *>  blockDeviceSources;

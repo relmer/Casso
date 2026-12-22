@@ -631,8 +631,8 @@ std::vector<DxuiTextView::Row> PreviewText::BuildTextRows (const PreviewContent 
     }
     else
     {
-        //  Pascal's comments continue from line to line, so each line starts
-        //  where the line above it ended.
+        //  A comment can continue from line to line, so each line starts in
+        //  the state the line above it ended in.
         LanguageSyntax::State  state    = LanguageSyntax::State::Normal;
         bool                   colorize = preview.language != SourceLanguage::None && colors.mnemonic != 0;
 

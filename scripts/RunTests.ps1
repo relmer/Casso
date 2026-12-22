@@ -107,7 +107,9 @@ param(
 
     [switch]$NormalPriority,
 
-    [switch]$LowPriority
+    [switch]$LowPriority,
+
+    [int]$TimeoutMinutes = 60
 )
 
 #
@@ -343,6 +345,11 @@ else {
     $vstestArgs += "/TestCaseFilter:$onDemandOff"
 }
 
+#  A HUNG TEST MUST NOT RUN FOREVER. The stall guard only stops a run that is
+#  quiet and idle, so a test caught in a loop used CPU for an hour unseen.
+$vstestArgs += '--'
+$vstestArgs += "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)"
+
 # A TEST RUN MUST LEAVE THE WORKING TREE EXACTLY AS IT FOUND IT.
 #
 # Measured before and after, because one test did not. BootDiskTests wrote the
@@ -392,7 +399,10 @@ if ($insideGit) {
 #  Sharded unless -Serial is set. A filtered run is sharded too. Run serially,
 #  a filter that excludes one class runs the rest of the suite on one thread,
 #  which took the Debug scenario suite past 30 minutes.
-$runSerial   = $Serial
+#  An OnDemand_ test drives a real Apple over a serial port, which writes no
+#  output and uses no CPU for minutes at a time, so the shards' stall guard
+#  would stop it. Those run serially, where no guard runs.
+$runSerial   = $Serial -or ($Filter -match 'OnDemand')
 $shardFilter = $Filter ? $expression : ''
 
 if (-not $runSerial) {
@@ -410,7 +420,7 @@ if ($Sanitize) {
         if ($runSerial) {
             & $vstestPath @vstestArgs 2>&1 | Tee-Object -Variable vstestOutput
         } else {
-            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter 2>&1 |
+            & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes 2>&1 |
                 Tee-Object -Variable vstestOutput
         }
         $testExit = $LASTEXITCODE
@@ -430,7 +440,7 @@ elseif ($runSerial) {
     $testExit = $LASTEXITCODE
 }
 else {
-    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter
+    & (Join-Path $PSScriptRoot 'RunTestShards.ps1') -TestDll $testAssembly -Shards $Shards -VSTestPath $vstestPath -Filter $shardFilter -TimeoutMinutes $TimeoutMinutes
     $testExit = $LASTEXITCODE
 }
 
