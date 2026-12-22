@@ -190,7 +190,7 @@ std::wstring DiskLogPane::ListRejected (
 //
 //  GetOptionsText
 //
-//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=2;columnLayout=101111111 0,0,0,0,0,0,0,0,0
+//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=4;columnLayout=1011111111 0,0,0,0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,7 +238,6 @@ void DiskLogPane::SetOptionsText (const std::string & text)
     std::string  key;
     std::string  value;
     std::string  layout;
-    int          headings = 1;
 
 
 
@@ -277,11 +276,6 @@ void DiskLogPane::SetOptionsText (const std::string & text)
         {
             m_sectorText = TextEncoding::Utf8ToWide (value);
         }
-        else if (key == "headings" && !value.empty() && value.find_first_not_of ("0123456789") == std::string::npos)
-        {
-            //  With a value too large for an int, the default is used.
-            (void) std::from_chars (value.data(), value.data() + value.size(), headings);
-        }
         else if (key == "columnLayout")
         {
             layout = value;
@@ -290,14 +284,66 @@ void DiskLogPane::SetOptionsText (const std::string & text)
         start = end + 1;
     }
 
-    //  A layout saved before the place columns is for other columns.
-    if (!layout.empty() && headings >= kHeadingsVersion)
+    //  A layout saved with older headings is for other columns.
+    if (!layout.empty() && GetHeadings (text, 1) >= kHeadingsVersion)
     {
         SetColumnsText (layout);
     }
 
     m_sector = TrackSectorPredicate::Parse (m_sectorText, TrackSectorPredicate::Mode::Sector);
     ParseTrack();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetFilterText
+//
+//  Text without a headings field has the current columns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLogPane::SetFilterText (const std::string & options)
+{
+    EventLogPane::SetFilterText (options);
+
+    if (GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    {
+        MoveFiltersForNewColumn (kSlot);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHeadings
+//
+//  The headings field of saved options; the fallback without one, or with a
+//  value that is not a number an int can represent.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DiskLogPane::GetHeadings (const std::string & options, int fallback)
+{
+    static constexpr std::string_view  kKey     = "headings=";
+    int                                headings = fallback;
+    size_t                             at       = options.starts_with (kKey) ? 0 : options.find (std::format (";{}", kKey));
+
+
+
+    if (at != std::string::npos)
+    {
+        at = options.find ('=', at) + 1;
+        (void) std::from_chars (options.data() + at, options.data() + options.size(), headings);
+    }
+
+    return headings;
 }
 
 
@@ -601,6 +647,7 @@ DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right,  110, false },
              { L"Severity",  DxuiTextHAlign::Left,  kFit, true  },
              { L"Event",     DxuiTextHAlign::Left,  kFit, true  },
+             { L"Slot",      DxuiTextHAlign::Right,   48, true  },
              { L"Drive",     DxuiTextHAlign::Right,   48, true  },
              { L"Volume",    DxuiTextHAlign::Right,   60, true  },
              { L"Track",     DxuiTextHAlign::Right,   56, true  },
@@ -730,6 +777,7 @@ void DiskLogPane::MakeCells (
 
 
 
+    out[kSlot].text     = (row.event.slot > 0) ? std::format (L"{}", row.event.slot) : std::wstring();
     out[kDrive].text    = (row.event.drive >= 0) ? std::format (L"{}", row.event.drive + 1) : std::wstring();
 
     GetPlace (row.event, out[kTrack].text, out[kSector].text, out[kVolume].text);

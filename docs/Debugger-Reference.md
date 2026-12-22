@@ -1857,7 +1857,8 @@ track, then the quarter track, then the phases in the same order.
 The **Disk II log** (Ctrl+Alt+L, D) has an entry for each thing the controller
 does: the motor, a head step or bump, an address field, a sector read or
 written, the door and the drive selected, with a Severity of Info, Warning or
-Error. Its Track, Sector and Volume columns have the event's place: the quarter
+Error. Its Slot and Drive columns have the card and its drive. Its Track,
+Sector and Volume columns have the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
 number not read yet.
 

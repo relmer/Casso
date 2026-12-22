@@ -38,6 +38,7 @@ public:
         kCycle,
         kSeverity,
         kEvent,
+        kSlot,
         kDrive,
         kVolume,
         kTrack,
@@ -48,7 +49,11 @@ public:
 
     //  The column headings' version in the saved options: widths saved for
     //  older headings are for other columns, and are dropped.
-    static constexpr int  kHeadingsVersion = 3;
+    static constexpr int  kHeadingsVersion = 4;
+
+    //  The first headings with the Slot column. The columns after it had
+    //  numbers one lower in the filters saved before it.
+    static constexpr int  kSlotHeadingsVersion = 4;
 
     enum Kind : size_t
     {
@@ -107,6 +112,9 @@ public:
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
+    //  Filters saved before the Slot column are moved to their columns.
+    void          SetFilterText  (const std::string & options) override;
+
     static const wchar_t *  GetKindLabel      (Kind kind);
     static const wchar_t *  GetKindTip        (Kind kind);
     static Kind             GetKindOf         (Disk2EventType type);
@@ -129,6 +137,7 @@ protected:
 private:
     static std::wstring  ListRejected    (const std::wstring & text, const TrackSectorPredicate & predicate);
     static std::wstring  CleanForOptions (const std::wstring & text);
+    static int           GetHeadings     (const std::string & options, int fallback);
 
     void  ParseTrack ();
 
