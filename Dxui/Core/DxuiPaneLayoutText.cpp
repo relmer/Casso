@@ -133,12 +133,7 @@ void DxuiPaneLayoutText::WriteFloating (
         out += L" " + Quote (floating.window) + (floating.isActive ? L" active" : L"");
     }
 
-    //  The index among its group's tabs, for a pane that shared a group.
-    if (floating.homeIndex >= 0)
-    {
-        out += std::format (L" index {}", floating.homeIndex);
-    }
-
+    WriteHome (floating, out);
     out += L"\n";
 }
 
@@ -150,32 +145,46 @@ void DxuiPaneLayoutText::WriteFloating (
 //
 //  DxuiPaneLayoutText::WriteAutoHidden
 //
-//  A pane that was alone on its side of a split has that side, the split's
-//  ratio and the panes on the other side, so DockBack splits there again.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiPaneLayoutText::WriteAutoHidden (const AutoHidden & hidden, std::wstring & out)
 {
     out += std::format (L"hide {} {} {}", Quote (hidden.pane), GetSideName (hidden.edge), Quote (hidden.homePane));
 
-    if (hidden.homeSplit)
-    {
-        out += std::format (L" split {} {:.4f} {}", GetSideName (hidden.homeSide), hidden.homeRatio, hidden.homeSiblings.size());
+    WriteHome (hidden, out);
+    out += L"\n";
+}
 
-        for (const std::wstring & sibling : hidden.homeSiblings)
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPaneLayoutText::WriteHome
+//
+//  A pane that was alone on its side of a split has that side, the split's
+//  ratio and the panes on the other side, so DockBack splits there again. One
+//  that shared a group has its index among the group's tabs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPaneLayoutText::WriteHome (const Home & home, std::wstring & out)
+{
+    if (home.homeSplit)
+    {
+        out += std::format (L" split {} {:.4f} {}", GetSideName (home.homeSide), home.homeRatio, home.homeSiblings.size());
+
+        for (const std::wstring & sibling : home.homeSiblings)
         {
             out += L" " + Quote (sibling);
         }
     }
 
-    //  The index among its group's tabs, for a pane that shared a group.
-    if (hidden.homeIndex >= 0)
+    if (home.homeIndex >= 0)
     {
-        out += std::format (L" index {}", hidden.homeIndex);
+        out += std::format (L" index {}", home.homeIndex);
     }
-
-    out += L"\n";
 }
 
 
@@ -481,7 +490,8 @@ bool DxuiPaneLayoutText::TryRead (const std::wstring & text, Parts & out)
 //
 //  A `float` line, from its keyword: the pane, the monitor, the rect and the
 //  pane to dock back beside. A pane in a window with other panes then has
-//  the window's key, and `active` when its tab is the selected one.
+//  the window's key, and `active` when its tab is the selected one. Its home
+//  is last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -520,7 +530,7 @@ bool DxuiPaneLayoutText::TryReadFloating (
         at += out.isActive ? 2 : 1;
     }
 
-    return TryReadIndex (tokens, at, out.homeIndex);
+    return TryReadHome (tokens, at, out);
 }
 
 
@@ -532,8 +542,7 @@ bool DxuiPaneLayoutText::TryReadFloating (
 //  DxuiPaneLayoutText::TryReadAutoHidden
 //
 //  A `hide` line, from its keyword: the pane, its edge and the pane it docks
-//  back beside, then for a pane that was alone on its side of a split, that
-//  side, the split's ratio and the panes on the other side.
+//  back beside, then its home.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -542,12 +551,6 @@ bool DxuiPaneLayoutText::TryReadAutoHidden (
     size_t        & at,
     AutoHidden    & out)
 {
-    wchar_t  * ratioEnd = nullptr;
-    wchar_t  * countEnd = nullptr;
-    long       count    = 0;
-
-
-
     if (!TryGetSide (tokens[at + 2], out.edge))
     {
         return false;
@@ -556,6 +559,35 @@ bool DxuiPaneLayoutText::TryReadAutoHidden (
     out.pane     = tokens[at + 1].substr (1);
     out.homePane = tokens[at + 3].substr (1);
     at += 4;
+
+    return TryReadHome (tokens, at, out);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPaneLayoutText::TryReadHome
+//
+//  For a pane that was alone on its side of a split, `split`, that side, the
+//  split's ratio and the panes on the other side; for one that shared a
+//  group, its index. A floating pane saved by an older build has no split,
+//  and DockBack tabs it with the pane beside it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiPaneLayoutText::TryReadHome (
+    const Tokens  & tokens,
+    size_t        & at,
+    Home          & out)
+{
+    wchar_t  * ratioEnd = nullptr;
+    wchar_t  * countEnd = nullptr;
+    long       count    = 0;
+
+
 
     if (at + 3 < tokens.size() && tokens[at] == L"split")
     {
