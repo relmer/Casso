@@ -357,7 +357,8 @@ void MemoryBus::WriteByte (Word address, Byte value)
         // gives: this is the hottest write, and the call is measurable.
         if (page != nullptr)
         {
-            Byte * cell = &page[address & 0xFF];
+            Byte             * cell  = &page[address & 0xFF];
+            const PageMarks  & marks = m_marks->write[address >> 8];
 
             if (m_videoWatched[address >> 8]                           &&
                 (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
@@ -367,14 +368,16 @@ void MemoryBus::WriteByte (Word address, Byte value)
                 m_videoWrites++;
             }
 
-            *cell = value;
-            *m_marks->write[address >> 8].written = 1;
+            *cell          = value;
+            *marks.written = 1;
 
-            ClearFetchInPage (m_marks->write[address >> 8].fetched, page, address & 0xFF);
+            // Most stores are nowhere near code: no fetched byte is close
+            // enough before this one for its instruction to cover it.
+            marks.fetched[address & 0xFF] = 0;
 
-            if ((address & 0xFE) == 0)
+            if ((address & 0xFE) == 0 || (marks.fetched[(address & 0xFF) - 1] | marks.fetched[(address & 0xFF) - 2]) != 0)
             {
-                ClearFetchBeforePage (address);
+                ClearFetchOnWrite (address);
             }
 
             return;
@@ -1073,12 +1076,13 @@ void MemoryBus::ClearFetchBeforePage (Word address)
 //
 //  ClearFetchOnWrite
 //
-//  A write made around the bus, as a debugger edit is, through the page the
-//  write table maps.
+//  The fetch bits a write to an address clears, through the page the write
+//  table maps: for a store near fetched code, and for a write made around
+//  the bus, as a debugger edit is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MemoryBus::ClearFetchOnWrite (Word address)
+__declspec (noinline) void MemoryBus::ClearFetchOnWrite (Word address)
 {
     Byte * page = m_shadowWritePage[address >> 8];
 
