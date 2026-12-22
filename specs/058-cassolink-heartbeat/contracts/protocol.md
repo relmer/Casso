@@ -1,18 +1,27 @@
-# Contract: CassoLink Stream Rules, Program Version 2
+# Contract: CassoLink Stream Rules, Program Version 127
+
+These rules apply between the PC and the program on a serial, W5100, or network
+link, and to the SOS interpreter. The cassette link is excluded (see "Cassette
+link"), and so are the other receivers on a link (see "Other receivers").
 
 ## PC to program
 
 | Byte | Meaning |
 |------|---------|
 | `$DC` | Escape: the next byte EOR `$20` is a packet byte |
-| `$DD` | Heartbeat, about every 50 ms while the program waits |
-| `$DE` | Resync: drop any partial packet, wait for `$C1` |
-| `$DF` | Cancel the current operation |
+| `$DD` | Heartbeat, about every 50 ms while the next packet is the PC's to send |
+| `$DE` | Resync: drop any partial packet, return to `main`, send Ready |
+| `$DF` | Cancel the current operation; at `main`, with no operation, it is dropped |
 | other | Packet bytes, framed as today: `$C1`, length low, length high, command, header EOR, payload, payload EOR |
 
-The PC never sends a heartbeat while a request is being performed on the
-Apple (from the last byte of a request to the first byte of its reply), so the
-one-byte 6551 buffer only ever contains Cancel.
+An escaped byte is `$FC` to `$FF`, so a byte in `$DC`..`$DF` is always a reserved
+byte, even directly after an escape.
+
+The PC sends heartbeats only when the next packet is the PC's to send: after a
+Ready, or after an Acknowledge that requests a packet (a sector, a block, or a
+piece of a track). The heartbeats stop with the first byte of the PC's packet.
+An Acknowledge that is itself the reply, as for Set speed and Load module, does
+not start them; the Ready after it does.
 
 ## Program to PC
 
@@ -20,30 +29,172 @@ Unescaped, as today. The PC times every reply in real time.
 
 ## Hello
 
-New command `CMDHELLO`, no payload. The program replies with one Ready. The
-PC sends Hello on connect, after the resync limit, and after Load
-program.
+New command `CMDHELLO`, `$FF`, no payload. The program returns to `main` and sends one
+Ready. The PC sends Hello on connect, after it opens its port at a new speed,
+and after Load program, and again each second until a Ready arrives. Its bytes
+are outside `$DC`..`$DF`, so the packet is the same for a shim or an older
+program, both of which send Ready after a command they don't have.
+
+A Hello indicates a new connection: the program ends a Full Send's session,
+clears the label, the bars, and the error row, and sets the silence measure to
+its starting value.
 
 ## Ready
 
-Sent once per Hello, and after each operation's Status. Never on a timer.
-Idle no longer requests another Ready; the PC sends heartbeats instead.
+The program sends Ready on each return to `main`, and does not repeat it during
+the wait that follows. It returns to `main`:
 
-## PC timeouts
+- once at startup;
+- after a Hello and after a resync;
+- after an operation's Status, and after Cancel;
+- after the commands that end without a Status: Label, Log, Drive note, Session
+  screen, Set columns, Idle, Set speed and Load module (after their reply), Wait
+  for key and Wait for a disk or key (after the Key packet), List block devices
+  and Sider probe (after their reply), a Debug build's fault command, Load
+  program on the SOS interpreter, which has no shim, and a command the program
+  doesn't have.
+
+A damaged packet at `main` is dropped without a Ready. The PC's timeout and
+resync recover it.
+
+Directly before a Ready, and before an Acknowledge that requests a packet, the
+program discards the bytes already received, except that a Cancel among them is
+acted on. The PC doesn't send a packet before either one, so those bytes can only be
+stale resyncs. Without this, a resync sent during a slow operation would be
+read after the operation's reply and end the next request.
+
+## Idle
+
+The PC sends Idle only when its state changes, not in answer to each Ready:
+
+| Idle | Sent when | Effect on the Apple |
+|------|-----------|---------------------|
+| With a payload byte | The PC's work between an operation's requests starts | The label and the motor stay on, with no run-on limit |
+| Without a payload | The user's operation ends | The label is cleared and the motor run-on starts |
+
+Ready follows either one, as after Label, because clearing a row takes longer
+than a byte on the line.
+
+The motor run-on is 40 heartbeats, about two seconds, counted in the wait at
+`main` from the end of the last operation. The motor goes off at the last of
+them unless an Idle with a payload byte is in effect.
+
+## Keys
+
+The program polls the keys during the wait at `main`, between polls for a byte.
+F, V, and Q send a Key packet at once, under the same conditions as today: F on
+the standard screen, V and Q during a Full Send. Escape on the standard screen
+ends CassoLink. No Ready follows a Key packet sent this way, and the PC's
+turn to send continues. The PC reads Key packets during its heartbeats.
+
+## Silence
+
+The program counts polls between heartbeats. The measure is the most recent
+gap measured between two heartbeats of one wait. A new wait does not reset it.
+Its floor is the polls in 50 ms at 1 MHz. A heartbeat found on the first poll was
+already received and is not measured. The measure starts at a safe value, the
+polls in 50 ms at the fastest guest supported, at startup and after each Hello.
+
+- **Silent**: 20 times the measure with no byte. The status row reads "PC not
+  answering", and Escape is accepted. The next byte clears the row.
+- **Gone**: five times that, about five seconds. The motor goes off, a Full Send
+  reads that it ended incomplete, and the history gets its link-lost line. The
+  label and the bars are not cleared.
+
+Neither ends the wait. The row can read "PC not answering" for about a second
+after a damaged packet, as heartbeats stop while a reply is due.
+
+## Resync on the Apple
+
+- **At `main` or in the middle of a packet**: the partial packet is dropped and
+  Ready is sent. Nothing visible changes.
+- **In a write, at the wait for a sector**: the write ends, and Ready is sent
+  with no Status. The status row is briefly idle. The motor stays on. The label,
+  bars, Full Send screen, error row, and history do not change.
+- **During drive work**: the byte is not read inside a cycle-counted loop, and
+  `pollcancel` drops it between sectors. The operation finishes and replies
+  normally.
+- **In Wait for key or Wait for a disk or key**: the pause ends and Ready is
+  sent. A `$C1` there does the same, as it can only be a new connection's
+  packet, and ends the session as a Hello does. Heartbeats are dropped.
+
+## PC timeouts and resends
 
 - Reply to a request: 2 s of PC time from the request's last byte, or from
   the last byte received during the operation (Krunch progress, Acknowledge),
   longer for an operation without progress bytes (Format track, Time drive:
-  its worst-case length plus 2 s); then
-  resync and the request again, at most 3 times, then the fault is reported.
+  its worst-case length plus 2 s). Then the PC sends resync.
+- After a resync, the PC reads until a Ready or a complete valid reply:
+  - A complete valid reply is used, and the request is not resent.
+  - A Ready with no such reply is followed by the request again, at most 5
+    times (`CassoLinkHost::kMaxResends`), and then the fault is reported.
+  - With neither after 1 s, the PC sends resync again. Once the operation's
+    worst-case length plus 2 s has passed, it reports the fault.
+- The PC never resends a request on a timeout alone. No field in a reply
+  identifies its request, and on a W5100 or the network build the first reply
+  can arrive after a resend and be read as the second one's.
+- A Ready read while a reply is due, with no resync outstanding, is passed over.
+  The exception is a command that ends with a Ready alone (Label, Log, Drive
+  note, Session screen, Set columns, Idle, and a Debug build's fault command):
+  that Ready is its reply.
 - Ready after Hello: 1 s, then Hello again.
+
+## Idle link
+
+A link is idle when the next packet is the PC's to send and no operation is in
+progress. After 2 s with no packet from the Apple on an idle link, the PC sends
+resync. The Apple sends Ready, nothing visible changes, and the motor run-on
+count is not restarted. With no Ready after 1 s the PC sends resync again, and
+after the third resync without a Ready it disconnects. A heartbeat sent does
+not count as a packet for this measure.
+
+## What a resend does
+
+| Command | Effect of a second one |
+|---------|------------------------|
+| Read sectors, Read CRCs, Read thirteen-sector track, Read blocks, Time drive, Measure track, Capture, List block devices, Sider probe | Reads again |
+| Write sectors, Format track, Write track, nibble and raw track writes, Write blocks | Writes the same data again |
+| Krunch | **Not safe.** The Apple rearranges the disk, and a second krunch would run on a directory that no longer matches. The `taken` guard in `CassoLinkHost::Krunch` must stay: once a Krunch progress packet has arrived, the PC reports a fault and does not resend. The directory CRC in the request also fails a second krunch on a changed directory. |
+| Set speed | Sets the same speed again, but the Apple switches speed after its Acknowledge. When that Acknowledge is lost, the PC does not resend: it sends Hello at the new speed, then at the old one, and continues at the speed that gets a Ready. |
+| Load module | Stores the same bytes at the same offset |
+| Fault (Debug builds) | Arms the same fault again |
+| Label, Drive note, Set columns, Idle | Draws the same thing again |
+| Session screen | Draws the same rows again and can sound the tone twice |
+| Log | Can draw the same history line twice |
+| Eject | Ejects a drive that is already empty |
+| Wait for key, Wait for a disk or key | Draws the prompt again; a key whose Key packet was lost must be pressed again |
+| Load program, Exit | Not resent; Hello finds what is running |
+
+## Cassette link
+
+The cassette link uses its existing timing: no heartbeats, resync, Hello, or
+escaping, Cancel as a packet, and Ready on the program's timer. It is half duplex
+with a long tone leader before each burst, so a byte every 50 ms can't be sent
+on it. Its poll-counted waits are safe because the machines with a fast mode
+don't use it: the IIgs, //c, //c Plus, and Apple /// have no cassette jacks, an
+emulated guest's cassette port is read in guest time, and Casso guests link over
+TCP.
 
 ## Shim
 
 The PC doesn't send the shim an escape, heartbeat or resync, and sends
 each program page in one write.
 
+The shim puts a IIgs or //c Plus at 1 MHz in its startup part, and the program
+sets the fast speed when it starts. Before Load program jumps back to the
+shim, the program restores the //c Plus's control word and sets 1 MHz.
+
+## Other receivers
+
+The PC sends plain packets, with no escape, heartbeat, or resync, to every
+receiver other than the program at the version below: the shim, a program of
+another version, ADTPro's client, and the block driver of the CassoLink ProDOS
+disk (`VirtualDrive.s`), whose Virtual block requests arrive on the same link. A
+Ready from the program at that version starts the stream rules, and a Virtual
+block request or a new connection ends them.
+
 ## Versions
 
-`PROGVER` 2 in every build. SOS interpreter version up by one. The shim
-version stays at 1.
+`LinkProgram::kProgramVersion` goes up by one, from 126 to 127, or higher if
+master has used 127 first. It is the `PROGVER` of every build and of the SOS
+interpreter. `LinkProgram::kShimVersion` stays at 14.
