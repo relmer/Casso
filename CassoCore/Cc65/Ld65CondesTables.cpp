@@ -133,8 +133,9 @@ void Ld65CondesTables::CreateTable (size_t type)
         section.fragments.push_back (std::move (fragment));
     }
 
-    label.lines = table.lines;
-    label.expr  = m_program.AddLinkerNode (Cc65Format::kExprSection, linker.sections.size());
+    label.isLabel = true;
+    label.lines   = table.lines;
+    label.expr    = m_program.AddLinkerNode (Cc65Format::kExprSection, linker.sections.size());
 
     m_program.linkerSections.push_back (std::move (section));
     m_sections.Add (Ld65Program::kLinkerModule, m_program.linkerSections.back(), table.segment);

@@ -401,3 +401,181 @@ std::string DebugFileWriter::Format (const DebugFile & file)
 
     return out;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugFileWriter::FormatLinked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugFileWriter::FormatLinked (const DebugFile & file)
+{
+    std::string  out;
+
+
+
+    out += std::format ("version\tmajor={},minor={}\n", file.major, file.minor);
+    out += std::format ("info\tcsym={},file={},lib={},line={},mod={},scope={},seg={},span={},sym={},type={}\n",
+                        file.cSymbols.size(), file.files.size(), file.libraries.size(), file.lines.size(), file.modules.size(),
+                        file.scopes.size(), file.segments.size(), file.spans.size(), file.symbols.size(), file.types.size());
+
+    FormatLinkedRecords (file, out);
+    FormatLinkedSymbols (file, out);
+
+    return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugFileWriter::FormatLinkedRecords
+//
+//  Every record before the scopes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugFileWriter::FormatLinkedRecords (const DebugFile & file, std::string & out)
+{
+    for (const DebugCSymbol & each : file.cSymbols)
+    {
+        out += std::format ("csym\tid={},name=\"{}\",scope={},type={},sc={}", each.id, each.name, each.scope, each.type, each.storage);
+        out += each.offset == 0 ? "" : std::format (",offs={}", each.offset);
+        out += each.symbol < 0  ? "" : std::format (",sym={}",  each.symbol);
+        out += "\n";
+    }
+
+    for (const DebugSourceFile & each : file.files)
+    {
+        out += std::format ("file\tid={},name=\"{}\",size={},mtime=0x{:08X}{}\n", each.id, each.name, each.size, each.mtime, FormatIds ("mod", each.modules));
+    }
+
+    for (const DebugLibrary & each : file.libraries)
+    {
+        out += std::format ("lib\tid={},name=\"{}\"\n", each.id, each.name);
+    }
+
+    for (const DebugLine & each : file.lines)
+    {
+        out += std::format ("line\tid={},file={},line={}", each.id, each.file, each.line);
+        out += each.type == DebugLineType::Asm ? "" : std::format (",type={}",  (int) each.type);
+        out += each.depth == 0                 ? "" : std::format (",count={}", each.depth);
+        out += FormatIds ("span", each.spans) + "\n";
+    }
+
+    for (const DebugModule & each : file.modules)
+    {
+        out += std::format ("mod\tid={},name=\"{}\",file={}", each.id, each.name, each.file);
+        out += each.library < 0 ? "\n" : std::format (",lib={}\n", each.library);
+    }
+
+    for (const DebugSegment & each : file.segments)
+    {
+        out += std::format ("seg\tid={},name=\"{}\",start=0x{:06X},size=0x{:04X},addrsize={},type={}", each.id, each.name, each.start, each.size,
+                            each.addressSize, each.isReadOnly ? "ro" : "rw");
+        out += each.outputFile.empty() ? "" : std::format (",oname=\"{}\",ooffs={}", each.outputFile, each.outputOffset);
+        out += each.bank < 0           ? "" : std::format (",bank={}", each.bank);
+        out += "\n";
+    }
+
+    for (const DebugSpan & each : file.spans)
+    {
+        out += std::format ("span\tid={},seg={},start={},size={}", each.id, each.segment, each.start, each.size);
+        out += each.type < 0 ? "\n" : std::format (",type={}\n", each.type);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugFileWriter::FormatLinkedSymbols
+//
+//  The scopes, the symbols and the C types.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugFileWriter::FormatLinkedSymbols (const DebugFile & file, std::string & out)
+{
+    size_t  type = 0;
+
+
+
+    for (const DebugScope & each : file.scopes)
+    {
+        out += std::format ("scope\tid={},name=\"{}\",mod={}", each.id, each.name, each.module);
+        out += each.type.empty() ? "" : ",type=" + each.type;
+        out += each.size == 0    ? "" : std::format (",size={}",   each.size);
+        out += each.parent < 0   ? "" : std::format (",parent={}", each.parent);
+        out += each.label < 0    ? "" : std::format (",sym={}",    each.label);
+        out += FormatIds ("span", each.spans) + "\n";
+    }
+
+    for (const DebugSymbol & each : file.symbols)
+    {
+        out += std::format ("sym\tid={},name=\"{}\",addrsize={}", each.id, each.name, each.addressSize);
+        out += each.size == 0  ? "" : std::format (",size={}", each.size);
+        out += each.parent < 0 ? std::format (",scope={}", each.scope) : std::format (",parent={}", each.parent);
+        out += FormatIds ("def", each.definitionLines) + FormatIds ("ref", each.referenceLines);
+
+        if (each.type == "imp")
+        {
+            out += ",type=imp";
+            out += each.exported < 0 ? "" : std::format (",exp={}", each.exported);
+        }
+        else
+        {
+            out += std::format (",val=0x{:X}", each.value);
+            out += each.segment < 0 ? "" : std::format (",seg={}", each.segment);
+            out += ",type=" + each.type;
+        }
+
+        out += "\n";
+    }
+
+    for (type = 0; type < file.types.size(); type++)
+    {
+        out += std::format ("type\tid={},val=\"", type);
+
+        for (char value : file.types[type])
+        {
+            out += std::format ("{:02X}", (Byte) value);
+        }
+
+        out += "\"\n";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugFileWriter::FormatIds
+//
+//  ",key=1+2", or nothing for an empty list.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugFileWriter::FormatIds (const char * key, const std::vector<int> & ids)
+{
+    std::string  text;
+
+
+
+    for (int id : ids)
+    {
+        text += (text.empty() ? std::format (",{}=", key) : "+") + std::to_string (id);
+    }
+
+    return text;
+}

@@ -52,6 +52,15 @@ HRESULT Ld65Mode::Run (const CommandLineOptions & options, int & exitCode)
 
         return SUCCEEDED (hrRead);
     };
+    host.writeText   = [] (const std::string & path, const std::string & text)
+    {
+        std::ofstream  file (path);
+
+        file << text;
+        file.close();
+
+        return !file.fail();
+    };
     host.artifacts   = options.imagePath.empty() ? static_cast<ArtifactSink *> (&fileSink) : static_cast<ArtifactSink *> (&imageSink);
 
     hr = Run (options, host, exitCode, messages);
@@ -121,6 +130,11 @@ Ld65Mode::Ld65Mode (const CommandLineOptions & options, const Host & host, std::
     {
         m_input.forcedImports.push_back ({ name, addressSize });
     }
+
+    m_input.hasMapFile   = !options.ld65.mapFile.empty();
+    m_input.hasLabelFile = !options.ld65.labelFile.empty();
+    m_input.hasDebugFile = !options.ld65.debugFile.empty();
+    m_input.isVerboseMap = options.ld65.isVerboseMap;
 }
 
 
@@ -135,14 +149,14 @@ Ld65Mode::Ld65Mode (const CommandLineOptions & options, const Host & host, std::
 
 HRESULT Ld65Mode::Link (int & exitCode)
 {
-    HRESULT                      hr       = S_OK;
-    bool                         isParsed = false;
-    bool                         isLinked = false;
-    std::string                  text;
-    Ld65ConfigParser::Settings   settings;
-    Ld65Config                   config;
-    Ld65Report                   report;
-    std::vector<Ld65OutputFile>  files;
+    HRESULT                     hr       = S_OK;
+    bool                        isParsed = false;
+    bool                        isLinked = false;
+    std::string                 text;
+    Ld65ConfigParser::Settings  settings;
+    Ld65Config                  config;
+    Ld65Report                  report;
+    Ld65LinkOutput              output;
 
 
 
@@ -152,6 +166,9 @@ HRESULT Ld65Mode::Link (int & exitCode)
     CHR (hr);
 
     hr = ReadInputs (exitCode);
+    CHR (hr);
+
+    hr = CheckTextFiles();
     CHR (hr);
 
     exitCode                 = As65ExitStatus::kAssemblyErrors;
@@ -165,22 +182,31 @@ HRESULT Ld65Mode::Link (int & exitCode)
     }
 
     isParsed    = Ld65ConfigParser::TryParse (text, settings, config, report);
-    isLinked    = isParsed && Ld65Linker::TryLink (m_input, config, files, report);
+    isLinked    = isParsed && Ld65Linker::TryLink (m_input, config, output, report);
     m_messages += report.GetText();
+
+    if (!isLinked && !output.map.empty())
+    {
+        //  A program that is too large has a map, to help with its segments.
+        WriteTextFile ("map", m_options.ld65.mapFile, output.map);
+    }
 
     CBREx (isLinked, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     exitCode = As65ExitStatus::kNoOutput;
 
-    hr = CheckOutputs (files);
+    hr = CheckOutputs (output.files);
     CHR (hr);
 
-    hr = WriteOutputs (files);
+    hr = WriteOutputs (output.files);
+    CHR (hr);
+
+    hr = WriteTextFiles (output);
     CHR (hr);
 
     if (m_options.verbose)
     {
-        DescribeOutputs (files);
+        DescribeOutputs (output.files);
     }
 
     exitCode = report.HasWarnings() ? As65ExitStatus::kWarned : As65ExitStatus::kClean;
@@ -216,7 +242,8 @@ HRESULT Ld65Mode::ReadConfig (std::string & text, std::string & title)
 
     if (!path.empty())
     {
-        isRead = m_host.readFile (path, text);
+        isRead             = m_host.readFile (path, text);
+        m_input.configPath = path;
         m_inputPaths.push_back (path);
 
         if (!isRead)
@@ -479,6 +506,40 @@ const char * Ld65Mode::DescribeKind (CommandLineOptions::Ld65Input::Kind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ld65Mode::CheckTextFiles
+//
+//  A map, label or debug file can't replace an input file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::CheckTextFiles()
+{
+    HRESULT  hr      = S_OK;
+    bool     isValid = true;
+
+
+
+    for (const std::string * path : { &m_options.ld65.mapFile, &m_options.ld65.labelFile, &m_options.ld65.debugFile })
+    {
+        if (!path->empty() && IsInput (*path))
+        {
+            AddError (std::format ("The output file \"{}\" is an input file too", *path));
+            isValid = false;
+        }
+    }
+
+    CBREx (isValid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ld65Mode::CheckOutputs
 //
 //  An output file can't replace an input file, and the formats with a 16-bit
@@ -498,13 +559,10 @@ HRESULT Ld65Mode::CheckOutputs (const std::vector<Ld65OutputFile> & files)
 
     for (const Ld65OutputFile & file : files)
     {
-        for (const std::string & input : m_inputPaths)
+        if (!isToDisk && IsInput (file.path))
         {
-            if (!isToDisk && IsSameFile (file.path, input))
-            {
-                AddError (std::format ("The output file \"{}\" is an input file too", file.path), { std::format ("Use {}o to write to another file.", m_options.flagPrefix) });
-                isValid = false;
-            }
+            AddError (std::format ("The output file \"{}\" is an input file too", file.path), { std::format ("Use {}o to write to another file.", m_options.flagPrefix) });
+            isValid = false;
         }
 
         if (hasAddress && file.address + (uint64_t) file.bytes.size() > kAddressSpace)
@@ -584,6 +642,61 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ld65Mode::WriteTextFiles
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::WriteTextFiles (const Ld65LinkOutput & output)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    hr = WriteTextFile ("map", m_options.ld65.mapFile, output.map);
+    CHR (hr);
+
+    hr = WriteTextFile ("label", m_options.ld65.labelFile, output.labels);
+    CHR (hr);
+
+    hr = WriteTextFile ("debug", m_options.ld65.debugFile, output.debug);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::WriteTextFile
+//
+//  An empty path is for a file that the command line does not have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::WriteTextFile (const char * kind, const std::string & path, const std::string & text)
+{
+    HRESULT  hr        = S_OK;
+    bool     isWritten = path.empty() || m_host.writeText (path, text);
+
+
+
+    CBRFEx (isWritten, HRESULT_FROM_WIN32 (ERROR_WRITE_FAULT),
+            AddError (std::format ("The {} file \"{}\" can't be written", kind, path)));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ld65Mode::DescribeOutputs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -618,6 +731,21 @@ void Ld65Mode::AddError (const std::string & text, const std::vector<std::string
 
     report.AddError (text, details);
     m_messages += report.GetText();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::IsInput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ld65Mode::IsInput (const std::string & path) const
+{
+    return std::ranges::any_of (m_inputPaths, [&] (const std::string & input) { return IsSameFile (path, input); });
 }
 
 

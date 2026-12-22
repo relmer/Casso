@@ -29,6 +29,7 @@ As in 023's options commit, with these changes:
 | `-t <target>`, `--target` | `none`, `apple2`, `apple2enh` |
 | `-S <addr>`, `--start-addr` | Default start address |
 | `-m <file>`, `--mapfile` | Map file |
+| `-vm` | Empty segments and unused symbols in the map file |
 | `-Ln <file>` | VICE label file |
 | `--dbgfile <file>` | Debug file |
 | `-L <folder>`, `--lib-path` | Library folder |

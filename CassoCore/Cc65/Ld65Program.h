@@ -53,13 +53,16 @@ struct Ld65Segment
 
     std::string                 name;
     std::vector<Ld65SectionId>  sections;
-    uint32_t                    size        = 0;
-    uint32_t                    alignment   = 1;
-    Byte                        addressSize = Cc65Format::kAddressAbsolute;
-    Byte                        fillValue   = 0;
-    uint32_t                    address     = 0;           // where it runs
-    size_t                      area        = kNoArea;     // where it runs, once it is placed
-    bool                        isWritten   = false;
+    uint32_t                    size         = 0;
+    uint32_t                    alignment    = 1;
+    Byte                        addressSize  = Cc65Format::kAddressAbsolute;
+    Byte                        fillValue    = 0;
+    uint32_t                    address      = 0;           // where it runs
+    size_t                      area         = kNoArea;     // where it runs, once it is placed
+    bool                        isWritten    = false;
+    bool                        isReadOnly   = false;
+    std::string                 outputFile;                 // empty when it has no bytes in a file
+    size_t                      outputOffset = 0;
 };
 
 

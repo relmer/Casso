@@ -113,8 +113,15 @@ void Ld65Outputs::WriteArea (size_t index, Ld65OutputFile & file)
         {
             WriteFill (index, entry, hasData, address, file);
 
+            if (hasData)
+            {
+                segment.outputFile   = file.path;
+                segment.outputOffset = file.bytes.size();
+            }
+
             if (hasData && placement.type == Ld65SegmentType::Overwrite)
             {
+                segment.outputOffset = (size_t) (address - area.start) + area.fileOffset;
                 WriteOverwrite (index, entry, address, file);
             }
             else if (hasData)

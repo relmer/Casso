@@ -24,6 +24,10 @@ static constexpr CommandLineParser::Ld65Option  s_kLd65Options[] =
     { "",      "on-change",    "<action>",         CommandLineParser::FlagCategory::AssembledCode, "What to do when a mounted disk file changes: reload inserts the changed disk, and reboot also restarts the machine" },
     { "",      "dos-bin",      "",                 CommandLineParser::FlagCategory::OutputFormat,  "Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to BLOAD" },
     { "",      "flat",         "",                 CommandLineParser::FlagCategory::OutputFormat,  "Write a full 64KB image, with the program at its load address, padded with $FF" },
+    { "m",     "mapfile",      "<file>",           CommandLineParser::FlagCategory::Debug,         "Write a map of the modules, segments, and symbols" },
+    { "vm",    "",             "",                 CommandLineParser::FlagCategory::Debug,         "Include empty segments and unused symbols in the map" },
+    { "Ln",    "",             "<file>",           CommandLineParser::FlagCategory::Debug,         "Write a label file for the VICE emulator" },
+    { "",      "dbgfile",      "<file>",           CommandLineParser::FlagCategory::Debug,         "Write a debug file. Assemble with -g to include source lines and symbols" },
     { "L",     "lib-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for libraries" },
     { "",      "lib",          "<file>",           CommandLineParser::FlagCategory::General,       "Link this library" },
     { "(",     "start-group",  "",                 CommandLineParser::FlagCategory::General,       "Start a group of libraries that use each other's symbols" },
@@ -49,10 +53,6 @@ struct Ld65MissingOption
 
 static constexpr Ld65MissingOption  s_kLd65MissingOptions[] =
 {
-    { "vm", "",                          false },
-    { "m",  "mapfile",                   true  },
-    { "Ln", "",                          true  },
-    { "",   "dbgfile",                   true  },
     { "",   "allow-multiple-definition", false },
     { "",   "color",                     true  },
     { "",   "large-alignment",           false },
@@ -182,7 +182,7 @@ void CommandLineParser::ParseLd65Options (int argc, char * argv[], int startInde
 //  CommandLineParser::MatchLd65Option
 //
 //  `attached` is the text after a short flag. A long option is --name, or
-//  /name.
+//  /name. -Lnfile is -Ln, and not -L.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -209,8 +209,9 @@ const CommandLineParser::Ld65Option * CommandLineParser::MatchLd65Option (const 
         for (const Ld65Option & option : s_kLd65Options)
         {
             bool  hasValue = option.valueName[0] != '\0';
+            bool  isMatch  = option.flag[0] != '\0' && (hasValue ? word.starts_with (option.flag) : word == option.flag);
 
-            if (option.flag[0] != '\0' && (hasValue ? word.starts_with (option.flag) : word == option.flag))
+            if (isMatch && (found == nullptr || strlen (option.flag) > strlen (found->flag)))
             {
                 found    = &option;
                 attached = word.substr (strlen (option.flag));
@@ -302,6 +303,22 @@ void CommandLineParser::ApplyLd65Option (const std::string & name, const std::st
     else if (name == "lib-path")
     {
         ld65.libraryFolders.push_back (value);
+    }
+    else if (name == "mapfile")
+    {
+        ld65.mapFile = value;
+    }
+    else if (name == "vm")
+    {
+        ld65.isVerboseMap = true;
+    }
+    else if (name == "Ln")
+    {
+        ld65.labelFile = value;
+    }
+    else if (name == "dbgfile")
+    {
+        ld65.debugFile = value;
     }
     else if (name == "obj-path")
     {

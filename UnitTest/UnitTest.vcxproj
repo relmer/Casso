@@ -552,6 +552,7 @@
     <ClCompile Include="Ld65ConfigTests.cpp" />
     <ClCompile Include="Cc65LibraryTests.cpp" />
     <ClCompile Include="Ld65LinkTests.cpp" />
+    <ClCompile Include="Ld65OutputTests.cpp" />
     <ClCompile Include="Ca65OutputTests.cpp" />
     <ClCompile Include="Cc65Tests\Cc65ObjectTests.cpp" />
     <ClCompile Include="Ca65ProcessorTests.cpp" />

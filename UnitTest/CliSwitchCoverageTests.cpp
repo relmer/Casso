@@ -211,6 +211,26 @@ namespace CliSwitchCoverageTests
               [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 3 && o.ld65.inputs[1].kind == CommandLineOptions::Ld65Input::Kind::StartGroup && o.ld65.inputs[2].kind == CommandLineOptions::Ld65Input::Kind::EndGroup; },
               "--end-group is read" },
 
+            { "ld65", "m", { "CassoCli", "ld65", "p.o", "-t", "none", "-m", "p.map" },
+              [] (const CommandLineOptions & o) { return o.ld65.mapFile == "p.map"; },
+              "-m is read" },
+
+            { "ld65", "mapfile", { "CassoCli", "ld65", "p.o", "-t", "none", "--mapfile", "p.map" },
+              [] (const CommandLineOptions & o) { return o.ld65.mapFile == "p.map"; },
+              "--mapfile is read" },
+
+            { "ld65", "vm", { "CassoCli", "ld65", "p.o", "-t", "none", "-vm" },
+              [] (const CommandLineOptions & o) { return o.ld65.isVerboseMap && !o.verbose; },
+              "-vm is read" },
+
+            { "ld65", "Ln", { "CassoCli", "ld65", "p.o", "-t", "none", "-Ln", "p.lbl" },
+              [] (const CommandLineOptions & o) { return o.ld65.labelFile == "p.lbl" && o.ld65.libraryFolders.empty(); },
+              "-Ln is read" },
+
+            { "ld65", "dbgfile", { "CassoCli", "ld65", "p.o", "-t", "none", "--dbgfile", "p.dbg" },
+              [] (const CommandLineOptions & o) { return o.ld65.debugFile == "p.dbg"; },
+              "--dbgfile is read" },
+
             { "ld65", "cfg-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--cfg-path", "cfgs" },
               [] (const CommandLineOptions & o) { return o.ld65.configFolders == std::vector<std::string> { "cfgs" }; },
               "--cfg-path is read" },

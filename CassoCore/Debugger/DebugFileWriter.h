@@ -56,17 +56,24 @@ public:
     static DebugFile    Build  (const AssemblyResult & result, const std::map<std::string, DebugSourceName> & names);
     static std::string  Format (const DebugFile & file);
 
+    //  The file that cc65's ld65 writes, with its order of records and its
+    //  forms of numbers. Text is not escaped.
+    static std::string  FormatLinked (const DebugFile & file);
+
     static constexpr int  kModuleScope = 0;
     static constexpr int  kLocalScope  = 1;
 
 private:
-    static void         AddFiles      (const AssemblyResult & result, const std::map<std::string, DebugSourceName> & names,
-                                       DebugFile & file, std::map<std::string, int> & fileIds);
-    static void         AddSegments   (const AssemblyResult & result, DebugFile & file, std::map<size_t, int> & segmentIds);
-    static void         AddLines      (const AssemblyResult & result, const std::map<std::string, int> & fileIds,
-                                       const std::map<size_t, int> & segmentIds, DebugFile & file);
-    static void         AddSymbols    (const AssemblyResult & result, DebugFile & file);
-    static int          FindSegment   (const DebugFile & file, uint32_t address);
-    static std::string  Quote         (const std::string & text);
-    static std::string  GetModuleName (const std::string & fileName);
+    static void         AddFiles            (const AssemblyResult & result, const std::map<std::string, DebugSourceName> & names,
+                                             DebugFile & file, std::map<std::string, int> & fileIds);
+    static void         AddSegments         (const AssemblyResult & result, DebugFile & file, std::map<size_t, int> & segmentIds);
+    static void         AddLines            (const AssemblyResult & result, const std::map<std::string, int> & fileIds,
+                                             const std::map<size_t, int> & segmentIds, DebugFile & file);
+    static void         AddSymbols          (const AssemblyResult & result, DebugFile & file);
+    static int          FindSegment         (const DebugFile & file, uint32_t address);
+    static void         FormatLinkedRecords (const DebugFile & file, std::string & out);
+    static void         FormatLinkedSymbols (const DebugFile & file, std::string & out);
+    static std::string  FormatIds           (const char * key, const std::vector<int> & ids);
+    static std::string  Quote               (const std::string & text);
+    static std::string  GetModuleName       (const std::string & fileName);
 };

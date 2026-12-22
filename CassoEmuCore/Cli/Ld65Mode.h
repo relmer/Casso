@@ -27,11 +27,13 @@ public:
     //  Where the files and the environment come from. A test sets each one.
     struct Host
     {
-        using ReadFileFn = std::function<bool (const std::string & path, std::string & contents)>;
+        using ReadFileFn  = std::function<bool (const std::string & path, std::string & contents)>;
+        using WriteTextFn = std::function<bool (const std::string & path, const std::string & text)>;
 
         Cc65SearchPaths::Environment   environment;
         Cc65SearchPaths::FileExistsFn  fileExists;
         ReadFileFn                     readFile;
+        WriteTextFn                    writeText;               // the map, label and debug files
         ArtifactSink                 * artifacts = nullptr;     // null writes files, or the disk image
     };
 
@@ -46,13 +48,17 @@ private:
     HRESULT  ReadInputs         (int & exitCode);
     HRESULT  FindInput          (const CommandLineOptions::Ld65Input & input, std::string & path);
     HRESULT  ReadInput          (const CommandLineOptions::Ld65Input & input, const std::string & path, int & exitCode);
+    HRESULT  CheckTextFiles     ();
     HRESULT  CheckOutputs       (const std::vector<Ld65OutputFile> & files);
     HRESULT  WriteOutputs       (const std::vector<Ld65OutputFile> & files);
+    HRESULT  WriteTextFile      (const char * kind, const std::string & path, const std::string & text);
+    HRESULT  WriteTextFiles     (const Ld65LinkOutput & output);
     void     DescribeOutputs    (const std::vector<Ld65OutputFile> & files);
     void     AddError           (const std::string & text, const std::vector<std::string> & details = {});
 
     static CommandLineOptions::Ld65Input::Kind  GetFileKind  (const CommandLineOptions::Ld65Input & input);
     static const char *                         DescribeKind (CommandLineOptions::Ld65Input::Kind kind);
+    bool                                        IsInput      (const std::string & path) const;
     static bool                                 IsSameFile   (const std::string & left, const std::string & right);
 
     const CommandLineOptions  & m_options;

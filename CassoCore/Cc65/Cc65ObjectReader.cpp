@@ -703,7 +703,9 @@ bool Cc65ObjectReader::AreIndicesValid() const
     size_t  lines    = m_object.lineInfos.size();
     size_t  spans    = m_object.spans.size();
     size_t  sections = m_object.sections.size();
-    bool    isValid  = true;
+    size_t  scopes   = m_object.scopes.size();
+    size_t  symbols  = m_object.debugSymbols.size();
+    bool    isValid  = !m_object.files.empty();
 
 
 
@@ -762,12 +764,13 @@ bool Cc65ObjectReader::AreIndicesValid() const
         isValid = isValid && IsSymbolValid (symbol);
         isValid = isValid && ((symbol.flags & Cc65Format::kSymbolIsImport) == 0 || symbol.importId < m_object.imports.size());
         isValid = isValid && ((symbol.flags & Cc65Format::kSymbolIsExport) == 0 || symbol.exportId < m_object.exports.size());
+        isValid = isValid && symbol.owner < ((symbol.flags & Cc65Format::kSymbolCheapLocal) != 0 ? symbols : scopes);
     }
 
     for (const Cc65HllSymbol & symbol : m_object.hllSymbols)
     {
-        isValid = isValid && symbol.name < strings && symbol.type < strings;
-        isValid = isValid && ((symbol.flags & Cc65Format::kHllHasSymbol) == 0 || symbol.symbol < m_object.debugSymbols.size());
+        isValid = isValid && symbol.name < strings && symbol.type < strings && symbol.scope < scopes;
+        isValid = isValid && ((symbol.flags & Cc65Format::kHllHasSymbol) == 0 || symbol.symbol < symbols);
     }
 
     for (const Cc65Assertion & assertion : m_object.assertions)
@@ -778,8 +781,8 @@ bool Cc65ObjectReader::AreIndicesValid() const
 
     for (const Cc65Scope & scope : m_object.scopes)
     {
-        isValid = isValid && scope.name < strings && IsListValid (scope.spans, spans);
-        isValid = isValid && ((scope.flags & Cc65Format::kScopeHasLabel) == 0 || scope.label < m_object.debugSymbols.size());
+        isValid = isValid && scope.name < strings && scope.parent < scopes && IsListValid (scope.spans, spans);
+        isValid = isValid && ((scope.flags & Cc65Format::kScopeHasLabel) == 0 || scope.label < symbols);
     }
 
     return isValid;

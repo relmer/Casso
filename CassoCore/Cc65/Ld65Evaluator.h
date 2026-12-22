@@ -1,6 +1,7 @@
 #pragma once
 
 struct Cc65ExprNode;
+struct Ld65Definition;
 struct Ld65Program;
 struct Ld65Symbol;
 
@@ -22,11 +23,17 @@ class Ld65Evaluator
 public:
     explicit Ld65Evaluator (Ld65Program & program);
 
-    bool     IsConst  (size_t module, int32_t expr);
-    int32_t  Evaluate (size_t module, int32_t expr);
+    bool     IsConst    (size_t module, int32_t expr);
+    int32_t  Evaluate   (size_t module, int32_t expr);
 
     //  What was wrong in the last IsConst or Evaluate, or empty.
     const std::string &  GetProblem() const { return m_problem; }
+
+    //  The value of a symbol's definition.
+    int32_t  EvaluateDefinition (const Ld65Definition & definition);
+
+    //  The segment of an address, or Ld65Segment::kNoSegment for another value.
+    size_t   GetSegment (size_t module, int32_t expr);
 
     //  The symbols of an expression, for messages.
     std::string  DescribeSymbols (size_t module, int32_t expr, bool isUndefinedOnly) const;

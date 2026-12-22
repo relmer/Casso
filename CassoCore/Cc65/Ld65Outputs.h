@@ -23,6 +23,20 @@ struct Ld65OutputFile
 
 
 
+//  Everything that one link writes. The texts are empty unless the input has
+//  their options.
+struct Ld65LinkOutput
+{
+    std::vector<Ld65OutputFile>  files;
+    std::string                  map;
+    std::string                  labels;
+    std::string                  debug;
+};
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Ld65Outputs

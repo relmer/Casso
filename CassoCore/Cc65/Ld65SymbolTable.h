@@ -15,6 +15,8 @@ struct Ld65Definition
     int32_t                value       = 0;
     Byte                   addressSize = Cc65Format::kAddressAbsolute;
     std::vector<uint32_t>  lines;
+    bool                   isLabel     = false;     // an address, and not another value
+    bool                   hasCondes   = false;     // is in a table of constructors or the like
 };
 
 
@@ -26,6 +28,7 @@ struct Ld65Reference
     size_t                 module      = 0;
     Byte                   addressSize = Cc65Format::kAddressAbsolute;
     std::vector<uint32_t>  lines;
+    const Cc65Import     * source      = nullptr;   // in the module's object
 };
 
 
@@ -71,6 +74,9 @@ public:
 
     Ld65Symbol              &  GetSymbol  (size_t index) { return m_symbols[index]; }
     std::deque<Ld65Symbol>  &  GetSymbols ()             { return m_symbols; }
+
+    //  In alphabetical order.
+    std::vector<const Ld65Symbol *>  GetSorted () const;
 
 private:
     std::deque<Ld65Symbol>                   m_symbols;

@@ -24,8 +24,9 @@ class  Ld65Report;
 class Ld65Linker
 {
 public:
-    //  False when the report has an error. `files` is empty then.
-    static bool  TryLink (const Ld65LinkInput & input, const Ld65Config & config, std::vector<Ld65OutputFile> & files, Ld65Report & report);
+    //  False when the report has an error. `output` is empty then, except for
+    //  the map of a program that is too large for a memory area.
+    static bool  TryLink (const Ld65LinkInput & input, const Ld65Config & config, Ld65LinkOutput & output, Ld65Report & report);
 
 private:
     //  An assertion's action, as it is in the object.
@@ -39,7 +40,7 @@ private:
 
     Ld65Linker (const Ld65LinkInput & input, const Ld65Config & config, Ld65Report & report);
 
-    bool  TryLink             (std::vector<Ld65OutputFile> & files);
+    bool  TryLink             (Ld65LinkOutput & output);
     void  AddCommandLine      ();
     void  AddConfigSymbols    (bool isWeak);
     void  CheckAssertions     (Ld65Evaluator & evaluator);
@@ -47,6 +48,8 @@ private:
     void  ReportDuplicates    ();
     void  ReportUnresolved    ();
     bool  HasOutput           () const;
+    void  WriteTexts          (Ld65Evaluator & evaluator, Ld65LinkOutput & output);
+    bool  IsOnlyTooLarge      ();
 
     static const char *  DescribeAddressSize (Byte size);
 

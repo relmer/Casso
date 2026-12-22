@@ -100,7 +100,8 @@ void Ld65Placement::AssignSegments()
 
         if (entry.segment != Ld65Segment::kNoSegment)
         {
-            m_program.segments[entry.segment].fillValue = placement.fillValue;
+            m_program.segments[entry.segment].fillValue  = placement.fillValue;
+            m_program.segments[entry.segment].isReadOnly = placement.IsReadOnly();
             m_program.areas[placement.runArea].entries.push_back (entry);
 
             if (placement.loadArea != placement.runArea)

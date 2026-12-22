@@ -388,7 +388,9 @@ namespace Ld65LinkTests
         {
             Ld65ConfigParser::Settings  settings;
             Ld65Config                  config;
+            Ld65LinkOutput              output;
             bool                        isParsed = false;
+            bool                        isLinked = false;
 
 
 
@@ -410,7 +412,10 @@ namespace Ld65LinkTests
 
             Assert::IsTrue (isParsed, Widen (report.GetText()).c_str());
 
-            return Ld65Linker::TryLink (input, config, files, report);
+            isLinked = Ld65Linker::TryLink (input, config, output, report);
+            files    = output.files;
+
+            return isLinked;
         }
 
 
@@ -663,6 +668,35 @@ namespace Ld65LinkTests
 
 
 
+        TEST_METHOD (TheMapLabelAndDebugFilesAreWritten)
+        {
+            Assert::AreEqual (0, Run ({ "-C", "apple2-asm.cfg", "-m", "game.map", "-Lngame.lbl", "--dbgfile", "game.dbg", "a.o" }));
+            Assert::IsTrue (m_texts["game.map"].starts_with ("Modules list:\n-------------\na.o:\n    CODE "), Widen (m_texts["game.map"]).c_str());
+            Assert::IsTrue (m_texts.contains ("game.lbl"));
+            Assert::IsTrue (m_texts["game.dbg"].starts_with ("version\tmajor=2,minor=0\n"));
+
+            Assert::AreEqual (2, Run ({ "-C", "apple2-asm.cfg", "-m", "A.O", "a.o" }));
+            Assert::IsTrue (m_messages.find ("The output file \"A.O\" is an input file too") != std::string::npos, Widen (m_messages).c_str());
+            Assert::IsFalse (m_sink.isWritten);
+
+            Assert::AreEqual (2, Run ({ "-C", "apple2-asm.cfg", "--dbgfile", "locked", "a.o" }));
+            Assert::IsTrue (m_messages.find ("The debug file \"locked\" can't be written") != std::string::npos, Widen (m_messages).c_str());
+        }
+
+
+
+        TEST_METHOD (AProgramThatIsTooLargeHasAShortMap)
+        {
+            m_files["small.cfg"] = "MEMORY { M: start=$1000, size=2; }\nSEGMENTS { CODE: load=M; }";
+
+            Assert::AreEqual (3, Run ({ "-C", "small.cfg", "-m", "game.map", "a.o" }));
+            Assert::IsFalse (m_sink.isWritten);
+            Assert::IsTrue (m_texts["game.map"].find ("CODE                  001000  001002  000003  00001") != std::string::npos, Widen (m_texts["game.map"]).c_str());
+            Assert::IsTrue (m_texts["game.map"].find ("Exports") == std::string::npos);
+        }
+
+
+
         TEST_METHOD (LinkErrorsAndWarningsSetTheExitCode)
         {
             m_objects["b.o"] = AssembleBytes (" .import missing\n jsr missing\n");
@@ -696,11 +730,6 @@ namespace Ld65LinkTests
                 { { "-t", "none", "-u", "a:x", "a.o" },      "-u a:x has an unknown address size" },
                 { { "-t", "none", "--on-change", "x", "a.o" }, "unknown value for --on-change" },
                 { { "-t", "none", "a.o", "-o" },             "-o needs a value" },
-                { { "-t", "none", "-m", "map", "a.o" },      "-m is not supported" },
-                { { "-t", "none", "--mapfile", "m", "a.o" }, "--mapfile is not supported" },
-                { { "-t", "none", "-Ln", "lbl", "a.o" },     "-Ln is not supported" },
-                { { "-t", "none", "-vm", "a.o" },            "-vm is not supported" },
-                { { "-t", "none", "--dbgfile", "d", "a.o" }, "--dbgfile is not supported" },
                 { { "-t", "none", "--module-id", "1", "a.o" }, "--module-id is not supported" },
                 { { "-t", "none", "a.o", "-(" },             "--start-group and --end-group are not in pairs" },
                 { { "-t", "none", "a.o", "-)" },             "--start-group and --end-group are not in pairs" },
@@ -803,11 +832,13 @@ namespace Ld65LinkTests
             }
 
             m_messages.clear();
+            m_texts.clear();
             m_sink           = MemorySink();
             host.environment = m_environment;
             host.artifacts   = &m_sink;
             host.fileExists  = [this] (const std::string & path) { return m_files.contains (path); };
             host.readFile    = [this] (const std::string & path, std::string & contents) { contents = m_files[path]; return true; };
+            host.writeText   = [this] (const std::string & path, const std::string & text) { m_texts[path] = text; return path != "locked"; };
 
             Ld65Mode::Run (options, host, exitCode, m_messages);
 
@@ -819,6 +850,7 @@ namespace Ld65LinkTests
         MemorySink                                m_sink;
         Cc65SearchPaths::Environment              m_environment;
         std::map<std::string, std::string>        m_files;
+        std::map<std::string, std::string>        m_texts;        // the text files written
         std::map<std::string, std::vector<Byte>>  m_objects;
         std::string                               m_messages;
     };

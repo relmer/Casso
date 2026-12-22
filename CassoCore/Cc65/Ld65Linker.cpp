@@ -4,11 +4,16 @@
 #include "Cc65/Ld65CondesTables.h"
 #include "Cc65/Ld65Config.h"
 #include "Cc65/Ld65Evaluator.h"
+#include "Cc65/Ld65DebugFile.h"
+#include "Cc65/Ld65LabelFile.h"
 #include "Cc65/Ld65LinkInput.h"
+#include "Cc65/Ld65MapFile.h"
 #include "Cc65/Ld65ModuleLoader.h"
 #include "Cc65/Ld65Placement.h"
 #include "Cc65/Ld65Report.h"
 #include "Cc65/Ld65SectionList.h"
+#include "Debugger/DebugFile.h"
+#include "Debugger/DebugFileWriter.h"
 
 
 
@@ -18,18 +23,22 @@
 //
 //  Ld65Linker::TryLink
 //
+//  A program that is too large has a map and no other output.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Ld65Linker::TryLink (const Ld65LinkInput & input, const Ld65Config & config, std::vector<Ld65OutputFile> & files, Ld65Report & report)
+bool Ld65Linker::TryLink (const Ld65LinkInput & input, const Ld65Config & config, Ld65LinkOutput & output, Ld65Report & report)
 {
     Ld65Linker  linker (input, config, report);
-    bool        isLinked = linker.TryLink (files);
+    bool        isLinked = linker.TryLink (output);
 
 
 
     if (!isLinked)
     {
-        files.clear();
+        output.files.clear();
+        output.labels.clear();
+        output.debug.clear();
     }
 
     return isLinked;
@@ -65,7 +74,7 @@ Ld65Linker::Ld65Linker (const Ld65LinkInput & input, const Ld65Config & config, 
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Ld65Linker::TryLink (std::vector<Ld65OutputFile> & files)
+bool Ld65Linker::TryLink (Ld65LinkOutput & output)
 {
     Ld65SectionList   sections  (m_program, m_report);
     Ld65CondesTables  condes    (m_program, m_config, sections);
@@ -102,9 +111,19 @@ bool Ld65Linker::TryLink (std::vector<Ld65OutputFile> & files)
         ReportDuplicates();
     }
 
+    if (m_input.hasMapFile && IsOnlyTooLarge())
+    {
+        output.map = Ld65MapFile (m_program, evaluator, m_input.configPath, m_input.isVerboseMap).WriteShort();
+    }
+
     if (!m_report.HasErrors())
     {
-        files = outputs.Write();
+        output.files = outputs.Write();
+    }
+
+    if (!m_report.HasErrors())
+    {
+        WriteTexts (evaluator, output);
     }
 
     return !m_report.HasErrors();
@@ -355,4 +374,59 @@ const char * Ld65Linker::DescribeAddressSize (Byte size)
     }
 
     return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Linker::WriteTexts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ld65Linker::WriteTexts (Ld65Evaluator & evaluator, Ld65LinkOutput & output)
+{
+    if (m_input.hasMapFile)
+    {
+        output.map = Ld65MapFile (m_program, evaluator, m_input.configPath, m_input.isVerboseMap).Write();
+    }
+
+    if (m_input.hasLabelFile)
+    {
+        output.labels = Ld65LabelFile (m_program, evaluator).Write();
+    }
+
+    if (m_input.hasDebugFile)
+    {
+        output.debug = DebugFileWriter::FormatLinked (Ld65DebugFile (m_program, m_input, evaluator).Build());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Linker::IsOnlyTooLarge
+//
+//  ld65 writes the map of a program that does not fit, so its segments can be
+//  moved. A program with another error has no map.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ld65Linker::IsOnlyTooLarge()
+{
+    bool  isTooLarge = std::ranges::any_of (m_program.areas, [] (const Ld65Area & area) { return area.isOverflowed; });
+    bool  isPlaced   = std::ranges::all_of (m_program.areas, [] (const Ld65Area & area) { return area.isPlaced; });
+    bool  hasSymbols = std::ranges::all_of (m_program.symbols.GetSymbols(), [&] (const Ld65Symbol & symbol)
+    {
+        return symbol.definitions.size() == 1 || (symbol.definitions.empty() && (symbol.references.empty() || !HasOutput()));
+    });
+
+
+
+    return isTooLarge && isPlaced && hasSymbols;
 }

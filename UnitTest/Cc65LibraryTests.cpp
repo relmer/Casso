@@ -417,6 +417,8 @@ namespace Cc65LibraryTests
         {
             Ld65ConfigParser::Settings  settings;
             Ld65Config                  config;
+            Ld65LinkOutput              output;
+            bool                        isLinked = false;
 
 
 
@@ -425,7 +427,10 @@ namespace Cc65LibraryTests
 
             Assert::IsTrue (Ld65ConfigParser::TryParse ("MEMORY { M: start=$1000, size=$100; }\nSEGMENTS { CODE: load=M; }", settings, config, report));
 
-            return Ld65Linker::TryLink (input, config, files, report);
+            isLinked = Ld65Linker::TryLink (input, config, output, report);
+            files    = output.files;
+
+            return isLinked;
         }
 
 

@@ -75,3 +75,29 @@ bool Ld65SymbolTable::IsUnresolved (const std::string & name) const
 
     return found != m_indices.end() && !m_symbols[found->second].IsDefined() && !m_symbols[found->second].references.empty();
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65SymbolTable::GetSorted
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<const Ld65Symbol *> Ld65SymbolTable::GetSorted() const
+{
+    std::vector<const Ld65Symbol *>  sorted;
+
+
+
+    for (const Ld65Symbol & symbol : m_symbols)
+    {
+        sorted.push_back (&symbol);
+    }
+
+    std::ranges::sort (sorted, {}, [] (const Ld65Symbol * symbol) { return std::string_view (symbol->name); });
+
+    return sorted;
+}

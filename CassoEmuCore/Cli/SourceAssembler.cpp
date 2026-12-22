@@ -39,6 +39,7 @@ void SourceAssembler::AddObjectFileFacts (const std::string & inputFile, Ca65Set
     if (!error)
     {
         settings.sourceTime = (uint32_t) duration_cast<seconds> (clock_cast<system_clock> (written).time_since_epoch()).count();
+        settings.sourceSize = (uint32_t) std::filesystem::file_size (inputFile, error);
     }
 }
 

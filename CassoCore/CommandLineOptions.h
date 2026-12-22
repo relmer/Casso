@@ -635,6 +635,10 @@ struct CommandLineOptions
         std::vector<std::string>                      configFolders;     // --cfg-path
         std::vector<std::string>                      objectFolders;     // --obj-path
         std::vector<std::string>                      libraryFolders;    // -L
+        std::string                                   mapFile;           // -m
+        std::string                                   labelFile;         // -Ln
+        std::string                                   debugFile;         // --dbgfile
+        bool                                          isVerboseMap    = false;     // -vm
         std::vector<std::pair<std::string, int32_t>>  definitions;       // -D
         std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
         bool                                          hasStartAddress = false;

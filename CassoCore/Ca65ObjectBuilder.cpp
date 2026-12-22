@@ -131,6 +131,7 @@ void Ca65ObjectBuilder::AddFiles()
     GetFile ({});
 
     m_object.files[0].modified = m_context.options.ca65.sourceTime;
+    m_object.files[0].size     = m_context.options.ca65.sourceSize;
 }
 
 

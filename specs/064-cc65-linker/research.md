@@ -107,18 +107,36 @@ the checker for what Casso writes.
 ## R-009 Debug file
 
 - **Decision**: Build a `DebugFile` from the link result (files, modules,
-  segments with their final addresses, spans, lines, scopes and symbols) and
-  format it with `DebugFileWriter::Format`.
+  libraries, segments with their final addresses, spans, lines, scopes,
+  symbols, C symbols and C types) and format it with
+  `DebugFileWriter::FormatLinked`. It has ld65's order of records and forms
+  of numbers. `Format` is for the files of `as65` and `merlin`, which have a
+  SHA-1 for each source.
 - **Rationale**: 035 has the writer and the debugger's reader. One format
   implementation.
 - **Alternatives considered**: A second writer in the linker.
+- **Ids**: the records of a module are after those of the modules before it.
+  The files are in the order in which their names first appear in the string
+  tables of all the modules read, with the modules of a library that are not
+  linked. The spans of a line or scope are in reverse order.
+- **Paths**: ld65 does not escape a backslash in a path. The debugger's
+  reader takes `\\` and `\"` as escapes, and any other backslash as text.
 
 ## R-010 Map and label files
 
 - **Decision**: The same sections and values as ld65: modules with segment
   sizes, the segment list, exports by title and by value, imports. Label
-  files in VICE format. Text with the tool's title or version can differ.
+  files in VICE format. `-vm` adds empty segments and symbols without a
+  reference to the map.
 - **Rationale**: Scripts read these files by content.
+- **Order**: exports with equal values are in the order that results from the C
+  library's `qsort`. The imports of a symbol have the last module first.
+- **A program that is too large for a memory area**: ld65 writes the modules
+  and segments to the map, and no other file. So does Casso.
+- **Labels**: the exports, then the labels of modules with debug data. A
+  label that several scopes have with one expression is written once.
+  Characters other than letters, digits and underscores become underscores,
+  except a first `@` or `?`.
 
 ## R-011 `cl65`
 
@@ -230,8 +248,16 @@ Different:
 - A number on the command line with other characters after it is an error.
   ld65 reads the start of it.
 - `-t` for a target without a built-in configuration is an error.
-- An option ld65 has and Casso does not is an error. Map, label and debug
-  files are added by later tasks.
+- An option ld65 has and Casso does not is an error.
+- When no memory area has a file, an undefined symbol is not an error. An
+  export calculated from one has 0 for it in the map, label and debug files.
+  ld65 ends with an internal error when it writes one of those files.
+- In the map, a line of a built-in configuration has the configuration's
+  title in place of a path, and the line numbers are those of Casso's text.
+- In an object file from Casso, an included file has the size and time 0, so
+  its `file` line in the debug file has them too.
+- With an overflow, ld65 writes the map before the error only when there is
+  no failed assertion with an `error` action. Casso writes it in both cases.
 - ld65 ends with an internal error when a library in a group is not used and
   another one is after it. Casso links the program.
 - Casso reads every module of a library, and one damaged module is an error.

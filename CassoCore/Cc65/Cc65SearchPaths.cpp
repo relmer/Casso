@@ -77,7 +77,9 @@ std::vector<std::string> Cc65SearchPaths::GetFolders (Kind kind) const
 
         if (place.kind == kind && !m_environment.home.empty())
         {
-            folders.push_back (m_environment.home + "/" + place.homeFolder);
+            bool  isEnded = m_environment.home.ends_with ('/') || m_environment.home.ends_with ('\\');
+
+            folders.push_back (m_environment.home + (isEnded ? "" : "/") + place.homeFolder);
         }
     }
 

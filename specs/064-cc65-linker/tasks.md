@@ -67,10 +67,10 @@
 
 ## Phase 6: Map, label and debug files (US2 scenarios 6 and 7)
 
-- [ ] T035 [US2] Write the map file and the VICE label file in `CassoCore/Cc65/Ld65Outputs.cpp` (research R-010)
-- [ ] T036 [US2] Build a `DebugFile` from the link result in `CassoCore/Cc65/Ld65DebugFile.cpp` and format it with `DebugFileWriter::Format` (research R-009)
-- [ ] T037 [P] [US2] Add `UnitTest/Ld65OutputTests.cpp`: map, label and debug file content, and a debug file read back through `DebugFileReader`
-- [ ] T038 [US2] Gate: a debug file from a two-module program loads in the debugger with lines and symbols for both modules
+- [x] T035 [US2] Write the map file in `CassoCore/Cc65/Ld65MapFile.cpp` and the VICE label file in `CassoCore/Cc65/Ld65LabelFile.cpp` (research R-010)
+- [x] T036 [US2] Build a `DebugFile` from the link result in `CassoCore/Cc65/Ld65DebugFile.cpp` and format it with `DebugFileWriter::FormatLinked` (research R-009)
+- [x] T037 [P] [US2] Add `UnitTest/Ld65OutputTests.cpp`: map, label and debug file content, and a debug file read back through `DebugFileReader`
+- [x] T038 [US2] Gate: a debug file from a two-module program loads in the debugger with lines and symbols for both modules
 
 ## Phase 7: User Story 4 - Build in one step (P2)
 

@@ -100,8 +100,9 @@ void Ld65Program::AddLinkerAddress (const std::string & name, size_t area, uint3
     sum.left  = AddLinkerNode (Cc65Format::kExprMemArea, area);
     sum.right = linkerObject.AddExpr (literal);
 
-    definition.expr  = linkerObject.AddExpr (sum);
-    definition.lines = lines;
+    definition.expr    = linkerObject.AddExpr (sum);
+    definition.lines   = lines;
+    definition.isLabel = true;
 
     symbols.AddDefinition (name, std::move (definition));
 }

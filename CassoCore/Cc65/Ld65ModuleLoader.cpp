@@ -191,7 +191,7 @@ size_t Ld65ModuleLoader::AddSymbols (const Cc65Object & object, const Cc65Librar
             const std::string      & name  = object.GetString (import.name);
             std::vector<uint32_t>    lines = !import.referenceLines.empty() ? import.referenceLines : import.definitionLines;
 
-            m_program.symbols.AddReference (name, { module, import.addressSize, std::move (lines) });
+            m_program.symbols.AddReference (name, { module, import.addressSize, std::move (lines), &import });
             m_program.modules[module].symbols.push_back (m_program.symbols.GetIndex (name));
         }
 
@@ -224,6 +224,8 @@ void Ld65ModuleLoader::AddExport (size_t module, const Cc65Symbol & symbol)
     definition.module      = module;
     definition.addressSize = symbol.addressSize;
     definition.lines       = symbol.definitionLines;
+    definition.isLabel     = (symbol.flags & Cc65Format::kSymbolIsLabel) != 0;
+    definition.hasCondes   = !symbol.condes.empty();
 
     if ((symbol.flags & Cc65Format::kSymbolIsExpr) != 0)
     {
