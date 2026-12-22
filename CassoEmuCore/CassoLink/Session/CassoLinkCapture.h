@@ -370,6 +370,7 @@ private:
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
     static bool               IsAddressPrologAt    (std::span<const Byte> revolution, size_t at);
     static void               MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak);
+    static std::vector<bool>  FindProtectedEndings (const std::vector<Byte> & bytes);
     static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);

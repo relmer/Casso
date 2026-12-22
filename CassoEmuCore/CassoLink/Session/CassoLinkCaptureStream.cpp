@@ -746,13 +746,18 @@ bool CassoLinkCapture::CollectMarks (const Position & position, Stream & outStre
 //  an address field on track 0, and a drive reads E2 there on about half its
 //  passes and a different E_ byte on the rest. Written as weak, the byte is
 //  never E2 and the disk doesn't boot. A stretch of weak bytes is left weak,
-//  since a protection there checks that the bytes change.
+//  since a protection there checks that the bytes change. So is a byte after
+//  the first of a protected ending (FindProtectedEndings), where Ultima IV
+//  has its weak bits. Reads at kZeroBitDelay are counted with the whole
+//  reads: three whole reads are too few to find the most common value, and
+//  a lone byte is read the same way at either delay.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak)
 {
-    size_t  n = ioBytes.size();
+    size_t             n          = ioBytes.size();
+    std::vector<bool>  protection = FindProtectedEndings (ioBytes);
 
 
 
@@ -763,7 +768,7 @@ void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::ve
         int   second      = 0;
         Byte  value       = 0;
 
-        if (!ioWeak[at] || ioWeak[(at + n - 1) % n] || ioWeak[(at + 1) % n])
+        if (!ioWeak[at] || protection[at] || ioWeak[(at + n - 1) % n] || ioWeak[(at + 1) % n])
         {
             continue;
         }
@@ -819,8 +824,35 @@ void CassoLinkCapture::KeepSteadyBytes (const Position & position, const std::ve
 
 void CassoLinkCapture::MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak)
 {
-    size_t  n     = bytes.size();
-    size_t  field = 3 + s_kAddressNibbles;
+    std::vector<bool>  endings = FindProtectedEndings (bytes);
+
+
+
+    for (size_t at = 0; at < endings.size(); at++)
+    {
+        ioWeak[at] = ioWeak[at] || (endings[at] && differing[at] > 0);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindProtectedEndings
+//
+//  For each byte, whether it is one of a protection's after an address
+//  field: after a field whose ending isn't DE AA, the bytes from the
+//  ending's second up to the next sync byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> CassoLinkCapture::FindProtectedEndings (const std::vector<Byte> & bytes)
+{
+    size_t             n       = bytes.size();
+    size_t             field   = 3 + s_kAddressNibbles;
+    std::vector<bool>  endings (n, false);
 
 
 
@@ -832,11 +864,11 @@ void CassoLinkCapture::MarkProtectedEndings (const std::vector<Byte> & bytes, co
 
         for (size_t k = 1; isProtected && k < s_kSpliceBytes && (bytes[(ending + k) % n] | 0x80) != s_kSyncByte; k++)
         {
-            size_t  each = (ending + k) % n;
-
-            ioWeak[each] = ioWeak[each] || differing[each] > 0;
+            endings[(ending + k) % n] = true;
         }
     }
+
+    return endings;
 }
 
 
