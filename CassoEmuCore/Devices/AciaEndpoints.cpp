@@ -53,17 +53,13 @@ void AciaLoopbackEndpoint::OnModemControlChanged (bool dtr, bool rts)
 //  A byte sent while the line is down was already in the shift register
 //  when it dropped, so there is room for it above the busy mark. A byte that
 //  arrives at a full ring is dropped, as a byte sent into a real printer's
-//  full buffer is. A printer set to add a line feed after a carriage return,
-//  as the ImageWriter II's switch SW1-8 does, puts one in the ring after
-//  each carriage return.
+//  full buffer is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void AciaPrinterEndpoint::OnByteTransmitted (Byte value)
 {
-    static constexpr Byte  s_kCR  = 0x0D;
-    static constexpr Byte  s_kLF  = 0x0A;
-    bool                   pushed = false;
+    bool  pushed = false;
 
 
 
@@ -74,12 +70,6 @@ void AciaPrinterEndpoint::OnByteTransmitted (Byte value)
 
     pushed = m_ring->TryPush (value);
     IGNORE_RETURN_VALUE (pushed, false);
-
-    if (m_addLineFeed && (value & 0x7F) == s_kCR)
-    {
-        pushed = m_ring->TryPush (s_kLF);
-        IGNORE_RETURN_VALUE (pushed, false);
-    }
 
     Update();
 }

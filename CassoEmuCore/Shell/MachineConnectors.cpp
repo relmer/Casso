@@ -375,15 +375,11 @@ Error:
 //  the one ring. The printer starts ready, so its lines are raised here: a
 //  modem or a TCP link before it can have left them low.
 //
-//  The //c's port 2 firmware sends no line feed after a carriage return, so
-//  the printer there is set to add one, as its switch SW1-8 would be.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineConnectors::AttachSerialPrinter (int port)
 {
-    bool                                  addLf   = port == 2 && !m_serialOnCard[(size_t) port];
-    std::unique_ptr<AciaPrinterEndpoint>  printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing, addLf);
+    std::unique_ptr<AciaPrinterEndpoint>  printer = std::make_unique<AciaPrinterEndpoint> (m_serialPorts[(size_t) port], &m_printerRing);
     AciaPrinterEndpoint                 * raw     = printer.get();
 
 
