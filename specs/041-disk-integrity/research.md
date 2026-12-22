@@ -2382,3 +2382,13 @@ With a queue that runs nothing until the test drains it: a spin-down save is pos
 **Saves posted without a wait:** the spin-down (`SaveAllUnlessHeld`), the soft reset and the power cycle. **Finished in the completion:** an eject, and the insert command's mount (`DiskManager::StartMountInSlot6`). **The reload** posts its file work as one job per bay.
 
 **Saves the caller waits for**, with their file work on the I/O thread and at most 30 s: the machine switch's `FlushAll`, the state load's `MountRestored`, the remount after a switch, the startup mounts, both write-protect changes, salvage, the copy an answer chooses, shutdown and the update installer's save. Each changes the machine as a whole or follows a dialog, and runs once per user action.
+
+### Decisions (owner, 2026-12-21)
+
+**The machine switch and the state load run on the CPU thread.** The machine is torn down while they run, so no guest code is stalled. The window thread does not wait for the slow parts: the automatic state's write, `FlushAll`, the remount and `ResumeAutoState` run outside the lifetime lock in `MachineManager::SwitchMachine`, and the window thread's readers take that lock with `try_to_lock`. The lock covers the teardown and `BuildMachineDevices`, which reads ROM files and no disk image. `ShellControllers::SyncJoyport` is the one reader that blocks on the lock, for at most one rebuild.
+
+**The startup mounts run on the CPU thread.** Emulation has not started, and the door sounds depend on the mounts running in order.
+
+**The stats in `IsRecoveryCopyIntact` run on the CPU thread.** They run only for an image that fails to serialize.
+
+**The wait for the guest's copy in a conflict moves to the I/O queue** (tasks.md T158). It is the one wait left that stalls a running machine. The drive is blocked while the copy runs, so a guest write cannot land between the copy and the repoint.
