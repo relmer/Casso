@@ -40,11 +40,11 @@ public:
     //  A key for what is mapped at an address, for a call frame's site: the
     //  region, and for slot ROM in $C800-$CFFF the slot whose expansion ROM
     //  is selected. Never 0, which is unknown.
-    uint16_t          GetSourceKey  (Word address) const;
-    static uint16_t   MakeSourceKey (MemoryRegion region, Word address, int slot);
-    void          CopyAll        (DebugMemoryImage & image) const;
-    void          GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
-    bool          TrySelectSpace (const std::string & word);
+    uint16_t         GetSourceKey   (Word address) const;
+    static uint16_t  MakeSourceKey  (MemoryRegion region, Word address, int slot);
+    void             CopyAll        (DebugMemoryImage & image) const;
+    void             GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    bool             TrySelectSpace (const std::string & word);
 
 private:
     static constexpr Word    kIoFirst      = 0xC000;
