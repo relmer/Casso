@@ -26,6 +26,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //    idle       the prompt's keyboard poll
 //    writes     STA $1000,X / INX / BNE
 //    lcflip     two language card bank switches and a JMP
+//    romflip    the card between its ROM and its RAM
 //    lcwrites   STA $D000,X / INX / BNE with the card write-enabled
 //    calls      a JSR/RTS loop
 //    auxflip    RAMWRT on and off, which remaps $0200-$BFFF each time
@@ -245,6 +246,7 @@ namespace DebuggerClosedCostTests
                 { "idle",     5'000'000, false, {} },
                 { "writes",   5'000'000, false, { 0xA2, 0x00, 0x9D, 0x00, 0x10, 0xE8, 0xD0, 0xFA, 0x4C, 0x02, 0x03 } },
                 { "lcflip",   1'000'000, false, { 0xAD, 0x80, 0xC0, 0xAD, 0x88, 0xC0, 0x4C, 0x00, 0x03 } },
+                { "romflip",  1'000'000, false, { 0xAD, 0x82, 0xC0, 0xAD, 0x80, 0xC0, 0x4C, 0x00, 0x03 } },
                 { "lcwrites", 5'000'000, false, { 0xAD, 0x83, 0xC0, 0xAD, 0x83, 0xC0, 0xA2, 0x00, 0x9D, 0x00, 0xD0, 0xE8, 0xD0, 0xFA, 0x4C, 0x08, 0x03 } },
                 { "calls",    5'000'000, false, { 0x20, 0x06, 0x03, 0x4C, 0x00, 0x03, 0x60 } },
                 { "auxflip",  1'000'000, false, { 0x8D, 0x05, 0xC0, 0x8D, 0x04, 0xC0, 0x4C, 0x00, 0x03 } },
