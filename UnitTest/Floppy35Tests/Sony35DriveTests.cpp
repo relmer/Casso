@@ -538,6 +538,52 @@ public:
     }
 
 
+    //  THE CONTROLLER'S CELLS ARE CONSECUTIVE: the controller starts its cells
+    //  when it enables the drive, partway through one of the turning disk's,
+    //  and no cell is passed over between two of them.
+    TEST_METHOD (Advance_AfterAnEnablePartwayThroughACell_PassesOverNoCell)
+    {
+        constexpr size_t    kCells  = 500;
+        constexpr uint64_t  kSpanNs = 1500;
+
+        FakeDiskFileIo     io;
+        Sony35Drive        drive (0);
+        std::vector<Byte>  track (Gcr35Track::GetTrackBits (0));
+        std::vector<Byte>  read;
+        uint64_t           carry = 0;
+
+
+
+        Insert (io, drive, Gcr35Track::kBlocksTwoSides, 0x3C);
+        Command (drive, kCmdMotorOn);
+
+        //  A whole turn, which leaves the head where it started.
+        for (Byte & bit : track)
+        {
+            bit = drive.ReadCell (0);
+        }
+
+        drive.SetEnabled (false);
+        drive.Advance (kSpanNs);
+        drive.SetEnabled (true);
+
+        while (read.size() < kCells)
+        {
+            drive.Advance (kSpanNs);
+            carry += kSpanNs;
+
+            if (carry >= Sony35Drive::kCellNs)
+            {
+                carry -= Sony35Drive::kCellNs;
+                read.push_back (drive.ReadCell (0));
+            }
+        }
+
+        track.resize (kCells);
+        Assert::IsTrue (read == track);
+    }
+
+
     static void InsertWoz (FakeDiskFileIo & io, Sony35Drive & drive, const std::vector<Byte> & woz)
     {
         std::wstring  error;
