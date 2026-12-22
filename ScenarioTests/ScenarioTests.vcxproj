@@ -282,6 +282,7 @@
     <ClCompile Include="BlankProDosBootTests.cpp" />
     <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="ProDosDeleteBootTests.cpp" />
+    <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
     <ClCompile Include="SiderInstallTests.cpp" />
