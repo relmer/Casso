@@ -49,13 +49,14 @@ namespace DebuggerTests
         class CountingDevice : public MemoryDevice
         {
         public:
-            int  reads  = 0;
-            int  writes = 0;
+            int   reads  = 0;
+            int   writes = 0;
+            Word  end    = 0xC0FF;
 
             Byte Read  (Word) override        { ++reads; return 0x5A; }
             void Write (Word, Byte) override  { ++writes; }
             Word GetStart() const override    { return 0xC000; }
-            Word GetEnd() const override      { return 0xC0FF; }
+            Word GetEnd() const override      { return end; }
             void Reset() override             {}
         };
 
@@ -282,6 +283,50 @@ namespace DebuggerTests
             Assert::AreEqual (1, sink.writes, L"cleared");
             Assert::AreEqual (3, device.reads);
             Assert::AreEqual (3, device.writes);
+        }
+
+
+
+        //  A listener gets the reads or writes it takes and no others, in its
+        //  pages and outside them, and the device gets every access.
+        TEST_METHOD (AnIoListenerGetsOnlyTheAddressesItTakes)
+        {
+            MemoryBus       bus;
+            CountingDevice  device;
+            CountingIoSink  speaker;
+            CountingIoSink  board;
+            IoAccessFilter  speakerFilter;
+            IoAccessFilter  boardFilter;
+
+
+
+            device.end = 0xC4FF;
+            speakerFilter.AddReads (0xC030, 0xC03F);
+            boardFilter.AddWrites  (0xC400, 0xC4FF);
+            bus.AddDevice (&device);
+            bus.SetIoAccessSink (ObserverSlot::Panel,   &speaker, speakerFilter);
+            bus.SetIoAccessSink (ObserverSlot::History, &board,   boardFilter);
+
+            for (Word address : { (Word) 0xC000, (Word) 0xC030, (Word) 0xC0FF })
+            {
+                bus.ReadByte  (address);
+                bus.WriteByte (address, 0);
+            }
+
+            Assert::AreEqual (1, speaker.reads,  L"the one read of $C030");
+            Assert::AreEqual (0, speaker.writes, L"it takes no writes");
+            Assert::AreEqual (0, board.reads + board.writes);
+            Assert::AreEqual (3, device.reads);
+            Assert::AreEqual (3, device.writes);
+
+            bus.WriteByte (0xC400, 0);
+            Assert::AreEqual (1, board.writes);
+
+            bus.SetIoAccessSink (ObserverSlot::Panel, nullptr, IoAccessFilter());
+            bus.ReadByte  (0xC030);
+            bus.WriteByte (0xC4FF, 0);
+            Assert::AreEqual (1, speaker.reads, L"cleared");
+            Assert::AreEqual (2, board.writes,  L"set while the other is cleared");
         }
 
 

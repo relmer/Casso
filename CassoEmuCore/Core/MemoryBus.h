@@ -279,7 +279,7 @@ private:
     void StoreToPage      (Byte * page, Word address, Byte value);
     bool IsIoObserved     (Word address, Byte value);
     void PublishPage      (int pageIndex);
-    void UpdateReporting  ();
+    void UpdateReporting  (int pageIndex);
     void ReportAccess     (Word address, Byte value, BusAccess access, std::optional<Byte> previous);
     void ReportIoAccess   (Word address, Byte value, bool isWrite);
 
@@ -353,9 +353,11 @@ private:
     bool                    m_traceAllPages          = false;
     int                     m_watchedPageCount       = 0;     // the true entries of m_pathWatched
 
-    // Whether any page is watched or any I/O listener is set: the one test an
-    // access with no published page makes for both.
-    bool                    m_isReporting            = false;
+    // Whether a page is watched or an I/O listener takes reads, or writes, of
+    // an address in it: the one test an access with no published page makes
+    // for both. The other pages cost what they do with nothing watched.
+    bool                    m_areReadsReported [0x100] = {};
+    bool                    m_areWritesReported[0x100] = {};
 
     // The I/O listeners, their filters by slot, and the filters' union, which
     // the access paths test. The filters by slot are on the heap: a kilobyte
