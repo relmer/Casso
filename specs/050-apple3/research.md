@@ -681,8 +681,41 @@ at page `$00`. `/DMAOK` is also asserted for page `$F9` with the alternate
 stack selected. The driver runs with the primary stack, so that case is not
 emulated.
 
-*Size.* `.PROFILE` 1.30 has a fixed size of 9,728 blocks in its device
-information block, and does not read the size of the drive. A 10 MB ProFile
-formats as a 9,728-block volume, and the driver returns an error for a block
-past that. No driver for the full 10 MB is in the documents or on the disks
-here.
+*Size with `.PROFILE` 1.30.* The driver has a fixed size of 9,728 blocks in
+its device information block, and does not read the size of the drive. A 10 MB
+ProFile formats as a 9,728-block volume. The driver returns an error for a
+block past that, except for SOS blocks `$FFFE` and `$FFFF`. For those, the
+bounds check sets the high byte of the drive's block number to `$FF` instead
+of 0, so they are the drive's blocks `$FFFFFE` and `$FFFFFF` (from the
+driver's code, not run).
+
+*Size with the universal driver.* A 10 MB ProFile requires Apple's "Profile
+Universal Driver", version 2.00 (`$2000`), copyright 1984. Its device is
+`.PROFILE` in slot 4, as in 1.30. Two Washington Apple Pi library disks from
+https://apple3.org/Software/wap/images/ have it: `PROFILE10MEG` on
+`APPLE-3-WAP-sys-02b.dsk` (III.SYS.02) and `PROFILE.UNIVERS` on
+`APPLE-3-WAP-sys-07a.dsk` (III.SYS.07). Both files have 4,608 bytes. They
+differ in one byte, at offset `$0A`, which is the number of Disk /// drives in
+the file's system parameters. The driver code is the same.
+
+- The block count in the file's device information block is 0. The first
+  request after the driver's initialization, of any kind, runs the size query
+  (`$0413` from the start of the driver). If the query fails, the next request
+  runs it again.
+- The query reads block `$FFFFFF`, the drive's identification block. After the
+  4 status bytes the driver skips 19 bytes, then stores the next two as the
+  high and low bytes of the block count in the device information block. They
+  are the middle and low bytes of the 3-byte size at offset 18.
+- `ProFileDrive::BuildIdBlock` has the size at offset 18, so the emulator
+  needed no change: the size is 9,728 for the 5 MB drive and 19,456 for the
+  10 MB drive. The driver doesn't use the block's other fields. The name, device
+  number and revision of a real 10 MB drive were not checked against Apple's
+  documents.
+
+*Installing it.* In the System Configuration Program: Read a Driver File
+`.D1/SOS.DRIVER`, Delete a Driver 1 (`.PROFILE` 1.30), Read a Driver File
+`.D2/PROFILE10MEG`, then Generate New System to `.D1/SOS.DRIVER`. The
+Utilities booted from that disk format a 10 MB ProFile as 19,456 blocks and a
+5 MB ProFile as 9,728. With a file in the first 9,728 blocks, files copied to
+the 10 MB volume are in the blocks after it, and one copied back matches
+(2026-12-22).

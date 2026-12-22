@@ -21,7 +21,8 @@
 
     The Apple /// cases boot four of Apple's SOS disks, fetched into
     `Disks/Apple/` as `apple3-*.dsk`: Business BASIC, System Utilities, the
-    Confidence Test and the Apple II Emulation disk.
+    Confidence Test and the Apple II Emulation disk. A user group's disk of
+    SOS drivers, for the 10 MB ProFile's, goes into `Disks/ThirdParty/`.
 
     LOOKS BEFORE IT FETCHES, in the two places the tests themselves read, so
     a machine that already has an image never touches the network:
@@ -156,6 +157,19 @@ $assets = @(
        Size      = 143360
        Sha1      = '7D3495D6795B85776CBC22A90DD3D41801EE58DC'
        Desc      = 'Apple /// Apple II Emulation' },
+
+    #  A Washington Apple Pi library disk of SOS driver files. Its PROFILE10MEG
+    #  is Apple's universal .PROFILE driver, version 2.00, which a 10 MB
+    #  ProFile requires. The disk also has other companies' drivers, so it goes
+    #  into ThirdParty, and the emulator never downloads it.
+    @{ RepoName  = 'apple3-wap-drivers.dsk'
+       RepoDir   = 'Disks/ThirdParty'
+       CacheName = $null
+       BaseUrl   = 'https://apple3.org'
+       UrlPath   = '/Software/wap/images/APPLE-3-WAP-sys-02b.dsk'
+       Size      = 143360
+       Sha1      = '625CD525E9CF713C27FBBF9B8E7F87273D4B72C9'
+       Desc      = 'Apple /// drivers (Washington Apple Pi III.SYS.02)' },
 
     #  Gutenberg, Jr.'s side A, the word processor the Gutenberg scenario
     #  cases run. It is a third party's, so it is fetched outside the tree.

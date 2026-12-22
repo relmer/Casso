@@ -414,8 +414,10 @@ ProFile, copy files to it and read them back from the image.
 1. **Given** a ProFile interface card and a ProFile with an image, **When**
    SOS boots with the `.PROFILE` driver, **Then** the ProFile's volume is
    listed and files can be read and written.
-2. **Given** the 5 MB and the 10 MB model, **Then** SOS reports the size of
-   each correctly.
+2. **Given** Apple's universal `.PROFILE` driver, version 2.00, **Then** SOS
+   formats the 5 MB model as 9,728 blocks and the 10 MB model as 19,456.
+3. **Given** Apple's `.PROFILE` driver 1.30, whose size is fixed, **Then** SOS
+   formats both models as 9,728 blocks.
 
 ---
 
