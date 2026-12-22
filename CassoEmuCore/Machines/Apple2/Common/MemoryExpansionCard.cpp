@@ -416,23 +416,29 @@ HRESULT MemoryExpansionCard::SaveState (StateWriter & writer) const
 //
 //  LoadState
 //
+//  Fails with ERROR_INVALID_DATA for a card of another memory size, before
+//  any field is set.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MemoryExpansionCard::LoadState (StateReader & reader)
 {
-    HRESULT   hr         = S_OK;
-    uint16_t  version    = 0;
-    uint32_t  size       = 0;
-    bool      isSameSize = false;
+    HRESULT                          hr                    = S_OK;
+    uint16_t                         version               = 0;
+    uint32_t                         size                  = 0;
+    bool                             isEnabled             = false;
+    bool                             isExpansionSelected   = false;
+    std::array<Byte, kAddressBytes>  address               = {};
+    bool                             isSameSize            = false;
 
 
 
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
     CHR (hr);
 
-    reader.ReadBool   (m_isEnabled);
-    reader.ReadBool   (m_isExpansionSelected);
-    reader.ReadBytes  (m_address.data(), m_address.size());
+    reader.ReadBool   (isEnabled);
+    reader.ReadBool   (isExpansionSelected);
+    reader.ReadBytes  (address.data(), address.size());
     reader.ReadUInt32 (size);
 
     hr = reader.GetResult();
@@ -440,6 +446,10 @@ HRESULT MemoryExpansionCard::LoadState (StateReader & reader)
 
     isSameSize = size == m_ram.size();
     CBREx (isSameSize, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_isEnabled           = isEnabled;
+    m_isExpansionSelected = isExpansionSelected;
+    m_address             = address;
 
     reader.ReadBytes (m_ram.data(), m_ram.size());
     m_ramPages.MarkAllWritten();
