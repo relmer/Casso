@@ -344,6 +344,44 @@ Steps 1 to 4 can start without a rig or a ruling. They take the Debug suite from
 minutes of test time to about 50, and the slowest class from 19 minutes to
 about 6 (`Floppy35BootTests`).
 
+### Steps 1 to 4, measured
+
+Steps 1 to 4 were done on 2026-12-22. "Before" is the saved Debug record.
+"After" is one Debug run of each touched class, three classes at a time, and
+includes about a second of process start per class. The touched classes went
+from 4,156 seconds to 769, which takes the suite from 98 minutes to about 42.
+The slowest touched class is `Floppy35BootTests` at 136 seconds.
+
+| Class | Before s | After s |
+|---|---|---|
+| CassoLinkCassetteScenarioTests | 1,158 | 105 |
+| CassoLinkNetworkScenarioTests | 761 | 30 |
+| CassoLinkUthernetBlockTests | 400 | 18 |
+| Floppy35BootTests | 352 | 136 |
+| GameDataTests | 268 | 32 |
+| CassoLinkWizardSetupTests | 225 | 91 |
+| CassoLinkAdtProAudioScenarioTests | 158 | 33 |
+| BootScoreTests | 119 | 10 |
+| NoSlotClockBootTests | 118 | 13 |
+| CassoLinkWizardAdtProTests | 113 | 77 |
+| GuestVisibleKermitTests | 99 | 29 |
+| Every other touched class | 385 | 195 |
+
+Differences from the plan above:
+
+- The cassette cases write or read two tracks through the existing cancel
+  callback and sector calls, so no product change was needed.
+- The network cases read blocks 0 to 31 and 240 to 271. Each request is
+  longer than the Apple module's batch.
+- Eight (d) cases were kept because the twin checks less: the two
+  `NoSlotClockBootTests` Users Disk cases, the DOS 3.2 master read, the
+  damaged-volume timing, the SOS write, the 8 MB RAM disk, the hybrid
+  volume write and `MameInstall_BootsInCasso`. The eight on-demand
+  `CassoLinkHardwareTests` tools were kept too.
+- `ScoreBootCheckOnInventory` is now `OnDemand_ScoreBootCheckOnInventory`
+  and fails below a score of 75.
+- The case names in the appendix are the names before these steps.
+
 ## Cases that pass without checking anything
 
 The project rule is that a test that cannot get to its data fails. These
