@@ -51,7 +51,7 @@ private:
     static constexpr int  kColumnDip = 16;
     static constexpr int  kLineDip   = 20;
 
-    int  MeasurePx (const DxuiLabel & label, const DxuiDpiScaler & scaler) const;
+    int   MeasurePx   (const DxuiLabel & label, const DxuiDpiScaler & scaler) const;
     void  LayoutLines (const Row & entry, int left, int top, const DxuiDpiScaler & scaler);
 
     DxuiRadioGroup       m_radios;

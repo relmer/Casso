@@ -201,7 +201,7 @@ public:
     //  than one set; empty for the pane's usual columns. Column widths are
     //  saved for each set apart.
     virtual std::wstring  GetColumnSet () const { return {}; }
-    virtual bool  HasTextLists       () const { return true; }
+    virtual bool          HasTextLists () const { return true; }
 
     //  The pane's info button, none for a pane without one.
     virtual std::optional<PaneColorKeySpec>  GetColorKey () const { return std::nullopt; }
