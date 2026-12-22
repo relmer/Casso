@@ -1091,7 +1091,8 @@ bool CassoLinkCapture::NeedsZeroBitReads (const Position & position)
 bool CassoLinkCapture::IsPlainTrack (const Position & position)
 {
     Position  first;
-    bool      plain = CheckPlainReads (position);
+    uint8_t   syncZeros = 0;
+    bool      plain     = CheckPlainReads (position, syncZeros);
 
 
 
@@ -1139,11 +1140,13 @@ void CassoLinkCapture::CutToWholeReads (const Position & position, Position & ou
 //  CassoLinkCapture::CheckPlainReads
 //
 //  Whether a whole track's first kWholeReads reads are each a plain track's
-//  revolution (ReadPlainTurn) with the same data fields.
+//  revolution (ReadPlainTurn) of the same format with the same data fields,
+//  and settle the zero bits after each sync byte that ends a gap, which are
+//  outSyncZeros.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::CheckPlainReads (const Position & position)
+bool CassoLinkCapture::CheckPlainReads (const Position & position, uint8_t & outSyncZeros)
 {
     PlainTurn  turns[kWholeReads];
     bool       plain = position.position % 4 == 0 && position.reads.size() >= kWholeReads;
@@ -1152,10 +1155,66 @@ bool CassoLinkCapture::CheckPlainReads (const Position & position)
 
     for (size_t read = 0; plain && read < kWholeReads; read++)
     {
-        plain = ReadPlainTurn (position.reads[read], position.position / 4, turns[read]) && turns[read].sectors == turns[0].sectors;
+        plain = ReadPlainTurn (position.reads[read], position.position / 4, turns[read]) && turns[read].kind == turns[0].kind && turns[read].sectors == turns[0].sectors;
     }
 
-    return plain;
+    outSyncZeros = plain ? CountPlainZeros (position, turns) : 0;
+
+    return plain && outSyncZeros > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CountPlainZeros
+//
+//  The zero bits after each sync byte that ends a gap of a plain track:
+//  s_kPlainSyncZeros on a 16-sector track. DOS 3.2 writes one after each,
+//  and later programs that write 13-sector disks write two, so a 13-sector
+//  track's are measured, from the share of all those bytes that the reads
+//  at 12 cycles mark. 0 when the share is between the two counts' or there
+//  is no such read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint8_t CassoLinkCapture::CountPlainZeros (const Position & position, std::span<const PlainTurn> turns)
+{
+    static constexpr Byte  kLongDelay = 1;
+    double                 marked     = 0.0;
+    double                 syncs      = 0.0;
+    uint8_t                zeros      = 0;
+
+
+
+    if (turns[0].kind == DiskFieldKind::Sixteen)
+    {
+        return s_kPlainSyncZeros;
+    }
+
+    for (size_t read = 0; read < turns.size() && read < position.delays.size(); read++)
+    {
+        for (size_t at = 0; position.delays[read] == kLongDelay && at < turns[read].revolution.size(); at++)
+        {
+            bool  isSync = turns[read].syncs[at];
+
+            syncs  += isSync ? 1.0 : 0.0;
+            marked += isSync && turns[read].revolution[at] < 0x80 ? 1.0 : 0.0;
+        }
+    }
+
+    if (syncs > 0.0 && marked <= syncs * s_kMostOneZeroSyncs)
+    {
+        zeros = 1;
+    }
+    else if (syncs > 0.0 && marked >= syncs * s_kLeastTwoZeroSyncs)
+    {
+        zeros = 2;
+    }
+
+    return zeros;
 }
 
 
@@ -1167,32 +1226,36 @@ bool CassoLinkCapture::CheckPlainReads (const Position & position)
 //  CassoLinkCapture::ReadPlainTurn
 //
 //  A read's revolution (FindReference) when it is a plain track's: exactly
-//  s_kPlainSectors address fields and no 13-sector one, each for a sector
-//  of the track not seen before, its checksum right, ending DE AA, and
-//  followed by a data field that decodes and ends DE AA, with a plain gap
-//  after each field (IsPlainGap). outTurn has each sector's data field, by
-//  its number; the sync bytes that end each gap; and each gap's junk and
-//  its first byte's place, the gap after sector n's address field at 2n and
-//  after its data field at 2n + 1. False for any other revolution, and for
-//  a read that doesn't repeat.
+//  s_kPlainSectors 16-sector address fields or s_kPlainSectors13 13-sector
+//  ones, and none of the other format's or RDOS's, each for a sector of the
+//  track not seen before, its checksum right, ending DE AA, and followed by
+//  a data field that decodes and ends DE AA, with a plain gap after each
+//  field (IsPlainGap). A 13-sector track's gap before sector 0, where its
+//  format began and ended, can have the bytes an earlier format left there,
+//  up to 394 on a real DOS 3.2.1 master. outTurn has the format; each
+//  sector's data field, by its number; the sync bytes that end each gap; and
+//  each gap's junk and its first byte's place, the gap after sector n's
+//  address field at 2n and after its data field at 2n + 1. False for any
+//  other revolution, and for a read that doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, PlainTurn & outTurn)
 {
-    size_t               length = 0;
-    std::vector<Byte>    bytes;
-    std::vector<size_t>  fields;
-    DataFieldDecode      sector;
-    bool                 plain  = FindReference (read, outTurn.start, length);
+    static constexpr size_t  kSectorAt = 7;         // the sector number in an address field
+    static constexpr Byte    kZero     = 0xAA;      // each 4-and-4 byte of a 0
+    size_t                   length    = 0;
+    std::vector<Byte>        bytes;
+    std::vector<size_t>      fields;
+    DataFieldDecode          sector;
+    size_t                   sectors   = 0;
+    size_t                   body      = 0;
+    bool                     plain     = FindReference (read, outTurn.start, length);
 
 
 
     outTurn.revolution.clear();
-    outTurn.sectors.assign (s_kPlainSectors, {});
     outTurn.syncs.assign (length, false);
-    outTurn.junk.assign (2 * s_kPlainSectors, {});
-    outTurn.junkAt.assign (2 * s_kPlainSectors, 0);
 
     if (plain)
     {
@@ -1210,18 +1273,27 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
 
     for (size_t at = 0; plain && at < length; at++)
     {
-        bool  is13 = (bytes[at] == s_kProlog0     && bytes[at + 1] == s_kProlog1 && bytes[at + 2] == s_kAddress13) ||
-                     (bytes[at] == s_kRdosProlog0 && bytes[at + 1] == s_kProlog1 && bytes[at + 2] == s_kRdosAddress);
+        plain = bytes[at] != s_kRdosProlog0 || bytes[at + 1] != s_kProlog1 || bytes[at + 2] != s_kRdosAddress;
 
-        plain = !is13;
-
-        if (IsAddressAt (bytes, at))
+        for (DiskFieldKind kind : { DiskFieldKind::Sixteen, DiskFieldKind::Thirteen })
         {
-            fields.push_back (at);
+            if (IsAddressAt (bytes, at, kind))
+            {
+                outTurn.kind = fields.empty() ? kind : outTurn.kind;
+                plain        = plain && kind == outTurn.kind;
+
+                fields.push_back (at);
+            }
         }
     }
 
-    plain = plain && fields.size() == s_kPlainSectors;
+    sectors = outTurn.kind == DiskFieldKind::Thirteen ? s_kPlainSectors13 : s_kPlainSectors;
+    body    = (size_t) DiskFieldFormat::GetBodyLength (outTurn.kind);
+    plain   = plain && fields.size() == sectors;
+
+    outTurn.sectors.assign (sectors, {});
+    outTurn.junk.assign (2 * sectors, {});
+    outTurn.junkAt.assign (2 * sectors, 0);
 
     for (size_t each = 0; plain && each < fields.size(); each++)
     {
@@ -1229,11 +1301,12 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
         size_t  next   = (each + 1 < fields.size()) ? fields[each + 1] : fields[0] + length;
         auto    decode = [&bytes, at] (size_t field) { return (Byte) (((bytes[at + 3 + field * 2] << 1) | 1) & bytes[at + 4 + field * 2]); };
         Byte    number = decode (2);
-        size_t  data   = FindDataField (bytes, at);
-        size_t  end    = data + NibbleFormat::kDataNibbleCount;
+        size_t  data   = FindDataField (bytes, at, outTurn.kind);
+        size_t  end    = data + body + 1;
         size_t  ending = at + s_kMarkerBytes;
+        size_t  junk   = s_kPlainJunk;
 
-        plain = (Byte) (decode (0) ^ decode (1) ^ number) == decode (3) && decode (1) == track && number < s_kPlainSectors && outTurn.sectors[number].empty() &&
+        plain = (Byte) (decode (0) ^ decode (1) ^ number) == decode (3) && decode (1) == track && number < sectors && outTurn.sectors[number].empty() &&
                 data != SIZE_MAX && end + s_kEndingBytes <= next && bytes[ending] == s_kEpilog0 && bytes[ending + 1] == s_kEpilog1;
 
         if (!plain)
@@ -1241,11 +1314,18 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
             continue;
         }
 
-        DiskFieldFormat::DecodeData (DiskFieldKind::Sixteen, std::span<const Byte> (&bytes[data], DiskFieldFormat::kBodyLength62), bytes[data + DiskFieldFormat::kBodyLength62], sector);
+        //  Fewer than a data field's bytes, so no whole field is taken as
+        //  leftover.
+        if (outTurn.kind == DiskFieldKind::Thirteen && bytes[next + kSectorAt] == kZero && bytes[next + kSectorAt + 1] == kZero)
+        {
+            junk = s_kPrologBytes + body + s_kEndingBytes;
+        }
+
+        DiskFieldFormat::DecodeData (outTurn.kind, std::span<const Byte> (&bytes[data], body), bytes[data + body], sector);
 
         plain = sector.isChecksumGood && sector.invalidNibbles.empty() && bytes[end] == s_kEpilog0 && bytes[end + 1] == s_kEpilog1 &&
-                IsPlainGap (bytes, ending + s_kEndingBytes, data - s_kPrologBytes, length, outTurn, 2 * number) &&
-                IsPlainGap (bytes, end + s_kEndingBytes, next, length, outTurn, 2 * number + 1);
+                IsPlainGap (bytes, ending + s_kEndingBytes, data - s_kPrologBytes, length, s_kPlainJunk, outTurn, 2 * number) &&
+                IsPlainGap (bytes, end + s_kEndingBytes, next, length, junk, outTurn, 2 * number + 1);
 
         if (plain)
         {
@@ -1265,14 +1345,14 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
 //  CassoLinkCapture::IsPlainGap
 //
 //  Whether the bytes from `from` to `to`, a gap between two fields, are at
-//  most s_kPlainJunk bytes of any value, the junk, and then s_kPlainSyncs
+//  most mostJunk bytes of any value, the junk, and then s_kPlainSyncs
 //  sync bytes or more. Those sync bytes are marked in ioTurn's syncs, and
 //  the junk and its first byte's place are ioTurn's at `gap`, by their place
 //  in a revolution `length` bytes long.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap)
+bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, size_t to, size_t length, size_t mostJunk, PlainTurn & ioTurn, size_t gap)
 {
     size_t  syncs = 0;
     bool    plain = false;
@@ -1284,7 +1364,7 @@ bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, siz
         syncs++;
     }
 
-    plain = from <= to && syncs >= s_kPlainSyncs && to - from - syncs <= s_kPlainJunk;
+    plain = from <= to && syncs >= s_kPlainSyncs && to - from - syncs <= mostJunk;
 
     for (size_t at = to - syncs; plain && at < to; at++)
     {

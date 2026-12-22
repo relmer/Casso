@@ -126,8 +126,8 @@ public:
     }
 
     //  Captures the fixture and compares each quarter track; returns the
-    //  positions that differ.
-    static std::vector<int>  CaptureAndCompare (const char * fixture)
+    //  positions that differ, and the capture in outResult.
+    static std::vector<int>  CaptureAndCompare (const char * fixture, CassoLinkCapture::Result & outResult)
     {
         FixtureProvider            fixtures;
         std::vector<Byte>          source;
@@ -176,10 +176,98 @@ public:
             Assert::AreEqual (sourceReport.GetUnrecoveredCount(), captureReport.GetUnrecoveredCount(), L"and has every sector the source has");
         }
 
-        log += std::format ("{} streams, {} weak, {} unstable, {} positions differ in bits\n", result.streams.size(), result.weak.size(), result.unstable.size(), differ.size());
+        log += std::format ("{} reads, {} streams, {} weak, {} unstable, {} positions differ in bits\n", result.reads, result.streams.size(), result.weak.size(), result.unstable.size(), differ.size());
         Logger::WriteMessage (log.c_str());
 
+        outResult = std::move (result);
+
         return differ;
+    }
+
+
+    //  The saved reads of a DOS 3.2.1 master a real //c captured, in
+    //  Downloads. They have Apple's software, so they aren't committed; the
+    //  test fails on a machine without them.
+    static std::vector<Byte>  LoadDos321Reads()
+    {
+        char                 * profile = nullptr;
+        size_t                 length  = 0;
+        std::filesystem::path  path;
+        std::vector<Byte>      file;
+
+
+
+        if (_dupenv_s (&profile, &length, "USERPROFILE") == 0 && profile != nullptr)
+        {
+            path = std::filesystem::path (profile) / L"Downloads" / L"Casso Full Send" / L"DOS 3.2.1 Master (13-sector).reads";
+        }
+
+        free (profile);
+
+        {
+            std::ifstream  in (path, std::ios::binary);
+
+            file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        Assert::IsFalse (file.empty(), (L"The saved reads are at " + path.wstring()).c_str());
+
+        return file;
+    }
+
+
+    //  A DOS 3.2.1 master's saved reads, with each plain track's cut to its
+    //  whole reads, as in a new capture, make an image with every sector of
+    //  the disk from about a fifth of the reads. The track that isn't
+    //  plain, 20, has an address field of an earlier format before sector 0.
+    TEST_METHOD (Dos321SavedReads_PlainTracksFromThreeReads_HaveEverySector)
+    {
+        static constexpr int     kTracks     = 35;
+        static constexpr size_t  kSavedReads = 625;
+        static constexpr size_t  kMostReads  = 121;
+
+        FixtureProvider                          fixtures;
+        std::vector<Byte>                        disk;
+        std::vector<Byte>                        sectors;
+        std::vector<CassoLinkCapture::Position>  positions;
+        CassoLinkCapture::Result                 result;
+        SectorDecodeReport                       report;
+        std::string                              log;
+        size_t                                   saved = 0;
+        size_t                                   reads = 0;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture ("CiderPress/dos32/3.2.1-master.d13", disk));
+        AssertSucceeded (CassoLinkCapture::ParseReads (LoadDos321Reads(), positions));
+        Assert::AreEqual ((size_t) kTracks, positions.size(), L"A position a track");
+
+        for (CassoLinkCapture::Position & position : positions)
+        {
+            saved += position.reads.size();
+
+            if (CassoLinkCapture::IsPlainTrack (position))
+            {
+                position.reads.resize  (CassoLinkCapture::kWholeReads);
+                position.delays.resize (CassoLinkCapture::kWholeReads);
+            }
+            else
+            {
+                log += std::format ("track {} isn't plain: {} reads\n", position.position / 4, position.reads.size());
+            }
+
+            reads += position.reads.size();
+        }
+
+        Logger::WriteMessage ((log + std::format ("{} saved reads, {} with plain tracks cut\n", saved, reads)).c_str());
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, (kTracks - 1) * 4, "2026-12-21T00:00:00Z", 2, result));
+        AssertSucceeded (VolumeImage::Load (result.woz, "capture.woz", sectors, report));
+
+        Assert::AreEqual (kSavedReads, saved, L"The capture's reads");
+        Assert::AreEqual (0, report.GetUnrecoveredCount(), L"Every sector decodes");
+        Assert::IsTrue   (sectors == disk, L"To the disk's bytes");
+        Assert::IsTrue   (reads <= kMostReads, std::format (L"{} reads", reads).c_str());
     }
 
 
@@ -187,19 +275,68 @@ public:
     //  hour, and the capture code is the same in both builds.
 #ifdef NDEBUG
 
+    //  A ][+ with the 13-sector boot ROM on its Disk II card.
+    static HRESULT  BuildThirteenFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    {
+        std::string                   suffix  = BootCheck::kThirteen;
+        std::shared_ptr<TestMachine>  machine;
+
+
+
+        if (!machineId.ends_with (suffix))
+        {
+            return E_FAIL;
+        }
+
+        machine = std::make_shared<TestMachine> (machineId.substr (0, machineId.size() - suffix.size()), [] (MachineConfig & config)
+        {
+            FixtureProvider  fixtures;
+
+            for (SlotConfig & slot : config.slots)
+            {
+                if (slot.slot == BootProbe::kDiskSlot)
+                {
+                    slot.rom             = BootCheck::kRom13;
+                    slot.resolvedRomPath = (fs::path (fixtures.GetRoot()) / BootCheck::kRom13).string();
+                }
+            }
+        });
+
+        outError.clear();
+
+        outBuilt.builder = &machine->GetBuilder();
+        outBuilt.host    = machine;
+
+        return S_OK;
+    }
+
+
+    //  A 13-sector disk's tracks are plain, so each is read kWholeReads times
+    //  and no more, and the capture boots.
     TEST_METHOD (Dos32Master_IsCapturedTrackForTrack)
     {
-        std::vector<int>  differ = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz");
+        static constexpr int  kTracks = 35;
+
+        CassoLinkCapture::Result   result;
+        BootReport                 report;
+        std::string                machine;
+        std::vector<std::string>   missing;
+        std::vector<int>           differ = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz", result);
 
 
 
-        Assert::IsTrue (differ.size() <= 35, L"At most each whole track differs, by a sync bit");
+        Assert::IsTrue   (differ.size() <= (size_t) kTracks, L"At most each whole track differs, by a sync bit");
+        Assert::AreEqual (kTracks * CassoLinkCapture::kWholeReads, (int) result.reads, L"Each track is read as a plain one");
+
+        AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple ][+", {}, BuildThirteenFromFixtures, report, machine, missing));
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
     }
 
 
     TEST_METHOD (RdosGame_IsCapturedTrackForTrack)
     {
-        std::vector<int>  differ = CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz");
+        CassoLinkCapture::Result  result;
+        std::vector<int>          differ = CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz", result);
 
 
 
