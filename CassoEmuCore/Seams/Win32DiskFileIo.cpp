@@ -972,3 +972,30 @@ Error:
     return hr;
 }
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32DiskFileIo::SetHidden
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32DiskFileIo::SetHidden (const std::string & path, bool hidden)
+{
+    HRESULT       hr    = S_OK;
+    std::wstring  wide  = TextEncoding::NarrowToWide (path);
+    DWORD         attrs = GetFileAttributesW (wide.c_str());
+    BOOL          isSet = FALSE;
+
+
+
+    CWR (attrs != INVALID_FILE_ATTRIBUTES);
+
+    isSet = SetFileAttributesW (wide.c_str(), hidden ? (attrs | FILE_ATTRIBUTE_HIDDEN) : (attrs & ~(DWORD) FILE_ATTRIBUTE_HIDDEN));
+    CWR (isSet);
+
+Error:
+    return hr;
+}

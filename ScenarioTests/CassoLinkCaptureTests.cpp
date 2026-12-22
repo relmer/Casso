@@ -595,7 +595,8 @@ public:
 
         for (size_t each = 0; each < count; each++)
         {
-            track.push_back (kValues[(seed = seed * 1664525u + 1013904223u) >> 28]);
+            seed = seed * 1664525u + 1013904223u;
+            track.push_back (kValues[(seed >> 28) % std::size (kValues)]);
         }
 
         track[kMarkerAt]     = 0xD5;

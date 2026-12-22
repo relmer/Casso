@@ -166,6 +166,11 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  The RW18 sectors of a revolution whose address field's check value is
+    //  right and whose data field decodes with a good checksum, each sector
+    //  number counted once.
+    static int      CountRw18Sectors (std::span<const Byte> revolution);
+
     //  Whether a whole track's stream decodes fewer sectors than one
     //  revolution of the track's first read.
     static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
@@ -220,6 +225,11 @@ public:
     //  revolution of `length` bytes, every run found far from where the
     //  windows before and after it are (AnchorRead).
     static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
+
+    //  Removes from the windows of one revolution of a read, in the read's
+    //  order, those that can't be at their place in the revolution
+    //  (AnchorRead).
+    static void     DropMisplacedHits   (std::vector<std::pair<size_t, size_t>> & ioHits);
 
     //  The drive's revolution in the Apple's cycles, timed on track 0 by the
     //  capture module. 0 when track 0 has no marker to time it by, as a blank
@@ -351,9 +361,13 @@ private:
     static bool                 FindNoisyStart    (std::span<const Byte> read, size_t & outStart, size_t & outLength);
     static void                 AnchorRead        (std::span<const Byte> ring, const std::unordered_map<uint64_t, size_t> & places, size_t read,
                                                    std::span<const Byte> bytes, bool allowPart, std::vector<Alignment> & ioAlignments);
+    static bool                 CanFollow         (const std::pair<size_t, size_t> & before, const std::pair<size_t, size_t> & after);
     static bool                 MapAnchored       (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
     static void                 MapGap            (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
     static bool                 TryMapInside      (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
+    static void                 MarkDiffering     (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int before, int after, Alignment & ioAlignment);
+    static bool                 FindSameBits      (std::string_view mine, const std::vector<std::pair<std::string_view, size_t>> & windows, size_t & ioMine, size_t & ioTheirs);
+    static std::string          UnpackBits        (std::span<const Byte> bytes);
     static size_t               CountSameBits     (std::span<const Byte> a, std::span<const Byte> b, bool fromEnd);
     static uint64_t             HashWindow        (std::span<const Byte> bytes, size_t at);
     static void                 FitNoise          (const Position & position, const std::vector<Alignment> & alignments, Stream & ioStream);
@@ -379,8 +393,11 @@ private:
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
     static bool               IsAddressPrologAt    (std::span<const Byte> revolution, size_t at);
     static void               MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak);
+    static std::vector<bool>  FindProtectedEndings (const std::vector<Byte> & bytes);
+    static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
+    static bool               HasEverySector       (std::span<const Byte> revolution, int track);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);
@@ -468,6 +485,7 @@ private:
     static constexpr size_t    s_kCrosstalkShare = 4;      // a half track's stream weak in more than one byte in this many is read across two tracks
     static constexpr size_t    s_kInsideStep     = 16;     // the step between the windows a gap is searched for inside (TryMapInside)
     static constexpr size_t    s_kInsideDrift    = 200;    // and how far from its place a window is looked for
+    static constexpr size_t    s_kSameBits       = 64;     // the bits in a row a read has the same as the revolution where it doesn't differ (MarkDiffering)
     static constexpr size_t    s_kSkipLook       = 8;      // the bits after a zero bit only one framing has that must be the same to pass over it
     static constexpr size_t    s_kRandomPasses   = 3;      // the revolutions that must each read a stretch otherwise for it to be random
 
@@ -487,6 +505,8 @@ private:
     static constexpr size_t  s_kEndingFieldShare   = 2;      // one address field in this many, at least, has a marked ending for any to count
     static constexpr size_t  s_kProbeShare         = 4;
     static constexpr int     s_kWeakReads          = 2;
+    static constexpr int     s_kSteadyReads        = 3;      // the reads of a lone weak byte's most common value, at least, for KeepSteadyBytes
+    static constexpr int     s_kSteadyShare        = 2;      // how many times as often as the next value it is read, at least
     static constexpr size_t  s_kConsensusGap       = 4;
     static constexpr Byte    s_kStepPair           = 1;
     static constexpr Byte    s_kStepFewer          = 2;
@@ -575,6 +595,7 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kGapRatio      = 2;           // how many times as many bytes one read can have between two windows as another (CanFollow)
     static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for

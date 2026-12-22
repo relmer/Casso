@@ -287,6 +287,12 @@ int TrackExport::FindSector (const TrackAnalysis & track, int wholeTrack, Sector
     {
         const AnalyzedSector &  sector = track.sectors[s];
 
+        //  A sector image has standard sectors alone.
+        if (sector.kind == DiskFieldKind::Rw18)
+        {
+            continue;
+        }
+
         if ((order == SectorOrder::Physical && sector.sector == position) || (order == SectorOrder::DosOrder && sector.dosOrderIndex == position) ||
             (order == SectorOrder::ProDos && sector.prodosBlock == wholeTrack * s_kBlocksPerTrack + position / s_kHalvesPerBlock &&
              sector.prodosHalf == position % s_kHalvesPerBlock))

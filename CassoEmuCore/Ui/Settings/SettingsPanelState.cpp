@@ -212,6 +212,31 @@ bool SettingsPanelState::IsLanguageCardRemovable() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HasCassettePort
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsPanelState::HasCassettePort() const
+{
+    constexpr const char *  kpszCassetteDevice = "apple2-family-cassette";
+    bool                    hasPort            = false;
+
+
+
+    for (const HardwareEntry & entry : m_current.hardware)
+    {
+        hasPort = hasPort || (entry.type == kpszCassetteDevice && entry.enabled);
+    }
+
+    return hasPort;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsNoSlotClockAvailable
 //
 //  The machines with the //e family's MMU, the //e, enhanced //e, //c and //c

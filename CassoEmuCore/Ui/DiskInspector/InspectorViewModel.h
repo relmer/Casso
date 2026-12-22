@@ -95,6 +95,7 @@ public:
     int                     GetByteAnchor   () const { return m_byteAnchor; }
     const TrackAnalysis   * GetTrack        () const;
     const AnalyzedSector  * GetSector       () const;
+    int                     GetSectorSize   () const;
 
     //  Platter zoom and pan.
     void    ZoomAbout       (double zoom, Point anchor);
@@ -193,6 +194,7 @@ public:
     bool  GetBytesOfNibbles (int & outFirst, int & outCount) const;
 
 private:
+    static void    GetByteNibbles         (const TrackAnalysis & track, const AnalyzedSector & sector, int byte, int & outHigh, vector<int> & outLow);
     void           SelectFirstSector      ();
     void           FitStripToTrack        ();
     void           ClearBytes             ();

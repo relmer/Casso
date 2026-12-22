@@ -119,7 +119,12 @@ void DiskReportSender::Gather (const std::filesystem::path & image, const Source
     outFacts.windowsVersion = GetWindowsVersion();
 
     ReadAll (image, outFacts.imageBytes);
-    ReadAll (image.wstring() + TextEncoding::NarrowToWide (FullSendFolder::kReadsSuffix), outFacts.reads);
+    ReadAll (std::filesystem::path (image).replace_extension (FullSendFolder::kReadsExtension), outFacts.reads);
+
+    if (outFacts.reads.empty())
+    {
+        ReadAll (image.wstring() + TextEncoding::NarrowToWide (FullSendFolder::kReadsExtension), outFacts.reads);
+    }
 
     GatherRow    (image, outFacts, from, to);
     GatherLink   (sources, outFacts);

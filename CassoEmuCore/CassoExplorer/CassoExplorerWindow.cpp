@@ -1210,10 +1210,11 @@ DxuiMessageResult CassoExplorerWindow::OnTimer (UINT_PTR timerId)
 
     //  The search box's caret blinks on the frames this asks for: one each
     //  time it turns on or off, not one every tick.
-    if (m_parts->input.HasCaretFocus())
+    if (m_parts->input.HasCaretFocus() || m_parts->rename.IsRenaming())
     {
         ExplorerPane  focus   = m_parts->input.GetFocusPane();
-        bool          caretOn = (focus == ExplorerPane::LocationSearch) ? m_parts->addressBar.IsCaretOn()
+        bool          caretOn = m_parts->rename.IsRenaming()            ? m_parts->rename.IsCaretOn()
+                              : (focus == ExplorerPane::LocationSearch) ? m_parts->addressBar.IsCaretOn()
                               : (focus == ExplorerPane::PickerName)     ? m_parts->pickerBar.IsCaretOn()
                               : (focus == ExplorerPane::PickerSearch)   ? m_parts->pickerSearch.IsCaretOn()
                                                                         : m_parts->preview.GetFind().IsCaretOn (focus);
@@ -1349,7 +1350,7 @@ void CassoExplorerWindow::EndFastClock()
 bool CassoExplorerWindow::IsTickWanted() const
 {
     return m_parts->tips.WantsTick() || m_parts->addressBar.WantsTick() || m_parts->tabManager.IsSliding()
-        || m_parts->input.HasCaretFocus() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
+        || m_parts->input.HasCaretFocus() || m_parts->rename.IsRenaming() || m_parts->statusBar.IsZoomShown() || m_parts->preview.GetText().IsPinging()
         || m_parts->preview.GetPicture().IsAnimating() || m_parts->walkthroughs.WantsTick();
 }
 

@@ -35,6 +35,7 @@ public:
     static constexpr uint8_t  kMarkCurrent  = 8;     // the selected Find hit
     static constexpr uint8_t  kMarkLink     = 9;     // a field that links to another block
     static constexpr uint8_t  kMarkField    = 10;    // the field under the pointer in the fields list
+    static constexpr uint8_t  kMarkSuspect  = 11;    // has bits of a nibble outside the translate table
 
     static constexpr uint32_t  kPanelArgb      = 0xFF0E121Au;
     static constexpr float     kPanelRadiusDip = 6.0f;

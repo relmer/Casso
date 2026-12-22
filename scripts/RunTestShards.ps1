@@ -43,6 +43,10 @@
     more. A second stall fails the shard. The slowest single test takes about
     a minute and a half, so the default leaves a wide margin.
 
+.PARAMETER TimeoutMinutes
+    vstest stops a shard that runs longer than this, even one that keeps
+    writing output or using CPU, which the stall guard lets run.
+
 .PARAMETER ResultsDirectory
     Where each shard's TRX file and the merged CSV go. Default:
     CASSO_TEST_RESULTS_DIR, which RunMergeGate.ps1 sets to its log directory,
@@ -63,7 +67,9 @@ param(
 
     [string]$ResultsDirectory = '',
 
-    [int]$StallSeconds = 300
+    [int]$StallSeconds = 300,
+
+    [int]$TimeoutMinutes = 60
 )
 
 $ErrorActionPreference = 'Stop'
@@ -210,7 +216,7 @@ $processes = @()
 function Start-Shard ($shardIndex, $shardFilter)
 {
     $logPath    = Join-Path $workDir "shard$shardIndex.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx")
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
 
     return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
 }
