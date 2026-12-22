@@ -101,6 +101,8 @@ static constexpr LPCWSTR s_kpszMdl2Code            = L"\xE943";       // U+E943 
 static constexpr LPCWSTR s_kpszMdl2Tag             = L"\xE8EC";       // U+E8EC Tag (a label tag)
 static constexpr LPCWSTR s_kpszMdl2Contrast        = L"\xE7A1";       // U+E7A1 Contrast (a half-filled circle)
 static constexpr LPCWSTR s_kpszMdl2Preview   = L"\xE8A1";       // U+E8A1 Segoe MDL2 PreviewLink
+static constexpr LPCWSTR s_kpszMdl2Print     = L"\xE749";       // U+E749 Segoe MDL2 Print (a printer)
+static constexpr LPCWSTR s_kpszMdl2Page      = L"\xE7C3";       // U+E7C3 Segoe MDL2 Page (a sheet of paper)
 static constexpr LPCWSTR s_kpszMdl2Search = L"\xE721";       // U+E721 Segoe MDL2 Search (magnifying glass)
 
 // Xbox controller inputs, as Segoe MDL2 Assets draws them.
