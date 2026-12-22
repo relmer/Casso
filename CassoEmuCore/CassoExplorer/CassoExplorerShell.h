@@ -69,7 +69,11 @@ struct CassoExplorerLaunchOptions
     std::wstring            refusal;
     std::vector<LinkFault>  linkFaults;              // --link-faults: a Debug build's alone
     bool                    linkIgnoreCard = false;  // --link-ignore-card: a Debug build's alone; every Apple is treated as having no free card
+#if defined (_DEBUG)
+    bool                    saveReads     = true;    // a raw capture's reads are saved beside its image, always in a Debug build
+#else
     bool                    saveReads     = false;   // --full-send-save-reads: a raw capture's reads are saved beside its image
+#endif
 };
 
 

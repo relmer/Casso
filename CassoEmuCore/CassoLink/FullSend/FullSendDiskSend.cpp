@@ -650,9 +650,10 @@ Error:
 //  is captured raw either way, even for one unreadable sector, because a
 //  sector image has only zeros there. A disk read again in raw mode is
 //  captured whatever its signs, as is one whose track 0 has no sectors and
-//  that isn't read as a 13-sector disk, and a blank disk sent with its
-//  drive's number, whose sectors may not be all it has. The capture draws on
-//  the Apple's screen, so the session's screen is drawn again after it.
+//  that isn't read as a 13-sector disk. A blank disk sent with its drive's
+//  number is saved as its sectors: INIT rewrites every track, so it can't
+//  have more. The capture draws on the Apple's screen, so the session's
+//  screen is drawn again after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -662,8 +663,7 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     FullSendImage  & image    = disk.image;
     ProtectionSigns  signs    = FullSendProtection::Find (image.sectors);
     bool             rawOnly  = disk.checked->isRawOnly && !image.isThirteen;
-    bool             isBlank  = disk.mode == FullSendSendMode::Anyway && disk.checked->check == FullSendDiskCheck::Blank;
-    bool             rawAgain = disk.mode == FullSendSendMode::RawAgain || rawOnly || isBlank;
+    bool             rawAgain = disk.mode == FullSendSendMode::RawAgain || rawOnly;
     bool             isDamage = !image.unreadable.empty()
                              && std::string (FullSendDisk::AssessDamage (image.sectors, image.report.emptyTracks, (int) image.unreadable.size())) != FullSendManifest::kStatusProtected;
     bool             hasBad   = m_protection.readErrors && !image.unreadable.empty() && !image.isThirteen;
@@ -697,10 +697,6 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
                                                                     : std::format ("The disk in drive {} doesn't have a recognized boot loader", disk.drive);
 
         m_context.Report (reason + ", so it appears to be copy-protected. Restarting the capture using raw mode.", disk.drive);
-    }
-    else if (isBlank)
-    {
-        m_context.Report (std::format ("The disk in drive {} looks blank, so it's captured in raw mode too, for anything its sectors don't show.", disk.drive), disk.drive);
     }
     else if (hasBad && !rawAgain)
     {

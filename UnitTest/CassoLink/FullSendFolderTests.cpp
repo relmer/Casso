@@ -73,7 +73,7 @@ public:
 
         Assert::AreEqual (std::string ("0002.woz"), file);
         Assert::IsTrue (io.files["C:\\Box\\0002.woz"] == image.raw);
-        Assert::IsTrue (io.files["C:\\Box\\0002.woz.reads"] == image.reads);
+        Assert::IsTrue (io.files["C:\\Box\\0002.reads"] == image.reads);
         Assert::IsFalse (io.files.contains (CassoLinkDiskTransfer::GetUnreadableListPath ("C:\\Box\\0002.woz")));
     }
 

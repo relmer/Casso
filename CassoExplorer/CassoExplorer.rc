@@ -20,6 +20,7 @@ IDI_PARTITION_LIGHT                 ICON "..\\Resources\\Icons\\Casso-partition-
 
 // A tape recording's icon in the trees and lists: a compact cassette.
 IDI_TAPE_IMAGE                      ICON "..\\Resources\\Icons\\Casso-tape-image.ico"
+IDI_DISK_READS                      ICON "..\\Resources\\Icons\\Casso-disk-reads.ico"
 
 // The application's icon, which the About box shows beside what it is.
 IDR_CASSO_EXPLORER_PICTURE_PNG      RCDATA "Assets\\CassoExplorer.png"

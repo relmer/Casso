@@ -52,6 +52,29 @@ void ExplorerTips::ShowHoverTipBelow (TipOwner owner, const RECT & anchor, const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerTips::ShowNoticeBelow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerTips::ShowNoticeBelow (TipOwner owner, const RECT & anchor, const std::wstring & text)
+{
+    static constexpr int  s_kNoticeMs = 6000;
+
+
+
+    m_tipOwner = owner;
+    m_tooltip.SetLink (L"", nullptr);
+    m_tooltip.SetSwatches ({});
+    m_tooltip.SetFollowPointer (false);
+    m_tooltip.ShowTimed (anchor, text, CassoExplorerWindow::GetNowMs(), s_kNoticeMs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerTips::ShowHoverTip
 //
 ////////////////////////////////////////////////////////////////////////////////

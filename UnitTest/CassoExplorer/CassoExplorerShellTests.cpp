@@ -343,9 +343,14 @@ public:
         Assert::IsFalse  (options.newWindow);
         Assert::AreEqual (E_INVALIDARG, CassoExplorerShell::ParseArguments ({ L"--new-window", L"--new-window" }, options));
 
-        //  A raw capture's reads are saved only when the argument is given.
+        //  A raw capture's reads are saved in every Debug build, and in a
+        //  Release build only when the argument is given.
         Assert::AreEqual (S_OK, CassoExplorerShell::ParseArguments ({}, options));
+#if defined (_DEBUG)
+        Assert::IsTrue (options.saveReads);
+#else
         Assert::IsFalse (options.saveReads);
+#endif
         Assert::AreEqual (S_OK, CassoExplorerShell::ParseArguments ({ L"--full-send-save-reads" }, options));
         Assert::IsTrue (options.saveReads);
 

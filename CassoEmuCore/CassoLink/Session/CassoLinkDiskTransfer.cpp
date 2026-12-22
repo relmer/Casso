@@ -133,7 +133,7 @@ HRESULT CassoLinkDiskTransfer::CaptureWholeDisk (LinkOperation & operation)
     {
         CassoLinkCapture::SerializeReads (result.positions, reads);
 
-        hr = DurableCommit::Commit (m_session.m_fileIo, operation.imagePath + FullSendFolder::kReadsSuffix, reads, m_commitTag++, CommitMode::Replace, progress);
+        hr = DurableCommit::Commit (m_session.m_fileIo, FullSendFolder::GetReadsName (operation.imagePath), reads, m_commitTag++, CommitMode::Replace, progress);
         CHR (hr);
     }
 

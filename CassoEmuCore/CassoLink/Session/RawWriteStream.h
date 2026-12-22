@@ -194,7 +194,12 @@ public:
 
     //  An erase of sync bytes for a track of `cells`: runs of sync bytes,
     //  each ended by a byte that isn't one, a little shorter than the track.
-    static void  MakeErase (size_t cells, RawWriteStream & outStream);
+    static void  MakeErase       (size_t cells, RawWriteStream & outStream);
+
+    //  An erase with no flux changes, for a turn of `cells`: $00 bytes, each
+    //  with kModuleZeros zeros, s_kEraseExtra longer than the turn,
+    //  so the old track is fully erased on a slow drive.
+    static void  MakeNoFluxErase (size_t cells, RawWriteStream & outStream);
 
 private:
     static constexpr size_t  s_kMinRevolution = 5600;
@@ -203,6 +208,7 @@ private:
     static constexpr size_t  s_kOverlapCells  = 40;
     static constexpr Byte    s_kPrologFirst   = 0xD5;
     static constexpr Byte    s_kPrologSecond  = 0xAA;
+    static constexpr size_t  s_kDataBytes     = 343;      // a 16-sector data field's bytes, with its checksum
     static constexpr size_t  s_kGroupBytes    = 200;      // the stretch a group of prologs is counted over
     static constexpr size_t  s_kMarginShare   = 500;      // a fitted track's margin under the longest fit, as a share of the turn
     static constexpr Byte    s_kDataThird     = 0xAD;     // the third byte of a data field's D5 AA AD prolog
@@ -216,6 +222,7 @@ private:
     static constexpr Byte    s_kEraseEnd      = 0x96;     // the byte that ends each of an erase's sync runs
     static constexpr size_t  s_kEraseRun      = 16;       // an erase's sync run and the byte that ends it
     static constexpr size_t  s_kErasePercent  = 97;       // an erase's length, as a percentage of the track it replaces
+    static constexpr size_t  s_kEraseExtra    = 1;        // the part of a turn added to an erase with no flux changes, as a percentage
 
     //  The cells the module writes around the stream: ahead of it, the
     //  self-sync byte write mode starts with (rplay in RawWrite.s);
@@ -259,11 +266,16 @@ private:
     //  once first, since the track's first bit can be inside a byte.
     static size_t  FindByteStart (std::span<const uint8_t> bits);
 
-    //  The longest run of sync bytes, which may wrap past the end: its first
-    //  byte and length. False for none. A run right ahead of a data prolog
-    //  is passed over: sync bytes added there would push a sector's data
-    //  field past where a reader looks for it after the address field, as
-    //  they did to one sector of each of Ultima I's tracks.
+    //  Whether each byte is a sync byte outside the sectors' data. A capture
+    //  can have zero bits after $FF bytes of data, which then look like sync
+    //  bytes.
+    void  FindSyncs   (std::vector<bool> & outSyncs) const;
+
+    //  The longest run of sync bytes (FindSyncs), which may wrap past the end:
+    //  its first byte and length. False for none. A run right ahead of a data
+    //  prolog is passed over: sync bytes added there would push a sector's
+    //  data field past where a reader looks for it after the address field,
+    //  as they did to one sector of each of Ultima I's tracks.
     bool  FindSyncRun (size_t & outAt, size_t & outLength) const;
 
     //  Whether a position is one a plan's arcs and erases are written over.
