@@ -138,34 +138,79 @@ static constexpr CommandLineParser::DialectFlag  s_kMerlinFlags[] =
 
 
 //
-//  The ca65 grammar's flags. The processor comes from .setcpu in the source.
+//  The ca65 grammar's short flags, with the letters ca65 uses. ParseCa65Flags
+//  reads them, and it reads the long options in CommandLineParserCa65.cpp.
 //
 static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
 {
-    { "o", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOrSeparate,
+    { "o",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::AssembledCode, "<file>",
            "Set the output file (default: <source>.bin)" },
-    { "S", CommandLineParser::ValueKind::Number,   CommandLineParser::Attachment::AttachedOrSeparate,
+    { "D",  CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
-           CommandLineParser::FlagCategory::AssembledCode, "<address>",
-           "Set the load address for source with no .org (default: $0803)" },
-    { "I", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOrSeparate,
+           CommandLineParser::FlagCategory::AssembledCode, "<name>[=<value>]",
+           "Define a symbol (the value defaults to 1)" },
+    { "I",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::AssembledCode, "<folder>",
-           "Look in <folder> too for included files" },
-    { "l", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOnly,
+           "Add a folder to search for included files" },
+    { "t",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<target>",
+           "Set the target system: none, apple2 or apple2enh" },
+    { "i",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "",
+           "Ignore the case of symbols" },
+    { "U",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "",
+           "Mark unresolved symbols as imports" },
+    { "l",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "<file>",
+           "Write a listing to <file>" },
+    { "x",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::Listing, "",
-           "Generate a listing beside the output file" },
-    { "v", CommandLineParser::ValueKind::None,     CommandLineParser::Attachment::AttachedOnly,
+           "Accepted, with no effect: expand macros in the listing" },
+    { "S",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "",
+           "Accepted, with no effect: segment offsets in the listing" },
+    { "g",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Debug, "",
+           "Accepted, with no effect: debug info goes into object files" },
+    { "h",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Show this help" },
+    { "v",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::General, "",
            "Verbose: an assembly summary on stderr" },
-    { "d", CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
+    { "V",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
-           CommandLineParser::FlagCategory::General, "<name>[=<value>]",
-           "Define symbol <name> as <value> (defaults to 1 if not specified)" },
+           CommandLineParser::FlagCategory::General, "",
+           "Print the version" },
+    { "W",  CommandLineParser::ValueKind::Number,           CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "<level>",
+           "Accepted, with no effect: set the warning level" },
+    { "mm", CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "<model>",
+           "Set the memory model. Only near is supported" },
+    { "s",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Accepted, with no effect: smart mode is for the 65816" },
+    { "d",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Accepted, with no effect: debug mode" },
 };
 
 
@@ -3721,8 +3766,7 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
                                          CommandLineOptions & options,
                                          bool               & stop)
 {
-    HRESULT  hr      = S_OK;
-    bool     applied = true;
+    bool  applied = true;
 
 
 
@@ -3781,24 +3825,6 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
         AddSymbolDefinition (value, options, stop);
         break;
 
-    case 'I':
-        options.includeFolders.push_back (value);
-        break;
-
-    case 'S':
-        hr                     = ParseAddress (value.c_str(), options.loadAddress);
-        options.hasLoadAddress = SUCCEEDED (hr);
-        stop                   = !options.hasLoadAddress;
-
-        if (stop)
-        {
-            Refusal (options) << "Error: " << options.flagPrefix << "S needs an address from $0000 to $FFFF\n";
-
-            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
-        }
-
-        break;
-
     default:
         applied = false;
         break;
@@ -3816,7 +3842,6 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 //  ParseMerlinFlags
 //
 //  Parses the Merlin grammar, which is the flag table above and nothing else.
-//  The ca65 grammar has the same rules and a separate table.
 //
 //  The table decides which letters exist and how each takes its value; this walk
 //  decides nothing of its own. That is what makes the help text generated from
@@ -3835,16 +3860,15 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startIndex, DialectId dialect, CommandLineOptions & options)
+void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startIndex, CommandLineOptions & options)
 {
     int   argIndex = startIndex;
     bool  stop     = false;
-    bool  isCa65   = dialect == DialectId::Ca65;
 
 
 
-    options.subcommand       = isCa65 ? CommandLineOptions::Subcommand::Ca65 : CommandLineOptions::Subcommand::Merlin;
-    options.dialect          = dialect;
+    options.subcommand       = CommandLineOptions::Subcommand::Merlin;
+    options.dialect          = DialectId::Merlin;
     options.dialectSelection = DialectSelection::Stated;
     options.outputFormat     = CommandLineOptions::OutputFormat::Raw;
 
@@ -3868,7 +3892,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
             }
 
             options.showHelp = true;
-            options.helpPage = isCa65 ? CommandLineOptions::HelpPage::Ca65 : CommandLineOptions::HelpPage::Merlin;
+            options.helpPage = CommandLineOptions::HelpPage::Merlin;
             stop             = true;
             continue;
         }
@@ -3894,7 +3918,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
         // composed from. Placed beside the CPU flag rather than in the letter
         // loop below, because these are whole words: a letter loop would read
         // --flat as -f -l -a -t and warn four times about flags nobody wrote.
-        if (ApplyOutputFormat (arg, dialect, options))
+        if (ApplyOutputFormat (arg, DialectId::Merlin, options))
         {
             argIndex++;
             continue;
@@ -3982,7 +4006,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
         while (pos < arg.size())
         {
             size_t                matched = 0;
-            const DialectFlag  *  flag    = MatchFlag (dialect, arg, pos, matched);
+            const DialectFlag  *  flag    = MatchFlag (DialectId::Merlin, arg, pos, matched);
             std::string           rest;
             std::string           value;
             bool                  applied = false;
@@ -4193,7 +4217,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
 
         // A symbol the source expects, the other assembler flag that changes
         // what gets assembled. The rest describe a file `run` never writes.
-        if ((arg.rfind ("-d", 0) == 0 || arg.rfind ("/d", 0) == 0) && arg.size() > 2)
+        if ((arg.rfind ("-d", 0) == 0 || arg.rfind ("/d", 0) == 0 || arg.rfind ("-D", 0) == 0) && arg.size() > 2)
         {
             NoteFlagPrefix (arg[0] == '/' ? '/' : '-', options);
             AddSymbolDefinition (arg.substr (2), options, refused);
@@ -4201,7 +4225,7 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             continue;
         }
 
-        if ((arg == "-d" || arg == "/d") && argIndex + 1 < argc)
+        if ((arg == "-d" || arg == "/d" || arg == "-D") && argIndex + 1 < argc)
         {
             NoteFlagPrefix (arg[0] == '/' ? '/' : '-', options);
             AddSymbolDefinition (argv[++argIndex], options, refused);
@@ -4895,9 +4919,15 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
         ApplyAs65Defaults (options, fileExists);
     }
 
-    if (isMerlin || isCa65)
+    if (isMerlin)
     {
-        ParseMerlinFlags    (argc, argv, 2, isCa65 ? DialectId::Ca65 : DialectId::Merlin, options);
+        ParseMerlinFlags    (argc, argv, 2, options);
+        ApplyMerlinDefaults (options, fileExists);
+    }
+
+    if (isCa65)
+    {
+        ParseCa65Flags      (argc, argv, 2, options);
         ApplyMerlinDefaults (options, fileExists);
     }
 

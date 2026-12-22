@@ -151,6 +151,103 @@ namespace Ca65OutputTests
 
 
 
+        TEST_METHOD (TheTargetDefinesItsSymbolsAndItsProcessor)
+        {
+            AssemblerOptions  options;
+            std::string       source = ".ifdef __APPLE2__\n .byte 1\n.endif\n.ifdef __APPLE2ENH__\n .byte 2\n.endif\n .byte .cpu\n";
+
+
+
+            Ca65Fixture::AssertBytes (source, "02");
+
+            options.ca65.target = "apple2";
+            Ca65Fixture::AssertBytes (source, "0102", options);
+
+            options.ca65.target = "apple2enh";
+            Ca65Fixture::AssertBytes (source, "010232", options);
+
+            options.ca65.cpu = "6502";
+            Ca65Fixture::AssertBytes (source, "010202", options);
+        }
+
+
+
+        TEST_METHOD (TheProcessorCanComeFromTheCommandLine)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.cpu = "65c02";
+            Ca65Fixture::AssertBytes (" stz $10\n", "6410", options);
+        }
+
+
+
+        TEST_METHOD (FeaturesAndCaseCanComeFromTheCommandLine)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.features   = { "labels_without_colons" };
+            options.ca65.ignoreCase = true;
+            Ca65Fixture::AssertBytes ("Start nop\n jmp START\n", "ea4c0308", options);
+        }
+
+
+
+        TEST_METHOD (WarningsCanBeErrors)
+        {
+            AssemblerOptions  options;
+            std::string       source = " nop\n .warning \"look\"\n";
+
+
+
+            Assert::IsTrue (Ca65Fixture::Assemble (source).success);
+
+            options.ca65.warningsAsErrors = true;
+            Assert::IsFalse (Ca65Fixture::Assemble (source, options).success);
+        }
+
+
+
+        TEST_METHOD (UnresolvedSymbolsCanBeImports)
+        {
+            AssemblerOptions  options;
+            AssemblyResult    result;
+
+
+
+            options.ca65.autoImport = true;
+            result                  = Ca65Fixture::Assemble (" jsr elsewhere\n", options);
+
+            Assert::IsFalse (result.success);
+            Assert::IsTrue  (Ca65Fixture::FormatErrors (result).find ("another module") != std::string::npos);
+        }
+
+
+
+        TEST_METHOD (IncbinHasSeparateFolders)
+        {
+            AssemblerOptions  options;
+            MockFileReader    reader;
+            AssemblyResult    result;
+
+
+
+            reader.files["C:/bin/data.bin"]     = "AB";
+            options.fileReader                = &reader;
+            options.includeFolders            = { "C:/bin" };
+            result                            = Ca65Fixture::Assemble (" .incbin \"data.bin\"\n", options);
+            Assert::IsFalse (result.success);
+
+            options.ca65.binaryIncludeFolders = { "C:/bin" };
+            Ca65Fixture::AssertBytes (" .incbin \"data.bin\"\n", "4142", options);
+        }
+
+
+
         TEST_METHOD (OutMessagesAreInTheResult)
         {
             AssemblyResult  result = Ca65Fixture::Assemble (" .out \"hello\"\n nop\n");

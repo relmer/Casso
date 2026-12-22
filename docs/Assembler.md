@@ -285,7 +285,7 @@ change what is assembled. The rest describe a file `run` never writes.
 |---|---|
 | `--as65` | Assemble the source as AS65. Takes `-x` and `-d` as well. |
 | `--merlin` | Assemble the source as Merlin. Takes `-d` as well. Merlin selects its CPU in the source, with `XC`. |
-| `--ca65` | Assemble the source as ca65. Takes `-d` as well, and `--load` sets the start address. ca65 selects its CPU in the source, with `.setcpu`. |
+| `--ca65` | Assemble the source as ca65. Takes `-D` as well, and `--load` sets the start address. ca65 selects its CPU in the source, with `.setcpu`. |
 | `-x` | The 65C02, as in AS65 mode. `--as65` only. |
 | `-d <name>[=<value>]` | Define a symbol, as in the assembler's own mode. |
 | `--load <addr>` | Load address. Default `$8000`, or `$0803` for ca65 source. |
@@ -734,21 +734,46 @@ ca65 is the assembler of the [cc65](https://cc65.github.io/) tools. Casso
 assembles one ca65 source file, with its includes, to the same bytes that `ca65`
 and `ld65` write.
 
-| Flag | Meaning |
+The options match `ca65`: the same letters and the same long options. Each
+argument is one option. A value follows its flag, attached or in the next
+argument: `-DDEBUG=1` and `-D DEBUG=1` are the same.
+
+| Flag | Long option | Meaning |
+|---|---|---|
+| `-o <file>` | | Output file. Default: `<source>.bin`. |
+| `-D <name>[=<value>]` | | Define a symbol. Without a value it is `1`. |
+| `-I <folder>` | `--include-dir` | Add a folder to search for included files. Repeat it for more folders. |
+| | `--bin-include-dir <folder>` | Add a folder to search for `.incbin` files. |
+| `-l <file>` | `--listing` | Write a listing to the file. |
+| `-t <target>` | `--target` | Set the target system: `none`, `apple2`, or `apple2enh`. `apple2enh` selects the 65C02. |
+| | `--cpu <cpu>` | Set the processor: `6502`, `65SC02`, or `65C02`. `.setcpu` in the source does the same. |
+| | `--feature <name>` | Turn on a feature, as `.feature` does. |
+| `-i` | `--ignore-case` | Ignore the case of symbols. |
+| `-U` | `--auto-import` | Mark unresolved symbols as imports. |
+| | `--merge-scopes` | Allow a `.scope` to be opened again. |
+| | `--warnings-as-errors` | Treat warnings as errors. |
+| `-v` | `--verbose` | Verbose: an assembly summary on stderr. |
+| `-h` | `--help` | Show the help. |
+| `-V` | `--version` | Print the version. |
+
+These options are Casso's. `ca65` writes an object file for `ld65` to link, and
+Casso writes the finished program.
+
+| Option | Meaning |
 |---|---|
-| `-o <file>` | Output file. Default: `<source>.bin`. |
-| `-S <address>` | Load address for source with no `.org`. Default: `$0803`, as in cc65's `apple2-asm` configuration. |
-| `-I <folder>` | Look in this folder too for included files. Repeat it for more folders. |
-| `-l` | Generate a listing beside the output file. It doesn't take a filename. |
-| `-d <symbol>[=<value>]` | Define a symbol. Without a value it is `1`. |
-| `-v` | Verbose: an assembly summary on stderr. |
+| `--start-addr <address>` | Load address for source with no `.org`. Default: `$0803`, as in cc65's `apple2-asm` configuration. The name is from `ld65`. |
 | `--dos-bin` | Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to `BLOAD`. |
 | `--flat` | Write a full 64KB image with the bytes at their load address, padded with `$FF`. |
+| `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Write the output into a disk image, as for the other dialects. |
 
-The disk output flags work as they do for the other dialects.
+These `ca65` options are accepted and have no effect, so a build script that
+has them works: `-g` (`--debug-info`), `-d` (`--debug`), `-s` (`--smart`),
+`-S` (`--segment-list`), `-x` (`--expand-macros`), `-W <level>`, `-mm near`
+(`--memory-model`), `--color`, `--large-alignment`, `--list-bytes`,
+`--no-utf8`, `--pagelength`, `--relax-checks`, and `--warn-align-waste`.
 
-**There is no CPU switch.** The source selects its processor with `.setcpu`,
-`.p02`, `.psc02`, or `.pc02`. The processors are `6502`, `65SC02`, and `65C02`.
+`--create-dep` and `--create-full-dep` are errors, because Casso doesn't write
+dependency files. So is a target other than the three in the table.
 
 #### What assembles
 

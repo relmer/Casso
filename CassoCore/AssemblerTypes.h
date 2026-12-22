@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ca65Settings.h"
 #include "Dialect.h"
 
 
@@ -487,6 +488,7 @@ struct AssemblerOptions
     bool                                        disableOpt        = false;   // -n flag
     std::unordered_map<std::string, int32_t>    predefinedSymbols;   // -d flag
     std::vector<std::string>                    includeFolders;      // -I flag
+    Ca65Settings                                ca65;
 
     // Which prefix the invocation used for its flags, so a diagnostic that
     // tells the user to pass one uses their prefix. The assembler has no

@@ -133,7 +133,7 @@ FileReadResult Ca65Files::Read (const std::string & name, bool isBinary, std::st
 
     folders.push_back ("");
 
-    for (const std::string & folder : m_context.options.includeFolders)
+    for (const std::string & folder : isBinary ? m_context.options.ca65.binaryIncludeFolders : m_context.options.includeFolders)
     {
         folders.push_back (folder + "/");
     }

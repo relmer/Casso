@@ -235,6 +235,7 @@ HRESULT RunMode::Run (const CommandLineOptions & options, int & exitCode)
         asmOptions.dialectSelection  = options.dialectSelection;
         asmOptions.flagPrefix        = options.flagPrefix;
         asmOptions.predefinedSymbols = options.predefinedSymbols;
+        asmOptions.ca65              = options.ca65;
 
         if (options.hasLoadAddress)
         {

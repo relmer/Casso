@@ -60,6 +60,13 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
         asmOptions.includeFolders.push_back (std::filesystem::absolute (folder).generic_string());
     }
 
+    asmOptions.ca65 = options.ca65;
+
+    for (std::string & folder : asmOptions.ca65.binaryIncludeFolders)
+    {
+        folder = std::filesystem::absolute (folder).generic_string();
+    }
+
     if (options.hasLoadAddress)
     {
         asmOptions.startAddress = options.loadAddress;

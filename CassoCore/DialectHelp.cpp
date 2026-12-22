@@ -224,6 +224,41 @@ std::string DialectHelp::ComposeFlagLines (DialectId dialect, char flagPrefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialectHelp::ComposeCa65LongOptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeCa65LongOptionLines (char flagPrefix)
+{
+    constexpr size_t  kDescriptionColumn = 33;
+    std::string       text               = "\n  Long options:\n";
+    std::string       rendered;
+
+
+
+    for (const CommandLineParser::Ca65LongOption & option : CommandLineParser::GetCa65LongOptions())
+    {
+        rendered = "    " + CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix);
+
+        if (option.valueName[0] != '\0')
+        {
+            rendered += std::string (" ") + option.valueName;
+        }
+
+        text += PadTo (rendered, kDescriptionColumn)
+              + (option.flag != nullptr ? std::string ("Same as ") + flagPrefix + option.flag : std::string (option.description))
+              + "\n";
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialectHelp::PadTo
 //
 //  Right-pads to a column, leaving a single space where the text is already

@@ -611,30 +611,28 @@ void CommandLine::PrintMerlinPage (char prefix)
 //
 //  CommandLine::PrintCa65Page
 //
-//  The switches are Casso's. What matches ca65 is the source language.
+//  The options match ca65's. The output formats, the disk options and
+//  the start address are Casso's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommandLine::PrintCa65Page (char prefix)
 {
-    const char *  sp = (prefix == '/') ? "/" : "-";
-
-
-
     PrintPageBanner (CommandLineOptions::Subcommand::Ca65);
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <source>   A ca65 assembly source file. Given no extension, .a65, .asm and .s are tried in that order.");
 
     PrintSectionHeading ("ca65 directives");
-    PrintUsageLine ("  ca65 uses source directives instead of cmdline switches for many options. Some important ones are:");
+    PrintUsageLine ("  The source sets the processor and the origin:");
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("    .setcpu  Select \"6502\", \"65SC02\" or \"65C02\". .p02, .psc02 and .pc02 do the same.");
-    PrintUsageLine (std::format ("    .org     Set the origin. Without it, code starts at $0803 or at the {0}S address.", sp));
+    PrintUsageLine (std::format ("    .org     Set the origin. Without it, code starts at $0803 or at the {} address.", CommandLineParser::FormatLongOption ("--start-addr", prefix)));
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
 
     PrintSectionHeading ("ca65 options");
     PrintDialectFlags (DialectId::Ca65, prefix);
+    PrintUsageBlock   (DialectHelp::ComposeCa65LongOptionLines (prefix));
 
     PrintSectionHeading ("Supported subset");
     PrintUsageLine ("  Casso assembles one ca65 source file, with its includes, into a finished binary. There is no linker, so a program built from several object files or a linker configuration gets an error. See docs\\Assembler.md.");
