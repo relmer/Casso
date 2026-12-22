@@ -5,9 +5,11 @@
 #include "Core/ComponentRegistry.h"
 #include "Core/MachineConfig.h"
 #include "Core/MemoryBus.h"
+#include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/HostClock.h"
 #include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/ThunderClockFirmware.h"
+#include "Shell/HostInputGate.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -263,6 +265,50 @@ public:
 
         card.Write (0xC0C0, 0);
         Assert::AreEqual (std::string ("12,03,09,14,08\r"), ReadText (card));
+    }
+
+
+    //  Behind live, a card reads the times it journaled live, and another
+    //  slot's times are not applied to it.
+    TEST_METHOD (Replay_ReadsTheJournaledTimeOfItsSlot)
+    {
+        HostTime          time   = MakeTime();
+        InputJournal      journal;
+        HostInputGate     gate;
+        InputRecord       other;
+        ThunderClockCard  card   (4, [&time] () { return time; });
+
+
+
+        journal.SetOn (true);
+        card.SetInputJournal  (&journal);
+        card.SetHostInputGate (&gate);
+
+        card.Write (0xC0C0, 0);
+
+        Assert::AreEqual ((size_t) 1, journal.GetEndIndex() - journal.GetBeginIndex(), L"one time read");
+
+        const InputRecord  & record = journal.GetRecord (journal.GetBeginIndex());
+
+        Assert::IsTrue   (record.kind == InputKind::ClockRead);
+        Assert::IsTrue   (record.isObserved, L"made during the instruction that read it");
+        Assert::AreEqual ((uint16_t) 4, record.detail, L"the card's slot");
+
+        other        = record;
+        other.detail = 2;
+        time.hour    = 3;
+        time.minute  = 59;
+
+        gate.Hold();
+
+        Assert::IsFalse (card.ApplyInput (other), L"another slot's time");
+        Assert::IsTrue  (card.ApplyInput (record));
+
+        card.Write (0xC0C0, 0);
+        gate.Release();
+
+        Assert::AreEqual (std::string ("12,03,09,14,07\r"), ReadText (card), L"the live run's time");
+        Assert::AreEqual ((size_t) 1, journal.GetEndIndex() - journal.GetBeginIndex(), L"a replay journals nothing");
     }
 
 

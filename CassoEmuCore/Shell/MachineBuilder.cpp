@@ -503,6 +503,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 {
                     WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
                 }
+                else if (slot.device == kpszThunderClockDevice)
+                {
+                    m_host.GetRefs().thunderClocks.push_back (static_cast<ThunderClockCard *> (raw));
+                }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireAppleScsiCard (slot, *static_cast<AppleScsiCard *> (raw));

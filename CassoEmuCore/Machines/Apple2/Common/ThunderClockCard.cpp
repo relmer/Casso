@@ -19,8 +19,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 ThunderClockCard::ThunderClockCard (int slot, TimeSource timeSource)
-    : m_timeSource (std::move (timeSource)),
-      m_ioStart    (static_cast<Word> (kSlotIoBase + slot * kSlotIoStride))
+    : m_hostTime (std::move (timeSource), static_cast<uint16_t> (slot)),
+      m_ioStart  (static_cast<Word> (kSlotIoBase + slot * kSlotIoStride))
 {
 }
 
@@ -128,7 +128,7 @@ Byte ThunderClockCard::Read (Word address)
 
 void ThunderClockCard::Write (Word address, Byte value)
 {
-    std::string  text = FormatTime (m_timeSource());
+    std::string  text = FormatTime (m_hostTime.Read());
 
 
 
@@ -198,6 +198,8 @@ HRESULT ThunderClockCard::LoadState (StateReader & reader)
 
     hr = reader.EndSection();
     CHR (hr);
+
+    m_hostTime.ClearReplay();
 
 Error:
     return hr;

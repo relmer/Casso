@@ -66,6 +66,9 @@ struct MachineRefs
     // has none.
     class NoSlotClock *           noSlotClock      = nullptr;
 
+    // Every ThunderClock card in a slot.
+    std::vector<class ThunderClockCard *>         thunderClocks;
+
     // The $C800-$CFFF expansion space the slot cards share, created with the
     // first card that has expansion ROM. A bus device on the ][ and ][+; on
     // the //e the CxxxRomRouter calls it.
