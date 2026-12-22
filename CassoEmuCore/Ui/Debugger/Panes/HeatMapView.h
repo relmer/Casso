@@ -260,7 +260,7 @@ public:
 
     //  Zooms the map in all the way with an address centered and outlined, for
     //  the address box. The outline is drawn until another address replaces it.
-    void                 ShowAddress     (Word address) { m_cells.SetFound (address); m_grid.ShowAddress (address); }
+    bool                 ShowAddress     (Word address) { m_cells.SetFound (address); return m_grid.ShowAddress (address); }
     std::optional<Word>  GetShownAddress () const       { return m_cells.GetFound(); }
 
     //  The walkthrough's zoom demonstrations. ZoomAbout zooms the map to

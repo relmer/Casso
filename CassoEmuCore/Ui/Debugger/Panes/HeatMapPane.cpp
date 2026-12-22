@@ -1427,7 +1427,7 @@ bool HeatMapPane::SubmitTextBox (DxuiTextInput * box)
 
     if (text != L"A" && text != L"a" && TextDialog::TryParseHexWord (text, address))
     {
-        m_view->ShowAddress (address);
+        ShowAddress (address);
         m_addressEntry->SetTooltips (s_kAddressTip, s_kAddressTip);
         m_paneLayout.Repaint();
     }
@@ -1437,6 +1437,27 @@ bool HeatMapPane::SubmitTextBox (DxuiTextInput * box)
     }
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapPane::ShowAddress
+//
+//  The map zooms in on the address. One outside the ranges on the map has
+//  no cell, and the reply reports that.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapPane::ShowAddress (Word address)
+{
+    if (!m_view->ShowAddress (address))
+    {
+        m_paneReplies.ShowPaneReply (GetId(), { std::format ("${:04X} is not on the map.", address), "Choose ranges that include it." }, true);
+    }
 }
 
 
@@ -1468,7 +1489,7 @@ void HeatMapPane::ApplyGoTo (const DebuggerViewSnapshot & snapshot)
 
     if (snapshot.goTo->address.has_value())
     {
-        m_view->ShowAddress (*snapshot.goTo->address);
+        ShowAddress (*snapshot.goTo->address);
         m_addressEntry->SetTooltips (s_kAddressTip, s_kAddressTip);
         return;
     }
