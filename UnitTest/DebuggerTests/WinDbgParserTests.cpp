@@ -298,6 +298,9 @@ namespace DebuggerTests
             Assert::AreEqual ((int) DebugVerb::SetSourceStepping, (int) ParseOk ("l+s").command.verb);
             Assert::AreEqual ((uint32_t) 0,                        ParseOk ("l-s").command.count);
             Assert::AreEqual ((int) DebugVerb::ShowSource,        (int) ParseOk ("lsa").command.verb);
+            Assert::IsTrue   (ParseOk ("lsa").command.isSourceList);
+            Assert::IsFalse  (ParseOk ("lsa main.s:12").command.isSourceList);
+            Assert::IsFalse  (ParseOk ("!src").command.isSourceList);
         }
 
         //  `!` reaches Casso's commands, WinDbg's own forms among them, so a

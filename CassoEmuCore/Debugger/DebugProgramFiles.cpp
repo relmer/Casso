@@ -588,7 +588,8 @@ void DebugProgramFiles::ClearDebugFile()
 //
 //  SRC gives the source line at PC and how steps go; SRC ON and SRC OFF
 //  choose between source lines and instructions. SRC CLEAR unloads the
-//  debug file and the symbols it put in its table.
+//  debug file and the symbols it put in its table. WinDbg's lsa lists the
+//  source around a line, or around the one at PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -605,6 +606,12 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
     if (command.verb == DebugVerb::ShowSource && command.count != 0)
     {
         ListSource (command.text, command.count, reply);
+        return;
+    }
+
+    if (command.verb == DebugVerb::ShowSource && command.isSourceList)
+    {
+        ListSourceAtPc (pc, reply);
         return;
     }
 
@@ -724,6 +731,41 @@ void DebugProgramFiles::ListSource (const std::string & file, uint32_t line, Rep
     }
 
     reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ListSourceAtPc
+//
+//  The lines around the source line the instruction at PC is from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ListSourceAtPc (Word pc, Reply & reply) const
+{
+    std::string  file;
+    int          line      = 0;
+    bool         hasSource = HasSourceLines();
+
+
+
+    if (!HasDebugFile())
+    {
+        reply.SetError (CommandStatus::Error, "no debug file", "There is no debug file to find a source line in. Load one with !sym load.");
+        return;
+    }
+
+    if (!hasSource || !TryGetSourceLine (pc, file, line))
+    {
+        reply.SetError (CommandStatus::Error, "no source line", hasSource ? std::format ("${:04X} has no source line.", pc) : "The debug file has no source lines.");
+        return;
+    }
+
+    ListSource (file, (uint32_t) line, reply);
 }
 
 

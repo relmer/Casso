@@ -2758,8 +2758,8 @@ Each command has the effect of the AppleWin command beside it.
 | `r`, `r a=41` | display or set registers (`a`, `x`, `y`, `sp`, `pc`, `fl`) | `R` |
 | `u [addr]`, `x pattern`, `k` | disassemble, find symbols (`*` and `?` match), call stack | `U`, `SYM`, `CALLS` |
 | `? expr`, `.formats value` | evaluate | `CALC` |
-| `l+s`, `l-s`, `lsa` | step by source line on, off; the line at PC | `SRC` |
-| `lsa file:line` | the source around a line, with `>` at the line | none |
+| `l+s`, `l-s` | step by source line on, off | `SRC ON`, `SRC OFF` |
+| `lsa [file:line]` | the source around a line, or around the PC's, with `>` at the line | none |
 
 - A bare number is hex; `0x300` and `$300` are the same, and `0n10` is
   decimal. A loaded symbol comes before a number, so `FAC` is the symbol and

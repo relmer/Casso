@@ -101,6 +101,46 @@ namespace DebuggerTests
         }
 
 
+        //  lsa alone lists the lines around the PC's, as lsa file:line does.
+        //  SRC reports the PC's line and how steps go, with no list.
+        TEST_METHOD (LsaAloneListsTheSourceAroundThePc)
+        {
+            MachineHandlerRig<BreakpointHandlers>  rig;
+            std::vector<std::string>               source;
+            std::vector<std::string>               around;
+            std::vector<std::string>               lines;
+
+
+
+            for (int i = 1; i <= 90; i++)
+            {
+                source.push_back (std::format ("text {}", i));
+            }
+
+            (void) rig.session.ExecuteLine ("MODE WINDBG", CommandMode::AppleWin);
+            rig.Load (0x2105, { 0xEA }, 0x2105);
+            (void) rig.RunFails ("lsa", "no debug file");
+
+            rig.session.GetFiles().SetDebugFile (MakeFile(), L"C:\\Work\\calls.sys.elf");
+            (void) rig.RunFails ("lsa", "no source text");
+
+            rig.session.GetFiles().SetSourceTexts ({ { 0, source } });
+            around = rig.RunOk ("lsa calls.c:78").text;
+            lines  = rig.RunOk ("lsa").text;
+
+            Assert::AreEqual ((size_t) 11, lines.size());
+            Assert::AreEqual (std::string (" 73: text 73"), lines.front());
+            Assert::AreEqual (std::string (">78: text 78"), lines.at (5));
+            Assert::IsTrue   (around == lines, L"the list lsa calls.c:78 has");
+
+            lines = rig.RunOk ("!src").text;
+            Assert::AreEqual (std::string ("$2105 is calls.c line 78."), lines.at (0));
+
+            rig.Load (0x0300, { 0xEA }, 0x0300);
+            (void) rig.RunFails ("lsa", "no source line");
+        }
+
+
         TEST_METHOD (ALineWithTwoStatementsIsOneBreakpointWithBothAddresses)
         {
             MachineHandlerRig<BreakpointHandlers>  rig;

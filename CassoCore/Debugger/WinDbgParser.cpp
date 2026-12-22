@@ -506,7 +506,8 @@ bool WinDbgParser::TryBuild (
             return false;
         }
 
-        command.verb = DebugVerb::ShowSource;
+        command.verb         = DebugVerb::ShowSource;
+        command.isSourceList = args.empty();
     }
     else if (name == "wt")
     {
