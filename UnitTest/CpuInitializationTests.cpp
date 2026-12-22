@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "Core/Cpu65C02.h"
+#include "Core/MemoryBus.h"
 #include "TestHelpers.h"
 
 
@@ -178,6 +180,38 @@ namespace CpuInitializationTests
             Assert::IsTrue  (mc.isLegal);
             Assert::AreEqual ((int) Microcode::Decrement, (int) mc.operation);
             Assert::AreEqual ((int) GlobalAddressingMode::SingleByteNoOperand, (int) mc.globalAddressingMode);
+        }
+
+
+
+
+
+        ////////////////////////////////////////////////////////////////////////////////
+        //
+        //  JumpFlag_IsSetForEveryJumpAndNothingElse
+        //
+        //  Both cores: the 65C02 replaces some of the 6502's entries after its
+        //  table is built.
+        //
+        ////////////////////////////////////////////////////////////////////////////////
+
+        TEST_METHOD (JumpFlag_IsSetForEveryJumpAndNothingElse)
+        {
+            const std::set<int>  nmosJumps = { 0x00, 0x20, 0x40, 0x4C, 0x60, 0x6C };          // BRK, JSR, RTI, JMP, RTS, JMP (abs)
+            const std::set<int>  cmosJumps = { 0x00, 0x20, 0x40, 0x4C, 0x60, 0x6C, 0x7C };    // and JMP (abs,X)
+            MemoryBus            bus;
+            Cpu65C02             cmos (bus);
+            TestCpu              nmos;
+
+
+
+            for (int opcode = 0; opcode < 0x100; opcode++)
+            {
+                std::wstring  what = std::format (L"opcode ${:02X}", opcode);
+
+                Assert::AreEqual (nmosJumps.contains (opcode), nmos.GetMicrocode ((Byte) opcode).isJump, what.c_str());
+                Assert::AreEqual (cmosJumps.contains (opcode), cmos.GetMicrocode ((Byte) opcode).isJump, what.c_str());
+            }
         }
 
 

@@ -189,9 +189,11 @@ public:
     //  of the byte written and of each of the two bytes before it whose
     //  instruction covers it. A bank switch changes which bits an address
     //  reads, not the bits. The CPU sets the bits through the fetch table.
+    //  Each bit is stored as a byte, so that a fetch is one store with no
+    //  load before it.
     void              NoteFetch          (Word address);
     bool              IsFetched          (Word address) const;
-    uint8_t * const * GetFetchTable      () const      { return m_fetchTables->read.data(); }
+    Byte * const *    GetFetchTable      () const      { return m_fetchTables->read.data(); }
     void              SetOpcodeLengths   (std::array<uint8_t, 256> lengths) { m_opcodeLengths = lengths; }
     void              ClearRamFetchBits  ();
     void              ClearAllFetchBits  ();
@@ -377,12 +379,12 @@ private:
 
     //  The fetch bits of each page a buffer has mapped, by the page's host
     //  pointer, and the bits the read and write tables' pages have now.
-    using FetchPage = std::array<uint8_t, 32>;
+    using FetchPage = std::array<Byte, 0x100>;
 
-    uint8_t * FindFetchPage        (const Byte * page);
-    void      ClearFetchOnWrite    (Word address);
-    void      ClearFetchInPage     (uint8_t * bits, const Byte * page, int offset);
-    void      ClearFetchBeforePage (Word address);
+    Byte * FindFetchPage        (const Byte * page);
+    void   ClearFetchOnWrite    (Word address);
+    void   ClearFetchInPage     (Byte * fetched, const Byte * page, int offset);
+    void   ClearFetchBeforePage (Word address);
 
     std::unordered_map<const Byte *, FetchPage>  m_fetchPages;
 
@@ -391,8 +393,8 @@ private:
     //  stack.
     struct FetchTables
     {
-        std::array<uint8_t *, 0x100>  read  = {};
-        std::array<uint8_t *, 0x100>  write = {};
+        std::array<Byte *, 0x100>  read  = {};
+        std::array<Byte *, 0x100>  write = {};
     };
 
     std::unique_ptr<FetchTables>                 m_fetchTables   = std::make_unique<FetchTables>();

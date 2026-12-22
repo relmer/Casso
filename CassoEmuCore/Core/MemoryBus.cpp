@@ -732,7 +732,7 @@ void MemoryBus::SetWritePage (int pageIndex, Byte * page)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint8_t * MemoryBus::FindFetchPage (const Byte * page)
+Byte * MemoryBus::FindFetchPage (const Byte * page)
 {
     return (page != nullptr) ? m_fetchPages[page].data() : nullptr;
 }
@@ -749,13 +749,13 @@ uint8_t * MemoryBus::FindFetchPage (const Byte * page)
 
 void MemoryBus::NoteFetch (Word address)
 {
-    uint8_t * bits = m_fetchTables->read[address >> 8];
+    Byte * fetched = m_fetchTables->read[address >> 8];
 
 
 
-    if (bits != nullptr)
+    if (fetched != nullptr)
     {
-        bits[(address & 0xFF) >> 3] |= (uint8_t) (1u << (address & 7));
+        fetched[address & 0xFF] = 1;
     }
 }
 
@@ -771,11 +771,11 @@ void MemoryBus::NoteFetch (Word address)
 
 bool MemoryBus::IsFetched (Word address) const
 {
-    const uint8_t * bits = m_fetchTables->read[address >> 8];
+    const Byte * fetched = m_fetchTables->read[address >> 8];
 
 
 
-    return bits != nullptr && (bits[(address & 0xFF) >> 3] & (1u << (address & 7))) != 0;
+    return fetched != nullptr && fetched[address & 0xFF] != 0;
 }
 
 
@@ -791,20 +791,15 @@ bool MemoryBus::IsFetched (Word address) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MemoryBus::ClearFetchInPage (uint8_t * bits, const Byte * page, int offset)
+void MemoryBus::ClearFetchInPage (Byte * fetched, const Byte * page, int offset)
 {
-    auto  isSet = [bits] (int at) { return (bits[at >> 3] & (1u << (at & 7))) != 0; };
-    auto  clear = [bits] (int at) { bits[at >> 3] &= (uint8_t) ~(1u << (at & 7)); };
-
-
-
-    clear (offset);
+    fetched[offset] = 0;
 
     for (int back = 1; back <= 2 && offset - back >= 0; back++)
     {
-        if (isSet (offset - back) && m_opcodeLengths[page[offset - back]] > back)
+        if (fetched[offset - back] != 0 && m_opcodeLengths[page[offset - back]] > back)
         {
-            clear (offset - back);
+            fetched[offset - back] = 0;
         }
     }
 }
@@ -828,19 +823,18 @@ void MemoryBus::ClearFetchBeforePage (Word address)
     static constexpr int  kPageBytes = 0x100;
     int                   offset     = address & 0xFF;
     int                   before     = (address >> 8) - 1;
-    uint8_t             * bits       = (before >= 0) ? m_fetchTables->write[(size_t) before] : nullptr;
+    Byte                * fetched    = (before >= 0) ? m_fetchTables->write[(size_t) before] : nullptr;
     const Byte          * page       = (before >= 0) ? m_shadowWritePage[before] : nullptr;
 
 
 
-    for (int back = offset + 1; back <= 2 && bits != nullptr && page != nullptr; back++)
+    for (int back = offset + 1; back <= 2 && fetched != nullptr && page != nullptr; back++)
     {
-        int   at    = kPageBytes - (back - offset);
-        bool  isSet = (bits[at >> 3] & (1u << (at & 7))) != 0;
+        int  at = kPageBytes - (back - offset);
 
-        if (isSet && m_opcodeLengths[page[at]] > back)
+        if (fetched[at] != 0 && m_opcodeLengths[page[at]] > back)
         {
-            bits[at >> 3] &= (uint8_t) ~(1u << (at & 7));
+            fetched[at] = 0;
         }
     }
 }
@@ -929,7 +923,7 @@ void MemoryBus::MarkPointerWritten (const Byte * cell)
 
 void MemoryBus::ClearRamFetchBits()
 {
-    for (auto & [page, bits] : m_fetchPages)
+    for (auto & [page, fetched] : m_fetchPages)
     {
         bool  isRam = std::ranges::any_of (m_ramRegions, [page] (const RamRegion & region) { return page >= region.base && page < region.base + region.size; });
 
@@ -937,7 +931,7 @@ void MemoryBus::ClearRamFetchBits()
 
         if (isRam)
         {
-            bits.fill (0);
+            fetched.fill (0);
         }
     }
 }
@@ -956,9 +950,9 @@ void MemoryBus::ClearRamFetchBits()
 
 void MemoryBus::ClearAllFetchBits()
 {
-    for (auto & [page, bits] : m_fetchPages)
+    for (auto & [page, fetched] : m_fetchPages)
     {
-        bits.fill (0);
+        fetched.fill (0);
     }
 }
 
