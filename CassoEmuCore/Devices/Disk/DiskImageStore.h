@@ -67,9 +67,12 @@ public:
     void                        PowerCycle                ();
 
     //  A machine state's disk back in its bay, built from the bytes the state
-    //  has rather than read from path (see the .cpp).
+    //  has rather than read from path. savedIdentity is the file's identity at
+    //  the save, or a default one for an older state (see the .cpp).
     HRESULT                     MountRestored             (int slot, int drive, const string & path,
-                                                           DiskFormat fmt, const vector<Byte> & bytes);
+                                                           DiskFormat fmt, const vector<Byte> & bytes,
+                                                           const ImageIdentity & savedIdentity = ImageIdentity(),
+                                                           bool hasUnflushedWrites = false);
 
     //  Reverse execution keeps guest writes in memory while it records: the
     //  disk is machine state then, and the file is written only by an eject,
