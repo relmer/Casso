@@ -123,7 +123,7 @@ public:
 
 private:
     void            ResolveZeroPage       ();
-    void            ResolveMain02_BF      ();
+    void            ResolveMain02_BF      (Byte * readBank, Byte * writeBank);
     void            ResolveText04_07      ();
     void            ResolveHires20_3F     ();
     void            MapPages              (int firstPage, int lastPage, Byte * readBank, Byte * writeBank);
