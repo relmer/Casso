@@ -385,7 +385,7 @@ void ProDosMapReader::CheckBitmapEnd (FileMapWriter & writer, const Block & bitm
 
 bool ProDosMapReader::IsValidName (const Byte * entry)
 {
-    int   length  = entry[0] & 0x0F;
+    int   length  = GetNameLength (entry);
     bool  isValid = length >= 1 && length <= s_kNameMax && entry[1] >= 'A' && entry[1] <= 'Z';
 
 
@@ -416,7 +416,7 @@ bool ProDosMapReader::IsValidName (const Byte * entry)
 void ProDosMapReader::ReadEntry (Walk & walk, const Byte * entry, const std::wstring & prefix, int block, int offset)
 {
     int         storage = entry[0] >> 4;
-    int         length  = entry[0] & 0x0F;
+    int         length  = GetNameLength (entry);
     int         key     = GetWord (entry + s_kKeyPointer);
     int         used    = GetWord (entry + s_kBlocksUsed);
     uint32_t    eof     = entry[s_kEof] | (entry[s_kEof + 1] << 8) | (entry[s_kEof + 2] << 16);
@@ -599,12 +599,49 @@ bool ProDosMapReader::ReadChainBlock (Walk & walk, int file, int block, SectorRo
         reason = isRead ? ChainReason::None : (walk.writer.GetResult (block) == SectorResult::Missing ? ChainReason::MissingSector : ChainReason::BadSector);
     }
 
+    if (isRead && walk.writer.GetFile (file).isDeleted)
+    {
+        UnswapIndex (outBlock);
+    }
+
     if (!isRead)
     {
         walk.writer.BreakChain (file, reason, block);
     }
 
     return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosMapReader::UnswapIndex
+//
+//  ProDOS exchanges the halves of a deleted file's index blocks (ProDOS 8
+//  Technical Note #23). Every high byte is at most the volume's last block's,
+//  so a larger byte in the second half indicates an exchanged block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProDosMapReader::UnswapIndex (Block & index)
+{
+    constexpr int  kHighMax = (SectorSource::kBlocks - 1) >> 8;
+
+
+
+    auto  middle    = index.begin() + s_kPointers;
+    auto  isLowByte = [] (Byte value) { return value > kHighMax; };
+    bool  isSwapped = std::none_of (index.begin(), middle, isLowByte) && std::any_of (middle, index.end(), isLowByte);
+
+
+
+    if (isSwapped)
+    {
+        std::swap_ranges (index.begin(), middle, middle);
+    }
 }
 
 
@@ -620,7 +657,7 @@ bool ProDosMapReader::ReadChainBlock (Walk & walk, int file, int block, SectorRo
 std::wstring ProDosMapReader::ReadName (const Byte * entry)
 {
     std::wstring  name;
-    int           length = entry[0] & 0x0F;
+    int           length = GetNameLength (entry);
 
 
 
@@ -632,6 +669,38 @@ std::wstring ProDosMapReader::ReadName (const Byte * entry)
     }
 
     return name;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProDosMapReader::GetNameLength
+//
+//  A deleted entry's length is 0 but the name's characters are still there, so
+//  a deleted name ends at the first character that isn't valid in one. An
+//  entry never used has no characters.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ProDosMapReader::GetNameLength (const Byte * entry)
+{
+    int   length = entry[0] & 0x0F;
+    bool  isName = entry[0] == 0 && entry[1] >= 'A' && entry[1] <= 'Z';
+
+
+
+    while (isName && length < s_kNameMax)
+    {
+        Byte  ch = entry[1 + length];
+
+        isName  = (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '.';
+        length += isName ? 1 : 0;
+    }
+
+    return length;
 }
 
 

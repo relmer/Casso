@@ -148,5 +148,20 @@ namespace PrinterViewportTests
             Assert::AreEqual (0, v.GetLiveRow());
             Assert::AreEqual (0, v.GetMinBottomRow());
         }
+
+
+        TEST_METHOD (ResumeFollowingReturnsToTheLiveRowAndKeepsIt)
+        {
+            PrinterViewport   v (GetCfg());
+
+            v.Advance (500);
+            v.NotifyUserScroll (0);
+            v.ResumeFollowing();
+
+            Assert::IsTrue   (v.IsFollowingLive());
+            Assert::AreEqual (500, v.GetLiveRow());
+            Assert::AreEqual (500, v.GetMaxBottomRow());
+            Assert::AreEqual (100 - 1 - 25, v.GetMinBottomRow());
+        }
     };
 }

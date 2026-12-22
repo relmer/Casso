@@ -197,6 +197,12 @@ static constexpr uint32_t      kLanguageCardRamK      = 16;
 static constexpr const char *  kpszNoSlotClockKey    = "noSlotClock";
 static constexpr const char *  kpszAcceleratorKey    = "accelerator";    // top-level: false starts the //c Plus at 1 MHz
 
+// The memory expansion card and the slot key for its size, and the top-level
+// key for the size of the memory expansion built into the //c.
+static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
+static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
+static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -215,6 +221,9 @@ static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 // moved.
 static constexpr const char *  kpszImageWriterDevice = "imagewriter";
 static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
+
+// The clock card ProDOS reads the date and time from.
+static constexpr const char *  kpszThunderClockDevice = "thunderclock";
 
 
 //
@@ -282,6 +291,8 @@ struct SlotConfig
     // The Uthernet II's settings, from the slot entry's `network` object;
     // defaults for any other device.
     NetworkCardSettings  network;
+    // The memory expansion card's size; 0 is the card's default size.
+    int                 memoryKB       = 0;
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
@@ -401,6 +412,11 @@ struct MachineConfig
     // A machine with the //e family's MMU has a no-slot clock under its internal
     // ROM, from the document's top-level "noSlotClock". Other machines ignore it.
     bool                        noSlotClock  = true;
+
+    // The size of the memory expansion built into the //c and //c Plus, from the
+    // document's top-level "memoryExpansionKB"; 0 for none. Other machines
+    // ignore it.
+    int                         memoryExpansionKB = 0;
 
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.

@@ -1382,6 +1382,12 @@ HRESULT MachineConfigLoader::LoadSlots (
             IGNORE_RETURN_VALUE (hrCasso, S_OK);
         }
 
+        // Optional: memoryKB, for the memory expansion card.
+        {
+            HRESULT hrMemory = entry.GetInt (kpszMemoryKBKey, slot.memoryKB);
+            IGNORE_RETURN_VALUE (hrMemory, S_OK);
+        }
+
         // Optional: firmware and switches, which a card with a large ROM and
         // DIP switches (the Super Serial Card) lists. Neither fails the load.
         {
@@ -1603,6 +1609,7 @@ HRESULT MachineConfigLoader::Load (
     HRESULT              hrNoSlotClock  = S_OK;
     HRESULT              hrAccelerator  = S_OK;
     HRESULT              hrFastFloppies = S_OK;
+    HRESULT              hrMemory       = S_OK;
 
 
 
@@ -1738,6 +1745,10 @@ HRESULT MachineConfigLoader::Load (
     outConfig.noSlotClock = true;
     hrNoSlotClock         = root.GetBool (kpszNoSlotClockKey, outConfig.noSlotClock);
     IGNORE_RETURN_VALUE (hrNoSlotClock, S_OK);
+
+    outConfig.memoryExpansionKB = 0;
+    hrMemory                    = root.GetInt (kpszMemoryExpansionKBKey, outConfig.memoryExpansionKB);
+    IGNORE_RETURN_VALUE (hrMemory, S_OK);
 
     outConfig.accelerator = true;
     hrAccelerator         = root.GetBool (kpszAcceleratorKey, outConfig.accelerator);

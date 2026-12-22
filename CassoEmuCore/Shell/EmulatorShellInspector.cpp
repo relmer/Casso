@@ -3,6 +3,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellWindow.h"
@@ -323,6 +324,7 @@ DxuiMessageResult EmulatorShell::OnClose()
     if (isGoingOn)
     {
         SaveInspectorPrefs (nullptr);
+        m_printer->SavePanelPlacement();
     }
 
     return isGoingOn ? DxuiMessageResult::NotHandled : DxuiMessageResult::Handled;

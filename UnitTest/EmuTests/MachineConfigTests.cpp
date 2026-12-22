@@ -88,6 +88,28 @@ public:
 
 
 
+    TEST_METHOD (Load_MemoryExpansionKB_DefaultsToNone)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (0, config.memoryExpansionKB);
+
+        json.insert (json.find ('{') + 1, "\"memoryExpansionKB\": 512,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (512, config.memoryExpansionKB);
+    }
+
+
+
     TEST_METHOD (Load_NoSlotClockKeyFalse_TurnsTheClockOff)
     {
         std::string            json  = MinimalJson();

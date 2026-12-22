@@ -3526,23 +3526,9 @@ DxuiMessageResult ShellDeskScene::PanSceneByNotch (float notch, bool horizontal)
 
 void ShellDeskScene::OrbitSceneBy (float yawRad, float pitchRad)
 {
-    constexpr float  kTwoPi = 6.2831853f;
-
-
-
-    m_sceneView.orbitYawRad += yawRad;
-
-    if (m_sceneView.orbitYawRad > 3.1415927f)
-    {
-        m_sceneView.orbitYawRad -= kTwoPi;
-    }
-    else if (m_sceneView.orbitYawRad < -3.1415927f)
-    {
-        m_sceneView.orbitYawRad += kTwoPi;
-    }
-
-    m_sceneView.orbitPitchRad = std::clamp (m_sceneView.orbitPitchRad + pitchRad,
-                                            -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
+    m_sceneView.orbitYawRad   = SceneOrbit::AddYaw   (m_sceneView.orbitYawRad, yawRad);
+    m_sceneView.orbitPitchRad = SceneOrbit::AddPitch (m_sceneView.orbitPitchRad, pitchRad,
+                                                      -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
 
     InvalidateSceneComposition();
 }
@@ -3594,7 +3580,7 @@ float ShellDeskScene::OrbitRadPerPx() const
 
 
 
-    return s_kOrbitDragSweepRad / (std::max) (w, 200.0f);
+    return SceneOrbit::GetRadPerPx (w);
 }
 
 

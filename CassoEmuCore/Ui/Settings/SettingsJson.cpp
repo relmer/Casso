@@ -8,6 +8,7 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 
 
@@ -513,6 +514,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
+    int                 memoryKB       = 0;
 
 
 
@@ -525,6 +527,13 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
     outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
     outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
+
+    memoryKB = GetIntOpt (mergedJson, kpszMemoryExpansionKBKey, 0);
+
+    if (memoryKB > 0)
+    {
+        outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
+    }
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
     BAIL_OUT_IF (!hasUiPrefs, S_OK);
@@ -1039,8 +1048,10 @@ HRESULT SettingsJson::ExtractHardware (
         { "super-serial-card",       "Super Serial Card" },
         { "parallel",                "Parallel printer" },
         { "parallel-printer",        "Parallel printer card" },
+        { kpszThunderClockDevice,    "ThunderClock card" },
         { "videx",                   "Videx 80-Column" },
         { "ramworks",                "RamWorks" },
+        { kpszMemoryExpansionDevice, "Memory expansion card" },
         { "ramfactor",               "RAMFactor" },
         { "saturn128",               "Saturn 128K" },
         { "language-card",           "Language Card" },
@@ -1210,6 +1221,12 @@ HRESULT SettingsJson::ExtractHardware (
                 }
             }
 
+            if (dev == kpszMemoryExpansionDevice)
+            {
+                hw.memoryKB = MemoryExpansionCard::GetNearestSizeKB (
+                    MemoryExpansionCard::Form::SlotCard, GetIntOpt (entry, kpszMemoryKBKey, MemoryExpansionCard::kDefaultMemoryKB));
+            }
+
             outEntries.push_back (std::move (hw));
         }
     }
@@ -1317,7 +1334,8 @@ bool SettingsJson::IsCardSpecificKey (const std::string & key)
 {
     return key == "device" || key == "rom" || key == "firmware" || key == "capabilityFlag" || key == "lockReason"
         || key == SettingsPanelState::kpszPortsKey || key == SettingsPanelState::kpszSwitchesKey
-        || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey;
+        || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey
+        || key == kpszMemoryKBKey;
 }
 
 
@@ -1351,7 +1369,7 @@ void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::p
 //
 //  AddCardSettings
 //
-//  The card's network settings, connectors and switches. Default network
+//  The card's memory size, network settings, connectors and switches. Default network
 //  settings are not written unless the source had some, so looking at the
 //  card does not put a `network` object into the user's file.
 //
@@ -1359,6 +1377,11 @@ void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::p
 
 void SettingsJson::AddCardSettings (const HardwareEntry & entry, bool hadNetwork, std::vector<std::pair<std::string, JsonValue>> & out)
 {
+    if (entry.type == kpszMemoryExpansionDevice)
+    {
+        out.emplace_back (kpszMemoryKBKey, JsonValue ((double) entry.memoryKB));
+    }
+
     if (entry.type == SettingsPanelState::kpszNetworkCardDevice
         && (hadNetwork || !(entry.network == NetworkCardSettings {})))
     {
@@ -1438,7 +1461,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey)
         {
             continue;
         }
@@ -1582,6 +1605,11 @@ JsonValue SettingsJson::BuildJson (
                             continue;
                         }
 
+                        if (srcEntry.first == kpszMemoryKBKey && staged != nullptr)
+                        {
+                            continue;
+                        }
+
                         // A staged port list replaces the source's. An EMPTY
                         // staged list means the card never declared ports, so
                         // the source key (if any) passes through untouched --
@@ -1650,6 +1678,7 @@ JsonValue SettingsJson::BuildJson (
             }
 
             AddCardSettings (hwEntry, false, added);
+
             slotArr.emplace_back (JsonValue (std::move (added)));
         }
     }
@@ -1752,6 +1781,11 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
     }
 
+    if (prefs.memoryExpansionKB > 0)
+    {
+        root.emplace_back (kpszMemoryExpansionKBKey, JsonValue ((double) prefs.memoryExpansionKB));
+    }
+
     if (!prefs.accelerator)
     {
         root.emplace_back (kpszAcceleratorKey, JsonValue (false));
@@ -1852,6 +1886,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.languageCard           == b.languageCard
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
+        && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume
@@ -1905,7 +1940,8 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].switchesSw1BeforePrinter == b[i].switchesSw1BeforePrinter
              && a[i].portBeforePrinter        == b[i].portBeforePrinter
              && a[i].portPathBeforePrinter    == b[i].portPathBeforePrinter
-             && a[i].network     == b[i].network;
+             && a[i].network     == b[i].network
+             && a[i].memoryKB    == b[i].memoryKB;
     }
 
     return equal;
