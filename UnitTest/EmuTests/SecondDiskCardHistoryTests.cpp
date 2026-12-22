@@ -4,6 +4,7 @@
 #include "HResultAssert.h"
 #include "resource.h"
 #include "Debugger/Reverse/InputJournal.h"
+#include "Debugger/Reverse/IReverseStopTest.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
 #include "Devices/Disk/DiskImageStore.h"
@@ -60,6 +61,23 @@ namespace SecondDiskCardHistoryTests
         void OnDriveSelect     (int) override                                  {}
         void OnDiskInserted    (int) override                                  { inserted++; }
         void OnDiskEjected     (int) override                                  { ejected++; }
+    };
+
+
+
+
+
+    //  A stop test that never stops, with a listener for each card's disk
+    //  changes.
+    class MediaStopTest : public IReverseStopTest
+    {
+    public:
+        MediaRecorder  main;
+        MediaRecorder  second;
+
+        bool              ShouldStopBefore (MachineHost &, Word) override { return false; }
+        bool              TakePendingStop  () override                    { return false; }
+        IDisk2EventSink * GetDiskSink      (int bay) override             { return (bay == kSecondSlot) ? &second : &main; }
     };
 
 
@@ -226,6 +244,19 @@ namespace SecondDiskCardHistoryTests
 
             return before;
         }
+
+        //  Replays all of history, calling a listener for each card.
+        void  ReplayAll (MediaStopTest & test)
+        {
+            ReverseResult  result;
+            HRESULT        hr     = S_OK;
+
+
+
+            hr = controller.GetSeeker().ReverseContinue (test, result);
+            AssertSucceeded (hr, L"ReverseContinue");
+            Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryStart, L"every stretch was replayed");
+        }
     };
 
 
@@ -238,25 +269,35 @@ namespace SecondDiskCardHistoryTests
 
         TEST_METHOD (AReplayAcrossAnInsertGivesTheLiveMachine)
         {
-            Session  session;
+            Session        session;
+            MediaStopTest  test;
 
 
 
             session.RunAcross ({ IDM_FLOPPY35_INSERT, std::string ("5 0 ") + kpszImage });
             Assert::IsTrue (session.machine.GetDiskStore().IsMounted (kSecondSlot, 0), L"the disk is in slot 5");
             Assert::IsTrue (session.GetCard().GetDrive (0).GetDisk() == session.machine.GetDiskStore().GetImage (kSecondSlot, 0), L"and its drive reads it");
+
+            session.ReplayAll (test);
+            Assert::AreEqual (1, test.second.inserted, L"the replay reports the insert to the second card's listener");
+            Assert::AreEqual (0, test.main.inserted,   L"and not to the main card's");
         }
 
 
         TEST_METHOD (AReplayAcrossAnEjectGivesTheLiveMachine)
         {
-            Session  session;
+            Session        session;
+            MediaStopTest  test;
 
 
 
             session.Post ({ IDM_FLOPPY35_INSERT, std::string ("5 0 ") + kpszImage });
             session.RunAcross ({ IDM_FLOPPY35_EJECT, "5 0" });
             Assert::IsFalse (session.machine.GetDiskStore().IsMounted (kSecondSlot, 0));
+
+            session.ReplayAll (test);
+            Assert::AreEqual (1, test.second.ejected, L"the replay reports the eject to the second card's listener");
+            Assert::AreEqual (0, test.main.ejected,   L"and not to the main card's");
         }
 
 
