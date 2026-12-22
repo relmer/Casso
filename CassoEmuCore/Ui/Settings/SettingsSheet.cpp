@@ -1660,9 +1660,9 @@ void SettingsSheet::UpdateRestartNotice()
 //  UpdateDiskTabVisibility
 //
 //  The Storage tab is present only while the staged hardware config has an
-//  enabled Disk ][ controller or a cassette port, and its disk drive settings
-//  only while there is a controller. Both are checked on each dialog tick, so
-//  a card change updates the open sheet.
+//  enabled Disk ][ controller or a cassette port, and it has the settings only
+//  for what the machine has. Both are checked on each dialog tick, so a card
+//  change updates the open sheet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1670,12 +1670,13 @@ void SettingsSheet::UpdateDiskTabVisibility()
 {
     bool  want    = m_state.HasStorageSettings();
     bool  hasDisk = m_state.HasDiskIIController();
+    bool  hasTape = m_state.HasCassettePort();
 
 
 
-    if (m_diskPageIndex >= 0 && hasDisk != m_diskPage->IsDiskSectionVisible())
+    if (m_diskPageIndex >= 0 && (hasDisk != m_diskPage->IsDiskSectionVisible() || hasTape != m_diskPage->IsTapeSectionVisible()))
     {
-        m_diskPage->SetDiskSectionVisible (hasDisk);
+        m_diskPage->SetVisibleSections (hasDisk, hasTape);
         RefreshFocusOrder (m_diskPage);
         Invalidate();
     }

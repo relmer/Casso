@@ -260,7 +260,7 @@ public:
         tapeTop    = tape->GetRect().top;
         fullHeight = page.GetContentHeightPx();
 
-        page.SetDiskSectionVisible (false);
+        page.SetVisibleSections (false, true);
 
         Assert::IsFalse  (disks->IsVisible());
         Assert::IsFalse  (rule->IsVisible());
@@ -280,7 +280,7 @@ public:
         focus.Rebuild();
         Assert::IsTrue (focus.GetTabOrderAt (0) == &page.GetFastTapeToggle(), L"Tab starts at the first tape setting");
 
-        page.SetDiskSectionVisible (true);
+        page.SetVisibleSections (true, true);
 
         Assert::IsTrue   (disks->IsVisible());
         Assert::AreEqual (tapeTop,    (int) tape->GetRect().top);
@@ -288,6 +288,75 @@ public:
 
         focus.Rebuild();
         Assert::IsTrue (focus.GetTabOrderAt (0) == &page.WriteModeDropdown(), L"and at the first disk setting again");
+    }
+
+
+    // The //c has no cassette port: the page ends with Restore defaults right
+    // below the disk rows, and the rule is hidden.
+    TEST_METHOD (HidingTheTapeSectionEndsThePageAfterTheDiskSection)
+    {
+        DiskPage             page (L"Storage");
+        DxuiFocusManager     focus;
+        const DxuiLabel    * lastDisk = nullptr;
+        const DxuiLabel    * tape     = nullptr;
+        const DxuiDivider  * rule     = nullptr;
+        int                  resetTop = 0;
+        int                  tapeTop  = 0;
+
+
+
+        LayOut (page, 0, 600);
+        lastDisk = FindChild<DxuiLabel> (page, L"Drive 2 pan:");
+        tape     = FindChild<DxuiLabel> (page, L"Cassette tape");
+        rule     = FindChild<DxuiDivider> (page);
+        tapeTop  = tape->GetRect().top;
+
+        page.SetVisibleSections (true, false);
+        resetTop = page.GetRestoreDefaultsButton().GetBounds().top;
+
+        Assert::IsTrue  (lastDisk->IsVisible());
+        Assert::IsFalse (rule->IsVisible());
+        Assert::IsFalse (tape->IsVisible());
+        Assert::IsTrue  (resetTop >= lastDisk->GetRect().bottom);
+        Assert::IsTrue  (resetTop < tapeTop, L"no gap is left for the tape section");
+
+        for (size_t i = 0; i < page.GetChildCount(); ++i)
+        {
+            const IDxuiControl  * child = page.GetChild (i);
+
+            Assert::IsTrue (!child->IsVisible() || child->GetBounds().top <= resetTop, L"nothing is visible below Restore defaults");
+        }
+
+        focus.Attach (&page);
+        focus.Rebuild();
+        Assert::IsTrue (focus.GetTabOrderCount() > 0);
+        Assert::IsTrue (focus.GetTabOrderAt (focus.GetTabOrderCount() - 1) == &page.GetRestoreDefaultsButton());
+
+        for (size_t i = 0; i < focus.GetTabOrderCount(); ++i)
+        {
+            Assert::IsTrue (focus.GetTabOrderAt (i) != &page.GetFastTapeToggle(), L"Tab skips the tape settings");
+        }
+    }
+
+
+    TEST_METHOD (RestoreDefaultsSkipsHiddenTapeSettings)
+    {
+        DiskPage                page (L"Storage");
+        SettingsPanelState      state;
+        const SettingsUiPrefs   defaults;
+
+
+
+        page.SetState (&state);
+        state.SetFastTapeLoading (!defaults.fastTapeLoading);
+        state.SetFloppySound     (!defaults.floppySoundEnabled);
+
+        LayOut (page, 0, 600);
+        page.SetVisibleSections (true, false);
+        page.GetRestoreDefaultsButton().Click();
+
+        Assert::AreEqual (!defaults.fastTapeLoading,   state.GetPrefs().fastTapeLoading);
+        Assert::AreEqual (defaults.floppySoundEnabled, state.GetPrefs().floppySoundEnabled);
     }
 
 
@@ -304,7 +373,7 @@ public:
         state.SetFloppySound     (!defaults.floppySoundEnabled);
 
         LayOut (page, 0, 600);
-        page.SetDiskSectionVisible (false);
+        page.SetVisibleSections (false, true);
         page.GetRestoreDefaultsButton().Click();
 
         Assert::AreEqual (defaults.fastTapeLoading,     state.GetPrefs().fastTapeLoading);

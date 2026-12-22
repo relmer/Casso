@@ -180,8 +180,8 @@ void DiskPage::SetState (SettingsPanelState * state)
 //  the dropdown, so it reads as an affordance attached to that control rather
 //  than as another form field.
 //
-//  With the disk section hidden, its controls get the same rects but are not
-//  drawn or hit, and y goes back to the top for the tape section.
+//  A hidden section's controls get rects but are not drawn or hit, and y goes
+//  back to where the section started for the rows after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -201,6 +201,7 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int  playX        = controlsX + dropWidth + scaler.ToPx (s_kPlayGapDp);
     int  resetW       = scaler.ToPx (s_kResetWidthDp);
     int  right        = rect.right - pad;
+    int  diskEnd      = 0;
 
 
 
@@ -265,6 +266,7 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_panTwoPlay.Layout   (MakeRect (playX, y, playSize, rowHeight), scaler);
     y += rowHeight + sectionGap;
 
+    diskEnd = y;
 
     // The rule runs margin to margin and is laid out again on every resize,
     // so it always spans the page as it is now.
@@ -311,6 +313,11 @@ void DiskPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
                                  L"CiderPress II, read only 8-bit WAV files. This applies only to new blank "
                                  L"tapes; recording onto an existing tape keeps its bit depth.");
     y += rowHeight + sectionGap;
+
+    if (!m_isTapeSectionVisible)
+    {
+        y = diskEnd;
+    }
 
     // Below both sections, because it restores every visible setting.
     m_reset.SetLabel (L"Restore defaults");
@@ -509,39 +516,50 @@ void DiskPage::Rebuild()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskPage::SetDiskSectionVisible
+//  DiskPage::SetVisibleSections
 //
 //  DxuiIconButton::SetVisible is not virtual, so the icon buttons are in a
 //  list of that type.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskPage::SetDiskSectionVisible (bool visible)
+void DiskPage::SetVisibleSections (bool disk, bool tape)
 {
-    IDxuiControl    * controls[] = { &m_diskHeading, &m_writeModeLabel, &m_writeMode, &m_floppyLabel, &m_fastFloppy,
-                                     &m_audioLabel, &m_driveAudio, &m_mechLabel, &m_mechanism, &m_motorLabel, &m_motorVol,
-                                     &m_headLabel, &m_headVol, &m_doorLabel, &m_doorVol, &m_panOneLabel, &m_panOne,
-                                     &m_panTwoLabel, &m_panTwo, &m_tapeDivider };
-    DxuiIconButton  * buttons[]  = { &m_motorPlay, &m_headPlay, &m_doorPlay, &m_panOnePlay, &m_panTwoPlay };
+    IDxuiControl    * diskControls[] = { &m_diskHeading, &m_writeModeLabel, &m_writeMode, &m_floppyLabel, &m_fastFloppy,
+                                         &m_audioLabel, &m_driveAudio, &m_mechLabel, &m_mechanism, &m_motorLabel, &m_motorVol,
+                                         &m_headLabel, &m_headVol, &m_doorLabel, &m_doorVol, &m_panOneLabel, &m_panOne,
+                                         &m_panTwoLabel, &m_panTwo };
+    IDxuiControl    * tapeControls[] = { &m_tapeHeading, &m_tapeLabel, &m_fastTape, &m_tapeVolumeLabel, &m_tapeVolume,
+                                         &m_tapeAutoStopLabel, &m_tapeAutoStop, &m_tapeIdleStopLabel, &m_tapeIdleStop,
+                                         &m_tapeWavFormatLabel, &m_tapeWavFormatInfo, &m_tapeWavFormat };
+    DxuiIconButton  * diskButtons[]  = { &m_motorPlay, &m_headPlay, &m_doorPlay, &m_panOnePlay, &m_panTwoPlay };
 
 
 
-    if (visible == m_isDiskSectionVisible)
+    if (disk == m_isDiskSectionVisible && tape == m_isTapeSectionVisible)
     {
         return;
     }
 
-    m_isDiskSectionVisible = visible;
+    m_isDiskSectionVisible = disk;
+    m_isTapeSectionVisible = tape;
 
-    for (IDxuiControl * control : controls)
+    for (IDxuiControl * control : diskControls)
     {
-        control->SetVisible (visible);
+        control->SetVisible (disk);
     }
 
-    for (DxuiIconButton * button : buttons)
+    for (DxuiIconButton * button : diskButtons)
     {
-        button->SetVisible (visible);
+        button->SetVisible (disk);
     }
+
+    for (IDxuiControl * control : tapeControls)
+    {
+        control->SetVisible (tape);
+    }
+
+    m_tapeDivider.SetVisible (disk && tape);
 
     if (m_hasLayout)
     {
@@ -697,8 +715,7 @@ void DiskPage::ConfigurePanSlider (DxuiSlider & slider, const RECT & rect)
 //  DiskPage::ResetPageToDefaults
 //
 //  Restores every visible setting on the page to its SettingsUiPrefs default,
-//  then re-syncs the widgets from the state. Hidden disk drive settings are
-//  not changed.
+//  then re-syncs the widgets from the state. Hidden settings are not changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -724,11 +741,14 @@ void DiskPage::ResetPageToDefaults()
         m_state->SetFastFloppyLoading (defaults.fastFloppyLoading);
     }
 
-    m_state->SetFastTapeLoading (defaults.fastTapeLoading);
-    m_state->SetTapeVolume      (defaults.tapeVolume);
-    m_state->SetTapeAutoStop    (defaults.tapeAutoStop);
-    m_state->SetTapeIdleStop    (defaults.tapeIdleStop);
-    m_state->SetTapeEightBit    (defaults.tapeEightBit);
+    if (m_isTapeSectionVisible)
+    {
+        m_state->SetFastTapeLoading (defaults.fastTapeLoading);
+        m_state->SetTapeVolume      (defaults.tapeVolume);
+        m_state->SetTapeAutoStop    (defaults.tapeAutoStop);
+        m_state->SetTapeIdleStop    (defaults.tapeIdleStop);
+        m_state->SetTapeEightBit    (defaults.tapeEightBit);
+    }
 
     Rebuild();
 

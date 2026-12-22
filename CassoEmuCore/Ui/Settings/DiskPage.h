@@ -19,8 +19,8 @@ class DxuiHwndSource;
 //
 //  Settings page for the Disk ][ controller's per-drive user knobs and the
 //  cassette tape settings, split out of MachinePage (GH #84). The tab exists
-//  when the machine has a Disk ][ controller or a cassette port, and the disk
-//  drive settings are hidden when it has no controller:
+//  when the machine has a Disk ][ controller or a cassette port, and the
+//  settings for the one it lacks are hidden:
 //
 //      * Write protect (one DxuiCheckbox per drive: D1 / D2)
 //      * Write mode    (DxuiComboBox: buffer+flush / copy-on-write)
@@ -60,11 +60,11 @@ public:
     void  Layout                (const RECT & rect, const DxuiDpiScaler & scaler) override;
     void  Rebuild               ();
 
-    // Sets the visibility of the disk drive settings and the rule below them
-    // and lays the page out again. The tape settings move to the top when the
-    // disk drive settings are hidden.
-    void  SetDiskSectionVisible (bool visible);
+    // Sets the visibility of the disk drive and tape settings and lays the
+    // page out again without gaps. The rule is visible between the two.
+    void  SetVisibleSections    (bool disk, bool tape);
     bool  IsDiskSectionVisible  () const { return m_isDiskSectionVisible; }
+    bool  IsTapeSectionVisible  () const { return m_isTapeSectionVisible; }
 
     // Test / wiring accessors.
     DxuiComboBox          & WriteModeDropdown    () { return m_writeMode; }
@@ -99,6 +99,7 @@ private:
 
     // The last Layout's rect and scaler, for a change in what is visible.
     bool           m_isDiskSectionVisible = true;
+    bool           m_isTapeSectionVisible = true;
     bool           m_hasLayout            = false;
     RECT           m_lastRect             = {};
     DxuiDpiScaler  m_lastScaler;
