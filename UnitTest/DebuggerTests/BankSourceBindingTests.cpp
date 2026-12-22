@@ -1,8 +1,11 @@
 #include "Pch.h"
 
 #include "DebuggerTests/HandlerTestRig.h"
+#include "Debugger/CapturedDebugTarget.h"
+#include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Project/DebugProject.h"
+#include "Debugger/RunStopHook.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -17,7 +20,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A debug file loaded with a bank, as in SYMUSER LOAD prog.dbg,BANK2:0,
 //  has source lines in the switched region only while that bank is mapped
-//  there. One loaded with no bank has them in every bank. A saved project
+//  there, and its labels there are in that bank. A step by source line ends
+//  only at a line in that bank. One loaded with no bank has them in every
+//  bank. A saved project
 //  stores the bank, and a project with no bank loads the file in the current
 //  view.
 //
@@ -32,6 +37,7 @@ namespace DebuggerTests
         using Rig = HandlerRig<SymbolHandlers>;
 
         static constexpr Word  kStart = 0x3000;
+        static constexpr Word  kLine2 = 0x3002;
         static constexpr Byte  kBank  = 2;
         static constexpr Byte  kOther = 1;
 
@@ -50,7 +56,10 @@ namespace DebuggerTests
                 "span\tid=1,seg=0,start=2,size=1\n"
                 "line\tid=0,file=0,line=1,span=0\n"
                 "line\tid=1,file=0,line=2,span=1\n"
-                "scope\tid=0,name=\"\",mod=0\n");
+                "scope\tid=0,name=\"\",mod=0\n"
+                "sym\tid=0,name=\"START\",addrsize=absolute,scope=0,val=0x3000,seg=0,type=lab\n"
+                "sym\tid=1,name=\"SCREEN\",addrsize=absolute,scope=0,val=0x4000,type=equ\n"
+                "sym\tid=2,name=\"HIGH\",addrsize=absolute,scope=0,val=0xB000,seg=0,type=lab\n");
         }
 
         static bool HasLine (Rig & rig, Word address)
@@ -61,6 +70,28 @@ namespace DebuggerTests
 
 
             return rig.session.GetFiles().TryGetSourceLine (address, file, line);
+        }
+
+
+        static bool HasName (const SymbolTable & symbols, Word address)
+        {
+            std::string    name;
+            SymbolTableId  table = SymbolTableId::Main;
+
+
+
+            return symbols.TryFindName (address, name, table);
+        }
+
+
+        static DebugAddress GetSpaceOf (Rig & rig, const std::string & name)
+        {
+            DebugAddress  space;
+
+
+
+            Assert::IsTrue (rig.session.GetSymbols().TryGetSpace (name, space), TextEncoding::NarrowToWide (name).c_str());
+            return space;
         }
 
 
@@ -96,6 +127,138 @@ namespace DebuggerTests
             {
                 rig.target.mappedBank = bank;
                 Assert::IsTrue (HasLine (rig, kStart));
+            }
+        }
+
+
+
+        TEST_METHOD (SourceStep_EndsOnlyAtALineInTheDebugFilesBank)
+        {
+            Rig                rig;
+            ExecutionHandlers  execution;
+            TestMachine        machine ("Apple2e");
+            DebugMemoryView    view    (machine);
+            RunStopHook        hook    (machine, view);
+
+
+
+            Prepare (rig);
+            machine.PowerCycle();
+            rig.session.AddHandler (&execution);
+            rig.session.GetFiles().SetStepBySource (true);
+            rig.RunOk ("SYMUSER LOAD prog.dbg,BANK2:0");
+
+            rig.target.mappedBank   = kBank;
+            rig.target.registers.pc = kStart;
+            rig.RunOk ("T");
+            Assert::IsFalse (rig.target.runs.empty());
+            Assert::IsTrue  (rig.target.runs.back().lineTable != nullptr, L"the step is by source line");
+
+            machine.GetCpu()->SetPC (kStart);
+            hook.Begin (rig.target.runs.back());
+
+            rig.target.mappedBank = kOther;
+            Assert::IsFalse (hook.ShouldStopBefore (kLine2), L"line 2's address, in bank 1");
+
+            rig.target.mappedBank = kBank;
+            Assert::IsTrue  (hook.ShouldStopBefore (kLine2), L"line 2, in bank 2");
+        }
+
+
+
+        TEST_METHOD (SourceStep_WithNoBank_HasNoBankCheck)
+        {
+            Rig                rig;
+            ExecutionHandlers  execution;
+
+
+
+            Prepare (rig);
+            rig.session.AddHandler (&execution);
+            rig.session.GetFiles().SetStepBySource (true);
+            rig.RunOk ("SYMUSER LOAD prog.dbg");
+            rig.RunOk ("T");
+
+            Assert::IsFalse (rig.target.runs.empty());
+            Assert::IsTrue  (rig.target.runs.back().lineTable != nullptr);
+            Assert::IsFalse ((bool) rig.target.runs.back().isInLineBank);
+        }
+
+
+
+        TEST_METHOD (Labels_AreInTheDebugFilesBank)
+        {
+            Rig         rig;
+            SymbolInfo  symbol;
+
+
+
+            Prepare (rig);
+            rig.RunOk ("SYMUSER LOAD prog.dbg,BANK2:100");
+
+            Assert::IsTrue (GetSpaceOf (rig, "START") == DebugAddress::MakeBank (kBank, 0x3100));
+            Assert::IsTrue (GetSpaceOf (rig, "SCREEN").IsCurrentView(), L"an equate is a value");
+            Assert::IsTrue (GetSpaceOf (rig, "HIGH").IsCurrentView(),   L"outside the banked region");
+            Assert::IsTrue (rig.session.GetSymbols().TryFindSymbol ("START", symbol));
+            Assert::IsTrue (symbol.space == DebugAddress::MakeBank (kBank, 0x3100));
+
+            rig.target.mappedBank = kBank;
+            Assert::IsTrue  (HasName (rig.session.GetSymbols(), 0x3100), L"bank 2 is mapped");
+
+            rig.target.mappedBank = kOther;
+            Assert::IsFalse (HasName (rig.session.GetSymbols(), 0x3100), L"bank 1 is mapped");
+            Assert::IsTrue  (HasName (rig.session.GetSymbols(), 0xB100), L"outside the banked region");
+        }
+
+
+
+        TEST_METHOD (Labels_WithNoBank_AreInTheCurrentView)
+        {
+            Rig  rig;
+
+
+
+            Prepare (rig);
+            rig.RunOk ("SYMUSER LOAD prog.dbg");
+
+            rig.target.mappedBank = kOther;
+            Assert::IsTrue (GetSpaceOf (rig, "START").IsCurrentView());
+            Assert::IsTrue (HasName (rig.session.GetSymbols(), kStart));
+        }
+
+
+
+        //  The panes are built from a copy of the session over a capture of the
+        //  machine: the copy has the bank, and the capture has what was mapped.
+        TEST_METHOD (ThePanesCopy_ChecksTheBankOfTheCapture)
+        {
+            Rig                  rig;
+            CapturedDebugTarget  captured;
+            DebugSession         copy    { captured, rig.sink, RunState::Paused };
+            DebugSessionView     view;
+            std::string          file;
+            int                  line    = 0;
+
+
+
+            Prepare (rig);
+            rig.RunOk ("SYMUSER LOAD prog.dbg,BANK2:0");
+
+            for (Byte bank : { kOther, kBank })
+            {
+                auto  capture = std::make_shared<DebugViewCapture>();
+
+                rig.target.mappedBank = bank;
+                DebugViewCapture::Take (rig.target, CallRecord(), 0, 0, *capture);
+                rig.session.TakeView (view);
+
+                //  What is mapped after the capture has no effect on the copy.
+                rig.target.mappedBank = (bank == kBank) ? kOther : kBank;
+                captured.SetCapture (capture);
+                copy.InstallView (view);
+
+                Assert::AreEqual (bank == kBank, copy.GetFiles().TryGetSourceLine (kStart, file, line), L"the source line");
+                Assert::AreEqual (bank == kBank, HasName (copy.GetSymbols(), kStart), L"the label");
             }
         }
 

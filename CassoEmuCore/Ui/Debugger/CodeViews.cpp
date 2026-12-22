@@ -979,7 +979,7 @@ bool CodeViews::MakeFindLine (DebugSession & session, const DisassemblyLineList:
         }
     }
 
-    if (!positions.empty())
+    if (!positions.empty() && session.GetFiles().IsInDebugFileBank (each.address))
     {
         row.sourceFileId = positions.front().file;
         row.sourceLine   = positions.front().line;

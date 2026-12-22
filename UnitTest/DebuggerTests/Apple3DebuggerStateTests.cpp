@@ -34,7 +34,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  PC and the access in a trace entry and their printed form, and a debug
 //  project's bank addresses, with a project from an Apple II loading in the
 //  current view; and the heat map's and the profiler's numbered banks,
-//  live and rebuilt from history.
+//  live and rebuilt from history. Breakpoints on a change of the bank,
+//  environment or zero page register come back from a project, and stop on
+//  the registers of an Apple ///.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,6 +209,75 @@ namespace DebuggerTests
             Assert::AreEqual (List (first, "BML"), List (second, "BML"));
             Assert::IsTrue   (List (second, "BPL").find ("BANK2:$3000") != std::string::npos, L"the breakpoint keeps its bank");
             Assert::IsTrue   (List (second, "BPL").find ("BANK1:") != std::string::npos,      L"the data breakpoint keeps its bank");
+        }
+
+
+
+        TEST_METHOD (Project_RegisterChangeBreakpointsComeBackInTheNextSession)
+        {
+            std::unique_ptr<SessionRig>    firstRig  = std::make_unique<SessionRig>();
+            std::unique_ptr<SessionRig>    secondRig = std::make_unique<SessionRig>();
+            SessionRig                   & first     = *firstRig;
+            SessionRig                   & second    = *secondRig;
+            DebugProject                   project;
+            DebugProject                   read;
+            std::string                    error;
+            std::vector<std::string>       failures;
+
+
+
+            first.rig.target.machineRegisters  = { { "E", 0, "" }, { "B", 0, "" }, { "Z", 0, "" } };
+            second.rig.target.machineRegisters = first.rig.target.machineRegisters;
+
+            first.rig.RunOk ("BPREG BANK 02");
+            first.rig.RunOk ("BPREG ENV BIT 4 1");
+            first.rig.RunOk ("BPREG ZP");
+
+            project.CaptureEngine (first.rig.session);
+
+            Assert::IsTrue (DebugProject::TryParse (project.ToJson (L"C:\\Work"), L"C:\\Work", read, error), TextEncoding::NarrowToWide (error).c_str());
+            read.ApplyEngine (second.rig.session, failures);
+
+            Assert::IsTrue    (failures.empty(), failures.empty() ? L"" : TextEncoding::NarrowToWide (failures.front()).c_str());
+            Assert::AreEqual  (List (first, "BPL"), List (second, "BPL"));
+            Assert::AreEqual  (first.rig.session.GetBreakpoints().GetAll().size(), second.rig.session.GetBreakpoints().GetAll().size());
+            Assert::IsNotNull (second.rig.target.registerSink, L"the session listens for a change");
+        }
+
+
+
+        //  Each register of an Apple ///'s memory map, written as its VIA
+        //  writes it. The other two registers don't stop it.
+        TEST_METHOD (RegisterChange_StopsOnAnApple3sRegisters)
+        {
+            MachineHandlerRig<BreakpointHandlers>    rig ("Apple3");
+            Apple3Mmu                              & mmu = rig.machine.GetApple3()->GetMmu();
+
+
+
+            mmu.SetBank        (0);
+            mmu.SetZeroPage    (0x18);
+            mmu.SetEnvironment (0x74);
+
+            rig.RunOk ("BPREG BANK 01");
+            mmu.SetZeroPage (0x1A);
+            Assert::IsFalse (rig.session.ShouldStopBefore (kPc), L"the zero page register");
+            mmu.SetBank (1);
+            Assert::IsTrue  (rig.session.ShouldStopBefore (kPc), L"the bank register");
+
+            rig.RunOk ("BPC *");
+            rig.RunOk ("BPREG ENV BIT 7 1");
+            mmu.SetEnvironment (0x34);
+            Assert::IsFalse (rig.session.ShouldStopBefore (kPc), L"another environment bit");
+            mmu.SetEnvironment (0xB4);
+            Assert::IsTrue  (rig.session.ShouldStopBefore (kPc), L"the environment register");
+
+            rig.RunOk ("BPC *");
+            rig.RunOk ("BPREG ZP");
+            mmu.SetBank (2);
+            Assert::IsFalse (rig.session.ShouldStopBefore (kPc), L"the bank register");
+            mmu.SetZeroPage (0x18);
+            Assert::IsTrue  (rig.session.ShouldStopBefore (kPc), L"the zero page register");
         }
 
 

@@ -1116,6 +1116,10 @@ struct RunRequest
     //  Present when a step goes by source line rather than by instruction.
     const LineTable        * lineTable  = nullptr;
 
+    //  Present when the line table's file is bound to a bank: whether an
+    //  address is in that bank now. An address that isn't has no line.
+    std::function<bool (Word pc)>  isInLineBank;
+
     //  The routines a step into runs as a step over, when there are any.
     const StepFilter       * stepFilter = nullptr;
 

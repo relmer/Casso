@@ -21,6 +21,10 @@
 //  its value is not an address: an address never looks up to it, so it
 //  labels nothing in a disassembly, and a load offset leaves it where it is.
 //
+//  A symbol in a bank is found by its address only while the view resolver
+//  returns that bank for the address. With no resolver it is found in every
+//  bank.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class SymbolTable
@@ -28,7 +32,12 @@ class SymbolTable
 public:
     static constexpr int  kTableCount = 9;
 
+    //  The memory the CPU accesses at an address now.
+    using ViewResolver = std::function<DebugAddress (Word address)>;
+
     SymbolTable();
+
+    void     SetViewResolver (ViewResolver resolver) { m_view.resolver = std::move (resolver); }
 
     void     Add          (SymbolTableId table, const std::string & name, const DebugAddress & address, bool isConstant = false, Word size = 0);
     bool     TryRemove    (SymbolTableId table, const std::string & name);
@@ -77,7 +86,8 @@ public:
     uint64_t  GetRevision    () const { return m_revision; }
 
     // A file in any format the reader knows, each address moved by offset.
-    HRESULT  LoadFrom     (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error);
+    // A label in the banked region is placed in bank.
+    HRESULT  LoadFrom     (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error, const DebugAddress & bank = {});
 
     // The files a table was loaded from, by file name, in load order; a
     // table filled any other way, such as a built-in one, has none.
@@ -101,6 +111,19 @@ private:
         DebugAddress space;
     };
 
+    //  A copy of a table has no resolver, and a table assigned from another
+    //  uses the one it had, since a resolver reads the machine of the session
+    //  that set it.
+    struct View
+    {
+        ViewResolver  resolver;
+
+        View            ()             = default;
+        View            (const View &) {}
+        View & operator= (const View &) { return *this; }
+    };
+
+    bool             IsAt         (const Entry & entry, Word address) const;
     static uint64_t  TakeRevision ();
     void             NoteChange   () { m_revision = TakeRevision(); }
 
@@ -109,4 +132,5 @@ private:
     bool                      m_enabled[kTableCount]  = {};
     bool                      m_isHidden[kTableCount] = {};
     uint64_t                  m_revision              = TakeRevision();
+    View                      m_view;
 };

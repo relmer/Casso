@@ -432,7 +432,7 @@ void SymbolTable::FindNames (Word address, std::vector<std::string> & names) con
 
         for (const Entry & entry : m_tables[i])
         {
-            if (entry.address == address && !entry.isConstant)
+            if (IsAt (entry, address))
             {
                 names.push_back (entry.name);
             }
@@ -511,7 +511,7 @@ bool SymbolTable::TryFindSymbolIn (SymbolTableId table, const std::string & name
     {
         if (entry.upper == upper)
         {
-            symbol = { entry.name, entry.address, table, entry.isConstant };
+            symbol = { entry.name, entry.address, table, entry.isConstant, entry.size, entry.space };
             return true;
         }
     }
@@ -533,7 +533,7 @@ bool SymbolTable::TryFindNameIn (SymbolTableId table, Word address, std::string 
 {
     for (const Entry & entry : m_tables[(int) table])
     {
-        if (entry.address == address && !entry.isConstant)
+        if (IsAt (entry, address))
         {
             name = entry.name;
             return true;
@@ -549,14 +549,38 @@ bool SymbolTable::TryFindNameIn (SymbolTableId table, Word address, std::string 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SymbolTable::LoadFrom
+//  SymbolTable::IsAt
 //
-//  The table is replaced by the file's symbols. The offset moves every label
-//  and no constant.
+//  Whether the address looks up to the entry. The resolver is called only for
+//  an entry in a bank, so a machine without banks never calls it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error)
+bool SymbolTable::IsAt (const Entry & entry, Word address) const
+{
+    if (entry.address != address || entry.isConstant)
+    {
+        return false;
+    }
+
+    return entry.space.IsCurrentView() || !m_view.resolver || entry.space.IsInScope (m_view.resolver (address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SymbolTable::LoadFrom
+//
+//  The table is replaced by the file's symbols. The offset moves every label
+//  and no constant. A constant, and a label outside the banked region, is in
+//  the current view whatever the bank.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content, int offset, size_t & loaded, std::string & error, const DebugAddress & bank)
 {
     HRESULT                       hr     = S_OK;
     std::vector<SymbolFileEntry>  symbols;
@@ -573,7 +597,14 @@ HRESULT SymbolTable::LoadFrom (SymbolTableId table, const std::string & content,
 
     for (const SymbolFileEntry & symbol : symbols)
     {
-        Add (table, symbol.name, symbol.isConstant ? symbol.address : (Word) (symbol.address + offset), symbol.isConstant, symbol.size);
+        DebugAddress  address = symbol.isConstant ? symbol.address : (Word) (symbol.address + offset);
+
+        if (!symbol.isConstant && address.IsInBankedRegion())
+        {
+            address = DebugAddress::MakeInSpace (bank, address.GetAddress());
+        }
+
+        Add (table, symbol.name, address, symbol.isConstant, symbol.size);
     }
 
     loaded = symbols.size();

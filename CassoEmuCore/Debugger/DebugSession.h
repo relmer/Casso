@@ -112,12 +112,12 @@ public:
 
     // One line in the session's mode, parsed and executed; the reply echoes
     // the line. FormatReply renders a reply's text in the session's mode.
-    Reply  ExecuteLine           (const std::string & line) { return m_parts->interpreter.ExecuteLine (line, m_mode); }
+    Reply  ExecuteLine           (const std::string & line) { return ExecuteLine (line, m_mode); }
 
     // The same, in a mode the caller chose for this one line. The session's
     // own mode is left as it was, so a channel request naming a mode does not
     // switch the mode every other client is using.
-    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { return m_parts->interpreter.ExecuteLine (line, mode); }
+    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { FollowEmulationMode(); return m_parts->interpreter.ExecuteLine (line, mode); }
 
     //  A command that changes registers or memory, refused while the machine runs.
     static bool  IsMachineWrite  (DebugVerb verb);
@@ -257,6 +257,12 @@ public:
     // The shipped tables for the target's machine into Main, Basic, Dos33
     // and ProDos; the constructor and a machine switch do this.
     void   LoadRomSymbols        ();
+    void   LoadMainSymbols       ();
+
+    //  An Apple ///'s Main symbols are an Apple II's while it is in Apple II
+    //  emulation. Its program, a reset, a loaded state or a seek in history
+    //  changes the mode, so it is checked at each stop, command and view.
+    void   FollowEmulationMode   ();
 
     // The video and sound logs VIDEOLOG and SOUNDLOG list; only the debugger
     // window's shell and a batch run have them, and without them both
@@ -513,6 +519,9 @@ private:
     std::optional<uint64_t>               m_budget;
     bool                                  m_hookInstalled = false;
     bool                                  m_isAttached    = true;
+
+    //  The mode the Main table's symbols are for.
+    bool                                  m_isApple2Emulation = false;
 
     //  Why the machine last stopped.
     StopReason                            m_lastStopReason    = StopReason::Pause;

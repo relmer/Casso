@@ -434,9 +434,66 @@ void MachineDebugTarget::SetRegisters (const Cpu6502Registers & registers)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::IsApple2Emulation
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::IsApple2Emulation() const
+{
+    Apple3System  * apple3 = m_host.GetApple3();
+
+
+
+    return apple3 != nullptr && apple3->GetMmu().IsLockedOut();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineDebugTarget::TryGetPageMap
+//
+//  The Apple ///'s, from its memory panel. In Apple II emulation the map is
+//  an Apple II's, which MAP builds from the switches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineDebugTarget::TryGetPageMap (DiagnosticsMemoryMap & map) const
+{
+    Apple3System                * apple3 = m_host.GetApple3();
+    DiagnosticsSnapshot           snapshot;
+    const DiagnosticsMemoryMap  * pages  = nullptr;
+
+
+
+    if (apple3 == nullptr || IsApple2Emulation())
+    {
+        return false;
+    }
+
+    apple3->GetMmu().GetDiagnostics (snapshot);
+    pages = std::get_if<DiagnosticsMemoryMap> (&snapshot.visual);
+
+    if (pages != nullptr)
+    {
+        map = *pages;
+    }
+
+    return pages != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::GetMachineRegisters
 //
-//  The Apple ///'s E, B and Z; none on an Apple II.
+//  The Apple ///'s E, B and Z; none on an Apple II, nor in Apple II
+//  emulation, where a program can't access them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -448,7 +505,7 @@ void MachineDebugTarget::GetMachineRegisters (std::vector<DebugMachineRegister> 
 
     registers.clear();
 
-    if (apple3 != nullptr)
+    if (apple3 != nullptr && !IsApple2Emulation())
     {
         Apple3DebugRegisters::GetRegisters (*apple3, registers);
     }
@@ -471,7 +528,7 @@ bool MachineDebugTarget::TrySetMachineRegister (const std::string & name, Byte v
 
 
 
-    isSet = apple3 != nullptr && Apple3DebugRegisters::TrySetRegister (*apple3, name, value);
+    isSet = apple3 != nullptr && !IsApple2Emulation() && Apple3DebugRegisters::TrySetRegister (*apple3, name, value);
 
     if (isSet)
     {
@@ -799,7 +856,7 @@ void MachineDebugTarget::WriteIo (Word address, Byte value)
 //
 //  The video switches every machine has, then the //e's, the MMU's banking
 //  switches, and the language card's state, each only where the machine has
-//  the part.
+//  the part. The Apple /// has the video switches in Apple II emulation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -814,6 +871,17 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 
 
     switches.clear();
+
+    if (IsApple2Emulation())
+    {
+        const Apple3Video  & video = m_host.GetApple3()->GetVideo();
+
+        switches.push_back ({ "TEXT",  video.IsApple2Text() });
+        switches.push_back ({ "MIXED", video.IsApple2Mixed() });
+        switches.push_back ({ "PAGE2", video.IsPage2() });
+        switches.push_back ({ "HIRES", video.IsApple2HiRes() });
+        return;
+    }
 
     if (bank != nullptr)
     {
@@ -857,9 +925,9 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 //
 //  MachineDebugTarget::TryGetExpansionRomSlot
 //
-//  From the cards' shared expansion space. On a machine with slots the slot
-//  is 0 when no card's expansion ROM is selected, or no card has one. A
-//  machine with no slots returns false.
+//  From the cards' shared expansion space, or the Apple ///'s slots. On a
+//  machine with slots the slot is 0 when no card's expansion ROM is
+//  selected, or no card has one. A machine with no slots returns false.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -871,6 +939,12 @@ bool MachineDebugTarget::TryGetExpansionRomSlot (int & slot) const
 
 
     slot = 0;
+
+    if (m_host.GetApple3() != nullptr)
+    {
+        slot = m_host.GetApple3()->GetSlots().GetSelectedSlot();
+        return true;
+    }
 
     if (mmu != nullptr && !mmu->GetCxxxRouter()->HasExternalSlots())
     {
@@ -1380,16 +1454,19 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 //
 //  The machine's name, its devices' bus registers, the card and ROM file in
 //  each slot that is turned on, the system ROM's file, and slot 6's two drives, with an empty entry for an empty
-//  drive. A machine with no Disk II controller has no drives.
+//  drive. A machine with no Disk II controller has no drives. An Apple /// in
+//  Apple II emulation is a ][+, with the built-in drive at slot 6's
+//  addresses.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
 {
-    static constexpr int    kDiskSlot = 6;
-    const std::wstring    & name      = m_host.GetCurrentMachineName();
-    const DiskImageStore  & disks     = m_host.GetDiskStore();
-    DebugMachineInfo        info;
+    static constexpr int           kDiskSlot   = 6;
+    static constexpr const char  * kEmulatedId = "Apple2Plus";
+    const std::wstring           & name        = m_host.GetCurrentMachineName();
+    const DiskImageStore         & disks       = m_host.GetDiskStore();
+    DebugMachineInfo               info;
 
 
 
@@ -1413,6 +1490,14 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
         {
             info.slotCards[(size_t) slot.slot] = DeviceDisplayNames::Get (slot.device);
         }
+    }
+
+    if (IsApple2Emulation())
+    {
+        info.name      = kEmulatedId;
+        info.machineId = kEmulatedId;
+
+        info.slotCards[(size_t) kDiskSlot] = DeviceDisplayNames::Get ("disk-ii");
     }
 
     if (m_host.GetRefs().diskController == nullptr)
@@ -1569,7 +1654,8 @@ bool MachineDebugTarget::TryGetMockingboardBase (Word & base) const
 //  MachineDebugTarget::GetDisassemblyMachine
 //
 //  The Apple ///'s SOS calls, and at a stop the extended access of the
-//  instruction at the PC. None on an Apple II.
+//  instruction at the PC. None on an Apple II, nor in Apple II emulation,
+//  where a BRK isn't a SOS call.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1580,7 +1666,7 @@ const IDisassemblyMachine * MachineDebugTarget::GetDisassemblyMachine (bool isAt
 
 
 
-    if (apple3 == nullptr)
+    if (apple3 == nullptr || IsApple2Emulation())
     {
         return nullptr;
     }

@@ -55,6 +55,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
+    m_parts->symbols.SetViewResolver         ([this] (Word address) { return m_target.ResolveCurrentView (address); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -77,14 +78,84 @@ void DebugSession::LoadRomSymbols()
 
 
 
-    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
-    IGNORE_RETURN_VALUE (hr, S_OK);
+    LoadMainSymbols();
     hr = m_parts->symbols.LoadFrom (SymbolTableId::Basic, RomSymbols::GetBasic(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
     hr = m_parts->symbols.LoadFrom (SymbolTableId::Dos33, RomSymbols::GetDos33(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
     hr = m_parts->symbols.LoadFrom (SymbolTableId::ProDos, RomSymbols::GetProDos(), 0, loaded, error);
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::LoadMainSymbols
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::LoadMainSymbols()
+{
+    std::string  error;
+    size_t       loaded = 0;
+    HRESULT      hr     = S_OK;
+
+
+
+    m_isApple2Emulation = m_target.IsApple2Emulation();
+
+    hr = m_parts->symbols.LoadFrom (SymbolTableId::Main, RomSymbols::GetMain (m_target.GetMachineInfo().name), 0, loaded, error);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::FollowEmulationMode
+//
+//  The symbols the user added to Main are added again. A Main table loaded
+//  from a file is the user's, and isn't replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::FollowEmulationMode()
+{
+    std::vector<SymbolInfo>  added;
+    SymbolInfo               symbol;
+
+
+
+    if (m_target.IsApple2Emulation() == m_isApple2Emulation)
+    {
+        return;
+    }
+
+    if (!m_parts->symbols.GetOrigins (SymbolTableId::Main).empty())
+    {
+        m_isApple2Emulation = !m_isApple2Emulation;
+        return;
+    }
+
+    for (const DebugProgramFiles::AddedSymbol & each : m_parts->files.GetAddedSymbols())
+    {
+        if (each.table == SymbolTableId::Main && m_parts->symbols.TryFindSymbolIn (SymbolTableId::Main, each.name, symbol))
+        {
+            added.push_back (symbol);
+        }
+    }
+
+    LoadMainSymbols();
+
+    for (const SymbolInfo & each : added)
+    {
+        m_parts->symbols.Add (SymbolTableId::Main, each.name, each.space, each.isConstant, each.size);
+    }
 }
 
 
@@ -828,6 +899,7 @@ void DebugSession::OnStopped (const StopEvent & stop)
         return;
     }
 
+    FollowEmulationMode();
     m_parts->stops.ReportStop (event);
     m_parts->files.CheckProgram();
     event.notes = m_parts->files.TakeNotices();
@@ -1569,6 +1641,11 @@ void DebugSession::FillRunRequest (
     request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
     request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
 
+    if (request.lineTable != nullptr && !m_parts->files.GetDebugFileBank().IsCurrentView())
+    {
+        request.isInLineBank = [this] (Word pc) { return m_parts->files.IsInDebugFileBank (pc); };
+    }
+
     m_runNotice.clear();
 
     if (request.kind == RunKind::StepOut && !RunStopHook::IsInlineStepOut (request, m_target.GetRegisters().pc))
@@ -1710,6 +1787,7 @@ std::vector<std::string> DebugSession::GetRecentHitLogs (size_t count) const
 
 void DebugSession::TakeView (DebugSessionView & out)
 {
+    FollowEmulationMode();
     m_parts->callRecords.Settle();
 
     out.breakpoints      = m_parts->breakpoints.GetAll();
