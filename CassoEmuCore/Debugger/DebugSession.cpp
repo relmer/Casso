@@ -1154,11 +1154,33 @@ bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
 //
 //  DebugSession::IsCExpression
 //
+//  A breakpoint's condition is tested at every pass through its address,
+//  and the answer for a text changes only with the debug files. It is
+//  worked out once per text, and again after the files change.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::IsCExpression (const std::string & text) const
 {
-    return CSessionWatches::IsCExpression (*this, text);
+    uint64_t  revision = GetFiles().GetFilesRevision();
+    auto      found    = m_cExpressions.end();
+
+
+
+    if (revision != m_cExpressionsRevision || m_cExpressions.size() >= kCExpressionLimit)
+    {
+        m_cExpressions.clear();
+        m_cExpressionsRevision = revision;
+    }
+
+    found = m_cExpressions.find (text);
+
+    if (found == m_cExpressions.end())
+    {
+        found = m_cExpressions.emplace (text, CSessionWatches::IsCExpression (*this, text)).first;
+    }
+
+    return found->second;
 }
 
 

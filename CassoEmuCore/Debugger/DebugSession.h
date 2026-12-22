@@ -547,6 +547,12 @@ private:
     bool                        m_isReversePending   = false;
     std::vector<Word>           m_branchTargets;
 
+    //  IsCExpression's answer for each text so far, for the debug files at
+    //  m_cExpressionsRevision.
+    static constexpr size_t                        kCExpressionLimit      = 256;
+    mutable std::unordered_map<std::string, bool>  m_cExpressions;
+    mutable uint64_t                               m_cExpressionsRevision = 0;
+
     TraceFindProgress   * m_findProgress = nullptr;
     TraceSaveProgress   * m_saveProgress = nullptr;
 
