@@ -6,6 +6,7 @@
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Common/CxxxRomRouter.h"
+#include "Machines/Apple2/Common/ExpansionRomBus.h"
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Shell/MachineHost.h"
 #include "Debugger/DebugMemoryImage.h"
@@ -332,6 +333,81 @@ bool DebugMemoryView::TryPatchRom (Word address, Byte value)
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::TryGetExpansionRomSlot
+//
+//  From the cards' shared expansion space. On a machine with slots the slot
+//  is 0 when no card's expansion ROM is selected, or no card has one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugMemoryView::TryGetExpansionRomSlot (int & slot) const
+{
+    const Apple2eMmu       * mmu = m_host.GetMmu();
+    const ExpansionRomBus  * bus = m_host.GetRefs().expansionRomBus;
+
+
+
+    slot = 0;
+
+    if (mmu != nullptr && !mmu->GetCxxxRouter()->HasExternalSlots())
+    {
+        return false;
+    }
+
+    slot = (bus != nullptr) ? bus->GetSelectedSlot() : 0;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::MakeSourceKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint16_t DebugMemoryView::MakeSourceKey (MemoryRegion region, Word address, int slot)
+{
+    constexpr Word  kExpansionRomFirst = 0xC800;
+    bool            isExpansion        = region == MemoryRegion::SlotRom && address >= kExpansionRomFirst;
+
+
+
+    return (uint16_t) (((int) region + 1) | (isExpansion ? (slot + 1) << 8 : 0));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugMemoryView::GetSourceKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint16_t DebugMemoryView::GetSourceKey (Word address) const
+{
+    int  slot = 0;
+
+
+
+    if (!TryGetExpansionRomSlot (slot))
+    {
+        slot = 0;
+    }
+
+    return MakeSourceKey (GetRegion (address), address, slot);
 }
 
 

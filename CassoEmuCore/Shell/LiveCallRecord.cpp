@@ -21,6 +21,7 @@ LiveCallRecord::LiveCallRecord (MachineHost & machine) :
 {
     m_recorder.SetPeek  ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetClock ([this] { return m_machine.GetCpu()->GetHistoryCycles(); });
+    m_recorder.SetSourceLocator ([this] (Word address) { return m_view.GetSourceKey (address); });
     m_recorder.SetRegisterReader ([this] { return m_machine.GetCpu()->GetCpu6502()->GetRegisters(); });
 
     m_recorder.SetWriterLocator ([this]

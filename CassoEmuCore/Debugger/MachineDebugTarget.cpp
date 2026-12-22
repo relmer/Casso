@@ -662,20 +662,7 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 
 bool MachineDebugTarget::TryGetExpansionRomSlot (int & slot) const
 {
-    const Apple2eMmu       * mmu = m_host.GetMmu();
-    const ExpansionRomBus  * bus = m_host.GetRefs().expansionRomBus;
-
-
-
-    slot = 0;
-
-    if (mmu != nullptr && !mmu->GetCxxxRouter()->HasExternalSlots())
-    {
-        return false;
-    }
-
-    slot = (bus != nullptr) ? bus->GetSelectedSlot() : 0;
-    return true;
+    return m_view.TryGetExpansionRomSlot (slot);
 }
 
 
