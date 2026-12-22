@@ -160,6 +160,16 @@ public:
     }
 
 
+    TEST_METHOD (Run_WritesTheFileNameWithoutItsFolder)
+    {
+        DisasmCommandResult  result = RunCommand ({ "games/prog.bin", "--org", "6000" }, { 0x60 });
+
+
+
+        AssertHas (result.source, "; prog.bin, $6000-$6000\n");
+    }
+
+
     TEST_METHOD (Run_ListsTheJumpsItCouldNotFollow)
     {
         DisasmCommandResult  result = RunCommand ({ "prog.bin", "--org", "6000" }, { 0x6C, 0x06, 0x00 });

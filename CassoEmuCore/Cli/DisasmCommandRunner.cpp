@@ -81,7 +81,7 @@ DisasmCommandResult DisasmCommandRunner::Run (
     request.entryPoints    = options.entryPoints;
     request.dataRanges     = options.dataRanges;
     request.labels         = options.labels;
-    request.title          = options.inputFile;
+    request.title          = fs::path (options.inputFile).filename().string();
     disassembly            = SourceDisassembler::Disassemble (request);
 
     //  A bug in the disassembler. The source is not written, since its bytes
