@@ -489,7 +489,7 @@ public:
     static std::optional<uint64_t>  ParseCount (const std::wstring & text)
     {
         static constexpr std::wstring_view  kGrouping = L", .'+\u00A0\u202F\u2009\u2019\u066C";
-        std::wstring                        digits;
+        std::wstring  digits;
         bool          isHex  = false;
         uint64_t      value  = 0;
 
