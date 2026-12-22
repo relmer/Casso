@@ -4,6 +4,7 @@
 #include "Devices/Disk/Inspector/Blocks/ApplePartitionMap.h"
 #include "Devices/Disk/Inspector/Blocks/BlockInspectorModel.h"
 #include "Devices/Disk/BlockVolumeOpener.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BlockRepair.h"
 #include "Devices/Disk/Inspector/Blocks/CpmBlockLayout.h"
@@ -2268,10 +2269,12 @@ HRESULT BlockInspectorModel::WriteBlocks (const std::map<uint32_t, Block> & bloc
 {
     HRESULT  hr        = S_OK;
     bool     isCurrent = m_file->IsFileUnchanged();
+    bool     isLocked  = TwoImgContainer::IsLocked (m_file->GetHeader());
 
 
 
     CBRF (isCurrent, outError = L"The file changed after it was opened, so the edits weren't written. Reload it to edit it.");
+    CBRFEx (!isLocked, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), outError = L"The file is write-protected by the flag in its 2IMG header, so the edits weren't written.");
 
     for (const auto & [block, bytes] : blocks)
     {

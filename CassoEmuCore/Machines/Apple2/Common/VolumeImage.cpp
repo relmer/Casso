@@ -601,6 +601,34 @@ HRESULT VolumeImage::SerializeBitStream (DiskFormat format, const DiskImage & im
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::GetWriteProtectFlag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string VolumeImage::GetWriteProtectFlag (const vector<Byte> & fileBytes)
+{
+    std::string  flag;
+
+
+
+    if (WozLoader::IsWriteProtectFlagSet (fileBytes))
+    {
+        flag = "the flag in its WOZ file";
+    }
+    else if (TwoImgContainer::IsLocked (fileBytes))
+    {
+        flag = "the flag in its 2IMG header";
+    }
+
+    return flag;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::SetAddressVolume
 //
 ////////////////////////////////////////////////////////////////////////////////
