@@ -342,6 +342,7 @@ Reply DebugLineInterpreter::ExecuteMonitorLine (const std::string & text, Comman
     if (parsed.status == ParseStatus::Invalid)
     {
         merged.SetError (CommandStatus::Error, "invalid arguments", parsed.error);
+        CommandSuggestion::AnnotateMonitorLine (merged, text);
         return merged;
     }
 
