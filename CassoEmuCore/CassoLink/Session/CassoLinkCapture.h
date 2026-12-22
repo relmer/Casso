@@ -354,6 +354,9 @@ private:
     static bool                 MapAnchored       (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
     static void                 MapGap            (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
     static bool                 TryMapInside      (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
+    static void                 MarkDiffering     (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int before, int after, Alignment & ioAlignment);
+    static bool                 FindSameBits      (std::string_view mine, const std::vector<std::pair<std::string_view, size_t>> & windows, size_t & ioMine, size_t & ioTheirs);
+    static std::string          UnpackBits        (std::span<const Byte> bytes);
     static size_t               CountSameBits     (std::span<const Byte> a, std::span<const Byte> b, bool fromEnd);
     static uint64_t             HashWindow        (std::span<const Byte> bytes, size_t at);
     static void                 FitNoise          (const Position & position, const std::vector<Alignment> & alignments, Stream & ioStream);
@@ -470,6 +473,7 @@ private:
     static constexpr size_t    s_kCrosstalkShare = 4;      // a half track's stream weak in more than one byte in this many is read across two tracks
     static constexpr size_t    s_kInsideStep     = 16;     // the step between the windows a gap is searched for inside (TryMapInside)
     static constexpr size_t    s_kInsideDrift    = 200;    // and how far from its place a window is looked for
+    static constexpr size_t    s_kSameBits       = 64;     // the bits in a row a read has the same as the revolution where it doesn't differ (MarkDiffering)
     static constexpr size_t    s_kSkipLook       = 8;      // the bits after a zero bit only one framing has that must be the same to pass over it
     static constexpr size_t    s_kRandomPasses   = 3;      // the revolutions that must each read a stretch otherwise for it to be random
 

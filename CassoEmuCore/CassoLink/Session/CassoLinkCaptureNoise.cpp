@@ -16,10 +16,10 @@
 //  repeat at one length and the bytes after the stretch are framed anew.
 //  The revolution is the first read's from a start in the bytes that do
 //  repeat (FindNoisyStart), and every revolution of every read is aligned
-//  to it by the windows of kAlignBytes found once in it (AnchorRead), so a
-//  stretch of any length between two of them is a stretch that differs. A
-//  read with no whole revolution aligned makes the stream unstable. False
-//  when the first read doesn't repeat.
+//  to it by the windows of kAlignBytes found once in it (AnchorRead), so
+//  the bytes between two of them can be a stretch that differs of any
+//  length (MapGap). A read with no whole revolution aligned makes the stream
+//  unstable. False when the first read doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -624,8 +624,9 @@ bool CassoLinkCapture::MapAnchored (std::span<const Byte> ring, std::span<const 
 //  matched, between two that did. From each side, each byte the read has the
 //  same is mapped. A gap with as many bytes in the read as in the
 //  revolution is mapped byte for byte; one with more or fewer has its
-//  middle unmapped. Either way, a middle longer than s_kSpliceBytes is a
-//  stretch that differs.
+//  middle unmapped. A middle longer than s_kSpliceBytes is compared piece by
+//  piece (MarkDiffering), as good bytes can be between two places the read
+//  differs, such as a sector's whole address field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -705,8 +706,189 @@ void CassoLinkCapture::MapGap (std::span<const Byte> ring, std::span<const Byte>
 
     if (to - from > s_kSpliceBytes)
     {
-        std::fill (ioAlignment.stretch.begin() + (ptrdiff_t) from, ioAlignment.stretch.begin() + (ptrdiff_t) to, true);
+        MarkDiffering (ring, bytes, from, to, map[from - 1], to < end ? map[to] : high, ioAlignment);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::MarkDiffering
+//
+//  The part of a gap MapGap could not match from either side, the
+//  revolution's bytes from `from` to `to`, compared bit by bit with the
+//  read's bytes between `before` and `after`. The latch frames a byte from
+//  the first one bit it reads, so on a track with no sync bytes a single bit
+//  read otherwise has every byte after it framed otherwise, as 96 96 96 for
+//  D2 D2 D2. Where the bits differ, the comparison goes on from the nearest
+//  place where the next s_kSameBits bits are the same. The bytes there are
+//  mapped, and those between, the ones that differ, are a stretch when they
+//  are more than s_kSpliceBytes in a row. As many of them in the read as in
+//  the revolution are mapped byte for byte. On captured disks, any
+//  s_kSameBits from 24 to 96 left about the same bytes out of the stretches.
+//  Two reads of noise can have that many bits the same by chance, but a byte
+//  is weak when half the revolutions differ there, so one such run doesn't
+//  matter.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::MarkDiffering (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int before, int after, Alignment & ioAlignment)
+{
+    std::vector<int>                                 & map    = ioAlignment.map;
+    std::string                                        mine   = UnpackBits (ring.subspan (from, to - from));
+    std::string                                        theirs = UnpackBits (after > before + 1 ? bytes.subspan ((size_t) before + 1, (size_t) (after - before - 1)) : std::span<const Byte>());
+    std::vector<int>                                   place (mine.size(), -1);   // the read's bit each of the revolution's is the same as
+    std::vector<std::pair<std::string_view, size_t>>   windows;                   // each s_kSameBits bits of the read, and where they start
+    size_t                                             i      = 0;
+    size_t                                             j      = 0;
+    size_t                                             count  = to - from;
+    int                                                last   = before;
+
+
+
+    for (size_t at = 0; at + s_kSameBits <= theirs.size(); at++)
+    {
+        windows.push_back ({ std::string_view (theirs).substr (at, s_kSameBits), at });
+    }
+
+    std::sort (windows.begin(), windows.end());
+
+    while (i < mine.size() && j < theirs.size())
+    {
+        if (mine[i] == theirs[j])
+        {
+            place[i++] = (int) j++;
+            continue;
+        }
+
+        if (!FindSameBits (mine, windows, i, j))
+        {
+            break;
+        }
+    }
+
+    std::fill (map.begin() + (ptrdiff_t) from, map.begin() + (ptrdiff_t) to, -1);
+
+    for (size_t first = 0; first < count; )
+    {
+        size_t  end  = first;
+        bool    same = false;
+
+        while (end < count && std::find (place.begin() + (ptrdiff_t) (end * 8), place.begin() + (ptrdiff_t) (end * 8 + 8), -1) != place.begin() + (ptrdiff_t) (end * 8 + 8))
+        {
+            end++;
+        }
+
+        same = end == first;
+
+        if (same)
+        {
+            int  read = before + 1 + place[first * 8] / 8;
+
+            map[from + first] = read > last ? read : -1;
+            last              = std::max (last, read);
+            end               = first + 1;
+        }
+        else if (end - first > s_kSpliceBytes)
+        {
+            std::fill (ioAlignment.stretch.begin() + (ptrdiff_t) (from + first), ioAlignment.stretch.begin() + (ptrdiff_t) (from + end), true);
+        }
+
+        first = end;
+    }
+
+    for (size_t first = from; first < to; first++)
+    {
+        size_t  end = first;
+
+        while (end < to && map[end] < 0)
+        {
+            end++;
+        }
+
+        for (size_t at = first; map[end] - map[first - 1] == (int) (end - first) + 1 && at < end; at++)
+        {
+            map[at] = map[at - 1] + 1;
+        }
+
+        first = end;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FindSameBits
+//
+//  The nearest place after ioMine and ioTheirs, counting the bits passed over
+//  in both, where the next s_kSameBits bits of `mine` are one of the read's
+//  windows. False when there isn't one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::FindSameBits (std::string_view mine, const std::vector<std::pair<std::string_view, size_t>> & windows, size_t & ioMine, size_t & ioTheirs)
+{
+    size_t  best   = SIZE_MAX;
+    size_t  mineAt = 0;
+    size_t  readAt = 0;
+
+
+
+    for (size_t skip = 0; skip < best && ioMine + skip + s_kSameBits <= mine.size(); skip++)
+    {
+        std::string_view  window = mine.substr (ioMine + skip, s_kSameBits);
+        auto              found  = std::lower_bound (windows.begin(), windows.end(), std::pair<std::string_view, size_t> (window, ioTheirs));
+
+        if (found != windows.end() && found->first == window && skip + found->second - ioTheirs < best)
+        {
+            best   = skip + found->second - ioTheirs;
+            mineAt = ioMine + skip;
+            readAt = found->second;
+        }
+    }
+
+    if (best != SIZE_MAX)
+    {
+        ioMine   = mineAt;
+        ioTheirs = readAt;
+    }
+
+    return best != SIZE_MAX;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::UnpackBits
+//
+//  Each byte's eight bits as '0' and '1', marks ignored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string CassoLinkCapture::UnpackBits (std::span<const Byte> bytes)
+{
+    std::string  bits;
+
+
+
+    for (Byte value : bytes)
+    {
+        for (int bit = 7; bit >= 0; bit--)
+        {
+            bits.push_back ((((value | 0x80) >> bit) & 1) != 0 ? '1' : '0');
+        }
+    }
+
+    return bits;
 }
 
 

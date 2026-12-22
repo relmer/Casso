@@ -142,6 +142,8 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Fix captures that replaced good sectors near a damaged part of a track with
+  zero bits, as on Ultima III's player disk.
 - Open, and copy files to, 3.5-inch WOZ images.
 - Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
