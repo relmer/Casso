@@ -8,6 +8,7 @@
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ProDosVolume.h"
 #include "Core/TextEncoding.h"
 #include "Update/ZipArchive.h"
 
@@ -95,6 +96,51 @@ public:
         Assert::AreEqual ((size_t) 2, entries.size());
         Assert::IsTrue (entries[0].data == std::vector<Byte> { 'h', 'i' });
         Assert::IsTrue (fake.HasNoTemporaryFiles());
+    }
+
+
+    //  The temporary file's name is longer than a ProDOS file name can be.
+    TEST_METHOD (Put_WritesTheFileIntoAnImageOnAProDosImage)
+    {
+        static constexpr const char *  kOuter  = "C:\\Disks\\outer.po";
+        static constexpr const char *  kInner  = "C:\\Disks\\outer.po|INNER.DSK";
+        static constexpr uint32_t      kBlocks = 1600;
+
+        FakeDiskFileIo       fake;
+        ContainerDiskFileIo  io (fake);
+        DiskCommandRunner    runner (io);
+        DiskCommandRunner    reader (io);
+        CommandLineOptions   put    = MakeOptions (CommandLineOptions::DiskOptions::Command::Put);
+        CommandLineOptions   list   = MakeOptions (CommandLineOptions::DiskOptions::Command::List);
+        DiskCommandResult    result;
+        FilePayload          inner;
+        std::vector<Byte>    outer  = PartitionCard::MakeProDos (kBlocks, "OUTER");
+        std::vector<Byte>    filled;
+
+
+
+        inner.bytes.assign (NibbleFormat::kImageByteSize, 0);
+        AssertSucceeded (Dos33Skeleton::Write (inner.bytes, 254));
+        AssertSucceeded (ProDosVolume (outer).Write (FilePath::Parse ("INNER.DSK"), inner, filled));
+
+        fake.files[kOuter]   = filled;
+        fake.stamps[kOuter]  = FileStamp { filled.size(), 100 };
+        fake.files["GREET"]  = std::vector<Byte> (300, 0x41);
+        fake.stamps["GREET"] = FileStamp { 300, 100 };
+
+        list.disk.imagePath     = kInner;
+        put.disk.imagePath      = kInner;
+        put.disk.hostFile       = "GREET";
+        put.disk.path           = "GREET";
+        put.disk.typeName       = "B";
+        put.disk.loadAddress    = 0x2000;
+        put.disk.hasLoadAddress = true;
+
+        result = runner.Run (put);
+
+        Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+        Assert::IsTrue   (reader.Run (list).output.find ("GREET") != std::string::npos);
+        Assert::IsTrue   (fake.HasNoTemporaryFiles());
     }
 
 
