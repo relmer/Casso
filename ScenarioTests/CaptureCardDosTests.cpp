@@ -58,13 +58,7 @@ public:
 
     TEST_METHOD (Int_AfterAStoredTurn_IsNotAvailable_AndReturnsToThePrompt)
     {
-        TestMachine                machine ("Apple2Plus", [] (MachineConfig & config)
-                                            {
-                                                InternalDevice  lc;
-
-                                                lc.type = kpszLanguageCardDevice;
-                                                config.internalDevices.push_back (lc);
-                                            });
+        TestMachine                machine ("Apple2Plus");
         LanguageCard             * card    = nullptr;
         std::vector<std::string>   rows;
 

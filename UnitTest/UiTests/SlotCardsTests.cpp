@@ -870,6 +870,46 @@ public:
     }
 
 
+    //  A machine that ships with the Language Card: Empty in slot 0 is in the
+    //  saved changes, and the card is gone when they are loaded again.
+    TEST_METHOD (Page_EmptySlotZeroIsSavedOnAMachineWithTheCard)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SlotsPage           page;
+        std::string         json      = kMachineJson;
+        JsonValue           machine;
+        JsonValue           saved;
+        JsonValue           delta;
+        bool                isPresent = true;
+
+
+
+        json.insert (json.find ('{') + 1, "\"languageCard\": true,");
+        machine = Parse (json.c_str());
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (0);
+
+        Assert::AreEqual (1, page.GetSlotDropdown (0).GetSelectedIndex(), L"Language Card");
+        Assert::IsFalse  (UserConfigStore::DiffJson (st.BuildCurrentJson(), machine).HasBool (kpszLanguageCardKey, isPresent),
+                          L"the shipped card is not a change");
+
+        page.ChooseCard (0);
+        Assert::IsTrue (st.RequiresReset());
+
+        saved = st.BuildCurrentJson();
+        delta = UserConfigStore::DiffJson (saved, machine);
+
+        AssertSucceeded (delta.GetBool (kpszLanguageCardKey, isPresent));
+        Assert::IsFalse (isPresent);
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2Plus", machine, UserConfigStore::MergeJson (machine, delta)));
+        Assert::IsFalse (reloaded.GetPrefs().languageCard);
+    }
+
+
     //  A //e's Language Card is on its main board: slot 0 shows it, and its
     //  dropdown is disabled.
     TEST_METHOD (Page_LanguageCardBuiltInOnAnE)

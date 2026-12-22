@@ -116,6 +116,14 @@ enum class FindingKind
     ProDosNameInvalid,
     PascalLastBytesInvalid,
     PascalNameInvalid,
+
+    //  RW18 tracks: a data field whose checksum fails, one with nibbles
+    //  outside the table, sector numbers missing from the track, and an ID
+    //  nibble that differs from the one on the disk's other RW18 tracks.
+    Rw18ChecksumFailed,
+    Rw18NibblesOutsideTable,
+    Rw18SectorsMissing,
+    Rw18IdDiffers,
 };
 
 
@@ -159,6 +167,7 @@ struct Finding
     int                         value2       = 0;
     vector<int>                 quarterTracks;
     vector<int>                 sectors;
+    vector<int>                 byteOffsets;                // the sector bytes a finding's nibbles have bits of
     vector<InvalidNibbleCount>  nibbles;
     vector<Byte>                bytes;
     std::string                 detail;

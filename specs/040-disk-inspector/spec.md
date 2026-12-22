@@ -4046,9 +4046,9 @@ release (Delivery). The first release MUST NOT depend on them.
   bad address check value, a track number that differs from the physical
   track, a missing sector and a repeated sector) appears in Findings exactly
   once at its place; a rotated track start and other sync lengths produce no
-  finding; and no standard test image shows an RW18 track. Checked locally and
-  never in a merged test, *Prince of Persia*'s RW18 tracks decode with every
-  checksum good.
+  finding; and no standard test image shows an RW18 track. In a scenario test
+  that reads local copies of both sides of *Prince of Persia*, which are not
+  in the repository, every RW18 track has six sectors with good checksums.
 - **SC-029** (later release): For made-up WOZ images with a half track
   with its neighbor's nibbles with noise over a tenth of them, a half track
   with sectors of its own, and one run of data written across three

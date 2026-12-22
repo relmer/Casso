@@ -255,6 +255,7 @@ void DiskAnalyzer::Assemble (DiskAnalysis & inOut)
     BuildEntries      (inOut);
     AddTrackFindings  (inOut);
     AddVolumeFindings (inOut);
+    AddRw18IdFindings (inOut);
     AddLayoutFindings (inOut);
     AddLengthFindings (inOut);
     AddDamageFindings (inOut);
@@ -340,6 +341,8 @@ void DiskAnalyzer::BuildEntries (DiskAnalysis & inOut)
             entry.sectorsFound      = inOut.tracks[entry.slot]->sectorsFound;
             entry.sectorsNotChecked = inOut.tracks[entry.slot]->sectorsNotChecked;
             entry.sectorsUnverified = inOut.tracks[entry.slot]->sectorsUnverified;
+            entry.rw18Good          = inOut.tracks[entry.slot]->rw18Good;
+            entry.rw18Found         = inOut.tracks[entry.slot]->rw18Found;
         }
 
         for (peer = 0; peer < DiskImage::kQuarterTrackCount && entry.slot >= 0; peer++)
@@ -412,7 +415,8 @@ void DiskAnalyzer::AddTrackFindings (DiskAnalysis & inOut)
 //
 //  DiskAnalyzer::AddVolumeFindings
 //
-//  An address field whose volume differs from the disk's most common one.
+//  A standard address field whose volume differs from the disk's most common
+//  one. An RW18 address field has no volume.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -434,7 +438,7 @@ void DiskAnalyzer::AddVolumeFindings (DiskAnalysis & inOut)
         {
             const LocatedField &  field = track->fields[f];
 
-            if (field.role != FieldRole::Address || !field.isAddressChecksumGood || field.volume == inOut.summary.commonVolume)
+            if (field.role != FieldRole::Address || field.kind == DiskFieldKind::Rw18 || !field.isAddressChecksumGood || field.volume == inOut.summary.commonVolume)
             {
                 continue;
             }
@@ -449,6 +453,63 @@ void DiskAnalyzer::AddVolumeFindings (DiskAnalysis & inOut)
             finding.hasCell      = true;
             finding.value        = field.volume;
             finding.value2       = inOut.summary.commonVolume;
+            finding.quarterTrack = GetHomeQuarterTrack (*inOut.copy, track->slot);
+            inOut.findings.push_back (finding);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskAnalyzer::AddRw18IdFindings
+//
+//  An RW18 track whose data fields have an ID nibble other than the one most
+//  of the disk's RW18 tracks have: one finding for each such ID on a track,
+//  at the first data field that has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskAnalyzer::AddRw18IdFindings (DiskAnalysis & inOut)
+{
+    Finding      finding;
+    vector<int>  listed;
+    int          id      = 0;
+
+
+
+    for (const auto & track : inOut.tracks)
+    {
+        if (track == nullptr || !track->hasRw18 || inOut.summary.commonRw18Id < 0)
+        {
+            continue;
+        }
+
+        listed.clear();
+
+        for (const LocatedField & field : track->fields)
+        {
+            id = field.prologueFound[0];
+
+            if (field.kind != DiskFieldKind::Rw18 || field.role != FieldRole::Data || id == inOut.summary.commonRw18Id
+                || std::find (listed.begin(), listed.end(), id) != listed.end())
+            {
+                continue;
+            }
+
+            listed.push_back (id);
+
+            finding              = Finding();
+            finding.category     = FindingCategory::Track;
+            finding.kind         = FindingKind::Rw18IdDiffers;
+            finding.slot         = track->slot;
+            finding.cell         = field.startCell;
+            finding.hasCell      = true;
+            finding.value        = id;
+            finding.value2       = inOut.summary.commonRw18Id;
             finding.quarterTrack = GetHomeQuarterTrack (*inOut.copy, track->slot);
             inOut.findings.push_back (finding);
         }
@@ -691,6 +752,7 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
 
     DiskSummary                summary;
     std::array<int, kVolumes>  volumes      = {};
+    std::array<int, kVolumes>  rw18Ids      = {};
     bool                       has16        = false;
     bool                       has13        = false;
     bool                       hasAny       = false;
@@ -718,14 +780,22 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
         summary.badSectors        += track->sectorsBad;
         summary.nonstandardTracks += (track->trackClass == TrackClass::Nonstandard) ? 1 : 0;
         summary.unformattedTracks += (track->trackClass == TrackClass::Unformatted) ? 1 : 0;
+        summary.rw18Tracks        += (track->trackClass == TrackClass::Rw18) ? 1 : 0;
+        summary.rw18Good          += track->rw18Good;
+        summary.rw18Found         += track->rw18Found;
         summary.fluxTracks        += (track->kind == TrackKind::Flux && track->framed.cellCount > 0) ? 1 : 0;
 
         for (const LocatedField & f : track->fields)
         {
-            if (f.role == FieldRole::Address && f.isAddressChecksumGood)
+            if (f.role == FieldRole::Address && f.kind != DiskFieldKind::Rw18 && f.isAddressChecksumGood)
             {
                 volumes[f.volume]++;
             }
+        }
+
+        if (track->hasRw18 && track->rw18Id >= 0)
+        {
+            rw18Ids[track->rw18Id]++;
         }
     }
 
@@ -738,6 +808,17 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
         {
             best                 = volumes[v];
             summary.commonVolume = v;
+        }
+    }
+
+    best = 0;
+
+    for (v = 0; v < kVolumes; v++)
+    {
+        if (rw18Ids[v] > best)
+        {
+            best                 = rw18Ids[v];
+            summary.commonRw18Id = v;
         }
     }
 
@@ -756,6 +837,10 @@ void DiskAnalyzer::Summarize (DiskAnalysis & inOut)
     else if (has13)
     {
         summary.format = DiskFormatClass::Thirteen;
+    }
+    else if (summary.rw18Tracks > 0)
+    {
+        summary.format = DiskFormatClass::Rw18;
     }
     else if (summary.nonstandardTracks > 0)
     {

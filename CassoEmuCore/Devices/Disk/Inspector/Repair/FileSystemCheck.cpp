@@ -155,7 +155,7 @@ bool FileSystemCheck::IsCopyProtected (const DiskAnalysis & analysis)
 
 
     std::set<int>  odd;
-    bool           isProtected = analysis.summary.nonstandardTracks > 0 || analysis.summary.format == DiskFormatClass::ThirteenAndSixteen;
+    bool           isProtected = analysis.summary.nonstandardTracks > 0 || analysis.summary.rw18Tracks > 0 || analysis.summary.format == DiskFormatClass::ThirteenAndSixteen;
 
 
 
