@@ -702,10 +702,6 @@ HRESULT FullSendDiskSend::CaptureProtected (Sending & disk)
     {
         m_context.Report (std::format ("The disk in drive {} has unreadable sectors. Restarting the capture using raw mode.", disk.drive), disk.drive);
     }
-    else if (hasBad && !rawAgain)
-    {
-        m_context.Report (std::format ("The disk in drive {} has unreadable sectors. Restarting the capture using raw mode.", disk.drive), disk.drive);
-    }
 
     m_context.screen.SetDriveState (disk.drive, FullSendDriveState::Capturing);
     m_context.status.SetActivity (FullSendActivity::Capturing, disk.drive);
