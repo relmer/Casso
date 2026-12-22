@@ -304,7 +304,7 @@ public:
         std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
 
         Assert::AreEqual (std::wstring (L"2 MHz (1 MHz software requested)"), cell->GetShortText());
-        Assert::AreEqual (std::wstring (L"Slowed by software"), cell->tip);
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
 
         checked = IDM_MACHINE_SPEED_2X;
         Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());

@@ -587,7 +587,6 @@ std::wstring EmulatorCommands::GetSpeedTip() const
         case SlowdownReason::Speaker:      return L"Slowed for speaker sound";
         case SlowdownReason::Paddle:       return L"Slowed for paddle or joystick reads";
         case SlowdownReason::Slot:         return L"Slowed for slot access";
-        case SlowdownReason::SlowClock:    return L"Slowed by software";
         case SlowdownReason::Off:          return L"Accelerator off";
         default:                           return L"Speed";
     }
