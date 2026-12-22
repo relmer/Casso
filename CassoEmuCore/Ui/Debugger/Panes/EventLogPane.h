@@ -207,8 +207,9 @@ public:
         prepended = m_rows.Apply (delta);
 
         //  The machine's thread has the request for older rows once it
-        //  rebuilds them or sends them.
-        m_isEarlierPending = m_isEarlierPending && !delta.isRebuilding && !delta.isReset && prepended == 0;
+        //  rebuilds them, sends them, or ends the request with no row to
+        //  send.
+        m_isEarlierPending = m_isEarlierPending && !delta.isRebuilding && !delta.isReset && !delta.isOlderClosed && prepended == 0;
 
         dropped   = TrimRows (isAtTail);
         count     = m_rows.GetRows().size();

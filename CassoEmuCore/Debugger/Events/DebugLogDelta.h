@@ -150,17 +150,18 @@ struct DebugLogDelta
 {
     static constexpr uint64_t  kNoCut = UINT64_MAX;
 
-    bool                         isReset      = false;
-    uint64_t                     cutFrom      = kNoCut;
+    bool                         isReset       = false;
+    uint64_t                     cutFrom       = kNoCut;
     std::vector<DebugLogRow<T>>  older;
     std::vector<DebugLogRow<T>>  newer;
-    uint64_t                     heldFrom     = 0;
-    bool                         isAtStart    = false;
-    bool                         isRebuilding = false;
+    uint64_t                     heldFrom      = 0;
+    bool                         isAtStart     = false;
+    bool                         isRebuilding  = false;
+    bool                         isOlderClosed = false;   // a request for older rows ended in this delta, with rows or without
 
     bool  IsEmpty() const
     {
-        return !isReset && cutFrom == kNoCut && older.empty() && newer.empty();
+        return !isReset && !isOlderClosed && cutFrom == kNoCut && older.empty() && newer.empty();
     }
 };
 
