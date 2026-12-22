@@ -278,12 +278,29 @@ divided by 16, 115,200 baud, on a //c, a //c Plus, an Apple ///, and a Super
 Serial Card. A IIgs's 8530 has the rate, but at 1 MHz a byte arrives every 44
 cycles, faster than the program can read it.
 
-**Open**: whether a IIgs at its fast speed can run the link at 230,400 baud. The
-machine is at 1 MHz whenever a 5.25 drive motor is on (R3), so the rate could
-apply to block transfers alone. Task T083 is the trial. SC-003 has a 230,400
-row for a IIgs in its "after" column only if the trial succeeds and the owner
-approves the change.
+**Trial** (task T083): rate 1 was accepted on the 8530 alone, with its clock
+mode set to divide by 16, in `CassoLinkSccTests.cpp`. The test's 8530 received
+its bytes at the line's rate into three bytes of buffer, as the real one does.
 
+| Case | Cycles a byte | Result |
+|---|---|---|
+| Block module loaded, 40 blocks written and read, 2.8 MHz | 121 | passes, no byte lost |
+| The same with a margin for the slower `$C0xx` accesses | 100 | passes, no byte lost |
+| Block module loaded at 1 MHz | 44 | fails with 800704D5, bytes lost |
+| 5.25 read at 1 MHz | 44 | fails with 800704D5, the request itself is lost |
+| 5.25 read at 1 MHz and 115,200 baud | 88 | passes, no byte lost |
+
+A IIgs is at 1 MHz while a 5.25 drive motor is on (R3), and the motor is on
+between the tracks of a disk read or write. So the first request that arrives
+with the motor on is lost, and so is each of its resends. Block transfers with
+no 5.25 motor on work.
+
+**Decision**: 230,400 baud stays off. It would need the link's speed changed
+before each 5.25 operation and after its motor stops, and an operation on
+either kind of drive can follow the other at any time. The trial's change to the
+program is discarded unless the owner approves it. No emulator here has a IIgs
+whose port and speed are both timed, so a real IIgs is needed to measure what
+the rate gains.
 ## R14: Space for the program
 
 **Finding** (task T011): the new reader, silence measure, keys, and speed control

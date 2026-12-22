@@ -12,43 +12,43 @@ and the protocol's bytes.
 <!-- throughput:begin -->
 | Machine | Transport | Speed | Operation | Before | After |
 |---|---|---|---|---|---|
-| Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s |  |
-| Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s |  |
-| Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s |  |
-| Casso //e | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.59 from, 32% busy, 222.2 s |  |
-| Casso //e | Serial, 115,200 baud | Maximum | Write 5.25 disk | 116.74 to, 5.56 from, 1087% busy, 1.2 s, x51 |  |
-| Casso //e | Serial, 115,200 baud | Maximum | Read 5.25 disk | 0.36 to, 56.51 from, 506% busy, 2.6 s, x11 |  |
-| Casso //e | Serial, 115,200 baud | Maximum | Write 800K blocks | 46.27 to, 1.07 from, 421% busy, 17.7 s, x16 |  |
-| Casso //e | Serial, 115,200 baud | Maximum | Read 800K blocks | 0.19 to, 23.75 from, 213% busy, 33.6 s, x7 |  |
-| Casso //e | Uthernet II | Normal | Write 5.25 disk | 2.07 to, 0.10 from, 70.6 s |  |
-| Casso //e | Uthernet II | Normal | Read 5.25 disk | 0.02 to, 3.69 from, 40 s |  |
-| Casso //e | Uthernet II | Normal | Write 800K blocks | 2.28 to, 0.05 from, 359.2 s |  |
-| Casso //e | Uthernet II | Normal | Read 800K blocks | 0.04 to, 5.21 from, 153.4 s |  |
-| Casso //e | Uthernet II | Maximum | Write 5.25 disk | 103.78 to, 4.92 from, 1.4 s, x50 |  |
-| Casso //e | Uthernet II | Maximum | Read 5.25 disk | 1.29 to, 200.91 from, 0.7 s, x56 |  |
-| Casso //e | Uthernet II | Maximum | Write 800K blocks | 46.72 to, 1.09 from, 17.5 s, x20 |  |
-| Casso //e | Uthernet II | Maximum | Read 800K blocks | 0.78 to, 94.83 from, 8.4 s, x18 |  |
-| Casso //c | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.33 to, 0.11 from, 22% busy, 62.6 s |  |
-| Casso //c | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.25 from, 47% busy, 28.1 s |  |
-| Casso //c | Serial, 115,200 baud | Normal | Write 800K blocks | 2.88 to, 0.07 from, 26% busy, 284.5 s |  |
-| Casso //c | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.58 from, 32% busy, 222.8 s |  |
-| Casso //c | Serial, 115,200 baud | Maximum | Write 5.25 disk | 92.48 to, 4.40 from, 861% busy, 1.6 s, x39 |  |
-| Casso //c | Serial, 115,200 baud | Maximum | Read 5.25 disk | 0.28 to, 44.49 from, 398% busy, 3.3 s, x19 |  |
-| Casso //c | Serial, 115,200 baud | Maximum | Write 800K blocks | 54.20 to, 1.26 from, 493% busy, 15.1 s, x19 |  |
-| Casso //c | Serial, 115,200 baud | Maximum | Read 800K blocks | 0.30 to, 32.88 from, 295% busy, 13.3 s, x25; failed (800704D5) |  |
-| Casso //c Plus | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.35 to, 0.11 from, 22% busy, 62 s |  |
-| Casso //c Plus | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.24 from, 47% busy, 28.1 s |  |
-| Casso //c Plus | Serial, 115,200 baud | Normal | Write 800K blocks | 2.77 to, 0.06 from, 25% busy, 295.9 s |  |
-| Casso //c Plus | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.49 from, 31% busy, 228.6 s |  |
-| MAME IIgs | Serial, 115,200 baud | Normal | Write 5.25 disk | not measured: MAME fails the read-back check |  |
-| MAME IIgs | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.02 to, 3.31 from, 30% busy, 44.5 s |  |
-| MAME IIgs | Serial, 115,200 baud | Normal | Write 800K blocks | 3.28 to, 0.08 from, 30% busy, 249.7 s |  |
-| MAME IIgs | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.76 from, 34% busy, 212.4 s |  |
-| MAME IIgs | Serial, 115,200 baud | Unthrottled | Write 5.25 disk | not measured: MAME fails the read-back check |  |
-| MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 5.25 disk | 0.10 to, 15.00 from, 134% busy, 9.8 s |  |
-| MAME IIgs | Serial, 115,200 baud | Unthrottled | Write 800K blocks | 16.53 to, 0.38 from, 150% busy, 49.6 s |  |
-| MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 800K blocks | 0.10 to, 12.35 from, 111% busy, 64.7 s |  |
-| Real //c | Serial, 115,200 baud | Normal | All | not yet measured |  |
+| Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
+| Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
+| Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
+| Casso //e | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.59 from, 32% busy, 222.2 s | 0.03 to, 3.59 from, 32% busy, 222.4 s |
+| Casso //e | Serial, 115,200 baud | Maximum | Write 5.25 disk | 116.74 to, 5.56 from, 1087% busy, 1.2 s, x51 | 95.04 to, 9.46 from, 929% busy, 1.6 s, x46 |
+| Casso //e | Serial, 115,200 baud | Maximum | Read 5.25 disk | 0.36 to, 56.51 from, 506% busy, 2.6 s, x11 | 0.29 to, 44.50 from, 398% busy, 3.3 s, x11 |
+| Casso //e | Serial, 115,200 baud | Maximum | Write 800K blocks | 46.27 to, 1.07 from, 421% busy, 17.7 s, x16 | 58.32 to, 1.33 from, 530% busy, 14.3 s, x20 |
+| Casso //e | Serial, 115,200 baud | Maximum | Read 800K blocks | 0.19 to, 23.75 from, 213% busy, 33.6 s, x7 | 0.28 to, 33.29 from, 298% busy, 24 s, x10 |
+| Casso //e | Uthernet II | Normal | Write 5.25 disk | 2.07 to, 0.10 from, 70.6 s | not remeasured |
+| Casso //e | Uthernet II | Normal | Read 5.25 disk | 0.02 to, 3.69 from, 40 s | not remeasured |
+| Casso //e | Uthernet II | Normal | Write 800K blocks | 2.28 to, 0.05 from, 359.2 s | not remeasured |
+| Casso //e | Uthernet II | Normal | Read 800K blocks | 0.04 to, 5.21 from, 153.4 s | not remeasured |
+| Casso //e | Uthernet II | Maximum | Write 5.25 disk | 103.78 to, 4.92 from, 1.4 s, x50 | 121.52 to, 5.68 from, 1.2 s, x59 |
+| Casso //e | Uthernet II | Maximum | Read 5.25 disk | 1.29 to, 200.91 from, 0.7 s, x56 | 1.03 to, 159.90 from, 0.9 s, x48 |
+| Casso //e | Uthernet II | Maximum | Write 800K blocks | 46.72 to, 1.09 from, 17.5 s, x20 | 41.15 to, 0.94 from, 20.2 s, x20 |
+| Casso //e | Uthernet II | Maximum | Read 800K blocks | 0.78 to, 94.83 from, 8.4 s, x18 | 0.78 to, 93.10 from, 8.6 s, x18 |
+| Casso //c | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.33 to, 0.11 from, 22% busy, 62.6 s | not remeasured |
+| Casso //c | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.25 from, 47% busy, 28.1 s | not remeasured |
+| Casso //c | Serial, 115,200 baud | Normal | Write 800K blocks | 2.88 to, 0.07 from, 26% busy, 284.5 s | not remeasured |
+| Casso //c | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.58 from, 32% busy, 222.8 s | not remeasured |
+| Casso //c | Serial, 115,200 baud | Maximum | Write 5.25 disk | 92.48 to, 4.40 from, 861% busy, 1.6 s, x39 | 69.53 to, 7.16 from, 682% busy, 2.2 s, x32 |
+| Casso //c | Serial, 115,200 baud | Maximum | Read 5.25 disk | 0.28 to, 44.49 from, 398% busy, 3.3 s, x19 | 0.28 to, 43.67 from, 391% busy, 3.4 s, x9 |
+| Casso //c | Serial, 115,200 baud | Maximum | Write 800K blocks | 54.20 to, 1.26 from, 493% busy, 15.1 s, x19 | 62.94 to, 1.44 from, 572% busy, 13.2 s, x22 |
+| Casso //c | Serial, 115,200 baud | Maximum | Read 800K blocks | 0.30 to, 32.88 from, 295% busy, 13.3 s, x25; failed (800704D5) | 0.29 to, 34.34 from, 308% busy, 23.2 s, x10 |
+| Casso //c Plus | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.35 to, 0.11 from, 22% busy, 62 s | 3.21 to, 0.33 from, 32% busy, 46.7 s |
+| Casso //c Plus | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.24 from, 47% busy, 28.1 s | 0.04 to, 5.96 from, 53% busy, 24.7 s |
+| Casso //c Plus | Serial, 115,200 baud | Normal | Write 800K blocks | 2.77 to, 0.06 from, 25% busy, 295.9 s | 3.14 to, 0.07 from, 28% busy, 265.1 s |
+| Casso //c Plus | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.49 from, 31% busy, 228.6 s | 0.03 to, 4.02 from, 36% busy, 198.4 s |
+| MAME IIgs | Serial, 115,200 baud | Normal | Write 5.25 disk | not measured: MAME fails the read-back check | not remeasured |
+| MAME IIgs | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.02 to, 3.31 from, 30% busy, 44.5 s | 0.02 to, 3.31 from, 30% busy, 44.6 s |
+| MAME IIgs | Serial, 115,200 baud | Normal | Write 800K blocks | 3.28 to, 0.08 from, 30% busy, 249.7 s | 3.35 to, 0.08 from, 30% busy, 248.1 s |
+| MAME IIgs | Serial, 115,200 baud | Normal | Read 800K blocks | 0.03 to, 3.76 from, 34% busy, 212.4 s | 0.04 to, 5.08 from, 46% busy, 157.2 s |
+| MAME IIgs | Serial, 115,200 baud | Unthrottled | Write 5.25 disk | not measured: MAME fails the read-back check | not remeasured |
+| MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 5.25 disk | 0.10 to, 15.00 from, 134% busy, 9.8 s | 0.08 to, 11.96 from, 107% busy, 12.3 s |
+| MAME IIgs | Serial, 115,200 baud | Unthrottled | Write 800K blocks | 16.53 to, 0.38 from, 150% busy, 49.6 s | 16.32 to, 0.37 from, 148% busy, 51 s |
+| MAME IIgs | Serial, 115,200 baud | Unthrottled | Read 800K blocks | 0.10 to, 12.35 from, 111% busy, 64.7 s | 0.14 to, 16.22 from, 145% busy, 49.2 s |
+| Real //c | Serial, 115,200 baud | Normal | All | not yet measured | not yet measured |
 <!-- throughput:end -->
 
 - The disks' bytes are pseudo-random, so neither the protocol's runs nor blank
@@ -62,7 +62,7 @@ and the protocol's bytes.
   elapsed time. It is over 100% where an emulated Apple runs faster than real
   time. An Uthernet II has no baud rate, so it has no line-busy share.
 - The figures for Maximum speed and for the unthrottled MAME depend on the PC's
-  other work: the machine's speed varied from 7 to 56 times 1 MHz between
+  other work: the machine's speed varied from 7 to 59 times 1 MHz between
   operations, with other builds and tests running on the PC. Compare them by the
   time and the multiple together. Casso's machines ran at 1.0 times real time
   for the Normal figures. MAME's speed isn't measured.
@@ -70,6 +70,28 @@ and the protocol's bytes.
   around a defect in MAME 0.289's serial port at 115,200 baud.
 - An Uthernet II in a IIgs, and MAME's //e, //c, and //c Plus, aren't measured.
 - The real //c is measured with the owner at the machine.
+- The 5.25 writes at Normal speed over the serial port include about 12 s in the
+  "after" column that aren't the transfer. The PC formats track 0 and times the
+  drive with the capture module before the first track. That came from master
+  between the two columns. On the //e, the tracks alone took 59 s of the 72 s.
+
+## The targets of SC-004
+
+| Target | Result |
+|---|---|
+| //c Plus: whole-disk reads at least 50% faster | Missed. The 5.25 read is 14% faster (28.1 s to 24.7 s) and the 800K read 15% faster (228.6 s to 198.4 s) |
+| Casso at Maximum: whole-disk reads at least 50% faster | Missed for the 5.25 read, which is slower on the serial port (2.6 s to 3.3 s on the //e, and 3.3 s to 3.4 s on the //c) and over the Uthernet II (0.7 s to 0.9 s). The 800K read is 40% faster on the //e. On the //c the earlier read failed, so there is no figure to compare |
+| IIgs: block transfers at least 50% faster | Missed at Normal speed. The read is 35% faster (212.4 s to 157.2 s), and the write takes the same time. These are MAME's figures |
+| IIgs: 5.25 reads no slower | Met (44.5 s and 44.6 s) |
+| 1 MHz Apple: reads no slower | Met on the //e (28.2 s and 28.3 s, and 222.2 s and 222.4 s). The real //c isn't measured yet |
+
+The Maximum figures have too much variation to measure a 50% change: the same
+build's 5.25 read on the //e took 3.9 s with other work on the PC and 3.3 s
+without it.
+
+A //c Plus can't meet the target for a 5.25 disk at 115,200 baud. The program
+reads a track and then sends it, so each track takes a turn of the disk, 0.2 s,
+and 0.37 s on the line. That is 20 s for 35 tracks, and the target is 18.7 s.
 
 ## Fast-guest matrix before the change
 
