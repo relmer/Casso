@@ -143,6 +143,7 @@
     <ClCompile Include="BasicRenumber.cpp" />
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
+    <ClCompile Include="CommandLineParserCa65.cpp" />
     <ClCompile Include="Disassembler.cpp" />
     <ClCompile Include="PCodeDisassembler.cpp" />
     <ClCompile Include="IntegerBasicDetokenizer.cpp" />
@@ -264,6 +265,7 @@
     <ClInclude Include="Ca65Processor.h" />
     <ClInclude Include="Ca65Scope.h" />
     <ClInclude Include="Ca65Segments.h" />
+    <ClInclude Include="Ca65Settings.h" />
     <ClInclude Include="Ca65Session.h" />
     <ClInclude Include="Ca65SourceLines.h" />
     <ClInclude Include="Ca65Structs.h" />

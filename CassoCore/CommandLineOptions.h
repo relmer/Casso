@@ -550,4 +550,5 @@ struct CommandLineOptions
     bool                                      fillZero          = false;   // -z
     std::unordered_map<std::string, int32_t>  predefinedSymbols;   // -d
     std::vector<std::string>                  includeFolders;      // -I
+    Ca65Settings                              ca65;
 };

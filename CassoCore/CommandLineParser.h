@@ -445,6 +445,18 @@ public:
     //  one; a hand-written list of the same names cannot.
     static std::span<const char * const>    GetAs65LongOptions();
 
+    //  One long option of the ca65 grammar. `flag` is the short flag that
+    //  does the same, or null.
+    struct Ca65LongOption
+    {
+        const char  * name;          // without the dashes
+        const char  * flag;
+        const char  * valueName;     // empty when the option has no value
+        const char  * description;   // empty when `flag` has it
+    };
+
+    static std::span<const Ca65LongOption>  GetCa65LongOptions();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -658,8 +670,13 @@ private:
     static std::string  GetCanonicalDiskFlag (const std::string & arg);
     static void         ParseAs65Flags       (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyAs65Defaults    (CommandLineOptions & options, const FileExistsFn & fileExists);
-    static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, DialectId dialect, CommandLineOptions & options);
+    static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyMerlinDefaults  (CommandLineOptions & options, const FileExistsFn & fileExists);
+    static void         ParseCa65Flags       (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static bool         TryApplyCa65Extra    (const std::string & arg, int argc, char * argv[], int & argIndex, CommandLineOptions & options);
+    static bool         TryReadCa65Option    (const std::string & arg, std::string & name, std::string & attached, bool & hasValue);
+    static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
+    static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
 
     static bool  RefuseCpuFlagWhereSelectedInSource (CommandLineOptions & options);

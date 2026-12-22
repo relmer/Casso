@@ -37,7 +37,7 @@ private:
     void            Open          (const std::string & path, const std::string & text, bool isBuiltIn);
 
     //  Looks beside the file that includes `name`, beside the main source, and
-    //  then in the include folders.
+    //  then in the include folders. A binary file has separate folders.
     //  `path` receives where it was found.
     FileReadResult  Read          (const std::string & name, bool isBinary, std::string & path) const;
 

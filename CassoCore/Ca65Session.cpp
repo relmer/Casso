@@ -2,6 +2,7 @@
 
 #include "Ca65Session.h"
 #include "Ca65Layout.h"
+#include "Utils.h"
 
 
 
@@ -46,6 +47,7 @@ AssemblyResult Ca65Session::Run (const std::string & source)
 
 
     DefineConstants();
+    ApplySettings();
     m_files.OpenMain (source);
     m_context.tokens.Advance();
 
@@ -58,6 +60,12 @@ AssemblyResult Ca65Session::Run (const std::string & source)
     m_context.symbols.ResolveReferences();
     m_context.labels.Finish (m_context.diagnostics);
     layout.Build (result);
+
+    if (m_context.options.ca65.warningsAsErrors && m_context.diagnostics.HasWarnings() && !m_context.diagnostics.HasErrors())
+    {
+        m_context.diagnostics.AddError ({}, "Warnings are treated as errors");
+    }
+
     m_context.diagnostics.CopyTo (result);
 
     result.messages                    = m_context.messages;
@@ -87,6 +95,51 @@ void Ca65Session::DefineConstants()
     for (const std::pair<const std::string, int32_t> & symbol : m_context.options.predefinedSymbols)
     {
         DefineConstant (symbol.first, symbol.second, false);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Session::ApplySettings
+//
+//  The target's processor applies when --cpu is absent, as in ca65.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Session::ApplySettings()
+{
+    const Ca65Settings    & settings   = m_context.options.ca65;
+    bool                    isEnhanced = settings.target == "apple2enh";
+    std::string             cpu        = !settings.cpu.empty() ? settings.cpu : isEnhanced ? "65C02" : "6502";
+    Ca65Processor::Model    model      = Ca65Processor::Model::Mos6502;
+
+
+
+    for (const std::string & feature : settings.features)
+    {
+        m_context.features.TrySet (feature, true);
+    }
+
+    m_context.features.ignoreCase = settings.ignoreCase;
+    m_context.symbols.SetAutoImport (settings.autoImport);
+
+    if (Ca65Processor::TryParse (Utils::ToUpperCase (cpu), model))
+    {
+        m_context.processor.Select (model);
+    }
+
+    if (settings.target.starts_with ("apple2"))
+    {
+        DefineConstant ("__APPLE2__", 1, true);
+    }
+
+    if (isEnhanced)
+    {
+        DefineConstant ("__APPLE2ENH__", 1, true);
     }
 }
 

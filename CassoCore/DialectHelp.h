@@ -54,6 +54,9 @@ public:
     //  generating it here is what keeps the page and the parser in step.
     static std::string  ComposeFlagLines (DialectId dialect, char flagPrefix);
 
+    //  ca65's long options, from the table its parser reads.
+    static std::string  ComposeCa65LongOptionLines (char flagPrefix);
+
 private:
     static std::string  PadTo            (const std::string & text, size_t width);
 };

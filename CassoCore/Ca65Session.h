@@ -45,6 +45,7 @@ private:
     void  OnEndOfFile      (size_t depth) override;
 
     void  DefineConstants ();
+    void  ApplySettings   ();
     void  DefineConstant  (const std::string & name, int32_t value, bool isBuiltIn);
 
     void  RunStatement     ();

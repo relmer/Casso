@@ -36,8 +36,9 @@ public:
     //  instructions are unknown.
     void  AddRefusal (const Ca65Position & position, const Ca65BoundaryRow & row, const std::string & subject);
 
-    bool  HasErrors () const { return !m_errors.empty(); }
-    void  CopyTo    (AssemblyResult & result) const;
+    bool  HasErrors   () const { return !m_errors.empty(); }
+    bool  HasWarnings () const { return !m_warnings.empty(); }
+    void  CopyTo      (AssemblyResult & result) const;
 
 private:
     struct Entry
