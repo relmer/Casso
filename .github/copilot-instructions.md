@@ -705,7 +705,8 @@ above that reduce to a mechanical test: empty-paren spacing, anonymous
 namespaces, American spelling, angle-bracket includes, `Pch.h`-first, bare
 `goto Error`, cast spacing, producing `S_FALSE`, Claude attribution in commit
 messages, lookup tables in an executable (CS0021), strings converted by
-copying an iterator range (CS0024), the banner/blank-line structure rules
+copying an iterator range (CS0024), a test source in the wrong test project
+(CS0027, in `Tree` mode only), the banner/blank-line structure rules
 (CS0014–CS0017), and declaration-run column alignment (CS0019, flags only runs that
 `scripts/FixDeclAlign.ps1 -Apply` can mechanically repair; late declarations
 have a companion fixer in `scripts/FixLateDecls.ps1`). Commit subjects on
@@ -754,6 +755,15 @@ whole range, and a `string` built or assigned from a `.wstring()` /
 buffers, slices and `std::` algorithms are untouched. It cannot see a `.assign`
 or `.append` onto a wide string whose type is declared on another line, so
 those are review's job.
+
+**Each test source in one test project (CS0027).** A `.cpp` under `UnitTest/`
+with a `TEST_CLASS` or `TEST_METHOD` is compiled by exactly one of
+`UnitTest.vcxproj` and `DebuggerUnitTest.vcxproj`, and one under
+`UnitTest/DebuggerTests/` by `DebuggerUnitTest.vcxproj`. A source in no project
+never runs and nothing fails, which is easy to miss after a merge that touches a
+project file. `Tree` mode checks it, so CI does on a master push; the pre-push
+hook does not. Run `scripts/CheckStyle.ps1 -Mode Tree` after merging a branch
+that adds test sources.
 
 **`S_FALSE` (CS0009).** Do not *produce* `S_FALSE` without explicit
 approval. Returning it overloads the result with a second, private meaning (
