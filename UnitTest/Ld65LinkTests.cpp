@@ -37,10 +37,9 @@ namespace Ld65LinkTests
 
 
 
-        options.ca65.writeObject = true;
         options.ca65.sourceName  = "game.s";
 
-        result = Ca65Fixture::Assemble (source, options);
+        result = Ca65Fixture::AssembleObject (source, options);
 
         Assert::IsTrue (result.success, Widen (Ca65Fixture::FormatErrors (result)).c_str());
 
@@ -536,11 +535,10 @@ namespace Ld65LinkTests
 
 
 
-            options.ca65.writeObject = true;
             options.fileReader       = &reader;
             options.includeFolders   = { "one", "C:/cc65/asminc" };
 
-            result = Ca65Fixture::Assemble (" .include \"apple2.inc\"\n", options);
+            result = Ca65Fixture::AssembleObject (" .include \"apple2.inc\"\n", options);
 
             Assert::IsTrue (Ca65Fixture::FormatErrors (result).find ("(folders searched: the folder of the source, one, C:/cc65/asminc; CC65_HOME sets") != std::string::npos,
                             Widen (Ca65Fixture::FormatErrors (result)).c_str());

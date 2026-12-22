@@ -218,11 +218,10 @@ namespace Ld65OutputTests
 
 
 
-            options.ca65.writeObject = true;
             options.ca65.sourceName  = title;
             options.debugInfo        = true;
 
-            result = Ca65Fixture::Assemble (source, options);
+            result = Ca65Fixture::AssembleObject (source, options);
 
             Assert::IsTrue (result.success, Widen (Ca65Fixture::FormatErrors (result)).c_str());
 

@@ -114,7 +114,7 @@ Ca65Expr::Ptr Ca65Expr::MakeUnary (Ca65ExprOp op, const Ptr & operand)
 
 
 
-    if (TryGetLiteral (operand, value))
+    if (op != Ca65ExprOp::Bank && TryGetLiteral (operand, value))
     {
         expr->value = ApplyUnary (op, value);
     }

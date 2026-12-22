@@ -1,7 +1,6 @@
 #include "Pch.h"
 
 #include "Ca65Session.h"
-#include "Ca65Layout.h"
 #include "Ca65ObjectBuilder.h"
 #include "Utils.h"
 
@@ -43,7 +42,6 @@ Ca65Session::Ca65Session (const InstructionSetProvider & instructionSets, const 
 AssemblyResult Ca65Session::Run (const std::string & source)
 {
     AssemblyResult     result = {};
-    Ca65Layout         layout (m_context);
     Ca65ObjectBuilder  object (m_context);
 
 
@@ -61,14 +59,7 @@ AssemblyResult Ca65Session::Run (const std::string & source)
     CheckLeftovers();
     m_context.symbols.ResolveReferences();
     m_context.labels.Finish (m_context.diagnostics);
-    if (m_context.IsObjectMode())
-    {
-        object.Build (result);
-    }
-    else
-    {
-        layout.Build (result);
-    }
+    object.Build (result);
 
     if (m_context.options.ca65.warningsAsErrors && m_context.diagnostics.HasWarnings() && !m_context.diagnostics.HasErrors())
     {

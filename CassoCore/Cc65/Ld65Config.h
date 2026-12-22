@@ -110,6 +110,7 @@ struct Ld65Config
 {
     Cc65Object                                             module;
     std::vector<std::string>                               files;       // an empty path is not written
+    uint32_t                                               startAddress = 0;    // the value of %S
     std::vector<Ld65MemoryArea>                            areas;
     std::vector<Ld65SegmentPlacement>                      segments;
     std::vector<Ld65ConfigSymbol>                          symbols;

@@ -137,6 +137,7 @@ struct Cc65Section
     uint32_t                   alignment   = 1;
     Byte                       addressSize = Cc65Format::kAddressAbsolute;
     std::vector<Cc65Fragment>  fragments;
+    std::optional<uint32_t>    originAddress;            // of the first byte under .org; not in an object file
 };
 
 

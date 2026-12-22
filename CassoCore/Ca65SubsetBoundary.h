@@ -14,11 +14,6 @@
 
 enum class Ca65Construct
 {
-    ImportedSymbol,
-    LinkerSegment,
-    LinkerTable,
-    ForcedImport,
-    BankNumber,
     Processor,
     RegisterWidth,
     MacroPackage,

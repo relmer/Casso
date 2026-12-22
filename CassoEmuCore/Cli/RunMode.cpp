@@ -4,6 +4,7 @@
 #include "CliOutput.h"
 #include "Utils.h"
 #include "AssemblerMode.h"
+#include "Cl65Mode.h"
 #include "HostFile.h"
 #include "SourceAssembler.h"
 #include "CommandLineParser.h"
@@ -28,6 +29,82 @@ void RunMode::LoadAssembledIntoMemory (Cpu & cpu, const AssemblyResult & result)
     {
         cpu.PokeByte (loadAddr + (Word) i, result.bytes[i]);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RunMode::LoadCa65IntoMemory
+//
+//  A file can start with a header, which is before the start address of the
+//  configuration. The program starts at the first byte otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT RunMode::LoadCa65IntoMemory (Cpu & cpu,
+                                     const CommandLineOptions & options,
+                                     Word & entryPoint,
+                                     std::vector<std::string> & status,
+                                     int & exitCode)
+{
+    constexpr uint64_t  kAddressSpace = 0x10000;
+    HRESULT             hr            = S_OK;
+    Ld65Mode::FileHost  host          (options);
+    Ld65LinkOutput      output;
+    std::string         messages;
+    bool                isLoadable    = false;
+    bool                hasHeader     = false;
+    int                 buildStatus   = 0;
+    size_t              size          = 0;
+    size_t              i             = 0;
+
+
+
+    hr = Cl65Mode::Build (options, host, nullptr, buildStatus, messages, output);
+
+    std::cerr << messages;
+
+    //  1 is for a source that does not assemble or link.
+    exitCode = 1;
+    CHR (hr);
+
+    isLoadable = !output.files.empty() && !output.files.front().bytes.empty();
+
+    for (const Ld65OutputFile & file : output.files)
+    {
+        isLoadable = isLoadable && file.address + (uint64_t) file.bytes.size() <= kAddressSpace;
+    }
+
+    if (!isLoadable)
+    {
+        std::cerr << "Error: the program is empty, or it ends after $FFFF\n";
+    }
+
+    CBREx (isLoadable, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (const Ld65OutputFile & file : output.files)
+    {
+        for (i = 0; i < file.bytes.size(); i++)
+        {
+            cpu.PokeByte ((Word) (file.address + i), file.bytes[i]);
+        }
+
+        size += file.bytes.size();
+    }
+
+    hasHeader  = output.startAddress > output.files.front().address && output.startAddress < output.files.front().address + output.files.front().bytes.size();
+    entryPoint = (Word) (hasHeader ? output.startAddress : output.files.front().address);
+    exitCode   = 0;
+
+    status.push_back (std::format ("Assembling: {}", options.inputFile));
+    status.push_back (std::format ("Assembled {} bytes", size));
+    status.push_back (std::format ("  Start: ${:04X}", entryPoint));
+
+Error:
+    return hr;
 }
 
 
@@ -218,7 +295,12 @@ HRESULT RunMode::Run (const CommandLineOptions & options, int & exitCode)
 
     cpu.Reset();
 
-    if (CommandLineParser::IsAssemblySource (options.inputFile))
+    if (CommandLineParser::IsAssemblySource (options.inputFile) && options.dialect == DialectId::Ca65)
+    {
+        hr = LoadCa65IntoMemory (cpu, options, entryPoint, status, exitCode);
+        CHR (hr);
+    }
+    else if (CommandLineParser::IsAssemblySource (options.inputFile))
     {
         AssemblerOptions         asmOptions = {};
         DefaultFileReader        fileReader;
@@ -235,7 +317,6 @@ HRESULT RunMode::Run (const CommandLineOptions & options, int & exitCode)
         asmOptions.dialectSelection  = options.dialectSelection;
         asmOptions.flagPrefix        = options.flagPrefix;
         asmOptions.predefinedSymbols = options.predefinedSymbols;
-        asmOptions.ca65              = options.ca65;
 
         if (options.hasLoadAddress)
         {

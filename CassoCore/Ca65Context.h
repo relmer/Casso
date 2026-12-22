@@ -82,10 +82,6 @@ struct Ca65Context
 
     Byte  Translate (char c) const { return characters[(Byte) c]; }
 
-    //  True when the output is an object file, so the linker supplies imports,
-    //  segment addresses and tables.
-    bool  IsObjectMode () const;
-
     //  Reports the construct at the current token as unsupported.
-    void  Refuse    (Ca65Construct construct, const std::string & subject);
+    void  Refuse (Ca65Construct construct, const std::string & subject);
 };

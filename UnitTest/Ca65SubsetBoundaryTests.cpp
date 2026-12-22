@@ -18,7 +18,7 @@ namespace Ca65SubsetBoundaryTests
     //
     //  Ca65SubsetBoundaryTests
     //
-    //  Constructs that need the ca65 linker, or a processor Casso does not have.
+    //  Constructs that Casso does not support, such as a processor it does not have.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -30,11 +30,6 @@ namespace Ca65SubsetBoundaryTests
         {
             static constexpr Example  kExamples[] =
             {
-                { Ca65Construct::ImportedSymbol, ".import foo\n jsr foo\n",             "foo: "                 },
-                { Ca65Construct::LinkerSegment,  ".segment \"HGR\"\n nop\n",            ".segment \"HGR\": "    },
-                { Ca65Construct::LinkerTable,    "x1: nop\n.constructor x1\n",          ".constructor: "        },
-                { Ca65Construct::ForcedImport,   ".forceimport foo\n",                  ".forceimport: "        },
-                { Ca65Construct::BankNumber,     "x1: .byte .bank(x1)\n",               ".bank: "               },
                 { Ca65Construct::Processor,      ".setcpu \"65816\"\n xce\n",           ".setcpu \"65816\": "   },
                 { Ca65Construct::RegisterWidth,  ".a16\n",                              ".a16: "                },
                 { Ca65Construct::MacroPackage,   ".macpack cbm\n",                      ".macpack cbm: "        },
@@ -61,27 +56,13 @@ namespace Ca65SubsetBoundaryTests
 
 
 
-        TEST_METHOD (LinkerRowsLinkToTheLinkerIssue)
-        {
-            AssemblyResult  result = Ca65Fixture::Assemble (".import foo\n jsr foo\n");
-
-
-
-            Assert::AreEqual ((size_t) 1, result.errors.size());
-            Assert::AreEqual (std::string ("foo: a symbol defined in another module is not supported (GitHub issue #112). "
-                                           "Define the symbol in this source, or include the file that defines it."),
-                              result.errors[0].message);
-        }
-
-
-
         TEST_METHOD (OneRunReportsEveryUnsupportedConstruct)
         {
-            AssemblyResult  result = Ca65Fixture::Assemble (".import foo, bar\n jsr foo\n jsr bar\n.segment \"ONCE\"\n jmp foo\n");
+            AssemblyResult  result = Ca65Fixture::Assemble (".macpack cbm\n nop\n.a16\n.macpack longbranch\n.setcpu \"65816\"\n");
 
 
 
-            Assert::AreEqual ((size_t) 4, result.errors.size(), TextEncoding::Utf8ToWide (Ca65Fixture::FormatErrors (result)).c_str());
+            Assert::AreEqual ((size_t) 3, result.errors.size(), TextEncoding::Utf8ToWide (Ca65Fixture::FormatErrors (result)).c_str());
         }
 
 

@@ -31,6 +31,8 @@ struct Ld65LinkOutput
     std::string                  map;
     std::string                  labels;
     std::string                  debug;
+    uint32_t                     startAddress        = 0;       // %S in the configuration
+    bool                         hasUndefinedSymbols = false;
 };
 
 
@@ -62,6 +64,8 @@ private:
     void  WriteSegment   (const Ld65Segment & segment, std::vector<Byte> & bytes);
     void  WriteExpr      (size_t module, const Cc65Fragment & fragment, std::vector<Byte> & bytes);
     void  CheckSegments  ();
+
+    uint32_t  GetFirstAddress (const Ld65Segment & segment, bool hasData, uint32_t areaStart) const;
 
     static bool  IsInRange (int32_t value, Byte byteCount, bool isSigned);
 

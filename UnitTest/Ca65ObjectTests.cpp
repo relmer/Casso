@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ca65Fixture.h"
+#include "Cc65/Cc65ExprOp.h"
 #include "Cc65/Cc65ObjectReader.h"
 #include "Core/TextEncoding.h"
 
@@ -121,8 +122,7 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
-            result                   = Ca65Fixture::Assemble (" .exportzp far\nfar = $1234\n", options);
+            result                   = Ca65Fixture::AssembleObject (" .exportzp far\nfar = $1234\n", options);
 
             Assert::IsTrue (result.success);
             Assert::AreEqual ((size_t) 1, result.warnings.size());
@@ -263,8 +263,7 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
-            result                   = Ca65Fixture::Assemble (" .assert 0, error, \"never\"\n", options);
+            result                   = Ca65Fixture::AssembleObject (" .assert 0, error, \"never\"\n", options);
 
             Assert::IsFalse (result.success);
             Assert::AreEqual (std::string ("Assertion failed: never"), result.errors.at (0).message);
@@ -279,19 +278,24 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
-            result                   = Ca65Fixture::Assemble (" .import far\n lda #far\n", options);
+            result                   = Ca65Fixture::AssembleObject (" .import far\n lda #far\n", options);
 
             Assert::IsFalse (result.success);
         }
 
 
 
-        TEST_METHOD (WithoutAnObjectTheLinkerConstructsAreErrors)
+        TEST_METHOD (ABankIsAnExpressionForTheLinker)
         {
-            Assert::IsFalse (Ca65Fixture::Assemble (" .segment \"HGR\"\n nop\n").success);
-            Assert::IsFalse (Ca65Fixture::Assemble (" .forceimport there\n").success);
-            Assert::IsFalse (Ca65Fixture::Assemble ("init: rts\n .constructor init\n").success);
+            Cc65Object            object  = AssembleObject ("here: nop\n .word .bank (here)\n .byte .bank (5)\n");
+            const Cc65Fragment  & address = object.sections[0].fragments.at (1);
+            const Cc65Fragment  & number  = object.sections[0].fragments.at (2);
+
+
+
+            Assert::AreEqual (Cc65Format::kFragmentExpr, address.type);
+            Assert::AreEqual (Cc65ExprOp::kBank, object.exprs.at ((size_t) address.expr).op);
+            Assert::AreEqual (Cc65ExprOp::kBank, object.exprs.at ((size_t) number.expr).op);
         }
 
 
@@ -441,10 +445,9 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
 
-            Assert::IsFalse (Ca65Fixture::Assemble (" .fileopt author\n", options).success);
-            Assert::IsFalse (Ca65Fixture::Assemble (" .fileopt 256, \"text\"\n", options).success);
+            Assert::IsFalse (Ca65Fixture::AssembleObject (" .fileopt author\n", options).success);
+            Assert::IsFalse (Ca65Fixture::AssembleObject (" .fileopt 256, \"text\"\n", options).success);
         }
 
 
@@ -456,11 +459,10 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
             options.ca65.sourceName  = "game.s";
             options.generateListing  = true;
 
-            result = Ca65Fixture::Assemble (" .import there\n lda #1\n jmp there\n .res 2\n .org $300\nhere: rts\n", options);
+            result = Ca65Fixture::AssembleObject (" .import there\n lda #1\n jmp there\n .res 2\n .org $300\nhere: rts\n", options);
 
             Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
             Assert::AreEqual ((size_t) 11, result.listingRows.size());
@@ -481,10 +483,9 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
             options.generateListing  = true;
 
-            result = Ca65Fixture::Assemble (" .byte 1,2,3,4,5,6,7,8,9,10,11,12,13,14\n", options);
+            result = Ca65Fixture::AssembleObject (" .byte 1,2,3,4,5,6,7,8,9,10,11,12,13,14\n", options);
 
             Assert::IsTrue (result.success);
             Assert::AreEqual ((size_t) 8, result.listingRows.size());
@@ -559,11 +560,10 @@ namespace Ca65ObjectTests
 
 
 
-            options.ca65.writeObject = true;
             options.ca65.sourceName  = "game.s";
             options.debugInfo        = hasDebugInfo;
 
-            result = Ca65Fixture::Assemble (source, options);
+            result = Ca65Fixture::AssembleObject (source, options);
 
             Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
             Assert::IsTrue (Cc65ObjectReader::TryRead (result.bytes, object, error), TextEncoding::NarrowToWide (error).c_str());

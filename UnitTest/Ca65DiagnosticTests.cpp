@@ -101,10 +101,11 @@ namespace Ca65DiagnosticTests
                 source += std::format ("s{} = s{} + 1\n", link, link - 1);
             }
 
-            result = Ca65Fixture::Assemble (source);
+            source += std::format (" .word s{}\n", kLinks);
+            result  = Ca65Fixture::Assemble (source);
 
             Assert::IsTrue (result.success);
-            Assert::AreEqual ((int) (kStart + kLinks), (int) result.symbols.at (std::format ("s{}", kLinks)));
+            Assert::IsTrue (result.bytes == std::vector<Byte> { 0xEA, (Byte) (kStart + kLinks), (Byte) ((kStart + kLinks) >> 8) });
         }
 
 

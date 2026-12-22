@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Assembles ca65 sources with CassoCli and with ca65 and ld65, and compares
+    Builds ca65 sources with CassoCli cl65 and with ca65 and ld65, and compares
     the output.
 
 .DESCRIPTION
-    ld65 uses cc65's apple2-asm configuration, which has the same segments and
-    the same start address as CassoCli.
+    ld65 uses cc65's apple2-asm configuration, and CassoCli uses its built-in
+    configuration of the same title.
 
     A source with an error in ca65 or ld65 must fail in CassoCli too. A source with
     a construct CassoCli does not support is counted apart from the failures.
@@ -82,13 +82,13 @@ function Compare-Output {
 
     Get-ChildItem $tempDir -File | Remove-Item
 
-    & $ca65 -I $includes -o $objectPath $File.FullName *> $null
+    & $ca65 -t apple2 -I $includes -o $objectPath $File.FullName *> $null
     if ($LASTEXITCODE -eq 0) {
         & $ld65 -C $linkerConfig -o $expectedPath $objectPath *> $null
     }
     $isValid = $LASTEXITCODE -eq 0
 
-    $messages = @(& $cassoCli ca65 $File.FullName -I $includes -o $actualPath 2>&1 | ForEach-Object { "$_" })
+    $messages = @(& $cassoCli cl65 $File.FullName -I $includes -o $actualPath 2>&1 | ForEach-Object { "$_" })
     $isMade   = Test-Path $actualPath
     $errors   = @($messages | Where-Object { $_ -match ': error: ' })
     $others   = @($errors   | Where-Object { $_ -notmatch ' is not supported' })

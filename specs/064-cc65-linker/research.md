@@ -148,6 +148,37 @@ the checker for what Casso writes.
 - **Rationale**: The owner's choices. Real `cl65` deletes the objects it
   made; passing them in memory has the same result.
 
+Matched to cl65:
+
+- The default output is the first file without its extension, or `a.out`
+  for a file with no extension. With `-c`, `-o` applies to each source, and `-l` applies
+  to each source with or without `-c`.
+- Object files from `--obj` and `-Wl` are linked before the other files. The
+  other files are in the order of the command line. The target's library is
+  last, unless `--no-target-lib` is present.
+- `-t` with `-C` uses the configuration file, and the target sets only the
+  assembler's symbols and the library.
+
+Different:
+
+- The default target is `apple2`. The one of cl65 is `c64`.
+- The order of options and files does not matter. cl65 applies an option for
+  the assembler only to the files after it.
+- `-D` and `-I` are for the assembler. In cl65 they are only for the C
+  compiler, and `--asm-define` and `--asm-include-dir` are for the assembler.
+  `-U`, and `-Wa` and `-Wl` with the options attached, are not in cl65.
+- A program links without the target's library when the library is not found
+  and the program does not use it. cl65 ends with an error.
+- Every source is assembled before the command ends with an error. cl65 ends
+  at the first error.
+- A module in the map and the debug file is `game.o`. In cl65 it has the
+  title of a temporary file, such as `game.s.7768.0.o`.
+- The load address in a DOS header, and on a disk, is the address that `.org`
+  sets for the first byte. An object file has no field for it, so `ld65` uses
+  the start of the memory area. The bytes of the program are the same.
+- `run --ca65` starts at the first byte, or at the start address of the
+  configuration when a header is before it.
+
 ## R-012 Verification library
 
 - **Decision**: The cc65 tree on the development machine has no `lib`

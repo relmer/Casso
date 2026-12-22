@@ -29,7 +29,7 @@
 - [x] T011 [US1] Accept `.condes`, `.constructor`, `.destructor`, `.interruptor` and linker-defined symbols as imports
 - [x] T012 [US1] Fold expressions as ca65 does and leave the rest as fragments in `CassoCore/Ca65ExprAnalyzer.cpp` (research R-003); write non-constant `.assert` conditions to the assertion table
 - [x] T013 [US1] Implement `CassoCore/Ca65ObjectBuilder.cpp` and `CassoCore/Ca65ObjectDebugTables.cpp`: all twelve tables, `.fileopt`, and the debug symbols, line infos, scopes and spans under `-g`
-- [ ] T014 [US1] Remove the rows of `CassoCore/Ca65SubsetBoundary.cpp` that the linker makes unnecessary, and update the docs table source. Do this with T041: `run --ca65` uses those rows until it builds through the linker
+- [x] T014 [US1] Remove the rows of `CassoCore/Ca65SubsetBoundary.cpp` that the linker makes unnecessary, and update the docs table source. Do this with T041: `run --ca65` uses those rows until it builds through the linker
 - [x] T015 [US1] Make `CassoEmuCore/Cli/Ca65Mode.cpp` write the object, default `<source>.o`; remove `--start-addr` and the output-format and disk options from the `ca65` grammar in `CassoCore/CommandLineParserCa65.cpp`
 - [x] T016 [US1] Print relocatable addresses in the listing as ca65 does (FR-008): `CassoCore/Ca65Listing.cpp` writes ca65's listing layout for the `ca65` command
 - [x] T017 [P] [US1] Add `UnitTest/Ca65ObjectTests.cpp`: imports, exports, segments, condes, assertions, debug tables, read back through `Cc65ObjectReader`
@@ -78,11 +78,11 @@
 
 **Independent Test**: The 023 fixtures built with `cl65` match the bytes in the fixtures.
 
-- [ ] T039 [US4] Add the builder that assembles sources and links in memory in `CassoEmuCore/Cli/Cl65Mode.cpp`, with the default `-t apple2 -C apple2-asm.cfg` (FR-020a)
-- [ ] T040 [US4] Add the `cl65` grammar in `CassoCore/CommandLineParserCl65.cpp`: `-c`, `-Wa`, `-Wl`, `--asm-args`, `--ld-args`, `--dbgfile`, object and library inputs; C sources and C compiler options are errors (FR-017 to FR-019)
-- [ ] T041 [US4] Move `run --ca65` to the builder in `CassoEmuCore/Cli/RunMode.cpp`, with `--load` as the start address
-- [ ] T042 [US4] Move 023's output tests and fixtures from the direct path to `cl65` in `UnitTest/Ca65OutputTests.cpp` and `scripts/RunCa65Oracles.ps1`
-- [ ] T043 [P] [US4] Add `UnitTest/Cl65Tests.cpp` and the `ld65` and `cl65` rows in `UnitTest/CliSwitchCoverageTests.cpp` and `UnitTest/CommandLineTests.cpp`
+- [x] T039 [US4] Add the builder that assembles sources and links in memory in `CassoEmuCore/Cli/Cl65Mode.cpp`, with the default `-t apple2 -C apple2-asm.cfg` (FR-020a)
+- [x] T040 [US4] Add the `cl65` grammar in `CassoCore/CommandLineParserCl65.cpp`: `-c`, `-Wa`, `-Wl`, `--asm-args`, `--ld-args`, `--dbgfile`, object and library inputs; C sources and C compiler options are errors (FR-017 to FR-019)
+- [x] T041 [US4] Move `run --ca65` to the builder in `CassoEmuCore/Cli/RunMode.cpp`, with `--load` as the start address
+- [x] T042 [US4] Move 023's output tests and fixtures from the direct path to `cl65` in `UnitTest/Ca65OutputTests.cpp` and `scripts/RunCa65Oracles.ps1`
+- [x] T043 [P] [US4] Add `UnitTest/Cl65Tests.cpp` and the `ld65` and `cl65` rows in `UnitTest/CliSwitchCoverageTests.cpp` and `UnitTest/CommandLineTests.cpp`
 
 ## Phase 8: User Story 5 - Options that do what ca65's do (P2)
 

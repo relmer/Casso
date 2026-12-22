@@ -97,10 +97,14 @@ void Ld65Outputs::WriteArea (size_t index, Ld65OutputFile & file)
     const Ld65Area        & area     = m_program.areas[index];
     const Ld65MemoryArea  & source   = *area.source;
     bool                    hasFile  = !file.path.empty();
-    bool                    wasEmpty = file.bytes.empty();
     uint32_t                address  = area.start;
 
 
+
+    if (file.bytes.empty())
+    {
+        file.address = area.start;
+    }
 
     for (const Ld65AreaEntry & entry : area.entries)
     {
@@ -112,6 +116,11 @@ void Ld65Outputs::WriteArea (size_t index, Ld65OutputFile & file)
         if (hasFile)
         {
             WriteFill (index, entry, hasData, address, file);
+
+            if (file.bytes.empty())
+            {
+                file.address = GetFirstAddress (segment, hasData, area.start);
+            }
 
             if (hasData)
             {
@@ -142,11 +151,39 @@ void Ld65Outputs::WriteArea (size_t index, Ld65OutputFile & file)
     {
         file.bytes.insert (file.bytes.end(), area.size - area.fillLevel, source.fillValue);
     }
+}
 
-    if (wasEmpty && !file.bytes.empty())
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Outputs::GetFirstAddress
+//
+//  Where the first byte of a file loads. That is the start of the memory area,
+//  or the address that .org set for a byte assembled in this process.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Ld65Outputs::GetFirstAddress (const Ld65Segment & segment, bool hasData, uint32_t areaStart) const
+{
+    uint32_t  address = areaStart;
+
+
+
+    for (const Ld65SectionId & id : segment.sections)
     {
-        file.address = area.start;
+        const Ld65Section & section = m_program.modules[id.module].sections[id.section];
+
+        if (section.size != 0 || section.fill != 0)
+        {
+            address = hasData && section.fill == 0 ? section.source->originAddress.value_or (areaStart) : areaStart;
+            break;
+        }
     }
+
+    return address;
 }
 
 

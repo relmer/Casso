@@ -204,9 +204,7 @@ bool Ca65Directives::TryRunSegment (Ca65Keyword directive)
 //
 //  Ca65Directives::UseSegment
 //
-//  A segment outside the standard ones has an address only in a linker
-//  configuration, so it needs an object file. Without one it is an error, and
-//  its code goes to CODE so the rest of the source is checked too.
+//  A segment outside the standard ones is added when the source first uses it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -225,12 +223,6 @@ void Ca65Directives::UseSegment()
         return;
     }
 
-    if (index < 0 && !m_context.IsObjectMode())
-    {
-        m_context.Refuse (Ca65Construct::LinkerSegment, ".segment \"" + name + "\"");
-        index = Ca65Segments::kCode;
-    }
-
     tokens.Advance();
     size = m_exprs.ParseOptionalSize();
 
@@ -238,7 +230,7 @@ void Ca65Directives::UseSegment()
     {
         index = m_context.segments.GetOrAdd (name, size != Ca65AddressSize::Unknown ? size : Ca65AddressSize::Absolute);
     }
-    else if (size != Ca65AddressSize::Unknown && size != m_context.segments.Get (index).addressSize && m_context.IsObjectMode())
+    else if (size != Ca65AddressSize::Unknown && size != m_context.segments.Get (index).addressSize)
     {
         tokens.ReportHere ("The segment was declared with another address size: " + name);
     }
@@ -529,12 +521,6 @@ void Ca65Directives::ForceImport()
 
 
 
-    if (!m_context.IsObjectMode())
-    {
-        Refuse (Ca65Construct::ForcedImport, ".forceimport");
-        return;
-    }
-
     do
     {
         if (!tokens.TryExpect (Ca65TokenKind::Identifier, "an identifier"))
@@ -575,12 +561,12 @@ void Ca65Directives::ForceImport()
 
 void Ca65Directives::AddCondes (Ca65Keyword directive)
 {
-    static const std::map<Ca65Keyword, std::pair<int, const char *>>  s_kTypes =
+    static const std::map<Ca65Keyword, int>  s_kTypes =
     {
-        { Ca65Keyword::Constructor, { 0,  ".constructor" } },
-        { Ca65Keyword::Destructor,  { 1,  ".destructor"  } },
-        { Ca65Keyword::Interruptor, { 2,  ".interruptor" } },
-        { Ca65Keyword::Condes,      { -1, ".condes"      } },
+        { Ca65Keyword::Constructor, 0  },
+        { Ca65Keyword::Destructor,  1  },
+        { Ca65Keyword::Interruptor, 2  },
+        { Ca65Keyword::Condes,      -1 },
     };
     constexpr int32_t    kMinPriority     = 1;
     constexpr int32_t    kMaxPriority     = 32;
@@ -588,16 +574,10 @@ void Ca65Directives::AddCondes (Ca65Keyword directive)
     Ca65TokenStream    & tokens           = m_context.tokens;
     Ca65Position         position         = tokens.Current().position;
     Ca65Symbol         * symbol           = nullptr;
-    int                  type             = s_kTypes.at (directive).first;
+    int                  type             = s_kTypes.at (directive);
     int32_t              priority         = kDefaultPriority;
 
 
-
-    if (!m_context.IsObjectMode())
-    {
-        Refuse (Ca65Construct::LinkerTable, s_kTypes.at (directive).second);
-        return;
-    }
 
     if (!tokens.TryExpect (Ca65TokenKind::Identifier, "an identifier"))
     {

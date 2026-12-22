@@ -1,20 +1,16 @@
 #include "Pch.h"
 
 #include "Ld65Mode.h"
-#include "ArtifactWriter.h"
 #include "As65ExitStatus.h"
 #include "Assembler.h"
 #include "Cc65EnvironmentReader.h"
 #include "CommandLineParser.h"
 #include "HostFile.h"
-#include "ImageArtifactSink.h"
 #include "Cc65/Cc65ObjectReader.h"
 #include "Cc65/Configs/Ld65BuiltInConfigs.h"
 #include "Cc65/Ld65ConfigParser.h"
 #include "Cc65/Ld65Linker.h"
 #include "Cc65/Ld65Report.h"
-#include "Seams/Win32DiskFileIo.h"
-#include "Seams/Win32IntentChannel.h"
 
 
 
@@ -32,36 +28,11 @@ static constexpr const char *  s_kpszDefaultOutput = "a.out";
 
 HRESULT Ld65Mode::Run (const CommandLineOptions & options, int & exitCode)
 {
-    HRESULT             hr            = S_OK;
-    Host                host;
-    std::string         messages;
-    FileArtifactSink    fileSink;
-    Win32DiskFileIo     diskFileIo;
-    Win32IntentChannel  intentChannel;
-    ImageArtifactSink   imageSink (diskFileIo);
+    HRESULT      hr       = S_OK;
+    FileHost     host     (options);
+    std::string  messages;
 
 
-
-    imageSink.SetIntentChannel (&intentChannel);
-
-    host.environment = Cc65EnvironmentReader::Read();
-    host.fileExists  = HostFile::Exists;
-    host.readFile    = [] (const std::string & path, std::string & contents)
-    {
-        HRESULT  hrRead = HostFile::ReadAll (path, contents);
-
-        return SUCCEEDED (hrRead);
-    };
-    host.writeText   = [] (const std::string & path, const std::string & text)
-    {
-        std::ofstream  file (path);
-
-        file << text;
-        file.close();
-
-        return !file.fail();
-    };
-    host.artifacts   = options.imagePath.empty() ? static_cast<ArtifactSink *> (&fileSink) : static_cast<ArtifactSink *> (&imageSink);
 
     hr = Run (options, host, exitCode, messages);
 
@@ -86,7 +57,66 @@ HRESULT Ld65Mode::Run (const CommandLineOptions & options, const Host & host, in
 
 
 
-    return mode.Link (exitCode);
+    return mode.LinkAndWrite (exitCode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::Build
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::Build (
+    const CommandLineOptions & options,
+    const Host               & host,
+    int                      & exitCode,
+    std::string              & messages,
+    Ld65LinkOutput           & output)
+{
+    Ld65Mode  mode (options, host, messages);
+
+
+
+    return mode.Link (exitCode, output);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::FileHost::FileHost
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ld65Mode::FileHost::FileHost (const CommandLineOptions & options) :
+    m_imageSink (m_diskFileIo)
+{
+    m_imageSink.SetIntentChannel (&m_intentChannel);
+
+    environment = Cc65EnvironmentReader::Read();
+    fileExists  = HostFile::Exists;
+    readFile    = [] (const std::string & path, std::string & contents)
+    {
+        HRESULT  hrRead = HostFile::ReadAll (path, contents);
+
+        return SUCCEEDED (hrRead);
+    };
+    writeText   = [] (const std::string & path, const std::string & text)
+    {
+        std::ofstream  file (path);
+
+        file << text;
+        file.close();
+
+        return !file.fail();
+    };
+    artifacts   = options.imagePath.empty() ? static_cast<ArtifactSink *> (&m_fileSink) : static_cast<ArtifactSink *> (&m_imageSink);
 }
 
 
@@ -145,9 +175,12 @@ Ld65Mode::Ld65Mode (const CommandLineOptions & options, const Host & host, std::
 //
 //  Ld65Mode::Link
 //
+//  The output has the files and texts, and none of them is written, except for
+//  the map of a program that is too large.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Ld65Mode::Link (int & exitCode)
+HRESULT Ld65Mode::Link (int & exitCode, Ld65LinkOutput & output)
 {
     HRESULT                     hr       = S_OK;
     bool                        isParsed = false;
@@ -156,7 +189,6 @@ HRESULT Ld65Mode::Link (int & exitCode)
     Ld65ConfigParser::Settings  settings;
     Ld65Config                  config;
     Ld65Report                  report;
-    Ld65LinkOutput              output;
 
 
 
@@ -191,7 +223,39 @@ HRESULT Ld65Mode::Link (int & exitCode)
         WriteTextFile ("map", m_options.ld65.mapFile, output.map);
     }
 
+    if (output.hasUndefinedSymbols && !m_hasTargetLibrary)
+    {
+        AddError (std::format ("The library \"{}\" is not found", m_options.ld65.targetLibrary), m_paths.DescribeSearch (Cc65SearchPaths::Kind::Library));
+    }
+
     CBREx (isLinked, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    exitCode = report.HasWarnings() ? As65ExitStatus::kWarned : As65ExitStatus::kClean;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::LinkAndWrite
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::LinkAndWrite (int & exitCode)
+{
+    HRESULT         hr         = S_OK;
+    int             linkStatus = As65ExitStatus::kClean;
+    Ld65LinkOutput  output;
+
+
+
+    hr = Link (linkStatus, output);
+    CHRF (hr, exitCode = linkStatus);
 
     exitCode = As65ExitStatus::kNoOutput;
 
@@ -209,7 +273,7 @@ HRESULT Ld65Mode::Link (int & exitCode)
         DescribeOutputs (output.files);
     }
 
-    exitCode = report.HasWarnings() ? As65ExitStatus::kWarned : As65ExitStatus::kClean;
+    exitCode = linkStatus;
 
 Error:
     return hr;
@@ -300,6 +364,11 @@ HRESULT Ld65Mode::ReadInputs (int & exitCode)
         {
             m_input.EndGroup();
         }
+        else if (input.kind == Kind::Source)
+        {
+            hrRead = ReadModule (input.path);
+            hr     = FAILED (hr) ? hr : hrRead;
+        }
         else
         {
             hrRead = FindInput (input, path);
@@ -319,6 +388,96 @@ HRESULT Ld65Mode::ReadInputs (int & exitCode)
     }
 
     CBREx (hasObjects, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    hr = ReadTargetLibrary (exitCode);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::ReadModule
+//
+//  The object file of a source that was assembled in this process. Its title
+//  is the file that `cl65 -c` writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::ReadModule (const std::string & source)
+{
+    HRESULT                                        hr      = S_OK;
+    std::map<std::string, Module>::const_iterator  found   = m_host.modules.find (source);
+    bool                                           isRead  = found != m_host.modules.end();
+    std::string                                    problem;
+    Cc65Object                                     object;
+
+
+
+    CBREx (isRead, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    isRead = Cc65ObjectReader::TryRead (found->second.bytes, object, problem);
+    CBRFEx (isRead, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), AddError (std::format ("\"{}\" can't be linked", source), { problem + "." }));
+
+    for (Cc65Section & section : object.sections)
+    {
+        std::map<std::string, uint32_t>::const_iterator  origin = found->second.segmentOrigins.find (object.GetString (section.name));
+
+        if (origin != found->second.segmentOrigins.end())
+        {
+            section.originAddress = origin->second;
+        }
+    }
+
+    object.title = std::filesystem::path (source).stem().string() + ".o";
+
+    m_input.AddObject (std::move (object));
+    m_inputPaths.push_back (source);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::ReadTargetLibrary
+//
+//  The library that cl65 adds after the other files. A program that does not
+//  use it links without it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::ReadTargetLibrary (int & exitCode)
+{
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
+    HRESULT                        hr   = S_OK;
+    CommandLineOptions::Ld65Input  library;
+    std::string                    path;
+
+
+
+    if (!m_options.ld65.targetLibrary.empty())
+    {
+        library            = { Kind::Library, m_options.ld65.targetLibrary };
+        path               = m_paths.Find (Cc65SearchPaths::Kind::Library, library.path, m_host.fileExists);
+        m_hasTargetLibrary = !path.empty();
+
+        if (m_hasTargetLibrary)
+        {
+            hr = ReadInput (library, path, exitCode);
+            CHR (hr);
+        }
+    }
 
 Error:
     return hr;

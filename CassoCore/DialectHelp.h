@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CommandLineParser.h"
 #include "Dialect.h"
 
 
@@ -60,6 +61,13 @@ public:
     //  The options of the ld65 command, by category.
     static std::string  ComposeLd65OptionLines (char flagPrefix);
 
+    //  The options of the cl65 command, by category.
+    static std::string  ComposeCl65OptionLines (char flagPrefix);
+
 private:
-    static std::string  PadTo            (const std::string & text, size_t width);
+    static std::string  ComposeLinkOptionLines (std::span<const CommandLineParser::Ld65Option> options,
+                                                char                                           flagPrefix,
+                                                size_t                                         descriptionColumn,
+                                                size_t                                         longColumn);
+    static std::string  PadTo                  (const std::string & text, size_t width);
 };

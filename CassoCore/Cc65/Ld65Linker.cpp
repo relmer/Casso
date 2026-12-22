@@ -111,6 +111,11 @@ bool Ld65Linker::TryLink (Ld65LinkOutput & output)
         ReportDuplicates();
     }
 
+    output.hasUndefinedSymbols = std::ranges::any_of (m_program.symbols.GetSymbols(), [] (const Ld65Symbol & symbol)
+    {
+        return !symbol.IsDefined() && !symbol.references.empty();
+    });
+
     if (m_input.hasMapFile && IsOnlyTooLarge())
     {
         output.map = Ld65MapFile (m_program, evaluator, m_input.configPath, m_input.isVerboseMap).WriteShort();
@@ -118,7 +123,8 @@ bool Ld65Linker::TryLink (Ld65LinkOutput & output)
 
     if (!m_report.HasErrors())
     {
-        output.files = outputs.Write();
+        output.files        = outputs.Write();
+        output.startAddress = m_config.startAddress;
     }
 
     if (!m_report.HasErrors())

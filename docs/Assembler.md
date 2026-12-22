@@ -802,19 +802,13 @@ same as in `ca65`. The load address in a DOS header is the address of the first 
 
 ### Where ca65 support ends
 
-These need the linker or a processor Casso does not have. Each gets an error
-with a way to change the source, and one run reports all of them.
+Each of these gets an error, and one run reports all of them.
 
-| Construct | What it is | What to do | Widens with |
-|---|---|---|---|
-| Using an `.import` symbol | A symbol defined in another module | Define it in this source, or include the file that defines it | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
-| `.segment "HGR"` | A segment other than `CODE`, `RODATA`, `DATA`, `BSS`, and `ZEROPAGE` | Use one of those segments | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
-| `.condes`, `.constructor`, `.destructor`, `.interruptor` | A table of constructors, destructors, or interruptors | Write the table in the source | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
-| `.forceimport` | A forced import from a library | Include the file that defines the symbol | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
-| `.bank` | A bank number from a linker configuration | Define the bank number as a constant | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
-| `.setcpu "65816"` | A processor other than the 6502, 65SC02, and 65C02 | | |
-| `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | | |
-| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, and `cpu` | Include a file that defines the macros | |
+| Construct | What it is | What to do |
+|---|---|---|
+| `.setcpu "65816"` | A processor other than the 6502, 65SC02, and 65C02 | |
+| `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | |
+| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, and `cpu` | Include a file that defines the macros |
 
 The errors come from the table in `CassoCore/Ca65SubsetBoundary.cpp`. A row
 added there needs a row here.

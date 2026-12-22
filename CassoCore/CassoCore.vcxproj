@@ -178,6 +178,7 @@
     <ClCompile Include="CommandLineParserBasic.cpp" />
     <ClCompile Include="CommandLineParserCa65.cpp" />
     <ClCompile Include="CommandLineParserLd65.cpp" />
+    <ClCompile Include="CommandLineParserCl65.cpp" />
     <ClCompile Include="Disassembler.cpp" />
     <ClCompile Include="Md5.cpp" />
     <ClCompile Include="Sha1.cpp" />
@@ -220,7 +221,6 @@
     <ClCompile Include="Ca65Features.cpp" />
     <ClCompile Include="Ca65Files.cpp" />
     <ClCompile Include="Ca65Instructions.cpp" />
-    <ClCompile Include="Ca65Layout.cpp" />
     <ClCompile Include="Ca65Lexer.cpp" />
     <ClCompile Include="Ca65MacroExpansion.cpp" />
     <ClCompile Include="Ca65MacroPackages.cpp" />
@@ -372,7 +372,6 @@
     <ClInclude Include="Ca65Features.h" />
     <ClInclude Include="Ca65Files.h" />
     <ClInclude Include="Ca65Instructions.h" />
-    <ClInclude Include="Ca65Layout.h" />
     <ClInclude Include="Ca65Lexer.h" />
     <ClInclude Include="Ca65MacroExpansion.h" />
     <ClInclude Include="Ca65MacroPackages.h" />

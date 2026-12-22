@@ -167,6 +167,10 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     {
         line = "  CassoCli ld65 <files> [options]            Link cc65 object files and libraries";
     }
+    else if (mode == CommandLineOptions::Subcommand::Cl65)
+    {
+        line = "  CassoCli cl65 <files> [options]            Assemble ca65 source and link it";
+    }
     else
     {
         //  THE DIALECT IS NAMED, and this line is where a reader learns
@@ -288,6 +292,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     text += GetUsageLine (CommandLineOptions::Subcommand::Merlin) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Ca65)  + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Ld65)  + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Cl65)  + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Run)   + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Disk)  + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Debug) + "\n";

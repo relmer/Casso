@@ -161,10 +161,9 @@ namespace Cc65LibraryTests
 
 
 
-        options.ca65.writeObject = true;
         options.ca65.sourceName  = "game.s";
 
-        result = Ca65Fixture::Assemble (source, options);
+        result = Ca65Fixture::AssembleObject (source, options);
 
         Assert::IsTrue (result.success, Widen (Ca65Fixture::FormatErrors (result)).c_str());
         Assert::IsTrue (Cc65ObjectReader::TryRead (result.bytes, object, problem), Widen (problem).c_str());

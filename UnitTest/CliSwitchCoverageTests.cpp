@@ -908,16 +908,250 @@ namespace CliSwitchCoverageTests
 
 
 
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  Cl65Cases
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    static std::vector<SwitchCase> Cl65Cases()
+    {
+        return
+        {
+            { "cl65", "o", { "CassoCli", "cl65", "p.s", "-o", "game" },
+              [] (const CommandLineOptions & o) { return o.outputFile == "game"; },
+              "-o is read" },
+
+            { "cl65", "c", { "CassoCli", "cl65", "p.s", "-c" },
+              [] (const CommandLineOptions & o) { return o.cl65.isObjectOnly; },
+              "-c is read" },
+
+            { "cl65", "t", { "CassoCli", "cl65", "p.s", "-t", "apple2enh" },
+              [] (const CommandLineOptions & o) { return o.ca65.target == "apple2enh" && o.ld65.target == "apple2enh" && o.ld65.targetLibrary == "apple2enh.lib"; },
+              "-t is read" },
+
+            { "cl65", "target", { "CassoCli", "cl65", "p.s", "--target", "apple2enh" },
+              [] (const CommandLineOptions & o) { return o.ca65.target == "apple2enh" && o.ld65.target == "apple2enh" && o.ld65.targetLibrary == "apple2enh.lib"; },
+              "--target is read" },
+
+            { "cl65", "C", { "CassoCli", "cl65", "p.s", "-C", "my.cfg" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFile == "my.cfg" && o.ca65.target == "apple2"; },
+              "-C is read" },
+
+            { "cl65", "config", { "CassoCli", "cl65", "p.s", "--config", "my.cfg" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFile == "my.cfg" && o.ca65.target == "apple2"; },
+              "--config is read" },
+
+            { "cl65", "start-addr", { "CassoCli", "cl65", "p.s", "--start-addr", "$4000" },
+              [] (const CommandLineOptions & o) { return o.ld65.hasStartAddress && o.ld65.startAddress == 0x4000; },
+              "--start-addr is read" },
+
+            { "cl65", "D", { "CassoCli", "cl65", "p.s", "-D", "HOURS=12" },
+              [] (const CommandLineOptions & o) { return o.predefinedSymbols.at ("HOURS") == 12 && o.ld65.definitions.empty(); },
+              "-D is read" },
+
+            { "cl65", "asm-define", { "CassoCli", "cl65", "p.s", "--asm-define", "HOURS=12" },
+              [] (const CommandLineOptions & o) { return o.predefinedSymbols.at ("HOURS") == 12 && o.ld65.definitions.empty(); },
+              "--asm-define is read" },
+
+            { "cl65", "I", { "CassoCli", "cl65", "p.s", "-I", "inc" },
+              [] (const CommandLineOptions & o) { return o.includeFolders == std::vector<std::string> { "inc" }; },
+              "-I is read" },
+
+            { "cl65", "asm-include-dir", { "CassoCli", "cl65", "p.s", "--asm-include-dir", "inc" },
+              [] (const CommandLineOptions & o) { return o.includeFolders == std::vector<std::string> { "inc" }; },
+              "--asm-include-dir is read" },
+
+            { "cl65", "include-dir", { "CassoCli", "cl65", "p.s", "--include-dir", "inc" },
+              [] (const CommandLineOptions & o) { return o.includeFolders == std::vector<std::string> { "inc" }; },
+              "--include-dir is read" },
+
+            { "cl65", "bin-include-dir", { "CassoCli", "cl65", "p.s", "--bin-include-dir", "bin" },
+              [] (const CommandLineOptions & o) { return o.ca65.binaryIncludeFolders == std::vector<std::string> { "bin" }; },
+              "--bin-include-dir is read" },
+
+            { "cl65", "cpu", { "CassoCli", "cl65", "p.s", "--cpu", "65C02" },
+              [] (const CommandLineOptions & o) { return o.ca65.cpu == "65C02"; },
+              "--cpu is read" },
+
+            { "cl65", "feature", { "CassoCli", "cl65", "p.s", "--feature", "c_comments" },
+              [] (const CommandLineOptions & o) { return o.ca65.features == std::vector<std::string> { "c_comments" }; },
+              "--feature is read" },
+
+            { "cl65", "mm", { "CassoCli", "cl65", "p.s", "-mm", "near" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused; },
+              "-mm is read" },
+
+            { "cl65", "memory-model", { "CassoCli", "cl65", "p.s", "--memory-model", "near" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused; },
+              "--memory-model is read" },
+
+            { "cl65", "U", { "CassoCli", "cl65", "p.s", "-U" },
+              [] (const CommandLineOptions & o) { return o.ca65.autoImport; },
+              "-U is read" },
+
+            { "cl65", "auto-import", { "CassoCli", "cl65", "p.s", "--auto-import" },
+              [] (const CommandLineOptions & o) { return o.ca65.autoImport; },
+              "--auto-import is read" },
+
+            { "cl65", "u", { "CassoCli", "cl65", "p.s", "-u", "start" },
+              [] (const CommandLineOptions & o) { return o.ld65.forcedImports.size() == 1 && o.ld65.forcedImports[0].first == "start"; },
+              "-u is read" },
+
+            { "cl65", "force-import", { "CassoCli", "cl65", "p.s", "--force-import", "start" },
+              [] (const CommandLineOptions & o) { return o.ld65.forcedImports.size() == 1 && o.ld65.forcedImports[0].first == "start"; },
+              "--force-import is read" },
+
+            { "cl65", "disk", { "CassoCli", "cl65", "p.s", "--disk", "d.po" },
+              [] (const CommandLineOptions & o) { return o.imagePath == "d.po"; },
+              "--disk is read" },
+
+            { "cl65", "as", { "CassoCli", "cl65", "p.s", "--disk", "d.po", "--as", "GAME" },
+              [] (const CommandLineOptions & o) { return o.onDiskName == "GAME"; },
+              "--as is read" },
+
+            { "cl65", "type", { "CassoCli", "cl65", "p.s", "--disk", "d.po", "--type", "BIN" },
+              [] (const CommandLineOptions & o) { return o.imageTypeName == "BIN"; },
+              "--type is read" },
+
+            { "cl65", "startup", { "CassoCli", "cl65", "p.s", "--disk", "d.po", "--startup" },
+              [] (const CommandLineOptions & o) { return o.setStartupProgram; },
+              "--startup is read" },
+
+            { "cl65", "on-change", { "CassoCli", "cl65", "p.s", "--disk", "d.po", "--on-change", "reboot" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused && !o.imagePath.empty(); },
+              "--on-change is read" },
+
+            { "cl65", "dos-bin", { "CassoCli", "cl65", "p.s", "--dos-bin" },
+              [] (const CommandLineOptions & o) { return o.outputFormat == CommandLineOptions::OutputFormat::DosBinary; },
+              "--dos-bin is read" },
+
+            { "cl65", "flat", { "CassoCli", "cl65", "p.s", "--flat" },
+              [] (const CommandLineOptions & o) { return o.outputFormat == CommandLineOptions::OutputFormat::Binary; },
+              "--flat is read" },
+
+            { "cl65", "l", { "CassoCli", "cl65", "p.s", "-l", "p.lst" },
+              [] (const CommandLineOptions & o) { return o.generateListing && o.listingFile == "p.lst"; },
+              "-l is read" },
+
+            { "cl65", "listing", { "CassoCli", "cl65", "p.s", "--listing", "p.lst" },
+              [] (const CommandLineOptions & o) { return o.generateListing && o.listingFile == "p.lst"; },
+              "--listing is read" },
+
+            { "cl65", "list-bytes", { "CassoCli", "cl65", "p.s", "--list-bytes", "8" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused; },
+              "--list-bytes is read" },
+
+            { "cl65", "g", { "CassoCli", "cl65", "p.s", "-g" },
+              [] (const CommandLineOptions & o) { return o.debugInfo; },
+              "-g is read" },
+
+            { "cl65", "debug-info", { "CassoCli", "cl65", "p.s", "--debug-info" },
+              [] (const CommandLineOptions & o) { return o.debugInfo; },
+              "--debug-info is read" },
+
+            { "cl65", "m", { "CassoCli", "cl65", "p.s", "-m", "p.map" },
+              [] (const CommandLineOptions & o) { return o.ld65.mapFile == "p.map"; },
+              "-m is read" },
+
+            { "cl65", "mapfile", { "CassoCli", "cl65", "p.s", "--mapfile", "p.map" },
+              [] (const CommandLineOptions & o) { return o.ld65.mapFile == "p.map"; },
+              "--mapfile is read" },
+
+            { "cl65", "vm", { "CassoCli", "cl65", "p.s", "-vm" },
+              [] (const CommandLineOptions & o) { return o.ld65.isVerboseMap && !o.verbose; },
+              "-vm is read" },
+
+            { "cl65", "Ln", { "CassoCli", "cl65", "p.s", "-Ln", "p.lbl" },
+              [] (const CommandLineOptions & o) { return o.ld65.labelFile == "p.lbl" && o.ld65.libraryFolders.empty(); },
+              "-Ln is read" },
+
+            { "cl65", "dbgfile", { "CassoCli", "cl65", "p.s", "--dbgfile", "p.dbg" },
+              [] (const CommandLineOptions & o) { return o.ld65.debugFile == "p.dbg"; },
+              "--dbgfile is read" },
+
+            { "cl65", "L", { "CassoCli", "cl65", "p.s", "-L", "libs" },
+              [] (const CommandLineOptions & o) { return o.ld65.libraryFolders == std::vector<std::string> { "libs" }; },
+              "-L is read" },
+
+            { "cl65", "lib-path", { "CassoCli", "cl65", "p.s", "--lib-path", "libs" },
+              [] (const CommandLineOptions & o) { return o.ld65.libraryFolders == std::vector<std::string> { "libs" }; },
+              "--lib-path is read" },
+
+            { "cl65", "no-target-lib", { "CassoCli", "cl65", "p.s", "--no-target-lib" },
+              [] (const CommandLineOptions & o) { return o.ld65.targetLibrary.empty(); },
+              "--no-target-lib is read" },
+
+            { "cl65", "obj", { "CassoCli", "cl65", "p.s", "--obj", "q.o" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 2 && o.ld65.inputs[0].path == "q.o" && o.inputFile == "p.s"; },
+              "--obj is read" },
+
+            { "cl65", "obj-path", { "CassoCli", "cl65", "p.s", "--obj-path", "objs" },
+              [] (const CommandLineOptions & o) { return o.ld65.objectFolders == std::vector<std::string> { "objs" }; },
+              "--obj-path is read" },
+
+            { "cl65", "cfg-path", { "CassoCli", "cl65", "p.s", "--cfg-path", "cfgs" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFolders == std::vector<std::string> { "cfgs" }; },
+              "--cfg-path is read" },
+
+            { "cl65", "Wa", { "CassoCli", "cl65", "p.s", "-Wa", "-DHOURS=12,--cpu,65C02" },
+              [] (const CommandLineOptions & o) { return o.predefinedSymbols.at ("HOURS") == 12 && o.ca65.cpu == "65C02"; },
+              "-Wa is read" },
+
+            { "cl65", "asm-args", { "CassoCli", "cl65", "p.s", "--asm-args", "-DHOURS=12,--cpu,65C02" },
+              [] (const CommandLineOptions & o) { return o.predefinedSymbols.at ("HOURS") == 12 && o.ca65.cpu == "65C02"; },
+              "--asm-args is read" },
+
+            { "cl65", "Wl", { "CassoCli", "cl65", "p.s", "-Wl", "--dbgfile,p.dbg,-DSIZE=3" },
+              [] (const CommandLineOptions & o) { return o.ld65.debugFile == "p.dbg" && o.ld65.definitions.at (0).second == 3 && o.predefinedSymbols.empty(); },
+              "-Wl is read" },
+
+            { "cl65", "ld-args", { "CassoCli", "cl65", "p.s", "--ld-args", "--dbgfile,p.dbg,-DSIZE=3" },
+              [] (const CommandLineOptions & o) { return o.ld65.debugFile == "p.dbg" && o.ld65.definitions.at (0).second == 3 && o.predefinedSymbols.empty(); },
+              "--ld-args is read" },
+
+            { "cl65", "v", { "CassoCli", "cl65", "p.s", "-v" },
+              [] (const CommandLineOptions & o) { return o.verbose; },
+              "-v is read" },
+
+            { "cl65", "verbose", { "CassoCli", "cl65", "p.s", "--verbose" },
+              [] (const CommandLineOptions & o) { return o.verbose; },
+              "--verbose is read" },
+
+            { "cl65", "h", { "CassoCli", "cl65", "p.s", "-h" },
+              [] (const CommandLineOptions & o) { return o.showHelp && o.helpPage == CommandLineOptions::HelpPage::Cl65; },
+              "-h is read" },
+
+            { "cl65", "help", { "CassoCli", "cl65", "p.s", "--help" },
+              [] (const CommandLineOptions & o) { return o.showHelp && o.helpPage == CommandLineOptions::HelpPage::Cl65; },
+              "--help is read" },
+
+            { "cl65", "V", { "CassoCli", "cl65", "p.s", "-V" },
+              [] (const CommandLineOptions & o) { return o.showVersion; },
+              "-V is read" },
+
+            { "cl65", "version", { "CassoCli", "cl65", "p.s", "--version" },
+              [] (const CommandLineOptions & o) { return o.showVersion; },
+              "--version is read" },
+        };
+    }
+
+
+
+
+
     static std::vector<SwitchCase> Cases()
     {
         std::vector<SwitchCase>  cases = OtherCases();
         std::vector<SwitchCase>  ca65  = Ca65Cases();
         std::vector<SwitchCase>  ld65  = Ld65Cases();
+        std::vector<SwitchCase>  cl65  = Cl65Cases();
 
 
 
         cases.insert (cases.end(), ca65.begin(), ca65.end());
         cases.insert (cases.end(), ld65.begin(), ld65.end());
+        cases.insert (cases.end(), cl65.begin(), cl65.end());
 
         return cases;
     }
@@ -1005,6 +1239,19 @@ namespace CliSwitchCoverageTests
 
             names.erase ("");
         }
+        else if (mode == "cl65")
+        {
+            for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
+            {
+                if (each.use != CommandLineParser::Cl65Use::Compiler && each.use != CommandLineParser::Cl65Use::Missing)
+                {
+                    names.insert (each.option.flag);
+                    names.insert (each.option.name);
+                }
+            }
+
+            names.erase ("");
+        }
         else if (mode == "run")
         {
             for (const char * option : CommandLineParser::GetRunLongOptions())
@@ -1040,7 +1287,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "run", "disk", "debug", "mcp" };
+    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "cl65", "run", "disk", "debug", "mcp" };
 
 
 
@@ -1076,6 +1323,7 @@ namespace CliSwitchCoverageTests
             Assert::IsTrue (GrammarSwitches ("merlin").size() >= 5,  L"merlin");
             Assert::IsTrue (GrammarSwitches ("ca65").size()   >= 40, L"ca65");
             Assert::IsTrue (GrammarSwitches ("ld65").size()   >= 20, L"ld65");
+            Assert::IsTrue (GrammarSwitches ("cl65").size()   >= 40, L"cl65");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
             Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");

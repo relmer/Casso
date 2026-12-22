@@ -8,46 +8,6 @@
 static constexpr Ca65BoundaryRow  s_kCa65Boundary[] =
 {
     {
-        Ca65Construct::ImportedSymbol,
-        ".import",
-        "a symbol defined in another module",
-        "112",
-        "Define the symbol in this source, or include the file that defines it.",
-    },
-
-    {
-        Ca65Construct::LinkerSegment,
-        ".segment",
-        "a segment other than CODE, RODATA, DATA, BSS, and ZEROPAGE",
-        "112",
-        "Its address comes from a linker configuration. Use one of those segments instead.",
-    },
-
-    {
-        Ca65Construct::LinkerTable,
-        ".condes",
-        "a table of constructors, destructors, or interruptors",
-        "112",
-        "The linker builds these tables. Write the table in the source instead.",
-    },
-
-    {
-        Ca65Construct::ForcedImport,
-        ".forceimport",
-        "a forced import from a library",
-        "112",
-        "Include the file that defines the symbol instead.",
-    },
-
-    {
-        Ca65Construct::BankNumber,
-        ".bank",
-        "a bank number from a linker configuration",
-        "112",
-        "Define the bank number as a constant instead.",
-    },
-
-    {
         Ca65Construct::Processor,
         ".setcpu",
         "a processor other than the 6502, 65SC02, and 65C02",

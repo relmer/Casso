@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Ca65Fixture.h"
 #include "Assembler.h"
 #include "Dialect.h"
 #include "Directive.h"
@@ -1042,7 +1043,9 @@ namespace DialectMechanismTests
 
                 Assert::IsNotNull (specimen, L"a dialect with no specimen here has never been exercised");
 
-                result = AssembleWith (entry.id, specimen->corrected);
+                //  ca65 assembles to an object file, so its bytes are the linked ones.
+                result = entry.id == DialectId::Ca65 ? Ca65Fixture::Assemble (specimen->corrected)
+                                                     : AssembleWith (entry.id, specimen->corrected);
 
                 Assert::IsTrue (result.errors.empty(),
                                 L"the corrected source must assemble, or the rejection above proves nothing");

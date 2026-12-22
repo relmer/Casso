@@ -556,6 +556,44 @@ namespace CommandLineTests
             }
         }
 
+        TEST_METHOD (Cl65HelpRequest_OpensTheCl65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "cl65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Cl65,
+                                Widen (form + " must open cl65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (EveryCl65Option_IsOnItsPageOrAnError)
+        {
+            std::string  page  = DialectHelp::ComposeCl65OptionLines ('-');
+            int          count = 0;
+
+            for (const CommandLineParser::Cl65Option & each : CommandLineParser::GetCl65Options())
+            {
+                bool                isError = each.use == CommandLineParser::Cl65Use::Compiler || each.use == CommandLineParser::Cl65Use::Missing;
+                std::string         word    = each.option.name[0] != '\0' ? std::string ("--") + each.option.name : std::string ("-") + each.option.flag;
+                CommandLineOptions  opts    = ParseTyped ({ "CassoCli", "cl65", "p.s", word.c_str(), "1" });
+
+                if (isError)
+                {
+                    Assert::IsTrue (opts.refusalMessage.starts_with ("Error: " + word + " is not supported\n"), Widen (word).c_str());
+                    count++;
+                }
+                else
+                {
+                    Assert::IsTrue (page.find (each.option.description) != std::string::npos, Widen (word).c_str());
+                    Assert::IsTrue (page.find (word) != std::string::npos,                    Widen (word).c_str());
+                }
+            }
+
+            Assert::IsTrue (count > 20, L"The table has the options that are errors");
+        }
+
         TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)
         {
             std::string  page = DialectHelp::ComposeLd65OptionLines ('-');
@@ -775,7 +813,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 33;
+            const size_t  kScreenful  = 34;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)

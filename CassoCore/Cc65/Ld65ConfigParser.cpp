@@ -32,6 +32,8 @@ bool Ld65ConfigParser::TryParse (const std::string & text, const Settings & sett
 
     parser.Parse();
 
+    config.startAddress = parser.m_startAddress;
+
     return !parser.m_hasFailed;
 }
 

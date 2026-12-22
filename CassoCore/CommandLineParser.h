@@ -151,6 +151,14 @@ public:
         "    3  Error linking\n"
         "    5  Linked with warnings";
 
+    //  `cl65`, which can fail in either step.
+    static constexpr const char *  kBuildExitStatusHelpText =
+        "    0  Built successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error assembling or linking\n"
+        "    5  Built with warnings";
+
     //  The same table with 4 told properly, which needs a number this library
     //  will not go and get for itself: the console executable asks the OS and
     //  passes the answer in. Zero means it could not find out, and the line
@@ -185,7 +193,7 @@ public:
 
     static constexpr const char *  kRunExitStatusHelpText =
         "    0  Success: execution reached the stop address or cycle limit\n"
-        "    1  Error assembling source\n"
+        "    1  Error assembling or linking source\n"
         "    2  Error: bad command line or error opening file\n"
         "    3  Error: execution encountered an illegal instruction";
 
@@ -487,6 +495,28 @@ public:
 
     static std::span<const Ld65Option>  GetLd65Options();
 
+    //  Which part of `cl65` uses an option. The last two are options of cc65's
+    //  cl65 that Casso does not have.
+    enum class Cl65Use
+    {
+        Cl65,
+        Assembler,
+        Linker,
+        Compiler,
+        Missing,
+    };
+
+    //  One option of the `cl65` grammar. `key` is what ApplyCa65Option,
+    //  ApplyLd65Option, or ApplyCl65Option reads.
+    struct Cl65Option
+    {
+        Ld65Option    option;
+        Cl65Use       use;
+        const char  * key;
+    };
+
+    static std::span<const Cl65Option>  GetCl65Options();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -716,6 +746,7 @@ private:
     static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
     static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
     static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseCl65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
@@ -732,6 +763,19 @@ private:
     static void                ApplyLd65ForcedImport  (const std::string & text, CommandLineOptions & options);
     static void                RefuseLd65Option       (const std::string & arg, CommandLineOptions & options);
     static void                RefuseLd65             (const std::string & problem, const std::string & advice, CommandLineOptions & options);
+
+    static const Cl65Option *  MatchCl65Option        (const std::string & arg, std::string & attached);
+    static void                ApplyCl65Option        (const Cl65Option & option, const std::string & arg, const std::string & value, CommandLineOptions & options);
+    static void                ApplyCl65AssemblerArgs (const std::string & args, CommandLineOptions & options);
+    static void                ApplyCl65LinkerArgs    (const std::string & args, CommandLineOptions & options);
+    static void                AddCl65File            (const std::string & path, CommandLineOptions & options);
+    static void                ApplyCl65Defaults      (CommandLineOptions & options);
+    static void                CheckCl65ObjectOnly    (CommandLineOptions & options);
+
+    static std::vector<std::string>  SplitAtCommas (const std::string & text);
+
+    static bool                TryReadRunLinkOption   (int argc, char * argv[], int & argIndex, bool & hasLinkOption, CommandLineOptions & options);
+    static void                FinishRunLink          (bool hasLinkOption, CommandLineOptions & options);
 
     static bool  RefuseCpuFlagWhereSelectedInSource (CommandLineOptions & options);
     static bool  RefuseSourceWithoutDialect         (CommandLineOptions & options);

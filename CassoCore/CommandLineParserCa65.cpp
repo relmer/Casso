@@ -83,7 +83,6 @@ void CommandLineParser::ParseCa65Flags (int argc, char * argv[], int startIndex,
 
 
     options.subcommand       = CommandLineOptions::Subcommand::Ca65;
-    options.ca65.writeObject = true;
     options.dialect          = DialectId::Ca65;
     options.dialectSelection = DialectSelection::Stated;
     options.outputFormat     = CommandLineOptions::OutputFormat::Raw;

@@ -50,7 +50,7 @@ void Ca65ObjectBuilder::Build (AssemblyResult & result)
     AddOptions();
     AddFiles();
     AddImports();
-    AddSections();
+    AddSections (result);
     AddExports();
     AddAssertions();
 
@@ -359,7 +359,7 @@ Byte Ca65ObjectBuilder::GetAddressSize (Ca65AddressSize size)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65ObjectBuilder::AddSections()
+void Ca65ObjectBuilder::AddSections (AssemblyResult & result)
 {
     int  count = m_context.segments.GetCount();
     int  index = 0;
@@ -381,6 +381,11 @@ void Ca65ObjectBuilder::AddSections()
         for (const Ca65Fragment & fragment : segment.fragments)
         {
             AddFragment (section, fragment);
+        }
+
+        if (!segment.fragments.empty() && segment.fragments.front().originAddress.has_value())
+        {
+            result.segmentOrigins[segment.name] = *segment.fragments.front().originAddress;
         }
     }
 
@@ -738,6 +743,45 @@ int32_t Ca65ObjectBuilder::AddLiteralExpr (int32_t value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65ObjectBuilder::AddLinearExpr
+//
+//  A number plus a multiple of each section and import.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int32_t Ca65ObjectBuilder::AddLinearExpr (const Ca65ExprSummary & summary)
+{
+    int32_t  sum = AddLiteralExpr (summary.value);
+
+
+
+    for (const std::pair<const int, int> & segment : summary.segments)
+    {
+        Cc65ExprNode  leaf;
+
+        leaf.op     = Cc65Format::kExprSection;
+        leaf.number = GetSection (segment.first);
+        sum         = AddNode (GetExprOp (Ca65ExprOp::Add), sum, AddNode (GetExprOp (Ca65ExprOp::Multiply), m_object.AddExpr (leaf), AddLiteralExpr (segment.second)));
+    }
+
+    for (const std::pair<const Ca65Symbol * const, int> & symbol : summary.symbols)
+    {
+        Cc65ExprNode  leaf;
+
+        leaf.op     = Cc65Format::kExprSymbol;
+        leaf.number = m_imports.at (symbol.first);
+        sum         = AddNode (GetExprOp (Ca65ExprOp::Add), sum, AddNode (GetExprOp (Ca65ExprOp::Multiply), m_object.AddExpr (leaf), AddLiteralExpr (symbol.second)));
+    }
+
+    return sum;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65ObjectBuilder::AddNode
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -775,6 +819,7 @@ Byte Ca65ObjectBuilder::GetExprOp (Ca65ExprOp op)
         { Ca65ExprOp::Not,     (Byte) 0x42 },
         { Ca65ExprOp::Swap,    (Byte) 0x43 },
         { Ca65ExprOp::BoolNot, (Byte) 0x44 },
+        { Ca65ExprOp::Bank,    (Byte) 0x45 },
         { Ca65ExprOp::Byte0,   (Byte) 0x48 },
         { Ca65ExprOp::Byte1,   (Byte) 0x49 },
         { Ca65ExprOp::Byte2,   (Byte) 0x4A },
@@ -800,7 +845,7 @@ Byte Ca65ObjectBuilder::GetExprOp (Ca65ExprOp op)
 //
 //  A part that is constant is one literal. A reference to a symbol of this
 //  source is replaced by the symbol's value, so only imports and sections are
-//  left for the linker.
+//  left for the linker. A part nested past the limit is added as a sum.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -815,7 +860,11 @@ int32_t Ca65ObjectBuilder::AddExpr (const Ca65Expr & expr, int depth)
 
 
 
-    if (summary.IsConstant() || depth > Ca65Expr::kMaxDepth || summary.circular != nullptr)
+    if (depth > Ca65Expr::kMaxDepth && summary.isLinear)
+    {
+        index = AddLinearExpr (summary);
+    }
+    else if (summary.IsConstant() || depth > Ca65Expr::kMaxDepth || summary.circular != nullptr)
     {
         index = AddLiteralExpr (summary.IsConstant() ? summary.value : 0);
     }

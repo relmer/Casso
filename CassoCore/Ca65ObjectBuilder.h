@@ -60,7 +60,7 @@ private:
 
     void      AddOptions     ();
     void      AddFiles       ();
-    void      AddSections    ();
+    void      AddSections    (AssemblyResult & result);
     void      AddFragment    (Cc65Section & section, const Ca65Fragment & fragment);
     void      AddLiteral     (Cc65Section & section, std::span<const Byte> bytes, const std::vector<uint32_t> & lineInfos);
     void      AddImports     ();
@@ -81,6 +81,7 @@ private:
     void      ReportFaults      (const Ca65Position & position, const Ca65ExprSummary & summary);
 
     int32_t   AddExpr        (const Ca65Expr & expr, int depth);
+    int32_t   AddLinearExpr  (const Ca65ExprSummary & summary);
     int32_t   AddLiteralExpr (int32_t value);
     int32_t   AddNode        (Byte op, int32_t left, int32_t right);
     uint32_t  GetLineInfo    (const Ca65Position & position);

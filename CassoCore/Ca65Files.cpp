@@ -167,14 +167,13 @@ FileReadResult Ca65Files::Read (const std::string & name, bool isBinary, std::st
 //
 //  Ca65Files::DescribeSearch
 //
-//  The end of an error about an included file. The ca65 command is the one that
-//  searches the folders of the environment.
+//  The end of an error about an included file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string Ca65Files::DescribeSearch (const std::string & name) const
 {
-    bool         isSearched = m_context.options.ca65.writeObject && !IsAbsolute (name);
+    bool         isSearched = !IsAbsolute (name);
     std::string  folders    = "the folder of the source";
 
 

@@ -2,23 +2,7 @@
 
 #include "Ca65Dialect.h"
 #include "As65Dialect.h"
-#include "Ca65Layout.h"
 #include "Ca65Session.h"
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65Dialect::GetDefaultOrigin
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Word Ca65Dialect::GetDefaultOrigin() const
-{
-    return (Word) Ca65Layout::kDefaultStart;
-}
 
 
 

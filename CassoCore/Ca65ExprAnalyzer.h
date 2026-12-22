@@ -59,10 +59,6 @@ public:
     Ca65ExprSummary  Analyze          (const Ca65Expr & expr) const;
     bool             TryGetConstant   (const Ca65Expr & expr, int32_t & value) const;
 
-    //  The value once every segment has an address. False when the expression
-    //  divides by zero or has no value.
-    bool             TryEvaluate      (const Ca65Expr & expr, std::span<const uint32_t> segmentAddresses, int32_t & value) const;
-
     //  True when the symbol's value is defined in terms of the symbol.
     bool             IsCircular       (const Ca65Symbol & symbol) const;
 
@@ -79,13 +75,6 @@ private:
     Ca65ExprSummary  StudyUnary       (const Ca65Expr & expr, StudyPath & path) const;
     Ca65ExprSummary  StudyBinary      (const Ca65Expr & expr, StudyPath & path) const;
     Ca65ExprSummary  StudyLogical     (const Ca65Expr & expr, StudyPath & path) const;
-
-    bool             TryEvaluateNode  (const Ca65Expr            & expr,
-                                       std::span<const uint32_t>   segmentAddresses,
-                                       int                         depth,
-                                       int32_t                   & value) const;
-
-    static int32_t  AddSegments (const Ca65ExprSummary & summary, std::span<const uint32_t> segmentAddresses);
 
     static void  AddScaled   (Ca65ExprSummary & left, const Ca65ExprSummary & right, int scale);
     static void  MergeSizes  (Ca65ExprOp op, bool isLeftConstant, bool isRightConstant,

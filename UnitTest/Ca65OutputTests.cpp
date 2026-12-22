@@ -16,7 +16,7 @@ namespace Ca65OutputTests
     //
     //  Ca65OutputTests
     //
-    //  Addresses, symbols, files, and the listing.
+    //  Addresses, symbols, and files.
     //
     ////////////////////////////////////////////////////////////////////////////////
 
@@ -59,14 +59,7 @@ namespace Ca65OutputTests
 
         TEST_METHOD (SymbolsHaveTheirScopes)
         {
-            AssemblyResult  result = Ca65Fixture::Assemble ("one = 1\n.proc main\n nop\ninner: rts\n.endproc\n");
-
-
-
-            Assert::AreEqual ((Word) 1,      result.symbols.at ("one"));
-            Assert::AreEqual ((Word) 0x0803, result.symbols.at ("main"));
-            Assert::AreEqual ((Word) 0x0804, result.symbols.at ("main::inner"));
-            Assert::AreEqual ((size_t) 0,    result.symbols.count ("CPU_6502"));
+            Ca65Fixture::AssertBytes ("one = 1\n.proc main\n nop\ninner: rts\n.endproc\n .word one, main, main::inner\n", "ea60010003080408");
         }
 
 
@@ -220,10 +213,15 @@ namespace Ca65OutputTests
 
 
             options.ca65.autoImport = true;
-            result                  = Ca65Fixture::Assemble (" jsr elsewhere\n", options);
+            result                  = Ca65Fixture::AssembleObject (" jsr elsewhere\n", options);
+
+            Assert::IsTrue  (result.success);
+            Assert::IsFalse (Ca65Fixture::AssembleObject (" jsr elsewhere\n").success);
+
+            result = Ca65Fixture::Assemble (" jsr elsewhere\n", options);
 
             Assert::IsFalse (result.success);
-            Assert::IsTrue  (Ca65Fixture::FormatErrors (result).find ("another module") != std::string::npos);
+            Assert::IsTrue  (Ca65Fixture::FormatErrors (result).find ("\"elsewhere\"") != std::string::npos);
         }
 
 
@@ -256,26 +254,6 @@ namespace Ca65OutputTests
 
             Assert::AreEqual ((size_t) 1, result.messages.size());
             Assert::AreEqual (std::string ("hello"), result.messages[0]);
-        }
-
-
-
-        TEST_METHOD (TheListingHasEveryLine)
-        {
-            AssemblerOptions  options = {};
-            AssemblyResult    result;
-
-
-
-            options.generateListing = true;
-            result                  = Ca65Fixture::Assemble ("start:\n lda #1\n.repeat 2\n nop\n.endrepeat\n rts\n", options);
-
-            Assert::AreEqual ((size_t) 6, result.listing.size());
-            Assert::AreEqual (std::string (" lda #1"), result.listing[1].sourceText);
-            Assert::AreEqual ((Word) 0x0803, result.listing[1].address);
-            Assert::IsTrue   (result.listing[1].bytes == std::vector<Byte> { 0xA9, 0x01 });
-            Assert::IsTrue   (result.listing[2].bytes == std::vector<Byte> { 0xEA, 0xEA });
-            Assert::AreEqual ((Word) 0x0807, result.listing[5].address);
         }
     };
 }

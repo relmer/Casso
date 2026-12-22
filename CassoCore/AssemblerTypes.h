@@ -387,6 +387,10 @@ struct AssemblyResult
     //  work done.
     size_t                                      linesAssembled = 0;
 
+    //  For a ca65 object file: the address of the first byte of each segment
+    //  that starts under .org. The object file format has no field for it.
+    std::map<std::string, uint32_t>             segmentOrigins;
+
     //  Which source lines produced which bytes, for a debug file. Recorded on
     //  every assembly, listing or not: a line that emitted no bytes has none.
     std::vector<DebugLineRecord>                debugLines;

@@ -53,6 +53,7 @@ enum class Ca65ExprOp
     Byte2,
     Word0,
     Word1,
+    Bank,               // the bank of the memory area; only the linker can find it
 
     Add,
     Subtract,
@@ -119,7 +120,7 @@ struct Ca65Expr
 
     static Ca65AddressSize  GetConstantSize (int32_t value);
 
-    static bool     IsUnary      (Ca65ExprOp op) { return op >= Ca65ExprOp::Negate && op <= Ca65ExprOp::Word1; }
+    static bool     IsUnary      (Ca65ExprOp op) { return op >= Ca65ExprOp::Negate && op <= Ca65ExprOp::Bank; }
     static bool     IsLeaf       (Ca65ExprOp op) { return op <= Ca65ExprOp::UnnamedLabel; }
     static int32_t  ApplyUnary   (Ca65ExprOp op, int32_t operand);
 

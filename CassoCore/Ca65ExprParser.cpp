@@ -498,10 +498,9 @@ Ca65Expr::Ptr Ca65ExprParser::ParseFunction()
 
 Ca65Expr::Ptr Ca65ExprParser::ParseFunctionBody (Ca65Keyword function)
 {
-    Ca65TokenStream  & tokens   = m_context.tokens;
-    Ca65Position       position = tokens.Current().position;
+    Ca65TokenStream  & tokens = m_context.tokens;
     Ca65Expr::Ptr      expr;
-    int32_t            value    = 0;
+    int32_t            value  = 0;
 
 
 
@@ -529,9 +528,7 @@ Ca65Expr::Ptr Ca65ExprParser::ParseFunctionBody (Ca65Keyword function)
             return Ca65Expr::MakeBinary (function == Ca65Keyword::Max ? Ca65ExprOp::Max : Ca65ExprOp::Min, expr, Parse());
 
         case Ca65Keyword::Bank:
-            m_context.diagnostics.AddRefusal (position, Ca65SubsetBoundary::GetRow (Ca65Construct::BankNumber), ".bank");
-            Parse();
-            break;
+            return Ca65Expr::MakeUnary (Ca65ExprOp::Bank, Parse());
 
         case Ca65Keyword::AddrSize:
             value = GetAddressSize();

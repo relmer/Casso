@@ -56,7 +56,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Disk, Debug, Mcp, Basic };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Cl65, Disk, Debug, Mcp, Basic };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -101,7 +101,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Run, Debug, Mcp };
+    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Cl65, Run, Debug, Mcp };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -616,9 +616,10 @@ struct CommandLineOptions
 
     //  A file of the ld65 command line, or a mark around a group of libraries.
     //  File is one whose extension selects the folders it is searched in.
+    //  Source is a ca65 source, which cl65 assembles.
     struct Ld65Input
     {
-        enum class Kind { File, Object, Library, StartGroup, EndGroup };
+        enum class Kind { File, Object, Library, StartGroup, EndGroup, Source };
 
         Kind         kind = Kind::File;
         std::string  path;
@@ -626,7 +627,7 @@ struct CommandLineOptions
         bool operator== (const Ld65Input &) const = default;
     };
 
-    //  Live only when subcommand == Ld65.
+    //  For ld65, cl65, and run with a ca65 source.
     struct Ld65Options
     {
         std::vector<Ld65Input>                        inputs;            // in order
@@ -643,7 +644,17 @@ struct CommandLineOptions
         std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
         bool                                          hasStartAddress = false;
         uint32_t                                      startAddress    = 0;
+        std::string                                   targetLibrary;                  // linked last when it is found
     };
 
     Ld65Options                               ld65;
+
+    //  Live only when subcommand == Cl65.
+    struct Cl65Options
+    {
+        bool  isObjectOnly     = false;     // -c
+        bool  hasTargetLibrary = true;      // false with --no-target-lib
+    };
+
+    Cl65Options                               cl65;
 };

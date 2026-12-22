@@ -22,6 +22,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "merlin", CommandLineOptions::Subcommand::Merlin },
     { "ca65",   CommandLineOptions::Subcommand::Ca65 },
     { "ld65",   CommandLineOptions::Subcommand::Ld65 },
+    { "cl65",   CommandLineOptions::Subcommand::Cl65 },
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
     { "debug",  CommandLineOptions::Subcommand::Debug  },
@@ -4121,9 +4122,10 @@ void CommandLineParser::ApplyMerlinDefaults (CommandLineOptions & options, const
 
 void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options)
 {
-    HRESULT  hr        = S_OK;
-    bool     wantsHelp = false;
-    bool     refused   = false;
+    HRESULT  hr            = S_OK;
+    bool     wantsHelp     = false;
+    bool     refused       = false;
+    bool     hasLinkOption = false;
 
 
 
@@ -4233,6 +4235,10 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
             continue;
         }
 
+        if (TryReadRunLinkOption (argc, argv, argIndex, hasLinkOption, options))
+        {
+            continue;
+        }
 
         // Normalize / prefix to - on Windows
         if (arg.size() > 1 && arg[0] == '/')
@@ -4371,6 +4377,99 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
     if (RefuseSourceWithoutDialect (options))
     {
         options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+
+    FinishRunLink (hasLinkOption, options);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::TryReadRunLinkOption
+//
+//  -t and -C, which `run` has for a ca65 source. `argIndex` moves past the
+//  option and its value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::TryReadRunLinkOption (int argc, char * argv[], int & argIndex, bool & hasLinkOption, CommandLineOptions & options)
+{
+    constexpr size_t  kFlagLength = 2;
+    std::string       arg         = argv[argIndex];
+    std::string       flag        = arg.substr (0, kFlagLength);
+    std::string       value       = arg.size() > kFlagLength ? arg.substr (kFlagLength) : std::string();
+    bool              isTarget    = flag == "-t" || flag == "/t";
+    bool              isConfig    = flag == "-C" || flag == "/C";
+
+
+
+    if (!isTarget && !isConfig)
+    {
+        return false;
+    }
+
+    NoteFlagPrefix (arg[0], options);
+    argIndex++;
+
+    if (value.empty() && argIndex < argc)
+    {
+        value = argv[argIndex++];
+    }
+
+    if (value.empty())
+    {
+        Refusal (options) << "Error: " << arg << " needs a value after it\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (isTarget)
+    {
+        ApplyCa65Option ("t", value, options);
+    }
+    else
+    {
+        ApplyLd65Option ("config", value, options);
+    }
+
+    hasLinkOption = true;
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::FinishRunLink
+//
+//  A ca65 source is linked before it runs, and --load is the linker's start
+//  address.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::FinishRunLink (bool hasLinkOption, CommandLineOptions & options)
+{
+    bool  isRefused = options.parseVerdict == CommandLineOptions::ParseVerdict::Refused;
+    bool  isLinked  = options.dialect == DialectId::Ca65 && !options.inputFile.empty() && IsAssemblySource (options.inputFile);
+
+
+
+    if (!isRefused && isLinked)
+    {
+        options.ld65.inputs.push_back ({ CommandLineOptions::Ld65Input::Kind::Source, options.inputFile });
+        options.ld65.hasStartAddress = options.hasLoadAddress;
+        options.ld65.startAddress    = options.loadAddress;
+
+        ApplyCl65Defaults (options);
+    }
+    else if (!isRefused && hasLinkOption)
+    {
+        RefuseLd65 (std::format ("{0}t and {0}C are for ca65 source", options.flagPrefix),
+                    std::format ("Use them with {}.", FormatLongOption ("--ca65", options.flagPrefix)), options);
     }
 }
 
@@ -4940,6 +5039,10 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     if (named == CommandLineOptions::Subcommand::Ld65)
     {
         ParseLd65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Cl65)
+    {
+        ParseCl65Options (argc, argv, 2, options);
     }
     else if (named == CommandLineOptions::Subcommand::Run)
     {

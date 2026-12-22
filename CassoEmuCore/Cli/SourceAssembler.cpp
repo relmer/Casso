@@ -100,7 +100,7 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
         folder = std::filesystem::absolute (folder).generic_string();
     }
 
-    if (asmOptions.ca65.writeObject)
+    if (options.dialect == DialectId::Ca65)
     {
         AddObjectFileFacts (options.inputFile, asmOptions.ca65);
     }
