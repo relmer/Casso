@@ -2882,7 +2882,7 @@ void ShellDeskScene::SetSceneCaptionNames (const DeskSceneComposition           
     {
         if (comp.driveRectPx[i].right > comp.driveRectPx[i].left)
         {
-            names[(size_t) (s_kSceneCaptionCell + i)] = m_shell.m_machine.GetDiskStore().GetSourcePath (6, i).empty() ? kpszEmpty : L"";
+            names[(size_t) (s_kSceneCaptionCell + i)] = m_shell.GetShownDriveStatus().GetBay (6, i).path.empty() ? kpszEmpty : L"";
         }
     }
 
