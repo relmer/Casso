@@ -84,6 +84,11 @@ public:
     //  first call on, and drops the versions before the oldest keyframe's.
     //  StopHistory, called when recording stops, empties every log, and no
     //  write goes to one until the next PruneRetained.
+    //
+    //  PauseHistory is called when recording pauses at Maximum speed and
+    //  when it resumes. The machine isn't replayed through a pause, so its
+    //  writes are one version, with the last content of each block, and go to
+    //  the log at the next keyframe or at the end of the pause.
     HRESULT  Retain           (uint64_t position);
     HRESULT  CommitRetain     ();
     HRESULT  UndoRetain       ();
@@ -91,6 +96,7 @@ public:
     void     ReleaseRetained  ();
     void     PruneRetained    (uint64_t oldest, uint64_t newest);
     void     StopHistory      ();
+    void     PauseHistory     (bool isPaused);
     size_t   GetRetainedCount () const { return m_retained.size(); }
 
     //  Media that SeatRetained put in the drive from memory goes back to its
@@ -180,6 +186,10 @@ private:
 
         //  Each keyframe's version, by position. Empty while history is off.
         std::map<uint64_t, uint64_t>          keyframes;
+
+        //  The blocks written in a pause since the last keyframe, all at
+        //  `version`, before they go to the log.
+        IBlockSource::WrittenBlocks           paused;
     };
 
     static std::string  NormalizePath (const std::string & path);
@@ -201,7 +211,10 @@ private:
 
     static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
     static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
+    static void          AppendPaused     (WriteHistory & history);
     static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);
+
+    void  NoteWrite (uint32_t block);
 
     //  The write log of the media with `path`, in the drive or retained. Null
     //  when no media has the path.
@@ -270,5 +283,6 @@ private:
     uint64_t                          m_retiredAt      = kLatest;
 
     WriteHistory                      m_history;
+    bool                              m_isHistoryPaused    = false;
     bool                              m_isWholeInKeyframes = false;
 };

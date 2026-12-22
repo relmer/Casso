@@ -131,6 +131,68 @@ public:
     }
 
 
+    //  A GROUP IS ONE VERSION with several blocks, and a write after it is the
+    //  next.
+    TEST_METHOD (AppendGroup_IsOneVersion)
+    {
+        BlockWriteLog  log;
+
+
+
+        Fill (log);
+        log.AppendGroup (kBase + 4, { { 1, MakeContent (0x44) }, { 5, MakeContent (0x55) } });
+        log.Append      (kBase + 5, 5, MakeContent (0x66));
+
+        Assert::AreEqual<size_t> (6, log.GetEntryCount());
+        Assert::AreEqual (0x33, GetFill (log, kBase + 3, 1));
+        Assert::AreEqual (-1,   GetFill (log, kBase + 3, 5));
+        Assert::AreEqual (0x44, GetFill (log, kBase + 4, 1));
+        Assert::AreEqual (0x55, GetFill (log, kBase + 4, 5));
+        Assert::AreEqual (0x66, GetFill (log, kBase + 5, 5));
+
+        log.FoldTo (kBase + 4);
+
+        Assert::AreEqual<size_t> (1, log.GetEntryCount());
+        Assert::AreEqual (0x44, GetFill (log, kBase + 4, 1));
+        Assert::AreEqual (0x55, GetFill (log, kBase + 4, 5));
+    }
+
+
+    //  A GROUP DROPS the versions from its version on.
+    TEST_METHOD (AppendGroup_DropsLaterVersions)
+    {
+        BlockWriteLog  log;
+
+
+
+        Fill (log);
+        log.AppendGroup (kBase + 2, { { 7, MakeContent (0x77) } });
+
+        Assert::AreEqual (kBase + 2, log.GetLastVersion());
+        Assert::AreEqual (0x11, GetFill (log, kBase + 2, 1));
+        Assert::AreEqual (-1,   GetFill (log, kBase + 2, 2));
+        Assert::AreEqual (0x77, GetFill (log, kBase + 2, 7));
+    }
+
+
+    //  ONE WRITE THAT MATCHES A GROUP'S FIRST BLOCK drops the group, since the
+    //  version now has one block.
+    TEST_METHOD (Append_AWriteInPlaceOfAGroupDropsIt)
+    {
+        BlockWriteLog  log;
+
+
+
+        Fill (log);
+        log.AppendGroup (kBase + 4, { { 1, MakeContent (0x44) }, { 5, MakeContent (0x55) } });
+        log.Append      (kBase + 4, 1, MakeContent (0x44));
+
+        Assert::AreEqual (kBase + 4, log.GetLastVersion());
+        Assert::AreEqual (0x44, GetFill (log, kBase + 4, 1));
+        Assert::AreEqual (-1,   GetFill (log, kBase + 4, 5));
+    }
+
+
     //  A FOLD MOVES THE BASE UP: the version folded to and those after it have
     //  the same blocks, and an earlier one fails.
     TEST_METHOD (FoldTo_DropsEarlierVersions)

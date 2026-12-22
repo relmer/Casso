@@ -105,6 +105,10 @@ public:
     //  Empties each hard disk's write log, when recording stops.
     void     StopHardDiskHistory       ();
 
+    //  Recording paused at Maximum speed, or resumed: each hard disk's write
+    //  log has one entry for each block written in the pause.
+    void     PauseHardDiskHistory      (bool isPaused);
+
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.

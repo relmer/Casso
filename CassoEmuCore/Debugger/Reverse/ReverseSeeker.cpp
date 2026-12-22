@@ -568,9 +568,10 @@ Error:
 //  edit made live is stored first, so going back and then forward again
 //  comes back to the edited machine. While paused, the position the machine
 //  reached is stored first as a keyframe after the gap, so stepping back
-//  from it, and coming back to it, work. From here every instruction start
-//  reaches the history recorder, which is how a machine run from the past
-//  without a seek is noticed.
+//  from it, and coming back to it, work. The hard disks' write logs aren't
+//  paused behind live, since a replay's writes are compared with the ones in
+//  them. From here the history recorder is called at every instruction start,
+//  which is how a machine run from the past without a seek is noticed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -599,6 +600,7 @@ HRESULT ReverseSeeker::LeaveLive()
     if (isLeft)
     {
         m_machine.GetDiskStore().SetFlushHold (true);
+        m_machine.GetStorage().PauseHardDiskHistory (false);
     }
 
     if (m_onLiveChanged)
@@ -618,13 +620,13 @@ Error:
 //
 //  ReverseSeeker::BecomeLive
 //
-//  The machine is at the end of history: the journal records again, or,
-//  while paused, recording stops where the machine is. The automatic disk
-//  flushes resume, the watch on input behind live comes off the devices,
-//  and the step table goes. A hard disk image that a change after this
-//  point replaced goes back to its file, since the change is no longer
-//  ahead of the machine, and an image from after this point is released.
-//  The live callback is called last.
+//  The machine is at the end of history: the journal and the hard disks'
+//  write logs record again, or, while paused, recording stops where the
+//  machine is. The automatic disk flushes resume, the watch on input behind
+//  live comes off the devices, and the step table goes. A hard disk image
+//  that a change after this point replaced goes back to its file, since the
+//  change is no longer ahead of the machine, and an image from after this
+//  point is released. The live callback is called last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -644,6 +646,7 @@ void ReverseSeeker::BecomeLive()
     m_stepTable.Discard();
 
     m_machine.GetHostInput().SetJournalOn (!m_span.IsPaused());
+    m_machine.GetStorage().PauseHardDiskHistory (m_span.IsPaused());
 
     if (m_onLiveChanged)
     {
