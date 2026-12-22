@@ -236,6 +236,9 @@ void Sony35Drive::SetPhases (bool ca0, bool ca1, bool ca2, bool lstrb)
     {
         RunCommand (GetRegister());
     }
+
+    //  After the command, so motor-on counts.
+    NoteAccess();
 }
 
 
@@ -298,6 +301,8 @@ bool Sony35Drive::GetSense() const
     int   reg      = GetRegister();
 
 
+
+    NoteAccess();
 
     switch (reg)
     {
@@ -386,6 +391,47 @@ void Sony35Drive::Advance (uint64_t elapsedNs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConsumeActivity
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35Drive::ConsumeActivity()
+{
+    bool  had = m_hasActivity;
+
+
+
+    m_hasActivity = false;
+    return had;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteAccess
+//
+//  Sets the activity flag while the disk turns, unless the drive is set to
+//  load at real speed. Const so a status read can call it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::NoteAccess() const
+{
+    if (IsTurning() && !m_isRealSpeed)
+    {
+        m_hasActivity = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ReadCell
 //
 //  The bit under the head, then the disk turns one cell. A stopped motor or
@@ -406,6 +452,8 @@ Byte Sony35Drive::ReadCell (uint64_t cellEndNs)
     {
         return 0;
     }
+
+    NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 
@@ -448,6 +496,8 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
     {
         return;
     }
+
+    NoteAccess();
 
     m_unreadNs -= std::min<uint64_t> (m_unreadNs, kCellNs);
 

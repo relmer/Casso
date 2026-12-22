@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class DiskImage;
 struct ReplayBlockMedia;
 class StateReader;
 class StateWriter;
@@ -31,6 +32,9 @@ public:
     virtual bool                 IsWriteProtected () const = 0;
     virtual bool                 IsWoz            () const = 0;
     virtual const std::string  & GetPath          () const = 0;
+
+    //  The WOZ image, or nullptr for a block image.
+    virtual DiskImage          * GetWozImage      () = 0;
 
     //  The bit stream of a track and side, from the disk.
     virtual void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) = 0;

@@ -33,6 +33,7 @@ public:
     bool                 IsWriteProtected () const override { return m_isProtected; }
     bool                 IsWoz            () const override { return true; }
     const std::string  & GetPath          () const override { return m_path; }
+    DiskImage          * GetWozImage      () override       { return &m_image; }
 
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
     HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) override;

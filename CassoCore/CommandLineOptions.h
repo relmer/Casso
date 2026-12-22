@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ExternalChangeIntent.h"
+#include "SavedStateChoice.h"
 
 #include "AssemblerTypes.h"
 
@@ -182,6 +183,7 @@ struct CommandLineOptions
         std::string  sizeName;                         // --size: 140K-32M, or 400K-4G for HFS
         std::string  formatName;                       // --format: dos33, prodos, none
         std::string  filesystem;                       // --filesystem: cpm, for an image with no recognized file system
+        std::string  partition;                        // --partition: a partition's number or volume name
         std::string  volumeName;                       // --volume: a DOS number or a ProDOS name
 
         //  TWO WAYS TO BOOT, AND THEY ARE NOT THE SAME MECHANISM, which is
@@ -426,6 +428,10 @@ struct CommandLineOptions
         //  window readable while it runs, and a label that took the whole
         //  caption would buy identity at the cost of all of it.
         std::string  titlePrefix;                       // --title <text>
+
+        //  Whether closing replaces the automatic state of an earlier session
+        //  when this launch started with media from the command line.
+        SavedStateChoice  savedState = SavedStateChoice::Ask;  // --saved-state keep|replace|ask
 
         //  A file that every byte on a bridged serial port is written to, with
         //  its port, direction and machine cycle, for protocol captures. The

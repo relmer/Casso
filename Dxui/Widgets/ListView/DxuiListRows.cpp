@@ -42,10 +42,19 @@ DxuiListRows::DxuiListRows (DxuiListView & list)
 //  follows takes all of it, as Explorer's does; the release collapses it to
 //  the row if no drag began. Returns whether the press was on a row.
 //
+//  The second of two Ctrl presses on a row inside the double-click time
+//  raises onCtrlActivateRow, with the row selected, instead of toggling it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiListRows::OnPress (const DxuiMouseEvent & ev, int row)
 {
+    bool     isCtrlOnly = ev.ctrl && !ev.shift;
+    int64_t  nowMs      = (int64_t) GetTickCount64();
+    bool     isCtrlPair = false;
+
+
+
     if (row < 0)
     {
         return false;
@@ -53,6 +62,27 @@ bool DxuiListRows::OnPress (const DxuiMouseEvent & ev, int row)
 
     m_list.m_focusGroup = -1;
     m_rowPressed        = true;
+
+    isCtrlPair = isCtrlOnly && m_activateOnDoubleClick && m_list.m_onCtrlActivateRow &&
+                 row == m_lastCtrlClickRow && (nowMs - m_lastCtrlClickMs) <= (int64_t) GetDoubleClickTime();
+
+    //  A completed pair is consumed, so a third press starts a new count.
+    m_lastCtrlClickRow = (isCtrlOnly && !isCtrlPair) ? row : -1;
+    m_lastCtrlClickMs  = nowMs;
+
+    if (isCtrlPair)
+    {
+        if (!m_list.IsRowSelected (row))
+        {
+            m_list.ClickRow (row, true, false);
+        }
+
+        m_rowPressed    = false;
+        m_pressModified = false;
+        m_dragSelecting = false;
+        m_list.m_onCtrlActivateRow (row);
+        return true;
+    }
 
     if (!ev.ctrl && !ev.shift && m_list.m_selectedRows.size() > 1 && m_list.IsRowSelected (row))
     {
@@ -735,10 +765,10 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 
 
 
-    //  The columns are measured by GDI's advances, as the rows draw with them.
+    //  The columns are measured in the text mode the rows draw in.
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
-        bool  wasGdi = text.SetGdiClassicText (true);
+        bool  wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
         m_list.m_columnSizing.EnsureMeasured (text);
         text.SetGdiClassicText (wasGdi);
@@ -1184,7 +1214,9 @@ void DxuiListRows::PaintCell (
             DxuiListIcons::PaintActivityDot (text, iconX, iconY, iconPx, m_list.m_theme->Accent(), m_list.m_theme->ContentBackground(), 1.0f);
         }
 
-        iconShift = iconPx + (float) m_list.GetCellIconGapPx();
+        //  The text starts past the icon's right edge, which a wide icon
+        //  has past its height.
+        iconShift = (std::max) (iconPx, iconX + iconW - (place.left + padL)) + (float) m_list.GetCellIconGapPx();
     }
     else if ((int) c == m_list.m_iconColumn)
     {
@@ -1568,16 +1600,17 @@ uint32_t DxuiListRows::GetNeighborFill (int row, size_t c) const
 //  DxuiListRows::FillBlended
 //
 //  The cell's color at its middle, fading to the midpoint with the row above
-//  at its top and with the row below at its bottom. An edge with no fill
-//  beyond it is flat.
+//  at its top and with the row below at its bottom. At an edge with no fill
+//  beyond it, the color fades out to clear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiListRows::FillBlended (IDxuiPainter & painter, float x, float width, const CellSpot & place, uint32_t fill) const
 {
     float     half   = place.height / 2.0f;
-    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : fill;
-    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : fill;
+    uint32_t  clear  = fill & 0x00FFFFFFu;
+    uint32_t  top    = (place.above != 0) ? DxuiColor::Mix (place.above, fill, 0.5f) : clear;
+    uint32_t  bottom = (place.below != 0) ? DxuiColor::Mix (fill, place.below, 0.5f) : clear;
 
 
 

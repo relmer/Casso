@@ -42,7 +42,7 @@ class FileAssociations
 {
 public:
     static constexpr const wchar_t *  kExtensions[]     = { L".dsk", L".do", L".po", L".woz", L".nib", L".nb2", L".app", L".d13",
-                                                            L".2mg", L".2img", L".hdv", L".dc", L".dc42", L".image" };
+                                                            L".2mg", L".2img", L".hdv", L".sider", L".dc", L".dc42", L".image" };
 
     //  Each extension's type is this followed by the extension, as
     //  Casso.DiskImage.woz. An earlier build registered every extension as

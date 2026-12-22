@@ -260,4 +260,5 @@ private:
     const DebuggerPaneLook                        & m_look;
     StackHistory                                    m_history;
     std::vector<DebuggerViewSnapshot::StackLine>    m_stack;
+    std::wstring                                    m_fittedText;
 };

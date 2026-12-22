@@ -61,8 +61,11 @@ private:
     //  The first symbol the word at the end of the text starts, past that
     //  word; empty for none.
     std::wstring         FindSymbolRest   (const std::wstring & text) const;
-    static bool          StartsWithNoCase (const std::wstring & text, const std::wstring & prefix);
-    static std::wstring  ToLower          (const std::wstring & text);
+
+    //  The keywords and symbols a word after the command word completes from.
+    std::vector<std::wstring>  GetArgumentWords (const std::wstring & text) const;
+    static bool                StartsWithNoCase (const std::wstring & text, const std::wstring & prefix);
+    static std::wstring        ToLower          (const std::wstring & text);
 
     CommandMode                m_mode = CommandMode::AppleWin;
     std::vector<std::wstring>  m_names;

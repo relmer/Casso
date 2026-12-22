@@ -130,7 +130,6 @@ namespace DebuggerWindowThemeTests
         using DebuggerWindow::ApplyTheme;
         using DebuggerWindow::GetMenuCommands;
         using DebuggerWindow::GetThemeName;
-    using DebuggerWindow::GetTypography;
         using DebuggerWindow::GetTooltip;
         using DebuggerWindow::TakeSnapshot;
         using DebuggerWindow::GetCodeList;
@@ -254,10 +253,10 @@ namespace DebuggerWindowThemeTests
         }
 
 
-        //  The window's text is drawn in its theme's typography: the
-        //  emulator's, the process default, when it follows the emulator,
-        //  and the window's otherwise, so Phosphor's glow and monochrome glyphs
-        //  are the debugger's only when the debugger chooses Phosphor.
+        //  The window's text is drawn in its theme's typography, which its
+        //  host attaches when given the theme, so Phosphor's glow and
+        //  monochrome glyphs are the debugger's only when the debugger or the
+        //  emulator it follows chooses Phosphor.
         TEST_METHOD (TheWindowsTypographyIsItsThemes)
         {
             CassoTheme   theme    = CassoTheme::MakeSkeuomorphic();
@@ -273,19 +272,18 @@ namespace DebuggerWindowThemeTests
 
             window.ApplyTheme ("Phosphor");
 
-            Assert::IsTrue   (&window.GetTypography() != &DxuiTextRenderer::GetDefaultTypography(), L"a typography attached to the window");
-            Assert::AreEqual (phosphor.textGlowAlpha, window.GetTypography().glowAlpha,         L"Phosphor's glow");
-            Assert::IsTrue   (window.GetTypography().monochromeGlyphs,                         L"and its monochrome glyphs");
+            Assert::AreEqual (phosphor.textGlowAlpha, window.GetTheme()->GetTypography().glowAlpha, L"Phosphor's glow");
+            Assert::IsTrue   (window.GetTheme()->GetTypography().monochromeGlyphs,                 L"and its monochrome glyphs");
 
             window.ApplyTheme ("SystemDark");
 
-            Assert::AreEqual ((uint8_t) 0, window.GetTypography().glowAlpha, L"the system themes have no glow");
-            Assert::IsFalse  (window.GetTypography().monochromeGlyphs);
-            Assert::IsTrue   (window.GetTypography().bodyFaceFonts == nullptr, L"and are drawn in the system face");
+            Assert::AreEqual ((uint8_t) 0, window.GetTheme()->GetTypography().glowAlpha,          L"the system themes have no glow");
+            Assert::IsFalse  (window.GetTheme()->GetTypography().monochromeGlyphs);
+            Assert::IsNull   (window.GetTheme()->GetTypography().bodyFaceBytes,                   L"and are drawn in the system face");
 
             window.ApplyTheme ("");
 
-            Assert::IsTrue (&window.GetTypography() == &DxuiTextRenderer::GetDefaultTypography(), L"following the emulator, its typography is the process default");
+            Assert::IsTrue (window.GetTheme() == &theme, L"following the emulator, its typography is the emulator theme's");
         }
 
 

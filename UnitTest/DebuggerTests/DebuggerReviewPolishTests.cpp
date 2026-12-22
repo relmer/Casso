@@ -100,6 +100,8 @@ namespace DebuggerReviewPolishTests
         using DebuggerWindow::GetModeLabel;
         using DebuggerWindow::ModeChoice;
         using DebuggerWindow::GetWatchesPane;
+        using DebuggerWindow::FindPaneForTest;
+        using DebuggerWindow::FocusPaneForTest;
         using DebuggerWindow::TakeSnapshot;
 
         void  Build()
@@ -275,6 +277,7 @@ namespace DebuggerReviewPolishTests
             saved = host.state["consoleText"];
             Assert::AreEqual (std::string ("2026-11-03 14:05:09\t> R\n2026-11-03 14:05:09\tA=00\tX=01\n"), saved);
 
+            output->SetRunStart (SYSTEMTIME { 2026, 1, 4, 1, 0, 0, 0, 0 });
             output->Clear();
             output->Append ({ "notice" }, time);
             output->RestoreSaved (saved, true);
@@ -283,6 +286,60 @@ namespace DebuggerReviewPolishTests
             output->RestoreSaved (saved, false);
             Assert::AreEqual (saved, output->FormatSaved(), L"in place of it");
             Assert::AreEqual (ConsoleOutput::GetTimeStamp (time), output->GetView()->GetRows().front().cells[0], L"with its time stamp");
+        }
+
+
+        //  A rule goes ahead of the first line from this run of Casso, on
+        //  every restore, a project's text in place of the console's too.
+        TEST_METHOD (ARuleGoesAheadOfThisRunsFirstLine)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            PolishHost       host;
+            PolishWindow     window (theme, host);
+            SYSTEMTIME       start  = { 2026, 11, 2, 3, 14, 5, 0, 0 };
+            SYSTEMTIME       time   = { 2026, 11, 2, 3, 14, 5, 9, 0 };
+            ConsoleOutput  * output = nullptr;
+            std::string      saved  = "2026-11-03 14:04:59\t> R\n2026-11-03 14:05:09\tLoaded\n";
+            size_t           rules  = 0;
+            auto             count  = [&]
+            {
+                rules = 0;
+
+                for (const DxuiTextView::Row & row : output->GetView()->GetRows())
+                {
+                    rules += row.rule ? 1 : 0;
+                }
+            };
+
+
+
+            window.Build();
+            output = &window.GetConsolePane().GetOutput();
+            output->SetRunStart (start);
+            output->Clear();
+            output->Append ({ "notice" }, time);
+            output->RestoreSaved (saved, true);
+
+            const std::vector<DxuiTextView::Row> & rows = output->GetView()->GetRows();
+
+            Assert::AreEqual ((size_t) 4, rows.size());
+            Assert::AreEqual (std::wstring (L"> R"),    rows[0].cells[1]);
+            Assert::IsTrue   (rows[1].rule,              L"the rule ahead of this run's first saved line");
+            Assert::AreEqual (std::wstring (L"Loaded"), rows[2].cells[1]);
+            Assert::AreEqual (std::wstring (L"notice"), rows[3].cells[1]);
+
+            output->RestoreSaved (output->FormatSaved(), false);
+            count();
+            Assert::AreEqual ((size_t) 1, rules, L"no second rule on a project's restore");
+
+            output->RestoreSaved ("2026-11-03 14:04:59\t> R\n", false);
+            count();
+            Assert::AreEqual ((size_t) 1, rules, L"after the saved lines when none is from this run");
+            Assert::IsTrue   (output->GetView()->GetRows().back().rule);
+
+            output->RestoreSaved ("2026-11-03 14:05:01\tLoaded\n", false);
+            count();
+            Assert::AreEqual ((size_t) 0, rules, L"none when no line is from an earlier run");
         }
 
 
@@ -631,6 +688,51 @@ namespace DebuggerReviewPolishTests
             ev.positionDip = POINT { 1990, 10 };
             Assert::IsFalse (line.OnMouse (ev), L"a press past the pairs is not the line's");
         }
+
+
+
+        //  A pair turned off is drawn grayed, and a click on it picks nothing.
+        TEST_METHOD (APairTurnedOffIsGrayAndPicksNothing)
+        {
+            KeyHintLine               line;
+            MockDxuiPainter           painter;
+            MockDxuiTextRenderer      text;
+            MockDxuiTheme             theme;
+            DxuiDpiScaler             scaler;
+            std::vector<int>          picked;
+            const RecordedTextCall  * trace  = nullptr;
+            DxuiMouseEvent            ev;
+
+
+
+            scaler.SetDpi (96);
+            line.SetPairs  (TracePane::GetKeyPairs());
+            line.SetOnPick ([&picked] (int id) { picked.push_back (id); });
+
+            Assert::IsTrue  (line.SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, false));
+            Assert::IsFalse (line.SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, false), L"no change the second time");
+            Assert::IsFalse (line.IsPairEnabled  ((int) TracePane::KeyAction::ToggleTrace));
+
+            line.Layout (RECT { 0, 0, 2000, 20 }, scaler);
+            line.Paint  (painter, text, theme);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                if (call.text == L"trace on/off") { trace = &call; }
+            }
+
+            Assert::IsNotNull (trace);
+            Assert::AreEqual  (theme.ForegroundDisabled(), trace->argb);
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (LONG) trace->x + 2, 10 };
+            ev.kind        = DxuiMouseEventKind::Down;
+            (void) line.OnMouse (ev);
+            ev.kind        = DxuiMouseEventKind::Up;
+            (void) line.OnMouse (ev);
+
+            Assert::IsTrue (picked.empty());
+        }
     };
 
 
@@ -833,15 +935,12 @@ namespace DebuggerReviewPolishTests
             line.label = "A";
             line.value = "00";
             line.key   = "A";
-            snapshot->autoWatches      = { line };
             snapshot->zeroPagePointers = { { 1, 0x0006, "$0300: A9 41 8D 00", true } };
 
             window.Build();
             window.TakeSnapshot (snapshot);
 
-            Assert::AreEqual (std::wstring (L"Auto"), window.GetWatchesPane().GetList()->GetCellsOfRow (0)[1].text, L"an automatic watch has no heading, but Auto as its ID");
-
-            const DxuiListView::Cell & heading = window.GetWatchesPane().GetList()->GetCellsOfRow (1)[1];
+            const DxuiListView::Cell & heading = window.GetWatchesPane().GetList()->GetCellsOfRow (0)[1];
 
             last = window.GetWatchesPane().GetList()->GetRowCount() - 1;
 
@@ -924,6 +1023,7 @@ namespace DebuggerReviewPolishTests
             auto                                      snapshot = std::make_shared<DebuggerViewSnapshot>();
             DebuggerViewSnapshot::AutoWatchLine       a;
             DebuggerViewSnapshot::AutoWatchLine       x;
+            DxuiListView                            * list     = nullptr;
             int                                       before   = 0;
 
 
@@ -934,21 +1034,23 @@ namespace DebuggerReviewPolishTests
             x.label = "X";
             x.value = "01";
             x.key   = "X";
-            snapshot->autoWatches = { a, x };
+            snapshot->autoWatches = { a, x, x };
 
             window.Build();
             window.TakeSnapshot (snapshot);
-            window.FocusControl (window.GetWatchesPane().GetList());
-            window.GetWatchesPane().GetList()->SetSelectedRow (1);
+            window.FocusPaneForTest (DebuggerLayout::kAutos);
+            list = window.FindPaneForTest (DebuggerLayout::kAutos)->GetLists()[0];
+            window.FocusControl (list);
+            list->SetSelectedRow (1);
 
-            before = window.GetWatchesPane().GetList()->GetSelectedRow();
+            before = list->GetSelectedRow();
             window.Chord (VK_DOWN, false, false);
 
-            Assert::AreEqual (before + 1, window.GetWatchesPane().GetList()->GetSelectedRow(), L"Down selects the next row");
+            Assert::AreEqual (before + 1, list->GetSelectedRow(), L"Down selects the next row");
 
             window.Chord (VK_UP, false, false);
 
-            Assert::AreEqual (before, window.GetWatchesPane().GetList()->GetSelectedRow(), L"Up selects the row above");
+            Assert::AreEqual (before, list->GetSelectedRow(), L"Up selects the row above");
         }
     };
 }

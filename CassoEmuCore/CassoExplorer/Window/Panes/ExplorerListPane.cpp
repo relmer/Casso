@@ -8,6 +8,7 @@
 
 #include "CassoExplorer/Picker/StartupDiskPicker.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/CassoExplorerNamedControl.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerShell.h"
@@ -104,6 +105,8 @@ void ExplorerListPane::Create()
     m_listMessage = m_context.window.CreateChild<DxuiLabel> (L"", DxuiTextRole::Muted, DxuiTextHAlign::Center, DxuiTextVAlign::Center);
 
     m_context.window.SetMouseHandler (m_list, [this] (const DxuiMouseEvent & ev) { return HandleListMouse (ev); });
+
+    m_linkEmpty.Create();
 
     //  The row the list is scrolled to is saved with a location left, for Back.
     m_context.browser.GetBrowserModel().SetTopRowSource ([this]() { return m_list->GetTopRow(); });
@@ -234,88 +237,160 @@ void ExplorerListPane::Configure()
         m_columns.RememberFolderColumnWidths (column, widthDip);
     });
 
-    m_list->SetOnActivateRow ([this] (int row)
+    m_list->SetOnActivateRow     ([this] (int row) { ActivateRow (row); });
+    m_list->SetOnCtrlActivateRow ([this] (int row) { ActivateRowInNewTab (row); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::ActivateRow
+//
+//  A double-click or Enter on a row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListPane::ActivateRow (int row)
+{
+    //  A picker confirms a file rather than opening it.
+    if (m_context.pickerMode.HandleActivateRow (row))
     {
-        //  A picker confirms a file rather than opening it.
-        if (m_context.pickerMode.HandleActivateRow (row))
-        {
-            return;
-        }
+        return;
+    }
 
-        //  The double-clicked row is selected, so a stock disk is downloaded first.
-        if (!FetchSelectedStockDisks())
-        {
-            return;
-        }
+    //  The double-clicked row is selected, so a stock disk is downloaded first.
+    if (!FetchSelectedStockDisks())
+    {
+        return;
+    }
 
-        //  Home's folders open here, and its files as Explorer opens them.
-        if (m_context.browser.IsHomeLocation() && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
-        {
-            const CatalogRow  item = m_context.browser.GetRows()[(size_t) row];
+    //  Home's folders open here, and its files as Explorer opens them.
+    if (m_context.browser.IsHomeLocation() && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
+    {
+        const CatalogRow  item = m_context.browser.GetRows()[(size_t) row];
 
-            if (item.isDirectory && !item.hostPath.empty())
-            {
-                m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (item.hostPath));
-                FillList();
-            }
-            else
-            {
-                HRESULT  hr = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
-                                                    : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
-
-                IGNORE_RETURN_VALUE (hr, S_OK);
-            }
-
-            return;
-        }
-
-        //  A deleted item opens its properties, as Explorer's does.
-        if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
+        if (item.isDirectory && !item.hostPath.empty())
         {
-            m_context.verbs.RunRecycleBinVerb (CassoExplorerActions::Verb::Open);
-        }
-        else if (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && m_context.browser.GetRows()[(size_t) row].cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
-        {
-            m_context.cassoLinkManager.EditConnection (std::string());
-        }
-        else if (m_context.browser.GetSelectedRows().size() > 1)
-        {
-            //  Enter on several opens each, as Explorer's does.
-            m_context.opener.OpenEachSelected();
-        }
-        else if (m_context.browser.OpenRow (row))
-        {
+            m_context.browser.GetNavigator().NavigateToLocation (Location::MakeHostFolder (item.hostPath));
             FillList();
         }
-        else if (m_context.browser.IsImageLocation())
+        else if (item.isDiskImage && !item.hostPath.empty())
         {
-            //  A file in an image opens in its own program, from a copy.
-            m_context.opener.OpenSelectedEntries();
-        }
-        else if (m_context.browser.GetLocation().kind == Location::Kind::ShellFolder && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
-        {
-            //  Anything else a shell folder holds does what Explorer's
-            //  double-click does with it.
-            const CatalogRow &  item = m_context.browser.GetRows()[(size_t) row];
-            HRESULT             hr   = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
-                                                             : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
-
-            IGNORE_RETURN_VALUE (hr, S_OK);
+            //  A disk image opens here, as it does in a folder, rather than
+            //  in whatever program Windows has for its extension.
+            m_context.browser.GetNavigator().NavigateToLocation (Location::MakeDiskImage (item.hostPath));
+            FillList();
         }
         else
         {
-            //  Any other file on the disk opens as Explorer opens it, and a
-            //  CassoLink item from the file it is written to.
-            std::wstring  path;
-            HRESULT       hr = S_OK;
+            HRESULT  hr = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
+                                                : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
 
-            if (m_context.browser.GetLoader().PrepareCassoLinkItems() && BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
-            {
-                hr = m_context.shellVerbs.Open (m_context.window.GetHwnd(), path);
-                IGNORE_RETURN_VALUE (hr, S_OK);
-            }
+            IGNORE_RETURN_VALUE (hr, S_OK);
         }
-    });
+
+        return;
+    }
+
+    //  A deleted item opens its properties, as Explorer's does.
+    if (m_context.browser.GetLocation().kind == Location::Kind::RecycleBin)
+    {
+        m_context.verbs.RunRecycleBinVerb (CassoExplorerActions::Verb::Open);
+    }
+    else if (row >= 0 && (size_t) row < m_context.browser.GetRows().size() && m_context.browser.GetRows()[(size_t) row].cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
+    {
+        m_context.cassoLinkManager.EditConnection (std::string());
+    }
+    else if (m_context.browser.GetSelectedRows().size() > 1)
+    {
+        //  Enter on several opens each, as Explorer's does.
+        m_context.opener.OpenEachSelected();
+    }
+    else if (m_context.browser.OpenRow (row))
+    {
+        FillList();
+    }
+    else if (m_context.browser.IsImageLocation())
+    {
+        //  A file in an image opens in its own program, from a copy.
+        m_context.opener.OpenSelectedEntries();
+    }
+    else if (m_context.browser.GetLocation().kind == Location::Kind::ShellFolder && row >= 0 && (size_t) row < m_context.browser.GetRows().size())
+    {
+        //  Anything else a shell folder holds does what Explorer's
+        //  double-click does with it.
+        const CatalogRow &  item = m_context.browser.GetRows()[(size_t) row];
+        HRESULT             hr   = item.hostPath.empty() ? m_context.shellVerbs.OpenShellItem (m_context.window.GetHwnd(), item.shellId)
+                                                         : m_context.shellVerbs.Open (m_context.window.GetHwnd(), item.hostPath);
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+    else
+    {
+        //  Any other file on the disk opens as Explorer opens it.
+        std::wstring  path;
+        HRESULT       hr = S_OK;
+
+        if (BrowserRowPaths::TryGetRowPath (m_context.browser.GetRowListing(), row, path))
+        {
+            hr = m_context.shellVerbs.Open (m_context.window.GetHwnd(), path);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerListPane::ActivateRowInNewTab
+//
+//  Ctrl+double-click opens a folder or an image in a new tab. Anything else,
+//  and any row in a picker, opens as a double-click opens it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerListPane::ActivateRowInNewTab (int row)
+{
+    Location  location;
+    bool      hasLocation = false;
+
+
+
+    if (m_context.IsPicker() || !FetchSelectedStockDisks())
+    {
+        ActivateRow (row);
+        return;
+    }
+
+    if (m_context.browser.IsHomeLocation())
+    {
+        hasLocation = row >= 0 && (size_t) row < m_context.browser.GetRows().size() &&
+                      m_context.browser.GetRows()[(size_t) row].isDirectory && !m_context.browser.GetRows()[(size_t) row].hostPath.empty();
+
+        if (hasLocation)
+        {
+            location = Location::MakeHostFolder (m_context.browser.GetRows()[(size_t) row].hostPath);
+        }
+    }
+    else if (m_context.browser.GetLocation().kind != Location::Kind::RecycleBin)
+    {
+        hasLocation = BrowserRowPaths::TryGetRowLocation (m_context.browser.GetRowListing(), row, location);
+    }
+
+    if (!hasLocation)
+    {
+        ActivateRow (row);
+        return;
+    }
+
+    m_context.browser.GetNavigator().OpenInNewTab (location);
+    FillList();
 }
 
 
@@ -343,6 +418,7 @@ void ExplorerListPane::Layout (const RECT & rect)
 
     m_list->Layout        (listRect, m_context.scaler);
     m_listMessage->Layout (GetListMessageRect(), m_context.scaler);
+    m_linkEmpty.Layout    (listRect);
 }
 
 
@@ -631,10 +707,6 @@ bool ExplorerListPane::HandleCharKey (const DxuiKeyEvent & ev)
 
 bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
 {
-    std::vector<std::wstring>  linkPaths;
-
-
-
     if ((ev.vk == VK_APPS || (ev.vk == VK_F10 && ev.shift)) && m_context.input.GetFocusPane() == ExplorerPane::List)
     {
         RECT  bounds = m_list->GetBounds();
@@ -718,9 +790,8 @@ bool ExplorerListPane::HandleShortcutKey (const DxuiKeyEvent & ev)
     {
         //  Shift+Delete deletes host files for good, as in File Explorer;
         //  inside a disk image or an Apple's drive every deletion is for good
-        //  and confirmed first, and CassoLink's items are temp copies.
-        if (ev.shift && (m_context.browser.GetLocation().kind == Location::Kind::HostFolder || m_context.browser.GetLocation().kind == Location::Kind::ShellFolder)
-            && !m_context.browser.GetLoader().TryGetSelectedCassoLinkPaths (linkPaths))
+        //  and confirmed first.
+        if (ev.shift && (m_context.browser.GetLocation().kind == Location::Kind::HostFolder || m_context.browser.GetLocation().kind == Location::Kind::ShellFolder))
         {
             m_context.deletion.DeleteSelectionPermanently();
         }
@@ -1130,10 +1201,11 @@ void ExplorerListPane::SetDarkSurface (bool isDark)
 
 void ExplorerListPane::FillList()
 {
-    const BrowserModel                            & model   = m_context.browser.GetBrowserModel();
-    std::wstring                                    message = m_context.browser.GetListError();
-    size_t                                          count   = m_context.browser.GetRows().size();
-    bool                                            changed = false;
+    const BrowserModel                            & model     = m_context.browser.GetBrowserModel();
+    std::wstring                                    message   = m_context.browser.GetListError();
+    size_t                                          count     = m_context.browser.GetRows().size();
+    bool                                            changed   = false;
+    bool                                            linkEmpty = false;
 
 
 
@@ -1247,6 +1319,7 @@ void ExplorerListPane::FillList()
     {
         m_listLocation = m_context.browser.GetLocation();
         m_context.addressBar.HandleLocationChanged (m_listLocation);
+        m_context.walkthroughs.HandleLocationChanged();
         m_context.toolbars.SetCommandBarDropDowns();
 
         m_list->SetTopRow (m_context.browser.GetTabTopRow());
@@ -1362,9 +1435,13 @@ void ExplorerListPane::FillList()
     m_listMessage->SetTextAlign (DxuiTextHAlign::Center, m_listMessageTop ? DxuiTextVAlign::Top : DxuiTextVAlign::Center);
     m_listMessage->Layout       (GetListMessageRect(), m_context.scaler);
 
+    //  The CassoLink folder with no connections has its help in the list's place.
+    linkEmpty = message.empty() && CassoLinkEmptyState::IsEmptyCassoLink (m_context.browser.GetLocation(), m_context.browser.GetRows());
+
     m_listMessage->SetText (message);
     m_listMessage->SetVisible (!message.empty());
-    m_list->SetVisible (message.empty());
+    m_list->SetVisible (message.empty() && !linkEmpty);
+    m_linkEmpty.SetVisible (linkEmpty);
 
     m_context.linkListActions.FillListAction (!message.empty());
 
@@ -1818,6 +1895,8 @@ void ExplorerListPane::SelectArrivals()
     const std::vector<CatalogRow> &  rows     = m_context.browser.GetRows();
     const Location &                 location = m_context.browser.GetLocation();
     std::vector<int>                 found;
+    bool                             listed   = (location.kind == Location::Kind::HostFolder && ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+                                             || (location.kind == Location::Kind::DiskImage && _wcsicmp (location.path.c_str(), m_arrivalFolder.c_str()) == 0);
 
 
 
@@ -1826,7 +1905,7 @@ void ExplorerListPane::SelectArrivals()
         return;
     }
 
-    if (GetTickCount64() > m_arrivalUntilMs || location.kind != Location::Kind::HostFolder || !ExplorerFolderSync::IsSameFolder (location.path, m_arrivalFolder))
+    if (GetTickCount64() > m_arrivalUntilMs || !listed)
     {
         m_arrivalNames.clear();
         return;
@@ -2049,7 +2128,8 @@ LPCWSTR ExplorerListPane::GetCursorForPoint (POINT clientPx) const
 //
 //  ExplorerListPane::Tick
 //
-//  Returns whether a scrollbar, the header or a group is moving.
+//  Returns whether a scrollbar, the header or a group is moving, or the
+//  CassoLink empty state is animating.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2057,7 +2137,8 @@ bool ExplorerListPane::Tick (int64_t nowMs)
 {
     int  moved = (int) m_list->TickScrollbars (nowMs)
                | (int) m_list->IsHeaderSliding (nowMs)
-               | (int) m_list->IsGroupSliding();
+               | (int) m_list->IsGroupSliding()
+               | (int) m_linkEmpty.Tick (nowMs);
 
 
 

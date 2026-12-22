@@ -182,6 +182,7 @@ the only one running.
 | `reset`, `type_text`, `press_keys` | Ctrl+Reset or a power cycle, text typed as a paste, and keys by name, `Ctrl+Reset` among them |
 | `insert_disk`, `eject_disk` | the disk drives |
 | `read_screen`, `screenshot` | the text screen, and the picture as a PNG image |
+| `read_panel` | a device panel's rows as they are now, such as the Mockingboard's or the Disk II's, by id or title, whether or not the panel is open in the debugger window; with no panel, the list of the machine's panels. The structured result has the rows by group as `data.groups` |
 | `wait` | a number of seconds while the machine runs |
 
 Each result has the reply's text, and its typed data as structured content;
@@ -189,6 +190,13 @@ a command that fails makes the result an error with the reply's label and
 detail. The results of `wait`, `reset`, `type_text` and `press_keys` have a
 line when the machine is paused, since a paused machine doesn't read what is
 typed: call `resume`.
+
+When Casso starts with a disk on its command line, closing it can replace the
+machine state an earlier session saved, after a prompt, and `close` waits on
+that prompt. To debug or test something, pass `"saved_state": "keep"` to
+`launch`, which passes `--saved-state keep`. `replace` replaces the state with
+no prompt, and `ask`, the default, prompts. A `saved_state` passed to `close`
+applies to that close only.
 
 `type_text` returns once the guest has read all of the text, or fails after
 `timeout_seconds` (30 by default) with the characters left to type. Pass

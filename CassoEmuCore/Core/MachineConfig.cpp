@@ -249,6 +249,11 @@ HRESULT MachineConfigLoader::LoadTiming (
     hr = timing.GetUint32 ("clockSpeed", outConfig.clockSpeed);
     CHRF (hr, outError = "Missing or invalid field: 'timing.clockSpeed'");
 
+    if (!timing.HasUint32 ("cpuClockSpeed", outConfig.cpuClockSpeed))
+    {
+        outConfig.cpuClockSpeed = 0;
+    }
+
     hr = timing.GetUint32 ("cyclesPerScanline", outConfig.cyclesPerScanline);
     CHRF (hr, outError = "Missing or invalid field: 'timing.cyclesPerScanline'");
 
@@ -1567,6 +1572,9 @@ HRESULT MachineConfigLoader::Load (
     const JsonValue    * pKeyboard      = nullptr;
     bool                 fDefined       = false;
     HRESULT              hrLanguageCard = S_OK;
+    HRESULT              hrNoSlotClock  = S_OK;
+    HRESULT              hrAccelerator  = S_OK;
+    HRESULT              hrFastFloppies = S_OK;
 
 
 
@@ -1694,6 +1702,18 @@ HRESULT MachineConfigLoader::Load (
     outConfig.languageCard = false;
     hrLanguageCard         = root.GetBool (kpszLanguageCardKey, outConfig.languageCard);
     IGNORE_RETURN_VALUE (hrLanguageCard, S_OK);
+
+    outConfig.noSlotClock = true;
+    hrNoSlotClock         = root.GetBool (kpszNoSlotClockKey, outConfig.noSlotClock);
+    IGNORE_RETURN_VALUE (hrNoSlotClock, S_OK);
+
+    outConfig.accelerator = true;
+    hrAccelerator         = root.GetBool (kpszAcceleratorKey, outConfig.accelerator);
+    IGNORE_RETURN_VALUE (hrAccelerator, S_OK);
+
+    outConfig.fastFloppies = true;
+    hrFastFloppies         = root.GetBool (kpszFastFloppiesKey, outConfig.fastFloppies);
+    IGNORE_RETURN_VALUE (hrFastFloppies, S_OK);
 
     //
     // Last, and deliberately last: a shipped machine's invariant hardware comes

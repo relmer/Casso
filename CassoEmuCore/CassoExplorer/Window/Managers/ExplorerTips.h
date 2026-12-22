@@ -30,6 +30,11 @@ public:
                                float maxWidthDip = DxuiTooltip::kDefaultMaxTextWidthDip);
     void  ShowHoverTipBelow   (TipOwner owner, const RECT & anchor, const std::wstring & text);
 
+    //  A hover tip with a link under its text, which stays up while the
+    //  pointer is on it so the link can be clicked.
+    void  ShowLinkTip         (TipOwner owner, const RECT & anchor, const std::wstring & text,
+                               const std::wstring & link, DxuiTooltip::LinkFn onLink);
+
     //  A tip with a color swatch beside some of its lines, as the inspector's
     //  tip about the color under the pointer has, put up at once below the
     //  pointer with no delay, as it follows the pointer from cell to cell.

@@ -26,6 +26,8 @@ struct DxuiTextViewport
     int              padPx          = 0;
     int              textLeft       = 0;      // the text's first column, moved left by a sideways scroll
     int              textBaseLeft   = 0;      // the text area's left, which does not scroll
+    int              fixedCells     = 0;      // the leading cells that don't scroll sideways
+    int              fixedRightPx   = 0;      // the right of those cells
     int              textAreaRight  = 0;      // short of the vertical scroll bar when it is visible
     float            textWidthPx    = 0.0f;
     int              gutterPx       = 0;
@@ -42,6 +44,9 @@ struct DxuiTextViewport
     int              highlightCell  = 0;
     int              hoverRow       = -1;     // the link under the pointer, -1 for none
     int              hoverSpan      = -1;
+    int              caretRow       = -1;     // the row the caret is drawn on, -1 while it is hidden or blinked off
+    int              caretCell      = -1;
+    int              caretOffset    = 0;
 
     const DxuiTextPictures  * pictures = nullptr;   // draws the rows' pictures
 };

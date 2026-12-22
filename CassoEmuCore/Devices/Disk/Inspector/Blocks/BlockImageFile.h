@@ -6,6 +6,7 @@
 #include "Devices/Disk/IBlockStore.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockFieldList.h"
+#include "Machines/Apple2/Common/CpmDiskParameters.h"
 
 
 
@@ -76,6 +77,10 @@ public:
 
     //  The image's containers, or null for an image that is a file itself.
     WrappedImageFileIo  * GetWrapped       () const { return m_wrapped.get(); }
+
+    //  The CP/M disk parameter block of a partition opened from its
+    //  drive's image, or empty for any other image.
+    const std::optional<CpmDiskParameters>  & GetCpm () const { return m_cpm; }
 
     //  A Disk Copy 4.2 block's 12 tag bytes, or false when the image has
     //  none.
@@ -154,4 +159,5 @@ private:
     uint64_t                             m_tagOffset     = 0;
     uint64_t                             m_tagBytes      = 0;
     FileStamp                            m_stamp;
+    std::optional<CpmDiskParameters>     m_cpm;
 };

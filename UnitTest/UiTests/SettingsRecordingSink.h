@@ -24,6 +24,7 @@ public:
     SettingsColorMode         lastColor                  = SettingsColorMode::Color;
     bool                      lastFloppySound            = true;
     bool                      lastFastTapeLoading        = true;
+    bool                      lastFastFloppyLoading      = true;
     float                     lastTapeVolume             = 1.0f;
     bool                      lastTapeAutoStop           = true;
     bool                      lastTapeIdleStop           = true;
@@ -54,6 +55,9 @@ public:
     void  ApplyTapeIdleStop    (bool enabled) override             { lastTapeIdleStop = enabled; }
     void  ApplyTapeEightBit    (bool enabled) override             { lastTapeEightBit = enabled; }
     void  ApplyMechanism       (const std::string & m) override    { lastMechanism = m; ++applyCount; }
+
+    void  ApplyFastFloppyLoading (bool enabled) override { lastFastFloppyLoading = enabled; }
+
     void ApplyDriveVolumes (float motor, float head, float door) override
     {
         lastDriveMotor = motor;

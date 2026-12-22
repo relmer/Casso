@@ -200,6 +200,9 @@ public:
     //  device on the bus with the card's ROM on a ][ or ][+, null where the
     //  //e's MMU has it. Either ROM is empty when its file isn't installed.
     //  Set by the machine build.
+    //  Esc is down through the next reset or power cycle.
+    void                   HoldEscapeThroughReset () noexcept { m_isEscapeHeld = true; }
+
     void                   SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
 
     static constexpr const char *  s_kDisk2Rom16 = "Disk2.rom";
@@ -242,9 +245,17 @@ public:
     //  pattern, so the machine comes up with what a real one would have.
     void  PowerCycle();
 
+    //  The Reboot button: a cold start of the software. Memory, cards and
+    //  disks stay.
+    void  Reboot();
+
     //  A hash of every ROM image the machine was built with, computed again
     //  after a ROM image is patched or replaced.
     uint64_t  GetRomIdentity() const override;
+
+    //  Starts from `slot` the next time the machine is at boot, once, as the
+    //  config's boot slot does. A power cycle cancels it.
+    void  StartFromSlotOnce (int slot) { m_runner.SetBootSlot (slot); }
 
 private:
     //  IMachineStateParts: what the state stream reads from the machine.
@@ -254,6 +265,8 @@ private:
 
     void  OnMediaChanged        ();
     void  ApplyPowerOnOverrides ();
+    void  PressEscapeForReset   ();
+    int   GetStartupDiskSlot    () const;
 
     MachineParts                       m_parts;
     std::string                        m_characterRomOverride;
@@ -265,6 +278,7 @@ private:
     // frame budget.
     std::unique_ptr<DiskImageStore>    m_diskStore;
     std::unique_ptr<MachineConfig>     m_config;
+    bool                               m_isEscapeHeld = false;
 
     // The ImageWriter II's input, fed by whichever connector it is attached
     // to. The printer's drain thread reads it, so it outlives every rebuild

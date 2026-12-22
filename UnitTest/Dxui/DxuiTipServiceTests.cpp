@@ -143,6 +143,40 @@ public:
     }
 
 
+    //  A delayed tip that follows the pointer, with isRedelayed, goes down
+    //  on a move onto another anchor and opens again after the delay.
+    TEST_METHOD (ARedelayedTipWaitsTheDelayAgainOnEachNewAnchor)
+    {
+        DxuiTooltip     tooltip;
+        DxuiTipService  tips (tooltip);
+        DxuiTip         first  = MakeTip (L"$0400", RECT { 0, 0, 8, 16 });
+        DxuiTip         second = MakeTip (L"$0401", RECT { 8, 0, 16, 16 });
+
+
+
+        for (DxuiTip * tip : { &first, &second })
+        {
+            tip->placement   = DxuiTip::Placement::FollowPointer;
+            tip->isDelayed   = true;
+            tip->isRedelayed = true;
+        }
+
+        tooltip.SetDwellOpenMs (kOpenMs);
+
+        tips.Show (first, POINT { 3, 7 }, 0);
+        Assert::IsFalse (tooltip.IsVisible(), L"the first tip waits the delay");
+        tooltip.Tick (kOpenMs);
+        Assert::IsTrue  (tooltip.IsVisible(), L"and opens after it");
+
+        tips.Show (second, POINT { 10, 7 }, kOpenMs + 10);
+        Assert::IsFalse (tooltip.IsVisible(), L"a move onto another anchor takes the tip down");
+        tooltip.Tick (kOpenMs + 20);
+        Assert::IsFalse (tooltip.IsVisible(), L"before the delay");
+        tooltip.Tick (2 * kOpenMs + 10);
+        Assert::IsTrue  (tooltip.IsVisible(), L"the new tip opens after the delay");
+    }
+
+
     //  An immediate tip, as over a symbol in a code view, is up at once by
     //  the pointer, and isn't moved while the pointer stays over the same
     //  text; new text moves it to the pointer.

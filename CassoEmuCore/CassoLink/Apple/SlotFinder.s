@@ -26,6 +26,12 @@
 ; user left it. Interrupts are off while it reads, so the
 ; firmware's interrupt handler doesn't take any of the bytes.
 ;
+; Built with SCCLOAD as well, for a IIgs's modem port, it is the same
+; loader on the port's 8530, channel B, in place of a 6551 and with no slot
+; to find: the port is port 2. It keeps the speed the port's firmware set,
+; which Ctrl+A 14B sets to 9,600 baud. Its writes are absolute, as an
+; indexed store reads its address first, which reads a byte received.
+;
 ; Read from tape, it runs only when the tape was read whole. The monitor's
 ; command reads the tape and runs this on one line, so a read that fails its
 ; checksum prints ERR and runs this anyway. The PC sets the last byte before
@@ -52,6 +58,49 @@ ORIGIN   = $39A0
         endif
 
         .org ORIGIN
+
+        ifdef SCCLOAD
+SCCBCMD  = $C038                ; the 8530's channel B, the modem port
+SCCBDATA = $C03A
+        php
+        sei
+        lda SCCBCMD             ; register 0 selected
+        lda SCCBDATA            ; a byte left in the 8530 is dropped
+gtxw:   lda SCCBCMD
+        and #$04                ; register 0, bit 2: the transmit buffer empty
+        beq gtxw
+        lda #$A5                ; ready for the shim
+        sta SCCBDATA
+        jsr ggetb
+        sta gpages
+        ldy #0
+        sty gsum
+gload:  jsr ggetb
+gstore: sta SHIM,y
+        eor gsum
+        sta gsum
+        iny
+        bne gload
+        inc gstore+2
+        dec gpages
+        bne gload
+        jsr ggetb               ; the PC's XOR
+        cmp gsum
+        bne gbad
+        plp
+        lda #2                  ; port 2
+        sta SHIMSLOT
+        jmp SHIM
+gbad:   plp
+        jmp BASIC               ; back to the prompt
+ggetb:  lda SCCBCMD
+        lsr a                   ; register 0, bit 0: a byte received
+        bcc ggetb
+        lda SCCBDATA
+        rts
+gpages: .byte 0
+gsum:   .byte 0
+        else
 
         ifndef SERIALLOAD
         lda CHKSUM              ; 0 when the tape was read whole
@@ -145,4 +194,5 @@ sum:    .byte 0
         else
         sta SHIMSLOT
         jmp SHIM
+        endif
         endif

@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Devices/RomGeneration.h"
 #include "Machines/Apple2/Common/ExpansionRomBus.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
 
 
 
@@ -193,15 +194,18 @@ Byte * CxxxRomRouter::GetFastMapReadPtr (int page)
     //     their side effects (inert on the //c, but modeled faithfully);
     //   - a slot I/O device owns the page, and the Read handler delegates to
     //     it just as Write does;
+    //   - a no-slot clock sees accesses to the page;
     //   - the page falls past the end of a short internal image.
     bool     deviceOwned = slot >= kMinSlot && slot <= kMaxSlot && m_slotIoDevice[slot] != nullptr;
     bool     windowOwned = m_windowHandler != nullptr && m_windowHandler->HandlesPage (page);
+    bool     clockOwned  = m_clockHandler != nullptr && m_clockHandler->HandlesPage (page);
     bool     passive     = m_noExternalSlots
                            && !m_internal.empty()
                            && page != 0xC3
                            && page != 0xCF
                            && !deviceOwned
-                           && !windowOwned;
+                           && !windowOwned
+                           && !clockOwned;
 
     offset = static_cast<size_t> ((page - 0xC1) * kPageSize);
 
@@ -359,19 +363,20 @@ Error:
 //
 //  Read
 //
-//  Resolves the byte, then applies the $C3xx and $CFFF INTC8ROM side
-//  effects.
+//  Resolves the byte, passes a clock page's internal ROM access to the
+//  no-slot clock, then applies the $C3xx and $CFFF INTC8ROM side effects.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte CxxxRomRouter::Read (Word address)
 {
-    Byte  value  = 0;
-    Byte  window = 0;
+    Byte  value      = 0;
+    Byte  window     = 0;
+    bool  windowTook = m_windowHandler != nullptr && m_windowHandler->OnRomWindowAccess (address, false, 0, window);
 
 
 
-    if (m_windowHandler != nullptr && m_windowHandler->OnRomWindowAccess (address, false, 0, window))
+    if (windowTook)
     {
         value = window;
     }
@@ -408,6 +413,11 @@ Byte CxxxRomRouter::Read (Word address)
         }
     }
 
+    if (!windowTook && IsClockAccess (address))
+    {
+        value = m_clockHandler->OnInternalRomAccess (address, value);
+    }
+
     ApplyAccessSideEffects (address);
 
     return value;
@@ -421,7 +431,9 @@ Byte CxxxRomRouter::Read (Word address)
 //
 //  Write
 //
-//  Writes are ignored (ROM); a slot I/O page is delegated to its device, and
+//  Writes are ignored (ROM), apart from an access to a clock page that
+//  resolves to internal ROM, which the no-slot clock takes; a slot I/O page is
+//  delegated to its device, and
 //  the expansion space to the expansion bus while I/O STROBE' is asserted,
 //  since a write to $CFxx deselects the cards there just as a read does.
 //  The INTC8ROM side effects are an address decode, so a write applies
@@ -433,10 +445,11 @@ Byte CxxxRomRouter::Read (Word address)
 
 void CxxxRomRouter::Write (Word address, Byte value)
 {
-    MemoryDevice *  io     = GetSlotIoDevice (address);
-    bool            strobe = IsIoStrobeAsserted (address);
-    Byte            window = 0;
-    bool            taken  = m_windowHandler != nullptr && m_windowHandler->OnRomWindowAccess (address, true, value, window);
+    MemoryDevice *  io        = GetSlotIoDevice (address);
+    bool            strobe    = IsIoStrobeAsserted (address);
+    Byte            window    = 0;
+    bool            taken     = m_windowHandler != nullptr && m_windowHandler->OnRomWindowAccess (address, true, value, window);
+    bool            clockTook = !taken && IsClockAccess (address);
 
 
 
@@ -446,7 +459,11 @@ void CxxxRomRouter::Write (Word address, Byte value)
         return;
     }
 
-    if (io != nullptr)
+    if (clockTook)
+    {
+        m_clockHandler->OnInternalRomAccess (address, kFloatingBusByte);
+    }
+    else if (io != nullptr)
     {
         io->Write (address, value);
     }
@@ -481,6 +498,36 @@ bool CxxxRomRouter::IsIoStrobeAsserted (Word address) const
 
     return inExp && m_expansionRomBus != nullptr && !m_noExternalSlots &&
            !m_mmu.GetIntCxRom() && !m_mmu.GetIntC8Rom();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsClockAccess
+//
+//  True if a no-slot clock is attached, `address` is in a page it takes, and
+//  the access resolves to internal ROM: always on the //c, and on the //e by
+//  INTCXROM, SLOTC3ROM and INTC8ROM as ResolveByte decides. Evaluated before
+//  INTC8ROM side effects of the access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CxxxRomRouter::IsClockAccess (Word address) const
+{
+    bool  inSlot3  = (address >= kSlot3PageStart    && address <= kSlot3PageEnd);
+    bool  inExp    = (address >= kExpansionRomStart && address <= kExpansionRomLast);
+    bool  taken    = m_clockHandler != nullptr && m_clockHandler->HandlesPage (static_cast<int> (address >> kAddressPageShift));
+    bool  internal = m_noExternalSlots
+                     || m_mmu.GetIntCxRom()
+                     || (inSlot3 && !m_mmu.GetSlotC3Rom())
+                     || (inExp && m_mmu.GetIntC8Rom());
+
+
+
+    return taken && internal && GetSlotIoDevice (address) == nullptr;
 }
 
 

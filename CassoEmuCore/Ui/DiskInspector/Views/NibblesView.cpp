@@ -18,7 +18,6 @@ static constexpr uint32_t  s_kHitAlpha        = 0x60000000u;
 static constexpr int       s_kWheelLines      = 3;
 static constexpr float     s_kSelectDip       = 2.0f;
 static constexpr Byte      s_kSyncValue       = 0xFF;
-static constexpr int       s_kSyncCells       = 8;
 static constexpr uint32_t  s_kPanelArgb       = 0xFF0C140Fu;
 static constexpr uint32_t  s_kHeaderArgb      = 0xFF1A2530u;
 static constexpr float     s_kPanelRadiusDip  = 6.0f;
@@ -39,15 +38,19 @@ static constexpr LPCWSTR   s_kpszChevronShut  = L"\xE76C";
 //  NibblesView::Rebuild
 //
 //  The sections and lines for the selected track, rebuilt when the track,
-//  the row width or a kind's open state changes.
+//  its nibble count, the row width or a kind's open state changes. A track
+//  analyzed again can be at the same address, so the address alone misses
+//  it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void NibblesView::Rebuild() const
 {
-    const TrackAnalysis *  track  = m_context.GetTrack();
-    int                    perRow = GetPerRow();
-    uint32_t               open   = 0;
+    const TrackAnalysis *  track   = m_context.GetTrack();
+    int                    perRow  = GetPerRow();
+    uint32_t               open    = 0;
+    size_t                 nibbles = (track != nullptr) ? track->framed.nibbles.size() : 0;
+    int                    quarter = (track != nullptr && m_context.model != nullptr) ? m_context.model->GetQuarterTrack() : -1;
 
 
 
@@ -56,14 +59,16 @@ void NibblesView::Rebuild() const
         open |= m_isOpen[k] ? (1u << k) : 0u;
     }
 
-    if (track != m_builtFor || perRow != m_builtPerRow || open != m_builtOpen || m_context.trackB != m_builtForB)
+    if (track != m_builtFor || nibbles != m_builtNibbles || quarter != m_builtQuarter || perRow != m_builtPerRow || open != m_builtOpen || m_context.trackB != m_builtForB)
     {
-        m_builtFor    = track;
-        m_builtPerRow = perRow;
-        m_builtOpen   = open;
-        m_builtForB   = m_context.trackB;
+        m_builtFor     = track;
+        m_builtNibbles = nibbles;
+        m_builtQuarter = quarter;
+        m_builtPerRow  = perRow;
+        m_builtOpen    = open;
+        m_builtForB    = m_context.trackB;
         m_lines.clear();
-        m_sections = (track != nullptr && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, m_context.model->GetQuarterTrack()) : vector<NibbleSection>();
+        m_sections = (quarter >= 0 && m_context.analysis != nullptr) ? NibbleSections::Build (*m_context.analysis, quarter) : vector<NibbleSection>();
 
         for (int s = 0; s < static_cast<int> (m_sections.size()); s++)
         {
@@ -342,16 +347,32 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     bool                   failed   = false;
     bool                   isDiffer = false;
     uint32_t               color    = 0;
+    float                  valueW   = 0;
+    float                  valueH   = 0;
+    float                  pad      = m_scaler.ToPxf (1.0f);
+    HRESULT                hrSize   = S_OK;
     std::wstring           extra;
+    int                    total    = static_cast<int> (std::min (track.framed.nibbles.size(), track.nibbleKinds.size()));
 
 
+
+    //  The "+N" label starts right after the value, not at a fixed share of
+    //  the cell, so a label of three or more characters fits.
+    hrSize = text.MeasureString (L"00", textPx, DxuiTheme::kMonoFace, valueW, valueH);
+
+    if (FAILED (hrSize) || valueW <= 0)
+    {
+        valueW = cellW * 0.6f;
+    }
 
     text.DrawString (std::format (L"{:04X}", line.firstNibble).c_str(), static_cast<float> (m_boundsDip.left), y, offW, rowH, theme.ForegroundMuted(), textPx,
                      DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
-    for (int col = 0; col < line.count; col++)
+    //  A field that starts near the end of a track, as a WOZ track's can,
+    //  continues at the track's first nibble.
+    for (int col = 0; col < line.count && total > 0; col++)
     {
-        int                   n      = line.firstNibble + col;
+        int                   n      = (line.firstNibble + col) % total;
         const FramedNibble &  nibble = track.framed.nibbles[static_cast<size_t> (n)];
 
         x      = m_boundsDip.left + offW + col * cellW;
@@ -384,9 +405,7 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
         text.DrawString (std::format (L"{:02X}", nibble.value).c_str(), x, y, cellW * 0.6f, rowH, IsOutsideTable (track, n) ? theme.ErrorForeground() : theme.Foreground(),
                          textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
 
-        extra = (nibble.value == s_kSyncValue && nibble.extraZeroCells > 0) ? std::to_wstring (s_kSyncCells + nibble.extraZeroCells)
-              : (nibble.extraZeroCells > 0)                                 ? L"+" + std::to_wstring (nibble.extraZeroCells)
-              :                                                               std::wstring();
+        extra = FormatExtraCells (track.framed, static_cast<size_t> (n));
 
         if (nibble.isNoise)
         {
@@ -408,7 +427,7 @@ void NibblesView::PaintRow (IDxuiPainter & painter, IDxuiTextRenderer & text, co
 
         if (!extra.empty())
         {
-            text.DrawString (extra.c_str(), x + cellW * 0.6f, y, cellW * 0.4f, rowH * 0.6f, theme.ForegroundMuted(), smallPx,
+            text.DrawString (extra.c_str(), x + valueW + pad, y, cellW - valueW - pad, rowH * 0.6f, theme.ForegroundMuted(), smallPx,
                              DxuiTheme::kBodyFace, DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
         }
 
@@ -599,17 +618,40 @@ bool NibblesView::GetTooltipSwatches (POINT pointPx, vector<DxuiTooltipSwatch> &
 //
 //  NibblesView::GetOwnCells
 //
-//  A nibble's eight bits and any extra zero cells after them.
+//  A nibble's eight bits and every cell after them up to the next nibble,
+//  random-bit cells included, as the track strip draws it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 uint32_t NibblesView::GetOwnCells (const TrackAnalysis & track, int nibble)
 {
-    static constexpr uint32_t  kBitsCells = 8;
+    return LatchFramer::GetSpanCells (track.framed, static_cast<size_t> (nibble));
+}
 
 
 
-    return kBitsCells + track.framed.nibbles[nibble].extraZeroCells;
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NibblesView::FormatExtraCells
+//
+//  The small label beside a nibble: a sync nibble's width when it has extra
+//  cells, "+N" for the cells after any other nibble's eight bits up to the
+//  next nibble, or nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring NibblesView::FormatExtraCells (const FramedTrack & track, size_t nibble)
+{
+    uint32_t  span  = LatchFramer::GetSpanCells (track, nibble);
+    uint32_t  extra = (span > LatchFramer::kNibbleCells) ? span - LatchFramer::kNibbleCells : 0;
+
+
+
+    return (extra == 0)                                 ? std::wstring()
+         : (track.nibbles[nibble].value == s_kSyncValue) ? std::to_wstring (span)
+         :                                                 L"+" + std::to_wstring (extra);
 }
 
 
@@ -863,11 +905,13 @@ int NibblesView::HitLine (POINT pointPx) const
 
 int NibblesView::HitTest (POINT pointPx) const
 {
-    float  offW   = m_scaler.ToPxf (static_cast<float> (kOffsetDip));
-    float  cellW  = m_scaler.ToPxf (static_cast<float> (kCellDip));
-    int    line   = HitLine (pointPx);
-    int    col    = static_cast<int> ((pointPx.x - m_boundsDip.left - offW) / cellW);
-    int    nibble = -1;
+    float                  offW   = m_scaler.ToPxf (static_cast<float> (kOffsetDip));
+    float                  cellW  = m_scaler.ToPxf (static_cast<float> (kCellDip));
+    int                    line   = HitLine (pointPx);
+    int                    col    = static_cast<int> ((pointPx.x - m_boundsDip.left - offW) / cellW);
+    int                    nibble = -1;
+    const TrackAnalysis  * track  = m_context.GetTrack();
+    int                    count  = (track != nullptr) ? static_cast<int> (track->framed.nibbles.size()) : 0;
 
 
 
@@ -875,6 +919,8 @@ int NibblesView::HitTest (POINT pointPx) const
     {
         nibble = m_lines[static_cast<size_t> (line)].firstNibble + col;
     }
+
+    nibble = (nibble >= 0 && count > 0) ? nibble % count : -1;
 
     return nibble;
 }

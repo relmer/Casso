@@ -199,6 +199,22 @@ namespace DxuiDockGuideTests
         }
 
 
+        TEST_METHOD (ATabGuideIsAnEdgeGuidesBoxWithTheCenterAlone)
+        {
+            DxuiDpiScaler                     scaler;
+            std::vector<DxuiDockGuideButton>  tab = DxuiDockGuide::GetButtons (DxuiDockGuideKind::Tab, DxuiDockSide::Left);
+            SIZE                              box = DxuiDockGuide::GetSizePx (DxuiDockGuideKind::Edge, scaler);
+            SIZE                              own = DxuiDockGuide::GetSizePx (DxuiDockGuideKind::Tab,  scaler);
+
+
+
+            Assert::AreEqual ((size_t) 1, tab.size());
+            Assert::IsTrue   (tab[0] == DxuiDockGuideButton::Center);
+            Assert::AreEqual (box.cx, own.cx);
+            Assert::AreEqual (box.cy, own.cy);
+        }
+
+
         //  Arms 40 DIP wide, each inside corner cut at 45 degrees: legs of 10
         //  DIP on the small cross and 9.25 on the large one, Visual Studio's
         //  12.5 to 13 px and 11.6 px at 125%.

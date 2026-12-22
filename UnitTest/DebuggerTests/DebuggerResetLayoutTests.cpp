@@ -107,6 +107,7 @@ namespace DebuggerResetLayoutTests
         using DebuggerWindow::kDialectEntry;
         using DebuggerWindow::ClosePane;
         using DebuggerWindow::IsPaneShown;
+        using DebuggerWindow::GetDockSite;
     };
 
 
@@ -156,6 +157,42 @@ namespace DebuggerResetLayoutTests
             Assert::IsNotNull (reset);
             reset->command->dispatch();
             Assert::IsTrue (window.IsPaneShown (DebuggerLayout::kWatches));
+        }
+
+
+
+
+        TEST_METHOD (ResetWindowLayoutShowsTheConsole)
+        {
+            CassoTheme                 theme  = CassoTheme::MakeSkeuomorphic();
+            ResetHost                  host;
+            ResetWindow                window (theme, host);
+            DxuiDpiScaler              scaler;
+            const DxuiPopupMenuItem  * reset = nullptr;
+            std::wstring               text;
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            for (const DxuiMenuBarItem & menu : window.GetMenuBarItems())
+            {
+                for (const DxuiPopupMenuItem & row : menu.submenu)
+                {
+                    if (row.command != nullptr && row.command->label == L"Reset window layout")
+                    {
+                        reset = &row;
+                    }
+                }
+            }
+
+            Assert::IsNotNull (reset);
+            reset->command->dispatch();
+
+            text = window.GetDockSite()->GetPaneLayout().ToText();
+            Assert::IsTrue (text.find (L"(tabs 0 \"console\"") != std::wstring::npos, text.c_str());
         }
     };
 }

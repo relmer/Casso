@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Assembler.h"
+#include "Debugger/CallRecordCopies.h"
 #include "Debugger/CallRecordKeeper.h"
 #include "Debugger/CallStack.h"
 #include "Debugger/DebugFileWriter.h"
@@ -492,6 +493,91 @@ namespace DebuggerTests
 
             Assert::AreEqual ((size_t) 1, frames.size());
             Assert::IsFalse  (frames[0].isRewritten, L"the routine pulled its return address and pushed a new one: pushes, not stores");
+        }
+
+
+        //  While llvm-mos debug info is loaded, a call stores RS0, the RC
+        //  registers from RC0 up, and A, X, Y, and P as it was made.
+        TEST_METHOD (ACallStoresRs0AndTheRegistersWhileLlvmMosInfoIsLoaded)
+        {
+            static constexpr Word  kRc0      = 0x80;
+            std::vector<Byte>      memory      (0x10000);
+            CallStackRecorder      recorder;
+            Cpu6502Registers       registers = { .a = 0x11, .x = 0x22, .y = 0x33, .p = 0x30 };
+            const CallStackFrame * frame     = nullptr;
+
+
+
+            recorder.SetPeek             ([&memory] (Word address) { return memory[address]; });
+            recorder.SetSoftStackLocator ([] { return std::optional<Word> (kRc0); });
+            recorder.SetRegisterReader   ([&registers] { return registers; });
+
+            memory[kRc0]     = 0x00;
+            memory[kRc0 + 1] = 0x9F;
+            memory[kRc0 + 4] = 0x44;
+
+            recorder.Begin         (0x0800, kJsr);
+            recorder.OnInstruction (0x0800, 0xFF, kJsr);
+            recorder.OnInstruction (0x0900, 0xFD, 0xEA);
+
+            Assert::AreEqual ((size_t) 1, recorder.GetFrames().size());
+            frame = &recorder.GetFrames().back();
+
+            Assert::IsTrue   (frame->softStackPointer == (Word) 0x9F00, L"RS0 at the call");
+            Assert::IsTrue   (frame->registers.has_value());
+            Assert::AreEqual ((Byte) 0x11, frame->registers->a);
+            Assert::AreEqual ((Byte) 0x33, frame->registers->y);
+            Assert::AreEqual ((Byte) 0x44, frame->registers->rc[4], L"RC4");
+        }
+
+
+        TEST_METHOD (ACallStoresNoRs0WithoutLlvmMosInfo)
+        {
+            std::vector<Byte>   memory (0x10000);
+            CallStackRecorder   recorder;
+
+
+
+            recorder.SetPeek             ([&memory] (Word address) { return memory[address]; });
+            recorder.SetSoftStackLocator ([] { return std::optional<Word>(); });
+
+            recorder.Begin         (0x0800, kJsr);
+            recorder.OnInstruction (0x0800, 0xFF, kJsr);
+            recorder.OnInstruction (0x0900, 0xFD, 0xEA);
+
+            Assert::IsFalse (recorder.GetFrames().back().softStackPointer.has_value());
+            Assert::IsFalse (recorder.GetFrames().back().registers.has_value());
+        }
+
+
+        //  A copy of the record at a keyframe, which a rebuild from history
+        //  starts from, keeps each call's RS0 and registers.
+        TEST_METHOD (ACopyOfTheRecordKeepsEachCallsRs0)
+        {
+            CallRecord         record;
+            CallRecord         actual;
+            CallStackFrame     frame;
+            std::vector<Byte>  packed;
+            CallRegisters      registers;
+
+
+
+            registers.a      = 0x5A;
+            registers.rc[31] = 0x7E;
+
+            frame.softStackPointer = (Word) 0x9E40;
+            frame.registers        = registers;
+            record.isActive        = true;
+            record.frames          = { frame, CallStackFrame() };
+
+            CallRecordCopies::Pack (record, packed);
+            Assert::AreEqual (S_OK, CallRecordCopies::Unpack (packed, actual));
+
+            Assert::AreEqual ((size_t) 2, actual.frames.size());
+            Assert::IsTrue   (actual.frames[0].softStackPointer == (Word) 0x9E40);
+            Assert::AreEqual ((Byte) 0x5A, actual.frames[0].registers->a);
+            Assert::AreEqual ((Byte) 0x7E, actual.frames[0].registers->rc[31]);
+            Assert::IsFalse  (actual.frames[1].softStackPointer.has_value());
         }
 
 

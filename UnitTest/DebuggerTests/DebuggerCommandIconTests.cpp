@@ -1,6 +1,8 @@
 #include "Pch.h"
 
+#include "Ui/Debugger/CommandBarController.h"
 #include "Ui/Debugger/DebuggerCommands.h"
+#include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Ui/Debugger/DebuggerIcons.h"
 
 #include "CppUnitTest.h"
@@ -148,9 +150,6 @@ namespace DebuggerCommandIconTests
                 { DebuggerCommands::kStepInto,     &DebuggerIcons::s_kStepInto     },
                 { DebuggerCommands::kStepOver,     &DebuggerIcons::s_kStepOver     },
                 { DebuggerCommands::kStepOut,      &DebuggerIcons::s_kStepOut      },
-                { DebuggerCommands::kStepBackInto, &DebuggerIcons::s_kStepBackInto },
-                { DebuggerCommands::kStepBackOver, &DebuggerIcons::s_kStepBackOver },
-                { DebuggerCommands::kStepBackOut,  &DebuggerIcons::s_kStepBackOut  },
             };
 
 
@@ -164,6 +163,38 @@ namespace DebuggerCommandIconTests
                 Assert::AreEqual (size_t (1), CountLayers (*each.icon, true));
                 Assert::AreEqual (size_t (0), CountLayers (*each.icon, false));
             }
+        }
+
+
+
+        //  Each reverse button is its forward icon inside a faint violet rewind
+        //  circle that fills the button.
+        TEST_METHOD (ReverseStepsAreBlueArrowsInARewindCircle)
+        {
+            struct Case { int id; const DxuiVectorIcon * icon; };
+
+            Case  cases[] =
+            {
+                { DebuggerCommands::kStepBackInto,    &DebuggerIcons::s_kStepBackInto },
+                { DebuggerCommands::kStepBackOver,    &DebuggerIcons::s_kStepBackOver },
+                { DebuggerCommands::kStepBackOut,     &DebuggerIcons::s_kStepBackOut  },
+                { DebuggerCommands::kReverseContinue, &DebuggerIcons::s_kReverseRun   },
+            };
+
+
+
+            for (const Case & each : cases)
+            {
+                DxuiToolbar::Entry  entry = FindEntry (each.id);
+
+                Assert::IsTrue   (IsIcon (entry.vectorIcon, *each.icon));
+                Assert::IsTrue   (entry.fillsButton);
+                Assert::AreEqual (size_t (2), CountLayers (*each.icon, true));
+                Assert::AreEqual (0xFF9B6BFFu, each.icon->layers[0].color);
+                Assert::AreEqual (0xFF5B21B6u, each.icon->layers[0].colorOnLight);
+            }
+
+            Assert::AreEqual (s_kDarkBlue, FindEntry (DebuggerCommands::kStepBackInto).getAccent());
         }
 
 
@@ -244,6 +275,53 @@ namespace DebuggerCommandIconTests
 
             Assert::IsTrue (entry.vectorIcon == nullptr);
             Assert::IsFalse (static_cast<bool> (entry.getVectorIcon));
+        }
+
+
+
+        TEST_METHOD (TheTraceSwitchIsOffWhileHistoryRecords)
+        {
+            DebuggerViewSnapshot  snapshot;
+
+
+
+            snapshot.history.isRecording = true;
+            Assert::IsFalse (CommandBarController::IsEnabled (DebuggerCommands::kTrace, &snapshot, false, false));
+
+            snapshot.history.isRecording = false;
+            Assert::IsTrue  (CommandBarController::IsEnabled (DebuggerCommands::kTrace, &snapshot, false, false));
+        }
+
+
+
+        TEST_METHOD (TheTraceTipReadsThatHistoryRecordsTheTrace)
+        {
+            DebuggerCommands::Handlers  handlers;
+            bool                        isEnabled = false;
+            std::wstring                tip;
+
+
+
+            handlers.isEnabled = [&isEnabled] (int) { return isEnabled; };
+
+            static std::vector<std::unique_ptr<DebuggerCommands>>  s_commands;
+
+            s_commands.push_back (std::make_unique<DebuggerCommands> (std::move (handlers)));
+
+            for (const DxuiToolbar::Entry & entry : s_commands.back()->BuildEntries())
+            {
+                if (entry.command != nullptr && entry.command->id == DebuggerCommands::kTrace)
+                {
+                    tip = entry.command->GetTipText();
+                    Assert::IsTrue (tip.find (DebuggerCommands::kpszTraceInHistoryTip) != std::wstring::npos, L"unavailable: the reason");
+
+                    isEnabled = true;
+                    tip       = entry.command->GetTipText();
+                    Assert::IsTrue (tip.find (DebuggerCommands::kpszTraceInHistoryTip) == std::wstring::npos, L"available: what it does");
+                }
+            }
+
+            Assert::IsFalse (tip.empty(), L"the bar has the Trace switch");
         }
     };
 }

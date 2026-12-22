@@ -194,7 +194,7 @@ namespace DebuggerMenuBarTests
 
         //  Help held only Colors, which each pane's info button replaced, so
         //  there is no Help menu.
-        TEST_METHOD (MenuBarHoldsFileEditMachineViewDebugAndTools)
+        TEST_METHOD (MenuBarHoldsFileEditMachineViewDebugToolsAndHelp)
         {
             CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
             MenuBarHost    host;
@@ -210,13 +210,14 @@ namespace DebuggerMenuBarTests
                 titles.push_back (item.label);
             }
 
-            Assert::AreEqual (6, (int) titles.size());
+            Assert::AreEqual (7, (int) titles.size());
             Assert::AreEqual (std::wstring (L"&File"),    titles[0]);
             Assert::AreEqual (std::wstring (L"&Edit"),    titles[1]);
             Assert::AreEqual (std::wstring (L"&Machine"), titles[2]);
             Assert::AreEqual (std::wstring (L"&View"),    titles[3]);
             Assert::AreEqual (std::wstring (L"&Debug"),   titles[4]);
             Assert::AreEqual (std::wstring (L"&Tools"),   titles[5]);
+            Assert::AreEqual (std::wstring (L"&Help"),    titles[6]);
         }
 
 
@@ -310,7 +311,7 @@ namespace DebuggerMenuBarTests
 
             window.OnCreate();
 
-            for (const wchar_t * label : { L"Reset", L"Power cycle" })
+            for (const wchar_t * label : { L"Reset", L"Power cycle", L"Reboot" })
             {
                 const DxuiPopupMenuItem  * row = MenuRows::GetRow (window.GetMenuBarItems(), L"&Machine", label);
 
@@ -320,9 +321,10 @@ namespace DebuggerMenuBarTests
                 row->command->dispatch();
             }
 
-            Assert::AreEqual (2, (int) host.emulatorCommands.size());
+            Assert::AreEqual (3, (int) host.emulatorCommands.size());
             Assert::AreEqual ((int) IDM_MACHINE_RESET,      host.emulatorCommands[0]);
             Assert::AreEqual ((int) IDM_MACHINE_POWERCYCLE, host.emulatorCommands[1]);
+            Assert::AreEqual ((int) IDM_MACHINE_REBOOT,     host.emulatorCommands[2]);
         }
 
 

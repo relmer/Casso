@@ -76,8 +76,9 @@ struct FormattedImage
 //  FormattedLine
 //
 //  One block of the update dialog's body. `headingLevel` is 1-4 for a
-//  heading and 0 otherwise; `indentLevel` is a bullet's nesting depth. An
-//  Image line has no runs; `image` describes it.
+//  heading and 0 otherwise; `indentLevel` is a bullet's nesting depth, and
+//  `number` is a numbered item's number, 0 for a bullet. An Image line has no
+//  runs, and `image` has its source and size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,6 +87,7 @@ struct FormattedLine
     FormattedLineKind          kind         = FormattedLineKind::Paragraph;
     int                        headingLevel = 0;
     int                        indentLevel  = 0;
+    int                        number       = 0;
     std::vector<FormattedRun>  runs;
     FormattedImage             image;
 };
@@ -99,7 +101,8 @@ struct FormattedLine
 //  ReleaseNotesFormatter
 //
 //  Turns the markdown subset the release notes use into styled lines:
-//  headings, nested bullets, paragraphs, bold, code, links and images. Syntax
+//  headings, nested bullets, numbered items, paragraphs, bold, code, links
+//  and images. Syntax
 //  outside the subset is kept as plain text, except HTML tags and comments,
 //  which draw nothing and are dropped.
 //

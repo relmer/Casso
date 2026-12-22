@@ -289,6 +289,86 @@ public:
     }
 
 
+    //  BOTH OF A SIDER'S DRIVES ARE LISTED, as hard disks.
+    TEST_METHOD (Collect_SiderListsBothDrives)
+    {
+        MachineConfig  config;
+        SlotConfig     sider;
+
+
+
+        sider.slot   = 7;
+        sider.device = kpszSiderCardDevice;
+        sider.ports.resize (2);
+        sider.ports[0].device = kpszSider20Device;
+        sider.ports[1].device = kpszSider10Device;
+        config.slots = { sider };
+
+        auto  drives = DeskDrivePlan::Collect (config, 0, false);
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+
+        for (int i = 0; i < 2; i++)
+        {
+            Assert::IsTrue   (drives[i].model == M::Sider);
+            Assert::AreEqual (7, drives[i].slot);
+            Assert::AreEqual (i, drives[i].drive);
+            Assert::IsTrue   (DeskDrivePlan::GetClass (drives[i].model) == DeskDriveClass::HardDisk);
+        }
+    }
+
+
+    //  A SIDER IS A NARROW TOWER: it stands on the left, beside the machine,
+    //  with the Disk II pair under the monitor.
+    TEST_METHOD (TwoFloppiesAndASider_SiderOnTheLeft)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::DiskII, 6, 1 }, { M::Sider, 7, 0 } },
+                                           P::Auto, P::Desk, kMonitorII);
+
+
+
+        Assert::AreEqual (86.0f, DeskDrivePlan::GetCaseWidthMm (M::Sider), 0.01f);
+        Assert::IsTrue   (DeskDrivePlan::GetClass (M::Sider) == DeskDriveClass::HardDisk);
+        Assert::IsTrue   (Find (plan, M::DiskII, 0).spot == S::UnderMonitor);
+        Assert::IsTrue   (Find (plan, M::Sider, 0).spot == S::LeftStack);
+    }
+
+
+    //  Two Sider towers share a level of the left stack, side by side, above
+    //  a ProFile; on the drive bar they stack.
+    TEST_METHOD (TwoSiders_SideBySideOnTheDesk)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::Sider, 7, 0 }, { M::Sider, 7, 1 }, { M::ProFile, 4, 0 } },
+                                           P::Auto, P::Desk, kMonitorII);
+        auto  bar  = DeskDrivePlan::Place ({ { M::Sider, 7, 0 }, { M::Sider, 7, 1 } }, P::Auto, P::Bar, kMonitorII);
+
+
+
+        Assert::IsTrue   (DeskDrivePlan::IsTower (M::Sider));
+        Assert::IsTrue   (Find (plan, M::Sider, 0).spot == S::LeftStack);
+        Assert::IsTrue   (Find (plan, M::Sider, 1).spot == S::LeftStack);
+        Assert::AreEqual (0, Find (plan, M::ProFile).level);
+        Assert::AreEqual (1, Find (plan, M::Sider, 0).level);
+        Assert::AreEqual (1, Find (plan, M::Sider, 1).level, L"beside drive 1, not on top of it");
+
+        Assert::AreEqual (0, Find (bar, M::Sider, 0).level);
+        Assert::AreEqual (1, Find (bar, M::Sider, 1).level);
+    }
+
+
+    //  A Sider's hard disks go to the drive bar with the other hard disks.
+    TEST_METHOD (SiderOnTheBar_WhenHardDisksAreOnTheBar)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0 }, { M::Sider, 7, 0 }, { M::Sider, 7, 1 } },
+                                           P::Auto, P::Bar, kMonitorII);
+
+
+
+        Assert::IsTrue (Find (plan, M::Sider, 0).spot == S::DriveBar);
+        Assert::IsTrue (Find (plan, M::Sider, 1).spot == S::DriveBar);
+    }
+
+
     //  THE //C'S DRIVE 1 IS BUILT IN; its drive 2 is on the port.
     TEST_METHOD (Collect_TheCsFirstDriveIsBuiltIn)
     {

@@ -1266,6 +1266,96 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskScene::RenderOcclusion
+//
+//  The camera's view of the opaque bodies, depth only, for the
+//  screen-space ambient occlusion the color pass reads. The draws are the
+//  color pass's, with the same matrices and viewport, so the pixels line up.
+//
+//  The projection passed to the renderer is the one viewProj actually ends
+//  in, recovered as the inverse view times viewProj, so it matches the
+//  matrices the draws use whatever pan or zoom went into them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DeskScene::RenderOcclusion (const D3D11_VIEWPORT & viewport, int width, int height)
+{
+    HRESULT   hr            = S_OK;
+    HRESULT   hrEnd         = S_OK;
+    float     mvp[16]       = {};
+    float     tiltWorld[16] = {};
+    float     invView[16]   = {};
+    float     proj[16]      = {};
+    float     invProj[16]   = {};
+    bool      inverted      = false;
+    bool      begun         = false;
+
+
+
+    inverted = SceneCamera::Inverse44 (m_comp.view, invView);
+    CBRA (inverted);
+
+    SceneCamera::Mul44 (invView, m_comp.viewProj, proj);
+
+    inverted = SceneCamera::Inverse44 (proj, invProj);
+    CBRA (inverted);
+
+    hr = m_renderer.BeginOcclusionPass (width, height);
+    CHRA (hr);
+
+    begun = true;
+
+    SceneCamera::Mul44 (m_comp.monitorWorld, m_comp.viewProj, mvp);
+
+    hr = m_renderer.DrawStatic (m_monitorOpaqueMesh,
+                                m_monitor.OpaqueVerts().data(),
+                                m_monitor.OpaqueVerts().size(),
+                                m_geometryRev, mvp, false, viewport, true);
+    CHRA (hr);
+
+    if (!m_monitor.TiltableVerts().empty())
+    {
+        BuildTiltedMonitorWorld (m_comp, tiltWorld);
+        SceneCamera::Mul44 (tiltWorld, m_comp.viewProj, mvp);
+
+        hr = m_renderer.DrawStatic (m_monitorTiltMesh,
+                                    m_monitor.TiltableVerts().data(),
+                                    m_monitor.TiltableVerts().size(),
+                                    m_geometryRev, mvp, false, viewport, true);
+        CHRA (hr);
+    }
+
+    hr = DrawDrives (m_comp, viewport);
+    CHRA (hr);
+
+    hr = DrawRecorder (m_comp, viewport);
+    CHRA (hr);
+
+    hr = DrawExtras (m_comp, viewport);
+    CHRA (hr);
+
+Error:
+    // Ended on every exit, so after a failed draw the pre-pass's depth isn't
+    // bound in place of the caller's target.
+    if (begun)
+    {
+        hrEnd = m_renderer.EndOcclusionPass (proj, invProj);
+
+        if (SUCCEEDED (hr))
+        {
+            hr = hrEnd;
+        }
+    }
+
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskScene::RenderShadowMaps
 //
 //  One depth pass per room light, every device drawn into the same map so the
@@ -2731,6 +2821,16 @@ HRESULT DeskScene::RenderPlate (const D3D11_VIEWPORT & viewport, int width, int 
     hr = RenderEnvironment (m_comp);
     CHRA (hr);
 
+    // Then the ambient occlusion, from the camera's view of the same bodies.
+    // Glass only, there are no bodies to darken.
+    if (!glassOnly)
+    {
+        hr = RenderOcclusion (viewport, width, height);
+        CHRA (hr);
+    }
+
+    m_renderer.SetOcclusionEnabled (!glassOnly);
+
     // Behind the picture first.
     rawPlate = m_backPlateRtv.Get();
     m_context->OMSetRenderTargets (1, &rawPlate, nullptr);
@@ -2989,6 +3089,9 @@ Error:
     // the scene would simply vanish. A no-op when Begin declined.
     hrEnd = m_renderer.EndMultisampledScene();
     IGNORE_RETURN_VALUE (hrEnd, S_OK);
+
+    // Off again, so a draw into any other target doesn't read it.
+    m_renderer.SetOcclusionEnabled (false);
 
     return hr;
 }
@@ -3605,7 +3708,7 @@ HRESULT DeskScene::DrawDiskLabels (const DeskSceneComposition & comp, const D3D1
                                     m_diskLabelVerts[drive].data(),
                                     m_diskLabelVerts[drive].size(),
                                     m_diskLabelRev, comp.viewProj, true, viewport,
-                                    drive != kTipLabel && drive < kFirstExtraLabel, false);
+                                    drive != kTipLabel, false);
 
         m_renderer.SetContentSrv (nullptr);
         CHRA (hr);

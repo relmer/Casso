@@ -312,7 +312,7 @@ std::vector<LinkBootstrapChoices::Port> CassoLinkBootstrapDialog::GetPorts() con
         return { LinkBootstrapChoices::Port::Cassette };
     }
 
-    return { LinkBootstrapChoices::Port::SuperSerialCard, LinkBootstrapChoices::Port::AppleIIcSerial, LinkBootstrapChoices::Port::Cassette };
+    return { LinkBootstrapChoices::Port::SuperSerialCard, LinkBootstrapChoices::Port::AppleIIcSerial, LinkBootstrapChoices::Port::AppleIIgsModem, LinkBootstrapChoices::Port::Cassette };
 }
 
 
@@ -348,6 +348,7 @@ void CassoLinkBootstrapDialog::OnCreate()
     {
         labels.push_back (port == LinkBootstrapChoices::Port::SuperSerialCard ? L"Super Serial Card"
                         : port == LinkBootstrapChoices::Port::AppleIIcSerial  ? L"Apple //c serial port"
+                        : port == LinkBootstrapChoices::Port::AppleIIgsModem  ? L"Apple IIgs modem port"
                         :                                                       L"Cassette input");
     }
 
@@ -489,7 +490,7 @@ void CassoLinkBootstrapDialog::ChooseDetail (int index)
 void CassoLinkBootstrapDialog::ShowChoices()
 {
     std::vector<LinkBootstrapSteps::Step>  steps  = LinkBootstrapSteps::Build (m_choices, m_cassette);
-    bool                                   serial = m_choices.port != LinkBootstrapChoices::Port::Cassette;
+    bool                                   serial = m_choices.port == LinkBootstrapChoices::Port::SuperSerialCard || m_choices.port == LinkBootstrapChoices::Port::AppleIIcSerial;
     bool                                   port1  = m_choices.port == LinkBootstrapChoices::Port::AppleIIcSerial && m_choices.iicPort == 1;
 
 

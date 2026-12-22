@@ -80,7 +80,7 @@ void ImageSearch::Search (
             }
 
             entry.name      = AppleFileName::ToDisplay (file.name);
-            entry.sizeBytes = file.hasEofBytes ? file.eofBytes : (uint64_t) file.sizeUnits * CatalogModel::GetUnitBytes (kind);
+            entry.sizeBytes = file.hasEofBytes ? file.eofBytes : (uint64_t) file.sizeUnits * CatalogModel::GetUnitBytes (file, kind);
 
             //  A file system's dates are wall-clock times, stored as if UTC.
             facts.name      = entry.name;

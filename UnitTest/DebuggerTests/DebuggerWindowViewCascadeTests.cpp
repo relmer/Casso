@@ -141,8 +141,15 @@ namespace DebuggerViewCascadeTests
             Assert::IsTrue    (cascade->kind == DxuiPopupMenuItem::Kind::Submenu, label.c_str());
             Assert::AreEqual  (rows.size(), cascade->children.size(), label.c_str());
 
+            //  An empty row is a separator.
             for (size_t i = 0; i < rows.size(); i++)
             {
+                if (rows[i].empty())
+                {
+                    Assert::IsTrue (cascade->children[i].kind == DxuiPopupMenuItem::Kind::Separator, label.c_str());
+                    continue;
+                }
+
                 Assert::AreEqual (rows[i], cascade->children[i].command->label);
             }
         }
@@ -201,7 +208,7 @@ namespace DebuggerViewCascadeTests
             window.SetSnapshotForTest (snapshot);
             window.SetWindowMenus();
 
-            AssertCascade (GetView (window), L"Device panels", { L"Disk II", L"Keyboard", L"Video", L"Mockingboard", L"MMU" });
+            AssertCascade (GetView (window), L"Device panels", { L"MMU", L"", L"Disk II", L"", L"Keyboard", L"", L"Video", L"", L"Mockingboard" });
 
             {
                 std::vector<DxuiPopupMenuItem>  view  = GetView (window);
@@ -246,7 +253,7 @@ namespace DebuggerViewCascadeTests
             {
                 L"Disassembly", L"Source files", L"Call stack", L"Breakpoints", L"Bookmarks", L"User symbols", L"Machine symbols", L"Step filters",
                 L"-",
-                L"Registers", L"Stack", L"Watches", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
+                L"Registers", L"Stack", L"Autos", L"Watches", L"Memory", L"Data ranges", L"Heat map", L"Heat map ranges",
                 L"-",
                 L"Console", L"Trace", L"Profiler",
                 L"-",

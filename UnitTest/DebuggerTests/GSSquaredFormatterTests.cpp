@@ -206,6 +206,32 @@ namespace DebuggerTests
             AssertMatchesFixture (reply, "breakpoints.txt");
         }
 
+        TEST_METHOD (BreakpointList_ListsEveryAddressOfALineBreakpoint)
+        {
+            Reply                     reply;
+            BreakpointListData        data;
+            BreakpointInfo            line;
+            std::vector<std::string>  lines;
+
+
+
+            line.id             = 0;
+            line.address        = 0x20FA;
+            line.last           = 0x20FA;
+            line.moreAddresses  = { 0x2101 };
+            data.breakpoints    = { line };
+            reply.verb          = DebugVerb::ListBreakpoints;
+            reply.data          = data;
+
+            GSSquaredFormatter::Format (reply);
+
+            lines = reply.text;
+
+            Assert::AreEqual ((size_t) 2, lines.size());
+            Assert::IsTrue   (lines[1].find (", ") != std::string::npos, TextEncoding::NarrowToWide (lines[1]).c_str());
+            Assert::IsTrue   (lines[1].find ("20FA") != std::string::npos && lines[1].find ("2101") != std::string::npos, TextEncoding::NarrowToWide (lines[1]).c_str());
+        }
+
         //  What GSSquared's own list has no column for follows the entry, so a
         //  disabled or conditional entry does not list like a plain one.
         TEST_METHOD (BreakpointList_ShowsStateHitsAndCondition)

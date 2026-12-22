@@ -46,7 +46,6 @@ class InspectorDialogs;
 class InspectorTooltips;
 class SelectionPart;
 class ScreenNotes;
-class WalkthroughPart;
 class ViewTables;
 class TrackColumn;
 class FilesView;
@@ -148,10 +147,10 @@ protected:
     void  OnCreate      () override;
     void  OnWindowClose () override;
 
-    DxuiMessageResult  OnSysCommand (UINT command) override;
-    DxuiMessageResult  OnKeyUp      (WPARAM vk, LPARAM lParam) override;
-    DxuiMessageResult  OnRButtonUp  (WPARAM wParam, LPARAM lParam) override;
-    DxuiMessageResult  OnCopyData   (WPARAM sender, LPARAM data) override;
+    DxuiMessageResult  OnSysCommand  (UINT command) override;
+    DxuiMessageResult  OnWindowKeyUp (WPARAM vk, LPARAM lParam) override;
+    DxuiMessageResult  OnRButtonUp   (WPARAM wParam, LPARAM lParam) override;
+    DxuiMessageResult  OnCopyData    (WPARAM sender, LPARAM data) override;
 
 private:
     //  IInspectorComponentHost, through which the components call the window.
@@ -217,7 +216,7 @@ private:
 
 
 
-    RECT          GetWalkthroughArea (WalkthroughArea area) const;
+    RECT          GetWalkthroughArea (int area) const;
     void          UpdateControls     ();
     void          SyncEditFocus      ();
     bool          IsViewFocused      () const;
@@ -246,7 +245,7 @@ private:
     std::unique_ptr<ViewTables>           m_tables;
     std::unique_ptr<SelectionPart>        m_selection;
     std::unique_ptr<ScreenNotes>          m_notes;
-    std::unique_ptr<WalkthroughPart>      m_walkthrough;
+    DxuiWalkthrough                       m_walkthrough;
     std::unique_ptr<InspectorTooltips>    m_tooltips;
     std::unique_ptr<InspectorCommandSet>  m_commandSet;
     vector<IInspectorComponent *>         m_components;

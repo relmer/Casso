@@ -7,6 +7,8 @@
 
 class HistoryOptionsPage;
 class DisassemblyOptionsPage;
+class CDebuggingOptionsPage;
+class WalkthroughOptionsPage;
 
 
 
@@ -25,6 +27,9 @@ struct DebuggerOptions
 {
     ReverseOptions      reverse;
     DisassemblyOptions  disassembly;
+    bool                isCc65NoticeShown = true;
+    bool                autoWalkthroughs  = true;
+    bool                resetWalkthroughs = false;
 };
 
 
@@ -36,7 +41,8 @@ struct DebuggerOptions
 //  DebuggerOptionsSheet
 //
 //  Tools > Options in the debugger: tabs, as Casso's Settings sheet has,
-//  with a History page and a Disassembly page. OK returns both pages'
+//  with a General page, a History page, a Disassembly page and a C
+//  debugging page. OK returns both pages'
 //  settings and the host applies them; Cancel and the close box change
 //  nothing.
 //
@@ -55,6 +61,8 @@ public:
 
     HistoryOptionsPage      * GetHistoryPage     () const { return m_history;     }
     DisassemblyOptionsPage  * GetDisassemblyPage () const { return m_disassembly; }
+    CDebuggingOptionsPage   * GetCDebuggingPage  () const { return m_cDebugging;  }
+    WalkthroughOptionsPage  * GetGeneralPage     () const { return m_general;     }
     DebuggerOptions           GetOptions         () const;
 
 protected:
@@ -72,4 +80,6 @@ private:
     std::optional<DebuggerOptions>  m_chosen;
     HistoryOptionsPage            * m_history     = nullptr;
     DisassemblyOptionsPage        * m_disassembly = nullptr;
+    CDebuggingOptionsPage         * m_cDebugging  = nullptr;
+    WalkthroughOptionsPage        * m_general     = nullptr;
 };

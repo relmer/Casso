@@ -12,11 +12,29 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void FieldDialogPanel::Add (DxuiLabel & label, IDxuiControl & field)
+void FieldDialogPanel::Add (DxuiLabel & label, IDxuiControl & field, int rowDip)
 {
-    m_rows.push_back ({ &label, &field });
+    m_rows.push_back ({ &label, &field, rowDip });
     Adopt (label);
     Adopt (field);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FieldDialogPanel::Add (with a button)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FieldDialogPanel::Add (DxuiLabel & label, IDxuiControl & field, IDxuiControl & button, int buttonDip)
+{
+    m_rows.push_back ({ &label, &field, kRowDip, &button, buttonDip });
+    Adopt (label);
+    Adopt (field);
+    Adopt (button);
 }
 
 
@@ -73,7 +91,7 @@ int FieldDialogPanel::GetLabelDip() const
 
 
 
-    for (const auto & [label, field] : m_rows)
+    for (const auto & [label, field, rowDip, button, buttonDip] : m_rows)
     {
         float    oneLine   = 0.0f;
         float    height    = 0.0f;
@@ -133,11 +151,25 @@ void FieldDialogPanel::Layout (const RECT & boundsDip, const DxuiDpiScaler & sca
         y += scaler.ToPx ((int) heightDip + 1) + gap;
     }
 
-    for (const auto & [label, field] : m_rows)
+    for (const auto & [label, field, rowDip, button, buttonDip] : m_rows)
     {
-        label->Layout (RECT { boundsDip.left, y, split, y + row }, scaler);
-        field->Layout (RECT { split, y, boundsDip.right, y + row }, scaler);
-        y += row + gap;
+        int  height = (rowDip == kRowDip) ? row : scaler.ToPx (rowDip);
+        int  right  = (button != nullptr) ? boundsDip.right - scaler.ToPx (buttonDip) - gap : boundsDip.right;
+
+        if (!field->IsVisible())
+        {
+            continue;
+        }
+
+        label->Layout (RECT { boundsDip.left, y, split, y + height }, scaler);
+        field->Layout (RECT { split, y, right, y + height }, scaler);
+
+        if (button != nullptr)
+        {
+            button->Layout (RECT { right + gap, y, boundsDip.right, y + height }, scaler);
+        }
+
+        y += height + gap;
     }
 
     if (m_error != nullptr)

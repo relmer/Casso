@@ -295,6 +295,21 @@ public:
     }
 
 
+    TEST_METHOD (TheSwitchBarDocksBelowTheDrivesAndAboveTheStatusBar)
+    {
+        DxuiSurface     status;
+        DxuiSurface     switches;
+        DxuiSurface     drive;
+        IDxuiControl  * bands[ChromeBandLayout::kBottomBandCount] = {};
+
+        ChromeBandLayout::GetBottomBands (status, switches, drive, bands);
+
+        Assert::IsTrue (bands[0] == &status,   L"the status bar is at the very bottom");
+        Assert::IsTrue (bands[1] == &switches, L"the //c strip is directly above it");
+        Assert::IsTrue (bands[2] == &drive,    L"and the drives are above the strip");
+    }
+
+
     TEST_METHOD (StatusBand_ScalesWithTheDpi_ZeroWhenOff)
     {
         ChromeBandInputs  inputs = Typical();

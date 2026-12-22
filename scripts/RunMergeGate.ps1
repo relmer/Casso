@@ -5,25 +5,28 @@
     and the unit suite under Debug AddressSanitizer.
 
 .DESCRIPTION
-    By default the independent steps overlap. The style sweep runs beside
-    everything else, the x64 builds go first so their tests run while the
-    ARM64 configurations build, and the AddressSanitizer build and its unit
-    run go beside the ARM64 builds. The unit suites are sharded across
-    processes by RunTests.ps1.
+    By default the independent steps overlap. Each step starts when the steps
+    it needs have passed: a test run needs its build, and the ARM64 builds
+    need the x64 builds. Every test step needs fetch-fixtures, which
+    downloads the ROMs and disks this checkout lacks. The style sweep needs nothing. At most -MaxBuilds
+    builds run at once, because concurrent builds have run out of commit
+    memory (C3859, C1060, or a linker that runs out of heap). The unit
+    suites are sharded across processes by RunTests.ps1.
 
     -Serial runs every step in one process after another, and the unit suites
     in one vstest process each. Use it when a parallel run runs out of
     commit memory (C3859, C1060, or a linker that runs out of heap), or to
     rule out two steps interfering.
 
-    The scenario suites run one after the other in both modes, since both
-    boot guests from the same fetched disks.
-
     Each step writes a log to the output directory. The gate stops when a
     step fails and prints which.
 
 .PARAMETER Serial
     One step at a time, unit suites unsharded.
+
+.PARAMETER MaxBuilds
+    How many builds may run at once. Default: 2. Raise it only on a machine
+    that has the commit memory; a lower value is safe.
 
 .PARAMETER OutputDirectory
     Where the step logs go. Default: %TEMP%\CassoMergeGate\<time>.
@@ -33,6 +36,9 @@
 #>
 param(
     [switch]$Serial,
+
+    [ValidateRange(1, 8)]
+    [int]$MaxBuilds = 2,
 
     [string]$OutputDirectory
 )
@@ -47,6 +53,10 @@ if (-not $OutputDirectory) {
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 
+#  Every test run in the gate writes its TRX files and results CSV here, next
+#  to the step logs.
+$env:CASSO_TEST_RESULTS_DIR = $OutputDirectory
+
 $shardArg = $Serial ? @('-Serial') : @()
 
 #
@@ -54,70 +64,97 @@ $shardArg = $Serial ? @('-Serial') : @()
 #  can run as background jobs in parallel mode and in sequence in serial mode.
 #
 function New-Step {
-    param([string]$Name, [string]$Script, [string[]]$Arguments)
+    param([string]$Name, [string]$Script, [string[]]$Arguments, [string[]]$Needs = @(), [switch]$IsBuild)
 
-    [pscustomobject]@{ Name = $Name; Script = (Join-Path $PSScriptRoot $Script); Arguments = $Arguments }
+    [pscustomobject]@{ Name = $Name; Script = (Join-Path $PSScriptRoot $Script); Arguments = $Arguments; Needs = $Needs; IsBuild = [bool] $IsBuild }
 }
 
-$style        = New-Step 'style-tree'       'CheckStyle.ps1' @('-Mode', 'Tree')
-$buildX64Dbg  = New-Step 'build-x64-debug'  'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis')
-$buildX64Rel  = New-Step 'build-x64-release' 'Build.ps1'     @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild')
-$buildArmDbg  = New-Step 'build-arm64-debug' 'Build.ps1'     @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly')
-$buildArmRel  = New-Step 'build-arm64-release' 'Build.ps1'   @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly')
-$testsDbg     = New-Step 'tests-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg)
-$testsRel     = New-Step 'tests-release'    'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg)
-$buildAsan    = New-Step 'build-asan'       'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize')
-$scenario     = New-Step 'scenario-debug'   'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg)
-$asanTests    = New-Step 'tests-asan'       'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg)
-
-#
-#  Stages run one after another; the steps inside a stage run at the same
-#  time. Serial mode flattens them into one step per stage.
-#
-$stages = @(
-    , @($style, $buildX64Dbg)
-    , @($buildX64Rel, $testsDbg)
-    , @($buildArmDbg, $testsRel, $scenario, $buildAsan)
-    , @($buildArmRel, $asanTests)
+#  Listed so each step follows the steps it needs: that is the order serial
+#  mode runs them in, and the order parallel mode starts builds in when the
+#  -MaxBuilds cap leaves a choice. The x64 builds go first: the scenario suite
+#  waits for x64 Debug, and the ASan unit run would slow them.
+$steps = @(
+    (New-Step 'style-tree'          'CheckStyle.ps1' @('-Mode', 'Tree'))
+    (New-Step 'fetch-fixtures'      'EnsureTestFixtures.ps1' @('-Scenario'))
+    (New-Step 'build-x64-debug'     'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'x64',   '-Target', 'Rebuild', '-RunCodeAnalysis') -IsBuild)
+    (New-Step 'build-x64-release'   'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'x64',   '-Target', 'Rebuild') -IsBuild)
+    (New-Step 'build-asan'          'Build.ps1'      @('-Configuration', 'Debug', '-Platform', 'x64', '-Sanitize') -IsBuild)
+    (New-Step 'tests-debug'         'RunTests.ps1'   (@('-Configuration', 'Debug') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
+    (New-Step 'scenario-debug'      'RunTests.ps1'   (@('-Configuration', 'Debug', '-Scenario') + $shardArg) -Needs 'build-x64-debug', 'fetch-fixtures')
+    (New-Step 'tests-asan'          'RunTests.ps1'   (@('-Configuration', 'Debug', '-Sanitize') + $shardArg) -Needs 'build-asan', 'fetch-fixtures')
+    (New-Step 'tests-release'       'RunTests.ps1'   (@('-Configuration', 'Release') + $shardArg) -Needs 'build-x64-release', 'fetch-fixtures')
+    (New-Step 'build-arm64-debug'   'Build.ps1'      @('-Configuration', 'Debug',   '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
+    (New-Step 'build-arm64-release' 'Build.ps1'      @('-Configuration', 'Release', '-Platform', 'ARM64', '-Target', 'Rebuild', '-ProgramsOnly') -Needs 'build-x64-debug', 'build-x64-release' -IsBuild)
 )
-
-if ($Serial) {
-    $stages = @($stages | ForEach-Object { $_ } | ForEach-Object { , @($_) })
-}
 
 $gateTimer = [System.Diagnostics.Stopwatch]::StartNew()
 $failed    = $null
 
-foreach ($stage in $stages) {
-    $running = foreach ($step in $stage) {
-        $log = Join-Path $OutputDirectory "$($step.Name).log"
+function Start-GateStep {
+    param($Step)
 
-        [pscustomobject]@{
-            Step    = $step
-            Log     = $log
-            Timer   = [System.Diagnostics.Stopwatch]::StartNew()
-            Process = Start-Process -FilePath 'pwsh' -WorkingDirectory $repoRoot -NoNewWindow -PassThru `
-                                    -ArgumentList (@('-NoProfile', '-File', "`"$($step.Script)`"") + $step.Arguments) `
-                                    -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    $log = Join-Path $OutputDirectory "$($Step.Name).log"
+
+    [pscustomobject]@{
+        Step    = $Step
+        Log     = $log
+        Timer   = [System.Diagnostics.Stopwatch]::StartNew()
+        Process = Start-Process -FilePath 'pwsh' -WorkingDirectory $repoRoot -NoNewWindow -PassThru `
+                                -ArgumentList (@('-NoProfile', '-File', "`"$($Step.Script)`"") + $Step.Arguments) `
+                                -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    }
+}
+
+#
+#  Start every step whose needs have passed, as long as the build cap allows,
+#  then wait for a step to end and look again. Once a step fails, nothing new
+#  starts; the steps already running finish.
+#
+$pending = [System.Collections.Generic.List[object]]::new($steps)
+$running = [System.Collections.Generic.List[object]]::new()
+$passed  = @{}
+
+while ($pending.Count -gt 0 -or $running.Count -gt 0) {
+    if (-not $failed) {
+        foreach ($step in @($pending)) {
+            if ($Serial -and $running.Count -gt 0) {
+                break
+            }
+
+            $ready = @($step.Needs | Where-Object { -not $passed.ContainsKey($_) }).Count -eq 0
+            $room  = -not $step.IsBuild -or @($running | Where-Object { $_.Step.IsBuild }).Count -lt $MaxBuilds
+
+            if ($ready -and $room) {
+                $pending.Remove($step) | Out-Null
+                $running.Add((Start-GateStep $step))
+            }
         }
     }
 
-    foreach ($r in $running) {
-        $r.Process.WaitForExit()
+    if ($running.Count -eq 0) {
+        break
+    }
+
+    Start-Sleep -Milliseconds 500
+
+    foreach ($r in @($running)) {
+        if (-not $r.Process.HasExited) {
+            continue
+        }
+
         $r.Timer.Stop()
+        $running.Remove($r) | Out-Null
 
         $code   = $r.Process.ExitCode
         $status = ($code -eq 0) ? 'ok' : 'FAILED'
 
-        Write-Host ("{0,-20} {1,-6} {2,5:N1} min" -f $r.Step.Name, $status, $r.Timer.Elapsed.TotalMinutes)
+        Write-Host ("{0,-20} {1,-6} {2,5:N1} min  (at {3,5:N1} min)" -f $r.Step.Name, $status, $r.Timer.Elapsed.TotalMinutes, $gateTimer.Elapsed.TotalMinutes)
 
-        if ($code -ne 0 -and -not $failed) {
+        if ($code -eq 0) {
+            $passed[$r.Step.Name] = $true
+        } elseif (-not $failed) {
             $failed = $r
         }
-    }
-
-    if ($failed) {
-        break
     }
 }
 

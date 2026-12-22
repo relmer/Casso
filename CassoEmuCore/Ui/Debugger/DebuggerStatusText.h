@@ -39,6 +39,9 @@ public:
     static constexpr uint64_t  kProgressDelayMs = 200;
 
     static std::wstring  GetZoomText     (float zoom);
+
+    //  The source cursor's line and column, empty with none.
+    static std::wstring  GetCursorText   (std::optional<std::pair<int, int>> cursor);
     static std::wstring  GetZoomResetTip ();
 
     //  The emulator's speed as its menu writes it: 1x, 2x or Maximum.
@@ -57,7 +60,7 @@ public:
     //  evenly to kFullArgb when full.
     static uint32_t      GetBudgetColor  (float fill);
 
-    //  "History off" while not recording; "History since 10:12:43 AM, buffer
+    //  "History off" while not recording; "Wayback Machine starts at 10:12:43 AM, buffer
     //  remaining 37%" while the budget fills; once full, where history
     //  begins: "History begins at 7:15:33 AM (Power + 6:48.1, cycle
     //  416,512,334)".
@@ -70,8 +73,15 @@ public:
     static std::wstring  GetReplayText   (bool isReplaying);
     static std::wstring  GetReplayText   (const ReplayProgress & progress);
 
-    //  The same, or the run's notice while nothing is replaying.
+    //  The same, or the run's notice while nothing is replaying, else why
+    //  the machine stopped.
     static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice);
+    static std::wstring  GetReplayText   (const ReplayProgress & progress, const std::string & runNotice, const std::wstring & stopText);
+
+    //  Why the machine stopped, as "Stopped: Breakpoint #1 at $228F", for a
+    //  stop the user didn't ask for one instruction at a time; empty after a
+    //  step, a run to a line, or a budget.
+    static std::wstring  GetStopText     (StopReason reason, const std::string & describe);
 
     //  Emulated time for a cycle count: seconds to a tenth under a minute,
     //  then minutes and seconds, then hours, minutes and seconds, with the

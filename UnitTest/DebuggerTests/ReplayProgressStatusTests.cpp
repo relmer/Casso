@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CaptureTests/FakeHostDialogs.h"
+#include "Debugger/TraceFindProgress.h"
 #include "Dxui/MockDxuiPainter.h"
 #include "Dxui/MockDxuiTextRenderer.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -106,6 +107,8 @@ namespace ReplayProgressStatusTests
         using DebuggerWindow::UpdateStatusBar;
         using DebuggerWindow::SetSnapshotForTest;
         using DebuggerWindow::kStatusReplay;
+        using DebuggerWindow::GetConsolePane;
+        using DebuggerWindow::FocusControl;
 
         void  Build()
         {
@@ -214,6 +217,31 @@ namespace ReplayProgressStatusTests
             Assert::AreEqual (DebuggerStatusText::GetReplayText (host.progress),
                               window.GetStatusBar()->GetField (window.kStatusReplay).text);
             Assert::IsTrue (window.GetStatusBar()->GetField (window.kStatusReplay).text.find (L"50%") != std::wstring::npos);
+        }
+
+
+        TEST_METHOD (EscapeAnywhereCancelsAConsoleFind)
+        {
+            CassoTheme                          theme    = CassoTheme::MakeSkeuomorphic();
+            ReplayProgressHost                  host;
+            ReplayProgressWindow                window (theme, host);
+            DebuggerViewSnapshot                snapshot;
+            std::shared_ptr<TraceFindProgress>  progress = std::make_shared<TraceFindProgress>();
+
+
+
+            window.Build();
+            snapshot.findProgress = progress;
+            window.GetConsolePane().Apply (snapshot);
+            window.FocusControl (nullptr);
+
+            (void) window.PressEscape();
+            Assert::IsFalse (progress->IsCancelRequested(), L"no find under way");
+
+            progress->Begin();
+
+            Assert::IsTrue  (window.PressEscape(), L"the command box without the focus");
+            Assert::IsTrue  (progress->IsCancelRequested());
         }
 
 

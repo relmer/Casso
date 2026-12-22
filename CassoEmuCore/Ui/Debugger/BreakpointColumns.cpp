@@ -694,8 +694,17 @@ std::string BreakpointColumns::GetDiskAddress (const BreakpointInfo & info)
 
 std::string BreakpointColumns::GetRange (const BreakpointInfo & info)
 {
-    return (info.last > info.address) ? std::format ("${:04X}-${:04X}", info.address, info.last)
-                                      : std::format ("${:04X}", info.address);
+    std::string  text = (info.last > info.address) ? std::format ("${:04X}-${:04X}", info.address, info.last)
+                                                   : std::format ("${:04X}", info.address);
+
+
+
+    for (Word address : info.moreAddresses)
+    {
+        text += std::format (", ${:04X}", address);
+    }
+
+    return text;
 }
 
 

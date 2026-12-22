@@ -23,7 +23,8 @@ struct CassoLinkHostTypes
 
     //  Which client the host serves. A request from the other is skipped as
     //  noise, so an ADTPro-compatible server connection serves only ADTPro's
-    //  client and every other connection only Casso's.
+    //  client, an audio cable serves both, and every other connection serves
+    //  only Casso's.
     enum class Clients
     {
         Both,
@@ -38,4 +39,18 @@ struct CassoLinkHostTypes
     //  Where each of ADTPro's requests is reported, as a line of text, once
     //  it is served.
     using ActivityFn = std::function<void (const std::string & text)>;
+
+    //  Where each block run of an ADTPro Get is reported once it is sent: the
+    //  file's name, the blocks sent so far, and the file's blocks.
+    //  `isComplete` is set on the one report made when the client
+    //  acknowledges the last block, after it has written every block.
+    using SendProgressFn = std::function<void (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete)>;
+
+    //  Where what arrives from the Apple is counted, as it arrives: the
+    //  bytes read from the line, and each ADTPro request decoded.
+    using ReceiveFn = std::function<void (size_t bytes, size_t requests)>;
+
+    //  The bytes from the Apple that decode to nothing, at most this many,
+    //  listed once per line opened.
+    static constexpr size_t  kNoiseBytesListed = 16;
 };

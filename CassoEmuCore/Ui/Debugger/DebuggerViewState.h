@@ -76,7 +76,6 @@ public:
     static bool  IsStepHeld (bool isStepping, uint64_t elapsedMs) { return isStepping && elapsedMs < kStepHoldMs; }
 
     static constexpr uint64_t  kStepHoldMs     = 500;
-    static constexpr uint64_t  kFindTextIdleMs = CodeViews::kFindTextIdleMs;
 
     //  The parts of the view: the disassembly views, the memory windows, the
     //  device panels, the heat map, and the commands the window runs.
@@ -117,6 +116,9 @@ public:
     //  The BASIC panes: while one is visible each snapshot includes the
     //  Applesoft program; with none visible the program is not read.
     void                 SetBasicShown   (bool isVisible) { m_isBasicShown = isVisible; }
+
+    //  The C frame whose locals Watches has, until the machine moves.
+    void                 SetCFrame       (size_t frame)   { m_cFrame = frame; }
     bool                 IsBasicShown    () const     { return m_isBasicShown; }
 
     //  The Applesoft program and, while paused, its values, for the BASIC
@@ -157,6 +159,7 @@ private:
     void  BuildWatches   (DebugSession & session, DebuggerViewSnapshot & snapshot) const;
 
     static void  AddSessionStops  (DebugSession & session, DebuggerViewSnapshot & snapshot);
+    static void  AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  BuildSymbolBytes (DebugSession & session, DebuggerViewSnapshot & snapshot);
 
     CodeViews             m_codeViews;
@@ -170,6 +173,11 @@ private:
     bool                     m_isTraceShown = true;
     bool                     m_isBasicShown = false;
 
+    //  The selected C frame, and the cycle count it was selected at: a
+    //  snapshot at another cycle selects the innermost again.
+    mutable size_t           m_cFrame       = 0;
+    mutable uint64_t         m_cFrameCycle  = 0;
+
     //  The symbols as last read, and the symbol revision they were read at.
     mutable std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>  m_symbols;
     mutable uint64_t                                                   m_symbolsRevision = 0;
@@ -180,5 +188,8 @@ private:
 
     //  The first range each line produced, built with m_lineAddresses.
     mutable std::shared_ptr<const std::map<std::pair<int, int>, std::pair<Word, Word>>>  m_lineRanges;
+
+    //  The ranges after the first, for the lines that have more than one.
+    mutable std::shared_ptr<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>  m_lineMoreRanges;
     mutable std::shared_ptr<const DebuggerViewSnapshot::LineOperands>                    m_lineOperands;
 };

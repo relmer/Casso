@@ -152,7 +152,7 @@ namespace DebuggerTests
 
 
         //  The strips of adjacent lines fade to their midpoint color, as the
-        //  heat column's cells do; the edge past the last line is flat.
+        //  heat column's cells do; the edges past the first and last lines fade out.
         TEST_METHOD (AdjacentHeatStripsBlend)
         {
             constexpr uint32_t              kCool   = 0xFF0000C0u;
@@ -190,10 +190,10 @@ namespace DebuggerTests
             }
 
             Assert::AreEqual ((size_t) 4, strips.size(), L"a top and a bottom half for each line");
-            Assert::AreEqual (kHeat,  strips[0].argb, L"the first line's top, with nothing above");
+            Assert::AreEqual (kHeat & 0x00FFFFFFu, strips[0].argb, L"the first line's top fades out, with nothing above");
             Assert::AreEqual (middle, strips[1].argbSecond);
             Assert::AreEqual (middle, strips[2].argb);
-            Assert::AreEqual (kCool,  strips[3].argbSecond, L"flat past the last line");
+            Assert::AreEqual (kCool & 0x00FFFFFFu, strips[3].argbSecond, L"fades out past the last line");
         }
 
 

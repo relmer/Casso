@@ -1322,6 +1322,7 @@ void StackPane::Apply (const DebuggerViewSnapshot & snapshot)
     }
 
     m_list->SetRows (std::move (rows));
+    DensePaneList::FitColumnsWhilePaused (m_list, snapshot.isPaused, m_fittedText);
     m_history.OnSnapshot (snapshot.isPaused, snapshot.pc, snapshot.cycles);
 }
 

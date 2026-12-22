@@ -41,6 +41,10 @@ public:
 private:
     int  GetLineOffsetPx (int lineIndex) const;
 
+    //  Where the row a point is measured from starts: the text area's left
+    //  over the fixed cells, the scrolled text's left past them.
+    int  GetOriginPx     (int pointX) const { return (m_viewport.fixedCells > 0 && pointX < m_viewport.fixedRightPx) ? m_viewport.textBaseLeft : m_viewport.textLeft; }
+
     const DxuiTextLayout  & m_layout;
     DxuiTextViewport        m_viewport;
 };

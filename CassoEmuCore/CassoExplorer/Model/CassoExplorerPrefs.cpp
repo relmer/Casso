@@ -557,6 +557,7 @@ JsonValue CassoExplorerPrefs::ToJson() const
     std::vector<JsonValue>                          widthValues;
     std::vector<JsonValue>                          orderValues;
     std::vector<JsonValue>                          viewValues;
+    std::vector<JsonValue>                          seenTopics;
     std::vector<std::pair<std::string, JsonValue>>  crtFields;
 
 
@@ -693,6 +694,14 @@ JsonValue CassoExplorerPrefs::ToJson() const
     root.emplace_back ("lineAddresses",  JsonValue (lineAddresses));
     root.emplace_back ("previewCrt",     JsonValue (previewCrt));
     root.emplace_back ("skipElevationNotice", JsonValue (skipElevationNotice));
+    root.emplace_back ("autoWalkthroughs",    JsonValue (autoWalkthroughs));
+
+    for (const std::string & topic : walkthroughsSeen)
+    {
+        seenTopics.push_back (JsonValue (topic));
+    }
+
+    root.emplace_back ("walkthroughsSeen", JsonValue (std::move (seenTopics)));
     root.emplace_back ("hexColumns",     JsonValue ((double) hexColumns));
     root.emplace_back ("hexShowValues",  JsonValue (hexShowValues));
     root.emplace_back ("hexFormat",      JsonValue (hexFormat));
@@ -740,6 +749,11 @@ JsonValue CassoExplorerPrefs::ToJson() const
     if (diskInspector.IsSaved())
     {
         root.emplace_back ("diskInspector", diskInspector.ToJson (false));
+    }
+
+    if (linkWizard != LinkWizardChecklist())
+    {
+        root.emplace_back ("linkWizard", linkWizard.ToJson());
     }
 
     std::vector<JsonValue>  seenValues;
@@ -987,6 +1001,7 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     const JsonValue  * viewArray    = nullptr;
     const JsonValue  * overridesObj = nullptr;
     const JsonValue  * inspectorObj = nullptr;
+    const JsonValue  * wizardObj    = nullptr;
     std::string        text;
     size_t             i            = 0;
     int                grouping     = kDefaultHexGrouping;
@@ -1025,6 +1040,21 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     root.HasBool ("lineAddresses",  lineAddresses);
     root.HasBool ("previewCrt",     previewCrt);
     root.HasBool ("skipElevationNotice", skipElevationNotice);
+    root.HasBool ("autoWalkthroughs",    autoWalkthroughs);
+
+    if (root.HasArray ("walkthroughsSeen", diskArray))
+    {
+        walkthroughsSeen.clear();
+
+        for (size_t i = 0; i < diskArray->GetArraySize(); i++)
+        {
+            if (diskArray->GetArrayElement (i).GetType() == JsonType::String)
+            {
+                walkthroughsSeen.insert (diskArray->GetArrayElement (i).GetString());
+            }
+        }
+    }
+
     root.HasBool ("hexShowValues",  hexShowValues);
     root.HasBool ("treeCassoOpen",     treeCassoOpen);
     root.HasBool ("treeCassoLinkOpen", treeCassoLinkOpen);
@@ -1187,6 +1217,12 @@ HRESULT CassoExplorerPrefs::FromJson (const JsonValue & root)
     if (root.HasObject ("diskInspector", inspectorObj))
     {
         diskInspector.FromJson (*inspectorObj);
+    }
+
+    if (root.HasObject ("linkWizard", wizardObj))
+    {
+        hr = linkWizard.FromJson (*wizardObj);
+        IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     if (root.HasArray ("linkFolderSeen", seenArray))

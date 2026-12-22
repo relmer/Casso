@@ -31,11 +31,27 @@ public:
 
 
 
-    //  One track of bits from a fixed generator, so the latch moves through
-    //  every value as the drive turns.
+    //  One track laid out as a disk is: runs of bytes from a fixed generator,
+    //  so the latch moves through every value as the drive turns, each after
+    //  a gap of sync bytes the sequencer frames the bytes by.
     static void MakeDisk (DiskImage & disk)
     {
-        uint32_t  state = 12345;
+        constexpr int      kSyncBytes = 20;
+        constexpr int      kDataBytes = 116;
+        uint32_t           state      = 12345;
+        size_t             bit        = 0;
+        std::span<Byte>    bits;
+
+        auto  put = [&] (uint32_t value, int count)
+        {
+            for (int i = count - 1; i >= 0 && bit < s_kTrackBits; i--, bit++)
+            {
+                if ((value >> i) & 1)
+                {
+                    bits[bit / 8] = (Byte) (bits[bit / 8] | (0x80 >> (bit % 8)));
+                }
+            }
+        };
 
 
 
@@ -43,10 +59,21 @@ public:
         disk.ClearQuarterTrackMap();
         disk.ResizeTrack (0, s_kTrackBits);
 
-        for (Byte & b : disk.GetTrackBitsForWrite (0))
+        bits = disk.GetTrackBitsForWrite (0);
+        std::ranges::fill (bits, (Byte) 0);
+
+        while (bit < s_kTrackBits)
         {
-            state = state * 1664525u + 1013904223u;
-            b     = (Byte) ((state >> 24) | 0x88);
+            for (int i = 0; i < kSyncBytes; i++)
+            {
+                put (0xFF << 2, 10);
+            }
+
+            for (int i = 0; i < kDataBytes; i++)
+            {
+                state = state * 1664525u + 1013904223u;
+                put ((state >> 24) | 0x88, 8);
+            }
         }
 
         disk.SetQuarterTrackSlot (0, 0);
@@ -113,10 +140,11 @@ public:
     //  latch a copy run on from the last access in one go has.
     TEST_METHOD (EachPeekHasTheLatchOfACopyRunOnFromTheLastAccess)
     {
-        DiskImage        disk;
-        Disk2Controller  ctrl (6);
-        uint64_t         now    = 1000;
-        Byte             peeked = 0;
+        DiskImage                           disk;
+        std::unique_ptr<Disk2Controller>    ctrlOwner = std::make_unique<Disk2Controller> (6);   // heap: the controller overflows the frame (C6262)
+        Disk2Controller                   & ctrl      = *ctrlOwner;
+        uint64_t                            now       = 1000;
+        Byte                                peeked    = 0;
 
 
 
@@ -150,6 +178,84 @@ public:
 
         Assert::IsTrue   (ctrl.TryPeekIo (0xC0EC, peeked));
         Assert::AreEqual ((int) ctrl.GetDrive (0).GetEngine().PeekLatchAfter (777), (int) peeked, L"after an access, from that access");
+
+        ctrl.SetExternalDisk (0, nullptr);
+    }
+
+
+    //  The memory image peeks every switch of the card each frame, $C0EA and
+    //  $C0EB among them, which are for drive 1 and drive 2. The copies run
+    //  one frame of the drive per sweep, not every cycle since the access.
+    TEST_METHOD (ASweepOfEverySwitchRunsOneFrameOfTheDrive)
+    {
+        constexpr uint64_t                  kFrame    = 17030;
+        DiskImage                           disk;
+        std::unique_ptr<Disk2Controller>    ctrlOwner = std::make_unique<Disk2Controller> (6);   // heap: the controller overflows the frame (C6262)
+        Disk2Controller                   & ctrl      = *ctrlOwner;
+        uint64_t                            now       = 1000;
+        uint64_t                            ran       = 0;
+        Byte                                peeked    = 0;
+
+
+
+        MakeDisk (disk);
+        ctrl.SetExternalDisk   (0, &disk);
+        ctrl.GetClock().SetSource (&now);
+
+        (void) ctrl.Read (0xC0E9);
+        now += Disk2CardSequencer::kMotorSpinupCycles + 10;
+        ctrl.Tick (Disk2CardSequencer::kMotorSpinupCycles + 10);
+        (void) ctrl.Read (0xC0EC);
+
+        for (int frame = 1; frame <= 40; frame++)
+        {
+            now += kFrame;
+            ran  = ctrl.GetCard().GetPeekCyclesRun();
+
+            for (Word address = 0xC0E0; address <= 0xC0EF; address++)
+            {
+                (void) ctrl.TryPeekIo (address, peeked);
+            }
+
+            if (frame > 1)
+            {
+                Assert::IsTrue (ctrl.GetCard().GetPeekCyclesRun() - ran <= kFrame, std::format (L"frame {} ran {} cycles", frame, ctrl.GetCard().GetPeekCyclesRun() - ran).c_str());
+            }
+        }
+
+        ctrl.SetExternalDisk (0, nullptr);
+    }
+
+
+    //  A first peek fifty turns after the last access, with the drive lag
+    //  on, moves the copy's head on and runs only the last cycles, and has
+    //  the latch of a copy run all the way.
+    TEST_METHOD (APeekLongAfterTheAccessRunsOnlyTheLastCycles)
+    {
+        constexpr uint64_t                  kTurn     = s_kTrackBits * Disk2NibbleEngine::kCyclesPerBit;
+        constexpr uint64_t                  kLate     = 50 * kTurn + 12345;
+        DiskImage                           disk;
+        std::unique_ptr<Disk2Controller>    ctrlOwner = std::make_unique<Disk2Controller> (6);   // heap: the controller overflows the frame (C6262)
+        Disk2Controller                   & ctrl      = *ctrlOwner;
+        uint64_t                            now       = 1000;
+        Byte                                peeked    = 0;
+
+
+
+        MakeDisk (disk);
+        ctrl.SetExternalDisk   (0, &disk);
+        ctrl.GetClock().SetSource (&now);
+
+        (void) ctrl.Read (0xC0E9);
+        now += Disk2CardSequencer::kMotorSpinupCycles + 10;
+        ctrl.Tick (Disk2CardSequencer::kMotorSpinupCycles + 10);
+        (void) ctrl.Read (0xC0EC);
+
+        now = 1000 + Disk2CardSequencer::kMotorSpinupCycles + 10 + kLate;
+
+        Assert::IsTrue   (ctrl.TryPeekIo (0xC0EC, peeked));
+        Assert::IsTrue   (ctrl.GetCard().GetPeekCyclesRun() <= 10000, std::format (L"ran {} cycles", ctrl.GetCard().GetPeekCyclesRun()).c_str());
+        Assert::AreEqual ((int) ctrl.GetDrive (0).GetEngine().PeekLatchAfter ((uint32_t) kLate), (int) peeked);
 
         ctrl.SetExternalDisk (0, nullptr);
     }

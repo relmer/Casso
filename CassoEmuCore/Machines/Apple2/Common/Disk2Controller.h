@@ -92,6 +92,14 @@ public:
     //  enables the drives. Caller-owned.
     void  SetPortHook (IDiskPortHook * hook) { m_portHook = hook; }
 
+    // Whether the guest accessed the controller's switches since the last
+    // call, with a floppy enabled, its motor on, and the drive not set to
+    // load at real speed. Clears the flag. It is polled once per slice, and a
+    // load runs at Maximum while it is set.
+    bool  ConsumeActivity     ()                       { bool was = m_hasActivity; m_hasActivity = false; return was; }
+    void  SetRealSpeed        (int drive, bool isOn)   { ASSERT_THREAD_OWNERSHIP (*m_ownership); m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)] = isOn; }
+    bool  IsRealSpeed         (int drive) const        { return m_isRealSpeed[(size_t) std::clamp (drive, 0, kDriveCount - 1)]; }
+
     int  GetSlot() const { return m_slot; }
 
     Disk2Drive                & GetDrive    (int drive)       { return m_drives[(size_t) std::clamp (drive, 0, kDriveCount - 1)]; }
@@ -113,6 +121,13 @@ public:
     std::string  GetDiagnosticsId    () const override { return "disk"; }
     std::string  GetDiagnosticsTitle () const override { return "Disk II"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
+
+    // Drive lag: both drives read about 0.2% slower than nominal, so the
+    // disk drifts against the CPU as a real drive does. On by default; off
+    // for tests that count exact cycles at the nominal cell.
+    void      SetDriveLag   (bool isOn);
+    bool      IsDriveLagOn  () const { return m_isDriveLagOn; }
+    uint32_t  GetIwmCellNs  () const;
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
 
@@ -136,13 +151,18 @@ public:
     static constexpr uint16_t  kUnreleasedStateVersion   = 4;   // never released, its IWM stamps absolute
 
 private:
-    HRESULT  LoadParts (StateReader & reader, uint16_t version, Byte quarterTrack);
+    HRESULT  LoadParts      (StateReader & reader, uint16_t version, Byte quarterTrack);
+    void     NoteAccess     ();
 
     int                  m_slot     = 0;
     Word                 m_ioStart  = 0;
     Word                 m_ioEnd    = 0;
     bool                 m_iwmMode  = false;
     IDiskPortHook      * m_portHook = nullptr;
+
+    // Set by an access with the motor on; cleared by ConsumeActivity.
+    std::array<bool, kDriveCount>  m_isRealSpeed = {};
+    bool                           m_hasActivity = false;
 
     //  The lines, the card and the IWM port have references to the parts
     //  declared above them.
@@ -158,4 +178,10 @@ private:
     //  until SetThreadOwnership points it at the disk store's.
     ThreadOwnership          m_ownOwnership;
     const ThreadOwnership *  m_ownership = &m_ownOwnership;
+
+    // The drive lag: a Disk II engine adds one sequencer clock every 62
+    // cells read. Disk2IwmDriveBus lengthens an IWM read cell to match.
+    static constexpr int  kDriveLagCells = 62;
+
+    bool                 m_isDriveLagOn = true;
 };

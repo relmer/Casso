@@ -88,6 +88,7 @@ void ColorKeyPopup::Show (
     m_isHeld     = hold;
     m_isShown    = true;
     m_rows       = MakeRows (pane, palette);
+    m_note       = (ColorLegend::GetPaneNote (pane) != nullptr) ? ColorLegend::GetPaneNote (pane) : L"";
     m_background = theme.ContentBackground();
     m_border     = DxuiColor::Darken (m_background, kBorderScale);
     m_foreground = theme.Foreground();
@@ -291,11 +292,57 @@ SIZE ColorKeyPopup::MeasureDip (UINT dpi) const
         widest = std::max (widest, std::min (w, m_scaler.ToPxf ((float) kMaxTextDip)));
     }
 
-    widthPx  = m_scaler.ToPxf ((float) (kPadDip * 2 + kGapDip) + GetSwatchColumnDip()) + std::ceil (widest);
+    widthPx  = m_rows.empty() ? 0.0f : m_scaler.ToPxf ((float) (kPadDip * 2 + kGapDip) + GetSwatchColumnDip()) + std::ceil (widest);
     heightPx = m_scaler.ToPxf ((float) (kPadDip * 2)) + m_scaler.ToPxf ((float) kRowDip) * (float) m_rows.size();
+
+    if (!m_note.empty())
+    {
+        SIZE  note = MeasureNoteDip();
+
+        widthPx   = std::max (widthPx, m_scaler.ToPxf ((float) (kPadDip * 2 + note.cx)));
+        heightPx += m_scaler.ToPxf ((float) (note.cy + (m_rows.empty() ? 0 : kGapDip)));
+    }
 
     return SIZE { (LONG) std::ceil (widthPx  * (float) DxuiDpiScaler::kBaseDpi / (float) scale),
                   (LONG) std::ceil (heightPx * (float) DxuiDpiScaler::kBaseDpi / (float) scale) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ColorKeyPopup::MeasureNoteDip
+//
+//  The note wrapped at kMaxTextDip, or estimated where there is no popup to
+//  measure it (a test).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+SIZE ColorKeyPopup::MeasureNoteDip() const
+{
+    constexpr float  kEstCharWidthEm = 0.5f;
+    HRESULT          hr              = E_FAIL;
+    float            width           = 0.0f;
+    float            height          = 0.0f;
+    float            lines           = 0.0f;
+
+
+
+    if (m_popup != nullptr)
+    {
+        hr = m_popup->MeasureTextWrapped (m_note.c_str(), kFontDip, DxuiTheme::kBodyFace, (float) kMaxTextDip, width, height);
+    }
+
+    if (FAILED (hr) || height <= 0.0f)
+    {
+        lines  = std::ceil ((float) m_note.size() * kFontDip * kEstCharWidthEm / (float) kMaxTextDip);
+        width  = (float) kMaxTextDip;
+        height = lines * (float) kRowDip;
+    }
+
+    return SIZE { (LONG) std::ceil (width), (LONG) std::ceil (height) };
 }
 
 
@@ -376,6 +423,7 @@ void ColorKeyPopup::Render (IDxuiPainter & painter, IDxuiTextRenderer & text) co
     float                      fontPx    = m_scaler.ToPxf (kFontDip);
     float                      width     = 0.0f;
     float                      height    = 0.0f;
+    float                      noteH     = 0.0f;
 
 
 
@@ -390,10 +438,20 @@ void ColorKeyPopup::Render (IDxuiPainter & painter, IDxuiTextRenderer & text) co
 
     painter.OutlineRoundedRect (0.0f, 0.0f, width, height, m_scaler.ToPxf (DxuiTheme::kOverlayCornerRadiusDip), 1.0f, m_border);
 
+    //  The note is above the rows, wrapped to the popup's width.
+    if (!m_note.empty())
+    {
+        noteH = m_scaler.ToPxf ((float) MeasureNoteDip().cy);
+        hr    = text.DrawString (m_note.c_str(), pad, pad, width - pad * 2.0f, noteH, m_foreground, fontPx, DxuiTheme::kBodyFace,
+                                 DxuiTextHAlign::Left, DxuiTextVAlign::Top);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+        noteH += m_rows.empty() ? 0.0f : gap;
+    }
+
     for (size_t i = 0; i < m_rows.size(); i++)
     {
         const Row  & row  = m_rows[i];
-        float        top  = pad + rowPx * (float) i;
+        float        top  = pad + noteH + rowPx * (float) i;
         float        boxY = top + (rowPx - swatch) / 2.0f;
         float        left = pad + m_scaler.ToPxf (GetSwatchColumnDip()) + gap;
 

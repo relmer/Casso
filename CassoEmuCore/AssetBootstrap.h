@@ -4,6 +4,7 @@
 
 #include "Machines/Apple2/Common/StockBootDisks.h"
 #include "Shell/DiskMru.h"
+#include "Ui/Chrome/CassoTheme.h"
 
 class JsonValue;
 struct MachineConfig;
@@ -88,11 +89,10 @@ public:
     // key rather than showing a missing-glyph box that says nothing.
     static HRESULT  RegisterSymbolFont    (HINSTANCE hInstance);
 
-    // Apply a theme's body face and text glow to the process default
-    // typography, or to a window's. Best-effort: when the face's font is
-    // missing from the module image, the system face is used.
-    static HRESULT  ApplyThemeTypography  (HINSTANCE hInstance, const CassoTheme & theme);
-    static HRESULT  ApplyThemeTypography  (HINSTANCE hInstance, const CassoTheme & theme, DxuiTextRenderer::Typography & typography);
+    // A theme body face's font, read from the exe module image. Empty for
+    // the system face, and when the module has no such resource, as in the
+    // unit-test host.
+    static span<const Byte>  GetBodyFaceBytes (CassoTheme::BodyFace face);
 
     // Returns the install root that contains (or should contain) the
     // per-machine `Machines/` and per-device `Devices/` subtrees. The
@@ -104,6 +104,9 @@ public:
 
     static fs::path  GetDiskDirectory  ();
     static fs::path  GetStateDirectory ();
+
+    // The Apple2/Demos folder, or empty where neither layout has one.
+    static const std::optional<fs::path> &  GetDemosDirectory ();
 
     // Append disk images bundled in an Apple2/Demos directory to
     // `mountable`, sorted and de-duplicated against existing entries. A repo
@@ -241,6 +244,8 @@ public:
                                             wstring     & outDiskPath,
                                             string      & outError);
 
+    static const struct AssetSpec * FindStockBootDiskAsset (StockBootDisk disk);
+
     // The IIgs System 6 disks whose System/Fonts folders have the fonts a
     // QuickDraw II picture's text is drawn in, and the IIgs ROM, which has
     // Shaston 8, in the disk cache.
@@ -314,6 +319,17 @@ public:
                                              const string           & themeName,
                                              bool                   & outUserExited,
                                              string                 & outError);
+
+    // A download dialog row's source labels, size, destination, and fetch,
+    // for a catalog asset.
+    static void            SetCatalogDownload (const struct AssetSpec    & asset,
+                                               const fs::path            & destPath,
+                                               struct StartupAssetEntry  & entry);
+
+    // Downloads a catalog asset to `destPath`, with no UI.
+    static HRESULT         FetchCatalogAsset  (const struct AssetSpec  & asset,
+                                               const fs::path          & destPath,
+                                               string                  & outError);
 
 private:
     static HRESULT  LoadMergedConfig      (HINSTANCE                hInstance,

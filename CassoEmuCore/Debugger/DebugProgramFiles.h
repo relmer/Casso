@@ -7,6 +7,7 @@
 #include "Debugger/ProgramCheck.h"
 #include "Debugger/SymbolTable.h"
 
+class CDebugInfo;
 class IDebugTarget;
 struct DebugCommand;
 struct Reply;
@@ -50,6 +51,14 @@ public:
         Word           address = 0;
     };
 
+    //  An executable segment of an ELF debug file, compared with memory at
+    //  the first stop with the PC in it.
+    struct CodeSegment
+    {
+        Word               address = 0;
+        std::vector<Byte>  bytes;
+    };
+
     DebugProgramFiles (IDebugTarget & target, SymbolTable & symbols) : m_target (target), m_symbols (symbols) {}
 
     void                  SetDebugFile     (DebugFile file, const std::wstring & path, const std::string & key = {});
@@ -60,6 +69,13 @@ public:
     const std::string   & GetDebugFileKey  () const { return m_debugFileKey; }
     const LineTable     & GetLineTable     () const { return m_lineTable; }
 
+    //  The text of each source file that could be read, by file id, after
+    //  SetDebugFile; a file that could not be read has none. A line is
+    //  numbered from 1.
+    void                SetSourceTexts        (const std::map<int, std::vector<std::string>> & sources);
+    std::optional<int>  TryGetSourceLineCount (int file) const;
+    bool                TryGetSourceText      (int file, int line, std::string & text) const;
+
     void                          SetDebugFileTable (SymbolTableId table) { m_debugFileTable = table; m_filesRevision++; }
     std::optional<SymbolTableId>  GetDebugFileTable () const { return m_debugFileTable; }
 
@@ -69,8 +85,18 @@ public:
 
     void                  SetDebugFileCheck (std::vector<ProgramCheck::Entry> entries);
     void                  SetLabelCheck     (SymbolTableId table);
+    void                  CheckCode         (Word pc);
     void                  CheckProgram      ();
     bool                  IsDebugFileStale  () const { return m_programChecks != nullptr && m_programChecks->isDebugFileStale; }
+
+    //  The debug file's C info, null when it has none or memory has another
+    //  program.
+    void                                SetCodeCheck   (std::vector<CodeSegment> segments);
+    std::shared_ptr<const CDebugInfo>   GetCDebugInfo  () const { return m_debugFile.cDebugInfo; }
+    std::vector<std::string>            TakeNotices    ();
+
+    //  RC0's address while the debug file has llvm-mos C info.
+    std::optional<Word>                 GetSoftStackAddress () const;
 
     void                                      SetDebugFileLines       (std::vector<ProgramCheck::Entry> entries) { m_debugFileLines = std::move (entries); }
     const std::vector<ProgramCheck::Entry> &  GetDebugFileLines       () const { return m_debugFileLines; }
@@ -120,10 +146,15 @@ private:
     std::optional<SymbolTableId>          m_debugFileTable;
     DataBlockTable                        m_debugFileData;
     LineTable                             m_lineTable;
-    uint64_t                              m_filesRevision = 0;
+    std::map<int, std::vector<std::string>>  m_sourceTexts;
+    uint64_t                              m_filesRevision  = 0;
     std::shared_ptr<const ProgramChecks>  m_programChecks;
     std::vector<ProgramCheck::Entry>      m_debugFileLines;
-    bool                                  m_stepBySource  = false;
+    bool                                  m_stepBySource   = false;
+    std::vector<CodeSegment>              m_codeSegments;
+    bool                                  m_isCodeChecked  = false;
+    bool                                  m_isCodeMismatch = false;
+    std::vector<std::string>              m_notices;
     std::vector<SymbolLoad>               m_symbolLoads;
     std::vector<AddedSymbol>              m_addedSymbols;
     std::string                           m_binaryKey;

@@ -21,7 +21,9 @@
 #include "Core/PathResolver.h"
 #include "Config/DiskSettings.h"
 #include "Shell/AutoStatePolicy.h"
+#include "Shell/CardReconciler.h"
 #include "Shell/EmulatorShell.h"
+#include "Shell/MachineStateFile.h"
 #include "Ui/DriveWidgetState.h"
 #include "Shell/Components/ShellUpdater.h"
 #include "Core/MachineConfigSource.h"
@@ -36,6 +38,7 @@
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Dialogs/CommandLineHelpDialog.h"
+#include "Shell/Components/ShellDisks.h"
 #include "Shell/Components/ShellWindow.h"
 #include "resource.h"
 #include "Seams/Win32FirewallHelper.h"
@@ -227,23 +230,89 @@ static void ShowCommandLineDialog (HINSTANCE hInstance, const CommandLineOptions
 //
 //  Whether the shell resumes the machine's automatic state at startup, by the
 //  rule EmulatorShell::ResumeAutoState applies. That machine starts with the
-//  disks in its state, so it skips the boot-disk picker.
+//  disks in its state, so it skips the boot-disk picker. A state saved
+//  before states stored the machine's cards is deleted here, so the machine
+//  starts cold and the picker appears.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 static bool IsResumingAutoState (const wstring & machineName, bool hasCommandLineMedia)
 {
-    GlobalUserPrefs  prefs;
-    Win32FileSystem  fsIo;
-    std::error_code  ec;
-    HRESULT          hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
-    bool             hasState = fs::exists (AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName), ec);
+    GlobalUserPrefs       prefs;
+    Win32FileSystem       fsIo;
+    std::error_code       ec;
+    HRESULT               hr       = prefs.Load (AssetBootstrap::GetAssetBaseDirectory().wstring(), fsIo);
+    fs::path              path     = AutoStatePolicy::GetAutoStatePath (AssetBootstrap::GetStateDirectory(), machineName);
+    bool                  hasState = fs::exists (path, ec);
+    std::string           text;
+    MachineStateContents  contents;
+    MachineStateError     error;
 
 
 
     IGNORE_RETURN_VALUE (hr, S_OK);
 
+    hr = hasState ? fsIo.ReadAllText (path.wstring(), text) : E_FAIL;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = MachineStateFile::Parse (std::vector<Byte> (text.begin(), text.end()), contents, error);
+
+        if (AutoStatePolicy::ShouldDeleteUnresumed (hr))
+        {
+            hasState = !fs::remove (path, ec);
+        }
+    }
+
     return AutoStatePolicy::ShouldResumeAtStartup (prefs.autoSaveMachineState, hasCommandLineMedia, hasState);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReconcileCards
+//
+//  CardReconciler::RunForMachine for the machine starting up, before its
+//  config loads. Its dialog has no owner yet.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static HRESULT ReconcileCards (
+    HINSTANCE          hInstance,
+    const wstring    & machineName,
+    const fs::path   & configPath)
+{
+    HRESULT          hr        = S_OK;
+    GlobalUserPrefs  prefs;
+    Win32FileSystem  fsIo;
+    wstring          assetBase = AssetBootstrap::GetAssetBaseDirectory().wstring();
+    UserConfigStore  store (assetBase);
+    CassoTheme       theme;
+    string           text;
+    JsonValue        defaultJson;
+    JsonParseError   parseErr;
+    HRESULT          hrPrefs   = prefs.Load (assetBase, fsIo);
+
+
+
+    IGNORE_RETURN_VALUE (hrPrefs, S_OK);
+
+    theme = CassoTheme::MakeByName (prefs.activeTheme);
+
+    hr = MachineConfigSource::ReadConfigText (hInstance, machineName, configPath, text);
+    CHR (hr);
+
+    hr = JsonParser::Parse (text, defaultJson, parseErr);
+    CHR (hr);
+
+    hr = CardReconciler::RunForMachine (nullptr, &theme, TextEncoding::WideToNarrow (machineName), defaultJson, store, fsIo);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 
@@ -268,7 +337,6 @@ static HRESULT RunStartupForm (
     const wstring     & machineName,
     const JsonValue   & defaultJson,
     wstring           & inoutDisk1Path,
-    bool              & outUserExited,
     MachineConfig     & config)
 {
     HRESULT                    hr          = S_OK;
@@ -284,13 +352,10 @@ static HRESULT RunStartupForm (
     string                     image;
     BootDrive                  boot;
     ReceivingDrive             receiving;
-    bool                       userClosed  = false;
     bool                       found       = false;
     const MachineDefinition  * definition  = MachineDefinitions::Find (config.machineId);
 
 
-
-    outUserExited = false;
 
     BAIL_OUT_IF (!inoutDisk1Path.empty(), S_OK);
 
@@ -314,13 +379,13 @@ static HRESULT RunStartupForm (
     label          = boot.IsDiskIi() ? wstring (L"Drive 1") : DriveLabel::GetTitle (boot.drive, true);
 
     hr = StartupDiskPicker::Run (hInstance, hwndParent, AssetBootstrap::GetEmbeddedDisplayName (hInstance, machineName), receiving, label,
-                                 prefs.activeTheme, picked, userClosed);
+                                 prefs.activeTheme, picked);
     CHRN (hr, L"The boot disk picker could not be opened.");
 
-    // Closing the picker is a clean shutdown request, as choosing Exit in
-    // the download dialog is.
-    outUserExited = userClosed;
-    BAIL_OUT_IF (userClosed || picked.empty(), S_OK);
+    BAIL_OUT_IF (picked.empty(), S_OK);
+
+    // A disk picked here adds its folder, as a disk picked in Casso does.
+    ShellDisks::RecordKnownFolder (TextEncoding::WideToUtf8 (picked));
 
     if (boot.IsDiskIi())
     {
@@ -436,16 +501,16 @@ Error:
 //  machine plus the user's stored audio consent, not from the on-disk config,
 //  so a user-edited config cannot change what gets downloaded.
 //
-//  A user dismissing a startup dialog -- declining the download, or closing
-//  the boot-disk picker -- is a clean shutdown REQUEST, not a failure, so it
-//  travels back through outUserExited rather than as a result code. Folding it
-//  into the HRESULT would make a deliberate choice look like an error and
-//  produce a dialog complaining about it.
+//  A user dismissing a startup dialog, such as declining the download, is a
+//  clean shutdown REQUEST, not a failure, so it travels back through
+//  outUserExited rather than as a result code. Folding it into the HRESULT
+//  would make a deliberate choice look like an error and produce a dialog
+//  complaining about it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 // `outUserExited` reports that the user dismissed one of the startup
-// dialogs (declined the ROM download, or closed the boot-disk picker).
+// dialogs, such as by declining the ROM download.
 // That is a clean shutdown request rather than a failure, so it travels
 // separately from the result code.
 static HRESULT LoadMachineConfig (
@@ -514,6 +579,11 @@ static HRESULT LoadMachineConfig (
         BAIL_OUT_IF (outUserExited, S_OK);
     }
 
+    // An update's new stock cards are merged with the user's, and a dialog
+    // appears for any conflict (FR-423).
+    hr = ReconcileCards (hInstance, machineName, configPath);
+    CHR (hr);
+
     // The user's changes to the machine are applied, so machine-level edits
     // persist across launches, matching MachineManager::SwitchMachine for an
     // in-session reboot.
@@ -522,10 +592,13 @@ static HRESULT LoadMachineConfig (
     CHRN (hr, TextEncoding::NarrowToWide (error).c_str());
 
     //  The startup form, for the drive the machine boots from, when that drive
-    //  has no image and none was given on the command line.
-    hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outUserExited, outConfig);
-    CHR (hr);
-    BAIL_OUT_IF (outUserExited, S_OK);
+    //  has no image and none was given on the command line. A machine that
+    //  resumes its automatic state skips it.
+    if (AutoStatePolicy::ShouldOfferBootDisk (!inoutDisk1Path.empty(), isResumingAutoState))
+    {
+        hr = RunStartupForm (hInstance, hwndParent, machineName, defaultJson, inoutDisk1Path, outConfig);
+        CHR (hr);
+    }
 
     // Validate disk images
     if (!inoutDisk1Path.empty())
@@ -1360,6 +1433,7 @@ extern "C" int WINAPI wCassoMain (
 
     shell->SetImageWatchDisabled (noImageWatch);
     shell->SetOpenDebuggerAtStart (parsed.openDebugger);
+    shell->SetSavedStateChoice (parsed.savedState);
 
     if (parsed.hasSeed)
     {

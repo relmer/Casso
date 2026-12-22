@@ -147,9 +147,9 @@ public:
     static constexpr int  kBarDropTagBase     = 64;
     static constexpr int  kBarDropClassStride = 16;
 
-    // A drive's name, as its right-click menu is headed, and Disk II drive
-    // `drive` (0 or 1) as the desk plans it.
-    static std::wstring  GetDriveTitle  (const DeskDrive & drive);
+    // A drive's name, as its right-click menu is headed, with a hard
+    // drive's size, and Disk II drive `drive` (0 or 1) as the desk plans it.
+    std::wstring         GetDriveTitle  (const DeskDrive & drive) const;
     DeskDrive            GetDiskIiDrive (int drive) const;
 
     // The overlays drawn over the scene, which the chrome hides and lays out
@@ -177,7 +177,7 @@ public:
                                                         const CrtUvRect           & uv,
                                                         int                         framebufferW,
                                                         int                         framebufferH);
-    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv, int backBufferW, int backBufferH);
+    void                        RenderStripOverlay     (ID3D11RenderTargetView * rtv);
     void                        DrawLayoutDebug        (int backBufferW, int backBufferH);
     HRESULT                     RenderDriveRow         (ID3D11RenderTargetView * rtv);
 
@@ -186,7 +186,7 @@ public:
     // true while it requests presents. WantsAnimationTick is true while the
     // compass repeats or its hint fades.
     void  SyncDeviceVisuals  (bool badgeMoved);
-    void  TickStrip          (bool anyDriveLive);
+    void  TickStrip          ();
     void  PlaceStripSlide    (int64_t nowMs);
     bool  TickCompass        (int64_t nowMs);
     bool  WantsAnimationTick () const;
@@ -266,6 +266,10 @@ public:
     int             GetExtraAt    (int xPx, int yPx, float & outDistance) const;
     int             GetExtraUnder (const SceneHitResult & hit, int xPx, int yPx) const;
 
+    // Whether a client point lies on the front face of a desk drive (or an
+    // extra drive), with that face turned toward the camera.
+    bool            IsOverDriveFront (const DeskSceneComposition & comp, bool isExtra, int index, int xPx, int yPx) const;
+
     // Whichever of those two holds the recorder the pointer can reach: the
     // strip while it is up in fullscreen, the desk otherwise.
     SceneHitResult  RecorderHit  (int xPx, int yPx) const;
@@ -287,6 +291,10 @@ public:
     // Whether a strip label extends below the strip's area, where it would be
     // drawn over the //c switch strip mid-slide. Always false off the strip.
     bool              IsBelowStripArea             (const RECT & labelPx, bool onStrip) const;
+
+    // Whether the drives are the row in the bottom band, without the monitor.
+    // That row is drawn like the strip, so it is labeled like the strip.
+    bool              IsDriveRowInBand             () const;
 
     // Zoom by `factor` about a client point, so whatever is under the cursor
     // stays under it. Zooming about the viewport CENTER instead would push
@@ -520,10 +528,6 @@ public:
                    "every baked label the shell makes needs a slot in the scene");
 
 private:
-    // The red bar in the bottom-right corner of the strip's area that lights
-    // while a hidden drive is busy.
-    RECT     GetStripGlimmerRect  () const;
-
     // Draws the 3D drive strip cropped to the picture area.
     HRESULT  RenderClippedStrip   (ID3D11RenderTargetView * rtv);
 

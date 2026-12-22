@@ -146,14 +146,14 @@ public:
     }
 
 
-    TEST_METHOD (RestoreTabs_NoDriveAttached_OpensOneHomeTab)
+    TEST_METHOD (RestoreTabs_NoDriveAttached_OpensOneCassoTab)
     {
         Host  host;
 
         host.browser.GetNavigator().RestoreTabs ({ Location::MakeHostFolder (L"H:\\Games") });
 
         Assert::AreEqual ((size_t) 1, host.browser.GetBrowserModel().GetTabCount());
-        Assert::IsTrue   (host.browser.GetLocation().kind == Location::Kind::None);
+        Assert::IsTrue   (host.browser.GetLocation() == Location::MakeRoot (TreeModel::kCassoRootId));
     }
 
     TEST_METHOD (HomeRow_WithAFile_HasItsPath_AndACloudRowHasNone)
@@ -403,14 +403,14 @@ public:
         Assert::IsFalse (ExplorerListMenus::IsFavorite ({ L"Open", L"Add to Favorites" }));
     }
 
-    TEST_METHOD (RestoreTabs_NothingSaved_OpensOneHomeTab)
+    TEST_METHOD (RestoreTabs_NothingSaved_OpensOneCassoTab)
     {
         Host  host;
 
         host.browser.GetNavigator().RestoreTabs ({});
 
         Assert::AreEqual ((size_t) 1, host.browser.GetBrowserModel().GetTabCount(), L"a first run has a tab");
-        Assert::IsTrue   (host.browser.GetLocation().kind == Location::Kind::None, L"at Home");
+        Assert::IsTrue   (host.browser.GetLocation() == Location::MakeRoot (TreeModel::kCassoRootId), L"at the Casso node");
         Assert::IsFalse  (host.browser.GetStatus().selection.empty(), L"and gives the item count");
     }
 };

@@ -311,15 +311,39 @@ std::string MachineHandlers::GetDefaultScreenshotName (const SYSTEMTIME & when)
 
 void MachineHandlers::Exit (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    IMachineControl  * control = GetControl (session, command, reply);
+    std::string                      kind    = command.text;
+    std::optional<SavedStateChoice>  choice;
+    IMachineControl                * control = nullptr;
 
 
+
+    std::ranges::transform (kind, kind.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    if (kind == "KEEP")
+    {
+        choice = SavedStateChoice::Keep;
+    }
+    else if (kind == "REPLACE")
+    {
+        choice = SavedStateChoice::Replace;
+    }
+    else if (kind == "ASK")
+    {
+        choice = SavedStateChoice::Ask;
+    }
+    else if (!kind.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "EXIT takes KEEP, REPLACE or ASK.");
+        return;
+    }
+
+    control = GetControl (session, command, reply);
 
     if (control == nullptr)
     {
         return;
     }
 
-    control->Exit();
+    control->Exit (choice);
     reply.data = MessageData { { "Closing Casso." } };
 }

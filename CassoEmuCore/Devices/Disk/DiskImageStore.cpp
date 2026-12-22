@@ -1268,6 +1268,23 @@ void DiskImageStore::SetPositionSource (const uint64_t * source)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskImageStore::GetPosition
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t DiskImageStore::GetPosition() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    return m_media.GetPosition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskImageStore::SetMediaChangeListener
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1277,6 +1294,23 @@ void DiskImageStore::SetMediaChangeListener (std::function<void()> listener)
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
     m_bays.SetMediaChangeListener (std::move (listener));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskImageStore::NotifyMediaChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImageStore::NotifyMediaChanged() const
+{
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    m_bays.NotifyMediaChanged();
 }
 
 

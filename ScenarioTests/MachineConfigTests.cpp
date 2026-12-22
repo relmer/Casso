@@ -5,6 +5,7 @@
 #include "Machines/IMachine.h"
 #include "Core/TextEncoding.h"
 #include "FixtureProvider.h"
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -25,6 +26,86 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 TEST_CLASS (MachineConfigTests)
 {
 public:
+
+    //  Fast floppies are on unless the document turns them off.
+    TEST_METHOD (Load_FastFloppiesKey_DefaultsOnAndTurnsOff)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue (config.fastFloppies, L"absent means on");
+
+        json.insert (json.find ('{') + 1, "\"fastFloppies\": false,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.fastFloppies);
+    }
+
+
+    //  The no-slot clock is on unless the document turns it off.
+    TEST_METHOD (Load_NoSlotClockKeyAbsent_DefaultsToOn)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsTrue (config.noSlotClock);
+    }
+
+
+    TEST_METHOD (Load_NoSlotClockKeyFalse_TurnsTheClockOff)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        json.insert (json.find ('{') + 1, "\"noSlotClock\": false,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::IsFalse (config.noSlotClock);
+    }
+
+
+    //  The CPU's clock is the machine's unless the timing section has a
+    //  separate one.
+    TEST_METHOD (Load_CpuClockSpeed)
+    {
+        const std::string      kClockKey = "\"clockSpeed\"";
+        std::string            json      = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths     = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (1023000u, config.GetCpuClockHz());
+
+        json.insert (json.find (kClockKey), "\"cpuClockSpeed\": 4000000, ");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (4000000u, config.GetCpuClockHz());
+        Assert::AreEqual (1023000u, config.clockSpeed);
+    }
+
 
     //  A ][+ whose document has "languageCard" gets the card in slot 0, and
     //  with it 64K.
@@ -847,6 +928,34 @@ public:
         Assert::IsTrue   (config.slots[0].rom.empty(), L"the card's ROM is not a 256-byte slot page");
         Assert::AreEqual ((int) SlotFirmwareStatus::Present, (int) config.slots[0].firmwareStatus);
         Assert::IsTrue   (config.slots[0].firmwarePath.find ("341-0437-A.rom") != std::string::npos);
+    }
+
+
+    //  A SIDER CARD HAS ONE OR TWO PORTS, each a drive model and an image,
+    //  and its ROM resolves under Devices/SiderCard.
+    TEST_METHOD (Load_SiderCard_OneAndTwoPorts)
+    {
+        MachineConfig          one;
+        MachineConfig          two;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (JsonWithSlot (R"({ "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+            "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" } ] })"), "TestMachine", paths, MockResolveAll, one, error));
+        AssertSucceeded (MachineConfigLoader::Load (JsonWithSlot (R"({ "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+            "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" },
+                       { "device": "sider-10mb", "image": "" } ] })"), "TestMachine", paths, MockResolveAll, two, error));
+
+        Assert::AreEqual (size_t (1), one.slots[0].ports.size(), L"one port");
+        Assert::AreEqual (std::string (kpszSider20Device),      one.slots[0].ports[0].device);
+        Assert::AreEqual (std::string ("C:/Disks/Sider.sider"), one.slots[0].ports[0].image);
+        Assert::IsTrue   (one.slots[0].firmwarePath.find ("xebec-103684c.rom") != std::string::npos, TextEncoding::NarrowToWide (one.slots[0].firmwarePath).c_str());
+
+        Assert::AreEqual (size_t (2), two.slots[0].ports.size(), L"two ports");
+        Assert::AreEqual (std::string (kpszSider10Device), two.slots[0].ports[1].device);
+        Assert::IsTrue   (two.slots[0].ports[1].image.empty(), L"the second drive is attached and empty");
     }
 
 

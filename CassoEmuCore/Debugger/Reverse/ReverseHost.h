@@ -40,7 +40,7 @@ public:
 
     HRESULT  StartRecording (const ReverseSettings & settings);
     void     StopRecording  ();
-    HRESULT  OnFrame        (bool isUserMaximumSpeed);
+    HRESULT  OnFrame        ();
     void     SyncInputGate  ();
     HRESULT  Execute        (ReverseCommand command, uint64_t argument, IReverseStopTest * stopTest, ReverseResult & result);
     HRESULT  Diverge        ();

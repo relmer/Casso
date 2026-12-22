@@ -1301,19 +1301,31 @@ DxuiMessageResult EmulatorShell::OnCommand (WORD commandId)
 //  window, a confirmation comes first, and Casso stays open when the user
 //  cancels (FR-108). For a command-line launch's machine, a prompt runs
 //  before the automatic state it did not resume is replaced; the window
-//  closes whatever the choice.
+//  closes whatever the choice. A debugger EXIT's saved-state choice applies
+//  to this close alone, and to the close that follows a Save in the
+//  confirmation.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult EmulatorShell::OnClose()
 {
-    bool  isGoingOn = ConfirmInspectorDiscard ([hwnd = m_hwnd] () { PostMessageW (hwnd, WM_CLOSE, 0, 0); });
+    std::optional<SavedStateChoice>  exitChoice = m_exitChoice.Take();
+    bool                             isGoingOn  = ConfirmInspectorDiscard ([this, exitChoice] ()
+    {
+        m_exitChoice.Set (exitChoice);
+        PostMessageW (m_hwnd, WM_CLOSE, 0, 0);
+    });
 
 
 
     if (!isGoingOn)
     {
         return DxuiMessageResult::Handled;
+    }
+
+    if (exitChoice.has_value())
+    {
+        SetSavedStateChoice (*exitChoice);
     }
 
     SaveInspectorPrefs (nullptr);
@@ -1855,8 +1867,9 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
 //  EmulatorShell::OnDiskAppMessage
 //
 //  The disk messages: a change made outside Casso, its question, a mount's
-//  outcome, salvage's two results, a hard disk's new image and an answer for
-//  a tool that sent a request. Each builds UI, so it runs on this thread.
+//  outcome, salvage's two results, a hard disk's new or lost image, a change
+//  to the real speed disks and an answer for a tool that sent a request. Each
+//  builds UI or saves the prefs, so it runs on this thread.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1945,6 +1958,29 @@ DxuiMessageResult EmulatorShell::OnDiskAppMessage (UINT msg, LPARAM lParam)
             SaveHardDiskImage (change->slot, change->drive, change->path);
             delete change;
         }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // A hard disk image whose file didn't reopen when the machine went on
+    // from before an image change.
+    if (msg == (UINT) AppMessage::ShellHardDiskLost)
+    {
+        ShellDisks::HardDiskImageChange *  lost = reinterpret_cast<ShellDisks::HardDiskImageChange *> (lParam);
+
+        if (lost != nullptr)
+        {
+            m_disks->ShowHardDiskLostBanner (*lost);
+            delete lost;
+        }
+
+        return DxuiMessageResult::Handled;
+    }
+
+    // The CPU thread changed the real speed disk list, saved here.
+    if (msg == (UINT) AppMessage::ShellRealSpeedChanged)
+    {
+        m_disks->SaveRealSpeedDisks();
 
         return DxuiMessageResult::Handled;
     }

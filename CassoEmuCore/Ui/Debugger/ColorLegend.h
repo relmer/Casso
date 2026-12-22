@@ -35,8 +35,6 @@ public:
         Changed,
         Annotation,
         Result,
-        PreviousAutoWatch,
-        PreviousStatement,
         DisabledWatch,
         UnverifiedFrame,
         LastReturn,
@@ -130,6 +128,8 @@ public:
         DiskHead,
         Breakpoints,
         StatusBar,
+        SoftStack,          // a note and no colors
+        SoftRegisters,      // a note and no colors
         Count,
     };
 
@@ -145,6 +145,10 @@ public:
     static const std::vector<Entry>  & GetEntries    ();
     static std::vector<Entry>          GetEntriesFor (Pane pane);
     static const wchar_t             * GetPaneTitle  (Pane pane);
+
+    //  A paragraph above a pane's lines, about the pane rather than a color,
+    //  or null for none.
+    static const wchar_t             * GetPaneNote   (Pane pane);
 
     //  The heat map's legend for a view and Blend: only the colors that view
     //  can draw. HeatMap is the All view without Blend; HeatMapBlend adds the

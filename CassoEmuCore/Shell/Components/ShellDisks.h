@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Core/AppMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/MountDiagnosis.h"
@@ -9,6 +10,8 @@
 #include "Seams/Win32IntentChannel.h"
 #include "Shell/CpuCommandTargets.h"
 #include "Shell/DiskMenuRule.h"
+#include "Shell/FloppyTurboGovernor.h"
+#include "Config/RealSpeedDiskList.h"
 #include "Ui/Chrome/DriveWidget.h"
 #include "Ui/DriveWidgetController.h"
 #include "Ui/DriveWidgetState.h"
@@ -92,6 +95,7 @@ public:
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
     HRESULT  ToggleImageWriteProtect (int drive) override;
+    void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & questionPath,
                                       const std::string & savePath) override;
     void     AssessSalvage           (int drive) override;
@@ -100,6 +104,13 @@ public:
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
+    HRESULT  SaveHardDiskAs          (int slot, int drive, const std::string & path) override;
+
+    // A hard disk's image back on its file after the machine went on from
+    // before an image change: saved with the machine, or an infobar that
+    // offers to save the image to a new file when the file didn't reopen.
+    // CPU thread.
+    void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
@@ -210,24 +221,13 @@ public:
     WriteProtectInfo      GetDriveWriteProtect (int driveIndex) const;
     void                  SampleDriveActivity  (int driveIndex, DriveWidgetState & outState) const;
 
-    // One attempted mount's outcome, carried from the thread that ran the
-    // mount to the UI thread that reacts to it. Plain data, and used only as
-    // a parameter, so it rides along in this header.
-    //
-    // The path stays in the narrow form the store and the DiskManager use.
-    // Widening it here and narrowing it again for the message would be a
-    // round-trip through the platform encoding for no gain, and that is the
-    // trip that mangles a non-ASCII filename.
-    struct MountCompletion
+    // One attempted mount's outcome, posted from the thread that ran the
+    // mount to the UI thread that reacts to it.
+    struct MountCompletion : FloppyMountReport
     {
-        std::string     path;
-        MountDiagnosis  diagnosis;
-        HRESULT         result = S_OK;
-        int             drive  = 0;
-
-        // The bay as the mount left it, copied on the thread that ran the
-        // mount, so the report has the medium this mount produced.
-        BayStatus       bay;
+        // A 5.25-inch bay as the mount left it, copied on the thread that ran
+        // the mount, so the report has the medium this mount produced.
+        BayStatus  bay;
     };
 
     // The UI-thread half: a successful mount enters the recent-disks list and
@@ -253,7 +253,7 @@ public:
 
     // Records a mounted disk's folder in the known-folder list Casso
     // Explorer and the picker share.
-    void  RecordKnownFolder (const std::string & imagePath);
+    static void  RecordKnownFolder (const std::string & imagePath);
 
     // Wires the store's decision report to the tools waiting on a reload.
     void  InstallIntentReplies ();
@@ -276,6 +276,10 @@ public:
     void  ShowChangeBanner (const ChangeNotice & notice);
     void  AskAboutChange   (const ChangeNotice & notice);
 
+    // The banner for a hard disk image whose file didn't reopen, with a
+    // Save as button. UI thread.
+    void  ShowHardDiskLostBanner (const HardDiskImageChange & lost);
+
     // Non-modal notice over the running machine: a disk changed outside Casso.
     //
     // IT DOES NOT CLEAR ITSELF, and that is the design rather than an
@@ -294,6 +298,24 @@ public:
     //  Closes it once its time is up, unless the pointer is resting on it.
     void  ExpireChangeBannerIfDue ();
 
+    //  Fast floppies: the preference, set from Settings on the UI thread and
+    //  read on the CPU thread, and the governor, used on the CPU thread only.
+    void                   SetFastFloppyLoading (bool enabled) { m_fastFloppyLoading.store (enabled, std::memory_order_relaxed); }
+    bool                   IsFastFloppyLoading  () const       { return m_fastFloppyLoading.load (std::memory_order_relaxed); }
+    FloppyTurboGovernor  & GetFloppyTurbo       ()             { return m_floppyTurbo; }
+
+    //  The disks set to load at real speed. Seeded once the prefs load;
+    //  toggled from the drive menu on the UI thread, which posts
+    //  SetDiskRealSpeed for the drive. A 3.5-inch disk's list entry changes in
+    //  ToggleRealSpeed. A 5.25-inch disk's changes in SetDiskRealSpeed, on the
+    //  CPU thread, which owns the disk store. SaveRealSpeedDisks saves the
+    //  list to the prefs, on the UI thread.
+    void  SeedRealSpeedDisks    (const std::vector<RealSpeedDiskEntry> & entries) { m_realSpeedDisks.SetEntries (entries); }
+    void  ToggleRealSpeed       (FloppyMedium medium, int slot, int drive);
+    bool  IsRealSpeed           (FloppyMedium medium, int slot, int drive);
+    void  ApplyStartupRealSpeed ();
+    void  SaveRealSpeedDisks    ();
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -308,8 +330,16 @@ private:
     // mount -- the CPU thread for anything the user started, the UI thread for
     // the command-line disks -- and does nothing but get the outcome onto the
     // UI thread, where the MRU and the dialogs live.
-    void  OnMountCompleted (int drive, const std::string & path, HRESULT mountResult,
-                            const MountDiagnosis & diagnosis);
+    void  OnMountCompleted (const FloppyMountReport & report);
+
+    // Posts a hard disk's image to the UI thread, which saves it with the
+    // machine, as AppMessage::ShellHardDiskImage. CPU thread.
+    void  PostHardDiskImage  (int slot, int drive, const std::string & path);
+    void  PostHardDiskChange (AppMessage message, int slot, int drive, const std::string & path);
+
+    // Opens the save dialog for a hard disk image whose file didn't reopen,
+    // and posts IDM_HARDDISK_SAVE_AS with the file picked. UI thread.
+    void  SaveLostHardDisk (int slot, int drive, const std::string & path);
 
     // Shows a dialog whose body is a caller-built panel rather than text runs,
     // for content a string cannot carry (here: an aligned figures table and a
@@ -327,14 +357,37 @@ private:
     // declining: the drive is emptied either way and nothing is written.
     //
     //  `suggestedPath`, when not empty, is the file the picker opens on.
-    bool  AskWhereToSaveLostDisk (const std::string & imagePath, const std::string & suggestedPath, std::wstring & outPath);
+    bool  AskWhereToSaveLostDisk (const std::string & imagePath, const std::string & suggestedPath,
+                                  std::wstring & outPath, bool isHardDisk = false);
 
     //  Closes the change band and gives its height back to the picture.
     void  HideChangeBanner ();
 
+    //  The disk in a floppy drive, for the real speed lookup.
+    struct DiskKey
+    {
+        std::string        path;
+        std::vector<Byte>  bytes;
+        std::string        sha256;
+        DiskImage        * image = nullptr;
+    };
+
+    bool  TryGetDiskKey       (FloppyMedium medium, int slot, int drive, DiskKey & outKey);
+    bool  IsMarkedRealSpeed   (const DiskKey & key);
+    void  WriteRealSpeedTag   (const std::string & path, DiskImage & image, bool isRealSpeed);
+    void  SetDriveRealSpeed   (FloppyMedium medium, int slot, int drive, bool isRealSpeed);
+    void  ApplyRealSpeed      (FloppyMedium medium, int slot, int drive);
+    void  PostRealSpeedDisks  ();
+    void  ReportFloppy35Mount (const FloppyMountReport & report);
+
     EmulatorShell                    & m_shell;
 
     std::array<DriveWidget, 2>         m_driveChrome;
+
+    std::atomic<bool>                  m_fastFloppyLoading { true };
+    FloppyTurboGovernor                m_floppyTurbo;
+    RealSpeedDiskList                  m_realSpeedDisks;
+    std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };
@@ -356,6 +409,10 @@ private:
     bool                               m_externalDriveConnected = false;
 
     DxuiInfoBar                        m_changeBanner;
+
+    //  What the change band's button does: nothing more than close the band
+    //  when this is empty.
+    std::function<void()>              m_changeBannerAction;
 
     //  When the change band closes itself, and the frame that last looked.
     //  Zero means it stands until dismissed. Hovering does not extend the

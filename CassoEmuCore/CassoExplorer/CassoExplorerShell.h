@@ -7,6 +7,7 @@
 #include "CassoExplorer/CassoExplorerActions.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
 #include "CassoExplorer/CassoExplorerWindow.h"
+#include "CassoExplorer/ExplorerHelpWindow.h"
 #include "CassoExplorer/ExplorerBootWorker.h"
 #include "CassoExplorer/ICassoExplorerHost.h"
 #include "CassoExplorer/Model/CassoLinkConnections.h"
@@ -285,6 +286,7 @@ private:
     Win32ImageWatcher                         m_cacheWatcher;
     Win32ProcessProbe                         m_processProbe;
     RunningCassoRegistry                      m_running;
+    ExplorerHelp                              m_help;
     Win32NetworkChanges                       m_networkChanges;
     Win32FirewallChanges                      m_firewallChanges;
     Win32LinkAnnouncements                    m_announcements;

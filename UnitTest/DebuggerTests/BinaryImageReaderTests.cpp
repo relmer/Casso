@@ -3,6 +3,8 @@
 #include "Core/AppleSingleCodec.h"
 #include "Debugger/BinaryImageReader.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/CDebug/ElfImage.h"
+#include "DebuggerTests/CDebug/DwarfImageBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -16,7 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  Intel HEX and S-records with their checksums and several segments,
 //  AppleSingle with its aux type, DOS 3.3 binary and raw chosen explicitly,
-//  and detection that never guesses a header.
+//  an llvm-mos ELF's loadable segments and entry point, and detection that
+//  never guesses a header.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -217,6 +220,33 @@ namespace DebuggerTests
             Assert::AreEqual ((int) BinaryFormat::IntelHex, (int) format);
             Assert::IsFalse  (BinaryImageReader::TryGetFormatName ("BIN", format));
             Assert::AreEqual (std::string ("DOS 3.3 binary"), std::string (BinaryImageReader::GetFormatName (BinaryFormat::Dos33Binary)));
+        }
+    
+
+        //  Code at $2000 and data at $2100 with file bytes, and .bss at $2200
+        //  with none; the entry point is $2003.
+        TEST_METHOD (AnElfLoadsItsSegmentsWithFileBytesAndItsEntry)
+        {
+            DwarfImageBuilder  builder;
+            BinaryImage        image;
+
+
+
+            builder.SetEntry   (0x2003);
+            builder.AddSegment (0x2000, { 0x4C, 0x03, 0x20, 0x60 }, 4, ElfImage::kSegmentRead | ElfImage::kSegmentExecute);
+            builder.AddSegment (0x2100, { 0x01, 0x02 },             2, ElfImage::kSegmentRead | ElfImage::kSegmentWrite);
+            builder.AddSegment (0x2200, {},                         8, ElfImage::kSegmentRead | ElfImage::kSegmentWrite);
+
+            image = ReadOk (builder.Build(), std::nullopt, std::nullopt);
+
+            Assert::AreEqual ((int) BinaryFormat::Elf, (int) image.format, L"an ELF is known by its magic");
+            Assert::AreEqual ((size_t) 2,      image.segments.size(), L"a segment without file bytes loads nothing");
+            Assert::AreEqual ((Word) 0x2000,   image.segments[0].address);
+            Assert::AreEqual ((size_t) 4,      image.segments[0].bytes.size());
+            Assert::AreEqual ((Word) 0x2100,   image.segments[1].address);
+            Assert::AreEqual ((Word) 0x2003,   image.entry.value_or (0));
+
+            ReadFails (builder.Build(), std::nullopt, (Word) 0x0300, "without an address");
         }
     };
 }

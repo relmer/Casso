@@ -453,7 +453,7 @@ void CpuManager::SetSpeedMode (
 
 SpeedMode CpuManager::GetEffectiveSpeedMode() const noexcept
 {
-    return IsMaximumOverride() ? SpeedMode::Maximum : GetSpeedMode();
+    return (GetTurboReason() != TurboReason::None) ? SpeedMode::Maximum : GetSpeedMode();
 }
 
 
@@ -645,7 +645,13 @@ void CpuManager::WaitWhilePaused()
         m_parkedCV.notify_all();
     }
 
-    if (m_onService)
+    //  A frame that just stopped (a step's end, a breakpoint) has its
+    //  service pass at once rather than after the service interval.
+    if (m_isServiceDue)
+    {
+        m_isServiceDue = false;
+    }
+    else if (m_onService)
     {
         m_pauseCV.wait_for (lock, std::chrono::milliseconds (kServiceIntervalMs), isWoken);
     }
@@ -888,7 +894,8 @@ void CpuManager::ThreadProc()
         //  soon as the frame returns, and the deadline is re-based on resume.
         if (TryPark())
         {
-            deadline = 0;
+            deadline       = 0;
+            m_isServiceDue = true;
             continue;
         }
 

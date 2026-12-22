@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "../Dxui/MockDxuiPainter.h"
 #include "Ui/Debugger/BreakpointActions.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -7,12 +9,14 @@
 #include "Ui/Debugger/CodeMargins.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/GutterGlyph.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/OperandResultTip.h"
+#include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/Panes/OperandTipController.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -48,6 +52,9 @@ namespace SourceDocumentInputTests
 
     class SourceHost : public NullDebuggerWindowHost
     {
+    public:
+        std::string  GetDebuggerLayout() override { return ClassicDebuggerLayout::MakeText(); }
+
     public:
         void  RunDebuggerAction (const DebuggerAction & action) override { echoes.push_back (action.echo); }
 
@@ -101,6 +108,7 @@ namespace SourceDocumentInputTests
         using DebuggerWindow::TakeSnapshot;
         using DebuggerWindow::Layout;
         using DebuggerWindow::GetSourceGroup;
+        using DebuggerWindow::GetSourceCursor;
         using DebuggerWindow::OnMouse;
         using DebuggerWindow::OnKey;
         using DebuggerWindow::FocusControl;
@@ -110,6 +118,7 @@ namespace SourceDocumentInputTests
         using DebuggerWindow::GetOperandTips;
         using DebuggerWindow::OperandTipCell;
         using DebuggerWindow::OperandTipScreen;
+        using DebuggerWindow::OnMappedCommand;
     };
 
 
@@ -134,6 +143,7 @@ namespace SourceDocumentInputTests
         static constexpr int  kPadPx        = 6;
         static constexpr int  kTextX        = 300;
         static constexpr int  kMenuX        = 150;
+        static constexpr int  kViewWidthPx  = 1000;
 
         //  The mock renderer measures every character this wide, and LDA's
         //  code starts this many characters into its line.
@@ -241,8 +251,8 @@ namespace SourceDocumentInputTests
 
 
         //  The pointer over a line with code in the glyph margin draws the
-        //  gray breakpoint there; a line with no code, or the text, draws
-        //  none.
+        //  gray breakpoint there; over a line with no code, on the next line
+        //  with code; over the text, none.
         TEST_METHOD (TheGlyphMarginDrawsTheGrayBreakpointOnALineWithCode)
         {
             PaneRig  rig;
@@ -253,17 +263,18 @@ namespace SourceDocumentInputTests
             Assert::IsTrue  (rig.view.GetRows()[1].icon == rig.hover, L"the gray breakpoint");
             Assert::IsTrue  (rig.view.GetRows()[2].icon == rig.enabled, L"the RTS's breakpoint as it is");
 
-            Assert::IsTrue  (rig.pane.SetGutterHover (POINT { GetGutterX(), GetRowY (0) }), L"over the comment");
-            Assert::IsTrue  (rig.view.GetRows()[1].icon == nullptr, L"the comment has no code, so no gray breakpoint");
+            Assert::IsFalse (rig.pane.SetGutterHover (POINT { GetGutterX(), GetRowY (0) }), L"over the comment: LDA's line, as before");
+            Assert::IsTrue  (rig.view.GetRows()[1].icon == rig.hover, L"the gray breakpoint on the next line with code");
             Assert::IsTrue  (rig.view.GetRows()[0].icon == nullptr);
 
-            Assert::IsFalse (rig.pane.SetGutterHover (POINT { kTextX, GetRowY (1) }), L"over the text, as over the comment: none");
+            Assert::IsTrue  (rig.pane.SetGutterHover (POINT { kTextX, GetRowY (1) }), L"over the text");
+            Assert::IsTrue  (rig.view.GetRows()[1].icon == nullptr, L"no gray breakpoint");
         }
 
 
         //  A press on the glyph margin sets a breakpoint on a line with code,
-        //  clears the one there, and does nothing on a line with no code. A
-        //  press on the text isn't the margin's.
+        //  clears the one there, and on a line with no code, sets one on the
+        //  next line with code. A press on the text isn't the margin's.
         TEST_METHOD (APressOnTheGlyphMarginSetsOrClearsTheBreakpoint)
         {
             PaneRig  rig;
@@ -278,10 +289,11 @@ namespace SourceDocumentInputTests
             Assert::AreEqual (BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo, rig.echoes.back(), L"cleared on RTS's line");
 
             Assert::IsTrue   (rig.pane.ClickGutter (POINT { GetGutterX(), GetRowY (0) }), L"the press is the margin's");
-            Assert::AreEqual ((size_t) 2, rig.echoes.size(), L"but a comment can't take a breakpoint");
+            Assert::AreEqual ((size_t) 3, rig.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, rig.echoes.back(), L"the comment's goes on LDA's line");
 
             Assert::IsFalse  (rig.pane.ClickGutter (POINT { kTextX, GetRowY (1) }), L"a press on the text");
-            Assert::AreEqual ((size_t) 2, rig.echoes.size());
+            Assert::AreEqual ((size_t) 3, rig.echoes.size());
         }
 
 
@@ -380,6 +392,61 @@ namespace SourceDocumentInputTests
 
             Assert::IsTrue (window.GetSourceGroup().IsOpen (0), L"the document opens");
             Assert::IsTrue (window.GetSourceGroup().GetDocument (0).IsShown(), L"in front of its group");
+        }
+
+
+        //  A C program that loads while the window is open opens its source at
+        //  `main`, since the PC is in startup code with no line.
+        TEST_METHOD (ALoadedCProgramOpensItsSourceAtMainWhenThePcHasNoLine)
+        {
+            CassoTheme                       theme    = CassoTheme::MakeSkeuomorphic();
+            SourceHost                       host;
+            SourceWindow                     window   (theme, host);
+            auto                             before   = std::make_shared<DebuggerViewSnapshot>();
+            auto                             snapshot = MakeSnapshot();
+            std::shared_ptr<CDebugInfo>      info     = std::make_shared<CDebugInfo>();
+            CFunction                        main;
+
+
+
+            main.name = "main";
+            main.file = 0;
+            main.line = 2;
+            info->functions.push_back (main);
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (before);
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0), L"no program, no document");
+
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsTrue (window.GetSourceGroup().IsOpen (0), L"the program's source opens");
+            Assert::IsTrue (window.GetSourceGroup().GetDocument (0).IsShown(), L"in front of its group");
+        }
+
+
+        //  A program the window opens with is not a load, so the tabs the
+        //  layout put in front stay there.
+        TEST_METHOD (AProgramLoadedBeforeTheWindowOpenedIsNotShownAsALoad)
+        {
+            CassoTheme                       theme    = CassoTheme::MakeSkeuomorphic();
+            SourceHost                       host;
+            SourceWindow                     window   (theme, host);
+            auto                             snapshot = MakeSnapshot();
+            std::shared_ptr<CDebugInfo>      info     = std::make_shared<CDebugInfo>();
+
+
+
+            snapshot->source->fileId = -1;
+            snapshot->source->line   = 0;
+            snapshot->cInfo          = info;
+
+            window.TakeSnapshot (snapshot);
+
+            Assert::IsFalse (window.GetSourceGroup().IsOpen (0), L"the first snapshot opens nothing");
         }
 
 
@@ -515,6 +582,124 @@ namespace SourceDocumentInputTests
         }
 
 
+        //  F9 in a focused document sets or clears the breakpoint on the line
+        //  the keyboard is on, not the PC's, and does nothing on a line with no
+        //  code. Ctrl+F10 runs to that line's address.
+        TEST_METHOD (F9SetsTheBreakpointOnTheFocusedLine)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+
+
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::IsTrue   (window.GetFocused() == view, L"the document has the focus");
+            host.echoes.clear();
+
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 1, host.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, host.echoes.back(), L"set on LDA's line");
+
+            Key (window, VK_DOWN, false);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual (BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo, host.echoes.back(), L"cleared on RTS's line");
+
+            Key (window, VK_HOME, true);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 3, host.echoes.size());
+            Assert::AreEqual (BreakpointActions::GetSourceBreakpoint ("main.a65", 2, CommandMode::AppleWin).echo, host.echoes.back(), L"a comment's goes on LDA's line, the next with code");
+
+            Key (window, VK_DOWN, false);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::RunToCursor);
+            Assert::AreEqual ((size_t) 4, host.echoes.size());
+            Assert::AreEqual (RunActions::GetRunToCursor (0x0300).echo, host.echoes.back(), L"run to LDA's line");
+        }
+
+
+        //  With the focus out of every code view, F9 acts on the code view
+        //  focused last.
+        TEST_METHOD (F9WithTheFocusElsewhereActsOnTheLastCodeView)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+            std::string      clear  = BreakpointActions::GetClearBreakpoint (kBreakpointId, CommandMode::AppleWin).echo;
+
+
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (2) });
+            window.FocusControl (nullptr);
+            host.echoes.clear();
+
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::AreEqual ((size_t) 1, host.echoes.size());
+            Assert::AreEqual (clear, host.echoes.back(), L"cleared on RTS's line, in the document");
+
+            window.FocusControl (window.GetCodeList (0));
+            Key (window, VK_DOWN, false);
+            window.FocusControl (nullptr);
+            (void) window.OnMappedCommand ((int) DebuggerKeySchemes::Action::ToggleBreakpoint);
+            Assert::IsTrue (host.echoes.size() == 1 || host.echoes.back() != clear, L"the disassembly, focused since");
+        }
+
+
+        //  Line numbers are on by default. With line numbers off the
+        //  number cells are blank, and the cursor reports the line number.
+        TEST_METHOD (TheLineNumbersButtonHidesTheNumbers)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+            RECT             button = {};
+
+
+
+            Assert::IsFalse (view->GetRows()[1].cells[(size_t) SourceRows::kNumberCell].empty());
+            Assert::IsTrue  (window.GetSourceGroup().GetDocument (0).GetBar()->TryGetEntryRect (SourceDocumentPane::kLineNumbersEntry, button));
+
+            Press (window, POINT { (button.left + button.right) / 2, (button.top + button.bottom) / 2 });
+            Assert::IsTrue  (view->GetRows()[1].cells[(size_t) SourceRows::kNumberCell].empty(), L"the number cell is blank");
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::AreEqual (2, window.GetSourceCursor()->first, L"the cursor is on line 2");
+        }
+
+
+        //  The status bar has the focused line's number and the caret's
+        //  column, and is empty before a line is focused.
+        TEST_METHOD (TheStatusBarShowsTheCursorsLineAndColumn)
+        {
+            CassoTheme       theme  = CassoTheme::MakeSkeuomorphic();
+            SourceHost       host;
+            SourceWindow     window (theme, host);
+            DxuiTextView   * view   = OpenDocument (window, MakeSnapshot());
+            RECT             bounds = view->GetBounds();
+
+
+
+            Assert::IsFalse  (window.GetSourceCursor().has_value(), L"no line focused");
+
+            Press (window, POINT { bounds.left + kMenuX, bounds.top + GetRowY (1) });
+            Assert::IsTrue   (window.GetSourceCursor().has_value());
+            Assert::IsTrue   (window.GetSourceCursor()->second > 1, L"the column of the press");
+
+            Key (window, VK_DOWN, false);
+            Assert::IsTrue   (window.GetSourceCursor()->first > 1, L"the next line's number");
+            Assert::IsTrue   (window.GetSourceCursor()->second > 1, L"the caret moves to the next line, in the same column");
+
+            Key (window, VK_END, true);
+            Key (window, VK_HOME, true);
+            Assert::AreEqual (1, window.GetSourceCursor()->second, L"column 1 on a line the caret is not on");
+        }
+
+
         //  The pointer is an arrow over a document's glyph margin and over the
         //  lanes left of its text where the branch arrow runs, and the I-beam
         //  over the text.
@@ -629,6 +814,11 @@ namespace SourceDocumentInputTests
             screen.workAreas.push_back (RECT { 0, 0, 4000, 3000 });
             view = OpenDocument (window, snapshot);
             window.GetOperandTips().SetDeviceForTest (&text, screen);
+
+            //  The default layout makes the document too narrow for a short
+            //  operand to fit, so the view is widened. The long operand is cut
+            //  off at any width here.
+            view->Layout (RECT { view->GetBounds().left, view->GetBounds().top, view->GetBounds().left + kViewWidthPx, view->GetBounds().bottom }, scaler);
 
             Assert::IsTrue   (view->GetCellRectPx (1, SourceRows::kAnnotationCell, cell), L"LDA's operand is in view");
             Assert::IsTrue   (window.GetOperandTips().TryGet (POINT { cell.left + 1, (cell.top + cell.bottom) / 2 }, scaler, text, screen, layout, tipCell),

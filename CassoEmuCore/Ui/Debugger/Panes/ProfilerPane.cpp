@@ -25,8 +25,8 @@
 //  The profiler bar's entries.
 static constexpr int  s_kProfileReset  = 2;
 static constexpr int  s_kProfileSave   = 3;
-static constexpr int  s_kProfileView   = 4;
-static constexpr int  s_kProfilePeriod = 5;
+static constexpr int  s_kProfileView   = ProfilerPane::kViewCommand;
+static constexpr int  s_kProfilePeriod = ProfilerPane::kPeriodCommand;
 
 
 
@@ -65,6 +65,23 @@ ProfilerPane::ProfilerPane (const DebuggerPaneParts & parts) :
 ////////////////////////////////////////////////////////////////////////////////
 
 ProfilerPane::~ProfilerPane() = default;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfilerPane::GetTimelineRect
+//
+//  Empty while the timeline isn't drawn.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT ProfilerPane::GetTimelineRect() const
+{
+    return (m_timeline != nullptr && m_timeline->IsVisible()) ? m_timeline->GetBounds() : RECT {};
+}
 
 
 
@@ -835,13 +852,14 @@ bool ProfilerPane::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * focused
 //  ProfilerPane::TryGetTipAt
 //
 //  Over the timeline, the frame there; over the flame graph, the routine;
-//  each at once and following the pointer.
+//  each after the hover delay and following the pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ProfilerPane::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 {
     tip.placement = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed = true;
 
     if (m_paneRouting.IsRoutable (m_timeline) && m_timeline->TryGetTipAt (clientPx, tip.text, tip.lineSwatches))
     {

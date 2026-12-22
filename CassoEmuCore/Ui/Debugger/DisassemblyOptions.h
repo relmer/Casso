@@ -41,9 +41,15 @@ public:
         BranchArrow,
         AddressColon,
         Heat,
+        SourceHeat,
+        SourceLineNumbers,
     };
 
-    static constexpr int  kOptionCount = 10;
+    static constexpr int  kOptionCount = 12;
+
+    //  The options of the disassembly views, on the options page; the rest
+    //  are the source documents', on their toolbar.
+    static constexpr int  kPageOptionCount = 10;
 
     //  The rows drawn dimmed while the view has source rows, to set the other
     //  kind apart. A view with no source rows dims nothing.
@@ -148,6 +154,6 @@ public:
 private:
     static constexpr const char *   kDimPrefix = "dim=";
 
-    std::array<bool, kOptionCount>  m_on  = { true, true, true, true, true, true, true, true, false, false };
+    std::array<bool, kOptionCount>  m_on  = { true, true, true, true, true, true, true, true, false, false, true, true };
     Dim                             m_dim = Dim::Code;
 };

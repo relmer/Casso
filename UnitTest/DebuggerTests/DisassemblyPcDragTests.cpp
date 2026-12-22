@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "Debugger/SymbolTable.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -63,7 +65,7 @@ namespace DisassemblyPcDragTests
 
         IHostDialogs &  GetHostDialogs()         noexcept override { return m_dialogs; }
         std::string     GetDebuggerKeyScheme()            override { return {}; }
-        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerLayout()               override { return ClassicDebuggerLayout::MakeText(); }
         std::string     GetDebuggerOpenViews()            override { return {}; }
         std::string     GetDebuggerDisassemblyOptions()   override { return {}; }
 

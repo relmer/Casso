@@ -34,6 +34,7 @@ public:
     bool                 IsWriteProtected () const override { return m_media.IsWriteProtected(); }
     bool                 IsWoz            () const override { return false; }
     const std::string  & GetPath          () const override { return m_media.GetPath(); }
+    DiskImage          * GetWozImage      () override       { return nullptr; }
 
     void     ReadTrack     (int track, int side, std::vector<Byte> & outBits) override;
     HRESULT  Flush         (const Tracks & tracks, std::set<int> & dirty) override;

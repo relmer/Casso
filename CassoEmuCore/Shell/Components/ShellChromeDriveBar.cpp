@@ -84,6 +84,18 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     probe                = sizer.GetOuterRect();
     m_driveBarBoxWidthPx = (probe.right - probe.left) + unzoomed.ToPx (2 * s_kDriveBarPadDp + s_kDriveBarArrowDp);
 
+    // The docked recorder is a box of its own at the row's end, so the zoom
+    // that fits makes room for it too.
+    m_driveBarRecorderBoxPx = 0;
+
+    if (tapeDocked)
+    {
+        tapeSizer.SetDocked (true);
+        tapeSizer.Layout (RECT {}, unzoomed);
+        tapeProbe               = tapeSizer.GetOuterRect();
+        m_driveBarRecorderBoxPx = (tapeProbe.right - tapeProbe.left) + unzoomed.ToPx (2 * s_kDriveBarPadDp);
+    }
+
     // The bar and the widgets on it are laid out in the panel at the bar's
     // zoom.
     m_driveBarPanelZoom = s_kDriveBarBaseScale * GetDriveBarZoom();
@@ -97,7 +109,16 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     sizer.Layout (RECT {}, scaler);
     probe   = sizer.GetOuterRect();
     slot    = { probe.right - probe.left, probe.bottom - probe.top };
-    gap     = DriveBarFan::GetFittingGap (fan.GetClassCount(), slot.cx, 2 * pad + arrow,
+
+    if (tapeDocked)
+    {
+        m_shell.m_tapeDeck->GetWidget().SetDocked (true);
+        tapeSizer.Layout (RECT {}, scaler);
+        tapeProbe = tapeSizer.GetOuterRect();
+        tapeW     = tapeProbe.right - tapeProbe.left;
+    }
+
+    gap     = DriveBarFan::GetFittingGap (fan.GetClassCount(), slot.cx, 2 * pad + arrow, tapeDocked ? tapeW + 2 * pad : 0,
                                           scaler.ToPx (s_kCompactDriveWidgetGapDp), clientW,
                                           MulDiv (s_kDriveBarEdgeDp,      (int) dpi, s_kBaseDpi),
                                           MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi));
@@ -107,12 +128,7 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     // centered with it.
     if (tapeDocked)
     {
-        m_shell.m_tapeDeck->GetWidget().SetDocked (true);
-        tapeSizer.SetDocked (true);
-        tapeSizer.Layout (RECT {}, scaler);
-        tapeProbe = tapeSizer.GetOuterRect();
-        tapeW     = tapeProbe.right - tapeProbe.left;
-        rowW     +=((fan.GetClassCount() > 0) ? gap : 0) + tapeW + 2 * pad;
+        rowW +=((fan.GetClassCount() > 0) ? gap : 0) + tapeW + 2 * pad;
     }
 
     originX = std::max (0, (clientW - rowW) / 2);
@@ -270,7 +286,7 @@ bool ShellChrome::ZoomDriveBar (POINT pt, float notches)
 {
     GlobalUserPrefs  & prefs    = m_shell.m_settings->GetPrefs();
     float              zoom     = DriveBarFan::GetZoomAfterWheel (GetDriveBarZoom(), notches);
-    bool               onStrip  = m_shell.AreDrivesOnStrip();
+    bool               onStrip  = IsZoomOnFlatStrip();
     RECT               strip    = m_shell.m_scene->GetStripRectPx();
     float              fit      = onStrip ? GetStripFitZoom() : GetDriveBarFitZoom();
     RECT               rcClient = {};
@@ -379,7 +395,7 @@ bool ShellChrome::TickDriveBarZoomReadout (int64_t nowMs)
 
 float ShellChrome::GetDriveBarZoom() const
 {
-    float  fit = m_shell.AreDrivesOnStrip() ? GetStripFitZoom() : GetDriveBarFitZoom();
+    float  fit = IsZoomOnFlatStrip() ? GetStripFitZoom() : GetDriveBarFitZoom();
 
 
 
@@ -435,6 +451,25 @@ float ShellChrome::GetStripFitZoom() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellChrome::IsZoomOnFlatStrip
+//
+//  Auto-hidden flat Disk II widgets, laid out in a row on the strip. With
+//  more than one kind of drive, the strip has the drive bar instead, whose
+//  class boxes are wider than that row, so the bar's fit applies.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellChrome::IsZoomOnFlatStrip() const
+{
+    return m_shell.AreDrivesOnStrip() && !m_shell.m_scene->AreDrivesOnBar();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellChrome::GetDriveBarFitZoom
 //
 //  The widest zoom at which every class box on the bar fits across the
@@ -452,7 +487,7 @@ float ShellChrome::GetDriveBarFitZoom() const
 
     if (m_driveBarBoxWidthPx > 0 && m_lastClientWidthPx > 0)
     {
-        fit = DriveBarFan::GetFittingZoom (classes, m_driveBarBoxWidthPx, m_lastClientWidthPx,
+        fit = DriveBarFan::GetFittingZoom (classes, m_driveBarBoxWidthPx, m_driveBarRecorderBoxPx, m_lastClientWidthPx,
                                            MulDiv (s_kDriveBarEdgeDp,      (int) dpi, s_kBaseDpi),
                                            MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi));
     }

@@ -52,6 +52,7 @@ public:
     //  Whether the window is showing, since its view is built only while it
     //  is. Any thread.
     void  SetWindowShown (bool isShown) { m_isWindowShown.store (isShown); }
+    bool  IsWindowShown  () const       { return m_isWindowShown.load(); }
 
     //  The milliseconds a build is timed by, which a test replaces with a
     //  clock it moves on rather than sleeping; and how many views have been

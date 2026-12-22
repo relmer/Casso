@@ -17,6 +17,7 @@ enum class BinaryFormat
     IntelHex,
     SRecord,
     AppleSingle,
+    Elf,
 };
 
 struct BinarySegment
@@ -41,8 +42,8 @@ struct BinaryImage
 //  BinaryImageReader
 //
 //  A loadable image in any of the formats the assemblers write and cc65
-//  produces. Intel HEX, S-records and AppleSingle are known from their
-//  content; raw bytes and a DOS 3.3 binary cannot be told apart, so each is
+//  produces. Intel HEX, S-records, AppleSingle and an llvm-mos ELF are known
+//  from their content; raw bytes and a DOS 3.3 binary cannot be told apart, so each is
 //  chosen explicitly and raw is the default. A given address is where raw
 //  bytes load, overrides a DOS 3.3 or AppleSingle file's own, and is refused
 //  for a format whose records each carry their own.
@@ -70,6 +71,7 @@ private:
     static HRESULT       ReadAppleSingle (std::span<const Byte> content, std::optional<Word> address, BinaryImage & image, std::string & error);
     static HRESULT       ReadIntelHex    (std::span<const Byte> content, std::optional<Word> address, BinaryImage & image, std::string & error);
     static HRESULT       ReadSRecord     (std::span<const Byte> content, std::optional<Word> address, BinaryImage & image, std::string & error);
+    static HRESULT       ReadElf         (std::span<const Byte> content, std::optional<Word> address, BinaryImage & image, std::string & error);
 
     static bool         LooksLikeIntelHex (std::span<const Byte> content);
     static bool         LooksLikeSRecord  (std::span<const Byte> content);

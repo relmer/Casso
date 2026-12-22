@@ -2,8 +2,12 @@
 
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/CodeAnnotations.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/InstructionLookup.h"
+#include "Ui/Debugger/SoftRegisterRows.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
@@ -14,6 +18,7 @@
 #include "Debugger/TraceLookahead.h"
 #include "Core/IParallelRunner.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
+#include "Utils.h"
 
 
 
@@ -113,6 +118,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.isAssembling   = session.GetInterpreter().IsAssembling();
     snapshot.stopReason     = session.GetLastStopReason();
     snapshot.stopBreakpoint = session.GetLastStopBreakpoint();
+    snapshot.stopText       = DebuggerStatusText::GetStopText (session.GetLastStopReason(), session.GetLastStopText());
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
@@ -138,6 +144,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.registers.push_back ({ std::string (kCyclesRegister), std::format ("{}", session.GetTarget().GetCycleCount()) });
     snapshot.registers.push_back ({ std::string (kTripRegister),   std::format ("{}", session.GetTripCycles (session.GetTarget().GetCycleCount())) });
     snapshot.registers.push_back ({ std::string (kLastBranchRegister), std::string() });
+    AddSoftRegisters (session, snapshot);
+    snapshot.cInfo = session.GetFiles().GetCDebugInfo();
 
     {
         Word  from = 0;
@@ -187,6 +195,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     snapshot.callStack      = session.GetCallStack();
 
+    //  A C program that just loaded has the PC in the middle of the view that
+    //  follows it.
+    m_codeViews.CenterOnLoad (snapshot.cInfo);
+
     //  The line list takes the call stack's JSRs as known starts, so it is
     //  built once the call stack is read and before the code views are.
     m_codeViews.RefreshLineList (session, isPaused, snapshot.callStack);
@@ -219,6 +231,14 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     if (isPaused)
     {
         m_autoWatches.BuildAutoWatches (session, snapshot);
+        if (session.GetTarget().GetCycleCount() != m_cFrameCycle)
+        {
+            m_cFrame      = 0;
+            m_cFrameCycle = session.GetTarget().GetCycleCount();
+        }
+
+        m_autoWatches.BuildCWatches (session, m_cFrame, snapshot);
+        m_autoWatches.BuildCAutoWatches (session, snapshot);
     }
 
     BuildSource (session, snapshot);
@@ -252,6 +272,32 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerViewState::AddSoftRegisters
+//
+//  RC0-RC31 and RS0-RS15 for the Imaginary registers pane, while llvm-mos
+//  debug info is loaded and the zero page can be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerViewState::AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot)
+{
+    std::shared_ptr<const CDebugInfo>  info  = session.GetFiles().GetCDebugInfo();
+    CSoftRegisters::Bytes              bytes = {};
+
+
+
+    if (info != nullptr && CSoftRegisters::TryRead (session.GetTarget(), info->registerMap, bytes))
+    {
+        SoftRegisterRows::AddRows (bytes, snapshot.softRegisters);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerViewState::BuildWatches
 //
 //  The manual watches, the zero-page pointers with the bytes each points to,
@@ -274,7 +320,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -421,7 +467,7 @@ DebuggerViewSnapshot::BasicState DebuggerViewState::ReadBasic (DebugSession & se
     state.hasProgram  = program.TryGetListing (state.lines);
     state.line        = program.IsAtPrompt (session.GetTarget().GetRegisters().sp) ? std::nullopt : program.GetCurrentLine();
     state.textPointer = (Word) ((low | (high << 8)) + (session.GetTarget().GetRegisters().pc == BasicStopMonitor::kStatement ? 0 : 1));
-    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram;
+    state.hasValues   = (isPaused || !state.line.has_value()) && isVisible && state.hasProgram && program.HasTables();
 
     if (state.hasValues)
     {
@@ -528,10 +574,12 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
 
 
 
-    snapshot.trace.isOn    = data.isOn;
-    snapshot.trace.total   = data.total;
-    snapshot.trace.first   = first;
-    snapshot.trace.entries = std::move (data.entries);
+    snapshot.trace.isOn      = data.isOn;
+    snapshot.trace.total     = data.total;
+    snapshot.trace.first     = first;
+    snapshot.trace.entries   = std::move (data.entries);
+    snapshot.trace.markStart = session.GetTraceMarks().start;
+    snapshot.trace.markEnd   = session.GetTraceMarks().end;
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))
     {
@@ -643,33 +691,50 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     {
         auto  addresses = std::make_shared<std::map<std::pair<int, int>, Word>>();
         auto  ranges    = std::make_shared<std::map<std::pair<int, int>, std::pair<Word, Word>>>();
+        auto  more      = std::make_shared<std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>();
 
         for (const DebugLine & line : file.lines)
         {
-            for (const std::pair<Word, Word> & range : table.GetRanges (line.file, line.line))
-            {
-                auto  found = addresses->find ({ line.file, line.line });
+            std::pair<int, int>                  place = { line.file, line.line };
+            std::vector<std::pair<Word, Word>>   lineRanges;
 
-                if (found == addresses->end() || range.first < found->second)
-                {
-                    (*addresses)[{ line.file, line.line }] = range.first;
-                    (*ranges)[{ line.file, line.line }]    = range;
-                }
+            if (addresses->contains (place))
+            {
+                continue;
+            }
+
+            lineRanges = table.GetRanges (line.file, line.line);
+            std::ranges::sort (lineRanges);
+
+            if (lineRanges.empty())
+            {
+                continue;
+            }
+
+            (*addresses)[place] = lineRanges.front().first;
+            (*ranges)[place]    = lineRanges.front();
+
+            if (lineRanges.size() > 1)
+            {
+                (*more)[place] = std::vector<std::pair<Word, Word>> (lineRanges.begin() + 1, lineRanges.end());
             }
         }
 
         m_lineAddresses    = addresses;
         m_lineRanges       = ranges;
+        m_lineMoreRanges   = more;
         m_lineAddressesKey = key;
     }
 
-    state.debugFilePath = session.GetFiles().GetDebugFilePath();
-    state.programKey    = session.GetFiles().GetDebugFileKey();
-    state.files         = file.files;
-    state.stepBySource  = session.GetFiles().IsStepBySource();
-    state.lineAddresses = m_lineAddresses;
-    state.lineRanges    = m_lineRanges;
-    state.isStale       = session.GetFiles().IsDebugFileStale();
+    state.debugFilePath  = session.GetFiles().GetDebugFilePath();
+    state.programKey     = session.GetFiles().GetDebugFileKey();
+    state.files          = file.files;
+    state.hasCSymbols    = file.hasCSymbols;
+    state.stepBySource   = session.GetFiles().IsStepBySource();
+    state.lineAddresses  = m_lineAddresses;
+    state.lineRanges     = m_lineRanges;
+    state.lineMoreRanges = m_lineMoreRanges;
+    state.isStale        = session.GetFiles().IsDebugFileStale();
 
     if (m_heatMap.IsHeatColumnsShown())
     {
@@ -682,9 +747,11 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     {
         static const auto  s_kNoAddresses = std::make_shared<const std::map<std::pair<int, int>, Word>>();
         static const auto  s_kNoRanges    = std::make_shared<const std::map<std::pair<int, int>, std::pair<Word, Word>>>();
+        static const auto  s_kNoMore      = std::make_shared<const std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>>();
 
-        state.lineAddresses = s_kNoAddresses;
-        state.lineRanges    = s_kNoRanges;
+        state.lineAddresses  = s_kNoAddresses;
+        state.lineRanges     = s_kNoRanges;
+        state.lineMoreRanges = s_kNoMore;
         snapshot.source     = std::move (state);
         return;
     }
@@ -825,7 +892,7 @@ std::vector<std::string> DebuggerViewState::DescribeSymbolSources (const SymbolT
 
         if (origins.empty())
         {
-            lines.push_back (std::format ("Built-in {} table, {} symbols{}", name, count, off));
+            lines.push_back (std::format ("Built-in {} table, {} {}{}", name, count, Utils::GetSingularOrPluralForm ((long long) count, "symbol", "symbols"), off));
             continue;
         }
 

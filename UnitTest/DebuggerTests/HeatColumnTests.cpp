@@ -138,6 +138,28 @@ namespace DebuggerTests
         }
 
 
+        //  A line with code in two places takes the heat of the hotter one,
+        //  also when that is the one at the higher address.
+        TEST_METHOD (ALineWithTwoRangesTakesTheHeatOfTheHotterOne)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels                                    levels  = MakeLevels();
+            std::vector<DxuiTextView::Row>                                            rows    = SourceRows::BuildRows ({ L"  lda #1" }, -1, {});
+            std::map<std::pair<int, int>, std::pair<Word, Word>>                      ranges  = { { { 0, 1 }, { 0x0300, 0x0301 } } };
+            std::map<std::pair<int, int>, std::vector<std::pair<Word, Word>>>         more    = { { { 0, 1 }, { { 0x0400, 0x0401 } } } };
+            uint32_t                                                                  hottest = 0;
+
+
+
+            levels.execute[0x0401] = 255;
+            hottest                = HeatStrip::Get (levels, 0x0400, 2, MakePalette(), false).hottest;
+
+            SourceRows::AddHeatStrips (rows, 0, ranges, levels, MakePalette(), nullptr, &more);
+
+            Assert::AreNotEqual (0u, hottest);
+            Assert::AreEqual (hottest, rows[0].gutterFill, L"the second range's heat");
+        }
+
+
         //  A line whose bytes in memory are other code's now takes no heat.
         TEST_METHOD (AnUnmatchedLineTakesNoHeat)
         {
@@ -153,6 +175,40 @@ namespace DebuggerTests
             SourceRows::AddHeatStrips (rows, 0, ranges, levels, MakePalette(), &unmatched);
 
             Assert::AreEqual (0u, rows[0].gutterFill);
+        }
+
+
+
+        //  Lines without code between two heated lines of one function have a
+        //  faint fill between their colors, but a run with a function's edge in
+        //  it is left clear.
+        TEST_METHOD (LinesBetweenHeatedLinesOfAFunctionHaveAFaintBlend)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels                levels = MakeLevels();
+            std::vector<DxuiTextView::Row>                        rows   = SourceRows::BuildRows ({ L"    a = 1;", L"    b = 2;", L"    c = 3;", L"}", L"void f (void)", L"    d = 4;" }, -1, {});
+            std::map<std::pair<int, int>, std::pair<Word, Word>>  ranges = { { { 0, 1 }, { 0x0300, 0x0300 } }, { { 0, 3 }, { 0x0301, 0x0301 } }, { { 0, 6 }, { 0x0302, 0x0302 } } };
+            uint32_t                                              blend  = 0;
+
+
+
+            levels.execute[0x0300] = 255;
+            levels.execute[0x0301] = 255;
+            levels.execute[0x0302] = 255;
+
+            SourceRows::AddHeatStrips (rows, 0, ranges, levels, MakePalette());
+
+            blend = rows[1].gutterFill;
+
+            Assert::AreNotEqual (0u, rows[0].gutterFill);
+            Assert::AreNotEqual (0u, blend, L"the line between has a blend");
+            Assert::AreEqual    (rows[0].gutterFill & 0x00FFFFFFu, blend & 0x00FFFFFFu, L"the color of its equal neighbors");
+            Assert::IsTrue      ((blend >> 24) < (rows[0].gutterFill >> 24), L"fainter than the heat");
+            Assert::AreEqual    (0u, rows[3].gutterFill, L"no blend across the end of a function");
+            Assert::AreEqual    (0u, rows[4].gutterFill);
+
+            Assert::IsTrue  (SourceRows::IsBlendRow (rows, 1, 0, ranges), L"the blended line has the tip that it has no code");
+            Assert::IsFalse (SourceRows::IsBlendRow (rows, 0, 0, ranges), L"a heated line has its heat's tip");
+            Assert::IsFalse (SourceRows::IsBlendRow (rows, 3, 0, ranges), L"a line with no fill has no tip");
         }
 
 
@@ -189,19 +245,24 @@ namespace DebuggerTests
 
 
 
-        //  A memory window's byte is tinted halfway from the page toward its
-        //  heat map color, and a byte nothing touched is not tinted.
-        TEST_METHOD (AMemoryBytesTintIsHalfwayToItsColor)
+        //  A memory window's byte is tinted at most halfway from the page
+        //  toward its heat map color, and a byte nothing touched is not tinted.
+        TEST_METHOD (AMemoryBytesTintIsAtMostHalfwayToItsColor)
         {
             DebuggerViewSnapshot::HeatColumnLevels  levels  = MakeLevels();
             HeatMapView::Palette                    palette = MakePalette();
+            uint32_t                                heat    = 0;
+            uint32_t                                fill    = 0;
 
 
 
             palette.background   = 0xFF000000;
             levels.write[0x0400] = 255;
+            heat                 = HeatStrip::GetScaleColor (HeatStrip::Kind::Write, 255, palette);
+            fill                 = MemoryPane::GetHeatFill (levels, 0x0400, palette);
 
-            Assert::AreEqual (DxuiColor::Mix (0xFF000000, HeatStrip::GetScaleColor (HeatStrip::Kind::Write, 255, palette), 0.5f) | 0xFF000000u, MemoryPane::GetHeatFill (levels, 0x0400, palette));
+            Assert::AreNotEqual (palette.background, fill, L"a tint is left");
+            Assert::IsTrue (DxuiColor::ComputeRelativeLuminance (fill) <= DxuiColor::ComputeRelativeLuminance (DxuiColor::Mix (0xFF000000, heat, 0.5f) | 0xFF000000u), L"no more than halfway");
             Assert::AreEqual (0u, MemoryPane::GetHeatFill (levels, 0x0401, palette));
         }
 
@@ -226,6 +287,30 @@ namespace DebuggerTests
 
             Assert::IsTrue (DxuiColor::ComputeContrastRatio (fill, 0xFF000000) >= 10.0f, L"black reads over it");
             Assert::AreNotEqual (0xFFFFFFFFu, fill, L"a tint is left");
+        }
+
+
+
+        //  On a dark page, a byte run hot in a bright blue is tinted darkly
+        //  enough to stay within 2:1 of the page, so the changed red reads
+        //  over it, and has some tint.
+        TEST_METHOD (OnADarkPageTheTintIsDarkEnoughForTheChangedRed)
+        {
+            DebuggerViewSnapshot::HeatColumnLevels  levels  = MakeLevels();
+            HeatMapView::Palette                    palette = MakePalette();
+            uint32_t                                fill    = 0;
+
+
+
+            palette.background  = 0xFF1B2230;
+            palette.cold        = 0xFF808080;
+            palette.read        = 0xFF6EA8FF;
+            levels.read[0x0400] = 255;
+
+            fill = MemoryPane::GetHeatFill (levels, 0x0400, palette);
+
+            Assert::IsTrue (DxuiColor::ComputeContrastRatio (fill, palette.background) <= 2.0f, L"within 2:1 of the page");
+            Assert::AreNotEqual (palette.background, fill, L"a tint is left");
         }
 
 

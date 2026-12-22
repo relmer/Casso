@@ -93,6 +93,8 @@ namespace DebuggerWatchAddRowTests
         using DebuggerWindow::OnKey;
         using DebuggerWindow::GetKeyRouter;
         using DebuggerWindow::GetWatchesPane;
+        using DebuggerWindow::FindPaneForTest;
+        using DebuggerWindow::FocusPaneForTest;
         using DebuggerWindow::TakeSnapshot;
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::OnWindowEnabled;
@@ -173,6 +175,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             //  The window sizes the Watch column to its text as it draws; with
@@ -242,6 +245,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (std::make_shared<DebuggerViewSnapshot>());
 
             grid = static_cast<DxuiEditableGrid *> (window.GetWatchesPane().GetList());
@@ -406,6 +410,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             grid = static_cast<DxuiEditableGrid *> (window.GetWatchesPane().GetList());
@@ -446,6 +451,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             Assert::AreEqual (4, window.GetWatchesPane().GetList()->GetRowCount(), L"the watch, the pointers' heading, the pointer, the add row");
@@ -476,6 +482,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             for (int row : { -1, window.GetWatchesPane().GetList()->GetRowCount() - 1 })
@@ -489,7 +496,7 @@ namespace DebuggerWatchAddRowTests
         }
 
         //  Stopped in a BASIC statement, its variables are Auto rows at the top
-        //  of the pane, also with the PC in a slot's firmware, as during a
+        //  of the Autos pane, also with the PC in a slot's firmware, as during a
         //  PRINT on a //c.
         TEST_METHOD (TheStatementsBasicVariablesAreAutoRows)
         {
@@ -529,14 +536,14 @@ namespace DebuggerWatchAddRowTests
                 snapshot->cycles   = 1000;
                 snapshot->basic    = basic;
                 window.TakeSnapshot (snapshot);
+                window.FocusPaneForTest (DebuggerLayout::kAutos);
 
-                list = window.GetWatchesPane().GetLists()[0];
+                list = window.FindPaneForTest (DebuggerLayout::kAutos)->GetLists()[0];
 
-                Assert::IsTrue   (list->GetRowCount() > 1,                                      at.c_str());
-                Assert::AreEqual (std::wstring (L"Auto"),  list->GetCellsOfRow (0)[1].text,       at.c_str());
-                Assert::AreEqual (std::wstring (L"A (BASIC)"), list->GetCellsOfRow (0)[2].text,   at.c_str());
-                Assert::AreEqual (std::wstring (L"1.5"),   list->GetCellsOfRow (0)[3].text,       at.c_str());
-                Assert::AreEqual (std::wstring (L"BASIC"), list->GetCellsOfRow (0)[4].text,       at.c_str());
+                Assert::IsTrue   (list->GetRowCount() >= 1,                                     at.c_str());
+                Assert::AreEqual (std::wstring (L"A (BASIC)"), list->GetCellsOfRow (0)[1].text,   at.c_str());
+                Assert::AreEqual (std::wstring (L"1.5"),   list->GetCellsOfRow (0)[2].text,       at.c_str());
+                Assert::AreEqual (std::wstring (L"BASIC"), list->GetCellsOfRow (0)[3].text,       at.c_str());
             }
         }
     };
@@ -578,6 +585,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             Assert::AreEqual (std::wstring (L"Register"), static_cast<DxuiEditableGrid *> (window.GetWatchesPane().GetList())->GetCellsOfRow (FindRow (window, L"3"))[4].text, L"the Type column");
@@ -630,6 +638,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
 
             list = window.GetWatchesPane().GetList();
@@ -680,6 +689,7 @@ namespace DebuggerWatchAddRowTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1100, 840 }, scaler);
+            window.FocusPaneForTest (DebuggerLayout::kWatches);
             window.TakeSnapshot (snapshot);
             window.FocusControl (window.GetWatchesPane().GetList());
 

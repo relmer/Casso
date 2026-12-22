@@ -526,6 +526,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
     hasUiPrefs = mergedJson.HasObject (SettingsPanelState::kpszUiPrefsKey, uiObj);
 
     outPrefs.languageCard = TryGetBoolOpt (mergedJson, kpszLanguageCardKey, false);
+    outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
+    outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
 
     // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
     // Every other field's default is a constant, so the struct can carry it;
@@ -557,6 +559,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.floppySoundEnabled = TryGetBoolOpt   (*uiObj, "floppySoundEnabled",  true);
     outPrefs.floppyMechanism    = GetStringOpt (*uiObj, "floppyMechanism",     "shugart");
     outPrefs.fastTapeLoading    = TryGetBoolOpt   (*uiObj, "fastTapeLoading",     true);
+    outPrefs.fastFloppyLoading  = TryGetBoolOpt   (*uiObj, "fastFloppyLoading",   true);
     outPrefs.tapeAutoStop       = TryGetBoolOpt   (*uiObj, "tapeAutoStop",        true);
     outPrefs.tapeIdleStop       = TryGetBoolOpt   (*uiObj, "tapeIdleStop",        true);
     outPrefs.tapeEightBit       = TryGetBoolOpt   (*uiObj, "tapeEightBit",        false);
@@ -1352,7 +1355,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
         {
             continue;
         }
@@ -1636,6 +1639,7 @@ JsonValue SettingsJson::BuildJson (
     uiObj.emplace_back ("floppySoundEnabled", JsonValue (prefs.floppySoundEnabled));
     uiObj.emplace_back ("floppyMechanism",    JsonValue (prefs.floppyMechanism));
     uiObj.emplace_back ("fastTapeLoading",    JsonValue (prefs.fastTapeLoading));
+    uiObj.emplace_back ("fastFloppyLoading",  JsonValue (prefs.fastFloppyLoading));
     uiObj.emplace_back ("tapeVolume",         JsonValue ((double) prefs.tapeVolume));
     uiObj.emplace_back ("tapeAutoStop",       JsonValue (prefs.tapeAutoStop));
     uiObj.emplace_back ("tapeIdleStop",       JsonValue (prefs.tapeIdleStop));
@@ -1682,6 +1686,16 @@ JsonValue SettingsJson::BuildJson (
     if (prefs.languageCard)
     {
         root.emplace_back (kpszLanguageCardKey, JsonValue (true));
+    }
+
+    if (!prefs.noSlotClock)
+    {
+        root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
+    }
+
+    if (!prefs.accelerator)
+    {
+        root.emplace_back (kpszAcceleratorKey, JsonValue (false));
     }
 
     root.emplace_back (SettingsPanelState::kpszUiPrefsKey, JsonValue (std::move (uiObj)));
@@ -1768,6 +1782,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.floppySoundEnabled     == b.floppySoundEnabled
         && a.floppyMechanism        == b.floppyMechanism
         && a.fastTapeLoading        == b.fastTapeLoading
+        && a.fastFloppyLoading      == b.fastFloppyLoading
         && a.tapeVolume             == b.tapeVolume
         && a.tapeAutoStop           == b.tapeAutoStop
         && a.tapeIdleStop           == b.tapeIdleStop
@@ -1776,6 +1791,8 @@ bool SettingsJson::ArePrefsEqual (
         && a.externalDriveConnected == b.externalDriveConnected
         && a.mouseConnected         == b.mouseConnected
         && a.languageCard           == b.languageCard
+        && a.noSlotClock            == b.noSlotClock
+        && a.accelerator            == b.accelerator
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume

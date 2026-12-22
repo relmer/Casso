@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "Assembler.h"
 #include "AssemblerTypes.h"
+#include "Core/MachineCards.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
@@ -1073,11 +1074,12 @@ public:
     //  bay has the same dirty image.
     TEST_METHOD (AStateLoadOverADiskWhoseWritesCannotBeSavedChangesNothing)
     {
-        ShellRig           rig;
-        std::vector<Byte>  state;
-        MachineStateError  error;
-        DiskImage        * image = nullptr;
-        HRESULT            hr    = S_OK;
+        ShellRig                        rig;
+        std::vector<Byte>               state;
+        MachineStateError               error;
+        std::vector<MachineCardChange>  changes;
+        DiskImage                     * image = nullptr;
+        HRESULT                         hr    = S_OK;
 
 
 
@@ -1088,7 +1090,7 @@ public:
         rig.WriteOneBit();
         image = rig.GetImage();
 
-        hr = rig.shell->LoadMachineStateBytes (state, error);
+        hr = rig.shell->LoadMachineStateBytes (state, error, changes);
 
         AssertFailed (hr, L"the state is not loaded");
         Assert::AreEqual (std::string ("disk not saved"), error.label);

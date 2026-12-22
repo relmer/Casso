@@ -122,6 +122,19 @@ void ExplorerPickerBar::Create()
         m_verify->SetSingleLineLabel (true);
     }
 
+    if (!request->optionChoices.empty())
+    {
+        m_optionLabel = m_context.window.CreateChild<DxuiLabel> (request->optionLabel);
+        m_option      = m_context.window.CreateChild<DxuiSegmentedControl>();
+
+        m_optionLabel->SetTextAlign   (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
+        m_optionLabel->SetFontFace    (kDialogFace);
+        m_optionLabel->SetFontSizeDip (kDialogFontDip);
+        m_option->SetAnimationsEnabled (false);
+        m_option->SetSegments          (request->optionChoices);
+        m_option->SetSelected          (request->option);
+    }
+
     //  Only a save form chooses a file type; an open form lists every
     //  image the request takes.
     if (request->IsSave() && request->filters.size() > 1)
@@ -213,6 +226,18 @@ void ExplorerPickerBar::Layout (const RECT & band, int listLeft)
         int  left = (m_name != nullptr) ? GetSaveBoxLeft (band, listLeft) : (std::max) (listLeft, (int) band.left + pad);
 
         m_verify->Layout (RECT { left, top, (std::max) (left, right - pad), top + height }, scaler);
+    }
+
+    //  The choice is at the left of the button row, its label in the save
+    //  form's label column or at the list's left edge.
+    if (m_option != nullptr)
+    {
+        int  gap   = scaler.ToPx (kGapDip);
+        int  left  = (m_name != nullptr) ? GetSaveBoxLeft (band, listLeft) : (std::max) (listLeft, (int) band.left + pad) + scaler.ToPx (kSaveLabelDip) + gap;
+        int  width = (std::min) (m_option->GetMinWidthPx (scaler), (std::max) (0, right - pad - left));
+
+        m_optionLabel->Layout (RECT { left - gap - scaler.ToPx (kSaveLabelDip), top, left - gap, top + height }, scaler);
+        m_option->Layout      (RECT { left, top, left + width, top + height }, scaler);
     }
 
 }
@@ -689,6 +714,11 @@ void ExplorerPickerBar::SetButtonFocus (int index)
         m_verify->SetFocused (index == GetVerifyStop());
     }
 
+    if (m_option != nullptr)
+    {
+        m_option->SetFocused (index == GetOptionStop());
+    }
+
     if (m_filter != nullptr)
     {
         m_filter->SetFocused (index == GetFilterStop());
@@ -724,6 +754,21 @@ bool ExplorerPickerBar::HandleButtonKey (int index, const DxuiKeyEvent & ev)
         handled = m_filter->HandleKey (ev.vk);
         m_context.window.Invalidate();
         return handled;
+    }
+
+    //  Left and Right move the choice between its segments.
+    if (index >= 0 && index == GetOptionStop() && ev.kind == DxuiKeyEventKind::Down && (ev.vk == VK_LEFT || ev.vk == VK_RIGHT))
+    {
+        int  last = (int) m_option->GetSegments().size() - 1;
+
+        m_option->SetSelected ((std::clamp) (m_option->GetSelected() + ((ev.vk == VK_LEFT) ? -1 : 1), 0, last));
+        m_context.window.Invalidate();
+        return true;
+    }
+
+    if (index >= 0 && index == GetOptionStop())
+    {
+        return false;
     }
 
     if (!IsButtonEnabled (index) || ev.kind != DxuiKeyEventKind::Down || (ev.vk != VK_RETURN && ev.vk != VK_SPACE))

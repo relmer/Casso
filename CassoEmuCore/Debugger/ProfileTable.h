@@ -52,10 +52,10 @@ public:
     uint64_t                                   GetInstructionCount () const            { return m_instructions; }
 
 private:
-    std::array<OpcodeCounts, kOpcodeCount>  m_byOpcode     = {};
-    PenaltyCycles                           m_penalties;
-    std::unordered_map<Word, uint64_t>      m_byAddress;
-    uint64_t                                m_totalCycles  = 0;
-    uint64_t                                m_instructions = 0;
-    bool                                    m_isOn         = false;
+    std::vector<OpcodeCounts>           m_byOpcode     = std::vector<OpcodeCounts> (kOpcodeCount);   // heap: 4 KB in a debugger's frame trips C6262
+    PenaltyCycles                       m_penalties;
+    std::unordered_map<Word, uint64_t>  m_byAddress;
+    uint64_t                            m_totalCycles  = 0;
+    uint64_t                            m_instructions = 0;
+    bool                                m_isOn         = false;
 };

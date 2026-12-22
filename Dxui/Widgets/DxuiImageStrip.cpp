@@ -254,8 +254,14 @@ void DxuiImageStrip::Layout (
     m_trail    = RECT {};
 
     //  Lying down, the pictures keep out of the label room above and below,
-    //  and the end labels sit beside them, each centered on the pictures.
-    if (!m_vertical && (m_labelRoomDp > 0.0f || m_isLabelsOutside))
+    //  and the end labels sit beside them, each centered on the pictures, or
+    //  in a row under them.
+    if (!m_vertical && m_isEndLabelsBelow)
+    {
+        PlaceEndLabelsBelow();
+        height = m_rc.bottom - m_rc.top;
+    }
+    else if (!m_vertical && (m_labelRoomDp > 0.0f || m_isLabelsOutside))
     {
         room         = (LONG) std::lround (scaler.ToPxf (m_labelRoomDp));
         room         = std::min (room, (LONG) ((height - kMinThicknessPx) / 2));
@@ -267,6 +273,7 @@ void DxuiImageStrip::Layout (
         {
             lead  = GetSideLabelPx (m_source->GetLeadingLabel(),  false);
             trail = GetSideLabelPx (m_source->GetTrailingLabel(), true);
+            lead  = (lead > 0 && !m_leadCaption.empty()) ? GetSideLabelPx (m_leadCaption, false) : lead;
         }
 
         //  The pictures keep at least half the strip.
@@ -302,6 +309,41 @@ void DxuiImageStrip::Layout (
     {
         m_source->SetCellLayout (m_count, m_vertical ? SIZE { thickness, m_cellPx } : SIZE { m_cellPx, thickness });
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiImageStrip::PlaceEndLabelsBelow
+//
+//  The pictures are shortened by a row a label high. Each end label is as
+//  wide as it measures, from its end of the row, and at most half the row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiImageStrip::PlaceEndLabelsBelow()
+{
+    LONG  row   = (LONG) std::ceil (m_scaler.ToPxf (kLabelFontDip + kLabelPadDip * 2.0f));
+    LONG  half  = (m_rc.right - m_rc.left) / 2;
+    LONG  lead  = 0;
+    LONG  trail = 0;
+
+
+
+    row          = std::min (row, (LONG) ((m_rc.bottom - m_rc.top - kMinThicknessPx) / 2));
+    m_rc.bottom -= row;
+
+    if (m_source != nullptr)
+    {
+        lead  = std::min (half, (LONG) GetSideLabelPx (m_source->GetLeadingLabel(),  false));
+        trail = std::min (half, (LONG) GetSideLabelPx (m_source->GetTrailingLabel(), true));
+    }
+
+    m_lead  = RECT { m_rc.left,          m_rc.bottom, m_rc.left + lead, m_rc.bottom + row };
+    m_trail = RECT { m_rc.right - trail, m_rc.bottom, m_rc.right,       m_rc.bottom + row };
 }
 
 
@@ -412,7 +454,16 @@ void DxuiImageStrip::Paint (
     PaintPartChrome (painter, theme, m_lead,  Part::Leading);
     PaintPartChrome (painter, theme, m_trail, Part::Trailing);
 
-    PaintSideLabel (painter, text, theme, lead,  m_lead,  false);
+    if (!m_leadCaption.empty() && !lead.empty())
+    {
+        PaintSideLabel   (painter, text, theme, m_leadCaption, m_lead, false);
+        PaintCornerLabel (painter, text, theme, lead);
+    }
+    else
+    {
+        PaintSideLabel (painter, text, theme, lead, m_lead, false);
+    }
+
     PaintSideLabel (painter, text, theme, trail, m_trail, true);
 
     //  A line being dragged stands under the pointer, labeled for the point
@@ -1216,8 +1267,9 @@ void DxuiImageStrip::PaintLabelPair (
 //  DxuiImageStrip::ShowOutsideLabels
 //
 //  The pair passed in this paint goes in a balloon above the strip and one
-//  below it, each centered on the point it labels. With no pair passed, both
-//  balloons are hidden.
+//  below it, each centered on the point it labels but moved in as far as it
+//  takes to stay over the pictures. With no pair passed, both balloons are
+//  hidden.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1247,6 +1299,7 @@ void DxuiImageStrip::ShowOutsideLabels (const IDxuiTheme & theme)
         }
 
         label->SetTheme (theme);
+        label->SetSpan  (m_rc.left, m_rc.right, m_text);
         label->ShowAt   (anchor, text);
     }
 }
@@ -1499,7 +1552,7 @@ bool DxuiImageStrip::HasOutgrownLabelRoom()
 
 
 
-    if (m_source == nullptr || m_labelRoomDp <= 0.0f)
+    if (m_source == nullptr || (m_labelRoomDp <= 0.0f && !m_isEndLabelsBelow))
     {
         return false;
     }
@@ -1583,6 +1636,79 @@ void DxuiImageStrip::PaintSideLabel (
     hr = text.DrawString (label.c_str(), left, (float) rc.top, width, (float) (rc.bottom - rc.top), ink,
                           size, DxuiTheme::kBodyFace,
                           DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiImageStrip::PaintCornerLabel
+//
+//  The leading label in the accent color, as the trailing label is while
+//  accented, over the left end of the first picture and centered top to
+//  bottom. A dark shadow around each letter sets it apart from the picture
+//  under it. With the pointer over the strip it is fainter the nearer the
+//  pointer is, and gone with the pointer on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiImageStrip::PaintCornerLabel (
+    IDxuiPainter        & painter,
+    IDxuiTextRenderer   & text,
+    const IDxuiTheme    & theme,
+    const std::wstring  & label)
+{
+    HRESULT  hr     = S_OK;
+    float    size   = m_scaler.ToPxf (kLabelFontDip);
+    float    pad    = m_scaler.ToPxf (kLabelPadDip);
+    float    width  = 0.0f;
+    float    height = 0.0f;
+    float    left   = (float) m_rc.left + pad;
+    float    top    = 0.0f;
+    float    fade   = m_scaler.ToPxf (kCornerFadeDip);
+    float    away   = fade;
+    float    alpha  = 1.0f;
+    float    shadow = (std::max) (1.0f, m_scaler.ToPxf (1.0f));
+    auto     faded  = [&alpha] (uint32_t argb) { return (argb & 0x00FFFFFFu) | ((uint32_t) std::lround (((argb >> 24) & 0xFFu) * alpha) << 24); };
+
+
+
+    hr = text.MeasureString (label.c_str(), size, DxuiTheme::kBodyFace, width, height);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+
+    width  += pad * 4.0f;
+    height += pad;
+    top     = (float) (m_rc.top + m_rc.bottom) / 2.0f - height / 2.0f;
+
+    if (m_hovered >= 0)
+    {
+        float  dx = std::max ({ left - (float) m_pointer.x, (float) m_pointer.x - (left + width),  0.0f });
+        float  dy = std::max ({ top  - (float) m_pointer.y, (float) m_pointer.y - (top  + height), 0.0f });
+
+        away = std::sqrt (dx * dx + dy * dy);
+    }
+
+    alpha = std::clamp (away / fade, 0.0f, 1.0f);
+
+    if (alpha <= 0.0f)
+    {
+        return;
+    }
+
+    for (const POINT & offset : s_kShadowOffsets)
+    {
+        hr = text.DrawString (label.c_str(), left + shadow * (float) offset.x, top + shadow * (float) offset.y, width, height,
+                              faded (kShadowArgb), size, DxuiTheme::kBodyFace,
+                              DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    }
+
+    hr = text.DrawString (label.c_str(), left, top, width, height, faded (theme.Accent() | 0xFF000000u),
+                          size, DxuiTheme::kBodyFace,
+                          DxuiTextHAlign::Center, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 

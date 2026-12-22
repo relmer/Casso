@@ -13,6 +13,7 @@
 #include "Config/IFileSystem.h"
 #include "Core/JsonValue.h"
 #include "CassoExplorer/Model/LinkBootstrapChoices.h"
+#include "CassoExplorer/Model/LinkWizardChecklist.h"
 #include "FileTypes/DecodedFile.h"
 
 
@@ -144,6 +145,12 @@ struct CassoExplorerPrefs
     //  Whether the explanation before the storage card broker's UAC prompt
     //  was turned off with its "Don't show this again" checkbox.
     bool                   skipElevationNotice = false;
+    //  The walkthroughs already seen, by topic key, such as "general". A key
+    //  this build doesn't know is kept and written back.
+    std::set<std::string>  walkthroughsSeen;
+    //  Whether a topic's walkthrough opens the first time its feature is
+    //  reached.
+    bool                   autoWalkthroughs    = true;
 
     //  Whether a BASIC listing shows where each line starts in memory.
     bool                   lineAddresses   = false;
@@ -233,6 +240,9 @@ struct CassoExplorerPrefs
     //  The disk inspector windows' state, without the parts specific to
     //  Casso (FR-080).
     DiskInspectorPrefs              diskInspector;
+
+    //  What the CassoLink wizard's checklist last had checked.
+    LinkWizardChecklist             linkWizard;
 
     //  Absent file: defaults, with the theme seeded from the emulator's
     //  preferences when they can be read. Reports the read's own result for

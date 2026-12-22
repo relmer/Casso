@@ -55,6 +55,7 @@ namespace NetworkSettingsTests
         void  ApplyFloppySound            (bool)                         override {}
         void  ApplyMechanism              (const std::string &)          override {}
         void  ApplyFastTapeLoading        (bool)                         override {}
+        void  ApplyFastFloppyLoading      (bool)                         override {}
         void  ApplyTapeVolume             (float)                        override {}
         void  ApplyTapeAutoStop           (bool)                         override {}
         void  ApplyTapeIdleStop           (bool)                         override {}

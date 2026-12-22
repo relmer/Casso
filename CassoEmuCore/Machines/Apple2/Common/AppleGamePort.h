@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/ObserverSlots.h"
@@ -38,7 +39,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleGamePort : public MemoryDevice, public IMachineState
+class AppleGamePort : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleGamePort () = default;
@@ -104,6 +105,11 @@ public:
     static constexpr uint32_t  kStateTag          = IMachineState::MakeTag ('G', 'P', 'R', 'T');
     static constexpr uint16_t  kStateVersion      = 2;
     static constexpr uint16_t  kReadEdgesVersion  = 2;
+
+    //  IDiagnosticsProvider: the paddles' positions and the buttons.
+    std::string  GetDiagnosticsId    () const override { return "game"; }
+    std::string  GetDiagnosticsTitle () const override { return "Game port"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 protected:
     static constexpr Word     s_kwCassetteInputAddress  = 0xC060;

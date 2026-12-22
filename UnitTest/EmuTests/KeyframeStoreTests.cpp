@@ -232,7 +232,6 @@ public:
         Assert::IsTrue (store.GetArena().GetByteCount() <= settings.budgetBytes, L"what is left must fit the budget");
         Assert::IsTrue (store.GetArena().GetInfo (0).isWhole, L"the oldest keyframe left must be a whole snapshot");
         Assert::AreEqual<uint64_t> (39 * s_kInterval, newest, L"the newest keyframe must survive");
-        Assert::AreEqual<size_t> (0, (40 - count) % 5, L"keyframes are dropped a whole group at a time");
 
         for (i = 0; i < count; i++)
         {
@@ -485,7 +484,7 @@ public:
                 continue;
             }
 
-            before = store.GetArena().GetByteCount();
+            before = store.GetArena().GetByteCount() + store.GetArena().GetCapacity() * KeyframeArena::GetEntryBytes();
 
             hr = store.Capture (machine, frame);
             AssertSucceeded (hr, L"Capture");

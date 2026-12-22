@@ -202,6 +202,38 @@ namespace DebuggerControllerTests
 
 
 
+        //  A cc65 library's sources are listed by the paths of the machine
+        //  that built it, so a debug file can list a source outside the
+        //  allowed folders. That source is skipped, and the load succeeds.
+        TEST_METHOD (ADebugFileListingASourceOutsideTheAllowedFolders_Loads)
+        {
+            std::unique_ptr<Rig>    rigOwner = std::make_unique<Rig>();   // heap: more than a function's stack allows (C6262)
+            Rig                   & rig      = *rigOwner;
+            JsonValue               reply;
+
+
+
+            rig.files.WriteAllText (L"C:\\Elsewhere\\lib.s", "    rts\n");
+            rig.files.WriteAllText (L"C:\\Work\\prog.dbg",
+                "version\tmajor=2,minor=0\n"
+                "file\tid=0,name=\"prog.c\",size=10,mtime=0,mod=0\n"
+                "file\tid=1,name=\"C:\\Elsewhere\\lib.s\",size=8,mtime=0,mod=0\n"
+                "seg\tid=0,name=\"CODE\",start=0x0300,size=3,addrsize=absolute,type=rw\n"
+                "span\tid=0,seg=0,start=0,size=3\n"
+                "line\tid=0,file=0,line=4,span=0\n"
+                "sym\tid=0,name=\"start\",addrsize=absolute,scope=0,val=0x0300,seg=0,type=lab\n"
+                "scope\tid=0,name=\"\",mod=0\n");
+
+            rig.Hello ("MCP client", { L"C:\\Work" });
+            reply = rig.Send ("SYMSRC LOAD C:\\Work\\prog.dbg");
+
+            Assert::AreEqual (std::string ("ok"), Rig::StatusOf (reply), Widen (Rig::DetailOf (reply)).c_str());
+        }
+
+
+
+
+
         TEST_METHOD (AnAccessLine_ShowsTheFileNameAndLinksTheFullPath)
         {
             std::unique_ptr<Rig>               rigOwner = std::make_unique<Rig>();   // heap: more than a function's stack allows (C6262)

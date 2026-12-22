@@ -37,7 +37,7 @@ Disk2IwmPort::Disk2IwmPort (
     m_signals  (signals),
     m_recorder (recorder),
     m_clock    (clock),
-    m_buses    { Disk2IwmDriveBus { lines, drives[0], 0 }, Disk2IwmDriveBus { lines, drives[1], 1 } }
+    m_buses    { Disk2IwmDriveBus { lines, drives[0], m_iwm, 0 }, Disk2IwmDriveBus { lines, drives[1], m_iwm, 1 } }
 {
     m_iwm.AttachDrive (0, &m_buses[0]);
     m_iwm.AttachDrive (1, &m_buses[1]);

@@ -4,6 +4,9 @@
 #include "HResultAssert.h"
 #include "Machines/IMachine.h"
 #include "Core/TextEncoding.h"
+#include "Core/JsonParser.h"
+#include "Core/JsonWriter.h"
+#include "Ui/Settings/SettingsPanelState.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -355,6 +358,37 @@ public:
         Assert::IsTrue (config.FindPort ("serial1") == nullptr,
             L"A connector the machine does not have is absent, which is a "
             L"different result from present-and-empty.");
+    }
+
+
+    //  A SIDER'S PORTS ARE SAVED AS THEY WERE LOADED.
+    TEST_METHOD (SiderCard_LoadAndSave_RoundTrip)
+    {
+        SettingsPanelState   st;
+        JsonValue            machine;
+        JsonParseError       parseError;
+        std::string          text;
+        JsonWriter::Options  opts;
+        const char         * json = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "internalDevices": [ { "type": "keyboard" } ],
+            "slots": [ { "slot": 7, "device": "sider-card", "rom": "xebec-103684c.rom",
+                         "ports": [ { "device": "sider-20mb", "image": "C:/Disks/Sider.sider" },
+                                    { "device": "sider-10mb", "image": "C:/Disks/Sider2.sider" } ] } ]
+        })JSON";
+
+
+
+        AssertSucceeded (JsonParser::Parse (json, machine, parseError));
+        AssertSucceeded (st.LoadFromMachine ("Apple2eEnhanced", machine, machine));
+
+        opts.fPretty = false;
+        AssertSucceeded (JsonWriter::Write (st.BuildCurrentJson(), opts, text));
+
+        Assert::IsTrue (text.find (R"("device":"sider-card")") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find (R"({"device":"sider-20mb","image":"C:/Disks/Sider.sider"})") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+        Assert::IsTrue (text.find (R"({"device":"sider-10mb","image":"C:/Disks/Sider2.sider"})") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
     }
 
 

@@ -232,6 +232,7 @@ public:
     // row fits across the window. 1 when the drives aren't on the strip.
     float  GetStripZoom            () const;
     float  GetStripFitZoom         () const;
+    bool   IsZoomOnFlatStrip       () const;
     bool   TickDriveBarZoomReadout (int64_t nowMs);
     bool   IsDriveBarZoomReadoutUp () const { return m_driveBarZoomReadoutEndMs != 0; }
 
@@ -414,6 +415,9 @@ private:
     // One class box's width at a zoom of 100%, measured at the last layout,
     // which caps the zoom so every box fits in the window.
     int                        m_driveBarBoxWidthPx   = 0;
+
+    // The docked recorder's box at a zoom of 100%, or 0 when it isn't docked.
+    int                        m_driveBarRecorderBoxPx = 0;
 
     // The drive bar's label column, wide enough for two lines such as
     // "Drive 1 - Disk ][" and "3.5" (800K), 400K disk".

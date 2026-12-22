@@ -568,6 +568,8 @@ void DebuggerWindow::ConfigureDockSite()
     //  a title bar whose menu is the pane's Dock To menu (FR-084).
     m_dockSite->SetDocumentFn  ([this] (const std::wstring & pane) { return IsDocumentPane (pane); });
     m_dockSite->SetOnPaneMenu  ([this] (const std::wstring & pane, POINT clientPx) { ShowDockToMenu (pane, clientPx); });
+    m_dockSite->SetOnTitleExtra ([this] (const std::wstring & pane) { PressTitleKey (pane); },
+                                 [this] (const std::wstring & pane, bool focused) { FocusTitleKey (pane, focused); });
     m_dockSite->SetOnClosePane ([this] (const std::wstring & pane) { ClosePane (pane); },
                                 [this] (const std::wstring & pane) { return CanClosePane (pane); });
 
@@ -765,6 +767,13 @@ bool DebuggerWindow::HasTopLayer() const
 
     for (int view = 0; view < DebuggerViewState::kMaxCodeViews; view++)
     {
+        //  The snapshot has the PC's target, so the arrow is drawn when the
+        //  PC's line is scrolled out of the view.
+        if (m_code->IsOpen (view) && m_latest.Get() != nullptr && (m_latest.Get()->pcTarget.has_value() || m_latest.Get()->branchedFrom.has_value()))
+        {
+            return true;
+        }
+
         for (const DebuggerViewSnapshot::CodeLine & line : GetCodeLines (view))
         {
             //  The PC's branch, or the one a step just took to the PC, which
@@ -981,6 +990,7 @@ void DebuggerWindow::ShowPane (const std::wstring & pane, bool isFocused)
     SetWindowMenus();
     SaveLayout();
     Invalidate();
+    NoteWalkthroughPane (pane);
 }
 
 
@@ -1431,7 +1441,7 @@ void DebuggerWindow::OnWindowFocusChanged (bool focused)
         //  The pointer can move off the timeline while another window is
         //  active, and the strip then gets no OnMouseLeave, so it is called
         //  here.
-        m_timelineStrip.OnMouseLeave();
+        m_timeline.OnMouseLeave();
     }
 
     m_accentOwner.OnMainFocusChanged (focused);

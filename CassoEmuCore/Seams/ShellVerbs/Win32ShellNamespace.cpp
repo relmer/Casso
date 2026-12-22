@@ -774,11 +774,47 @@ Error:
 //
 //  The verbs Explorer's own Pin to Quick access and Unpin from Quick access
 //  run. Pin is on the folder's own menu; Unpin is on its entry in Quick
-//  access alone. A menu has to be built before a verb is asked of it by name.
+//  access alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Win32ShellNamespace::SetPinnedToQuickAccess (HWND owner, const std::wstring & folder, bool pinned)
+{
+    return InvokeQuickAccessVerb (owner, folder, pinned ? "pintohome" : "unpinfromhome", pinned);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellNamespace::RemoveFromQuickAccess
+//
+//  The verb Explorer's own Remove from Quick access runs on a frequent
+//  folder's entry in Quick access.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32ShellNamespace::RemoveFromQuickAccess (HWND owner, const std::wstring & folder)
+{
+    return InvokeQuickAccessVerb (owner, folder, "removefromhome", false);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ShellNamespace::InvokeQuickAccessVerb
+//
+//  Runs a verb on the folder's own menu, or on its entry in Quick access. A
+//  menu has to be built before a verb is asked of it by name.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32ShellNamespace::InvokeQuickAccessVerb (HWND owner, const std::wstring & folder, const char * verb, bool onFolderMenu)
 {
     HRESULT                  hr     = S_OK;
     ComPtr<IContextMenu>     menu;
@@ -791,7 +827,7 @@ HRESULT Win32ShellNamespace::SetPinnedToQuickAccess (HWND owner, const std::wstr
 
     CWR (popup != nullptr);
 
-    if (pinned)
+    if (onFolderMenu)
     {
         hr = m_verbs.m_menus.GetItemsMenu (owner, { folder }, &menu);
         CHR (hr);
@@ -829,7 +865,7 @@ HRESULT Win32ShellNamespace::SetPinnedToQuickAccess (HWND owner, const std::wstr
     CHR (hr);
 
     invoke.hwnd   = owner;
-    invoke.lpVerb = pinned ? "pintohome" : "unpinfromhome";
+    invoke.lpVerb = verb;
     invoke.nShow  = SW_SHOWNORMAL;
 
     hr = menu->InvokeCommand (&invoke);

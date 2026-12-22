@@ -123,6 +123,62 @@ void Disk2NibbleEngine::AdvancePeekCopy (uint32_t cpuCycles)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SkipPeekCopy
+//
+//  Moves the head on by whole blocks of cells, so the cell clock and the
+//  read lag's count end where they began. A block is one cell, or with a
+//  read lag the cells to the next lag clock, which adds one clock, and two
+//  of either when its clocks are odd, since a CPU cycle is two clocks. A
+//  flux track is placed by its angle after the move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Disk2NibbleEngine::SkipPeekCopy (uint64_t cpuCycles)
+{
+    constexpr uint64_t  kLssClocksPerCpuCycle = 2;
+    constexpr uint64_t  kLssClocksPerCell     = 8;
+    uint64_t            blockCells            = (m_readLagCells > 0) ? (uint64_t) m_readLagCells : 1;
+    uint64_t            blockClocks           = blockCells * kLssClocksPerCell + ((m_readLagCells > 0) ? 1 : 0);
+    uint64_t            blocks                = 0;
+    uint64_t            skippedClocks         = 0;
+    size_t              bits                  = GetCurrentTrackBits();
+    double              angle                 = 0;
+
+
+
+    if (!m_motorOn || (bits == 0 && !m_isFluxSlot))
+    {
+        return cpuCycles;
+    }
+
+    if (blockClocks % kLssClocksPerCpuCycle != 0)
+    {
+        blockCells  *= 2;
+        blockClocks *= 2;
+    }
+
+    blocks        = cpuCycles * kLssClocksPerCpuCycle / blockClocks;
+    skippedClocks = blocks * blockClocks;
+
+    if (m_isFluxSlot)
+    {
+        angle = (double) ((m_fluxNow + skippedClocks * kFluxUnitsPerLssClock) % m_fluxRevUnits) / (double) m_fluxRevUnits;
+        SeekFlux (angle);
+    }
+    else
+    {
+        m_bitPos = (size_t) ((m_bitPos + blocks * blockCells % bits) % bits);
+    }
+
+    return skippedClocks / kLssClocksPerCpuCycle;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  IsSameReadState
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -137,6 +193,7 @@ bool Disk2NibbleEngine::IsSameReadState (const Disk2NibbleEngine & other) const
            m_bitPos           == other.m_bitPos           &&
            m_lssState         == other.m_lssState         &&
            m_lssClock         == other.m_lssClock         &&
+           m_lagCellCount     == other.m_lagCellCount     &&
            m_readLatch        == other.m_readLatch        &&
            m_bus              == other.m_bus              &&
            m_latchIsFresh     == other.m_latchIsFresh     &&
@@ -670,6 +727,25 @@ size_t Disk2NibbleEngine::GetCurrentTrackBits() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetReadLagCells
+//
+//  Sets how many cells a read runs between extra sequencer clocks. 0 turns
+//  the lag off, for nominal speed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2NibbleEngine::SetReadLagCells (int cells)
+{
+    m_readLagCells = cells;
+    m_lagCellCount = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Reset
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -688,6 +764,7 @@ void Disk2NibbleEngine::Reset()
     m_bitPos          = 0;
     m_lssState        = kLssInitialState;
     m_lssClock        = 0;
+    m_lagCellCount    = 0;
     m_readLatch       = 0;
     m_bus             = 0;
     m_latchIsFresh    = false;
@@ -870,7 +947,13 @@ void Disk2NibbleEngine::StepLss()
         StepBitCell (hasTrack);
     }
 
-    if (++m_lssClock > kLssMaxClock)
+    // A read lag inserts one extra clock after every Nth cell's last clock.
+    if (m_lssClock == kLssMaxClock && !m_writeMode && m_readLagCells > 0 && ++m_lagCellCount >= m_readLagCells)
+    {
+        m_lagCellCount = 0;
+        m_lssClock     = kLssLagClock;
+    }
+    else if (++m_lssClock > kLssMaxClock)
     {
         m_lssClock = 0;
     }
@@ -898,7 +981,11 @@ uint8_t Disk2NibbleEngine::SampleReadPulse (bool readClock, bool hasTrack)
 
     if (m_isFluxSlot)
     {
-        m_fluxNow += kFluxUnitsPerLssClock;
+        // Flux time stops for a read lag's extra clock.
+        if (m_lssClock != kLssLagClock)
+        {
+            m_fluxNow += kFluxUnitsPerLssClock;
+        }
 
         if (readClock || m_fluxNow >= m_fluxDue)
         {
@@ -1204,6 +1291,7 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
     writer.WriteUInt64 (m_readNibbles);
     writer.WriteUInt64 (m_writeNibbles);
     writer.WriteBool   (m_isWritePrepared);
+    writer.WriteUInt32 (static_cast<uint32_t> (m_lagCellCount));
 
     WriteFluxState (writer);
 
@@ -1232,7 +1320,7 @@ HRESULT Disk2NibbleEngine::SaveState (StateWriter & writer) const
 HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
 {
     constexpr uint8_t  kLssStateCount = 16;
-    constexpr Byte     kLssClockCount = 8;
+    constexpr Byte     kLssClockCount = kLssLagClock + 1;
 
 
 
@@ -1253,6 +1341,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     uint64_t  readNibbles   = 0;
     uint64_t  writeNibbles  = 0;
     bool      isPrepared    = false;
+    uint32_t  lagCellCount  = 0;
     int       slot          = -1;
     size_t    trackBits     = 0;
     SavedFlux flux;
@@ -1287,6 +1376,12 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
         reader.ReadBool (isPrepared);
     }
 
+    // Versions before 4 have no read lag.
+    if (version >= kLagStateVersion)
+    {
+        reader.ReadUInt32 (lagCellCount);
+    }
+
     hr = ReadFluxState (reader, flux);
     CHR (hr);
 
@@ -1296,6 +1391,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     CBREx (currentTrack <= kMaxTrack,      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lssState     <  kLssStateCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
     CBREx (lssClock     <  kLssClockCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (lagCellCount <= INT_MAX,        HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     if (m_disk != nullptr)
     {
@@ -1323,6 +1419,7 @@ HRESULT Disk2NibbleEngine::LoadState (StateReader & reader)
     m_readNibbles     = readNibbles;
     m_writeNibbles    = writeNibbles;
     m_isWritePrepared = isPrepared;
+    m_lagCellCount    = static_cast<int> (lagCellCount);
 
     ApplyFluxState (flux);
 

@@ -36,6 +36,8 @@ enum class AppMessage : UINT
     ShellHardDiskImage       = WM_APP + 0x55,   // a hard disk's new image, from the CPU thread to the UI thread to be saved
     ShellSalvageOffer        = WM_APP + 0x56,   // a damaged disk's salvage assessment, from the CPU thread to the UI thread
     ShellSalvageDone         = WM_APP + 0x57,   // a salvaged copy's write ended, from the CPU thread to the UI thread
+    ShellHardDiskLost        = WM_APP + 0x58,   // a hard disk image whose file didn't reopen, from the CPU thread to the UI thread for its infobar
+    ShellRealSpeedChanged    = WM_APP + 0x59,   // the real speed disk list changed on the CPU thread, posted to the UI thread to save the prefs
 
     ExplorerReply            = WM_APP + 0x31,
     ExplorerFolderChanged    = WM_APP + 0x32,

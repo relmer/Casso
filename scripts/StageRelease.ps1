@@ -102,7 +102,12 @@ $demos = @(
     'casso-rocks.dsk',
     'mockingboard-speech-demo-hgr.dsk',
     'mockingboard-speech-demo-dhgr.dsk',
-    'mockingboard-test.dsk'
+    'mockingboard-test.dsk',
+    'Samples/ProDOS Samples.po',
+    'Samples/DOS 3.3 Sampler.dsk',
+    'Samples/Disk Inspector Sampler.woz',
+    'Samples/Hard Disk Sampler.hdv',
+    'Samples/Samples.zip'
 )
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
@@ -156,7 +161,9 @@ foreach ($plat in $Platforms)
     {
         $src = Join-Path $repoRoot (Join-Path 'Apple2/Demos' $disk)
         if (-not (Test-Path $src)) { throw "Demo disk missing from the tree: $src" }
-        Copy-Item $src $demoDir
+        $dest = Join-Path $demoDir (Split-Path $disk -Parent)
+        New-Item -ItemType Directory -Path $dest -Force | Out-Null
+        Copy-Item $src $dest
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/CpmDiskParameters.h"
 #include "Machines/Apple2/Common/IVolume.h"
 #include "Machines/Apple2/Common/SectorReadObserver.h"
 
@@ -13,16 +14,23 @@
 //
 //  CpmVolume
 //
-//  A CP/M 2.2 filesystem on an Apple II 140K disk, over a flat sector buffer in
-//  DOS logical order.
+//  A CP/M 2.2 filesystem over a flat buffer, with the geometry of a
+//  CpmDiskParameters.
 //
-//  Allocation blocks are 1 KB, four 256-byte CP/M sectors, numbered from track
-//  3. CP/M sector n is physical sector 3n mod 16. Blocks 0 and 1 are the
-//  directory. A block number past the data area wraps to tracks 0 to 2, which
-//  is where a boot disk's system entry in user 31 points. Each directory entry
-//  has a user number, an 8.3 name, an extent number, a count of 128-byte records
-//  and up to 16 block numbers. There is no free map: a block no entry lists is
-//  free. A free entry has a first byte of $E5.
+//  On an Apple II 140K disk, CpmDiskParameters::kFloppy140K, the buffer is in
+//  DOS logical order. Allocation blocks are 1 KB, four 256-byte CP/M sectors,
+//  numbered from track 3. CP/M sector n is physical sector 3n mod 16. Blocks 0
+//  and 1 are the directory. A block number past the data area wraps to tracks
+//  0 to 2, which is where a boot disk's system entry in user 31 points.
+//
+//  On a volume without skew, such as a hard disk partition, the buffer is the
+//  volume's blocks in order from the directory, with no reserved tracks.
+//
+//  Each directory entry has a user number, an 8.3 name, an extent number, a
+//  count of 128-byte records and up to 16 block numbers, or 8 when the volume
+//  has more than 256 blocks. An entry covers EXM + 1 extents of 16 KB. There
+//  is no free map: a block no entry lists is free. A free entry has a first
+//  byte of $E5.
 //
 //  A file's name in this class is NAME.TYP, or U:NAME.TYP for a user other than
 //  0. A file's length is a count of 128-byte records, so its size is a multiple
@@ -48,8 +56,10 @@ public:
     static constexpr Byte      kFree              = 0xE5;
     static constexpr Byte      kTextEnd           = 0x1A;
 
-    //  The buffer is accessed by reference and isn't modified.
+    //  The buffer is accessed by reference and isn't modified. Without
+    //  parameters, the buffer is a 140K disk.
     explicit CpmVolume (const vector<Byte> & sectors);
+    CpmVolume          (const vector<Byte> & sectors, const CpmDiskParameters & parameters);
 
     void     SetReadObserver (ISectorReadObserver * observer) { m_readObserver = observer; }
 
@@ -132,7 +142,7 @@ private:
         bool                  isReadOnly = false;
         bool                  isSystem   = false;
         std::string           name;
-        std::array<Byte, 16>  blocks     = {};
+        std::array<Word, 16>  blocks     = {};
     };
 
     //  A file's entries in extent order.
@@ -154,26 +164,46 @@ private:
 
     static bool         TryParseName     (const std::string & name, ParsedName & outParsed);
     static std::string  MakeName         (const ParsedName & parsed);
-    static bool         IsPlausibleEntry (std::span<const Byte> entry);
-    static bool         IsVisibleEntry   (std::span<const Byte> entry);
-    static bool         IsFreeSlot       (std::span<const Byte> entry);
     static std::string  GetExtentKey     (std::span<const Byte> entry);
-    static bool         HasInvalidEntry  (const vector<Byte> & sectors);
+
+    bool         IsPlausibleEntry (std::span<const Byte> entry) const;
+    bool         IsVisibleEntry   (std::span<const Byte> entry) const;
+    bool         IsFreeSlot       (std::span<const Byte> entry) const;
+    bool         IsFound          () const;
+    bool         IsFoundLenient   () const;
+    bool         HasInvalidEntry  () const;
+    bool         IsWhole          () const;
+
+    //  The geometry of the parameters: the volume's blocks, the units of the
+    //  integrity pass, which on a 140K disk include the wrapped boot tracks,
+    //  the block numbers in an entry and the records an entry covers.
+    uint32_t     GetVolumeBlocks     () const;
+    uint32_t     GetUnitCount        () const;
+    int          GetBlocksPerEntry   () const;
+    size_t       GetRecordsPerEntry  () const;
+    size_t       GetDirectoryBytes   () const;
+
+    //  Block number i of a directory entry, 8 or 16 bits.
+    Word         GetEntryBlock    (std::span<const Byte> entry, size_t i) const;
+    void         SetEntryBlock    (std::span<Byte> entry, size_t i, Word block) const;
+
+    //  The buffer offset of a block's nth 256-byte sector.
+    size_t       GetBlockSectorOffset (int block, int sector) const;
 
     void  ReadDirectory (vector<Byte> & outDirectory) const;
     void  ReadBlock     (int block, std::span<Byte> outBytes) const;
 
-    //  The directory sectors of a buffer, end to end.
-    static void  CopyDirectory (const vector<Byte> & sectors, vector<Byte> & outDirectory);
+    //  The directory, end to end, without telling the read observer.
+    void  CopyDirectory (vector<Byte> & outDirectory) const;
 
     //  The files in order of each one's first entry, and how many entries
     //  aren't free or valid. Invalid bytes past kCompatibleEntries aren't
     //  counted unless the disk is one with more entries than that. The slots
     //  in `skipped` count as invalid.
-    static void  CollectFiles (const vector<Byte>     & directory,
-                               vector<RawFile>        & outFiles,
-                               int                    & outInvalid,
-                               const std::set<int>    * skipped = nullptr);
+    void  CollectFiles (const vector<Byte>     & directory,
+                        vector<RawFile>        & outFiles,
+                        int                    & outInvalid,
+                        const std::set<int>    * skipped = nullptr) const;
 
     //  The same, with the slots a read-only disk skips left out.
     void  CollectVolumeFiles (const vector<Byte> & directory, vector<RawFile> & outFiles, int & outInvalid) const;
@@ -185,25 +215,28 @@ private:
     //  use: an entry that isn't plausible, has a user other than 0 to 15 or the
     //  system's 31, lists a block another entry lists, or has the extent
     //  number of another entry of the same file.
-    static std::set<int>  CollectSkippedSlots (const vector<Byte> & directory, int & outInUse);
+    std::set<int>  CollectSkippedSlots (const vector<Byte> & directory, int & outInUse) const;
 
-    //  How many slots this disk's system reads: kEntries when a valid entry is
-    //  past kCompatibleEntries, which only a system that reads them could have
-    //  written, and kCompatibleEntries otherwise.
-    static int   GetSlotLimit (const vector<Byte> & directory);
+    //  How many slots this disk's system reads. On a 140K disk, kEntries when
+    //  a valid entry is past kCompatibleEntries, which only a system that
+    //  reads them could have written, and kCompatibleEntries otherwise. On
+    //  any other volume, DRM + 1.
+    int   GetSlotLimit (const vector<Byte> & directory) const;
 
-    //  The blocks below kVolumeBlocks that invalid entries list, when their first
-    //  byte is a user number, so real CP/M reads them as files.
-    static std::set<Byte>  CollectStrayBlocks (const vector<Byte> & directory);
+    //  The data blocks that invalid entries list, when their first byte is a
+    //  user number, so real CP/M reads them as files.
+    std::set<Word>  CollectStrayBlocks (const vector<Byte> & directory) const;
 
     static bool  TryFindFile  (const vector<RawFile> & files, const std::string & name, size_t & outIndex);
-    static void  FillEntry    (const RawFile & file, size_t index, FileEntry & outEntry);
+    void         FillEntry    (const RawFile & file, size_t index, FileEntry & outEntry) const;
     static int   CountRecords (const RawFile & file);
 
-    static void     WriteBlockBytes (vector<Byte> & buffer, int block, std::span<const Byte> bytes);
-    static void     WriteDirectory  (vector<Byte> & buffer, const vector<Byte> & directory);
-    static HRESULT  HandBackResult  (const VolumeIntegrityReport & before, const vector<Byte> & result, vector<Byte> & outBuffer);
+    void     WriteBlockBytes (vector<Byte> & buffer, int block, std::span<const Byte> bytes) const;
+    void     WriteDirectory  (vector<Byte> & buffer, const vector<Byte> & directory) const;
+    void     PutEntry        (const ParsedName & parsed, const FilePayload & payload, size_t entry, size_t records, std::span<Byte> outEntry) const;
+    HRESULT  HandBackResult  (const VolumeIntegrityReport & before, const vector<Byte> & result, vector<Byte> & outBuffer) const;
 
     const vector<Byte> &   m_sectors;
+    CpmDiskParameters      m_parameters;
     ISectorReadObserver  * m_readObserver = nullptr;
 };

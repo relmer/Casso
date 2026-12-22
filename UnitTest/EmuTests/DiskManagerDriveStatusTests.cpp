@@ -56,15 +56,15 @@ public:
                                   rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
                                   rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
 
-            manager.SetMountCompletedCallback ([&] (int, const std::string &, HRESULT, const MountDiagnosis &)
+            manager.SetMountCompletedCallback ([&] (const FloppyMountReport &)
             {
                 seen = manager.TakeLatestDriveStatus()->GetBay (6, s_kShownDrive).path;
             });
 
-            hr = manager.MountDiskInSlot6 (s_kShownDrive, "shown.nib");
+            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "shown.nib");
         }
 
-        AssertSucceeded (hr, L"MountDiskInSlot6");
+        AssertSucceeded (hr, L"MountFloppy");
         Assert::AreEqual (std::string ("shown.nib"), seen, L"the completion finds the mount already published");
     }
 
@@ -258,13 +258,13 @@ public:
                                   rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
                                   rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
 
-            hr = manager.MountDiskInSlot6 (s_kShownDrive, "paused.nib");
+            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "paused.nib");
             (void) manager.PublishDriveStatus (true);
             manager.UpdateDriveWidgets();
             shown = rig->widgetState[s_kShownDrive].mountedImagePath;
         }
 
-        AssertSucceeded (hr, L"MountDiskInSlot6");
+        AssertSucceeded (hr, L"MountFloppy");
         Assert::AreEqual (std::wstring (L"paused.nib"), shown, L"the door closes on the disk");
     }
 

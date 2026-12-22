@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/RegisterHistory.h"
+#include "Ui/Debugger/SoftRegisterRows.h"
 #include "Ui/Debugger/StackHistory.h"
 #include "Ui/Debugger/Panes/MemoryEditModel.h"
 
@@ -155,6 +156,102 @@ namespace RegisterHistoryTests
             Assert::IsFalse  (readRegisters.CanUndo());
             readMemory.SetHistoryText ("0300:00:A9EA|");
             Assert::AreEqual (std::string ("|"), readMemory.GetHistoryText(), L"replaced and written differ in length");
+        }
+
+
+        //  An RC register's edit is undone by the R command that sets it.
+        TEST_METHOD (AnRcEditIsUndoneByRSettingTheRegister)
+        {
+            RegisterHistory                history;
+            std::optional<DebuggerAction>  action;
+
+
+
+            history.Record ("RC4", 0x12, 0x34, 0x0300);
+            history.OnSnapshot (true, 0x0300);
+
+            action = history.TryUndo (CommandMode::AppleWin);
+            Assert::IsTrue   (action.has_value());
+            Assert::AreEqual (std::string ("RC4"), action->command.text);
+            Assert::AreEqual ((uint32_t) 0x12, (uint32_t) action->command.a1);
+            Assert::AreEqual (std::wstring (L"change register RC4"), history.GetRedoText());
+        }
+    };
+
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
+    //  SoftRegisterRowsTests
+    //
+    //  The Imaginary registers pane's rows for llvm-mos's registers.
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    TEST_CLASS (SoftRegisterRowsTests)
+    {
+    public:
+
+        static CSoftRegisters::Bytes MakeBytes()
+        {
+            CSoftRegisters::Bytes  bytes = {};
+
+
+
+            for (size_t i = 0; i < bytes.size(); i++)
+            {
+                bytes[i] = (Byte) (0xA0 + i);
+            }
+
+            return bytes;
+        }
+
+
+
+        TEST_METHOD (RcRowsComeFirstThenRsRows)
+        {
+            std::vector<DebuggerViewSnapshot::RegisterRow>  rows;
+
+
+
+            SoftRegisterRows::AddRows (MakeBytes(), rows);
+
+            Assert::AreEqual ((size_t) 48, rows.size(), L"RC0-RC31 and RS0-RS15");
+            Assert::AreEqual (std::string ("RC0"),  rows[0].name);
+            Assert::AreEqual (std::string ("RC31"), rows[31].name);
+            Assert::AreEqual (std::string ("RS0"),  rows[32].name);
+            Assert::AreEqual (std::string ("RS15"), rows[47].name);
+        }
+
+
+        TEST_METHOD (AnRcRowIsAByteAndAnRsRowIsTheWordOverTwoOfThem)
+        {
+            std::vector<DebuggerViewSnapshot::RegisterRow>  rows;
+
+
+
+            SoftRegisterRows::AddRows (MakeBytes(), rows);
+
+            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount, rows.size(), L"RC0-RC31 and RS0-RS15");
+            Assert::AreEqual (std::string ("A4"),   rows[4].value,  L"RC4");
+            Assert::AreEqual (std::string ("A1A0"), rows[32].value, L"RS0 is RC1:RC0");
+            Assert::AreEqual (std::string ("ABAA"), rows[37].value, L"RS5 is RC11:RC10");
+        }
+
+
+        TEST_METHOD (RowsAreAddedAfterTheOnesThere)
+        {
+            std::vector<DebuggerViewSnapshot::RegisterRow>  rows = { { "A", "00" } };
+
+
+
+            SoftRegisterRows::AddRows (MakeBytes(), rows);
+
+            Assert::AreEqual (CSoftRegisters::kRcCount + CSoftRegisters::kRsCount + 1, rows.size());
+            Assert::AreEqual (std::string ("A"),   rows[0].name);
+            Assert::AreEqual (std::string ("RC0"), rows[1].name);
         }
     };
 }

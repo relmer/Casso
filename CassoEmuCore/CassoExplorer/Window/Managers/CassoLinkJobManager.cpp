@@ -58,11 +58,11 @@ void CassoLinkJobManager::Update()
 
     Track (started, ended);
 
-    if (!ended.empty())
+    if (!ended.empty() && !m_jobs[ended].isWindowless)
     {
         Show (ended, false);
     }
-    else if (!started.empty() && m_context.prefs.openJobsWindow)
+    else if (!started.empty() && m_context.prefs.openJobsWindow && !m_jobs[started].isWindowless)
     {
         Show (started, false);
     }
@@ -113,9 +113,10 @@ void CassoLinkJobManager::Track (std::string & outStarted, std::string & outEnde
             continue;
         }
 
-        job           = Job();
-        job.operation = operation;
-        job.seenMs    = now;
+        job              = Job();
+        job.operation    = operation;
+        job.seenMs       = now;
+        job.isWindowless = m_hideNext.erase (link) > 0;
     }
 
     for (auto & [link, job] : m_jobs)

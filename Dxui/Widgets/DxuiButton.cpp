@@ -306,7 +306,8 @@ void DxuiButton::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const 
         // White label on this fill, so the fill must clear the WCAG
         // 1.4.3 text-contrast threshold (4.5:1) against white.
         idle      = DxuiColor::ComputeAccentForWhiteContrast (m_variant == Variant::Danger ? theme.ErrorForeground() : theme.Accent(), s_kPrimaryTextRatio);
-        hover     = DxuiColor::Lighten (idle, s_kPrimaryHover);
+        idle      = DxuiColor::Lighten (idle, m_fillLighten);
+        hover    = DxuiColor::Lighten (idle, s_kPrimaryHover);
         pressed   = DxuiColor::Darken  (idle, s_kPrimaryPressed);
         textColor = s_kPrimaryTextArgb;
     }

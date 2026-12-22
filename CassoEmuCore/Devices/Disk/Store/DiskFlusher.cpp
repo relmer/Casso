@@ -10,6 +10,7 @@
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -1801,6 +1802,211 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
         }
 
         ResumeSaves  (imageId);
+        done (job->hr);
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetImageRealSpeed
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed)
+{
+    HRESULT             hr   = S_OK;
+    shared_ptr<IoWait>  wait = std::make_shared<IoWait>();
+
+
+
+    SetImageRealSpeed (slot, drive, isRealSpeed, [wait] (HRESULT hrSet)
+    {
+        wait->hr     = hrSet;
+        wait->isDone = true;
+    });
+
+    hr = WaitForIo (*wait);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetImageRealSpeed, through the I/O queue
+//
+//  The checks run here, and the file work in PatchRealSpeedKey. With a save
+//  of the disk in flight, the file work starts after it, because the save
+//  would otherwise replace the file without the key. Behind live that wait
+//  is declined, because a save requested there could write guest writes from
+//  the past.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed, std::function<void (HRESULT)> done)
+{
+    HRESULT   hr         = S_OK;
+    bool      isValid    = DiskBayTable::IsValidBay (slot, drive);
+    bool      isWritable = false;
+    bool      isSaving   = false;
+    bool      isBlocked  = false;
+    uint64_t  imageId    = 0;
+    string    path;
+
+
+
+    ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
+
+    CBRAEx (isValid, E_INVALIDARG);
+
+    {
+        Entry &  entry = m_bays.GetBay (slot, drive);
+
+        isWritable = entry.mounted && entry.image != nullptr && entry.format == DiskFormat::Woz && !entry.path.empty();
+        CBR (isWritable);
+
+        isWritable = !entry.image->IsWriteProtected();
+        CBR (isWritable);
+
+        imageId   = entry.image->GetImageId();
+        path      = entry.path;
+        isSaving  = IsSaving (imageId);
+        isBlocked = isSaving && m_bays.IsFlushHeld();
+        CBREx (!isBlocked, HRESULT_FROM_WIN32 (ERROR_BUSY));
+
+        if (isSaving)
+        {
+            Save (entry, FlushMoment::Running, [this, slot, drive, imageId, path, isRealSpeed, done] (HRESULT hrSave, const FlushOutcome & outcome)
+            {
+                UNREFERENCED_PARAMETER (outcome);
+
+                if (FAILED (hrSave))
+                {
+                    done (hrSave);
+                }
+                else
+                {
+                    DeferSaves (imageId);
+                    PatchRealSpeedKey (slot, drive, imageId, path, isRealSpeed, done);
+                }
+            });
+        }
+        else
+        {
+            DeferSaves (imageId);
+            PatchRealSpeedKey (slot, drive, imageId, path, isRealSpeed, done);
+        }
+    }
+
+Error:
+    if (FAILED (hr))
+    {
+        done (hr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PatchRealSpeedKey
+//
+//  I/O thread: the file is read, its real speed key set, and the bytes
+//  committed. In the completion, while the same disk is in the bay, the bay's
+//  file identity is updated to match, as after a save. A file already changed
+//  outside Casso is not written, since that would hide the change from the
+//  monitor. Saves of the disk are deferred by the caller, and start after the
+//  completion.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskFlusher::PatchRealSpeedKey (int slot, int drive, uint64_t imageId, const string & path,
+                                     bool isRealSpeed, std::function<void (HRESULT)> done)
+{
+    struct PatchJob
+    {
+        HRESULT        hr = S_OK;
+        ImageIdentity  recorded;
+        ImageIdentity  after;
+        vector<Byte>   bytes;
+    };
+
+    shared_ptr<PatchJob>  job   = std::make_shared<PatchJob>();
+    DiskFileOps           ops   = m_files.GetFileOps();
+    Entry               * entry = m_bays.FindBay (slot, drive, imageId);
+
+
+
+    if (entry != nullptr)
+    {
+        job->recorded = entry->sharedState.GetIdentity();
+    }
+
+    m_hooks.ioQueue->Post ([job, ops, path, isRealSpeed]
+    {
+        bool  isChanged = job->recorded.recorded && !job->recorded.Matches (ops.ReadIdentity (path));
+
+
+
+        job->hr = isChanged ? E_CHANGED_STATE : S_OK;
+
+        if (SUCCEEDED (job->hr))
+        {
+            job->hr = ops.Read (path, job->bytes);
+        }
+
+        if (SUCCEEDED (job->hr))
+        {
+            job->hr = WozRealSpeedTag::Write (job->bytes, isRealSpeed);
+        }
+
+        if (SUCCEEDED (job->hr))
+        {
+            job->hr = ops.Commit (path, job->bytes, CommitMode::Replace);
+        }
+
+        if (SUCCEEDED (job->hr))
+        {
+            job->after = ops.ReadIdentity (path);
+        }
+    },
+    [this, job, slot, drive, imageId, done]
+    {
+        Entry        * bay = m_bays.FindBay (slot, drive, imageId);
+        WozMetadata    meta;
+
+
+
+        if (SUCCEEDED (job->hr) && bay != nullptr)
+        {
+            if (bay->sharedState.GetIdentity().recorded)
+            {
+                bay->sharedState.SetIdentity (job->after);
+            }
+
+            //  The next save re-serializes the image, so the image needs the
+            //  key too.
+            meta    = bay->image->GetWozMetadata();
+            job->hr = WozRealSpeedTag::CopyCassTo (job->bytes, meta);
+
+            if (SUCCEEDED (job->hr))
+            {
+                bay->image->SetWozMetadata (meta);
+            }
+        }
+
+        ResumeSaves (imageId);
         done (job->hr);
     });
 }

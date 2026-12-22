@@ -118,7 +118,52 @@ public:
     }
 
 
+    //  ROM 05 turns the accelerator off when it finds Esc down, both at
+    //  power-on and on a reset. The setting presses Esc for the user.
+    TEST_METHOD (EscapeAtPowerOnOrReset_TurnsTheAcceleratorOff)
+    {
+        Assert::IsFalse (IsSlowAfterStart (true,  false), L"Default: the accelerator is on");
+        Assert::IsTrue  (IsSlowAfterStart (false, false), L"Turned off in the settings");
+        Assert::IsTrue  (IsSlowAfterStart (true,  true),  L"Esc held through a reset");
+    }
+
+
 private:
+
+    static bool IsSlowAfterStart (bool isAcceleratorOn, bool isEscapeReset)
+    {
+        constexpr uint64_t  kBoot = 30'000'000;
+        constexpr uint32_t  kTick = 1'000;
+
+        TestMachine  machine ("Apple2cPlus", [isAcceleratorOn] (MachineConfig & config) { config.accelerator = isAcceleratorOn; });
+
+
+
+        machine.PowerCycle();
+        GuestSession::StartFromPowerOn (machine);
+        Run (machine, kBoot, kTick);
+
+        if (isEscapeReset)
+        {
+            machine.HoldEscapeThroughReset();
+            machine.SoftReset();
+            Run (machine, kBoot, kTick);
+        }
+
+        machine.GetAccelerator()->TakeSpeedSample();
+        Run (machine, kTick, kTick);
+
+        return machine.GetAccelerator()->GetSlowdownReason() == SlowdownReason::Off;
+    }
+
+    static void Run (TestMachine & machine, uint64_t cycles, uint32_t tick)
+    {
+        for (uint64_t ran = 0; ran < cycles; ran += tick)
+        {
+            machine.GetRunner().RunCycles (tick);
+            machine.GetRefs().iieKeyboard->TickResetHold (tick);
+        }
+    }
 
     //  A sink that notes the cycle and value of each read of Open Apple.
     class ButtonReads : public IInputEventSink

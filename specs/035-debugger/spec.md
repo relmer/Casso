@@ -383,6 +383,54 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: Should the disassembly start a row at a branch or jump target inside a decoded instruction before the PC gets there? -> A: Yes, for the targets of branches, jumps and calls the machine has executed, so data that decodes as a branch doesn't add a row. Neither does an indirect jump or a target in the I/O page. FR-418.
 - Q: Should the "Showing the copy in ..." infobar have Browse? -> A: Yes, unless the copy's hash is the one in the debug file; then the infobar has that its contents are the ones the program was built from, without Browse. FR-419.
 
+### Session 2026-12-06 (owner decisions: the cards in a machine state)
+
+- Q: A state saved before 15bc0bbc7 changed the stock cards doesn't load, because the file has only a hash of the cards it was saved with. What should a state file have? -> A: The cards themselves: each slot's card and its settings, and the machine's ports. A state without them is deleted rather than loaded ("delete any existing state that doesn't have that info. It's an unreleased feature so no big deal"). FR-420, FR-226 amended.
+- Q: Why not load the parts that match and start the rest as if just powered on? -> A: The owner asked whether that was safe: "It's essentially dropping a card into a powered-on, running machine." It isn't, for a card removed or changed: code in memory accesses its slot. Probing the saved $Cn00 pages can't help either, since they are card ROM and registers, not RAM.
+- Q: When a state file saved with different cards is opened, do the saved cards replace the machine's cards in settings? -> A: Yes (replaced 2026-12-08, see below). The machine is rebuilt with the saved cards before the state loads, as opening a state from another machine kind already switches machines, and the cards are saved to that machine's settings. FR-421.
+- Q: After an update changes a stock machine's cards, the automatic state has the old ones. Which is used at launch? -> A: (Replaced 2026-12-08, see below.) The user chooses, from the differences between the two: "We need to show the user the difference between their current cards and the new default cards. Relying on reset isn't ok." The same goes for a machine whose cards in settings differ from new stock cards. FR-422.
+- Q: What happens to a user's cards when an update changes the stock cards? -> A: They are merged: "we should probably try to merge the new config's cards with the user's config. If there are no conflicts, no problem. Otherwise they need to choose." A slot or port changed only on one side takes that change; one changed differently on both sides is the user's choice. FR-423.
+
+### Session 2026-12-08 (owner decisions: the saved state wins)
+
+- Q: The cards in a saved state differ from the machine's cards in settings. Which are used? -> A: The saved state's: "Saved state wins--load the saved state and set up the machine to match it." No dialog appears first, and settings don't change: they apply when the machine next starts fresh. Replaces the 2026-12-06 answers to FR-421 and FR-422.
+- Q: How does the user discard a saved state and start fresh with the cards in settings? -> A: Turning the machine off, after a warning: "Maybe we map 'power off' to discarding state. We'd need a warning dialog for that." Quitting Casso is not turning the machine off, and saves the state. FR-424.
+- Q: How does the user restart the machine without discarding its cards? -> A: A Reboot button on the toolbar, "because it's awkward to hit ctrl-open apple-reset with the key mapping for reset." It reboots at the emulator level on every model, keeping the running cards, rather than sending Ctrl+Open Apple+Reset, which the II and II+ don't have. FR-425.
+- Q: Is Reboot a power cycle? -> A: No: "power cycle literally means disconnecting from power." Reboot cold-starts the software with memory, cards and disks kept, as Ctrl+Open Apple+Reset does on a //e or //c, with the equivalent on a ][+ and a ][. FR-425.
+- Q: A card edit already rebuilds and power-cycles the machine. Does it apply at once or at the next power-on? -> A: At once, after the same warning as turning the machine off, since it discards the state. FR-426.
+- Q: How do settings appear while the machine runs on saved cards that differ from them? -> A: The Machine page shows the cards in settings, with a notice that the machine runs on the cards it was saved with until it next starts fresh, and each slot or port that differs shows the running card. FR-427.
+
+### Session 2026-12-10 (owner decisions: power cycle and switch machine)
+
+- Q: What is the warning that discards history called? -> A: Power cycle; switching machine type is "switch machine", not a power cycle. FR-424, FR-426.
+- Q: Which other paths that discard history warn first? -> A: Load State, the Super Serial Card notice's Restart, and plugging in, unplugging or swapping a disk-port drive. The drive change's restart dialog is replaced by the power cycle warning. Resuming at launch and turning history off in Settings don't warn. FR-428.
+- Q: What is the feature called, and what do user-visible strings call what it records? -> A: The feature is the Casso Wayback Machine, the title of every warning that discards history; strings call what it records "history", not "saved history", and each warning's one line has the action, as in "Power cycling the Apple //e discards its history." "Saved state" means a Save State file or the automatic state. FR-424, FR-428.
+
+### Session 2026-12-16 (owner decisions: the debugger's walkthroughs)
+
+- Q: Does the debugger get a guided tour, and which kind? -> A: Yes, built on the walkthrough cards Casso Explorer uses (spec 053): a general walkthrough of the window plus topic walkthroughs, each opening the first time its feature is used. FR-429 to FR-438.
+- Q: Does the general walkthrough open by itself? -> A: Yes, the first time the machine is paused with the debugger window open in a profile, and never again by itself. Help > Walkthroughs opens any of them at any time. FR-431, FR-434.
+- Q: Does it have Casso Explorer's Show later and No thanks? -> A: Yes. A welcome card with Take the tour and No thanks comes ahead of the general walkthrough when it opens by itself, and every walkthrough has Show later, as in Casso Explorer. FR-437, FR-438.
+- Q: Can a walkthrough open by itself while the machine runs? -> A: No (owner, 2026-12-17: a tour atop a running debugger is very distracting). The general walkthrough and every topic open by themselves only while the machine is paused. FR-431, FR-435.
+- Q: What opens a pane's topic when the pane is open from the start, as the heat map is in the default layout? -> A: Opening a pane or clicking in one already open counts as the trigger for a topic about that pane (owner, 2026-12-17). The other conditions apply: the machine paused, no other card open, and the general walkthrough first. FR-433.
+- Q: Does the heat map topic open after the general walkthrough has shown its cards? -> A: No. The general walkthrough has every card of the heat map topic, so once it closes by any means but Show later, the heat map topic is marked seen too. FR-433.
+- Q: What does Close do on a card beside Show later? -> A: It closes the walkthrough for good, so beside Show later it reads "Don't show again" (owner, 2026-12-17: it needs a clear label). FR-438.
+- Q: What did the owner's walk of the general walkthrough change? -> A: (owner, 2026-12-17) The reverse buttons' text adds that a missed breakpoint can be set and run back to. The Wayback Machine step covers going back in time and what starts a new history, and the separate step is gone. The source and symbols steps become one source debugging step beside the open File menu. The console's text starts with choosing another debugger's dialect. The breakpoints step lists the usual kinds, then the unusual ones. The stack step is the call stack alone. The logs step opens the View menu, the profiler step comes after the heat map's and opens the profiler, and a last step opens the Help menu on the walkthroughs. The profiler topic is a tour of the pane. FR-429, FR-430, FR-433.
+- Q: Are debugging assembly, C and BASIC one walkthrough or three? -> A: Three, since they differ substantially (owner, 2026-12-17). The general walkthrough's source debugging step introduces them and doesn't mark them seen. FR-433.
+- Q: Does the logs step open the submenu as well as the View menu? -> A: Yes: one step opens View > Device panels and the next View > Logs, and the last step opens Help > Walkthroughs (owner, 2026-12-17). FR-430.
+- Q: Do the heat map's region labels list the soft switches that select a region? -> A: Yes, where the label's edge has room, and otherwise the label alone (owner, 2026-12-17). FR-430.
+- Q: Does a trigger while the machine runs open its topic at the next pause? -> A: No (owner, 2026-12-18: pausing opened the heat map walkthrough out of nowhere). A trigger counts only while the machine is paused and no walkthrough is open, and a walkthrough chosen from the Help menu pauses the machine. FR-434, FR-435.
+- Q: What did the owner's third walk change? -> A: (owner, 2026-12-18) New text on most steps; a step on the branch arrows; the byte step on a data byte, so its last reader and writer are known; and the menus, the range set list, and the byte's tip open for display only, since a demonstration's menu reacted to the pointer and closed. FR-429, FR-430.
+- Q: Which devices have panels? -> A: Every device a machine publishes one for has a pane in View > Device panels. The //c's serial ports, the Super Serial Card, and the Uthernet II had none. New panels: the game port (][ and ][+), the mouse, the Sirius Joyport while attached, the language card where no MMU panel covers it, the No-Slot Clock, the speaker, the hard disk cards, and the 3.5-inch drives (owner, 2026-12-18).
+- Q: What did the owner's second walk change? -> A: (owner, 2026-12-18) The general walkthrough is "Intro to the debugger" in the Help menu, set off from the topics. The Wayback Machine step has the owner's text. A step after the disassembly outlines the inputs and results beside the instruction at the PC. The ranges step opens the range set list, and a new last heat map step opens a byte's tip and menu together. FR-429, FR-430, FR-434.
+- Q: What do the heat map cards cover? -> A: The Apple's 64 KB memory space first, then how the sections past main RAM are drawn (a boxed, labeled region, outlined), the Bank drop-down, and the range sets with the ranges pane, a set shown on the map as a demonstration, then the zoom (owner, 2026-12-17). FR-430, FR-433.
+
+### Session 2026-12-18 (owner decisions: saving the trace)
+
+- Q: How does a user save less than the newest 1,000,000 instructions? -> A: By events and counts, not by position: since the last stop, between the last two hits of a breakpoint, the last N video frames, and the last N instructions, offered in the save dialog. For an exact range, the user finds rows with Find or Go to cycle and sets start and end marks on them. The owner ruled out selecting rows and dragging a range on the Wayback Machine timeline: a million instructions is about one second, too many rows to select and too narrow a slice of the timeline to drag (owner, 2026-12-18). FR-439, FR-440.
+- Q: Are the save's choices console commands too? -> A: Yes, each is a `HISTORY SAVE` argument, and the dialog runs the command (owner, 2026-12-18). FR-439.
+- Q: What does Casso add to match or pass other emulators' traces (AppleWin, MAME, VICE, Mesen, GSSquared)? -> A: A save that diffs cleanly between runs (no cycle counts, or counted from the first line), a condition on the lines saved, collapsed loops, and the Trace switch unavailable while history recording is on, as in the reference. Later: chosen columns, skipping subroutines, marked interrupts, trace entries over MCP, a diff of two runs inside Casso, and the writer of a byte through the trace (owner, 2026-12-18). FR-441 to FR-443.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -1565,6 +1613,52 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 
 ---
 
+### User Story 27 - Take a guided tour of the debugger (Priority: P2)
+
+A user opens the debugger for the first time, new to all of it.
+A walkthrough opens over the window: a card beside each area, from the run and
+step buttons to the call stack, then a card for each of the bigger features.
+Later, the first time the user steps backward, loads a C program or opens a
+log, a short walkthrough of that feature opens.
+
+**Why this priority**: the debugger has close to thirty panes and a console
+with three command sets, and most of its features are out of sight until
+someone goes looking. Casso Explorer's walkthroughs (spec 053) solve the
+same problem there, and the debugger uses the same cards.
+
+**Independent Test**: In a new profile, open the debugger: the general
+walkthrough opens once the window is drawn, steps through every area in
+order, and doesn't open again after it closes. Step backward for the first
+time: the Going back in time walkthrough opens. Help > Walkthroughs opens
+either again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a profile where the debugger has never opened, **When** it
+   opens, **Then** the general walkthrough opens after the window is drawn,
+   at its first step.
+2. **Given** the general walkthrough at a step whose pane is a background
+   tab, **When** the step is current, **Then** that tab comes to the front, and
+   when the walkthrough closes the tabs in front are the ones that were before
+   it opened.
+3. **Given** a step whose pane is closed or floating, **When** the step is
+   current, **Then** its card is centered over the dimmed window.
+4. **Given** a walkthrough that has opened and closed, **When** its trigger
+   happens again, **Then** it doesn't open.
+5. **Given** a topic's trigger while another walkthrough or a modal dialog
+   is open, **When** the last of them closes, **Then** the topic opens.
+6. **Given** any walkthrough, **When** the user chooses it from Help >
+   Walkthroughs, **Then** it opens at its first step, seen or not.
+7. **Given** "Show walkthroughs automatically" turned off in Options, **When**
+   a topic's trigger happens, **Then** the topic doesn't open.
+8. **Given** the welcome card, **When** the user clicks No thanks, **Then**
+   the walkthrough closes and no walkthrough opens by itself again.
+9. **Given** any walkthrough that opened by itself, **When** the user clicks
+   Show later, **Then** it closes, and it opens again in the next debugger
+   window but not in this one.
+
+---
+
 ### Edge Cases
 
 - **A copy-protected disk's fields**: A disk whose address fields have
@@ -1574,8 +1668,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **An event older than history**: Scrolling a log back past the oldest
   history kept ends the log there, with a row saying history begins at that
   point; nothing older is shown.
-- **A gap in history**: Where recording paused (Maximum speed chosen by the
-  user), a log shows a row marking the gap, as the timeline does, and no
+- **A gap in history**: Where recording paused, a log shows a row marking the gap, as the timeline does, and no
   events inside it.
 - **A rewound log**: Events after the machine's position are not shown once
   the user rewinds, and they go when the machine runs forward on a different
@@ -3015,8 +3108,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
 - **FR-064**: With no debugger window open and no trace, watch or hook
   active, emulation MUST run the same code path and at the same speed as
   before this feature, within measurement noise. The call-stack record is a
-  hook in this sense: it runs only while the debugger is attached. One
-  exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  hook in this sense: it runs while the debugger is attached or history is
+  on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
+  once. With history on, it costs about 0.5% of CPU time in ordinary code,
+  and a saved copy of the call list adds about 16 to 24 bytes to each
+  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held
@@ -3312,8 +3408,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   automatic state MUST be replaced only by a complete new file, so after a
   save that fails partway the previous one is intact, and a failed save MUST
   NOT stop Casso from closing.
-- **FR-226**: A machine state file saved by any released version of Casso MUST
-  load in every later version, for the same machine kind and ROM images. A
+- **FR-226** (amended 2026-12-06): A machine state file saved by any released
+  version of Casso MUST load in every later version, for the same machine kind
+  and ROM images. A state file without the cards of FR-420, which no release
+  wrote, MUST fail as a format no longer read, and an automatic state without
+  them MUST be deleted at the next launch rather than left in place as FR-222 requires. A
   part of the machine whose saved state changes MUST load each earlier
   released form of it, with what the earlier form lacked set to its cold-boot
   value. A state from a newer version of Casso, or saved
@@ -4132,6 +4231,251 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   hash is the one in the debug file; then it MUST have, in place of
   Browse..., that the copy's contents are the ones the program was built from.
 
+**The cards in a machine state (owner decisions 2026-12-06)**
+
+- **FR-420**: Every machine state file MUST record the machine's cards: each
+  slot's card, whether it is turned on, its switches and the drives and
+  devices on its ports, and the machine's ports. Loading MUST compare them
+  with the running machine's cards before any part of the machine changes.
+- **FR-421**: Opening a state file or resuming the automatic state whose cards
+  differ from the machine's MUST rebuild the machine with the saved cards and
+  then load the state, with no dialog first. The machine's cards in settings
+  MUST NOT change. A state whose cards can't be built (a card or ROM this Casso
+  doesn't have) MUST fail with a message that includes the card's name, and the machine
+  MUST NOT change. If the saved cards can't be built, the machine MUST start
+  fresh with the cards in settings and an infobar MUST give the reason: "The
+  saved history for the Apple //e couldn't be loaded because the cards it was
+  saved with can't be built." followed by the loader's reason.
+- **FR-422**: (Replaced 2026-12-08 by FR-421 and FR-424: no dialog offers a choice of
+  cards to resume with.)
+- **FR-423**: When an update changes a stock machine's cards, the new stock
+  cards MUST be merged with the user's cards for that machine, slot by slot
+  and port by port, against the stock cards the user's changes were made
+  from. A slot or port that only one side changed takes that change. A slot
+  or port that both changed differently is a conflict: a dialog MUST appear at
+  the first launch after the update, listing each conflict with the user's
+  card beside the new stock card, and the user picks one for each. Closing the
+  dialog MUST be the same as picking the user's card for each. The merged cards MUST be saved to settings,
+  and a merge with no conflicts MUST NOT show a dialog.
+- **FR-424**: Every warning before history is discarded MUST be titled
+  "Casso Wayback Machine", with one line that has the action and the
+  machine display names, a button for the action (the default) and Cancel,
+  and the history timeline when there is history, with hover previews
+  (T1564). The warnings MUST NOT have a choice to stop showing them.
+  Before a power cycle (the Power button or Ctrl+Shift+P), the line MUST be
+  "Power cycling the Apple //e discards its history." with Power cycle. A
+  power cycle MUST delete the automatic state, discard the history, and
+  start fresh with the cards in settings. Before a switch to another machine
+  type with history, the line MUST be "Switching to the Apple //c discards
+  the Apple //e's history." with Switch machine. Quitting Casso MUST NOT
+  power-cycle the machine, and saves its state.
+- **FR-425**: The toolbar MUST have a Reboot button that cold-starts the
+  software on every model without a power cycle: memory, the running cards
+  and the inserted disks are kept. A //e or //c MUST do what Ctrl+Open
+  Apple+Reset does. A ][+ MUST make the power-up byte at $03F4 fail the
+  Autostart ROM's warm-start check and then reset, so the ROM boots. A ][
+  MUST reset and then start the startup disk controller's ROM at $Cn00. It
+  MUST NOT apply the cards in settings, MUST NOT show a warning, and MUST be
+  journaled as a reset, so a replay of history reboots the same way.
+- **FR-426**: Before a card or slot edit in settings applies while the
+  machine is on, the FR-424 power cycle warning MUST appear, and OK MUST read
+  "OK (power cycle)". Power cycle applies the edit at once, rebuilding and
+  power-cycling the machine, and Cancel doesn't apply the edit. Before a
+  machine type change, the switch machine warning MUST appear, and OK MUST
+  read "OK (switch machine)". With both, the switch machine wording applies.
+- **FR-428**: An FR-424 warning MUST appear before each of these paths,
+  and Cancel MUST change nothing:
+  - Load State with history, whatever machine type saved the state:
+    "Loading a state discards the Apple //e's history." with Load state.
+  - The Super Serial Card notice's Restart: "Restarting the Apple //e to
+    load the card's firmware discards its history." with Power cycle; after
+    Cancel the notice stays up.
+  - Plugging in, unplugging or swapping a disk-port drive, with or without
+    history: a line such as "Plugging in a 3.5-inch drive power cycles the
+    Apple //c and discards its history." with Power cycle.
+  A hard disk image change is a media change, not a power cycle: it MUST
+  reboot the machine as Reboot does (FR-425), after the confirmation "Change
+  hard disk image" with the line "Changing the image in <drive> to <file>
+  reboots the Apple //e.", Reboot (the default) and Cancel, and no history
+  warning.
+  The change MUST be part of history, as a floppy insert is: seeking back
+  before it MUST put the earlier image back in the drive, from memory even
+  if its file is gone, and seeking forward across it MUST put the new image
+  in and reboot at the same point.
+- **FR-427**: While the machine runs on saved cards that differ from those in
+  settings, the Machine page MUST show the cards in settings and the notice
+  "The Apple //e is running with the slot configuration from its
+  history. Changes take effect when it's power-cycled." Each slot or port that
+  differs MUST have a row with its running card ("Slot 4: Empty") followed by
+  an info icon. The icon's tip MUST give the card in the saved history and
+  the one the next power cycle builds: "This slot is empty in the saved
+  history that loaded with this machine. When the Apple //e is power-cycled,
+  this slot will contain Mockingboard A (sound)." A slot that holds a card
+  reads "This slot contains ...", one empty in settings ends "this slot will
+  be empty.", and a port reads "Nothing is attached to this port" or "...
+  is attached to this port". The notice, rows and icons MUST disappear once
+  the machine runs on the cards in settings.
+
+- **FR-429**: The debugger window MUST have a general walkthrough, built on
+  the shared walkthrough (spec 053, FR-001 to FR-008), with a step for each of
+  these areas, in this order: the toolbar's run, step and reverse buttons;
+  the Wayback Machine strip, with going back in time and what starts a new
+  history; the disassembly; the inputs and results beside the instruction at
+  the PC, outlined; the branch arrows, with a picture of a branch taken, one
+  not taken, and the dotted arrow from a branch just taken, and the arrows
+  at the PC outlined where it has any; source debugging, beside
+  the File menu, open;
+  the console and its dialects; the registers; the breakpoints; the
+  watches, autos and locals; memory, with its changed bytes and heat tint;
+  and the call stack.
+- **FR-430**: After the area steps, the general walkthrough MUST have a step
+  on docking (dragging a tab to dock or float a pane, and View > Reset window
+  layout), then the heat map's steps, a step on the profiler, a step on the
+  device panels beside View > Device panels, open, a step on the logs beside
+  View > Logs, open, and last a step beside Help > Walkthroughs, open, on
+  the walkthroughs it lists. The profiler step opens
+  the profiler pane when it is closed, and closes it again on the next or
+  previous step and when the walkthrough closes. A menu opened by a step
+  closes on the next step, the previous one, or the walkthrough closing.
+  The heat map's steps are: the heat map; its labeled memory regions,
+  pointing at the first region in view; the Bank drop-down; the range set
+  drop-down, with its list open; two steps that demonstrate its zoom on the stretch of
+  memory, a view's worth at the second step's zoom, with the most bytes that
+  ran, at the middle of its heat (the PC on a cold map): the first animates
+  the map partway in, where each byte has its value, and the second to the
+  largest zoom, no larger than one step short of all the way in, at which
+  each instruction has its mnemonic and a data byte has no room for its
+  bits, so more of the map fits. That zoom is worked out from the pane's
+  width and the display scale by the rule the map draws a cell's lines by;
+  where the display scale draws mnemonics only past that limit, the second
+  step stops at the smallest zoom that draws them. A last step opens a
+  byte's tip and its menu together beside a data byte, the one read and
+  written most outside the I/O page (else the one written most, else the
+  busiest code), zoomed in as far, once
+  the machine has looked up its last reader and writer, with the outline
+  around the byte, the tip and the menu. Its text covers the tip and the
+  menu's last reader and writer and its rewind to the last read or write.
+  The tip and menu close on the next or previous step and when the
+  walkthrough closes. A menu, list, or tip a step opens is for display only:
+  the pointer passes through it, and only the next step, the previous one,
+  or the walkthrough closing closes it. The outline around a part of a pane,
+  a list, or a menu clears it by a few pixels. The map is fitted to its
+  pane again on a step without a demonstration and when the walkthrough
+  closes. On the range set step, the map shows a set of ranges (the Default
+  set, or else the first set) when it shows all memory, and the map shows
+  all memory again on the next or previous step and when the walkthrough
+  closes; the list closes then too. The heat map topic has the same seven
+  steps. A step the general
+  walkthrough shares with a topic (going back in time, the heat map, the
+  logs and device panels) is marked as that topic's, so the general
+  walkthrough closed by any means but Show later marks those topics seen
+  too. The source debugging and profiler steps aren't, since those topics
+  are full tours of their panes.
+- **FR-431**: The general walkthrough MUST open the first time the machine is
+  paused while the debugger window is open in a profile, after the window is
+  drawn. It MUST NOT open by itself while the machine runs. Once it has opened
+  and closed, at any step and by any means but Show later (FR-438), it MUST
+  NOT open by itself again in that profile.
+- **FR-432**: A step whose pane is a background tab MUST bring that tab to
+  the front while the step is current. A step whose pane is closed or floating
+  MUST place its card at the center of the dimmed window, with no outline.
+  When the walkthrough closes, the tabs in front MUST be the ones in front
+  before it opened.
+- **FR-433**: The debugger MUST have these topics, each a separate
+  walkthrough that opens by itself the first time its trigger happens:
+  - **Going back in time**: stepping and running backward, the Wayback
+    Machine strip and seeking, and what history contains. Trigger: the
+    machine first behind live, after a reverse step, a reverse run or a seek.
+  - **Debugging assembly**: loading symbols or a debug file beside the open
+    File menu, the source in its tab, stepping by line or by instruction,
+    line breakpoints and heat, and source in the disassembly. Trigger: the
+    first debug file loaded with source files and no C debug info.
+  - **Debugging C**: loading an llvm-mos ELF file, stepping by C statement,
+    the Locals and Autos panes, C expressions in watches and conditions, the
+    call stack in C, and the imaginary registers and soft stack. Trigger:
+    the first debug file loaded with C debug info.
+  - **Debugging BASIC**: the BASIC program pane, stepping by statement and
+    by line, BASIC breakpoints, BASIC variables, and the GOSUBs and FOR
+    loops on the call stack. Trigger: the BASIC program pane first opened or
+    clicked.
+  - **The heat map**: the Apple's 64 KB memory space by reads, writes and
+    execution, the sections past main RAM, the banks, the ranges, the zoom,
+    and a byte's tip and menu. Trigger: the heat map pane first opened or clicked.
+  - **Logs and device panels**: the device panels beside View > Device
+    panels, open, and the disk, input, video, sound, serial and network logs
+    beside View > Logs, open. Trigger: the first log or device panel
+    opened.
+  - **The profiler**: a tour of the pane, which it opens when closed and
+    closes again at the end: what it counts, the Show period, the timeline
+    of frames, the views and sorting, and the flame graph, which the last
+    step shows and the view from before replaces when the step ends.
+    Trigger: the profiler pane first opened or clicked.
+
+  A click in a pane open from the start counts as that pane's trigger, as
+  opening it does.
+- **FR-434**: The debugger window MUST have a Help menu with a Walkthroughs
+  item that lists the general walkthrough, labeled "Intro to the debugger",
+  a separator, and every topic. Choosing one MUST open it at its first step,
+  whether or not it was seen. A walkthrough MUST open only while the machine
+  is paused: choosing one while the machine runs MUST pause it, and the
+  walkthrough MUST open at the pause.
+- **FR-435**: A topic MUST NOT open by itself while the machine runs, while
+  another walkthrough is open, while a modal dialog is open, or before the
+  general walkthrough has opened once. A trigger that happens while the
+  machine runs or another walkthrough is open MUST NOT count, so no topic
+  opens later at a pause with nothing to prompt it. A topic triggered before
+  the general walkthrough has opened MUST open when it closes, if the
+  debugger window is open. A topic that has opened and closed, at any step and by any
+  means but Show later (FR-438), MUST NOT open by itself again in that
+  profile.
+- **FR-436**: The debugger's Options dialog MUST have a "Show walkthroughs
+  automatically" setting, on by default, and a command that marks every topic
+  as not seen. With the setting off, no topic opens by itself; the general
+  walkthrough's first opening (FR-431) doesn't depend on it. Which
+  walkthroughs were seen and the setting MUST be saved in the profile, and a
+  topic added in a later release MUST start as not seen.
+- **FR-437**: When the general walkthrough opens by itself, a welcome card
+  with the debugger's icon MUST come ahead of its first step, as Casso
+  Explorer's does (spec 053), with Take the tour and No thanks in place of
+  Next and Close. Take the tour MUST go on to the first step. No thanks MUST
+  close the walkthrough, mark the general walkthrough as seen, and turn
+  "Show walkthroughs automatically" off. The card's text MUST include where to take
+  the tour later: Help > Walkthroughs. Opened from the Help menu, the general
+  walkthrough MUST have no welcome card.
+- **FR-438**: Every walkthrough's cards, the welcome card among them, MUST
+  have a Show later button. Show later MUST close the walkthrough without
+  marking it as seen, so it opens by itself again the next time the machine is
+  paused in a later debugger window (the general walkthrough) or its trigger happens in a later debugger
+  window (a topic). It MUST NOT open by itself again in the same debugger
+  window. Beside Show later, the Close button MUST read "Don't show again",
+  since it marks the walkthrough seen.
+
+- **FR-439**: `HISTORY SAVE` MUST accept, besides a cycle range and `LAST`:
+  `HITS [n]`, the instructions between the last two hits of breakpoint n (the
+  last breakpoint hit when n is left out); `FRAMES n`, the last n video frames;
+  `COUNT n`, the last n instructions; and `MARKS`, the instructions between the
+  start and end marks. `HISTORY MARK START [cycle]`, `HISTORY MARK END [cycle]`
+  and `HISTORY MARK CLEAR` MUST set and clear the marks, at the given cycle or
+  the Trace pane's current row.
+- **FR-440**: File > "Save trace..." and the Trace pane's save MUST offer the
+  choices of FR-439 (since the last stop, between breakpoint hits, last N
+  frames, last N instructions, between the marks, and the newest entries),
+  with "Since last stop" chosen while the machine is stopped, and MUST run the
+  matching `HISTORY SAVE` command. The Trace pane's row menu MUST have "Trace
+  start here" and "Trace end here".
+- **FR-441**: `HISTORY SAVE` MUST accept `CYCLES OFF`, which omits the
+  cycle column, and `CYCLES FROM0`, which counts cycles from the first line
+  saved, so two runs' saves can be compared with a text diff. The save dialog
+  MUST offer the same choice.
+- **FR-442**: `HISTORY SAVE` MUST accept `IF expression`, which saves only the
+  instructions for which the expression, evaluated as a breakpoint condition is
+  against the registers before the instruction, is true; and `COLLAPSE`, which
+  writes a loop that repeats the same instructions once, with a line giving the
+  number of times it repeated.
+- **FR-443**: The Trace switch on the command bar and in the menu MUST be
+  unavailable while history recording is on, as in the reference, and its
+  tooltip MUST read that history is recording the trace.
+
 ### Key Entities
 
 - **Debug session**: The debugger's attachment to one running machine; holds
@@ -4221,7 +4565,7 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   on.
 - **Machine state file** (amended 2026-10-12): in addition to the machine and
   its disks, the date and time it was saved and a thumbnail of the emulated
-  screen at that moment.
+  screen at that moment. Amended 2026-12-06: and the machine's cards (FR-420).
 
 ## Success Criteria *(mandatory)*
 
@@ -4399,6 +4743,11 @@ screenshot: the screenshot has the bars, and every step is one tool call.
   waits five seconds, presses Ctrl+Reset, types and runs an Applesoft program
   that draws lo-res color bars, and takes a screenshot that has the bars, one
   tool call a step.
+- **SC-064**: In a new profile, the debugger's general walkthrough opens on
+  the first pause with the window open, after a welcome card with Take the tour, No
+  thanks and Show later, every step's card sits beside its area or
+  centered when the pane is closed, and neither it nor any topic opens by
+  itself a second time.
 
 **Out of scope for the automatic states**: a state picker or browser, more than
 one automatic state per machine kind, and states saved on a timer.

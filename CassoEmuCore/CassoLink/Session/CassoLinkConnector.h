@@ -6,6 +6,7 @@
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/LinkBootstrap.h"
 #include "Seams/ByteStreamSettings.h"
+#include "Seams/IHostNetwork.h"
 
 class IByteStream;
 class CassoLinkSession;
@@ -60,7 +61,7 @@ public:
     static constexpr DWORD         kPromptProbeWaitMs = 1500;
     static constexpr DWORD         kSpeedSliceMs      = 2000;   // each speed's turn while a line waits for a Ready at two
     HRESULT  StartWithBootstrap   (const CassoLinkSettings & settings, std::shared_ptr<LinkOperation> & outOperation);
-    HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0);
+    HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0, DWORD tapeMs = 0);
     HRESULT  RunBootstrap         (std::stop_token stop, LinkOperation & operation);
     HRESULT  RunCassetteBootstrap (std::stop_token stop, LinkOperation & operation);
     HRESULT  OpenStream           (DWORD baud, std::stop_token stop);
@@ -80,7 +81,7 @@ public:
     //  the retry interval when it fails or drops, until the stop.
     void     ServeAdtPro     (std::stop_token stop);
 
-    static std::string  DescribeOpenFailure (HRESULT hr, uint16_t port, const std::wstring & comPort);
+    static std::string  DescribeOpenFailure (HRESULT hr, HostSocketKind kind, uint16_t port, const std::wstring & comPort);
     bool                WasBootstrapped     () const { return m_bootstrapped; }
     bool                IsLineOpen          () const;
     HRESULT             LogOnApple          (const std::string & text);

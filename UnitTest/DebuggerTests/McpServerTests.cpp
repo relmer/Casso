@@ -148,7 +148,7 @@ namespace DebuggerTests
                 m_incoming.push_back (std::format (R"({{"type":"reply","id":{},"status":"ok","text":["ran {}"],"data":{{"kind":"message"}}}})", id, echo));
             }
 
-            if (text == "EXIT")
+            if (text.starts_with ("EXIT"))
             {
                 m_casso.isRunning = false;
             }
@@ -466,8 +466,30 @@ namespace DebuggerTests
 
 
 
+        //  A bare U continues from the last listing, so disassemble with no
+        //  address lists from the PC.
+        TEST_METHOD (DisassembleWithoutAnAddressListsFromThePc)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+
+
+
+            (void) rig.Call ("disassemble", "{}");
+            (void) rig.Call ("disassemble", R"({"length":16})");
+            (void) rig.Call ("disassemble", R"({"address":"0300","length":16})");
+
+            Assert::AreEqual ((size_t) 3, lines.size());
+            Assert::AreEqual (std::string ("U PC"),      lines.at (0));
+            Assert::AreEqual (std::string ("U PC,10"),   lines.at (1));
+            Assert::AreEqual (std::string ("U 0300,10"), lines.at (2));
+        }
+
+
+
         //  set_registers runs an R for each register given, in a fixed order,
-        //  takes hex text or a number, and stops at the first that fails.
+        //  takes hex text, and stops at the first that fails. A bare number
+        //  could be decimal or hex, so it fails before any R runs.
         TEST_METHOD (SetRegistersRunsOneRForEachRegister)
         {
             Rig                          rig;
@@ -476,7 +498,12 @@ namespace DebuggerTests
 
 
 
-            result = rig.Call ("set_registers", R"({"pc":"3A00","a":65,"s":"F0"})");
+            result = rig.Call ("set_registers", R"({"pc":803})");
+            Assert::IsTrue   (IsError (result));
+            Assert::AreEqual (std::string ("Give pc as hex text, such as \"0803\", not as a number.\n"), GetText (result));
+            Assert::IsTrue   (lines.empty(), L"no R ran");
+
+            result = rig.Call ("set_registers", R"({"pc":"3A00","a":"41","s":"F0"})");
             Assert::IsFalse  (IsError (result));
             Assert::AreEqual ((size_t) 3, lines.size());
             Assert::AreEqual (std::string ("R A 41"),   lines.at (0));
@@ -672,8 +699,39 @@ namespace DebuggerTests
 
             result = rig.Call ("close");
             Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
-            Assert::AreEqual (std::string ("EXIT"), rig.directory.instances[4242].lines.back());
+            Assert::AreEqual (std::string ("EXIT ASK"), rig.directory.instances[4242].lines.back());
             Assert::IsFalse  (rig.directory.instances[4242].isRunning);
+        }
+
+
+
+        //  A launch passes --saved-state with the saved_state argument, ask by
+        //  default, and a close sends it with EXIT unless it has its own.
+        TEST_METHOD (LaunchAndCloseSpecifyTheSavedStateChoice)
+        {
+            Rig        rig;
+            JsonValue  result;
+
+
+
+            result = rig.Call ("launch", R"({"disk1":"a.dsk","saved_state":"keep"})");
+            Assert::IsFalse (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.launcher.launched.find (L"--saved-state keep") != std::wstring::npos, rig.launcher.launched.c_str());
+
+            result = rig.Call ("close", R"({"saved_state":"replace"})");
+            Assert::IsFalse  (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the close's choice over the launch's");
+
+            rig.directory.instances[4242].isRunning = true;
+            result = rig.Call ("launch", R"({"saved_state":"replace"})");
+            Assert::IsFalse (IsError (result), TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue  (rig.launcher.launched.find (L"--saved-state replace") != std::wstring::npos, rig.launcher.launched.c_str());
+
+            Assert::IsTrue   (IsError (rig.Call ("close", R"({"saved_state":"maybe"})")));
+            Assert::IsFalse  (IsError (rig.Call ("close")));
+            Assert::AreEqual (std::string ("EXIT REPLACE"), rig.directory.instances[4242].lines.back(), L"the launch's choice");
+
+            Assert::IsTrue (IsError (rig.Call ("launch", R"({"saved_state":"maybe"})")));
         }
 
 
@@ -693,7 +751,8 @@ namespace DebuggerTests
                                                        L"--title",   L"x\" --script \"C:\\evil.txt",
                                                        L"--machine", L"Apple2c\\",
                                                        L"--disk1",   L"C:\\a b\\\\",
-                                                       L"--disk2",   L"a\\\\\"b\\\" --script c" };
+                                                       L"--disk2",   L"a\\\\\"b\\\" --script c",
+                                                       L"--saved-state", L"ask" };
 
 
 

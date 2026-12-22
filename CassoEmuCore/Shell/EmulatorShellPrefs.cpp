@@ -197,6 +197,7 @@ void EmulatorShell::ApplyPersistedChromePrefs()
     std::string        speedMode;
     bool               extConnected = false;
     bool               mouseConn    = true;
+    bool               fastFloppies = true;
 
 
 
@@ -268,6 +269,12 @@ void EmulatorShell::ApplyPersistedChromePrefs()
         }
 
         RefreshMachineChromeFacts();
+    }
+
+    hrOpt = uiPrefs->GetBool ("fastFloppyLoading", fastFloppies);
+    if (SUCCEEDED (hrOpt))
+    {
+        m_disks->SetFastFloppyLoading (fastFloppies);
     }
 
     hrOpt = uiPrefs->GetBool ("mouseConnected", mouseConn);

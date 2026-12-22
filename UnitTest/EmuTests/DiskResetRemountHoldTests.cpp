@@ -549,7 +549,7 @@ public:
             //  The window opens the door for the insert; the emulation thread
             //  declines it.
             shell->widgetState[s_kRemountDrive].StartDoorTransition (DriveWidgetState::Door::Opening, 0);
-            hr = manager.MountDiskInSlot6 (s_kRemountDrive, "C:\\work\\other.nib");
+            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kRemountDrive, "C:\\work\\other.nib");
             manager.UpdateDriveWidgets();
             afterInsert = shell->widgetState[s_kRemountDrive].doorState;
 
@@ -635,7 +635,7 @@ public:
             //  InstallSharedImageSupport routes them in the emulator.
             store.SetBayChangeSink ([&manager] (int slot, int drive, BayChange change) { manager.OnBayChange (slot, drive, change); });
 
-            AssertSucceeded (manager.MountDiskInSlot6 (s_kRemountDrive, "C:\\work\\remount.nib"), L"MountDiskInSlot6");
+            AssertSucceeded (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kRemountDrive, "C:\\work\\remount.nib"), L"MountFloppy");
             afterMount = ReadRememberedPath (*shell);
 
             image = store.GetImage (6, s_kRemountDrive);
@@ -692,7 +692,7 @@ public:
                                       shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                       shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-                manager.SetMountCompletedCallback ([&diagnosis] (int, const std::string &, HRESULT, const MountDiagnosis & outcome) { diagnosis = outcome; });
+                manager.SetMountCompletedCallback ([&diagnosis] (const FloppyMountReport & report) { diagnosis = report.diagnosis; });
 
                 if (isReplaying)
                 {
@@ -773,7 +773,7 @@ public:
     {
         RunSameFileRemount ([] (DiskManager & manager, TestMachine &)
         {
-            AssertSucceeded (manager.MountDiskInSlot6 (s_kRemountDrive, s_kRemountPath), L"the re-insert");
+            AssertSucceeded (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kRemountDrive, s_kRemountPath), L"the re-insert");
         });
     }
 
@@ -805,7 +805,7 @@ public:
     {
         RunSameFileRemount ([] (DiskManager & manager, TestMachine &)
         {
-            AssertSucceeded (manager.MountDiskInSlot6 (s_kRemountDrive, s_kRemountPath), L"the re-insert by absolute path");
+            AssertSucceeded (manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kRemountDrive, s_kRemountPath), L"the re-insert by absolute path");
         },
         "remount.nib");
     }

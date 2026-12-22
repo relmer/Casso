@@ -453,5 +453,9 @@ UnitTest/Fixtures/CiderPress/
 # Sample disks from the Asimov Apple II archive, fetched by scripts/FetchAsimovSamples.ps1.
 UnitTest/Fixtures/Asimov/
 
+# SiderWare disks from scripts/FetchRoms.ps1 -Fixtures, and the drive images
+# scripts/MakeSiderReferenceImages.ps1 writes.
+ScenarioTests/Fixtures/Sider/
+
 # Per-checkout data folder for developer builds: prefs, ROMs, machine configs, disks.
 CassoData/

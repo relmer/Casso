@@ -18,6 +18,7 @@
 
 
 class DxuiTextInput;
+class DxuiWalkthrough;
 
 
 
@@ -252,6 +253,18 @@ public:
     void     RemoveInputFilter  (const void * key)                     { m_inputFilters.Remove (key); }
 
     //
+    //  A walkthrough over the window. While it is open the window paints it
+    //  over everything else, with the rectangle GetWalkthroughBoundsPx
+    //  returns dimmed, and sends it every mouse event and every key, ahead of
+    //  the input filters, a modal overlay, and the controls. Key releases and
+    //  characters stop there too, the pointer is the arrow, and the window
+    //  repaints whenever the card changes. The walkthrough is borrowed: it
+    //  must outlive the window or be detached with null first.
+    //
+    void     SetWalkthrough     (DxuiWalkthrough * walkthrough);
+    bool     IsWalkthroughOpen  () const;
+
+    //
     //  Control to focus when the dialog is first shown (e.g. a picker's
     //  search box), so typing / Tab work immediately. Null = focus
     //  nothing, so Enter hits the default button. Call before
@@ -320,8 +333,9 @@ public:
     static constexpr int  kCaptionIconPx = 32;
     void                SetAppIcon         (HICON icon);
 
-    int                 GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
-    UINT                GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    int                    GetCaptionHeightPx () const { return m_source != nullptr ? m_source->GetCaptionHeightPx() : 0; }
+    UINT                   GetDpi             () const { return m_source != nullptr ? m_source->GetScaler().GetDpi() : USER_DEFAULT_SCREEN_DPI; }
+    const DxuiDpiScaler  * GetScaler          () const { return m_source != nullptr ? &m_source->GetScaler() : nullptr; }
 
     //
     //  Popup backend for DxuiPopupMenu / DxuiTooltip owned by content
@@ -427,6 +441,12 @@ protected:
     //
     void  OnDialogKeyHandled (IDxuiControl * focused) override { UNREFERENCED_PARAMETER (focused); }
 
+    //  The window's caption text.
+    std::wstring  GetDialogTitle () const override;
+
+    //  The clipboard takes the text, and the caption flashes once.
+    void  CopyDialogText (const std::wstring & text) override;
+
     //
     //  The largest client size the user can drag a resizable window to, in
     //  pixels at the current DPI; false for no limit beyond the OS's. A
@@ -519,8 +539,35 @@ protected:
     DxuiMessageResult  OnRButtonDown    (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnRButtonUp      (WPARAM wParam, LPARAM lParam) override;
 
+    //  A release is passed to OnWindowKeyUp unless a walkthrough is open.
+    DxuiMessageResult  OnKeyUp          (WPARAM vk, LPARAM lParam) final;
+
+
+protected:
+    //
+    //  The walkthrough's hooks. GetWalkthroughBoundsPx returns the rectangle
+    //  dimmed around a step's area, which the card is placed inside; default
+    //  the client area. PaintOverWalkthrough paints over the card, as a
+    //  demonstration's pointer and menu are. The preview handlers are called
+    //  with each event ahead of the walkthrough, and an event one returns
+    //  true for is not passed to it, for a control that stays usable over
+    //  the dimming. OnWindowKeyUp is a key release while no walkthrough is
+    //  open.
+    //
+    virtual RECT               GetWalkthroughBoundsPx  () const;
+    virtual void               PaintOverWalkthrough    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+                               { UNREFERENCED_PARAMETER (painter); UNREFERENCED_PARAMETER (text); UNREFERENCED_PARAMETER (theme); }
+    virtual bool               PreviewWalkthroughMouse (const DxuiMouseEvent & ev) { UNREFERENCED_PARAMETER (ev); return false; }
+    virtual bool               PreviewWalkthroughKey   (const DxuiKeyEvent & ev)   { UNREFERENCED_PARAMETER (ev); return false; }
+    virtual DxuiMessageResult  OnWindowKeyUp           (WPARAM vk, LPARAM lParam)  { UNREFERENCED_PARAMETER (vk); UNREFERENCED_PARAMETER (lParam); return DxuiMessageResult::NotHandled; }
+
 
 private:
+    void               PaintWalkthrough    (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+    void               OnWalkthroughChange ();
+    void               ClearStaleHover     ();
+    bool               IsAltF4             (WPARAM vk) const;
+
     void               AttachSource     ();
     DxuiMessageResult  OnLButtonDown    (WPARAM wParam, LPARAM lParam) override;
     DxuiMessageResult  OnXButtonUp      (WPARAM wParam, LPARAM lParam) override;
@@ -560,7 +607,7 @@ private:
 
     //  IDxuiKeyRouterHost
     HWND               GetKeyHwnd          () const override                      { return GetHwnd(); }
-    bool               RouteFilteredKey    (WPARAM vk) override                   { return m_inputFilters.RunKey (vk); }
+    bool               RouteFilteredKey    (WPARAM vk) override;
     bool               RouteOverlayKey     (WPARAM vk) override;
     bool               RouteOverlayChar    (wchar_t ch) override;
     DxuiPopupMenu *    GetOpenContextMenu  () override;
@@ -587,16 +634,21 @@ private:
     static void        SetTextInputsWindowActive (IDxuiControl * node, bool active);
 
     std::unique_ptr<DxuiHwndSource>    m_source;
-    HWND                               m_ownerHwnd       = nullptr;
-    const IDxuiTheme                 * m_theme           = nullptr;
+    HWND                               m_ownerHwnd          = nullptr;
+    const IDxuiTheme                 * m_theme              = nullptr;
     DxuiFocusManager                   m_focus;
-    std::function<void ()>             m_onModalLoopTick;           // OS size/move-loop keep-alive tick
-    DxuiDialogController               m_dialog          { *this, m_focus, *this };
-    int                                m_batchDepth      = 0;       // paint batches open, nested ones included
-    bool                               m_paintAfterBatch = false;   // invalidated during the open batch
+    std::function<void ()>             m_onModalLoopTick;              // OS size/move-loop keep-alive tick
+    DxuiDialogController               m_dialog             { *this, m_focus, *this };
+    int                                m_batchDepth         = 0;       // paint batches open, nested ones included
+    bool                               m_paintAfterBatch    = false;   // invalidated during the open batch
     DxuiInputFilters                   m_inputFilters;
-    DxuiMouseRouter                    m_mouse           { *this };
-    DxuiKeyRouter                      m_keys            { *this, m_dialog, m_focus };
-    DxuiWindowSizer                    m_sizer           { *this };
-    DxuiDialogRunner                   m_dialogRunner    { *this, m_dialog, m_keys };
+    DxuiWalkthrough                  * m_walkthrough        = nullptr;
+    bool                               m_wasWalkthroughOpen = false;   // open at its last change
+    bool                               m_isHoverStale       = false;   // the walkthrough opened over a hover not yet cleared
+    bool                               m_isControlPress     = false;   // a press the controls took is not yet released
+    bool                               m_isCharTaken        = false;   // the walkthrough took the last key, so its character is discarded
+    DxuiMouseRouter                    m_mouse              { *this };
+    DxuiKeyRouter                      m_keys               { *this, m_dialog, m_focus };
+    DxuiWindowSizer                    m_sizer              { *this };
+    DxuiDialogRunner                   m_dialogRunner       { *this, m_dialog, m_keys };
 };

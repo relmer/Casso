@@ -40,7 +40,7 @@ namespace DebuggerTests
         void     InsertDisk     (int drive, const std::wstring & path) override      { inserts.emplace_back (drive, path); }
         void     EjectDisk      (int drive) override                                 { ejects.push_back (drive); }
         void     PasteText      (const std::wstring & text) override                 { pasted += text; }
-        void     Exit           () override                                          { ++exits; }
+        void     Exit           (std::optional<SavedStateChoice> choice) override    { ++exits; exitChoice = choice; }
 
         size_t   GetPasteRemaining() override { return remaining; }
 
@@ -64,6 +64,7 @@ namespace DebuggerTests
         std::vector<int>                           ejects;
         std::wstring                               pasted;
         int                                        exits         = 0;
+        std::optional<SavedStateChoice>            exitChoice;
         bool                                       hasScreen     = true;
         int                                        screenColumns = 40;
         std::vector<std::string>                   screenRows    = { "]10 GR", "]RUN" };
@@ -269,6 +270,33 @@ namespace DebuggerTests
 
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
             Assert::AreEqual (1, rig.control.exits);
+            Assert::IsFalse  (rig.control.exitChoice.has_value(), L"the launch's choice");
+        }
+
+
+
+        TEST_METHOD (ExitTakesKeepOrReplace)
+        {
+            Rig     rig;
+            Reply   reply;
+
+
+
+            reply = rig.session.ExecuteLine ("EXIT keep", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Keep);
+
+            reply = rig.session.ExecuteLine ("EXIT REPLACE", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Replace);
+
+            reply = rig.session.ExecuteLine ("EXIT ask", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsTrue   (rig.control.exitChoice == SavedStateChoice::Ask);
+
+            reply = rig.session.ExecuteLine ("EXIT MAYBE", CommandMode::AppleWin);
+            Assert::AreEqual ((int) CommandStatus::Error, (int) reply.status);
+            Assert::AreEqual (3, rig.control.exits, L"no exit on a bad argument");
         }
 
 

@@ -488,7 +488,10 @@ HRESULT BootCheck::Run (const std::vector<Byte> & image, DiskFormat format, cons
             Attempt  & attempt = attempts[at];
             bool       isLast  = false;
 
-            SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            if (limits.isBackground)
+            {
+                SetThreadPriority (GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+            }
 
             attempt.built.host->ClaimDiskOwnership();
 

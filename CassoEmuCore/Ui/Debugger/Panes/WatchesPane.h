@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/BasicPanes.h"
 #include "Ui/Debugger/Panes/UndoListPanes.h"
 #include "Ui/Debugger/WatchHistory.h"
+#include "Debugger/CWatchRow.h"
 
 class MemoryWindowGroup;
 
@@ -14,13 +15,17 @@ class MemoryWindowGroup;
 //
 //  WatchesPane
 //
-//  What the instruction at the PC and the one just executed touch, then the
-//  watches the user added, then the zero-page pointers, each section under a
-//  heading of its own, and while the machine is stopped in a running
+//  The watches the user added, then the zero-page pointers, each section
+//  under a heading of its own, and while the machine is stopped in a running
 //  Applesoft program, its variables. The last row adds a watch. A watch is
 //  edited in place, as in Visual Studio's watch window, on the same editable
 //  grid as the heat map's ranges, and the pane's undo is its own, apart from
 //  every memory window's.
+//
+//  The Auto rows, what the instruction or BASIC statement touches and the C
+//  variables a source line mentions, are in the Autos pane, and a C frame's
+//  parameters and locals are in the Locals pane. Each is this pane with only
+//  those rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,7 +67,16 @@ public:
     static std::wstring          GetWatchType      (const DebuggerViewSnapshot::WatchLine & watch);
 
 protected:
+    //  The rows the pane lists: the user's watches, the Auto rows, or a C
+    //  frame's parameters and locals.
+    enum class Kind { Watches, Autos, Locals };
+
+    //  The Autos and Locals panes are this pane showing only their rows, each
+    //  with its own id and title.
+    WatchesPane (const DebuggerPaneParts & parts, MemoryWindowGroup & memory, const wchar_t * pszId, const wchar_t * pszTitle, Kind kind);
+
     DxuiListView *                 CreateList     () override;
+    void                           ApplyRows      (const DebuggerViewSnapshot & snapshot);
 
 private:
     //  The dialog for a zero-page pointer to watch, as Add pointer watch...
@@ -73,8 +87,9 @@ private:
     //  the user's own: an automatic row has its index into the snapshot and a
     //  manual one its watch id. A BASIC variable listed under its heading or
     //  as an automatic watch is a BasicItem. The grid's own last row adds a
-    //  watch, and has no entry.
-    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem };
+    //  watch, and has no entry. A C row, a C local or a member, element, or
+    //  target under a C value, has its index into m_cRows.
+    enum class RowKind { Heading, Automatic, Manual, ZeroPage, BasicHeading, BasicItem, CRow };
 
     struct Row
     {
@@ -87,21 +102,47 @@ private:
     //  watches in another order.
     struct Edit
     {
-        Row          what;
-        std::string  autoKey;
-        bool         isOpen = false;
+        Row                       what;
+        std::string               autoKey;
+        bool                      isOpen  = false;
+        std::optional<CWatchRow>  cRow;   // the C value the edit began on
     };
 
     static constexpr int  kEditMaxChars     = 64;
-    static constexpr int  kFirstFieldColumn = 1;      // the ID column comes before the watch's cells
+    static constexpr int  kFirstFieldColumn = 1;      // the ID cell comes before the watch's cells as rows are built
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 
-    std::vector<DxuiListView::Cell>  MakeHeading    (const std::wstring & title) const;
-    DxuiListView::Cell               MakeIdCell     (const std::wstring & text) const;
-    DxuiListView::Cell               MakeTypeCell   (const std::wstring & text) const;
-    static bool                      IsInRom        (Word pc);
-    void                             ApplyRows      (const DebuggerViewSnapshot & snapshot);
+    std::vector<DxuiListView::Cell>  MakeHeading      (const std::wstring & title) const;
+    DxuiListView::Cell               MakeIdCell       (const std::wstring & text) const;
+    DxuiListView::Cell               MakeTypeCell     (const std::wstring & text) const;
+    static bool                      IsInRom          (Word pc);
+    void                             ApplyLocalRows   (const DebuggerViewSnapshot & snapshot);
+    void                             ApplyAutoRows    (const DebuggerViewSnapshot & snapshot);
+    std::set<std::string>            GetOtherLabels   (const DebuggerViewSnapshot & snapshot) const;
+    void                             AddExpanderSlots (std::vector<DxuiEditableGrid::GridRow> & rows) const;
+
+    //  Only the Watches pane has the ID column. The Autos and Locals panes
+    //  list Name, Value and Type, so their rows lose the ID cell, and a grid
+    //  column of theirs is one less than the Watches pane's.
+    int                              GetFirstGridField () const { return m_kind == Kind::Watches ? kFirstFieldColumn : 0; }
+    void                             RemoveIdCells     (std::vector<DxuiEditableGrid::GridRow> & rows) const;
+
+    //  C rows from `first` on, each listed while every row above it at a
+    //  lesser depth is expanded; `key` starts each row's expansion key. A
+    //  press on a row's expander, Enter on the row, or the Right and Left
+    //  arrows expand or collapse it.
+    void                             AddCRows       (const std::vector<CWatchRow> & cRows, size_t first, const std::string & key,
+                                                     std::vector<DxuiEditableGrid::GridRow> & rows, const std::set<std::string> * pAssigned = nullptr);
+    DxuiListView::Cell::Twisty       GetTwisty      (const CWatchRow & row, const std::string & key) const;
+    static int                       GetTreeDepth   (const CWatchRow & row, DxuiListView::Cell::Twisty twisty);
+    static void                      SetMissingCell (const CWatchRow & row, DxuiListView::Cell & value);
+    bool                             IsOnExpander   (int row, int x) const;
+    bool                             TryToggleC     (int row);
+    const CWatchRow                * GetCRowAt      (int row, std::string & key) const;
+    bool                             TryMoveInCTree (int row, bool isLeft);
+    bool                             TryArrowKeyC   (bool isLeft);
+    const CWatchRow                * FindManualC    (int id, std::string & key) const;
 
     //  The selected rows a user can remove: the watches and the zero-page
     //  pointers. Delete, the bar's Delete and the menu's Remove remove every
@@ -150,6 +191,11 @@ private:
     Clock                          m_clock                    = [] { return GetTickCount64(); };
     std::vector<Row>               m_rows;
     Edit                           m_edit;
+    Kind                           m_kind                     = Kind::Watches;
     bool                           m_isBasicVariablesExpanded = false;
     BasicAutoWatches               m_basicAutos;
+    std::vector<CWatchRow>         m_cRows;
+    std::vector<std::string>       m_cKeys;
+    std::set<std::string>          m_cExpanded;
+    std::wstring                   m_fittedText;
 };

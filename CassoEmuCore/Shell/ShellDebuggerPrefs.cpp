@@ -454,6 +454,192 @@ void ShellDebuggerPrefs::SetDebuggerSkipNoticeShown (bool isShown)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDebuggerPrefs::IsCc65NoticeHidden
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebuggerPrefs::IsCc65NoticeHidden()
+{
+    return m_settings.isCc65NoticeHidden;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::SetCc65NoticeHidden
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::SetCc65NoticeHidden (bool isHidden)
+{
+    if (m_settings.isCc65NoticeHidden == isHidden)
+    {
+        return;
+    }
+
+    m_settings.isCc65NoticeHidden = isHidden;
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::HasCc65NoticeBeenShown
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebuggerPrefs::HasCc65NoticeBeenShown (const std::string & fullPath)
+{
+    return std::ranges::find (m_settings.cc65NoticeShownPaths, fullPath) != m_settings.cc65NoticeShownPaths.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::AddCc65NoticeShownPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::AddCc65NoticeShownPath (const std::string & fullPath)
+{
+    if (HasCc65NoticeBeenShown (fullPath))
+    {
+        return;
+    }
+
+    m_settings.cc65NoticeShownPaths.push_back (fullPath);
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::ClearCc65NoticeShownPaths
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::ClearCc65NoticeShownPaths()
+{
+    if (m_settings.cc65NoticeShownPaths.empty())
+    {
+        return;
+    }
+
+    m_settings.cc65NoticeShownPaths.clear();
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::IsAutoWalkthroughs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebuggerPrefs::IsAutoWalkthroughs()
+{
+    return m_settings.autoWalkthroughs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::SetAutoWalkthroughs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::SetAutoWalkthroughs (bool isAuto)
+{
+    if (m_settings.autoWalkthroughs == isAuto)
+    {
+        return;
+    }
+
+    m_settings.autoWalkthroughs = isAuto;
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::IsWalkthroughSeen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDebuggerPrefs::IsWalkthroughSeen (const std::string & key)
+{
+    return std::ranges::find (m_settings.walkthroughsSeen, key) != m_settings.walkthroughsSeen.end();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::MarkWalkthroughSeen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::MarkWalkthroughSeen (const std::string & key)
+{
+    if (IsWalkthroughSeen (key))
+    {
+        return;
+    }
+
+    m_settings.walkthroughsSeen.push_back (key);
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::ClearWalkthroughsSeen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::ClearWalkthroughsSeen()
+{
+    if (m_settings.walkthroughsSeen.empty())
+    {
+        return;
+    }
+
+    m_settings.walkthroughsSeen.clear();
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDebuggerPrefs::GetDebuggerTextZoomPercent
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -481,6 +667,42 @@ void ShellDebuggerPrefs::SetDebuggerTextZoomPercent (int percent)
     }
 
     m_settings.textZoomPercent = percent;
+    m_host.SaveSettings();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::GetDebuggerSoftRegisterView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int ShellDebuggerPrefs::GetDebuggerSoftRegisterView()
+{
+    return m_settings.softRegisterView;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellDebuggerPrefs::SetDebuggerSoftRegisterView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebuggerPrefs::SetDebuggerSoftRegisterView (int view)
+{
+    if (m_settings.softRegisterView == view)
+    {
+        return;
+    }
+
+    m_settings.softRegisterView = view;
     m_host.SaveSettings();
 }
 

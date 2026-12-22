@@ -168,8 +168,8 @@ public:
     //  read once it is sent (CaptureStream::DecodeTurn).
     static constexpr Byte    kCapture          = 0xEA;
     static constexpr Byte    kCaptureData      = 0xEB;
-    static constexpr size_t  kCapturePages     = 54;
-    static constexpr size_t  kCaptureCardPages = 53;
+    static constexpr size_t  kCapturePages     = 53;
+    static constexpr size_t  kCaptureCardPages = 52;
     static constexpr size_t  kStoredTurnPages  = 46;
     static constexpr Byte    kCompareTurn      = 0x40;
     static constexpr Byte    kStoreTurn        = 0x20;
@@ -241,6 +241,10 @@ public:
     //  drive's blocks and for a read the block and its CRC.
     static constexpr Byte    kVirtualBlock     = 0xF5;
 
+    //  The Sider module's Sider probe: the part, the slot and a page. The
+    //  reply is one packet with the same code, as sendpage builds it.
+    static constexpr Byte    kSiderProbe       = 0xFE;
+
     //  The block module's Eject, a Read blocks request with a count of 0, and
     //  its Wait for a disk or a key: a count of units, each unit's slot and
     //  unit, then the lines. Its reply is Key, the key pressed or the place
@@ -271,6 +275,9 @@ public:
     static constexpr Byte  kNak          = 0x15;
     static constexpr Byte  kCan          = 0x18;
     static constexpr Byte  kEnq          = 0x05;
+
+    //  ADTPro's server numbers its first UDP reply one past this.
+    static constexpr Byte  kFirstAdtProPacketNumber = 1;
 
     static constexpr size_t  kPageSize   = 256;
     static constexpr size_t  kSectorSize = 256;
@@ -348,6 +355,7 @@ public:
         { kReadThirteenTrack, "CMDRD13" },
         { kThirteenData,  "CMDSEC13"    },
         { kVirtualBlock,  "CMDVBLOCK"   },
+        { kSiderProbe,    "CMDSIDER"    },
     };
 
     static HRESULT   Encode            (Byte command, std::span<const Byte> payload, std::vector<Byte> & out);
@@ -355,6 +363,10 @@ public:
     static HRESULT   EncodeSectorData  (Byte track, Byte sector, std::span<const Byte> data, std::vector<Byte> & out);
     static HRESULT   EncodeSectorBlank (Byte track, Byte sector, Byte value, std::vector<Byte> & out);
     static HRESULT   EncodeAcknowledge (Byte kind, Word block, std::vector<Byte> & out);
+
+    //  A reply to ADTPro's Ethernet client: the packet number, then the reply's
+    //  bytes as they go over a serial line.
+    static void      EncodeAdtProDatagram (Byte packetNumber, std::span<const Byte> reply, std::vector<Byte> & out);
 
     // One packet from the front of `in`: with outComplete set, the packet and
     // the bytes it took; with it clear, nothing, as `in` ends inside the

@@ -40,9 +40,22 @@ public:
                           FilePayload        & inOutPayload,
                           std::wstring       & outNote);
 
+    //  The same, with a load address the target can't store returned in
+    //  `outLostAddress` rather than in the note, so a copy of many files
+    //  can list them together.
+    static void  Convert (VolumeKind               source,
+                          VolumeKind               target,
+                          const std::string      & name,
+                          FilePayload            & inOutPayload,
+                          std::wstring           & outNote,
+                          std::optional<Word>    & outLostAddress);
+
     //  The name a text file takes on `target`: .TEXT on Apple Pascal, whose
     //  Editor expects it, and .TXT on CP/M, when the name fits.
     static std::string  FitTextName (const std::string & name, VolumeKind target);
+
+    //  A file name for a message, in quotation marks when it has a space.
+    static std::wstring  FormatName (const std::string & name);
 
 private:
     static void  DecodeToHostText   (VolumeKind kind, const FilePayload & payload, std::string & outText);

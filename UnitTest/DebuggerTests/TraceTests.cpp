@@ -92,8 +92,9 @@ namespace DebuggerTests
 
 
 
-        TEST_METHOD (Ring_KeepsTheNewest100000)
+        TEST_METHOD (Ring_KeepsTheNewestOfTheWindowLength)
         {
+            static constexpr size_t    kWindow    = 5000;
             static constexpr uint64_t  kExtra     = 10;
             static constexpr uint64_t  kJmpCycles = 3;
             Rig                        rig;
@@ -104,19 +105,20 @@ namespace DebuggerTests
 
 
             rig.Load (kStart, { 0x4C, 0x00, 0x03 }, kStart);
+            rig.target.GetTrace().SetWindowLength (kWindow);
             rig.RunOk ("HISTORY ON");
-            rig.machine.GetRunner().RunCycles ((TraceController::kCapacity + kExtra) * kJmpCycles);
+            rig.machine.GetRunner().RunCycles ((kWindow + kExtra) * kJmpCycles);
 
             size = rig.target.GetTraceSize();
-            Assert::AreEqual (TraceController::kCapacity, size);
-            Assert::IsTrue   (rig.machine.GetCpu()->GetTraceCount() > (uint64_t) TraceController::kCapacity, L"older entries were dropped, not refused");
+            Assert::AreEqual (kWindow, size);
+            Assert::IsTrue   (rig.machine.GetCpu()->GetTraceCount() > (uint64_t) kWindow, L"older entries were dropped, not refused");
 
             rig.target.GetTraceWindow (0,        1, first);
             rig.target.GetTraceWindow (size - 1, 1, last);
 
             Assert::AreEqual ((size_t) 1, first.size());
             Assert::AreEqual ((size_t) 1, last.size());
-            Assert::AreEqual ((uint64_t) (TraceController::kCapacity - 1) * kJmpCycles, last[0].cycles - first[0].cycles,
+            Assert::AreEqual ((uint64_t) (kWindow - 1) * kJmpCycles, last[0].cycles - first[0].cycles,
                               L"consecutive entries, oldest first");
         }
 

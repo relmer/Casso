@@ -14,6 +14,35 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointImport::IsClearAll
+//
+//  BPC * in AppleWin's words, or BC * in WinDbg's, in either case.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointImport::IsClearAll (const std::string & line)
+{
+    std::string  text;
+
+
+
+    for (char c : line)
+    {
+        if (c != ' ' && c != '\t')
+        {
+            text += (char) toupper ((unsigned char) c);
+        }
+    }
+
+    return text == "BPC*" || text == "BC*";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointImport::Run
 //
 //  Each line is read in the script's current dialect first, then in
@@ -49,6 +78,7 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
         std::optional<DebugCommand>  change;
         std::vector<int>             before;
         std::vector<int>             after;
+        Reply                        reply;
 
 
 
@@ -61,6 +91,14 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
         line = line.starts_with ("/") ? line.substr (1) : line;
 
         if (TryReadMode (line, mode))
+        {
+            continue;
+        }
+
+        //  BPSAVE starts its script by clearing every breakpoint. A load adds
+        //  to the breakpoints there are, so the line is passed over, and not
+        //  counted as a line that isn't a breakpoint.
+        if (IsClearAll (line))
         {
             continue;
         }
@@ -87,10 +125,13 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
         if (setter.has_value())
         {
             before = BreakpointHandlers::GetIds (session);
-            run (line, *setter);
+            reply  = run (line, *setter);
             after  = BreakpointHandlers::GetIds (session);
 
-            created.push_back (BreakpointHandlers::GetFirstAdded (before, after));
+            //  An execution breakpoint's handler doesn't set a copy of one that
+            //  is set; the other kinds' copies are removed once they are added.
+            created.push_back (reply.error.label == "breakpoint already set" ? kDuplicate
+                                                                              : RemoveCopy (session, BreakpointHandlers::GetFirstAdded (before, after)));
             continue;
         }
 
@@ -101,6 +142,60 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
     }
 
     return skipped;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointImport::RemoveCopy
+//
+//  The id of a breakpoint the script just added, or kDuplicate after it is
+//  removed for having the same definition as another breakpoint.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointImport::RemoveCopy (DebugSession & session, int added)
+{
+    BreakpointListData  list;
+    std::string         definition;
+    bool                isCopy = false;
+
+
+
+    if (added < 0)
+    {
+        return added;
+    }
+
+    BreakpointHandlers::ListAll (session, list);
+
+    for (const BreakpointInfo & info : list.breakpoints)
+    {
+        if (info.id == added)
+        {
+            definition = BreakpointHandlers::MakeDefinition (info);
+        }
+    }
+
+    for (const BreakpointInfo & info : list.breakpoints)
+    {
+        isCopy = isCopy || (info.id != added && !definition.empty() && BreakpointHandlers::MakeDefinition (info) == definition);
+    }
+
+    if (!isCopy)
+    {
+        return added;
+    }
+
+    if (!session.GetBreakpoints().TryClear (added))
+    {
+        (void) session.GetWatchpoints().TryClear (added);
+    }
+
+    return kDuplicate;
 }
 
 
@@ -239,7 +334,17 @@ bool BreakpointImport::TryApply (const std::string & line, const DebugCommand & 
         verb = "BPE";
     }
 
-    if (verb == nullptr || command.text == "*" || command.count >= created.size() || created[command.count] < 0)
+    if (verb == nullptr || command.text == "*" || command.count >= created.size())
+    {
+        return false;
+    }
+
+    if (created[command.count] == kDuplicate)
+    {
+        return true;
+    }
+
+    if (created[command.count] < 0)
     {
         return false;
     }
@@ -283,7 +388,17 @@ bool BreakpointImport::TryApplyFlags (const std::string & line, const std::vecto
         return false;
     }
 
-    if (index < 0 || index >= (int) created.size() || created[(size_t) index] < 0)
+    if (index < 0 || index >= (int) created.size())
+    {
+        return false;
+    }
+
+    if (created[(size_t) index] == kDuplicate)
+    {
+        return true;
+    }
+
+    if (created[(size_t) index] < 0)
     {
         return false;
     }

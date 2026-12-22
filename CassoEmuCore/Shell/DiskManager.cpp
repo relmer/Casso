@@ -400,7 +400,7 @@ Disk2Controller * DiskManager::FindSlot6Controller()
 //  changed, so an idle window draws the change at once.
 //
 //  Code on this thread that posts a message whose handler reads the drive
-//  status publishes first, as MountDiskInSlot6 does before its completion.
+//  status publishes first, as CompleteMount does before its report.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -541,13 +541,13 @@ void DiskManager::MountCommandLineDisks (
     // nothing else.
     if (!resolvedDisk2.empty())
     {
-        hr = MountDiskInSlot6 (1, resolvedDisk2);
+        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 1, resolvedDisk2);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 
     if (!resolvedDisk1.empty())
     {
-        hr = MountDiskInSlot6 (0, resolvedDisk1);
+        hr = MountFloppy (FloppyMedium::FiveQuarterInch, 6, 0, resolvedDisk1);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
 }
@@ -558,9 +558,9 @@ void DiskManager::MountCommandLineDisks (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MountDiskInSlot6
+//  MountFloppy
 //
-//  Routes the mount through the DiskImageStore so dirty writes
+//  A 5.25-inch mount goes through the DiskImageStore so dirty writes
 //  auto-flush back to the host filesystem on Eject, SwitchMachine,
 //  PowerCycle, and Shutdown. The controller's nibble engine is then
 //  re-pointed at the store-owned DiskImage via SetExternalDisk so the
@@ -580,29 +580,35 @@ void DiskManager::MountCommandLineDisks (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskManager::MountDiskInSlot6 (int drive, const std::string & path)
+HRESULT DiskManager::MountFloppy (
+    FloppyMedium         medium,
+    int                  slot,
+    int                  drive,
+    const std::string  & path)
 {
-    HRESULT              hr         = S_OK;
-    Disk2Controller  *   controller = FindSlot6Controller();
-    MountDiagnosis       diagnosis;
+    HRESULT            hr       = S_OK;
+    bool               isDiskIi = medium == FloppyMedium::FiveQuarterInch;
+    bool               hasDrive = !isDiskIi || FindSlot6Controller() != nullptr;
+    FloppyMountReport  report;
 
 
 
-    CBR (controller != nullptr);
+    CBR (hasDrive);
 
-    // The diagnosis rides out with the outcome. Without it the shell would be
-    // left re-deriving a reason from the file name, which can only ever tell
-    // an unreadable extension from everything else.
-    // The store announces the insert through its bay-change sink, so
-    // re-pointing the controller, re-applying write protection, the debug
-    // event, and the door and its sound all happen in OnBayChange -- fired
-    // from inside this call, before it returns. Cold-boot suppression of the
-    // sound lives there too.
-    hr = m_diskStore.Mount (6, drive, path, diagnosis);
+    // For a 5.25-inch disk, the store reports the insert to its bay-change
+    // sink, so re-pointing the controller, re-applying write protection, the
+    // debug event, and the door and its sound all happen in OnBayChange,
+    // from inside this call. Cold-boot suppression of the sound is there too.
+    hr = m_machine.GetStorage().InsertFloppy (medium, slot, drive, path, report.diagnosis, report.error);
 
-    // Past the controller check a mount was genuinely attempted, so its
-    // outcome is reported whichever way it goes.
-    CompleteMountInSlot6 (drive, path, hr, diagnosis);
+    // Past the drive check a mount was genuinely attempted, so its outcome is
+    // reported whichever way it goes.
+    report.medium = medium;
+    report.slot   = slot;
+    report.drive  = drive;
+    report.path   = path;
+    report.result = hr;
+    CompleteMount (report);
     CHR (hr);
 
 Error:
@@ -617,7 +623,7 @@ Error:
 //
 //  StartMountInSlot6
 //
-//  MountDiskInSlot6 for a command: the store's file work runs on its I/O
+//  A 5.25-inch MountFloppy for a command: the store's file work runs on its I/O
 //  queue, and the outcome is reported from its completion, on the thread
 //  with the store's token, so the machine runs while the file is read and
 //  the disk in the drive is saved.
@@ -635,7 +641,15 @@ HRESULT DiskManager::StartMountInSlot6 (int drive, const std::string & path)
 
     m_diskStore.Mount (6, drive, path, [this, drive, path] (HRESULT hrMount, const MountDiagnosis & diagnosis)
     {
-        CompleteMountInSlot6 (drive, path, hrMount, diagnosis);
+        FloppyMountReport  report;
+
+
+
+        report.drive     = drive;
+        report.path      = path;
+        report.result    = hrMount;
+        report.diagnosis = diagnosis;
+        CompleteMount (report);
     });
 
 Error:
@@ -648,33 +662,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CompleteMountInSlot6
+//  CompleteMount
 //
-//  What follows an attempted mount, whichever way it went: the path is saved
-//  for the next launch, a declined insert's door closes, the status is
-//  published and the completion is reported.
+//  What follows an attempted mount, whichever way it went: a 5.25-inch
+//  disk's path is saved for the next launch and a declined insert's door
+//  closes, and for either medium the status is published and the completion
+//  is reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskManager::CompleteMountInSlot6 (int drive, const std::string & path, HRESULT hr, const MountDiagnosis & diagnosis)
+void DiskManager::CompleteMount (const FloppyMountReport & report)
 {
+    bool  isDiskIi = report.medium == FloppyMedium::FiveQuarterInch;
+
+
+
     // Persist this drive's mount path so the next launch / next time
     // this machine is selected auto-mounts the same disk. Don't
     // pollute hr with the registry result -- a missing key is
     // non-fatal.
-    if (SUCCEEDED (hr) && !m_currentMachineName.empty())
+    if (SUCCEEDED (report.result) && isDiskIi && !m_currentMachineName.empty())
     {
-        std::wstring  wPath = fs::path (path).wstring();
+        std::wstring  wPath = fs::path (report.path).wstring();
         HRESULT       hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
-                                                                drive, m_currentMachineName, wPath);
+                                                                report.drive, m_currentMachineName, wPath);
         IGNORE_RETURN_VALUE (hrReg, S_OK);
     }
 
     //  After a declined insert the disk that was in the drive is there, so the
     //  door the window opened for the insert closes again.
-    if (FAILED (hr))
+    if (FAILED (report.result) && isDiskIi)
     {
-        RestoreDoor (drive);
+        RestoreDoor (report.drive);
     }
 
     // Last, so whatever the callback does, such as raising a dialog, runs
@@ -684,7 +703,7 @@ void DiskManager::CompleteMountInSlot6 (int drive, const std::string & path, HRE
 
     if (m_onMountCompleted)
     {
-        m_onMountCompleted (drive, path, hr, diagnosis);
+        m_onMountCompleted (report);
     }
 }
 
@@ -698,8 +717,8 @@ void DiskManager::CompleteMountInSlot6 (int drive, const std::string & path, HRE
 //
 //  The IDM_DISK_INSERTn mount. A command that arrives on this thread behind
 //  live is one the window's divergence gate did not stop, so it changes
-//  nothing and is reported as MountDiskInSlot6 reports a failure. The check is not in
-//  MountDiskInSlot6, which the command line's mounts and the remounts also
+//  nothing and is reported as MountFloppy reports a failure. The check is not
+//  in MountFloppy, which the command line's mounts and the remounts also
 //  call, and a machine switch's remount runs after recording stops.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -736,15 +755,18 @@ Error:
 
 void DiskManager::DeclineBehindLiveInsert (int drive, const std::string & path)
 {
-    MountDiagnosis  diagnosis;
+    FloppyMountReport  report;
 
 
 
-    diagnosis.failure = MountFailure::BehindLive;
+    report.drive             = drive;
+    report.path              = path;
+    report.result            = HRESULT_FROM_WIN32 (ERROR_INVALID_STATE);
+    report.diagnosis.failure = MountFailure::BehindLive;
 
     if (m_diskStore.IsMounted (6, drive))
     {
-        diagnosis.keptPath = m_diskStore.GetSourcePath (6, drive);
+        report.diagnosis.keptPath = m_diskStore.GetSourcePath (6, drive);
     }
 
     RestoreDoor (drive);
@@ -753,7 +775,7 @@ void DiskManager::DeclineBehindLiveInsert (int drive, const std::string & path)
 
     if (m_onMountCompleted)
     {
-        m_onMountCompleted (drive, path, HRESULT_FROM_WIN32 (ERROR_INVALID_STATE), diagnosis);
+        m_onMountCompleted (report);
     }
 }
 
@@ -867,7 +889,7 @@ void DiskManager::OnBayChange (int slot, int drive, BayChange change)
 
     //  Insert and swap sounds are held during the cold-boot mount window and a
     //  programmatic remount (reset / power-cycle rebuild); an eject sound
-    //  always plays. This is the pre-central rule of MountDiskInSlot6 and
+    //  is never suppressed. This is the pre-central rule of MountFloppy and
     //  EjectDiskInSlot6, kept in one place.
     suppressFx = m_coldBootMountWindow || m_programmaticRemount;
 
@@ -1023,7 +1045,7 @@ void DiskManager::RemountSlot6Disks()
     {
         if (!savedDisk[drive].empty())
         {
-            hrMount = MountDiskInSlot6 (drive, savedDisk[drive]);
+            hrMount = MountFloppy (FloppyMedium::FiveQuarterInch, 6, drive, savedDisk[drive]);
             IGNORE_RETURN_VALUE (hrMount, S_OK);
         }
     }

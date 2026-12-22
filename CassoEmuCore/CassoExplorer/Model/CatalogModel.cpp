@@ -41,6 +41,42 @@ uint64_t CatalogModel::GetUnitBytes (VolumeKind kind)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CatalogModel::GetUnitBytes
+//
+//  The unit the listing reports when its volume reports one, as a CP/M volume
+//  of 2K or 4K blocks does, else the usual unit of its kind.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t CatalogModel::GetUnitBytes (const VolumeListing & listing, VolumeKind kind)
+{
+    return (listing.unitBytes != 0) ? (uint64_t) listing.unitBytes : GetUnitBytes (kind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CatalogModel::GetUnitBytes
+//
+//  The unit the entry reports when its volume reports one, else the usual unit
+//  of its kind.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t CatalogModel::GetUnitBytes (const FileEntry & entry, VolumeKind kind)
+{
+    return (entry.unitBytes != 0) ? (uint64_t) entry.unitBytes : GetUnitBytes (kind);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CatalogModel::DescribeDamage
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -237,7 +273,7 @@ CatalogRow CatalogModel::FromFileEntry (const FileEntry & entry, VolumeKind kind
     row.name         = AppleFileName::ToDisplay (entry.name);
     row.typeText     = GetEntryTypeText (entry, kind);
     row.sizeBytes    = entry.hasEofBytes ? entry.eofBytes
-                                         : (uint64_t) entry.sizeUnits * GetUnitBytes (kind);
+                                         : (uint64_t) entry.sizeUnits * GetUnitBytes (entry, kind);
     row.locked       = entry.isLocked;
     row.isDirectory  = entry.isDirectory;
     row.hasModified  = entry.hasModified;
@@ -799,6 +835,8 @@ std::wstring CatalogModel::GetDiskImageTypeName (const std::wstring & name)
         { L".2mg",   L"2IMG disk image"           },
         { L".2img",  L"2IMG disk image"           },
         { L".hdv",   L"ProDOS hard disk image"    },
+        { L".sider", L"Sider hard disk image"     },
+        { L".chd",   L"MAME hard disk image (CHD)" },
         { L".dc",    L"Disk Copy 4.2 disk image"  },
         { L".dc42",  L"Disk Copy 4.2 disk image"  },
         { L".image", L"Disk Copy 4.2 disk image"  },

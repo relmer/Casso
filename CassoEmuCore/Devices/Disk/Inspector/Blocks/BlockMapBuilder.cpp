@@ -3,6 +3,7 @@
 #include "Devices/Disk/BlockImage.h"
 #include "Devices/Disk/Inspector/Blocks/BlockMapBuilder.h"
 #include "Devices/Disk/Inspector/Blocks/BootLoaderId.h"
+#include "Devices/Disk/Inspector/Blocks/CpmBlockLayout.h"
 #include "Devices/Disk/Inspector/Blocks/HfsBlockLayout.h"
 #include "Devices/Disk/Inspector/Blocks/PascalBlockLayout.h"
 #include "Devices/Disk/Inspector/Blocks/ProDosBlockLayout.h"
@@ -284,6 +285,10 @@ void BlockMapBuilder::Annotate (const BlockMap & map, uint32_t block, BlockBytes
 
         case BlockFileSystem::Pascal:
             PascalBlockLayout::Annotate (map, block, bytes, outFields);
+            break;
+
+        case BlockFileSystem::Cpm:
+            CpmBlockLayout::Annotate (map, block, bytes, outFields);
             break;
 
         default:

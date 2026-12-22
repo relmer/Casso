@@ -37,7 +37,6 @@ public:
         bool                   IsImageLocation() const override                                       { return isImage; }
         bool                   IsVolumeLocation() const override                                      { return isImage; }
         const VolumeListing  & GetListing() const override                                            { return listing; }
-        bool                   TryGetSelectedCassoLinkPaths (std::vector<std::wstring> &) const override { return false; }
         void                   UpdatePreviewAndStatus() override                                      { updates++; }
 
         Location       location = Location::MakeHostFolder (L"C:\\Disks");

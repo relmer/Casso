@@ -4,6 +4,8 @@ Casso writes a format stamp into the 5.25" WOZ files it captures over CassoLink,
 
 A reader uses the stamp as a hint. The bits in TRKS and FLUX remain the disk. A reader that decodes a track with the stamped marks accepts a sector only when its checksums pass, so a stale or wrong stamp can slow a read but can't change what it returns.
 
+The chunk can also have settings: choices about how Casso runs the disk, such as loading it at real speed while fast floppies are on. A chunk can have a stamp, settings, or both. A chunk with settings and no `tracks` has no stamp.
+
 Other tools skip the chunk, as the WOZ reference requires for an id they don't recognize.
 
 ## Chunk
@@ -21,7 +23,7 @@ Other tools skip the chunk, as the WOZ reference requires for an id they don't r
 ```json
 {
   "format": "casso-woz-stamp",
-  "version": "1.0",
+  "version": "1.1",
   "writer": "Casso 1.32.0",
   "written": "2026-11-23T21:04:00Z",
   "source": "capture",
@@ -44,11 +46,22 @@ Other tools skip the chunk, as the WOZ reference requires for an id they don't r
 | `version` | yes | `major.minor`. A reader ignores a stamp with an unrecognized major version, and ignores unrecognized keys. A minor version adds optional keys only. |
 | `writer` | no | the program and version that wrote the stamp |
 | `written` | no | ISO 8601 UTC |
-| `source` | yes | `capture` or `inspector` |
+| `source` | for a stamp | `capture` or `inspector` |
 | `decodeSettings` | no | the disk inspector's custom decode settings when the stamp was built with them, as a list of ranges (below) |
 | `capture` | no | the capture's facts, or `null` for a stamp that isn't from a capture |
 | `notes` | no | protection notes for the whole disk |
-| `tracks` | yes | one entry per whole track with a record, and per half or quarter track with a separate record |
+| `tracks` | for a stamp | one entry per whole track with a record, and per half or quarter track with a separate record |
+| `settings` | no | added in 1.1. An object of settings (below) |
+
+A chunk with settings alone:
+
+```json
+{ "format": "casso-woz-stamp", "version": "1.1", "settings": { "realSpeed": true } }
+```
+
+| Setting | Value |
+|---|---|
+| `realSpeed` | `true` to load the disk at real speed while fast floppies are on, `false` to load it fast. When present, it takes precedence over the user's prefs. |
 
 A decode settings range:
 
@@ -114,9 +127,11 @@ A writer writes back notes with an unrecognized `kind`.
 1. Decode a track with its stamped marks and accept a sector only when its checksums pass.
 2. Use the stamped result only where it's better than the result without the stamp, so a sector the plain read verified is never replaced.
 3. Ignore a stamp that doesn't parse, has another `format`, or has an unknown major version.
+4. Read `settings` from a chunk whether or not it has a stamp.
 
 ## Writer rules
 
 1. When a track's bits change, analyze it again, replace its entry, remove its `capture`, and set `changedAfterCapture`. Find the changed tracks by `bitsCrc`.
 2. A writer that can't update the stamp removes the chunk when it changes any track.
 3. When no track changed, a writer writes the chunk back byte for byte.
+4. A writer that replaces the stamp keeps `settings`. A writer that changes a setting keeps the stamp.

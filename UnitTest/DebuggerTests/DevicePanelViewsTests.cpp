@@ -196,8 +196,9 @@ namespace DebuggerViewStateTests
 
         TEST_METHOD (ThePanelCommandOpensListsAndCloses)
         {
-            PanelRig  rig;
-            Reply     reply;
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
+            Reply                        reply;
 
 
 
@@ -228,8 +229,9 @@ namespace DebuggerViewStateTests
         //  form of it opens and closes a panel in the window.
         TEST_METHOD (ThePanelCommandRunsInEveryDialect)
         {
-            PanelRig  rig;
-            Reply     reply;
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
+            Reply                        reply;
 
 
 
@@ -254,8 +256,9 @@ namespace DebuggerViewStateTests
         //  GSSquared's debug and nodebug are its words for PANEL.
         TEST_METHOD (GSSquaredDebugAndNoDebugOpenListAndClosePanels)
         {
-            PanelRig  rig;
-            Reply     reply;
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
+            Reply                        reply;
 
 
 
@@ -274,7 +277,8 @@ namespace DebuggerViewStateTests
 
         TEST_METHOD (APanelTheMachineLacksIsAnError)
         {
-            PanelRig  rig;
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
             Reply     reply = rig.Run ("PANEL mmu");
 
 
@@ -289,13 +293,44 @@ namespace DebuggerViewStateTests
         //  Batch and the pipe have no window to put a panel in.
         TEST_METHOD (OutsideTheWindowPanelIsNotAvailable)
         {
-            PanelRig  rig;
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
             Reply     reply = DebuggerViewCommands::ExecuteLine (rig.session, "PANEL fake", CommandMode::AppleWin);
 
 
 
             Assert::IsTrue  (reply.status == CommandStatus::NotAvailable);
             Assert::IsFalse (rig.view.GetPanels().IsPanelOpen ("fake"));
+        }
+
+
+        //  Batch and the pipe list the panels and print one without the
+        //  window, so an MCP client reads a panel's rows.
+        TEST_METHOD (OutsideTheWindowPanelsListAndPrint)
+        {
+            std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+            PanelRig                   & rig      = *rigOwner;
+            Reply                        list     = DebuggerViewCommands::ExecuteLine (rig.session, "PANEL LIST", CommandMode::AppleWin);
+            Reply                        show     = DebuggerViewCommands::ExecuteLine (rig.session, "PANEL SHOW disk widget", CommandMode::AppleWin);
+            Reply                        missing  = DebuggerViewCommands::ExecuteLine (rig.session, "PANEL SHOW tape", CommandMode::AppleWin);
+            const PanelData            * panel    = std::get_if<PanelData> (&show.data);
+            std::string                  text     = Join (show.text);
+
+
+
+            Assert::IsTrue   (list.status == CommandStatus::Ok);
+            Assert::IsTrue   (Join (list.text).find ("Disk widget") != std::string::npos, L"the list has the panel's title");
+
+            Assert::IsTrue   (show.status == CommandStatus::Ok, L"a panel is found by its title, in any case");
+            Assert::IsNotNull (panel);
+            Assert::AreEqual (std::string ("fake"), panel->id);
+            Assert::AreEqual ((size_t) 1, panel->groups.size());
+            Assert::AreEqual (std::string ("$80 (HI)"), panel->groups[0].rows[0].value, L"a row's set bits follow its value");
+            Assert::AreEqual (std::string ("text"),     panel->groups[0].rows[1].value);
+            Assert::IsTrue   (text.find ("Register  $80 (HI)") != std::string::npos, L"the values line up past the longest label");
+            Assert::IsFalse  (rig.view.GetPanels().IsPanelOpen ("fake"), L"printing a panel doesn't open it");
+
+            Assert::IsTrue   (missing.status == CommandStatus::Error);
         }
 
 
@@ -328,7 +363,8 @@ namespace DebuggerViewStateTests
         {
             for (CommandMode mode : { CommandMode::AppleWin, CommandMode::Monitor, CommandMode::GSSquared, CommandMode::WinDbg })
             {
-                PanelRig  rig;
+                std::unique_ptr<PanelRig>    rigOwner = std::make_unique<PanelRig>();   // heap: the rig overflows the frame (C6262)
+                PanelRig                   & rig      = *rigOwner;
                 Reply     reply = rig.Run (DebuggerCommandLines::GetModeLine (DebuggerCommandLines::GetPanelLine ("fake", true), mode), mode);
 
 

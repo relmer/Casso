@@ -122,6 +122,66 @@ std::wstring DiskMessageText::MakeSentences (const std::wstring & message)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskMessageText::MakeFileSentences
+//
+//  Each "path: Unable to delete NAME: reason" line as "Couldn't delete NAME:
+//  reason". The image's path is dropped, since it is in the address bar. A
+//  name with a space is quoted. Other lines are copied as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DiskMessageText::MakeFileSentences (const std::wstring & message)
+{
+    static constexpr const wchar_t *  kUnable   = L": Unable to ";
+    static constexpr const wchar_t *  kVerbs[]  = { L"delete ", L"read ", L"write ", L"create ", L"remove ", L"list ", L"convert " };
+
+
+
+    std::wstring  out;
+    size_t        start = 0;
+
+
+
+    while (start < message.size())
+    {
+        size_t        end    = message.find (L'\n', start);
+        std::wstring  line   = message.substr (start, (end == std::wstring::npos) ? std::wstring::npos : end - start);
+        bool          isPath = line.size() > 3 && iswalpha (line[0]) && line[1] == L':' && line[2] == L'\\';
+        size_t        unable = isPath ? line.find (kUnable) : std::wstring::npos;
+
+        if (unable != std::wstring::npos)
+        {
+            std::wstring  action = line.substr (unable + wcslen (kUnable));
+            std::wstring  verb;
+
+            for (const wchar_t * candidate : kVerbs)
+            {
+                verb = verb.empty() && action.starts_with (candidate) ? std::wstring (candidate) : verb;
+            }
+
+            size_t  colon = verb.empty() ? std::wstring::npos : action.find (L": ", verb.size());
+
+            if (colon != std::wstring::npos && action.substr (verb.size(), colon - verb.size()).find (L' ') != std::wstring::npos)
+            {
+                action = verb + L"\"" + action.substr (verb.size(), colon - verb.size()) + L"\"" + action.substr (colon);
+            }
+
+            line = L"Couldn't " + action;
+        }
+
+        out  += line + ((end == std::wstring::npos) ? L"" : L"\n");
+        start = (end == std::wstring::npos) ? message.size() : end + 1;
+    }
+
+    return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskMessageText::FormatLinkError
 //
 //  A disk whose sectors read but whose data is no volume detection recognizes

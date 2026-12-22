@@ -1099,4 +1099,35 @@ public:
         Assert::AreEqual (0, seen[0]);
         Assert::AreEqual (3, seen[1]);
     }
+
+
+    //  A menu shown for display only opens again at once where it closed,
+    //  which the reopen guard blocks for an ordinary menu, and the setting ends
+    //  when it closes, so the next show takes the pointer again.
+    TEST_METHOD (DisplayOnly_SkipsTheReopenGuardAndEndsAtTheClose)
+    {
+        Fixture               f;
+        DxuiPopupMenu         menu;
+        MockDxuiTextRenderer  text;
+        uint64_t              now = 0;
+
+
+
+        menu.SetClock ([&] () { return now; });
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+        menu.Hide();
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsFalse (menu.IsVisible(), L"the guard refuses an ordinary reopen");
+
+        menu.SetDisplayOnly (true);
+        menu.ShowAt (0, 0, f.FlatList(), text, MakeHost (800, 600));
+
+        Assert::IsTrue (menu.IsVisible());
+        Assert::IsTrue (menu.IsDisplayOnly());
+
+        menu.Hide();
+
+        Assert::IsFalse (menu.IsDisplayOnly());
+    }
 };

@@ -276,8 +276,8 @@ public:
 
 
     //  An instant tip moved to the next cell takes that cell's gradient, and
-    //  stays at the largest size it has had: a heat map cell with no heat after
-    //  one with heat is as tall as the one with its scale.
+    //  its height fits that cell: a heat map cell with no heat after one with
+    //  heat is shorter, with no empty space where the scale was.
     TEST_METHOD (AMovedInstantTipTakesTheNextCellsGradient)
     {
         DxuiHwndSource   host;
@@ -301,7 +301,7 @@ public:
 
         tip.SetBars        ({});
         tip.RequestShowNow (RECT { 110, 200, 111, 201 }, L"$0401", 1);
-        Assert::AreEqual (withScale, tip.GetActivePopup()->GetParams().sizePx.cy, L"the cell without heat is as tall as the one with its scale, so the tip does not shrink as it moves");
+        Assert::IsTrue   (tip.GetActivePopup()->GetParams().sizePx.cy < withScale, L"the cell without heat has no room for a scale");
 
         tip.SetBars        ({ { L"Run", { 0xFF000000u, 0xFFFFFFFFu }, 0.25f } });
         tip.RequestShowNow (RECT { 120, 200, 121, 201 }, L"$0402", 2);

@@ -921,6 +921,64 @@ public:
     }
 
 
+    //  A second strip over the same history has separate cells, thumbnails
+    //  and hover. Each strip's cells, pictures and previews are of that
+    //  strip's points while the other is laid out again.
+    TEST_METHOD (TwoStripsShowTheirOwnCellsWhileTheOtherIsLaidOutAgain)
+    {
+        constexpr SIZE            kOtherCell = { 6, 3 };
+        constexpr int             kOther     = 5;
+        FakeHistoryFrameRenderer  renderer;
+        InlineWorkQueue           queue;
+        KeyframeStore             store;
+        uint64_t                  now        = 0;
+        HistoryThumbnails         thumbnails (renderer);
+        std::vector<uint64_t>     firsts;
+        std::vector<uint64_t>     others;
+
+
+
+        Prepare (thumbnails, queue, store, now);
+
+        std::unique_ptr<HistoryThumbnails::StripView>  other = thumbnails.OpenStrip();
+
+        other->SetCellLayout (kOther, kOtherCell);
+        other->SetVisible    (true);
+        thumbnails.SetVisible (true);
+
+        DrawAll (thumbnails, queue, store, now);
+
+        firsts = GetPositions (thumbnails, thumbnails);
+        others = GetPositions (thumbnails, *other);
+
+        Assert::AreEqual<size_t> (3,               firsts.size(), L"the first strip's cells");
+        Assert::AreEqual<size_t> ((size_t) kOther, others.size(), L"the other strip's cells");
+
+        for (int i = 0; i < kOther; i++)
+        {
+            Assert::IsNotNull (other->GetCellImage (i).get(), L"drawn for the other strip");
+            Assert::AreEqual  ((int) kOtherCell.cx, other->GetCellImage (i)->width, L"at its own cell size");
+            Assert::AreEqual  (GetTag (others[(size_t) i]), GetColor (other->GetCellImage (i)), L"of its own point");
+        }
+
+        //  The pointer rests on the other strip's second cell while the first
+        //  strip is laid out again, as the debugger's is under the warning.
+        other->SetHoveredCell (1);
+        thumbnails.SetCellLayout (7, SIZE { 5, 2 });
+
+        DrawAll (thumbnails, queue, store, now);
+
+        Assert::IsTrue (others == GetPositions (thumbnails, *other), L"the other strip's points stay");
+        Assert::IsNotNull (other->GetPreviewImage (1).get(), L"its preview is drawn");
+        Assert::AreEqual  (GetTag (others[1]), GetColor (other->GetPreviewImage (1)), L"of the hovered cell's point");
+        Assert::AreEqual  ((int) kOtherCell.cx, other->GetCellImage (1)->width, L"its thumbnails keep their size");
+
+        firsts = GetPositions (thumbnails, thumbnails);
+        Assert::AreEqual<size_t> (7, firsts.size(), L"the first strip's new cells");
+        Assert::AreEqual (GetTag (firsts[3]), GetColor (thumbnails.GetCellImage (3)), L"each of its own point");
+    }
+
+
     TEST_METHOD (AClickSeeksToTheCellsKeyframe)
     {
         FakeHistoryFrameRenderer  renderer;
@@ -1687,6 +1745,37 @@ private:
         while (storeQueue.TryRunNext())
         {
         }
+    }
+
+
+    //  The position each cell seeks to, read through clicks.
+    static std::vector<uint64_t> GetPositions (HistoryThumbnails & thumbnails, IDxuiImageStripSource & strip)
+    {
+        std::vector<uint64_t>  positions;
+        bool                   isAsked = true;
+
+
+
+        thumbnails.SetOnSeek ([&] (const HistoryThumbnailCell & cell) { positions.push_back (cell.position); isAsked = true; });
+
+        for (int i = 0; isAsked; i++)
+        {
+            isAsked = false;
+            strip.OnCellClicked (i);
+        }
+
+        thumbnails.SetOnSeek (nullptr);
+
+        return positions;
+    }
+
+
+    static Byte GetColor (const IDxuiImageStripSource::Image & image)
+    {
+        Assert::IsNotNull (image.get(), L"a picture");
+        Assert::IsFalse   (image->bgraPremul.empty(), L"with pixels");
+
+        return static_cast<Byte> (image->bgraPremul[0] & 0xFF);
     }
 
 

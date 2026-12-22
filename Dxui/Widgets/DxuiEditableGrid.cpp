@@ -155,7 +155,11 @@ void DxuiEditableGrid::RebuildRows()
         hint.weight = DxuiFontWeight::Italic;
     }
 
-    rows.push_back (std::move (addRow));
+    if (m_hasAddRow)
+    {
+        rows.push_back (std::move (addRow));
+    }
+
     SetRows (std::move (rows));
 }
 

@@ -223,6 +223,26 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("1 d c010 w1 0001 (0001)"), lines[1]);
         }
 
+        TEST_METHOD (Bl_ListsEveryAddressOfALineBreakpoint)
+        {
+            BreakpointListData        data;
+            BreakpointInfo            line;
+            std::vector<std::string>  lines;
+
+
+
+            line.id             = 0;
+            line.address        = 0x20FA;
+            line.last           = 0x20FA;
+            line.moreAddresses  = { 0x2101, 0x2110 };
+            data.breakpoints    = { line };
+
+            lines = Render ("bl", data);
+
+            Assert::AreEqual ((size_t) 1, lines.size());
+            Assert::AreEqual (std::string ("0 e 20fa, 2101, 2110 0001 (0001)"), lines[0]);
+        }
+
         TEST_METHOD (Bl_ShowsWhatANonAddressBreakpointStopsOn)
         {
             BreakpointListData        data;

@@ -41,6 +41,7 @@ private:
     static void  Info           (DebugSession & session, Reply & reply);
     static void  List           (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Load           (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  LoadElf        (DebugSession & session, SymbolTableId table, const std::string & name, const std::string & content, Reply & reply);
     static void  LoadDebugFile (DebugSession & session, SymbolTableId table, const std::string & name,
                                 const std::string & content, int offset, bool isListing, Reply & reply);
     static bool                                     IsListingWithLines  (const std::string & content);

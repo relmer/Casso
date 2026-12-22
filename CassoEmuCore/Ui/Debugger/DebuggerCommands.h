@@ -47,6 +47,13 @@ public:
     static constexpr int  kGoLive          = 103;
     static constexpr int  kLoadFile        = 104;
 
+    //  The bar's icon size. Its buttons are 32 DIP tall, so icons of
+    //  DxuiToolbar::kIconDip fill little of each button.
+    static constexpr float  kBarIconDip    = 18.0f;
+
+    //  The Trace switch's tip while history recording is on.
+    static constexpr const wchar_t  * kpszTraceInHistoryTip = L"History is recording the trace. Turn off history recording to switch the trace on or off.";
+
     struct Handlers
     {
         std::function<void (int id)>  dispatch;

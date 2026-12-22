@@ -144,10 +144,15 @@ void DxuiTextViewPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer &
         return;
     }
 
-    //  A rule is drawn under the row's last line.
+    //  A rule is drawn across the middle of the row's last line, which may be
+    //  shorter than a line of text, so it is clear of the rows on both sides.
     if (row.rule && (lineIndex + 1 >= (int) m_layout.GetLines().size() || m_layout.GetLines()[(size_t) lineIndex + 1].row != line.row))
     {
-        painter.FillRect ((float) left, (float) (y + height - m_viewport.scaler.ToPx (1)), m_viewport.textWidthPx, (float) m_viewport.scaler.ToPx (1), theme.Divider());
+        int  pen = m_viewport.scaler.ToPx (1);
+
+
+
+        painter.FillRect ((float) left, (float) (y + (m_layout.GetLineHeightPx (lineIndex) - pen) / 2), m_viewport.textWidthPx, (float) pen, theme.Divider());
     }
 
     //  The mark is centered against every line the row wraps to.
@@ -180,20 +185,25 @@ void DxuiTextViewPainter::PaintLine (IDxuiPainter & painter, IDxuiTextRenderer &
 
     for (int c = 0; line.first && c < last; c++)
     {
+        if (!IsCellInRange (c))
+        {
+            continue;
+        }
+
         const std::wstring &  cell  = row.cells[(size_t) c];
         float                 trail = m_layout.GetCellX (row, c + 1) - m_layout.GetCellX (row, c) - m_layout.GetCharsPx (line.row, c, 0, (int) cell.size());
 
         PaintCellRun (painter, text, theme, font, y, line.row, c, 0, DxuiTextLayout::GetCellBase (row, c), cell, trail, marks);
     }
 
-    if (last >= 0)
+    if (last >= 0 && IsCellInRange (last))
     {
         std::wstring  run = row.cells[(size_t) last].substr ((size_t) line.start, (size_t) line.length);
 
         PaintCellRun (painter, text, theme, font, y, line.row, last, line.start, DxuiTextLayout::GetCellBase (row, last) + line.start, run, 0.0f, marks);
     }
 
-    if (line.row == m_viewport.hoverRow)
+    if (line.row == m_viewport.hoverRow && IsCellInRange (m_viewport.fixedCells))
     {
         PaintLinkUnderline (painter, theme, lineIndex, y);
     }
@@ -235,8 +245,26 @@ bool DxuiTextViewPainter::GetCellLeftPx (int row, int cell, float & outX) const
         return false;
     }
 
-    outX = (float) m_viewport.textLeft + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
+    outX = GetCellOriginPx (cell) + m_layout.GetCellX (m_layout.GetRows()[(size_t) row], cell);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiTextViewPainter::GetCellOriginPx
+//
+//  Where a cell's row starts: the scrolled text's left, or the text area's
+//  for a fixed cell.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DxuiTextViewPainter::GetCellOriginPx (int cell) const
+{
+    return (float) (cell < m_viewport.fixedCells ? m_viewport.textBaseLeft : m_viewport.textLeft);
 }
 
 
@@ -314,16 +342,15 @@ DxuiTextViewPainter::LineMarks DxuiTextViewPainter::GetLineMarks (const IDxuiThe
 
 void DxuiTextViewPainter::FillSpans (IDxuiPainter & painter, const Line & line, int y) const
 {
-    const Row  & row  = m_layout.GetRows()[(size_t) line.row];
-    float        left = (float) m_viewport.textLeft;
+    const Row  & row = m_layout.GetRows()[(size_t) line.row];
 
 
 
     for (const Span & span : row.spans)
     {
-        if (line.first && span.background != 0 && span.cell < (int) row.cells.size())
+        if (line.first && span.background != 0 && span.cell < (int) row.cells.size() && IsCellInRange (span.cell))
         {
-            painter.FillRect (left + m_layout.GetPartPx (line.row, span.cell, 0, span.start), (float) y,
+            painter.FillRect (GetCellOriginPx (span.cell) + m_layout.GetPartPx (line.row, span.cell, 0, span.start), (float) y,
                               m_layout.GetCharsPx (line.row, span.cell, span.start, span.start + span.length), (float) m_layout.GetCellHeightPx(), span.background);
         }
     }
@@ -367,6 +394,22 @@ void DxuiTextViewPainter::PaintCellRun (
 
     FillHighlights (painter, theme, y, row, cell, cellFrom, flatStart, count, marks.litEdge);
     DrawRun (text, theme, font, y, row, cell, cellFrom, flatStart, chars, marks);
+
+    //  The caret, at the end of a run only when the run ends its cell, so a
+    //  wrapped line's break draws it once.
+    if (row == m_viewport.caretRow && cell == m_viewport.caretCell)
+    {
+        int   local = m_viewport.caretOffset - flatStart;
+        bool  isEnd = cellFrom + count >= (int) m_layout.GetRows()[(size_t) row].cells[(size_t) cell].size();
+
+
+
+        if (local >= 0 && (local < count || (local == count && isEnd)))
+        {
+            painter.FillRect (GetCellOriginPx (cell) + m_layout.GetPartPx (row, cell, cellFrom, local), (float) y,
+                              (float) (std::max) (1, m_viewport.scaler.ToPx (2)), (float) m_layout.GetCellHeightPx(), theme.Foreground() | 0xFF000000u);
+        }
+    }
 }
 
 
@@ -455,7 +498,7 @@ void DxuiTextViewPainter::DrawRun (
     const LineMarks       & marks) const
 {
     const Row  & rowData = m_layout.GetRows()[(size_t) row];
-    float        left    = (float) m_viewport.textLeft + m_paintShift;
+    float        left    = GetCellOriginPx (cell) + m_paintShift;
     int          count   = (int) chars.size();
     int          first   = marks.selected ? std::clamp (marks.selFrom - flatStart, 0, count) : count;
     int          end     = marks.selected ? std::clamp (marks.selTo - flatStart, first, count) : count;
@@ -625,7 +668,7 @@ std::vector<uint32_t> DxuiTextViewPainter::GetRowColors (const Row & row, const 
 
 void DxuiTextViewPainter::FillHighlights (IDxuiPainter & painter, const IDxuiTheme & theme, int y, int row, int cell, int cellFrom, int flatStart, int count, uint32_t edge) const
 {
-    float  left = (float) m_viewport.textLeft;
+    float  left = GetCellOriginPx (cell);
 
 
 
@@ -667,7 +710,7 @@ void DxuiTextViewPainter::FillHighlights (IDxuiPainter & painter, const IDxuiThe
 
 void DxuiTextViewPainter::FillSelectedRange (IDxuiPainter & painter, int y, int row, int cell, int cellFrom, int flatStart, int count, float trailPx, int selFrom, int selTo, uint32_t argb) const
 {
-    float  left      = (float) m_viewport.textLeft;
+    float  left      = GetCellOriginPx (cell);
     int    first     = (std::max) (selFrom, flatStart);
     int    end       = (std::min) (selTo, flatStart + count);
     int    separator = flatStart + count;
@@ -717,8 +760,8 @@ void DxuiTextViewPainter::PaintPicture (IDxuiTextRenderer & text, const IDxuiThe
 //  DxuiTextViewPainter::PaintGutterBand
 //
 //  The band's fill fades into the rows above and below, to the midpoint
-//  color at each edge, on the row's first and last lines. An edge next to a row
-//  without a band fill is flat.
+//  color at each edge, on the row's first and last lines. At an edge next to
+//  a row without a band fill, or the end of the text, it fades out to clear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -732,8 +775,9 @@ void DxuiTextViewPainter::PaintGutterBand (IDxuiPainter & painter, int lineIndex
     bool                       isLast = (size_t) lineIndex + 1 >= lines.size() || lines[(size_t) lineIndex + 1].row != line.row;
     uint32_t                   above  = (line.first && line.row > 0) ? rows[(size_t) line.row - 1].gutterFill : 0;
     uint32_t                   below  = (isLast && (size_t) line.row + 1 < rows.size()) ? rows[(size_t) line.row + 1].gutterFill : 0;
-    uint32_t                   top    = (above != 0) ? DxuiColor::Mix (above, fill, 0.5f) : fill;
-    uint32_t                   bottom = (below != 0) ? DxuiColor::Mix (fill, below, 0.5f) : fill;
+    uint32_t                   clear  = fill & 0x00FFFFFFu;
+    uint32_t                   top    = !line.first ? fill : (above != 0) ? DxuiColor::Mix (above, fill, 0.5f) : clear;
+    uint32_t                   bottom = !isLast     ? fill : (below != 0) ? DxuiColor::Mix (fill, below, 0.5f) : clear;
     float                      x      = (float) (m_viewport.bounds.left + scaler.ToPx (m_viewport.bandLeftDip));
     float                      width  = (float) scaler.ToPx (m_viewport.bandWidthDip);
     float                      half   = height / 2.0f;

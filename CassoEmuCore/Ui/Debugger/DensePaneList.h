@@ -26,6 +26,11 @@ public:
 
     static void  MakeDense (DxuiListView * list);
 
+    //  Every column but a stretched one fitted to its rows at the next paint,
+    //  narrower as well as wider, when the rows changed while the machine is
+    //  paused. A running machine changes nothing.
+    static void  FitColumnsWhilePaused (DxuiListView * list, bool isPaused, std::wstring & fittedText);
+
     //  The column of a list at a point, counted from the list's pane lead.
     static int   GetColumnAt (const DxuiListView * list, int xPx);
 };

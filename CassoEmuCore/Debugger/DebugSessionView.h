@@ -63,8 +63,9 @@ struct ProgramChecks
 //
 //  DebugSessionFiles
 //
-//  A loaded debug file, its path, key and symbol table, and the line table
-//  built from it: what changes only when a debug file is loaded or cleared.
+//  A loaded debug file, its path, key and symbol table, the line table built
+//  from it, and the text of its source files: what changes only when a debug
+//  file is loaded or cleared.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -76,6 +77,8 @@ struct DebugSessionFiles
     std::optional<SymbolTableId>  table;
     LineTable                     lineTable;
     DataBlockTable                data;
+
+    std::map<int, std::vector<std::string>>  sourceTexts;
 };
 
 
@@ -112,6 +115,12 @@ struct DebugSessionView
     CallRecord                                callRecord;
     std::optional<float>                      callRebuild;
     uint64_t                                  cycleMarker     = 0;
+    StopReason                                lastStopReason  = StopReason::Pause;
+    std::optional<int>                        lastStopBreakpoint;
+    std::string                               lastStopText;     // AppleWinFormatter::FormatStop's first line
+    std::string                               runNotice;
+    std::optional<uint64_t>                   traceMarkStart;
+    std::optional<uint64_t>                   traceMarkEnd;
     std::vector<Word>                         searchResults;
     std::vector<MemoryRegion>                 searchRegions;
     uint64_t                                  searchSerial    = 0;

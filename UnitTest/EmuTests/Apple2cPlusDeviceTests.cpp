@@ -197,6 +197,40 @@ public:
 
     //  A masked slot's I/O slows the machine for 52 ms and the speaker for
     //  5 ms; $C05E bit 7 turns the slowdowns off.
+    //  A speaker click during a disk access doesn't replace its reason, and
+    //  the sample counts the slow cycles.
+    TEST_METHOD (Accelerator_SlowdownReasonAndSample)
+    {
+        uint64_t                cycles = 0;
+        Apple2cPlusAccelerator  accel (&cycles, kBusHz);
+        Byte                    value  = 0;
+        AcceleratorSpeedSample  sample;
+
+
+
+        Assert::IsTrue (accel.GetSlowdownReason() == SlowdownReason::None);
+
+        accel.OnIoAccess (0xC0E0, false, 0, value);
+        accel.OnIoAccess (0xC030, false, 0, value);
+        Assert::IsTrue (accel.GetSlowdownReason() == SlowdownReason::Disk);
+
+        accel.Scale (4);
+        sample = accel.TakeSpeedSample();
+        Assert::AreEqual ((uint64_t) 4, sample.slowCycles);
+        Assert::AreEqual ((uint64_t) 4, sample.cycles);
+        Assert::IsTrue   (sample.reason == SlowdownReason::Disk);
+        Assert::AreEqual ((uint64_t) 0, accel.TakeSpeedSample().cycles);
+
+        cycles = kBusHz;
+        accel.OnIoAccess (0xC0A0, false, 0, value);
+        Assert::IsTrue (accel.GetSlowdownReason() == SlowdownReason::SerialPort2);
+
+        Unlock (accel);
+        IoWrite (accel, 0xC05A, 0x00);
+        Assert::IsTrue (accel.GetSlowdownReason() == SlowdownReason::Off);
+    }
+
+
     TEST_METHOD (Accelerator_Slowdowns)
     {
         uint64_t                cycles = 0;

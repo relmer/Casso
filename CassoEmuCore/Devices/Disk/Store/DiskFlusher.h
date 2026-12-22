@@ -84,7 +84,7 @@ using SaveDone = std::function<void (HRESULT hr, const FlushOutcome & outcome)>;
 //  Writes dirty mounted images back to their files, the copy beside a file
 //  another program changed, and the recovery copy of an image that does not
 //  serialize. Reports a failed save, and writes a WOZ's write-protect flag
-//  into its file.
+//  and real speed key into its file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -132,6 +132,12 @@ public:
     //  image. Flushes pending guest writes first.
     HRESULT  SetImageWriteProtect (int slot, int drive, bool writeProtected);
     void     SetImageWriteProtect (int slot, int drive, bool writeProtected, std::function<void (HRESULT)> done);
+
+    //  Sets the real speed key in a mounted WOZ's file and in its loaded
+    //  image, with the file work on the I/O queue. The overload without done
+    //  returns once it has run.
+    HRESULT  SetImageRealSpeed    (int slot, int drive, bool isRealSpeed);
+    void     SetImageRealSpeed    (int slot, int drive, bool isRealSpeed, std::function<void (HRESULT)> done);
 
     //  Saves a bay's disk through the I/O queue, and calls done on the
     //  store's thread when the save is over, or at once when there is
@@ -319,6 +325,10 @@ private:
     //  The write-protect change's file work and completion.
     void           PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,
                                           bool writeProtected, std::function<void (HRESULT)> done);
+
+    //  The real speed key's file work and completion.
+    void           PatchRealSpeedKey     (int slot, int drive, uint64_t imageId, const string & path,
+                                          bool isRealSpeed, std::function<void (HRESULT)> done);
 
     //  What FlushAll and FlushAllForShutdown do once the moment is decided.
     HRESULT        FlushEveryBay       (FlushMoment moment);

@@ -437,3 +437,23 @@ void DebugViewModel::SetBasicShown (bool isVisible)
     m_state.SetBasicShown (isVisible);
     m_isDirty = true;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugViewModel::SetCFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugViewModel::SetCFrame (size_t frame)
+{
+    std::lock_guard<std::mutex>  viewHeld (m_lock);
+
+
+
+    m_state.SetCFrame (frame);
+    m_isDirty = true;
+}

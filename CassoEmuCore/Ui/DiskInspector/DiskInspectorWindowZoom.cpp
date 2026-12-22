@@ -27,7 +27,6 @@
 #include "Ui/DiskInspector/Components/FindPart.h"
 #include "Ui/DiskInspector/Components/HostLink.h"
 #include "Ui/DiskInspector/Components/ScreenNotes.h"
-#include "Ui/DiskInspector/Components/WalkthroughPart.h"
 #include "Ui/DiskInspector/Components/InspectorDialogs.h"
 #include "Ui/DiskInspector/Components/SelectionPart.h"
 #include "Ui/DiskInspector/Components/ViewTables.h"
@@ -198,7 +197,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DiskInspectorWindow::OnKeyUp
+//  DiskInspectorWindow::OnWindowKeyUp
 //
 //  A released key goes to the menus only. Alt released alone returns Handled,
 //  because DefWindowProc would otherwise enter the system's modal menu mode,
@@ -206,7 +205,7 @@ DxuiMessageResult DiskInspectorWindow::OnRButtonUp (WPARAM wParam, LPARAM lParam
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DxuiMessageResult DiskInspectorWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
+DxuiMessageResult DiskInspectorWindow::OnWindowKeyUp (WPARAM vk, LPARAM lParam)
 {
     DxuiKeyEvent       ev;
     DxuiMessageResult  result = DxuiMessageResult::NotHandled;

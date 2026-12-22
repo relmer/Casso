@@ -4,6 +4,7 @@
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/SourceDocuments.h"
 
+class CDebugInfo;
 class DebuggerPaneFrame;
 class SourceDocumentGroup;
 class SourcePane;
@@ -69,7 +70,14 @@ public:
     static bool  HasPcMark           (bool hadMark, bool isPaused, bool isPcInFile) { return isPaused ? isPcInFile : hadMark; }
     void         AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
 
+    //  The toolbar's command ids.
+    static constexpr int  kLineNumbersEntry = 101;
+    static constexpr int  kHeatEntry        = 102;
+    static constexpr int  kGoToCodeEntry    = 103;
+    static constexpr int  kMacroBodyEntry   = 104;
+
 private:
+
     IDebuggerWindowHost * const         & m_windowHost;
     DxuiWindow                          & m_paneWindow;
     IPaneViews                          & m_paneViews;
@@ -129,6 +137,7 @@ public:
     SourceDocumentPane             & GetDocument    (int slot) const { return *m_documents[(size_t) slot]; }
     bool                             IsOpen         (int slot) const { return m_files.IsOpen (slot); }
     void                             SetActive      (int slot) { m_activeSlot = slot; }
+    int                              GetActive      () const   { return m_activeSlot; }
 
     //  The documents take the snapshot, and the dock lays out again when a
     //  document or its banner comes or goes, or a banner's text or actions
@@ -222,6 +231,8 @@ private:
     int                                    m_nextLooseId   = kFirstLooseFileId;
     std::wstring                           m_pendingLoose;
     bool                                   m_isShowingLoad = false;   // the next debug file to load opens its document
+    bool                                   m_hasApplied    = false;   // a snapshot has come, so the next C program loaded is a load
+    std::shared_ptr<const CDebugInfo>      m_cInfo;
     uint64_t                               m_clickMs       = 0;
     POINT                                  m_clickAt       = {};
 };

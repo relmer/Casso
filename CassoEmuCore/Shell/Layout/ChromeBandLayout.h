@@ -51,8 +51,8 @@ struct ChromeBandHeightsPx
     int  toolbar  = 0;
     int  change   = 0;
     int  capture  = 0;
-    int  drive    = 0;
     int  switches = 0;
+    int  drive    = 0;
     int  status   = 0;
 };
 
@@ -95,4 +95,13 @@ public:
     static int  SwitchBandDp (const ChromeBandInputs & inputs);
 
     static ChromeBandHeightsPx  Compute (const ChromeBandInputs & inputs, const DxuiDpiScaler & scaler);
+
+    static constexpr int  kBottomBandCount = 3;
+
+    //  The bands along the bottom edge, in the order the dock takes them from
+    //  that edge: the first is the lowest.
+    static void  GetBottomBands (IDxuiControl  & status,
+                                 IDxuiControl  & switches,
+                                 IDxuiControl  & drive,
+                                 IDxuiControl * (& outBands)[kBottomBandCount]);
 };

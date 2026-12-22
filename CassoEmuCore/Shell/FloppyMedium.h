@@ -1,0 +1,49 @@
+#pragma once
+
+#include "Pch.h"
+
+#include "Devices/Disk/MountDiagnosis.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloppyMedium
+//
+//  Which kind of floppy drive a mount is for. A 5.25-inch drive is a Disk II
+//  in slot 6. A 3.5-inch drive is addressed the way MachineHost::FindFloppy35
+//  addresses it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class FloppyMedium
+{
+    FiveQuarterInch,
+    ThreePointFiveInch,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloppyMountReport
+//
+//  The outcome of one floppy mount, posted from the CPU thread to the UI
+//  thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct FloppyMountReport
+{
+    FloppyMedium    medium    = FloppyMedium::FiveQuarterInch;
+    int             slot      = 6;
+    int             drive     = 0;
+    std::string     path;
+    HRESULT         result    = S_OK;
+    MountDiagnosis  diagnosis;
+    std::wstring    error;
+};

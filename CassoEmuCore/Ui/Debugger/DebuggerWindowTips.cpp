@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerMenuCommand.h"
 #include "Ui/Debugger/DroppedFiles.h"
 #include "Ui/Debugger/BranchArrow.h"
+#include "Ui/Debugger/CVariableTips.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/GutterGlyph.h"
@@ -128,13 +129,14 @@ bool DebuggerWindow::IsAnyMenuOpen() const
 //
 //  A tip requested before a press opened a drop-down's menu would otherwise
 //  appear over the menu once its delay ran out, so no tip opens while a menu
-//  is open. True while the tip is fading or waiting to appear.
+//  is open, except the walkthrough's byte tip, which is shown beside its
+//  menu. True while the tip is fading or waiting to appear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWindow::TickTooltip (int64_t now)
 {
-    m_tipService.SetSuppressed (IsAnyMenuOpen());
+    m_tipService.SetSuppressed (IsAnyMenuOpen() && !m_isByteMenuShown);
     return m_tipService.Tick (now);
 }
 
@@ -611,6 +613,12 @@ bool DebuggerWindow::TryGetTip (POINT clientPx, DxuiTip & tip) const
         return false;
     }
 
+    //  The status bar is outside the window's control tree.
+    if (isMain && m_statusBar != nullptr && DxuiDockSite::Contains (m_statusBar->GetBounds(), clientPx))
+    {
+        return m_statusBar->TryGetTip (clientPx, tip);
+    }
+
     return DxuiWindow::TryGetTip (clientPx, tip);
 }
 
@@ -661,7 +669,7 @@ void DebuggerWindow::ConfigureTips()
 
         if (list != nullptr)
         {
-            list->SetTipFn ([this, list] (POINT clientPx, DxuiTip & tip) { return MarkImmediate (TryGetCodeTip (*list, clientPx, tip), tip); });
+            list->SetTipFn ([this, list] (POINT clientPx, DxuiTip & tip) { return TryGetCodeTip (*list, clientPx, tip); });
         }
     }
 
@@ -673,7 +681,8 @@ void DebuggerWindow::ConfigureTips()
         {
             document.GetView()->SetTipFn ([this, &document] (POINT clientPx, DxuiTip & tip)
             {
-                return MarkImmediate (TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetSourceSymbolTip (document, clientPx, tip), tip);
+                return TryGetBranchTip (clientPx, tip) || document.TryGetHeatTip (clientPx, tip) || TryGetCVariableTip (document, clientPx, tip) ||
+                       TryGetSourceSymbolTip (document, clientPx, tip);
             });
         }
     }
@@ -690,27 +699,10 @@ void DebuggerWindow::ConfigureTips()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DebuggerWindow::MarkImmediate
-//
-//  Returns `isFound`, with the tip set to open at once when one was found.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool DebuggerWindow::MarkImmediate (bool isFound, DxuiTip & tip)
-{
-    tip.isImmediate = isFound;
-    return isFound;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DebuggerWindow::TryGetCodeTip
 //
-//  Over a disassembly row: the PC's branch arrow, or a symbol and what the
+//  Over a disassembly row: the PC's branch arrow, a C variable in a source
+//  row as the source pane shows it, or a symbol and what the
 //  color of its cell means. A symbol's tip is code, so it reads in the
 //  fixed-width face. Over the heat column, the cell's heat. Elsewhere the
 //  list has its cells' tips. A row whose in-place tip is up with its
@@ -731,6 +723,16 @@ bool DebuggerWindow::TryGetCodeTip (const DxuiListView & list, POINT clientPx, D
 
     if (TryGetBranchTip (clientPx, tip))
     {
+        return true;
+    }
+
+    if (m_code->GetSymbols().TryGetCVariableTip (clientPx, anchor, text))
+    {
+        tip             = DxuiTip();
+        tip.anchor      = anchor;
+        tip.text        = std::move (text);
+        tip.isMonospace = true;
+        tip.placement   = DxuiTip::Placement::AtPointer;
         return true;
     }
 
@@ -796,6 +798,56 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerWindow::TryGetCVariableTip
+//
+//  Over a C variable's name in a source document, or the member in `p->x`,
+//  at a stop in C code, its value and what is in it, as the snapshot has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, POINT clientPx, DxuiTip & tip) const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    std::optional<int>            line;
+    std::string                   word;
+    std::string                   text;
+
+
+
+    if (snapshot == nullptr || snapshot->cInfo == nullptr || (snapshot->cTips.empty() && snapshot->cFrames.empty()) || !document.IsShown())
+    {
+        return false;
+    }
+
+    word = TextEncoding::WideToNarrow (document.GetModel().GetCExpressionAt (clientPx));
+    line = document.GetModel().GetLineAt (clientPx);
+
+    if (word.empty() || !line.has_value())
+    {
+        return false;
+    }
+
+    text = CVariableTips::GetTip (*snapshot, document.GetModel().GetFileId(), *line, word);
+
+    if (text.empty())
+    {
+        return false;
+    }
+
+    tip             = DxuiTip();
+    tip.anchor      = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
+    tip.text        = TextEncoding::NarrowToWide (text);
+    tip.isMonospace = true;
+    tip.placement   = DxuiTip::Placement::AtPointer;
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerWindow::TryGetGraphicTip
 //
 //  Over the status bar's history section, what its meter's colors mean.
@@ -804,6 +856,15 @@ bool DebuggerWindow::TryGetSourceSymbolTip (const SourceDocumentPane & document,
 
 bool DebuggerWindow::TryGetGraphicTip (POINT clientPx, DxuiTip & tip) const
 {
+    //  The status bar's message whole, when it is cut short.
+    if (m_statusBar != nullptr && m_statusBar->FindFieldAt (clientPx) == (int) kStatusReplay && m_statusBar->IsElided (kStatusReplay))
+    {
+        tip        = DxuiTip();
+        tip.anchor = m_statusBar->GetFieldRect (kStatusReplay);
+        tip.text   = m_statusBar->GetField (kStatusReplay).text;
+        return true;
+    }
+
     if (m_statusBar == nullptr || m_statusBar->FindFieldAt (clientPx) != (int) kStatusHistory ||
         DebuggerStatusText::GetHistoryFill (m_latest.Get() != nullptr ? m_latest.Get()->history : HistoryStatus()) < 0.0f)
     {

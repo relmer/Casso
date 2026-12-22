@@ -118,6 +118,14 @@ public:
     //  line is resolved against.
     virtual std::string  GetWorkingDirectory () const = 0;
 
+    //  Open and close a batch of changes, such as a copy of many files. While
+    //  a batch is open, a store that rebuilds a large file for each change
+    //  can cache the changed file in memory and write it at the end of the
+    //  outermost batch. For a store that writes each change through, both
+    //  calls do nothing.
+    virtual void     BeginBatch () {}
+    virtual HRESULT  EndBatch   () { return S_OK; }
+
     //  Payload bytes to the process's own output, byte-for-byte. See the note
     //  above on why this belongs to the seam rather than to the caller.
     virtual HRESULT  WritePayloadToStandardOutput (const std::vector<Byte> & bytes) = 0;

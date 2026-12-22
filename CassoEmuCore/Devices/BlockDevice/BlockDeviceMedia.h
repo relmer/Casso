@@ -41,6 +41,11 @@ class BlockDeviceMedia : public IReplayMedia
 public:
     static constexpr size_t  kBlockBytes = 512;
 
+    //  A Sider image's 512-byte blocks: 612 cylinders of 2 or 4 heads, each
+    //  track 32 sectors of 256 bytes.
+    static constexpr uint32_t  kSider10MbBlocks = 19584;
+    static constexpr uint32_t  kSider20MbBlocks = 39168;
+
     BlockDeviceMedia();
     ~BlockDeviceMedia() override;
 
@@ -58,6 +63,35 @@ public:
 
     //  Writes pending blocks, then releases the file.
     HRESULT  Detach  ();
+
+    //  With history on, the media an attach replaces moves to m_retained,
+    //  with its blocks in memory and its path reserved, for a state from
+    //  before the attach. Retain writes pending blocks and moves the media
+    //  there, which empties the drive, with `position` as the history
+    //  position the media left the drive at; UndoRetain puts it back after
+    //  an attach that failed. SeatRetained swaps the retained media with
+    //  path into the drive; ReleaseRetained releases all of them.
+    //  PruneRetained releases each one that was in the drive only outside
+    //  the history from `oldest` to `newest`: before the oldest keyframe, or
+    //  after a cut that dropped the history it was in.
+    HRESULT  Retain           (uint64_t position);
+    HRESULT  UndoRetain       ();
+    HRESULT  SeatRetained     (const std::string & path);
+    void     ReleaseRetained  ();
+    void     PruneRetained    (uint64_t oldest, uint64_t newest);
+    size_t   GetRetainedCount () const { return m_retained.size(); }
+
+    //  Media that SeatRetained put in the drive from memory goes back to its
+    //  file: the file is written to match the media, and writes go to the
+    //  file from then on. When the file doesn't open, the media
+    //  stays in memory.
+    HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
+    bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
+
+    //  Media in memory goes to a new ProDOS-order file at `path`, and writes
+    //  go to that file from then on. A state saved with the media's earlier
+    //  path loads too.
+    HRESULT  SaveToFile      (IDiskFileIo & fileIo, const std::string & path, std::wstring & outError);
 
     HRESULT  ReadBlock  (uint32_t block, std::span<Byte> outBytes);
     HRESULT  WriteBlock (uint32_t block, std::span<const Byte> bytes);
@@ -107,6 +141,11 @@ private:
     static bool         ChangeClaim    (const std::string & key, bool isClaim);
     static bool         IsLockedTwoImg (const BlockImageFile & file);
     static bool         IsNibbleImage  (const std::string & path);
+    static bool         IsPathOf       (const std::string & path, const std::string & current, const std::vector<std::string> & former);
+
+    //  The file the media is on is `file` from now on, written to match the
+    //  media.
+    HRESULT  MoveToFile (std::unique_ptr<BlockImageFile> file);
 
     //  The blocks of a WOZ 2 3.5-inch image in `bytes`.
     HRESULT  DecodeWoz (const std::vector<Byte> & bytes, std::vector<Byte> & outBlocks, std::wstring & outError);
@@ -120,4 +159,33 @@ private:
 
     //  Each block written since the media was attached, as it is now.
     IBlockSource::WrittenBlocks       m_written;
+
+    //  The retiredAt of media that is in the drive at the end of history.
+    static constexpr uint64_t         kLatest          = UINT64_MAX;
+
+    //  The media that attaches replaced, moved here by Retain.
+    struct RetainedMedia
+    {
+        std::unique_ptr<IBlockSource>  source;
+        std::string                    path;
+        std::string                    pathKey;
+        uint32_t                       blockCount = 0;
+        WriteProtectInfo               protect;
+        std::vector<std::string>       formerPaths;
+        bool                           isInMemory = false;
+        uint64_t                       attachedAt = 0;
+        uint64_t                       retiredAt  = kLatest;
+    };
+
+    std::vector<RetainedMedia>        m_retained;
+
+    //  The paths the media in the drive had before SaveToFile.
+    std::vector<std::string>          m_formerPaths;
+
+    //  The media in the drive is a retained copy in memory, not its file.
+    bool                              m_isInMemoryCopy = false;
+
+    //  The history positions the media in the drive entered and left it at.
+    uint64_t                          m_attachedAt     = 0;
+    uint64_t                          m_retiredAt      = kLatest;
 };

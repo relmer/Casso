@@ -25,11 +25,32 @@ class SnapshotCompressor;
 //  compressor (Pack), which takes about a quarter off a busy program's, and
 //  kept as it is where that saves nothing.
 //
+//  History keeps the deltas of several stretches in one record, beside the
+//  last keyframe of them (MakeRecord). Neighboring stretches of a program
+//  touch mostly the same addresses, so packed together they take about a
+//  third less than packed apart. A record starts with how many stretches it
+//  has, then for each the keyframe that ends it, as how far before the
+//  keyframe the record is kept with, and the size of its delta; then the
+//  deltas, one after another, packed as one. A keyframe whose stretch is in a
+//  later record keeps the single byte kLaterMark in its place, which no
+//  record starts with.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class HeatCountDelta
 {
 public:
+    //  A stretch's delta, by the position of the keyframe that ends it.
+    struct Stretch
+    {
+        uint64_t           position = 0;
+        std::vector<Byte>  delta;
+    };
+
+    //  How many stretches a record takes before it is kept.
+    static constexpr size_t  kRecordStretches = 4;
+    static constexpr Byte    kLaterMark       = 0;
+
     //  A run of at least this many equal counts becomes a segment of its own.
     static constexpr size_t  kMinUniform = 4;
 
@@ -54,6 +75,12 @@ public:
     //  back. Unpack fails on bytes that are not a packed delta.
     static HRESULT  Pack   (const std::vector<Byte> & delta, SnapshotCompressor & compressor, std::vector<Byte> & outBytes);
     static HRESULT  Unpack (const Byte * bytes, size_t size, SnapshotCompressor & compressor, std::vector<Byte> & outDelta);
+
+    //  A record of stretches ending at or before position, kept with the
+    //  keyframe there, and back. ReadRecord fails on bytes that are not one.
+    static HRESULT  MakeRecord  (uint64_t position, const std::vector<Stretch> & stretches, SnapshotCompressor & compressor, std::vector<Byte> & outBytes);
+    static HRESULT  ReadRecord  (const Byte * bytes, size_t size, uint64_t position, SnapshotCompressor & compressor, std::vector<Stretch> & outStretches);
+    static bool     IsLaterMark (const Byte * bytes, size_t size) { return size == 1 && bytes[0] == kLaterMark; }
 
     //  A number seven bits a byte, low first, and back.
     static void  AppendNumber   (uint64_t value, std::vector<Byte> & outBytes);

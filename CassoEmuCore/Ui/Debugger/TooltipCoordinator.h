@@ -54,9 +54,15 @@ public:
 
     void  Update (POINT clientPx);
 
+    //  A tip opened by the keyboard stays up until the pointer moves. Windows
+    //  posts a move at the pointer's position when the tip's window appears.
+    void  NoteKeyTip ();
+
     //  The tip under the point, and whether it is what a color means.
     bool  TryGetTip (POINT clientPx, DxuiTip & tip, bool & isColorTip) const;
 
 private:
     ITooltipSources  & m_sources;
+    bool               m_isKeyTip      = false;
+    POINT              m_keyTipPointer = {};
 };

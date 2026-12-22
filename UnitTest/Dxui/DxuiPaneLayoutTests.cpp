@@ -616,5 +616,57 @@ namespace DxuiPaneLayoutTests
             Assert::AreEqual (std::wstring (L"regs"), read.GetFloatingWindow (L"regs"));
             Assert::AreEqual (std::wstring (L"regs"), read.GetFloatingActive (L"regs"));
         }
+
+
+        TEST_METHOD (AFloatingPaneJoinsAnotherWindowAtTheTabGiven)
+        {
+            DxuiPaneLayout  layout = MakeGroupSample();
+
+
+
+            Assert::IsTrue (layout.FloatGroup ({ L"regs", L"stack" }, L"regs", L"mon1", RECT { 10, 20, 410, 320 }));
+            Assert::IsTrue (layout.Float (L"console", L"mon2", RECT { 0, 0, 100, 100 }));
+
+            Assert::IsTrue (layout.FloatInto ({ L"console" }, L"regs", 1, L"console"));
+
+            Assert::IsTrue   ((std::vector<std::wstring> { L"regs", L"console", L"stack" }) == layout.GetFloatingPanes (L"regs"), L"between the two tabs");
+            Assert::AreEqual (std::wstring (L"console"), layout.GetFloatingActive (L"regs"), L"the one dropped is shown");
+            Assert::IsTrue   (layout.GetFloatingPanes (L"console").empty(), L"its own window is gone");
+
+            for (const DxuiPaneLayout::Floating & floating : layout.GetFloating())
+            {
+                Assert::AreEqual (std::wstring (L"mon1"), floating.monitorKey, L"on the window's monitor");
+                Assert::AreEqual (410L, floating.rectDip.right, L"at the window's place");
+            }
+        }
+
+
+        TEST_METHOD (ADockedPaneJoinsAWindowLastAndKeepsItsHome)
+        {
+            DxuiPaneLayout  layout = MakeGroupSample();
+
+
+
+            Assert::IsTrue (layout.Float (L"regs", L"mon1", RECT { 10, 20, 410, 320 }));
+            Assert::IsTrue (layout.FloatInto ({ L"console" }, L"regs", SIZE_MAX, L"console"));
+
+            Assert::IsFalse  (layout.IsDocked (L"console"));
+            Assert::IsTrue   ((std::vector<std::wstring> { L"regs", L"console" }) == layout.GetFloatingPanes (L"regs"), L"last");
+            Assert::IsTrue   (layout.DockBack (L"console"), L"it goes back where it was");
+            Assert::IsTrue   (layout.IsDocked (L"console"));
+        }
+
+
+        TEST_METHOD (FloatIntoItsOwnWindowOrNoneIsRefused)
+        {
+            DxuiPaneLayout  layout = MakeGroupSample();
+
+
+
+            Assert::IsTrue  (layout.FloatGroup ({ L"regs", L"stack" }, L"regs", L"mon1", RECT { 10, 20, 410, 320 }));
+            Assert::IsFalse (layout.FloatInto ({ L"stack" }, L"regs", 0, L"stack"), L"already a tab there");
+            Assert::IsFalse (layout.FloatInto ({ L"console" }, L"nowhere", 0, L"console"), L"no such window");
+            Assert::IsTrue  (layout.IsDocked (L"console"));
+        }
     };
 }
