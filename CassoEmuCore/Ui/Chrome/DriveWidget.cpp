@@ -310,6 +310,23 @@ void DriveWidget::PaintCompactNameRoll (IDxuiTextRenderer & text,
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetHeadFraction
+//
+//  Where a head at a quarter track is along the rail, from 0 to 1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float DriveWidget::GetHeadFraction (int quarterTrack)
+{
+    return (float) std::clamp (quarterTrack, 0, kMaxQuarterTrack) / (float) kMaxQuarterTrack;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetHeadCoreCenterX
 //
 //  Where the lit core sits along the rail for a head at a given quarter-track.
@@ -332,13 +349,7 @@ float DriveWidget::GetHeadCoreCenterX (int   quarterTrack,
                                        int   barWidthPx,
                                        float coreHalfPx)
 {
-    float  span = (float) kMaxQuarterTrack;
-    int    held = std::clamp (quarterTrack, 0, kMaxQuarterTrack);
-    float  t    = (float) held / ((span > 0.0f) ? span : 1.0f);
-
-
-
-    return (float) barLeftPx + coreHalfPx + t * ((float) barWidthPx - 2.0f * coreHalfPx);
+    return (float) barLeftPx + coreHalfPx + GetHeadFraction (quarterTrack) * ((float) barWidthPx - 2.0f * coreHalfPx);
 }
 
 

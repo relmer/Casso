@@ -483,6 +483,70 @@ public:
     }
 
 
+    //  $FF bytes of sector data with a zero bit after each, as a capture can
+    //  have, look like the track's longest sync run. The seam goes between
+    //  sectors, and the fit drops only bytes from the gaps.
+    TEST_METHOD (FitToTurn_WithALongRunOfFFInTheData_LeavesTheDataWhole)
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kGap       = 20;
+        static constexpr size_t  kFieldGap  = 6;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kRunAt     = 218;
+        static constexpr size_t  kRun       = 98;
+
+        Bits               bits;
+        RawWriteStream     stream;
+        RawWriteFit        fit;
+        std::vector<Byte>  data (kDataBytes);
+        std::vector<Byte>  field = { 0xD5, 0xAA, 0xAD };
+
+
+
+        FillRandom (data);
+        std::fill_n (data.begin() + kRunAt, kRun, (Byte) 0xFF);
+        field.insert (field.end(), data.begin(), data.end());
+
+        for (size_t i = 0; i < kSectors; i++)
+        {
+            for (size_t sync = 0; sync < kGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (Byte value : { 0xD5, 0xAA, 0x96, 0xFE, 0xAA, 0xAB, 0xAE, 0xDE, 0xAA, 0xEB })
+            {
+                AppendByte (value, 0, bits);
+            }
+
+            for (size_t sync = 0; sync < kFieldGap; sync++)
+            {
+                AppendByte (0xFF, RawWriteStream::kSyncZeros, bits);
+            }
+
+            for (size_t at = 0; at < field.size(); at++)
+            {
+                bool  isInRun = at >= kRunAt + 3 && at < kRunAt + 3 + kRun;
+
+                AppendByte (field[at], isInRun ? 1 : 0, bits);
+            }
+        }
+
+        RawWriteStream::FromBits (bits, stream);
+
+        Assert::IsTrue (stream.FitToTurn (bits.size() - 300, fit));
+        Assert::IsTrue (fit.gapSyncs > 0);
+
+        for (size_t i = 0, from = 0; i < kSectors; i++)
+        {
+            auto  found = std::search (stream.values.begin() + (ptrdiff_t) from, stream.values.end(), field.begin(), field.end());
+
+            Assert::IsTrue (found != stream.values.end(), std::format (L"sector {} has all its data", i).c_str());
+            from = (size_t) (found - stream.values.begin()) + field.size();
+        }
+    }
+
+
     static constexpr size_t  kGappedSectors = 16;
     static constexpr size_t  kAddressBytes  = 14;     // D5 AA 96, eight bytes, DE AA EB
     static constexpr size_t  kFieldBytes    = 349;    // D5 AA AD, 343 bytes, DE AA EB
@@ -1057,6 +1121,39 @@ public:
 
         Assert::AreEqual (plain.size(), written.size());
         Assert::AreEqual ((ptrdiff_t) 5, std::count (written.begin(), written.end(), (uint8_t) 1) - std::count (plain.begin(), plain.end(), (uint8_t) 1));
+    }
+
+
+    //  A no-flux erase is $00 bytes only, each with the module's zeros: no
+    //  weak-bit filler and no flux changes in the bytes the module takes. It
+    //  has the turn's cells less up to a byte, and less than a byte more, as
+    //  the module adds cells around it so that the end of the write overlaps
+    //  the start.
+    TEST_METHOD (MakeNoFluxErase_IsAllZeroBytes_PastTheTurn)
+    {
+        static constexpr size_t  kTurn      = 51200;
+        static constexpr size_t  kByteCells = RawWriteStream::kBitsPerByte + RawWriteStream::kModuleZeros;
+
+        RawWriteStream     stream;
+        std::vector<Byte>  module;
+        size_t             count = 0;
+
+
+
+        RawWriteStream::MakeNoFluxErase (kTurn, stream);
+
+        Assert::IsFalse  (stream.values.empty());
+        Assert::AreEqual (stream.values.size(), stream.zeros.size());
+        Assert::IsTrue   (stream.GetCellCount() >= kTurn + kTurn / 100, L"the erase goes 1% past the turn");
+        Assert::IsTrue   (stream.GetCellCount() < kTurn + kTurn / 100 + kByteCells, L"the erase is no more than a byte past that");
+        Assert::IsTrue   (stream.BuildModuleStream (module, count));
+        Assert::AreEqual (stream.values.size(), count);
+
+        for (size_t i = 0; i < count; i++)
+        {
+            Assert::AreEqual ((Byte) 0x00, module[i], L"a module byte of the erase");
+            Assert::AreEqual ((Byte) RawWriteStream::kModuleZeros, module[RawWriteStream::kMaxBytes + i], L"a count of zeros of the erase");
+        }
     }
 
 

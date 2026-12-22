@@ -303,7 +303,7 @@ SideNames DiskComparer::GetSideNames (const std::filesystem::path & pathA, const
 //
 //  DiskComparer::IsSectorImage
 //
-//  A .dsk, .do or .po file: sector data only, laid out on tracks by the
+//  A .dsk, .do, .po or .d13 file: sector data only, laid out on tracks by the
 //  nibblizer, so its sync, gaps, volume numbers and timing are invented.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -314,7 +314,7 @@ bool DiskComparer::IsSectorImage (const DiskAnalysis & disk)
 
 
 
-    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
+    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po || format == DiskFormat::D13;
 }
 
 

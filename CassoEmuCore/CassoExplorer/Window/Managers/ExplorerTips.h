@@ -30,6 +30,10 @@ public:
                                float maxWidthDip = DxuiTooltip::kDefaultMaxTextWidthDip);
     void  ShowHoverTipBelow   (TipOwner owner, const RECT & anchor, const std::wstring & text);
 
+    //  A notice below its anchor wherever the pointer is, for a few seconds,
+    //  as typing brings up and no pointer move takes down.
+    void  ShowNoticeBelow     (TipOwner owner, const RECT & anchor, const std::wstring & text);
+
     //  A hover tip with a link under its text, which stays up while the
     //  pointer is on it so the link can be clicked.
     void  ShowLinkTip         (TipOwner owner, const RECT & anchor, const std::wstring & text,

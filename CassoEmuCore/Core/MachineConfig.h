@@ -197,6 +197,12 @@ static constexpr uint32_t      kLanguageCardRamK      = 16;
 static constexpr const char *  kpszNoSlotClockKey    = "noSlotClock";
 static constexpr const char *  kpszAcceleratorKey    = "accelerator";    // top-level: false starts the //c Plus at 1 MHz
 
+// The memory expansion card and the slot key for its size, and the top-level
+// key for the size of the memory expansion built into the //c.
+static constexpr const char *  kpszMemoryExpansionDevice = "memory-expansion";
+static constexpr const char *  kpszMemoryKBKey           = "memoryKB";
+static constexpr const char *  kpszMemoryExpansionKBKey  = "memoryExpansionKB";
+
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
 static constexpr const char *  kpszSuperSerialCardDevice   = "super-serial-card";
@@ -215,6 +221,9 @@ static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 // moved.
 static constexpr const char *  kpszImageWriterDevice = "imagewriter";
 static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
+
+// The clock card ProDOS reads the date and time from.
+static constexpr const char *  kpszThunderClockDevice = "thunderclock";
 
 
 //
@@ -282,6 +291,8 @@ struct SlotConfig
     // The Uthernet II's settings, from the slot entry's `network` object;
     // defaults for any other device.
     NetworkCardSettings  network;
+    // The memory expansion card's size; 0 is the card's default size.
+    int                 memoryKB       = 0;
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
@@ -402,6 +413,11 @@ struct MachineConfig
     // ROM, from the document's top-level "noSlotClock". Other machines ignore it.
     bool                        noSlotClock  = true;
 
+    // The size of the memory expansion built into the //c and //c Plus, from the
+    // document's top-level "memoryExpansionKB"; 0 for none. Other machines
+    // ignore it.
+    int                         memoryExpansionKB = 0;
+
     // Whether the //c Plus starts with its accelerator on, from the document's
     // top-level "accelerator". Other machines ignore it.
     bool                        accelerator  = true;
@@ -464,8 +480,8 @@ struct MachineConfig
     }
 
 
-    // How many drive units are attached to the machine's Disk ][ card, and 0
-    // when no enabled slot holds one.
+    // How many drive units are attached to the machine's main Disk ][ card
+    // (GetDiskIiSlot), and 0 when no enabled slot has one.
     //
     // A card that declares NO ports has not been DESCRIBED yet -- it is not a
     // card with nothing plugged in -- so it reports the two connectors the
@@ -478,7 +494,7 @@ struct MachineConfig
 
         for (const SlotConfig & entry : slots)
         {
-            if (!entry.enabled || entry.device != kpszDiskIiDevice)
+            if (!entry.enabled || entry.device != kpszDiskIiDevice || entry.slot != GetDiskIiSlot())
             {
                 continue;
             }
@@ -510,6 +526,10 @@ struct MachineConfig
     // drive, and drive 2 only with a Disk IIc on the disk port; on a //c
     // Plus, the disk port's 5.25-inch drives.
     bool  IsDiskDriveAttached (int slot, int drive) const;
+
+    // The slot of the Disk ][ card the disk store's drives are connected to:
+    // slot 6's, else the first turned-on one, or 0 without one.
+    int   GetDiskIiSlot () const;
 
 
     // Every byte of RAM the machine has, in K: its regions, plus a language
@@ -543,7 +563,8 @@ struct MachineConfig
     }
 
 
-    // Attach or detach the drive on the Disk ][ card's `portIndex` connector.
+    // Attach or detach the drive on the main Disk ][ card's `portIndex`
+    // connector.
     // Returns false when the machine has no enabled Disk ][ card, or when it
     // has no such connector.
     //
@@ -556,7 +577,7 @@ struct MachineConfig
     {
         for (SlotConfig & entry : slots)
         {
-            if (!entry.enabled || entry.device != kpszDiskIiDevice)
+            if (!entry.enabled || entry.device != kpszDiskIiDevice || entry.slot != GetDiskIiSlot())
             {
                 continue;
             }

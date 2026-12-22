@@ -1474,11 +1474,12 @@ was planted.
 - Drive 2 is detached while the inspector shows it: the window shows "Drive 2
   is not attached", and "Inspect disk 2..." is unavailable until it is
   attached again.
-- A machine change to a machine with no Disk II in slot 6: the window shows
-  "This machine has no Disk II controller in slot 6" and keeps its other
-  state, and both "Inspect disk" items are unavailable.
-- A machine with a second Disk II controller in slot 5: only slot 6's drives
-  are inspected, and the drive selector's tooltip shows "Slot 6 drives only".
+- A machine change to a machine with no Disk II card: the window shows "This
+  machine has no Disk II controller" and keeps its other state, and both
+  "Inspect disk" items are unavailable.
+- A machine with Disk II cards in slots 5 and 6: all four drives are
+  inspected, and the window uses the slot in each drive's name, such as "slot 5
+  drive 1".
 - The head is on a quarter track with nothing recorded: the head marker sits
   on the empty ring and the strip shows "Nothing recorded".
 - The drive is writing a flux track: the written stretch appears within
@@ -2399,8 +2400,9 @@ was planted.
   salvage item. The same items MUST appear on each drive's right-click menu in
   the drive band, the fullscreen strip and the desk scene. They MUST be
   available with or without a disk inserted, drive 2's only while drive 2 is
-  attached, and neither when the machine has no Disk II in slot 6. Only slot
-  6's drives MUST be inspected.
+  attached, and neither when the machine has no Disk II card. With a second
+  Disk II card, the right-click menu of each of its drives MUST have an
+  "Inspect" item too.
 - **FR-061**: Casso MUST have one inspector window per disk. Opening it for a
   drive MUST bring forward the window on that drive's disk, or open a new
   one. A window opened on an empty drive MUST display "No disk in drive 1"
@@ -2483,10 +2485,10 @@ was planted.
   rules (FR-122).
 - **FR-070**: The window MUST stay open across reset, pause and machine
   changes, and after a machine change MUST show the new machine's drive. After
-  a change to a machine with no Disk II in slot 6, the window MUST show "This
-  machine has no Disk II controller in slot 6" and keep its other state. A
-  hidden or minimized window MUST do no drawing and no analysis, and when
-  shown again MUST analyze only the tracks written while it was hidden. The
+  a change to a machine with no Disk II card, the window MUST show "This
+  machine has no Disk II controller" and keep its other state. A hidden or
+  minimized window MUST do no drawing and no analysis, and when shown again
+  MUST analyze only the tracks written while it was hidden. The
   analysis that an apply, undo or redo needs (FR-100) MUST run even while the
   window is hidden or minimized.
 - **FR-071**: In Casso, the Image tab MUST describe the file as read at insert

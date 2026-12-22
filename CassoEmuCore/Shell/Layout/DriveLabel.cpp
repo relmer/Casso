@@ -26,7 +26,7 @@ std::wstring DriveLabel::GetTitle (const DeskDrive & drive, bool numbered)
 
     switch (drive.model)
     {
-        case DeskDriveModel::DiskII:        title = std::format (L"Drive {} - Disk ][", drive.drive + 1);                            break;
+        case DeskDriveModel::DiskII:        title = GetDiskIiTitle (drive);                                                          break;
         case DeskDriveModel::Disk2c:        title = GetDisk2cTitle (drive);                                                          break;
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                                                  break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                                              break;
@@ -64,6 +64,25 @@ int DriveLabel::GetSlot (const DeskDrive & drive)
 
 
     return (drive.slot == 0) ? kCSmartPortSlot : drive.slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveLabel::GetDiskIiTitle
+//
+//  With two Disk II cards, a drive number is not enough, so the slot is in the
+//  label.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveLabel::GetDiskIiTitle (const DeskDrive & drive)
+{
+    return (drive.labelSlot != 0) ? std::format (L"Disk ][ - S{},D{}", drive.labelSlot, drive.drive + 1)
+                                  : std::format (L"Drive {} - Disk ][",  drive.drive + 1);
 }
 
 
@@ -178,7 +197,7 @@ std::wstring DriveLabel::GetCaption (const DeskDrive & drive, bool numbered, uin
     switch (drive.model)
     {
         case DeskDriveModel::DiskII:
-            label  = std::format (L"Drive {}", drive.drive + 1);
+            label  = (drive.labelSlot != 0) ? std::format (L"S{},D{}", drive.labelSlot, drive.drive + 1) : std::format (L"Drive {}", drive.drive + 1);
             model  = L"Apple Disk ][";
             blocks = kFloppyBlocks;
             break;

@@ -192,6 +192,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
     ImageIdentity                      current;
     vector<Byte>                       bytes;
     DiskFormat                         fmt       = DiskFormat::Dsk;
+    MountDiagnosis                     ignored;
     ExternalChangePolicy::Situation    situation;
     string                             savePath;
 
@@ -262,7 +263,7 @@ void ExternalChangeMonitor::ApplyPendingReloadToBay (int slot, int drive)
 
     if (SUCCEEDED (hr))
     {
-        hr = DiskSourceFormat::GetSourceFormatByExtension (entry.path, fmt);
+        hr = DiskSourceFormat::ResolveFormat (entry.path, bytes, fmt, ignored);
     }
 
     if (SUCCEEDED (hr))

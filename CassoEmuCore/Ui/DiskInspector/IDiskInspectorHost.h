@@ -60,10 +60,10 @@ public:
     virtual std::shared_ptr<const DriveHeadState>  GetHeadState       (int drive) const = 0;
     virtual void                                   SetHeadStateWanted (bool isWanted)  = 0;
 
-    //  UI thread: whether a drive is attached, and whether a Disk II in a
-    //  slot other than 6 has drives outside the inspector (FR-060).
-    virtual bool  IsDriveAttached        (int drive) const { (void) drive; return true; }
-    virtual bool  HasOtherDiskController () const          { return false; }
+    //  UI thread: whether a drive is attached, and a drive in a sentence,
+    //  "drive 1" (FR-060).
+    virtual bool          IsDriveAttached (int drive) const { (void) drive; return true; }
+    virtual std::wstring  GetDriveName    (int drive) const { return std::format (L"drive {}", drive + 1); }
 
     //  UI thread: a WM_COPYDATA sent to the window, which a host can answer,
     //  and a note for the window's status band once it arrives, such as a

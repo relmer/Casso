@@ -80,6 +80,7 @@ public:
     DxuiComboBox                    & GetMachineDropdown    ()       { return m_machineDropdown; }
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
+    DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
@@ -146,6 +147,7 @@ private:
     static DxuiTreeCapabilityFlag  MapFlag            (CapabilityFlag flag);
     static std::wstring            Widen              (const std::string & narrow);
     void                           RebuildSerialPorts (SettingsPanelState & state);
+    void                           RebuildMemory      (SettingsPanelState & state);
     uint32_t                       GetCpuClockHz      () const;
     void                           ShowClockSpeeds    ();
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
@@ -186,5 +188,10 @@ private:
     std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
     std::vector<std::wstring>                                m_comPorts;
     bool                                                     m_showSerial = false;
+
+    // The //c's memory expansion size: none, then each size.
+    DxuiLabel                                                m_memoryLabel;
+    DxuiComboBox                                             m_memoryDropdown;
+    bool                                                     m_showMemory = false;
 
 };

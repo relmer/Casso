@@ -146,29 +146,73 @@ void RawWriteStream::Split (std::span<const uint8_t> bits, RawWriteStream & outS
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RawWriteStream::FindSyncs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::FindSyncs (std::vector<bool> & outSyncs) const
+{
+    constexpr size_t  kMarkBytes = 3;
+
+
+
+    size_t  count = values.size();
+
+
+
+    outSyncs.assign (count, false);
+
+    for (size_t at = 0; at < count; at++)
+    {
+        outSyncs[at] = IsSyncByte (at);
+    }
+
+    for (size_t at = 0; at < count; at++)
+    {
+        if (!IsDataProlog (at))
+        {
+            continue;
+        }
+
+        for (size_t i = 0; i < s_kDataBytes; i++)
+        {
+            outSyncs[(at + kMarkBytes + i) % count] = false;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RawWriteStream::FindSyncRun
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool RawWriteStream::FindSyncRun (size_t & outAt, size_t & outLength) const
 {
-    size_t  count = values.size();
+    size_t             count = values.size();
+    std::vector<bool>  syncs;
 
 
 
     outAt     = 0;
     outLength = 0;
 
+    FindSyncs (syncs);
+
     for (size_t at = 0; at < count; at++)
     {
         size_t  run = 0;
 
-        if (!IsSyncByte (at) || IsSyncByte ((at + count - 1) % count))
+        if (!syncs[at] || syncs[(at + count - 1) % count])
         {
             continue;
         }
 
-        while (run < count && IsSyncByte ((at + run) % count))
+        while (run < count && syncs[(at + run) % count])
         {
             run++;
         }
@@ -743,11 +787,14 @@ void RawWriteStream::FitAtSeam (size_t cells, size_t bestAt, size_t bestRun, boo
 
 bool RawWriteStream::DropGapFiller (size_t first, size_t end, size_t & ioTotal)
 {
-    size_t  bestAt    = 0;
-    size_t  bestSpare = 0;
-    size_t  at        = first;
+    size_t             bestAt    = 0;
+    size_t             bestSpare = 0;
+    size_t             at        = first;
+    std::vector<bool>  gapSyncs;
 
 
+
+    FindSyncs (gapSyncs);
 
     while (at < end)
     {
@@ -758,12 +805,14 @@ bool RawWriteStream::DropGapFiller (size_t first, size_t end, size_t & ioTotal)
         size_t  plainSpare = 0;
         size_t  syncSpare  = 0;
 
-        while (at + run < end && values[at + run] == values[at] && zeros[at + run] <= kSyncZeros)
+        //  A byte with zero bits after it inside a sector's data isn't a
+        //  sync byte (FindSyncs), and ends the run.
+        while (at + run < end && values[at + run] == values[at] && (gapSyncs[at + run] || zeros[at + run] == 0))
         {
-            size_t &  firstAt = IsSyncByte (at + run) ? syncAt : plainAt;
+            size_t &  firstAt = gapSyncs[at + run] ? syncAt : plainAt;
 
             firstAt = std::min (firstAt, at + run);
-            syncs  += IsSyncByte (at + run) ? 1 : 0;
+            syncs  += gapSyncs[at + run] ? 1 : 0;
             run++;
         }
 
@@ -982,6 +1031,35 @@ void RawWriteStream::MakeErase (size_t cells, RawWriteStream & outStream)
         outStream.values.push_back (end ? s_kEraseEnd : s_kSyncValue);
         outStream.zeros.push_back  (end ? (Byte) 0 : (Byte) kSyncZeros);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RawWriteStream::MakeNoFluxErase
+//
+//  The module omits the self-sync bytes around a stream that starts with a
+//  0, so the turn has no flux changes but those of the write current turned
+//  on and off.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void RawWriteStream::MakeNoFluxErase (size_t cells, RawWriteStream & outStream)
+{
+    constexpr size_t  kByteCells = kBitsPerByte + kModuleZeros;
+
+
+
+    size_t  length = cells + cells * s_kEraseExtra / 100;
+    size_t  count  = (length + kByteCells - 1) / kByteCells;
+
+
+
+    outStream.values.assign (count, (Byte) 0);
+    outStream.zeros.assign  (count, (Byte) kModuleZeros);
 }
 
 

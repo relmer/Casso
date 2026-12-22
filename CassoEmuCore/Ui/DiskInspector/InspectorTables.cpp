@@ -1273,6 +1273,7 @@ std::wstring InspectorTables::FormatImageFormat (const ImageDetails & image)
         case DiskFormat::Po:  text = L"ProDOS-order sector image";                                                      break;
         case DiskFormat::Nib: text = L"Nibble image";                                                                   break;
         case DiskFormat::App: text = L"Trackstar image";                                                                break;
+        case DiskFormat::D13: text = L"13-sector image";                                                                break;
         default:              text = L"DOS-order sector image";                                                         break;
     }
 

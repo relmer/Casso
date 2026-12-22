@@ -672,7 +672,7 @@ public:
         auto  session = rig.Run();
 
         Assert::IsTrue (rig.io.files["C:\\Box\\0001.woz"] == rig.link.rawWoz, L"The image is the capture");
-        Assert::IsTrue (rig.io.files["C:\\Box\\0001.woz.reads"] == rig.link.rawReads, L"The reads are beside it");
+        Assert::IsTrue (rig.io.files["C:\\Box\\0001.reads"] == rig.link.rawReads, L"The reads are beside it");
         Assert::AreEqual ((size_t) 1, session->GetManifest().GetRows().size(), L"The reads have no row");
         Assert::AreEqual (std::string ("weak 3, 11"), session->GetManifest().GetRows()[0].marks, L"The row has the capture's marks");
         Assert::IsTrue (rig.link.noted == std::vector<std::string> { "C:\\Box\\0001.woz" }, L"The image is noted for the boot check");
@@ -1269,7 +1269,7 @@ public:
                         L"The Apple's screen has the capture while it runs");
         Assert::IsTrue (session->GetScreen().maps[0].empty(), L"No map of bad sectors");
         Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.woz.unreadable.txt"), L"No list of unreadable sectors");
-        Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.woz.reads"), L"No reads file when the link has no reads");
+        Assert::IsFalse (rig.io.files.contains ("C:\\Box\\0001.reads"), L"No reads file when the link has no reads");
 
         FullSendSnapshot  snapshot = rig.status.GetSnapshot();
 
@@ -1526,9 +1526,9 @@ public:
         Assert::AreEqual (std::string ("D1: Sent 0002"), session->GetScreen().GetRows()[3]);
     }
 
-    //  A blank disk sent with its drive's key is captured raw too, as what
-    //  reads as blank may have more than its sectors.
-    TEST_METHOD (Session_DriveKey_CapturesABlankDiskRaw)
+    //  A blank disk sent with its drive's key is saved as its sectors: INIT
+    //  rewrites every track, so a raw capture finds nothing more.
+    TEST_METHOD (Session_DriveKey_SavesABlankDiskAsSectors)
     {
         Rig  rig;
 
@@ -1538,7 +1538,8 @@ public:
 
         rig.Run();
 
-        Assert::IsTrue (rig.link.captures == std::vector<int> { 1 });
+        Assert::IsTrue (rig.link.captures.empty(), L"no raw capture");
+        Assert::IsTrue (rig.Files() == std::vector<std::string> ({ "0001.dsk", "manifest.fullsend" }));
     }
 
     //  A raw capture started on the PC skips the sector read, whatever the

@@ -3,10 +3,13 @@
 #include "Devices/Printer/PrinterViewport.h"
 #include "Devices/Printer/RgbaImage.h"
 #include "PrinterPaperView.h"
+#include "PrinterStatusBand.h"
+#include "PrinterToolbar.h"
 
 
 struct CassoTheme;
 class  PrintRaster;
+class  PrinterChromeFocus;
 class  PrinterWorker;
 class  Printer3DScene;
 
@@ -22,7 +25,8 @@ class  Printer3DScene;
 //  printer's output and doubles as print preview (FR-020): a live ~1-page
 //  viewport (FR-033) follows the print head as printing proceeds -- earlier
 //  pages scroll out of view as if folded into the tray -- with a toolbar to
-//  finish (deliver to the configured destination), copy, discard, or refresh.
+//  print, save, copy, feed a page or discard, and a status bar with the
+//  printer's state, the page and the zoom.
 //
 //  The viewport is the pure PrinterViewport state machine; per frame the shell
 //  calls RefreshLive, which snapshots ONLY the visible row span from the drain
@@ -72,7 +76,15 @@ public:
     // easing. The shell forces a present each frame while true so the motion
     // runs at the present rate instead of stepping on the idle loop's coarse
     // sleep tick (which a print with a static guest screen would otherwise hit).
-    bool     NeedsAnimationFrame () const { return m_sweeping || m_panZoomEasing || m_printingActive; }
+    bool     NeedsAnimationFrame () const
+    {
+        return m_sweeping || m_panZoomEasing || m_printingActive || (m_compass != nullptr && m_compass->WantsTick());
+    }
+
+    // Whether the 3D printer is visible: true in the theme with the desk's 3D
+    // peripherals, false elsewhere, where the window draws the paper flat.
+    // Called every frame; a change swaps the view at once.
+    void     SetShow3D (bool show3D);
 
     // Paced carriage position for the printer audio (Option A / FR-034): a
     // monotonic revealed-dot counter, the within-line sweep column (both in
@@ -108,6 +120,12 @@ public:
     void     SetOnDiscard  (ActionFn fn) { m_onDiscard  = std::move (fn); }
     void     SetOnFormFeed (ActionFn fn) { m_onFormFeed = std::move (fn); }
 
+    // Called after the window hides, so the shell can save its placement.
+    void     SetOnHidden   (ActionFn fn) { m_onHidden   = std::move (fn); }
+
+    // The printer's state for the status bar and its light.
+    void     SetPrinterStatus (PrinterStatus status) { m_statusBand.SetStatus (status); }
+
     void     Layout (const RECT          & boundsDip,
                      const DxuiDpiScaler & scaler) override;
 
@@ -115,22 +133,25 @@ public:
                      IDxuiTextRenderer   & text,
                      const IDxuiTheme    & theme) override;
 
-    // Wheel scrolls the viewport back through earlier pages (FR-033); all
-    // other mouse input flows to the toolbar buttons as before.
+    // Wheel scrolls the viewport back through earlier pages (FR-033); a drag
+    // turns the 3D camera or scrolls the flat paper; other mouse input goes
+    // to the compass, the toolbar and the zoom control.
     bool     OnMouse (const DxuiMouseEvent & ev) override;
 
-    // Up/Down/PageUp/PageDown scroll the viewport; Escape hides the preview.
+    // Tab moves focus through the toolbar, the zoom control and the compass;
+    // Up/Down/PageUp/PageDown/Home/End scroll the viewport; Escape hides the
+    // preview.
     bool     OnKey   (const DxuiKeyEvent   & ev) override;
 
 protected:
-    void     OnCreate () override;
+    void     OnCreate      () override;
+    void     OnWindowClose () override;
 
 private:
     // Chrome band geometry, in dip. Create sizes the window from these and
-    // Layout places the bands with them, so the two cannot drift apart.
+    // Layout places the bands with them, so the two cannot drift apart. The
+    // toolbar band is at the top and the status band at the bottom.
     static constexpr int  kPadDip      = 10;
-    static constexpr int  kToolbarHDip = 46;   // top and bottom button bands
-    static constexpr int  kHintHDip    = 36;   // two lines of the wrapping hint
     static constexpr int  kCaptionHDip = DxuiCaptionBar::kCaptionHeightDip;
 
     static constexpr int  kPreferredWidthDip = 560;
@@ -146,16 +167,17 @@ private:
     // beyond what that takes.
     //
     //   paper width  at min width = kMinWidthDip - 2 * kPadDip
-    //   paper height              = H - caption - 2 * toolbar - hint
+    //   paper height              = H - caption - toolbar - status bar
     //
-    static constexpr int  kPaperSquareDip     = kMinWidthDip - 2 * kPadDip;
-    static constexpr int  kPreferredHeightDip = kPaperSquareDip
-                                                + kCaptionHDip
-                                                + 2 * kToolbarHDip
-                                                + kHintHDip;
+    static constexpr int  kPaperSquareDip = kMinWidthDip - 2 * kPadDip;
 
-    void     ShowBlankSheet ();
-    void     UpdateTooltip  (int x, int y);
+    static int  GetPreferredHeightDip ();
+
+    void     ShowBlankSheet    ();
+    void     HideWindow        ();
+    void     DispatchCommand   (PrinterCommandId id);
+    void     PushBackdropColor ();
+    void     UpdateTooltip     (int x, int y);
 
     // Push the pan/zoom transform to the 3D scene and refresh the zoom chrome
     // (per-frame; the pan/zoom state itself lives in m_panZoom). Also refreshes
@@ -168,6 +190,24 @@ private:
 
     static DxuiPanZoom::Config  GetPanZoomConfig ();
 
+    // The view: the 3D scene when it exists and is enabled, else the flat paper.
+    bool     Is3DShown         () const { return m_show3D && m_scene != nullptr; }
+    void     ApplyPresentation ();
+    void     PushCanvas        ();
+    void     LayoutCompass     ();
+    void     WireCompass       ();
+
+    // The camera: a turn by a yaw and a pitch, and the reset of the whole
+    // view, orbit, zoom, pan and scroll.
+    void     OrbitBy           (float yawRad, float pitchRad);
+    void     ResetView         ();
+    float    GetOrbitRadPerPx  () const;
+
+    // Pointer gestures over the paper area, and the drags they begin.
+    bool     OnPaperGesture    (const DxuiMouseEvent & ev);
+    bool     OnDragMouse       (const DxuiMouseEvent & ev);
+    void     ScrollToEnd       (bool toStart);
+
     void     RenderSpan     (const PrintRaster & spanRaster, int firstAbsRow, int lastAbsRow,
                              int dirtyFromAbs, int revealBandTopAbs, int revealLoDots, int revealHiDots);
     void     ComposeCanvas  (const RgbaImage * content, int contentFirstAbsRow, int bottomAbsRow,
@@ -175,34 +215,27 @@ private:
 
     static int64_t  GetNowMs ();
 
-    // Fanfold-paper furniture helpers (panel-only): the hole / perforation
-    // phase modulus, the perforation-dash pixel darken, and the embedded
-    static int          FloorMod         (int a, int m);
-    static void         DarkenPerf       (uint32_t & px);
-
     const CassoTheme  * m_theme   = nullptr;
 
     PrinterPaperView  * m_paper    = nullptr;
 
-    // Top toolbar: document actions (Print / Save / Copy -- all
-    // non-destructive) on the left, the zoom cluster on the right.
-    DxuiButton  * m_print     = nullptr;
-    DxuiButton  * m_saveAs    = nullptr;
-    DxuiButton  * m_copy      = nullptr;
-    DxuiButton  * m_zoomOut   = nullptr;
-    DxuiButton  * m_zoomReset = nullptr;
-    DxuiButton  * m_zoomIn    = nullptr;
+    // The window's chrome: the command strip along the top, the status bar
+    // along the bottom, and the keyboard focus across both.
+    PrinterToolbar                      m_toolbar;
+    PrinterStatusBand                   m_statusBand;
+    std::unique_ptr<PrinterChromeFocus> m_focus;
 
-    // Bottom row: paper handling (Form feed advances a page; Discard is the
-    // one destructive tear-off).
-    DxuiButton        * m_formFeed = nullptr;
-    DxuiButton        * m_discard  = nullptr;
+    // The scene compass over the 3D printer, at the paper area's bottom
+    // right, and the scaler its focus ring is drawn with.
+    DxuiOrbitControl                  * m_compass = nullptr;
+    DxuiDpiScaler                       m_scaler;
 
     ActionFn            m_onPrint;
     ActionFn            m_onSaveAs;
     ActionFn            m_onCopy;
     ActionFn            m_onDiscard;
     ActionFn            m_onFormFeed;
+    ActionFn            m_onHidden;
 
     // The reusable pan + zoom controller (FR-027 zoom is preview-only chrome).
     // Owns the eased vertical scroll position (panY, in native rows), the
@@ -211,13 +244,13 @@ private:
     // two-finger pan. m_viewport is the follow-mode policy layered on its panY.
     DxuiPanZoom         m_panZoom;
 
-    // Last zoom target pushed to the button chrome, so the label / enabled
-    // states only refresh when the zoom actually changes (not every frame).
+    // Last zoom target pushed to the status bar's zoom control, so it only
+    // refreshes when the zoom actually changes (not every frame).
     float               m_zoomChromeSynced = -1.0f;
 
-    // Hover tooltips for the toolbar (disabled buttons explain WHY they are
-    // disabled), plus the guest-activity clock that drives the Form feed
-    // button's enabled state: feeding mid-print would interleave a page
+    // Hover tooltips for the toolbar (a disabled entry's tip is the reason
+    // it is disabled), plus the guest-activity clock that drives the Form feed
+    // entry's enabled state: feeding mid-print would interleave a page
     // break into the guest's stream, so it only arms once the print idles.
     DxuiTooltip         m_tooltip;
     int64_t             m_lastActivityChangeMs = 0;
@@ -301,7 +334,22 @@ private:
     // fallback. unique_ptr so this header stays free of the scene's D3D types.
     std::unique_ptr<Printer3DScene>   m_scene;
     RECT                              m_paperRectPx = {};
+    bool                              m_show3D      = true;
 
-    RECT                    m_hintRect         = {};
-    float                   m_hintFontPx       = 12.0f;
+    // A view swap re-renders the visible span on the next refresh.
+    bool                              m_forceRender = false;
+
+    // The camera orbit, and the left drag that turns it: armed by the press,
+    // an orbit once it travels past the slop, absolute from the press.
+    float                             m_orbitYaw        = 0.0f;
+    float                             m_orbitPitch      = 0.0f;
+    bool                              m_orbitArmed      = false;
+    bool                              m_orbitDragging   = false;
+    POINT                             m_orbitStartPx    = {};
+    float                             m_orbitStartYaw   = 0.0f;
+    float                             m_orbitStartPitch = 0.0f;
+
+    // The left drag that scrolls the flat paper.
+    bool                              m_scrollDragging  = false;
+    POINT                             m_scrollLastPx    = {};
 };

@@ -14,6 +14,7 @@
 #include "Devices/Disk/DriveImageRule.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/FloppyDiskHistory.h"
+#include "Devices/Disk/WriteProtectChange.h"
 #include "Shell/BootDriveRule.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/DiskPortChainRule.h"
@@ -123,6 +124,12 @@ bool EmulatorShell::InsertInDrive (const DriveAddress & address, ReceivingDriveK
     if (kind == ReceivingDriveKind::HardDisk)
     {
         ChangeHardDiskImage (address.slot, address.drive, label, path);
+        return true;
+    }
+
+    if (kind != ReceivingDriveKind::Floppy525)
+    {
+        m_disks->MountCardFloppy (address.slot, address.drive, path);
         return true;
     }
 
@@ -991,7 +998,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 {
     const EmulatorCommands          & commands = m_chrome->m_mainMenu.GetCommands();
     std::vector<DxuiPopupMenuItem>    items;
-    bool                              isDiskIi = (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c);
+    bool                              isDiskIi = DeskDrivePlan::IsMainDiskII (drive);
     int                               menu     = isDiskIi ? m_disks->GetMenuIndex (drive.drive) : -1;
     bool                              isFirst  = (menu == 0);
     std::string                       device;
@@ -1015,7 +1022,11 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         items.push_back (DxuiPopupMenuItem::ForSeparator());
     }
 
-    if (menu >= 0)
+    if (ShellDeskScene::IsSecondDiskII (drive))
+    {
+        AddSecondDiskIiRows (drive, items);
+    }
+    else if (menu >= 0)
     {
         static constexpr int  s_kInsert[]    = { IDM_DISK_INSERT1,    IDM_DISK_INSERT2,    IDM_DISK_INSERT3    };
         static constexpr int  s_kEject[]     = { IDM_DISK_EJECT1,     IDM_DISK_EJECT2,     IDM_DISK_EJECT3     };
@@ -1025,7 +1036,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         static constexpr int  s_kThumbnail[] = { IDM_DISK_THUMBNAIL1, IDM_DISK_THUMBNAIL2, IDM_DISK_THUMBNAIL3 };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInsert[menu]),    L"&Insert disk...")));
-        AddSwapDiskRow (drive, true, items);
+        AddSwapDiskRow (drive, items);
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kEject[menu]),     L"&Eject disk")));
         auto  wp = std::make_shared<DxuiCommand> (*commands.Find (s_kWp[menu]));
 
@@ -1060,11 +1071,11 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         insert->label    = L"&Insert disk...";
         insert->dispatch = [this, drive, isDiskIi] () { isDiskIi ? m_disks->BrowseForDisk (drive.drive) : m_scene->BrowseDeskDrive (drive); };
         eject->label     = L"&Eject disk";
-        eject->dispatch  = [this, drive] () { m_disks->Eject (drive.slot, drive.drive); };
+        eject->dispatch  = [this, drive] () { m_disks->EjectDeskDrive (drive); };
         eject->isEnabled = [this, drive, isDiskIi] () { return isDiskIi ? !m_disks->GetMountedImagePath (drive.drive).empty() : !m_scene->GetDriveImagePath (drive).empty(); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (insert));
-        AddSwapDiskRow (drive, false, items);
+        AddSwapDiskRow (drive, items);
         items.push_back (DxuiPopupMenuItem::ForCommand (eject));
 
         if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive ||
@@ -1110,6 +1121,74 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
     }
 
     DxuiContextMenu::Show (*m_host, x, y, std::move (items));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::AddSecondDiskIiRows
+//
+//  The Disk menu's commands for one of the main Disk II's drives, for a drive
+//  on a second Disk II card. The Disk menu doesn't list that card's drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AddSecondDiskIiRows (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
+{
+    auto                      hasDisk   = [this, drive] () { return !m_scene->GetDriveImagePath (drive).empty(); };
+    int                       index     = m_inspectorHost.GetDriveIndex (drive.slot, drive.drive);
+    const EmulatorCommands  & commands  = m_chrome->m_mainMenu.GetCommands();
+    auto                      insert    = std::make_shared<DxuiCommand>();
+    auto                      eject     = std::make_shared<DxuiCommand>();
+    auto                      protect   = std::make_shared<DxuiCommand>();
+    auto                      salvage   = std::make_shared<DxuiCommand> (*commands.Find (IDM_DISK_SALVAGE1));
+    auto                      inspect   = std::make_shared<DxuiCommand>();
+    auto                      thumbnail = std::make_shared<DxuiCommand>();
+    auto                      realSpeed = std::make_shared<DxuiCommand>();
+
+
+
+    insert->label    = L"&Insert disk...";
+    insert->dispatch = [this, drive] () { m_scene->BrowseDeskDrive (drive); };
+
+    eject->label     = L"&Eject disk";
+    eject->dispatch  = [this, drive] () { m_disks->EjectDeskDrive (drive); };
+    eject->isEnabled = hasDisk;
+
+    protect->label     = L"&Write-protect disk";
+    protect->dispatch  = [this, drive] () { m_cpuManager.PostCommand ((drive.drive == 0) ? IDM_DISK_WP1 : IDM_DISK_WP2, std::to_string (drive.slot)); };
+    protect->isEnabled = [this, drive] () { return m_disks->IsWriteProtectToggleOffered (drive.slot, drive.drive); };
+
+    if (hasDisk())
+    {
+        protect->label = WriteProtectChange::GetMenuLabel (m_scene->IsDriveWriteProtected (drive), fs::path (m_scene->GetDriveImagePath (drive)).filename().wstring());
+    }
+
+    salvage->dispatch  = [this, drive] () { m_disks->RunSalvageFlow (drive.slot, drive.drive); };
+    salvage->isEnabled = [this, drive] () { return m_disks->IsSalvageOffered (drive.slot, drive.drive); };
+
+    inspect->label    = L"Inspect &disk...";
+    inspect->dispatch = [this, index] () { OpenDiskInspector (index); };
+
+    thumbnail->label     = L"Save screenshot as the disk's thu&mbnail";
+    thumbnail->dispatch  = [this, index] () { SetDiskThumbnail (index); };
+    thumbnail->isEnabled = hasDisk;
+
+    realSpeed->label     = L"Load at &real speed";
+    realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::FiveQuarterInch, drive.slot, drive.drive); };
+    realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::FiveQuarterInch, drive.slot, drive.drive); };
+    realSpeed->isEnabled = hasDisk;
+
+    items.push_back (DxuiPopupMenuItem::ForCommand (insert));
+    AddSwapDiskRow (drive, items);
+
+    for (const std::shared_ptr<DxuiCommand> & row : { eject, protect, salvage, inspect, thumbnail, realSpeed })
+    {
+        items.push_back (DxuiPopupMenuItem::ForCommand (row));
+    }
 }
 
 
@@ -1173,11 +1252,12 @@ void EmulatorShell::FindPortDrive (const DeskDrive & drive, std::string & outDev
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, bool isSlot6, std::vector<DxuiPopupMenuItem> & items)
+void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items)
 {
     FloppyDiskHistory  & history   = m_disks->GetFloppyHistory();
-    int                  slot      = isSlot6 ? 6 : drive.slot;
-    std::string          mounted   = isSlot6 ? m_machine.GetDiskStore().GetSourcePath (6, drive.drive) : m_scene->GetDriveImagePath (drive);
+    bool                 isDiskIi  = DeskDrivePlan::IsDiskII (drive.model);
+    int                  slot      = ShellDisks::GetHistorySlot (isDiskIi ? FloppyMedium::FiveQuarterInch : FloppyMedium::ThreePointFiveInch, drive.slot);
+    std::string          mounted   = isDiskIi ? m_machine.GetDiskStore().GetSourcePath (drive.slot, drive.drive) : m_scene->GetDriveImagePath (drive);
     std::string          candidate;
     std::wstring         path;
     std::wstring         label;
@@ -1194,7 +1274,7 @@ void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, bool isSlot6, std::
         return;
     }
 
-    path  = isSlot6 ? fs::path (candidate).wstring() : TextEncoding::Utf8ToWide (candidate);
+    path  = isDiskIi ? fs::path (candidate).wstring() : TextEncoding::Utf8ToWide (candidate);
     label = L"Insert " + fs::path (path).filename().wstring();
 
     //  A file name's ampersands are text, not the row's access key.
@@ -1204,9 +1284,9 @@ void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, bool isSlot6, std::
     }
 
     swap->label    = label;
-    swap->dispatch = [this, slot, drive, path] ()
+    swap->dispatch = [this, drive, path] ()
     {
-        HRESULT  hr = m_disks->Mount (slot, drive.drive, path);
+        HRESULT  hr = m_disks->MountInDeskDrive (drive, path);
 
 
 

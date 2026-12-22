@@ -54,7 +54,7 @@ bool BootDriveRule::TryFindDriveToFill (const MachineConfig & config, bool hasBu
 
 
 
-        if (slot->device == kpszDiskIiDevice && slot->slot == kDiskIiSlot)
+        if (slot->device == kpszDiskIiDevice && slot->slot == config.GetDiskIiSlot())
         {
             outDrive.drive = DeskDrive { DeskDriveModel::DiskII, kDiskIiSlot, 0 };
             return !hasSavedDisk1;
