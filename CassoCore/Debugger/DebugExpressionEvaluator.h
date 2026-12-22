@@ -155,6 +155,9 @@ public:
                                       int32_t                       & value,
                                       std::string                   & error);
 
+    //  A, X, Y, P, S or PC, in either case.
+    static bool     IsRegisterLetter (const std::string & name);
+
 private:
     struct OperatorSpelling
     {

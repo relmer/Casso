@@ -816,7 +816,8 @@ at the first hit.
 An expression has `+ - * / %`, `& | ^ ~`, the shifts `<< >>`, `! && ||`, the
 comparisons `== != < > <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
 typed in a dialog reads numbers as the console's mode does. A register is
-`A`, `X`, `Y`, `P`, `S` or `PC`, and a symbol is its address; `*addr` is the
+`A`, `X`, `Y`, `P`, `S` or `PC`, in either case, whether or not a symbol or a C
+variable has the same name; a symbol is its address; `*addr` is the
 byte at an address, and `<` and `>` before a value are its low and high byte.
 After a value, `.b` is the byte at that address and `.w` the word there, as in
 a watch, so `count.b == 5` compares the byte at `count`. A watch also takes
@@ -829,7 +830,7 @@ BP COUT IF *FB == 0
 ```
 
 While a C program's debug info is loaded, a condition that has a C variable
-in it is a C expression, with C's numbers and operators: see
+in it, other than a register letter alone, is a C expression, with C's numbers and operators: see
 [C conditions](#c-conditions).
 
 ### Breakpoint name
@@ -2221,10 +2222,18 @@ set. It can't check scope: a local is in scope only where the breakpoint
 stops, so the dialog accepts a local's name. With no C debug info loaded, a C
 name is an unknown symbol, which is an error in the dialog.
 
+In a condition, `a`, `x`, `y`, `p`, `s` and `pc` alone are the registers, even
+when the program has a variable of that name, so `IF x == 5` tests the X
+register. For the variable, write what only C reads: `p->x`, `a[2]`, or a cast,
+as in `IF (int) x == 5`.
+
 A C condition is evaluated against the innermost frame at each hit. A false one
-neither stops the machine nor counts a hit. One that can't be evaluated, such
-as a variable out of scope, stops the program with the reason, so the stop line
-ends with `IF <condition> can't be evaluated: <reason>`.
+neither stops the machine nor counts a hit. Nor does one with a variable that
+isn't in scope there, and the console has one message for the breakpoint:
+`Breakpoint #3 didn't stop: IF count > 5 can't be evaluated: 'count' isn't in scope here.`
+One that can't be evaluated for another reason, such as a division by zero,
+stops the program, and the stop line ends with
+`IF <condition> can't be evaluated: <reason>`.
 
 ### Stepping and the call stack in C
 

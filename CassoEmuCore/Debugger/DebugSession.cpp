@@ -5,6 +5,7 @@
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CommandModeHelp.h"
@@ -1162,8 +1163,9 @@ bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
 
 bool DebugSession::IsCExpression (const std::string & text) const
 {
-    uint64_t  revision = GetFiles().GetFilesRevision();
-    auto      found    = m_cExpressions.end();
+    uint64_t                           revision = GetFiles().GetFilesRevision();
+    std::shared_ptr<const CDebugInfo>  info;
+    auto                               found    = m_cExpressions.end();
 
 
 
@@ -1177,7 +1179,8 @@ bool DebugSession::IsCExpression (const std::string & text) const
 
     if (found == m_cExpressions.end())
     {
-        found = m_cExpressions.emplace (text, CSessionWatches::IsCExpression (*this, text)).first;
+        info  = GetFiles().GetCDebugInfo();
+        found = m_cExpressions.emplace (text, info != nullptr && CExpressionParser::IsCCondition (*info, text)).first;
     }
 
     return found->second;

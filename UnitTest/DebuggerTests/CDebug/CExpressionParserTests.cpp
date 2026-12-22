@@ -200,5 +200,32 @@ namespace DebuggerTests
             Assert::IsFalse (CExpressionParser::HasCVariable (*info, "@A"));
             Assert::IsFalse (CExpressionParser::HasCVariable (*info, "COUT"));
         }
+
+
+
+        //  A register letter alone in a condition is the register, though the
+        //  program has a variable of that name. A member, an element or a cast
+        //  is only in C, and another C variable makes the whole condition C.
+        TEST_METHOD (ARegisterLetterAloneIsNotACCondition)
+        {
+            std::shared_ptr<CDebugInfo>  info = MakeInfo();
+
+
+
+            for (const char * name : { "a", "x", "y", "s", "p", "pc", "X" })
+            {
+                info->variables.push_back ({ .name = name });
+            }
+
+            for (const char * text : { "x == 5", "X == 5", "a >= 80 && y != 0", "x.b == 1", "p.c && a == 1", "*x == 4", "s", "pc == 300", "10 + 5" })
+            {
+                Assert::IsFalse (CExpressionParser::IsCCondition (*info, text), TextEncoding::NarrowToWide (text).c_str());
+            }
+
+            for (const char * text : { "p->x == 3", "s.count == 3", "a[2] == 3", "(int) x == 5", "bounces > 10", "x > bounces" })
+            {
+                Assert::IsTrue (CExpressionParser::IsCCondition (*info, text), TextEncoding::NarrowToWide (text).c_str());
+            }
+        }
     };
 }

@@ -52,6 +52,9 @@ struct Breakpoint
     // its line number in first.
     std::string                   basicName;
 
+    // Whether the message that the condition can't be evaluated was written.
+    bool                          isFailureLogged = false;
+
     // True when an execution breakpoint stops before the instruction at pc.
     bool  IsExecutionAt (Word pc) const { return (pc >= first && pc <= last) || std::ranges::contains (moreAddresses, pc); }
 
@@ -144,6 +147,10 @@ public:
     //  and written in hex, or as {?expression} when it can't be.
     static std::string  FormatLog (int id, const std::string & log, const IDebugExpressionContext & context);
 
+    //  The message for a breakpoint that didn't stop because its condition
+    //  couldn't be evaluated.
+    static std::string  FormatFailure (int id, const std::string & condition, const std::string & error);
+
     bool  HasEnabledStopCondition () const;
     bool  IsAddressHit            (Word pc) const { return m_addressBits[pc]; }
 
@@ -221,7 +228,8 @@ private:
     std::vector<Breakpoint>   m_entries;
     std::vector<std::string>  m_logs;
 
-    void  NoteLog (const Breakpoint & entry, const IDebugExpressionContext & context);
+    void  NoteLog     (const Breakpoint & entry, const IDebugExpressionContext & context);
+    void  NoteFailure (Breakpoint & entry, const std::string & error);
     std::vector<bool>         m_addressBits = std::vector<bool> (kAddressCount, false);
     std::optional<int32_t>    m_lastConditionValue;
     std::string               m_lastConditionError;

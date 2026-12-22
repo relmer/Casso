@@ -135,6 +135,10 @@ public:
     //  a C variable of the program.
     static bool  HasCVariable (const CDebugInfo & info, const std::string & text);
 
+    //  Whether a breakpoint condition is a C expression: it has a C variable
+    //  in it that isn't a bare register letter, or only C's grammar reads it.
+    static bool  IsCCondition (const CDebugInfo & info, const std::string & text);
+
 private:
     struct Token
     {
@@ -180,6 +184,8 @@ private:
     bool  TryReadRegister   (size_t & pos, Token & token, std::string & error) const;
     void  ReadPunctuator    (size_t & pos, Token & token) const;
     bool  IsVariableName    (const std::string & name) const;
+    bool  IsVariableAt      (size_t index) const;
+    bool  IsRegisterAt      (size_t index) const;
 
     bool  TryParseBinary    (int precedence, int & node, std::string & error);
     bool  TryParseUnary     (int & node, std::string & error);

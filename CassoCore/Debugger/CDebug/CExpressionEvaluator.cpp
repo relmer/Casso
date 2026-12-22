@@ -232,7 +232,8 @@ bool CExpressionEvaluator::TryEvaluateName (const CExpressionNode & node, CValue
 
     if (!node.file.empty() || IsProgramVariable (node.name))
     {
-        error = notInScope;
+        error          = notInScope;
+        m_isOutOfScope = true;
         return false;
     }
 

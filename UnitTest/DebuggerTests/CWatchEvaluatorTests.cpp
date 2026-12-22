@@ -302,12 +302,13 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("'pos' isn't in scope here"), evaluator.Evaluate ("pos.x + 1")[0].value);
             Assert::IsTrue   (evaluator.Evaluate ("pos.x + 1")[0].isError);
-            Assert::AreEqual (E_FAIL, evaluator.EvaluateNumber ("b->y == 3", number, error));
+            Assert::AreEqual (IDebugExpressionContext::kNotInScope, evaluator.EvaluateNumber ("b->y == 3", number, error));
             Assert::AreEqual (std::string ("'b' isn't in scope here"), error);
             Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("bounces == 7", number, error));
             Assert::AreEqual ((int64_t) 1, number);
             Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("COUT + bounces", number, error));
             Assert::AreEqual ((int64_t) 0x123B, number);
+            Assert::AreEqual (E_FAIL, evaluator.EvaluateNumber ("bounces / 0", number, error), L"any other failure");
         }
 
 

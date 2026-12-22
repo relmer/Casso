@@ -56,7 +56,9 @@ bool ConditionContext::IsMet (
 //  ConditionContext::IsMet
 //
 //  A condition with a C variable in it is evaluated as C. One that fails
-//  is met, so the program stops with the reason in error. A condition that
+//  is met, so the program stops with the reason in error. One whose variable
+//  isn't in scope is not met, or a breakpoint would stop at every hit outside
+//  the variable's function, and error has the reason. A condition that
 //  only C's grammar accepts, with no C variable of the loaded program in it,
 //  cannot be evaluated: the C debug information it was written for is not
 //  loaded, or was turned off when the program changed. It is met too, with
@@ -101,7 +103,7 @@ bool ConditionContext::IsMet (
 
         if (FAILED (hr))
         {
-            return true;
+            return hr != kNotInScope;
         }
 
         result = evaluated;
@@ -215,7 +217,8 @@ bool ConditionContext::TryPeek (Word address, Byte & value) const
 //  ConditionContext::TryResolveSymbol
 //
 //  ACCESS and VALUE come first, where the hit provides them, so a program
-//  symbol of either name cannot hide them.
+//  symbol of either name cannot hide them. A register letter is always the
+//  register: a C global called `x` is a symbol too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -233,7 +236,7 @@ bool ConditionContext::TryResolveSymbol (const std::string & name, Word & addres
         return true;
     }
 
-    return m_inner.TryResolveSymbol (name, address);
+    return !DebugExpressionEvaluator::IsRegisterLetter (name) && m_inner.TryResolveSymbol (name, address);
 }
 
 
