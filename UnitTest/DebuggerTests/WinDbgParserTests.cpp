@@ -372,6 +372,24 @@ namespace DebuggerTests
             ParseOk ("s 300 l0x20 00");
         }
 
+        //  A label that starts with L is the end of the range, not a length.
+        TEST_METHOD (ALabelThatStartsWithLIsAnAddress)
+        {
+            MockExpressionContext  context;
+            WinDbgParseResult      result;
+
+
+
+            context.symbols["LEAD"] = 0x0340;
+            result = WinDbgParser::Parse ("db 300 LEAD", context);
+
+            Assert::AreEqual ((int) ParseStatus::Ok, (int) result.status, Widen (result.error).c_str());
+            Assert::AreEqual ((Word) 0x0340, result.command.a2);
+
+            result = WinDbgParser::Parse ("db 300 l20", context);
+            Assert::AreEqual ((Word) 0x031F, result.command.a2);
+        }
+
         TEST_METHOD (DumpRanges_EndAtOrAfterTheirStart)
         {
             ParseFails ("db 2010 2000", ParseStatus::Invalid);

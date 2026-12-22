@@ -754,7 +754,7 @@ bool WinDbgParser::TryBuildDump (
 
     last = address + kDefaultBytes - 1;
 
-    if (TrySplitLength (args, 1, length, next))
+    if (TrySplitLength (args, 1, context, length, next))
     {
         if (!TryEvaluate (length, context, count, build.error))
         {
@@ -1233,7 +1233,7 @@ bool WinDbgParser::TryBuildRange (
     build.error = (name == "m") ? "m takes a source, a length and a destination: m 300 l10 2000."
                                 : std::format ("{} takes an address, a length and bytes: {} 2000 l20 00.", name, name);
 
-    if (args.empty() || !TrySplitLength (args, 1, length, next) || next >= args.size() || (name == "m" && next + 1 != args.size()))
+    if (args.empty() || !TrySplitLength (args, 1, context, length, next) || next >= args.size() || (name == "m" && next + 1 != args.size()))
     {
         return false;
     }
@@ -1277,15 +1277,22 @@ bool WinDbgParser::TryBuildRange (
 //  WinDbgParser::TrySplitLength
 //
 //  `l20` or `l 20` at args[first], leaving the count in length and the
-//  index after it in next.
+//  index after it in next. A word that is a symbol is an address and not a
+//  length: LEAD and LOOP are common labels in 6502 sources.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WinDbgParser::TrySplitLength (const Tokens & args, size_t first, std::string & length, size_t & next)
+bool WinDbgParser::TrySplitLength (const Tokens & args, size_t first, const IDebugExpressionContext & context, std::string & length, size_t & next)
 {
-    std::string  token = (first < args.size()) ? ToLower (args[first]) : std::string();
+    std::string  token  = (first < args.size()) ? ToLower (args[first]) : std::string();
+    Word         symbol = 0;
 
 
+
+    if (token.size() > 1 && token[0] == 'l' && context.TryResolveSymbol (args[first], symbol))
+    {
+        return false;
+    }
 
     if (token.size() > 1 && token[0] == 'l')
     {
