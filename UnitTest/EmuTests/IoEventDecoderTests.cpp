@@ -80,15 +80,36 @@ namespace IoEventDecoderTests
         }
 
 
+        static void  AddSecondBoard (MachineConfig & config)
+        {
+            SlotConfig  second;
+
+
+
+            second.slot   = 5;
+            second.device = "mockingboard";
+            std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 5; });
+            config.slots.push_back (second);
+        }
+
+
         struct Rig
         {
-            TestMachine    machine { "Apple2e" };
+            TestMachine    machine;
             DecodingSink   sink    { machine };
 
             IoAccessFilter  filter;
 
-            //  The whole I/O space, or the decoder's own filter.
-            explicit Rig (bool isWhole = true)
+            //  The whole I/O space, or the decoder's filter; and with
+            //  isTwoBoards a second Mockingboard in slot 5.
+            explicit Rig (bool isWhole = true, bool isTwoBoards = false) :
+                machine ("Apple2e", TestMachine::Slots::AsShipped, [isTwoBoards] (MachineConfig & config, MachineBuildServices &)
+                {
+                    if (isTwoBoards)
+                    {
+                        AddSecondBoard (config);
+                    }
+                })
             {
                 machine.PowerCycle();
                 sink.decoder.Seed (machine);
@@ -206,6 +227,58 @@ namespace IoEventDecoderTests
             Assert::AreEqual ((int) 0x38, (int) rig.sink.events[7].value);
             Assert::AreEqual ((int) 0,    (int) rig.sink.events[7].chip);
         }
+
+
+        //  Mockingboards in slots 4 and 5: each card's writes have its slot,
+        //  and each AY write follows its card's control lines.
+        TEST_METHOD (EachMockingboardsWritesHaveItsSlot)
+        {
+            static constexpr Word    kSecondOffset = 0x0100;
+            static constexpr Byte    kLatch[]      = { 0x07, 0x04 };
+            std::unique_ptr<Rig>     rig           = std::make_unique<Rig> (false, true);
+            MemoryBus              & bus           = rig->machine.GetMemoryBus();
+            std::vector<IoEvent>     ay;
+
+
+
+            for (Word base : { (Word) 0, kSecondOffset })
+            {
+                bus.WriteByte ((Word) (kDdra + base), 0xFF);
+                bus.WriteByte ((Word) (kDdrb + base), 0x07);
+                bus.WriteByte ((Word) (kOra  + base), (Byte) (0x07 + (base >> 8)));
+
+                for (Byte control : kLatch)
+                {
+                    bus.WriteByte ((Word) (kOrb + base), control);
+                }
+            }
+
+            bus.WriteByte (kOra,                           0x11);
+            bus.WriteByte ((Word) (kOra + kSecondOffset),  0x22);
+            bus.WriteByte (kOrb,                           0x06);
+            bus.WriteByte ((Word) (kOrb + kSecondOffset),  0x06);
+
+            for (const IoEvent & event : rig->sink.events)
+            {
+                if (event.kind == IoEventKind::AyWrite)
+                {
+                    ay.push_back (event);
+                }
+                else
+                {
+                    Assert::AreEqual ((event.address >> 8) & 0x0F, (int) event.slot, L"a 6522 write's slot");
+                }
+            }
+
+            Assert::AreEqual ((size_t) 2, ay.size());
+            Assert::AreEqual (4,    (int) ay[0].slot);
+            Assert::AreEqual (0x07, (int) ay[0].reg);
+            Assert::AreEqual (0x11, (int) ay[0].value);
+            Assert::AreEqual (5,    (int) ay[1].slot);
+            Assert::AreEqual (0x08, (int) ay[1].reg);
+            Assert::AreEqual (0x22, (int) ay[1].value);
+        }
+
 
 
         TEST_METHOD (ResetLowMakesNoAyWrite)

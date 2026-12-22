@@ -298,8 +298,8 @@ void KeyframeCapturer::NotifyKeyframe (uint64_t position)
 //  KeyframeCapturer::PruneRetainedMedia
 //
 //  The disk store frees the disks that left their bays before every
-//  keyframe stored, and the hard disks free the images that history no
-//  longer has.
+//  keyframe stored, and the hard disks and 3.5-inch drives free the images
+//  that history no longer has.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -308,7 +308,7 @@ void KeyframeCapturer::PruneRetainedMedia()
     if (m_keyframes.GetArena().GetCount() > 0)
     {
         m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
-        m_machine.GetStorage().PruneRetainedHardDisks (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
+        m_machine.GetStorage().PruneRetainedImages (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
     }
 }
 
@@ -320,11 +320,12 @@ void KeyframeCapturer::PruneRetainedMedia()
 //
 //  KeyframeCapturer::FitDiskWrites
 //
-//  The hard disks' write logs are outside the keyframe store's memory, and
-//  count toward its budget: while the two together are over it, the oldest
-//  group is dropped, and the logs drop the writes from before the next group.
-//  The newest group is never dropped, so when it is the only one left and the
-//  logs have over half of the budget, the next keyframe begins another.
+//  The hard disks' write logs and the 3.5-inch disks that left their drives
+//  are outside the keyframe store's memory, and count toward its budget:
+//  while the two together are over it, the oldest group is dropped, and the
+//  logs drop the writes from before the next group. The newest group is never
+//  dropped, so when it is the only one left and the logs have over half of
+//  the budget, the next keyframe begins another.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -332,7 +333,7 @@ void KeyframeCapturer::FitDiskWrites()
 {
     const KeyframeArena  & arena     = m_keyframes.GetArena();
     size_t                 budget    = m_keyframes.GetSettings().budgetBytes;
-    size_t                 logBytes  = m_machine.GetStorage().GetHardDiskHistoryBytes();
+    size_t                 logBytes  = m_machine.GetStorage().GetImageHistoryBytes();
     bool                   isDropped = logBytes > 0;
 
 
@@ -344,7 +345,7 @@ void KeyframeCapturer::FitDiskWrites()
         if (isDropped)
         {
             PruneRetainedMedia();
-            logBytes = m_machine.GetStorage().GetHardDiskHistoryBytes();
+            logBytes = m_machine.GetStorage().GetImageHistoryBytes();
         }
     }
 

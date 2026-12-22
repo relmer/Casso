@@ -256,9 +256,10 @@ namespace DebuggerTests
 
         TEST_METHOD (TheJsonBreakpointHasItsDefinition)
         {
-            Reply        unresolved;
-            Reply        resolved;
-            std::string  json;
+            Reply           unresolved;
+            Reply           resolved;
+            BreakpointInfo  info       = MakeRwtsInfo (0x2000);
+            std::string     json;
 
 
 
@@ -271,6 +272,13 @@ namespace DebuggerTests
 
             json = ReplyJson::WriteReply (resolved, std::nullopt);
             Assert::IsTrue (json.find ("\"disk\":{\"event\":\"rwtsCall\",\"track\":17,\"command\":1},\"resolved\":8192") != std::string::npos, Wide (json).c_str());
+
+            info.disk->slot  = 5;
+            info.disk->drive = DiskDriveFilter::Drive1;
+            resolved.data    = BreakpointSetData { info };
+
+            json = ReplyJson::WriteReply (resolved, std::nullopt);
+            Assert::IsTrue (json.find ("\"disk\":{\"event\":\"rwtsCall\",\"slot\":5,\"drive\":1,\"track\":17") != std::string::npos, Wide (json).c_str());
         }
     };
 }

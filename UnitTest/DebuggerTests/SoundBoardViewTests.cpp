@@ -73,19 +73,22 @@ namespace DebuggerTests
         {
             SoundBoardView         view;
             DiagnosticsSoundBoard  board   = MakeBoard (true);
+            int                    slot    = 0;
             int                    channel = -1;
             bool                   isMuted = false;
 
 
 
+            board.slot                              = 5;
             board.halves[1].psg.channels[2].isMuted = true;
 
-            view.SetOnMute ([&] (int c, bool m) { channel = c; isMuted = m; });
+            view.SetOnMute ([&] (int s, int c, bool m) { slot = s; channel = c; isMuted = m; });
             LayOut (view);
             view.SetBoard (board);
 
             Assert::IsTrue  (view.OnMouse (MakeClick (view.GetMuteRect (1))));
             Assert::AreEqual (1, channel);
+            Assert::AreEqual (5, slot, L"the slot of the panel's card");
             Assert::IsTrue  (isMuted, L"not muted before");
 
             Assert::IsTrue  (view.OnMouse (MakeClick (view.GetMuteRect (5))));
@@ -123,7 +126,7 @@ namespace DebuggerTests
 
 
 
-            view.SetOnMute ([&] (int c, bool m) { channel = c; isMuted = m; });
+            view.SetOnMute ([&] (int, int c, bool m) { channel = c; isMuted = m; });
             LayOut (view);
             view.SetBoard (board);
 
@@ -231,7 +234,7 @@ namespace DebuggerTests
 
 
 
-            view.SetOnMute ([&] (int, bool) { calls++; });
+            view.SetOnMute ([&] (int, int, bool) { calls++; });
             LayOut (view);
             view.SetBoard (MakeBoard (true));
 

@@ -70,7 +70,7 @@ public:
     //  internal drive as drive 0, then the drives on the chain. Null for a
     //  slot or drive without one. Inserting or ejecting runs on the CPU
     //  thread.
-    Sony35Drive  * FindFloppy35           (int slot, int drive);
+    Sony35Drive  * FindFloppy35           (int slot, int drive) const;
     HRESULT        EjectFloppy35          (int slot, int drive);
     void           EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
@@ -93,20 +93,28 @@ public:
     void     MatchHardDiskImages ();
 
     //  Each hard disk whose image is the copy in memory that an image change
-    //  replaced, back on the image's file, when the machine goes live there.
-    //  The listener is called for each one. Runs on the CPU thread.
-    void     ReturnHardDisksToFiles    ();
+    //  replaced, and each 3.5-inch drive whose disk is the copy that an
+    //  insert or eject put in memory, back on the image's file, when the
+    //  machine goes live there. The listener is called for each hard disk,
+    //  and the 3.5-inch one for each disk whose file didn't open, which is
+    //  then in memory. Runs on the CPU thread.
+    void     ReturnImagesToFiles       ();
     void     SetHardDiskReturnListener (HardDiskReturnListener listener) { m_hardDiskReturnListener = std::move (listener); }
 
-    //  Releases each hard disk image an image change replaced that history
-    //  from `oldest` to `newest` no longer has.
-    void     PruneRetainedHardDisks    (uint64_t oldest, uint64_t newest);
+    void     SetFloppy35LostListener   (std::function<void (const std::string & path)> listener) { m_floppy35LostListener = std::move (listener); }
 
-    //  Empties each hard disk's write log, when recording stops.
-    void     StopHardDiskHistory       ();
+    //  Releases each hard disk image an image change replaced, and each
+    //  3.5-inch disk that left its drive, that history from `oldest` to
+    //  `newest` no longer has.
+    void     PruneRetainedImages       (uint64_t oldest, uint64_t newest);
 
-    //  The bytes the hard disks' write logs add to the history's budget.
-    size_t   GetHardDiskHistoryBytes   ();
+    //  Empties each hard disk's write log and releases each 3.5-inch disk
+    //  that left its drive, when recording stops.
+    void     StopImageHistory          ();
+
+    //  The bytes the hard disks' write logs and the 3.5-inch disks that left
+    //  their drives add to the history's budget.
+    size_t   GetImageHistoryBytes      ();
 
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
@@ -180,6 +188,11 @@ private:
     //  Calls `visit` with each hard disk's and ProFile's media.
     void  VisitHardDisks (const std::function<void (BlockDeviceMedia &)> & visit);
 
+    //  Every 3.5-inch drive that FindFloppy35 finds.
+    void  VisitFloppies35 (const std::function<void (Sony35Drive &)> & visit);
+
+    void  ReturnFloppies35ToFiles ();
+
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;
     DiskImageStore                    & m_diskStore;
@@ -189,5 +202,6 @@ private:
     std::vector<std::wstring>           m_blockMediaProblems;
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
+    std::function<void (const std::string & path)>  m_floppy35LostListener;
     std::vector<Disk2Roms>              m_disk2Roms;
 };

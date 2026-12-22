@@ -43,6 +43,8 @@ enum class InputKind : uint8_t
     ClockRead,
     HardDiskAttach,
     TapeLevel,
+    Floppy35Mount,
+    Floppy35Eject,
 };
 
 
@@ -93,7 +95,8 @@ enum class InputLine : uint16_t
 //  yet the first.
 //
 //  A disk input's drive is in value, and the bay of its Disk II card in the
-//  high byte of detail: a second card's slot, or 0 for the main card.
+//  high byte of detail: a second card's slot, or 0 for the main card. A
+//  3.5-inch drive's input has its slot there, 0 for a //c's disk port.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

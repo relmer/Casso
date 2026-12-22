@@ -1326,6 +1326,7 @@
     <ClCompile Include="EmuTests\DiskFlushHoldTests.cpp" />
     <ClCompile Include="EmuTests\DiskResetRemountHoldTests.cpp" />
     <ClCompile Include="EmuTests\DiskHistoryTests.cpp" />
+    <ClCompile Include="EmuTests\DiskProtectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\SecondDiskCardHistoryTests.cpp" />
     <ClCompile Include="EmuTests\MachineStateFileTests.cpp" />
     <ClCompile Include="EmuTests\ReplayOutputGateTests.cpp" />
@@ -1420,6 +1421,7 @@
     <ClCompile Include="Floppy35Tests\DiskPortRoutingTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
     <ClCompile Include="Floppy35Tests\Disk35ZonesTests.cpp" />
+    <ClCompile Include="Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="Floppy35Tests\Sony35DriveTests.cpp" />
     <ClCompile Include="Floppy35Tests\Sony35DiskTests.cpp" />
     <ClCompile Include="Floppy35Tests\IwmTests.cpp" />

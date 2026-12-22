@@ -59,4 +59,9 @@ public:
     static const wchar_t *  GetStartText         () { return L"History begins here"; }
     static const wchar_t *  GetRebuildingText    () { return L"Rebuilding earlier events from history..."; }
     static const wchar_t *  GetEarlierText       () { return L"Scroll up to rebuild earlier events from history"; }
+
+    //  The headings field of saved options, the version of the columns they
+    //  were saved for; the fallback without one, or with a value that is not
+    //  a number an int can represent.
+    static int  GetHeadings (const std::string & options, int fallback);
 };

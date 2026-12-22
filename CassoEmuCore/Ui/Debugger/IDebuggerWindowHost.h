@@ -92,8 +92,9 @@ public:
     //  Whether the trace pane is on screen, so its rows are read for it.
     virtual void  SetDebuggerTraceShown   (bool shown)                     { (void) shown; }
 
-    //  Mutes a sound channel on the host, as the Mockingboard panel's toggles do.
-    virtual void  SetDebuggerSoundMuted   (int channel, bool isMuted)       { (void) channel; (void) isMuted; }
+    //  Mutes a sound channel of the Mockingboard in a slot on the host, as its
+    //  panel's toggles do.
+    virtual void  SetDebuggerSoundMuted   (int slot, int channel, bool isMuted) { (void) slot; (void) channel; (void) isMuted; }
 
     //  Whether a BASIC pane is visible; the Applesoft program is read for
     //  the snapshots only while one is.

@@ -714,7 +714,9 @@ out. It is a Casso command, `/bpdisk` in Monitor mode, `bpdisk` in GSSquared
 mode and `!bpdisk` in WinDbg mode. `D1` or `D2` before the event limits it to
 one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
 cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
-card's drives.
+card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
+to that slot's card. The slot must have a Disk II card. The breakpoint
+dialog's **Drive** list has each card's drives.
 
 | Example | Stops |
 |---|---|
@@ -730,6 +732,7 @@ card's drives.
 | `BPDISK MOTOR ON` | when the motor starts (`OFF` when it is switched off, `STOPPED` when it stops a second later) |
 | `BPDISK SELECT` | when the drive selected changes (`EVERY` on each selection) |
 | `BPDISK D2 INSERT`, `BPDISK EJECT` | when a disk goes into drive 2, or out of either |
+| `BPDISK S5 D1 READ 11 0` | the first example, for drive 1 of the Disk II card in slot 5 |
 
 Custom marks follow the event: `ADDR D5 AA ?? DATA D5 AA AD` matches fields with
 those prologues in place of the standard ones, and `SECTORS 13` reads a 5-and-3
@@ -1901,10 +1904,10 @@ pressing Shift. Each AY-3-8910's card has a row per channel: a mute, the
 note and frequency, tone and noise indicators, a level meter and a scope. Below
 them are a picture of the envelope, the noise frequency, and its 6522's bus
 state, AY write count, last AY write, registers, T1 rate and lamps. A tip on
-each part has the raw register values. A mute changes the host's audio only, so
-it isn't part of machine state or history, and the muted channel's scope is
-unaffected. `PANEL` in the console and a saved state have the chips' values as
-rows and fields.
+each part has the raw register values. A mute is for the panel's card alone. It
+changes the host's audio only, so it isn't part of machine state or history,
+and the muted channel's scope is unaffected. `PANEL` in the console and a saved
+state have the chips' values as rows and fields.
 
 ### Video and sound logs
 
@@ -1913,7 +1916,7 @@ The video log has an entry for each change of video mode (`TEXT`, `MIXED`,
 machine's cycle count and the scanline and cycle within the line the beam was
 at, grouped under the frame each fell in. An access that does not change the
 mode doesn't make an entry. The sound log has an entry for each speaker toggle
-and each write to the Mockingboard's 6522s, with its cycle count and the cycles
+and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
 A write to a Mockingboard C's speech chip makes an entry too, decoded by
@@ -1937,7 +1940,8 @@ The debugger window lists each log in a separate pane, **Video log** and
 panels' menus. A row is an entry, with the same text the command lists, in
 columns that can be sorted, displayed or hidden: the video log has the frame,
 the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log has the cycles since the last entry of its kind and its source, which the
+log has the cycles since the last entry of its kind, the Mockingboard's slot
+(`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source, which the
 Source heading's chevron narrows to the speaker, the 6522s, the AY-3-8910s or the
 SSI-263. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the

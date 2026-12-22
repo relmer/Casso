@@ -76,6 +76,8 @@ HRESULT Sony35BlockDisk::MountReplayCopy (const ReplayBlockMedia & copy)
     hr = m_media.MountReplayCopy (copy);
     CHR (hr);
 
+    m_isInMemory = true;
+
     m_sides = (m_media.GetBlockCount() == Gcr35Track::kBlocksTwoSides) ? s_kSides : 1;
 
 Error:
@@ -178,4 +180,31 @@ HRESULT Sony35BlockDisk::SaveState (StateWriter & writer) const
     m_media.SaveState (writer);
 
     return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35BlockDisk::ReturnToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35BlockDisk::ReturnToFile (IDiskFileIo & fileIo)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    BAIL_OUT_IF (!m_isInMemory, S_OK);
+
+    hr = m_media.ReturnCopyToFile (fileIo);
+    CHR (hr);
+
+    m_isInMemory = false;
+
+Error:
+    return hr;
 }

@@ -167,7 +167,7 @@ namespace DebuggerTests
 
         TEST_METHOD (WhatBpsaveWritesReadsBackTheSame)
         {
-            for (const char * arguments : { "D1 READ 11 0", "READ * 0F PASSED", "ADDRESS 3 BADSUM", "HEAD T 11:12 BUMP", "HEAD HALF",
+            for (const char * arguments : { "S5 READ 11 0", "S7 D2 RWTS", "D1 READ 11 0", "READ * 0F PASSED", "ADDRESS 3 BADSUM", "HEAD T 11:12 BUMP", "HEAD HALF",
                                             "WRITE QT 10:20", "WRITE 11 0 ADDR D4 AA 96", "WRITE BLOCKED", "DOS 11 0F", "BLOCK 2 PASSED",
                                             "DOS 11 0F WRITTEN", "BLOCK 2 EITHER PASSED",
                                             "RWTS 11 0 READ", "DRIVER BLOCK 2 FORMAT", "MOTOR STOPPED", "D2 SELECT EVERY", "INSERT", "EJECT",
@@ -179,7 +179,7 @@ namespace DebuggerTests
 
         TEST_METHOD (AWrongArgumentGivesTheEventsSyntaxLine)
         {
-            std::string  read = "BPDISK [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]";
+            std::string  read = "BPDISK [S<slot>] [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]";
 
 
 
@@ -189,18 +189,38 @@ namespace DebuggerTests
             Assert::AreEqual (read, ParseFails ("BPDISK READ 11 0 SECTORS 14"));
             Assert::AreEqual (read, ParseFails ("BPDISK READ 100 0"),         L"a track past $FF");
 
-            Assert::IsTrue (ParseFails ("BPDISK DOS 11 10").starts_with ("BPDISK [D1|D2] DOS"),   L"a DOS sector past 15");
-            Assert::IsTrue (ParseFails ("BPDISK BLOCK 118").starts_with ("BPDISK [D1|D2] BLOCK"), L"a block past 279");
-            Assert::IsTrue (ParseFails ("BPDISK HEAD QT 8C").starts_with ("BPDISK [D1|D2] HEAD"), L"a quarter track past $8B");
-            Assert::IsTrue (ParseFails ("BPDISK HEAD T 12:11").starts_with ("BPDISK [D1|D2] HEAD"), L"a range that ends before it starts");
-            Assert::IsTrue (ParseFails ("BPDISK MOTOR SIDEWAYS").starts_with ("BPDISK [D1|D2] MOTOR"));
+            Assert::IsTrue (ParseFails ("BPDISK DOS 11 10").starts_with ("BPDISK [S<slot>] [D1|D2] DOS"),   L"a DOS sector past 15");
+            Assert::IsTrue (ParseFails ("BPDISK BLOCK 118").starts_with ("BPDISK [S<slot>] [D1|D2] BLOCK"), L"a block past 279");
+            Assert::IsTrue (ParseFails ("BPDISK HEAD QT 8C").starts_with ("BPDISK [S<slot>] [D1|D2] HEAD"), L"a quarter track past $8B");
+            Assert::IsTrue (ParseFails ("BPDISK HEAD T 12:11").starts_with ("BPDISK [S<slot>] [D1|D2] HEAD"), L"a range that ends before it starts");
+            Assert::IsTrue (ParseFails ("BPDISK MOTOR SIDEWAYS").starts_with ("BPDISK [S<slot>] [D1|D2] MOTOR"));
         }
 
-        TEST_METHOD (ASlotOrAnUnknownEventIsAnInvalidArgument)
+        //  A slot comes before the drive, in either case.
+        TEST_METHOD (ASlotLimitsTheBreakpointToOneCard)
         {
-            Assert::IsTrue (ParseFails ("BPDISK S6 READ 0 0").starts_with ("BPDISK [D1|D2] READ|ADDRESS"), L"there is no slot");
-            Assert::IsTrue (ParseFails ("BPDISK SPIN").starts_with ("BPDISK [D1|D2] READ|ADDRESS"));
-            Assert::IsTrue (ParseFails ("BPDISK").starts_with ("BPDISK [D1|D2] READ|ADDRESS"));
+            DiskBreakSpec  both  = ParseOk ("BPDISK S5 D1 READ 11 0");
+            DiskBreakSpec  alone = ParseOk ("BPDISK s6 MOTOR");
+
+
+
+            Assert::AreEqual (5, both.slot.value_or (0));
+            Assert::IsTrue   (both.drive == DiskDriveFilter::Drive1);
+            Assert::AreEqual (6, alone.slot.value_or (0));
+            Assert::IsTrue   (alone.drive == DiskDriveFilter::Either);
+            Assert::IsFalse  (ParseOk ("BPDISK D1 READ 11 0").slot.has_value());
+        }
+
+
+
+        TEST_METHOD (AWrongSlotOrAnUnknownEventIsAnInvalidArgument)
+        {
+            Assert::IsTrue (ParseFails ("BPDISK S0 READ 0 0").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"),  L"slot 0 has no card");
+            Assert::IsTrue (ParseFails ("BPDISK S8 READ 0 0").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"),  L"slots end at 7");
+            Assert::IsTrue (ParseFails ("BPDISK S66 READ 0 0").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"));
+            Assert::IsTrue (ParseFails ("BPDISK D1 S6 READ 0 0").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"), L"the slot comes first");
+            Assert::IsTrue (ParseFails ("BPDISK SPIN").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"));
+            Assert::IsTrue (ParseFails ("BPDISK").starts_with ("BPDISK [S<slot>] [D1|D2] READ|ADDRESS"));
         }
     };
 }

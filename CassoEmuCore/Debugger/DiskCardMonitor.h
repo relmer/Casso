@@ -20,13 +20,14 @@ struct Breakpoint;
 //
 //  The debugger's listener on one Disk II card while a disk breakpoint
 //  other than a call is enabled. The card is given by its bay
-//  (IDebugTarget::GetDiskBays). An entry's drive filter is for the main
-//  card's drives, so an entry with one matches nothing on a second card, and
-//  the DISK values in a condition are the card's. The controller's events, which come during
-//  an instruction, are queued; at the next instruction boundary Poll takes
-//  them and the fields the recent nibbles completed, matches each against
-//  the table's disk entries and their IF conditions, counts every match,
-//  and stores the report of the first that stops until the session takes it.
+//  (IDebugTarget::GetDiskBays). An entry with a slot matches that slot's card
+//  alone, and one with a drive and no slot the main card's drive. The DISK
+//  values in a condition are the card's. The controller's events, which come
+//  during an instruction, are queued; at the next instruction boundary Poll
+//  takes them and the fields the recent nibbles completed, matches each
+//  against the table's disk entries and their IF conditions, counts every
+//  match, and stores the report of the first that stops until the session
+//  takes it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -146,6 +147,7 @@ private:
     uint64_t                                      m_recordSeen        = 0;
     uint64_t                                      m_lastCycle         = 0;
     int                                           m_selectedDrive     = 0;
+    int                                           m_slot              = 0;
     bool                                          m_isBlockReported   = false;
     bool                                          m_isArmed           = false;
     bool                                          m_isPaused          = false;

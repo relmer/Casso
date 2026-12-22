@@ -16,7 +16,8 @@
 //  them, a row an entry: the cycle; for a video switch the frame it fell in,
 //  where the beam was, and the modes it turned on and off; for a speaker
 //  toggle or a Mockingboard register write the cycles since the last of the
-//  same, the speaker's or the board's, and what was written. Every column
+//  same, the speaker's or the board's, the board's slot, and what was
+//  written. Every column
 //  either log has is in both, the ones that log does not use hidden to
 //  start with.
 //
@@ -37,6 +38,7 @@ public:
         kHorizontal,
         kSince,
         kAddress,
+        kSlot,
         kSource,
         kEvent,
         kColumnCount,
@@ -66,6 +68,9 @@ public:
     std::string   GetOptionsText () const;
     void          SetOptionsText (const std::string & text);
 
+    //  Filters saved before the Slot column are moved to their columns.
+    void          SetFilterText  (const std::string & options) override;
+
     static const wchar_t *  GetLaneLabel (Lane lane);
     static Lane             GetLane      (const IoEvent & event);
 
@@ -77,7 +82,7 @@ protected:
     ColumnSpecs              GetColumnSpecs () const override;
     void                     PrepareView    (const std::vector<Row> & rows, size_t from) override;
     bool                     Matches        (const Row & row, size_t index) const override;
-    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column == kSource) ? IEventLogFilter::Kind::Values : (column >= kFrame && column <= kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
+    IEventLogFilter::Kind    GetFilterKind  (size_t column) const override { return (column == kSlot || column == kSource) ? IEventLogFilter::Kind::Values : (column >= kFrame && column <= kAddress) ? IEventLogFilter::Kind::Compare : EventLogPane::GetFilterKind (column); }
     void                     MakeCells      (const Row & row, Cells & out) const override;
     size_t                   GetLabelColumn () const override { return kSource; }
     size_t                   GetTextColumn  () const override { return kEvent; }
@@ -86,8 +91,9 @@ protected:
 
 private:
     //  The version of the headings the saved options were written with: 2
-    //  from Scanline and Line cycle on.
-    static constexpr int  kHeadingsVersion = 2;
+    //  from Scanline and Line cycle on, and 3 from Slot on.
+    static constexpr int  kHeadingsVersion     = 3;
+    static constexpr int  kSlotHeadingsVersion = 3;
 
     bool                          m_isVideo = false;
     std::array<bool, kLaneCount>  m_lanes   = { true, true, true, true };

@@ -27,7 +27,7 @@
 
 const McpTools::Tool McpTools::s_kTools[] =
 {
-    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine and disks.",
+    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine, and each disk drive's slot, drive number and image path.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
     { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
@@ -570,19 +570,10 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 
     for (const ListedInstance & each : instances)
     {
-        std::vector<JsonValue>  disks;
-
-
-
-        for (const std::optional<std::string> & disk : each.disks)
-        {
-            disks.push_back (disk.has_value() ? JsonValue (*disk) : JsonValue (nullptr));
-        }
-
         rows.push_back (JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "pid",      JsonValue ((double) each.processId) },
                                                                                     { "title",    JsonValue (each.title) },
                                                                                     { "machine",  JsonValue (each.machine) },
-                                                                                    { "disks",    JsonValue (std::move (disks)) },
+                                                                                    { "disks",    ChannelProtocol::MakeDisks (each.disks) },
                                                                                     { "attached", JsonValue (each.processId == m_processId && m_channel != nullptr) } }));
     }
 

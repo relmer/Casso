@@ -395,6 +395,8 @@ namespace Disk2State
         // copy them; DiskDirtyFlagsFollowTheLoadedBits covers them.
         Assert::AreEqual (expected.IsImageWriteProtected(), actual.IsImageWriteProtected(), L"image write protect");
         Assert::AreEqual (expected.IsUserWriteProtected(),  actual.IsUserWriteProtected(),  L"user write protect");
+        Assert::AreEqual (expected.GetWriteProtectInfo().readOnlyFile, actual.GetWriteProtectInfo().readOnlyFile, L"read-only file");
+        Assert::AreEqual (expected.GetWriteProtectInfo().noPermission, actual.GetWriteProtectInfo().noPermission, L"no permission");
     }
 
 
@@ -751,6 +753,7 @@ namespace Disk2State
             source->ResizeTrack (kResizedTrack, kResizedBits);
             source->SetImageWriteProtected (true);
             source->SetUserWriteProtected  (true);
+            source->SetFileWriteProtect    (true, true);
 
             WriteRun (*target, kResizedTrack, kRunStart, kRunLength, 0);
             target->ClearDirty();
@@ -759,6 +762,39 @@ namespace Disk2State
             Assert::AreEqual (S_OK, hr);
 
             AssertSameMedia (*source, *target);
+        }
+
+
+        //  A version 4 state has no host file protection, so after its load
+        //  the disk has the file's present protection.
+        TEST_METHOD (AfterAnOlderDiskStateTheFilesPresentProtectionApplies)
+        {
+            constexpr size_t    kVersionOffset = 4;
+            constexpr size_t    kSizeOffset    = 6;
+            constexpr size_t    kAdded         = 2;
+            auto                source         = std::make_unique<DiskImage>();
+            auto                target         = std::make_unique<DiskImage>();
+            std::vector<Byte>   state;
+            uint32_t            size           = 0;
+            HRESULT             hr             = S_OK;
+
+
+
+            LoadTestDisk (*source);
+            LoadTestDisk (*target);
+            target->SetFileWriteProtect (true, false);
+
+            state = SavePart (*source);
+            state.resize (state.size() - kAdded);
+            state[kVersionOffset] = 4;
+
+            memcpy (&size, &state[kSizeOffset], sizeof (size));
+            size -= (uint32_t) kAdded;
+            memcpy (&state[kSizeOffset], &size, sizeof (size));
+
+            hr = LoadFrom (*target, state);
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsTrue (target->GetWriteProtectInfo().readOnlyFile);
         }
 
 
@@ -1154,6 +1190,7 @@ namespace Disk2State
             disk->ClearDirty();
             disk->SetImageWriteProtected (true);
             disk->SetUserWriteProtected  (true);
+            disk->SetFileWriteProtect    (true, true);
 
             hr = snapshot.Restore (*disk);
             Assert::AreEqual (S_OK, hr);

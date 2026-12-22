@@ -63,6 +63,8 @@ struct DebugSecondCardDisk
 
 struct DebugMachineInfo
 {
+    static constexpr int  kMainDiskSlot = 6;
+
     std::string               name;
     std::string               title;
     std::vector<std::string>  disks;        // the main Disk II card's drives

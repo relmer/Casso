@@ -106,6 +106,7 @@ public:
     // offers to save the image to a new file when the file didn't reopen.
     // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
+    void     OnFloppy35Lost          (const std::string & path);
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.

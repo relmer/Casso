@@ -841,9 +841,10 @@ const BlockWriteLog * BlockDeviceMedia::FindLog (const std::string & path) const
 
 HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
 {
-    HRESULT                                   hr       = S_OK;
-    bool                                      isSize   = false;
-    size_t                                    at       = 0;
+    HRESULT                                   hr        = S_OK;
+    bool                                      isSize    = false;
+    bool                                      isWritten = false;
+    size_t                                    at        = 0;
     std::unique_ptr<BlockImageFile>           file;
     std::shared_ptr<const std::vector<Byte>>  attached;
     std::vector<Byte>                         onFile;
@@ -875,16 +876,61 @@ HRESULT BlockDeviceMedia::ReturnToFile (IDiskFileIo & fileIo)
         {
             hr = file->GetStore().WriteBlocks (block, std::span<const Byte> (attached->data() + at, kBlockBytes));
             CHR (hr);
+
+            isWritten = true;
         }
     }
 
-    hr = file->Commit();
-    CHR (hr);
+    //  A read-only file that has the media's blocks opens, and isn't written.
+    if (isWritten)
+    {
+        hr = file->Commit();
+        CHR (hr);
+    }
 
     hr = MoveToFile (std::move (file));
     CHR (hr);
 
 Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BlockDeviceMedia::ReturnCopyToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT BlockDeviceMedia::ReturnCopyToFile (IDiskFileIo & fileIo)
+{
+    HRESULT      hr         = S_OK;
+    std::string  key        = GetClaimKey (fileIo, m_path);
+    bool         isClaimed  = ChangeClaim (key, true);
+    bool         isReleased = false;
+
+
+
+    CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
+
+    m_isInMemoryCopy = true;
+
+    hr = ReturnToFile (fileIo);
+    CHR (hr);
+
+    m_pathKey = key;
+
+Error:
+    if (FAILED (hr) && isClaimed)
+    {
+        m_isInMemoryCopy = false;
+        isReleased       = ChangeClaim (key, false);
+        IGNORE_RETURN_VALUE (isReleased, false);
+    }
+
     return hr;
 }
 

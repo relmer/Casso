@@ -113,6 +113,22 @@ namespace DebuggerTests
 
 
 
+        //  An AY write has no address, so its line has the card's slot there.
+        TEST_METHOD (FormatEntries_AnAyWriteHasItsCardsSlot)
+        {
+            std::vector<DebugEventEntry<IoEvent>>  entries = { MakeSound (IoEventKind::AyWrite, 150, 0, 0, 7, 0x38) };
+            std::vector<std::string>               lines;
+
+
+
+            entries[0].event.slot = 5;
+            IoEventLog::FormatEntries (entries, lines);
+
+            Assert::AreEqual (std::string ("cycle          150            S5     Mockingboard chip 1 AY R07 = $38"), lines.at (0));
+        }
+
+
+
         //  The speaker and the card count their own cycles since the last; a
         //  gap in recording starts both again.
         TEST_METHOD (FormatEntries_GivesTheCyclesSinceTheLastOfItsKind)

@@ -608,8 +608,8 @@ Error:
 //
 //  The machine is at the end of history: the journal is on again, the
 //  automatic disk flushes resume, the watch on input behind live comes off
-//  the devices, and the step table goes. A hard disk image that a change
-//  after this point replaced goes back to its file, since the change is no
+//  the devices, and the step table goes. A hard disk image or 3.5-inch disk
+//  that a change after this point replaced goes back to its file, since the change is no
 //  longer ahead of the machine, and an image from after this point is
 //  released. The live callback is called last.
 //
@@ -623,8 +623,8 @@ void ReverseSeeker::BecomeLive()
     m_machine.GetDiskStore().SetReplaying (false);
     m_machine.GetOutputMute().SetMuted (false);
 
-    m_machine.GetStorage().ReturnHardDisksToFiles();
-    m_machine.GetStorage().PruneRetainedHardDisks (GetOldestPosition(), m_machine.GetRunner().GetPosition());
+    m_machine.GetStorage().ReturnImagesToFiles();
+    m_machine.GetStorage().PruneRetainedImages (GetOldestPosition(), m_machine.GetRunner().GetPosition());
 
     m_machine.SetHeldInputWatch (nullptr);
 

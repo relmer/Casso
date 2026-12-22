@@ -11,6 +11,7 @@
 #include "Debugger/ConditionContext.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskBreakSpecText.h"
+#include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Core/TextEncoding.h"
 
@@ -842,8 +843,8 @@ void BreakpointHandlers::SetBoth (DebugSession & session, const DebugCommand & c
 //
 //  BreakpointHandlers::SetDisk
 //
-//  BPDISK on a machine with a Disk II controller, with the user's IF alone
-//  as the condition.
+//  BPDISK on a machine with a Disk II controller, in the slot given if there
+//  is one, with the user's IF alone as the condition.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -857,7 +858,12 @@ void BreakpointHandlers::SetDisk (DebugSession & session, const DebugCommand & c
 
     if (!hasDisk)
     {
-        reply.SetError (CommandStatus::Error, "no Disk II controller", "This machine has no Disk II controller.");
+        reply.SetError (CommandStatus::Error, "no Disk II controller", DiskBreakSpecText::GetNoControllerText (std::nullopt));
+        return;
+    }
+
+    if (!CheckDiskSlot (session, command.disk, reply))
+    {
         return;
     }
 
@@ -870,6 +876,35 @@ void BreakpointHandlers::SetDisk (DebugSession & session, const DebugCommand & c
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::CheckDiskSlot
+//
+//  A slot in a disk breakpoint must have a Disk II card. Without one the
+//  reply is the error.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointHandlers::CheckDiskSlot (DebugSession & session, const std::optional<DiskBreakSpec> & spec, Reply & reply)
+{
+    std::optional<int>  slot    = spec.has_value() ? spec->slot : std::nullopt;
+    std::vector<int>    slots   = slot.has_value() ? DiskValueSymbols::GetCardSlots (session.GetTarget()) : std::vector<int>();
+    bool                isFound = !slot.has_value() || std::ranges::contains (slots, *slot);
+
+
+
+    if (!isFound)
+    {
+        reply.SetError (CommandStatus::Error, "no Disk II controller", DiskBreakSpecText::GetNoControllerText (slot));
+    }
+
+    return isFound;
 }
 
 
@@ -1057,6 +1092,11 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         reply.SetError (CommandStatus::Error, "invalid arguments",
                         "BPEDIT # takes one definition as BP, BPX, BPR, BPM, BPMR, BPMW, BPMV, BPDISK, BPBASIC, BPBASICVAR or BRKOP would take it, "
                         "or BRK ON, BRKINT ON or BRKBASIC ON.");
+        return;
+    }
+
+    if (!CheckDiskSlot (session, breakpoint.disk, reply))
+    {
         return;
     }
 

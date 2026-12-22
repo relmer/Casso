@@ -2420,6 +2420,28 @@ void ShellDisks::OnHardDiskReturned (int slot, int drive, const std::string & pa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  OnFloppy35Lost
+//
+//  CPU thread. The disk's file didn't open when the machine went live in the
+//  past, so the disk is in memory. The path is UTF-8.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDisks::OnFloppy35Lost (const std::string & path)
+{
+    std::wstring  file = fs::path (TextEncoding::Utf8ToWide (path)).filename().wstring();
+
+
+
+    m_shell.m_chrome->PostNotice (std::format (L"\"{}\" couldn't be reopened, so changes made to it from here on aren't saved.", file));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PostHardDiskImage
 //
 //  CPU thread. The message handler deletes the change once it is saved, so

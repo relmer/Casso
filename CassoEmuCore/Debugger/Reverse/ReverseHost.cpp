@@ -348,7 +348,7 @@ HistoryStatus ReverseHost::GetStatus() const
     {
         FillBudget (m_controller.GetKeyframes(), status);
 
-        diskBytes           = m_machine.GetStorage().GetHardDiskHistoryBytes();
+        diskBytes           = m_machine.GetStorage().GetImageHistoryBytes();
         status.usedBytes    = std::min (status.usedBytes + diskBytes, status.budgetBytes);
         status.storedBytes += diskBytes;
     }

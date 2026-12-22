@@ -187,7 +187,7 @@ void ReverseController::Stop()
         m_machine.GetDiskStore().SetReplaying      (false);
         m_machine.GetDiskStore().SetMediaRetention (false);
 
-        m_machine.GetStorage().StopHardDiskHistory();
+        m_machine.GetStorage().StopImageHistory();
 
         m_machine.GetOutputMute().SetMuted (false);
     }
