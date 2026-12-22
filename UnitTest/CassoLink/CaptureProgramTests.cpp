@@ -1492,6 +1492,172 @@ public:
     }
 
 
+    //  A track's reads from a //c: the whole reads, then
+    //  kZeroBitReads at 10 cycles, each two turns and part of a third. Each
+    //  address field is followed by `ending` and then sync bytes. The
+    //  ending's byte at `lone` is replaced by the value `passes` has for the
+    //  read and the turn.
+    static constexpr size_t  kLoneReads = CassoLinkCapture::kWholeReads + CassoLinkCapture::kZeroBitReads;
+    static constexpr size_t  kLoneTurns = 2;
+
+    static CassoLinkCapture::Position  MakeLoneBytePosition (std::span<const Byte> ending, size_t lone, const Byte passes[kLoneReads][kLoneTurns])
+    {
+        static constexpr size_t  kSectors   = 16;
+        static constexpr size_t  kSyncs     = 6;
+        static constexpr size_t  kDataBytes = 343;
+        static constexpr size_t  kReadBytes = 14000;
+
+        std::vector<Byte>           revolution;
+        std::set<size_t>            lones;
+        CassoLinkCapture::Position  position;
+        uint32_t                    seed = 12345;
+
+
+
+        auto  add = [&revolution] (std::initializer_list<Byte> values) { revolution.insert (revolution.end(), values); };
+
+        for (size_t sector = 0; sector < kSectors; sector++)
+        {
+            revolution.insert (revolution.end(), kSyncs, (Byte) 0xFF);
+            add ({ 0xD5, 0xAA, 0x96, 0xAA, 0xAA, 0xAA, 0xAA, (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector), (Byte) (0xAA | (sector >> 1)), (Byte) (0xAA | sector) });
+            lones.insert (revolution.size() + lone);
+            revolution.insert (revolution.end(), ending.begin(), ending.end());
+            revolution.insert (revolution.end(), kSyncs, (Byte) 0xFF);
+            add ({ 0xD5, 0xAA, 0xAD });
+
+            for (size_t each = 0; each < kDataBytes; each++)
+            {
+                seed = seed * 1103515245u + 12345u;
+                revolution.push_back (s_kDiskBytes[(seed >> 16) % (std::size (s_kDiskBytes) - 1)]);
+            }
+
+            add ({ 0xDE, 0xAA, 0xEB });
+        }
+
+        for (size_t read = 0; read < kLoneReads; read++)
+        {
+            std::vector<Byte>  bytes;
+
+            for (size_t at = 0; at < kReadBytes; at++)
+            {
+                size_t  in   = at % revolution.size();
+                size_t  turn = (at / revolution.size()) % kLoneTurns;
+
+                bytes.push_back (lones.contains (in) ? passes[read][turn] : revolution[in]);
+            }
+
+            position.reads.push_back (bytes);
+            position.delays.push_back (read < (size_t) CassoLinkCapture::kWholeReads ? CassoLinkCapture::kWholeDelays[read] : CassoLinkCapture::kZeroBitDelay);
+        }
+
+        return position;
+    }
+
+
+    //  The bytes of a WOZ's track 0, framed from its bits.
+    static std::vector<Byte>  FrameTrackZero (const std::vector<Byte> & woz)
+    {
+        DiskImage          image;
+        std::vector<Byte>  framed;
+        Byte               value = 0;
+
+
+
+        AssertSucceeded (WozLoader::Load (woz, image));
+
+        int     slot  = image.ResolveQuarterTrack (0);
+        size_t  count = image.GetTrackBitCount (slot);
+
+        for (size_t at = 0; at < count; at++)
+        {
+            value = (Byte) ((value << 1) | image.ReadBit (slot, at));
+
+            if ((value & 0x80) != 0)
+            {
+                framed.push_back (value);
+                value = 0;
+            }
+        }
+
+        return framed;
+    }
+
+
+    //  A track whose address fields end in E2 AA, as Apventure to Atlantis's
+    //  track 0 does, read as a //c read it: E2 on about half the passes and
+    //  another E_ byte on each of the rest. The byte is written as E2, since
+    //  the disk's loader checks for it. Without the reads at 10 cycles, E2
+    //  isn't read often enough to be chosen.
+    TEST_METHOD (ALoneWeakByte_ReadMostlyOneWay_IsWrittenAsThatValue)
+    {
+        static constexpr Byte  kEnding[] = { 0xE2, 0xAA, 0xEB };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0xE2, 0xEA }, { 0xED, 0xE2 }, { 0xEE, 0xE8 },
+            { 0xE2, 0xE8 }, { 0xEC, 0xE2 }, { 0xE2, 0xED }, { 0xEE, 0xE2 },
+            { 0xE2, 0xEA }, { 0xEC, 0xE2 }, { 0xE2, 0xED }, { 0xE8, 0xE2 },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 0, kPasses) }, 0, "2026-12-21T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96)
+            {
+                Assert::AreEqual ((int) 0xE2, (int) framed[each + 11], L"The ending's first byte is the value most reads give");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
+    //  A track whose address fields end in AF, as Ultima IV's do, with the
+    //  one byte after it read as A3 on most passes and as another value on
+    //  the rest: the byte is written weak, so it differs between reads, as a
+    //  protection's check requires.
+    TEST_METHOD (AProtectedEndingsLoneByte_ReadMostlyOneWay_IsWeak)
+    {
+        static constexpr Byte  kEnding[] = { 0xAF, 0xA3 };
+        static constexpr Byte  kPasses[kLoneReads][kLoneTurns] =
+        {
+            { 0xA3, 0xA3 }, { 0xA1, 0xA3 }, { 0xA3, 0xA7 },
+            { 0xA3, 0xA3 }, { 0xA3, 0xA1 }, { 0xA3, 0xA3 }, { 0xA7, 0xA3 },
+            { 0xA3, 0xA3 }, { 0xA3, 0xA3 }, { 0xA1, 0xA3 }, { 0xA3, 0xA3 },
+        };
+
+        CassoLinkCapture::Result  result;
+        std::vector<Byte>         framed;
+        size_t                    checked = 0;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeLoneBytePosition (kEnding, 1, kPasses) }, 0, "2026-12-21T00:00:00Z", 1, result));
+
+        framed = FrameTrackZero (result.woz);
+
+        for (size_t each = 0; each + 13 < framed.size(); each++)
+        {
+            if (framed[each] == 0xD5 && framed[each + 1] == 0xAA && framed[each + 2] == 0x96 && framed[each + 11] == 0xAF)
+            {
+                Assert::AreNotEqual ((int) 0xA3, (int) framed[each + 12], L"The byte after the ending's first is weak");
+                checked++;
+            }
+        }
+
+        Assert::IsTrue (checked > 0, L"The track has address fields");
+    }
+
+
     //  A track whose data fields, with the D5 AA BC prolog Infocom's disks
     //  have, end in FF FF before the epilog, read with its sync bytes marked:
     //  the data's FFs are written with no zero bits, so a read of the field

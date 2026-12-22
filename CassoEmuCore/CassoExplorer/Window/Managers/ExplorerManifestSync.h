@@ -31,6 +31,8 @@ public:
     void  NoteRestores (const std::vector<std::wstring> & paths);
 
 private:
+    void  RenameInFullSend (const std::string & oldName, const std::string & newName);
+
     //  What a deleted image's deletion removed and changed in the manifest,
     //  and the folder as it was deleted from.
     struct RemovedRows
