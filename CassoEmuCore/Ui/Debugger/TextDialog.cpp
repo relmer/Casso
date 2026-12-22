@@ -59,7 +59,7 @@ bool TextDialog::TryParseAddress (const std::wstring & text, Word & address)
         digits.erase (0, 1);
     }
 
-    if (digits.empty() || digits.size() > 4 || !std::ranges::all_of (digits, [] (wchar_t ch) { return iswxdigit (ch) != 0; }))
+    if (digits.empty() || digits.size() > 4 || !std::ranges::all_of (digits, [] (wchar_t ch) { return ch < 0x80 && iswxdigit (ch) != 0; }))
     {
         return false;
     }
@@ -107,7 +107,7 @@ bool TextDialog::TryParseHexWord (std::wstring text, Word & value)
 
     for (wchar_t c : text)
     {
-        if (!iswxdigit (c))
+        if (c >= 0x80 || !iswxdigit (c))
         {
             return false;
         }
