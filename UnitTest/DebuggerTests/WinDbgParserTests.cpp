@@ -360,7 +360,25 @@ namespace DebuggerTests
         {
             Assert::IsTrue (ParseFails ("wt",           ParseStatus::NotAvailable).label.empty());
             Assert::IsTrue (ParseFails ("s -a 300 l10", ParseStatus::NotAvailable).label.empty());
-            Assert::IsTrue (ParseFails ("lsa main.s:3", ParseStatus::NotAvailable).label.empty());
+        }
+
+        TEST_METHOD (Lsa_TakesASourceLine)
+        {
+            for (const char * line : { "lsa main.s:12", "lsa `main.s:12`" })
+            {
+                DebugCommand  command = ParseOk (line).command;
+
+
+
+                Assert::AreEqual ((int) DebugVerb::ShowSource, (int) command.verb, Widen (line).c_str());
+                Assert::AreEqual (std::string ("main.s"), command.text,            Widen (line).c_str());
+                Assert::AreEqual (12u, command.count,                              Widen (line).c_str());
+            }
+
+            for (const char * line : { "lsa main.s", "lsa main.s:0", "lsa 300" })
+            {
+                (void) ParseFails (line, ParseStatus::Invalid);
+            }
         }
 
         TEST_METHOD (PrefixedLengths_AreNumbers)

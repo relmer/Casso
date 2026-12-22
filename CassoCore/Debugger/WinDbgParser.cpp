@@ -500,10 +500,9 @@ bool WinDbgParser::TryBuild (
     }
     else if (name == "lsa")
     {
-        if (!args.empty())
+        if (!args.empty() && (!AppleWinArgumentForms::TryParseSourceLine (StripBackquotes (rest), context, command) || command.count == 0))
         {
-            build.isDeferred = true;
-            build.error      = "lsa with a line is not available yet. Use lsa alone to show the source line at PC.";
+            build.error = "lsa takes a source line, as in lsa main.s:12, or nothing for the line at the PC.";
             return false;
         }
 

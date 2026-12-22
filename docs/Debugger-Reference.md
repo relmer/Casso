@@ -2721,6 +2721,7 @@ Each command has the effect of the AppleWin command beside it.
 | `u [addr]`, `x pattern`, `k` | disassemble, find symbols (`*` and `?` match), call stack | `U`, `SYM`, `CALLS` |
 | `? expr`, `.formats value` | evaluate | `CALC` |
 | `l+s`, `l-s`, `lsa` | step by source line on, off; the line at PC | `SRC` |
+| `lsa file:line` | the source around a line, with `>` at the line | none |
 
 - A bare number is hex; `0x300` and `$300` are the same, and `0n10` is
   decimal. A loaded symbol comes before a number, and `@a`, `@x`, `@y`, `@sp`,
@@ -2729,8 +2730,8 @@ Each command has the effect of the AppleWin command beside it.
 - The prompt is `0:000>`. A stop prints AppleWin's stop line, then `r`'s.
 - Threads, modules, exceptions, the kernel, dump files, types and scripting
   (`~`, `lm`, `sxe`, `!pte`, `.dump`, `dt`, `.foreach` and the like) reply
-  `Error: no meaning on this machine` with the family. `wt`, `s -a`, `s -b`
-  and `lsa file:line` are not available yet.
+  `Error: no meaning on this machine` with the family. `wt`, `s -a` and
+  `s -b` are not available yet.
 
 ### Output format
 

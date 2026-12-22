@@ -900,7 +900,7 @@ WinDbg commands:
   Symbols and source
     l+s                       Step by source line
     l-s                       Step by instruction
-    lsa                       Show the source line at the PC
+    lsa [file:line]           Show the source at a line or at the PC
     x name                    Look up a symbol
   Session and settings
     .formats expr             Show a value in every base

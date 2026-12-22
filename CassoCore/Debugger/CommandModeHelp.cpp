@@ -140,7 +140,7 @@ static constexpr CommandModeHelp::Entry  s_kWinDbg[] =
     { ".formats", C::SessionAndSettings, ".formats expr",     "Show a value in every base",                  "CALC"          },
     { "l+s",      C::SymbolsAndSource,   "l+s",               "Step by source line",                         "SRC"           },
     { "l-s",      C::SymbolsAndSource,   "l-s",               "Step by instruction",                         "SRC"           },
-    { "lsa",      C::SymbolsAndSource,   "lsa",               "Show the source line at the PC",              "SRC"           },
+    { "lsa",      C::SymbolsAndSource,   "lsa [file:line]",   "Show the source at a line or at the PC",      "SRC"           },
     { ".help",    C::SessionAndSettings, ".help [word]",      "This list, or one command",                   "HELP ?"        },
 };
 
