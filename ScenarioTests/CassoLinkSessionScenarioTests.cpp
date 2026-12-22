@@ -816,6 +816,13 @@ public:
         {
             std::this_thread::sleep_for (std::chrono::milliseconds (kPollMs));
             snapshot = rig.session->GetFullSendStatus().GetSnapshot();
+
+            //  While drive 2 is read, as the pause after it has text on rows
+            //  15 to 22.
+            if (snapshot.disks.size() == 1)
+            {
+                rows = TextScreenScraper::Scrape (rig.machine);
+            }
         }
         while (snapshot.disks.size() < 2 && GetTickCount64() < deadline && !rig.sink.WaitForDone (send, 0));
 
@@ -823,7 +830,6 @@ public:
 
         //  Each drive has a row from row 7, and the start's text on rows 15
         //  to 22 is cleared once the send begins.
-        rows = TextScreenScraper::Scrape (rig.machine);
 
         for (std::string & row : rows)
         {
