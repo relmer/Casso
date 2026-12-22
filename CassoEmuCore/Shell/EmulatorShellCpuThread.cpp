@@ -57,6 +57,7 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2c/Apple2cRomBank.h"
+#include "Machines/Apple3/Apple3System.h"
 #include "Machines/MachineDefinitions.h"
 #include "Shell/FloppyTurboGovernor.h"
 #include "Shell/FrameCycleBudget.h"
@@ -153,6 +154,18 @@ void EmulatorShell::ApplyPersistedMachinePrefs()
             {
                 iieKbd->SetKeyboardSwitchDvorak (dvorak);
             }
+        }
+    }
+
+    // The Apple /// Plus's text interlace switch. Only the Plus's prefs
+    // have the key, so an absent key leaves the switch off.
+    if (m_machine.GetApple3() != nullptr)
+    {
+        bool  isInterlaced = false;
+
+        if (uiPrefs->HasBool ("textInterlace", isInterlaced))
+        {
+            m_machine.GetApple3()->GetVideo().SetInterlace (isInterlaced);
         }
     }
 

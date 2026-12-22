@@ -139,6 +139,7 @@ public:
     // Refreshed only when the machine changes, on the UI thread.
     void         RefreshCrtOverrideKeys   ();
     CrtResolved  ResolveCrtForCurrentMode () const;
+    float        GetSourceLines           () const;
 
     // Accessor used by the Settings → Theme preview to copy the live
     // emulator framebuffer into the mock window. The UI framebuffer is

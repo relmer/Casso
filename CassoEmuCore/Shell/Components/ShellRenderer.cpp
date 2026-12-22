@@ -347,6 +347,28 @@ void ShellRenderer::RefreshCrtOverrideKeys()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellRenderer::GetSourceLines
+//
+//  The scanlines the CRT pass draws: the Apple ///'s picture lines, which
+//  are 384 with the Plus's interlace switch on, and 192 for every other
+//  picture.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+float ShellRenderer::GetSourceLines() const
+{
+    const Apple3VideoOutput  * apple3 = m_shell.m_machine.GetRefs().apple3Video;
+
+
+
+    return (apple3 != nullptr) ? (float) apple3->GetPictureLines() : CrtParams().sourceLines;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellRenderer::ResolveCrtForCurrentMode
 //
 //  The picture for the monitor and mode showing right now.
@@ -563,6 +585,7 @@ bool ShellRenderer::TryPresentUiFrame()
         CrtParams  params = MakeCrtParams (ResolveCrtForCurrentMode(),
                                            (float) m_d3dRenderer.GetBackBufferWidth(),
                                            (float) m_d3dRenderer.GetBackBufferHeight());
+        params.sourceLines = GetSourceLines();
         m_d3dRenderer.SetCrtParams (params);
     }
 
@@ -1834,6 +1857,7 @@ void ShellRenderer::StageFramebufferForResize()
     params = MakeCrtParams (ResolveCrtForCurrentMode(),
                             (float) m_d3dRenderer.GetBackBufferWidth(),
                             (float) m_d3dRenderer.GetBackBufferHeight());
+    params.sourceLines = GetSourceLines();
     m_d3dRenderer.SetCrtParams (params);
 
     m_pendingFramebuffer = m_uiFramebuffer.data();

@@ -43,6 +43,10 @@ class Apple3SystemVias;
 //  full screen or mixed, $C054/$C055 page 1 or 2, $C056/$C057 lo-res or
 //  hi-res. Text is black and white.
 //
+//  The Apple /// Plus has a text interlace switch on the left side of its
+//  case. With it on, the monitor draws a second field of the same dots
+//  between the lines of the first, so the picture is 560 by 384.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Apple3Video : public IMachineState, public IDiagnosticsProvider
@@ -53,6 +57,7 @@ public:
     static constexpr Word      kSmoothScrollOff = 0xC0D8;
     static constexpr Word      kSmoothScrollOn  = 0xC0D9;
     static constexpr uint32_t  kDisplayedLines  = 192;
+    static constexpr uint32_t  kInterlacedLines = kDisplayedLines * 2;
     static constexpr uint32_t  kFlashFrames     = 15;
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('A', '3', 'V', 'D');
@@ -67,6 +72,7 @@ public:
     void     SetGraphicsReader (SystemReader reader)       { m_readGraphics = std::move (reader); }
     void     SetScrollSource   (std::function<int ()> source) { m_scrollSource = std::move (source); }
     void     SetScreenOn       (bool on)                   { m_isScreenOn = on; }
+    void     SetInterlace      (bool on)                   { m_isInterlaced = on; }
 
     bool     IsSwitchAddress   (Word address) const;
     void     HandleSwitch      (Word address);
@@ -86,6 +92,11 @@ public:
     bool     IsScreenOn        () const { return m_isScreenOn; }
     bool     IsVerticalBlank   () const { return m_isVerticalBlank; }
     bool     IsFlashOn         () const { return m_isFlashOn; }
+    bool     IsInterlaced      () const { return m_isInterlaced; }
+
+    //  The lines of the picture on the monitor: 384 with the interlace
+    //  switch on, 192 with it off.
+    uint32_t GetPictureLines   () const { return m_isInterlaced ? kInterlacedLines : kDisplayedLines; }
 
     //  The Apple II lockout, and the switches as an Apple II's.
     bool     IsEmulationMode   () const;
@@ -128,6 +139,7 @@ private:
     bool                   m_isScreenOn      = false;
     bool                   m_isVerticalBlank = false;
     bool                   m_isFlashOn       = false;
+    bool                   m_isInterlaced    = false;
     uint32_t               m_flashFrames     = 0;
     uint32_t               m_beamLine        = 0;
 };
