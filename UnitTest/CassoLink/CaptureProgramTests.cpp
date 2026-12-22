@@ -2679,6 +2679,191 @@ public:
     }
 
 
+    //  A position's reads of a revolution whose data fields DOS 3.3 doesn't
+    //  read. Its address fields have a track number of `track`, not the
+    //  position's, as some protected disks' do. One nibble in `every` of each
+    //  data field, from `from` on, is wrong; 0 for none.
+    static CassoLinkCapture::Position  MakeProtectedPosition (int position, int track, size_t every = 0, size_t from = 0, uint32_t seed = 0)
+    {
+        static constexpr int  kSectors = 16;
+
+        std::vector<Byte>           revolution = MakeStandardRevolution (track, 8, seed);
+        CassoLinkCapture::Position  made;
+
+
+
+        for (int sector = 0; sector < kSectors && every > 0; sector++)
+        {
+            for (size_t at = from; at < NibbleFormat::kDataNibbleCount; at += every)
+            {
+                Byte  & nibble = revolution[GetDataAt (sector) + at];
+
+                nibble = nibble == 0xAB ? (Byte) 0xAD : (Byte) 0xAB;
+            }
+        }
+
+        made          = MakeReadsOf (0, { revolution }, 22);
+        made.position = position;
+
+        HideDataFields (made);
+
+        return made;
+    }
+
+
+    static constexpr int     kProtectedLower = 20;     // the track numbers in the address fields of MakeProtectedPosition's tracks
+    static constexpr int     kProtectedUpper = 21;
+    static constexpr size_t  kErrorEvery     = 22;     // more wrong nibbles than two reads with the same stream have
+
+
+    //  A half track and a quarter track read as noisy copies of the track
+    //  beside each are that track's stream. The quarter track's weak bits
+    //  aren't noted, since the image doesn't have its stream.
+    TEST_METHOD (NoisyReadsBetweenTracks_AreTheTracksBesideThem)
+    {
+        static constexpr int     kNoiseSector = 6;
+        static constexpr size_t  kNoiseBytes  = 40;
+        static constexpr size_t  kNoiseAfter  = 80;     // from the address field
+        static constexpr size_t  kAddressAt   = 8;      // the first address field, after the sync bytes
+        static constexpr size_t  kFieldBytes  = 11;     // its prolog and values
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, kErrorEvery), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        std::vector<Byte>                        revolution = MakeStandardRevolution (kProtectedUpper);
+        auto                                     field      = revolution.begin() + (ptrdiff_t) (GetDataAt (kNoiseSector) - GetDataAt (0) + kAddressAt);
+        uint32_t                                 seed       = 97;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        //  Other bytes on each pass over part of a data field.
+        for (std::vector<Byte> & read : positions[3].reads)
+        {
+            for (size_t at = 0; at + kNoiseAfter + kNoiseBytes <= read.size(); at++)
+            {
+                if (!std::equal (field, field + (ptrdiff_t) kFieldBytes, read.begin() + (ptrdiff_t) at))
+                {
+                    continue;
+                }
+
+                for (size_t each = 0; each < kNoiseBytes; each++)
+                {
+                    seed                          = seed * 1103515245u + 12345u;
+                    read[at + kNoiseAfter + each] = (Byte) (0x80 | (seed >> 16));
+                }
+            }
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 2, result.streams.size(), L"The two whole tracks");
+        Assert::AreEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (2), L"The half track is the lower track's");
+        Assert::AreEqual (woz.ResolveQuarterTrack (4), woz.ResolveQuarterTrack (3), L"The quarter track is the upper track's");
+        Assert::IsTrue   (result.weak.empty(), L"No weak bits noted");
+    }
+
+
+    //  A half track that is a noisy read of both tracks beside it, as on a
+    //  disk with one ring of data on both, is the stream of the one with more
+    //  of its bits.
+    TEST_METHOD (ANoisyReadOfBothTracks_IsTheNearerOne)
+    {
+        static constexpr size_t  kFrom = 11;
+
+        for (bool isLower : { true, false })
+        {
+            std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower, isLower ? 0 : kErrorEvery, kFrom), MakeProtectedPosition (4, kProtectedLower, isLower ? kErrorEvery : 0, kFrom), MakeProtectedPosition (2, kProtectedLower, kErrorEvery) };
+            CassoLinkCapture::Result                 result;
+            DiskImage                                woz;
+
+
+
+            AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+            AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+            Assert::AreNotEqual (woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (4));
+            Assert::AreEqual    (woz.ResolveQuarterTrack (isLower ? 0 : 4), woz.ResolveQuarterTrack (2), isLower ? L"The lower track" : L"The upper track");
+        }
+    }
+
+
+    //  A quarter track with another track's sectors, and a half track with a
+    //  track's address fields and other data, have separate streams.
+    TEST_METHOD (OtherDataBetweenTracks_HasASeparateStream)
+    {
+        static constexpr int       kOther = 33;
+        static constexpr uint32_t  kSeed  = 5;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (2, kProtectedLower, 0, 0, kSeed), MakeProtectedPosition (3, kOther) };
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 2, 3, 4 }, L"Each position has a stream");
+        Assert::AreEqual (positions.size(), (std::set<int> { woz.ResolveQuarterTrack (0), woz.ResolveQuarterTrack (2), woz.ResolveQuarterTrack (3), woz.ResolveQuarterTrack (4) }).size(), L"None is another's");
+    }
+
+
+    //  A stream with no address fields, like neither track beside it, is
+    //  separate.
+    TEST_METHOD (AStreamWithNoAddressFields_IsSeparate)
+    {
+        static constexpr size_t  kBytes = 6300;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper) };
+        std::vector<Byte>                        revolution;
+        uint32_t                                 seed = 4321;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+
+
+
+        while (revolution.size() < kBytes)
+        {
+            seed = seed * 1103515245u + 12345u;
+            revolution.push_back ((Byte) (0xB6 | ((seed >> 16) & 0x49)));
+        }
+
+        positions.push_back (MakeReadsOf (0, { revolution }, 22));
+        positions.back().position = 2;
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 2, 4 }, L"Each position has a stream");
+        Assert::AreEqual (kBytes * CHAR_BIT, woz.GetTrackBitCount (woz.ResolveQuarterTrack (2)), L"The half track's length");
+    }
+
+
+    //  A noisy read of a track whose reads don't align is separate: the
+    //  track's stream is a single read's.
+    TEST_METHOD (ANoisyReadOfAnUnstableTrack_IsSeparate)
+    {
+        std::vector<CassoLinkCapture::Position>  positions { MakeProtectedPosition (0, kProtectedLower), MakeProtectedPosition (4, kProtectedUpper), MakeProtectedPosition (3, kProtectedUpper, kErrorEvery) };
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+        int                                      other = 40;
+
+
+
+        for (size_t read = 1; read < positions[1].reads.size(); read++)
+        {
+            positions[1].reads[read] = MakeProtectedPosition (4, other++).reads[read];
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 4, "2026-12-22T00:00:00Z", 1, result));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::IsTrue (result.unstable == std::vector<int> { 4 }, L"The upper track is unstable");
+        Assert::IsTrue (result.streams == std::vector<int> { 0, 3, 4 }, L"The quarter track has a stream");
+    }
+
+
     //  A read at kZeroBitDelay that doesn't align, as some of a //c's do on a
     //  copy-protected disk, is left out: the track has the bits of the
     //  reads that align and nothing weak or unstable. Here the read is of

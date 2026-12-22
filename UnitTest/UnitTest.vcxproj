@@ -655,6 +655,7 @@
     <ClCompile Include="CassoLink\FatTrackWriteTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteStreamTests.cpp" />
     <ClCompile Include="CassoLink\FullSendStatusTests.cpp" />
+    <ClCompile Include="CassoLink\TrackCrosstalkTests.cpp" />
     <ClCompile Include="CassoLink\TrackMeasuresTests.cpp" />
     <ClCompile Include="CassoLink\TrackVerifierTests.cpp" />
     <ClCompile Include="CassoLink\LinkedDiskTests.cpp" />

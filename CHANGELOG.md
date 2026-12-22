@@ -157,6 +157,8 @@ Entries before versioning was introduced use dates only.
 - Keep labels on the disk inspector's track strip from overlapping each
   other or the nibble values.
 - Capture data on half tracks reliably.
+- Point a quarter or half track of a capture to the track beside it when it is
+  only a weak read of that track, as on Ultima IV.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.

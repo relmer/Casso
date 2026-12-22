@@ -30,6 +30,8 @@ enum class DiskFieldKind;
 //  track's below or above it, its TMAP entry is that track's stream; when it
 //  has a separate stream, as a half track of a protected disk has, it is
 //  read kWholeReads times too; and when it doesn't repeat, it has no stream.
+//  When those reads are the track beside it with a weaker signal
+//  (TrackCrosstalk), its TMAP entry is that track's stream.
 //
 //  A stream is the first read's revolution, and every other revolution of
 //  every read is aligned to it with bytes more or fewer allowed, as a write
@@ -272,7 +274,7 @@ private:
         bool                  quiet      = false; // the reads mark bytes as a Disk II does, not as a //c's IWM does (IsQuiet)
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
         bool                  placed     = true;  // `start` is known: the first read aligns to the revolution
-        bool                  separate   = false; // a half track read kWholeReads times, never a whole track's stream (FindWholeTrack)
+        bool                  separate   = false; // a half track read kWholeReads times, which IsSameStream isn't used for (FindWholeTrack)
     };
 
     //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
@@ -426,7 +428,8 @@ private:
     static bool         ReadPlainTurn      (std::span<const Byte> read, int track, PlainTurn & outTurn);
     static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, size_t mostJunk, PlainTurn & ioTurn, size_t gap);
     static uint64_t     HashReads          (const Position & position, bool tolerant, bool raw);
-    static int          FindWholeTrack     (const std::map<int, Stream> & streams, int position);
+    static int          FindWholeTrack     (const std::map<int, Stream> & streams, const std::vector<int> & unstable, int position);
+    static void         RemoveNotes        (int position, Result & ioResult);
     static bool         IsSameStream       (std::span<const Byte> a, std::span<const Byte> b);
     static size_t       FindDataField      (std::span<const Byte> bytes, size_t at, DiskFieldKind kind);
     static bool         RepairFields       (const Position & position, std::vector<Byte> & ioRevolution);
