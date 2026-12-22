@@ -3,6 +3,7 @@
 #include "Debugger/Channel/DebugChannelServer.h"
 
 #include "Debugger/ReplyJson.h"
+#include "Ui/Debugger/ConsoleLinks.h"
 
 
 
@@ -151,6 +152,14 @@ void DebugChannelServer::HandleLine (ChannelConnectionId connection, const std::
     {
         m_transport.WriteLine (connection, ChannelProtocol::WriteError (error.label, error.detail));
         return;
+    }
+
+    //  The console marks a link with the bytes 1 to 3. A client's text is
+    //  written to the console, so those bytes are taken out of it: a link
+    //  there is one Casso made.
+    for (std::string * text : { &request.line, &request.tool, &request.arguments, &request.client })
+    {
+        std::erase_if (*text, [] (char ch) { return ch == ConsoleLinks::kOpen || ch == ConsoleLinks::kSplit || ch == ConsoleLinks::kClose; });
     }
 
     HandleRequest (connection, request);
