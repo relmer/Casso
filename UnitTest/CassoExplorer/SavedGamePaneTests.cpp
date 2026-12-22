@@ -69,12 +69,17 @@ public:
 
 
     //  Moves the pointer down the text, a few pixels a step, until the tip of a
-    //  map square with something on it is requested; false when it never is.
+    //  map square with something on it is requested, and scrolls a notch of the
+    //  wheel at a time to the maps, which are below the roster. False when no
+    //  tip is requested by the end of the text.
     static bool HoverOverTheMap (Rig & rig, POINT & outPoint)
     {
         RECT            bounds = rig.parts->preview.GetText().GetControl()->GetBounds();
         DxuiMouseEvent  move;
+        DxuiMouseEvent  wheel;
         bool            shown  = false;
+        bool            moved  = true;
+        int             top    = 0;
         DxuiTextView  * view   = dynamic_cast<DxuiTextView *> (rig.parts->preview.GetText().GetControl());
         MockDxuiTheme   theme;
 
@@ -83,14 +88,27 @@ public:
         //  The rig has no theme, so the text is measured here, as a paint
         //  measures it.
         view->Measure (*rig.window.GetTextRenderer(), theme);
-        move.kind = DxuiMouseEventKind::Move;
+        move.kind         = DxuiMouseEventKind::Move;
+        wheel.kind        = DxuiMouseEventKind::Wheel;
+        wheel.wheelDelta  = -1.0f;
+        wheel.positionDip = POINT { bounds.left + 40, (bounds.top + bounds.bottom) / 2 };
 
-        for (LONG y = bounds.top; !shown && y < bounds.bottom; y += 4)
+        while (!shown && moved)
         {
-            move.positionDip = POINT { bounds.left + 40, y };
-            rig.parts->input.HandleMouse (move);
-            shown    = rig.parts->tips.GetOwner() == ExplorerTips::TipOwner::Preview && !rig.parts->tips.GetTooltip().GetSwatches().empty();
-            outPoint = move.positionDip;
+            for (LONG y = bounds.top; !shown && y < bounds.bottom; y += 4)
+            {
+                move.positionDip = POINT { bounds.left + 40, y };
+                rig.parts->input.HandleMouse (move);
+                shown    = rig.parts->tips.GetOwner() == ExplorerTips::TipOwner::Preview && !rig.parts->tips.GetTooltip().GetSwatches().empty();
+                outPoint = move.positionDip;
+            }
+
+            if (!shown)
+            {
+                top = view->GetScroll().GetTopLine();
+                rig.parts->input.HandleMouse (wheel);
+                moved = view->GetScroll().GetTopLine() != top;
+            }
         }
 
         return shown;
