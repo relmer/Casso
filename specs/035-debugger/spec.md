@@ -431,6 +431,10 @@ Settled from the request sent by the disk inspector work (spec 040) on the owner
 - Q: Are the save's choices console commands too? -> A: Yes, each is a `HISTORY SAVE` argument, and the dialog runs the command (owner, 2026-12-18). FR-439.
 - Q: What does Casso add to match or pass other emulators' traces (AppleWin, MAME, VICE, Mesen, GSSquared)? -> A: A save that diffs cleanly between runs (no cycle counts, or counted from the first line), a condition on the lines saved, collapsed loops, and the Trace switch unavailable while history recording is on, as in the reference. Later: chosen columns, skipping subroutines, marked interrupts, trace entries over MCP, a diff of two runs inside Casso, and the writer of a byte through the trace (owner, 2026-12-18). FR-441 to FR-443.
 
+### Session 2026-12-21 (a stop on unstable opcodes, relayed from the coordinating session)
+
+- Q: Can the debugger stop when a program runs an undocumented opcode whose result differs between chips? -> A: Proposed as a stop option, off by default, for the NMOS 6502 only: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C) and `TAS` ($9B). The stable undocumented opcodes do not stop. The 65C02 has no such opcodes, so the option is unavailable there. The owner has not yet decided whether it is built before or after 035 ships, and has not approved the command or the menu text. FR-444.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Break into a running program from a script (Priority: P1, delivered)
@@ -4475,6 +4479,13 @@ either again.
 - **FR-443**: The Trace switch on the command bar and in the menu MUST be
   unavailable while history recording is on, as in the reference, and its
   tooltip MUST read that history is recording the trace.
+- **FR-444**: The debugger MUST offer a stop option, off by default, that
+  stops the machine before it runs an unstable undocumented opcode on an NMOS
+  6502: `ANE` ($8B), `LXA` ($AB), `SHA` ($93, $9F), `SHX` ($9E), `SHY` ($9C)
+  or `TAS` ($9B). The stop's reason MUST contain the opcode's mnemonic and
+  address. The option MUST be unavailable on a 65C02 machine, and MUST be
+  saved with the debug project as the other stop options are. The stable
+  undocumented opcodes MUST NOT stop. Not yet built (T1616).
 
 ### Key Entities
 

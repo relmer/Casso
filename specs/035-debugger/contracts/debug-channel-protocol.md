@@ -149,6 +149,7 @@ Notifications have no `id` and are sent to every connected client.
 | `budget` | the run's cycle budget was spent |
 | `pause` | a `pause` request, or the user paused in Casso |
 | `brk`, `invalidOpcode` | `BRK` / `BRKOP` stops |
+| `unstableOpcode` | Planned (FR-444, T1616): the stop on an unstable undocumented opcode |
 | `disk` | a disk breakpoint (`BPDISK`) fired. The stop has `breakpointId`, the lowest id that matched, and a `disk` object (below). `pc` is the next instruction for every event but an RWTS or driver call, where it is the routine's first instruction, not yet run. When a breakpoint or a watchpoint matches at the same stop, the reason is `breakpoint` or `watchpoint` and the stop includes the `disk` object as well (spec FR-153) |
 
 A stop at an address a loaded debug file maps to a source line carries `source`: `{"file":"main.a65","line":12}`, the file as the debug file records it and the innermost line when macros nest.
