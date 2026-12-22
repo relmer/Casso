@@ -1550,17 +1550,40 @@ std::string GSSquaredParser::Unquote (const std::string & text)
 //
 //  GSSquaredParser::Split
 //
+//  Words apart at spaces and tabs. Text in double quotes is one word with
+//  its spaces, quotes included, so a file name such as
+//  "C:\Users\John Smith\prog.bin" is one argument.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 GSSquaredParser::Tokens GSSquaredParser::Split (const std::string & text)
 {
-    Tokens              tokens;
-    std::istringstream  stream (text);
-    std::string         token;
+    Tokens       tokens;
+    std::string  token;
+    bool         isQuoted = false;
 
 
 
-    while (stream >> token)
+    for (char ch : text)
+    {
+        bool  isSpace = ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+
+        if (isSpace && !isQuoted)
+        {
+            if (!token.empty())
+            {
+                tokens.push_back (token);
+                token.clear();
+            }
+
+            continue;
+        }
+
+        isQuoted = (ch == '"') ? !isQuoted : isQuoted;
+        token   += ch;
+    }
+
+    if (!token.empty())
     {
         tokens.push_back (token);
     }
