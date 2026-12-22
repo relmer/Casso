@@ -143,26 +143,66 @@ Byte MemoryBus::ReadByte (Word address)
 //  ReadUnreported
 //
 //  A read of an address with no mapped page, while nothing is watched and no
-//  I/O listener is set.
+//  I/O listener is set. The I/O observer is called from a separate function:
+//  a local passed by address puts a stack check in every read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 __declspec (noinline) Byte MemoryBus::ReadUnreported (Word address)
 {
-    MemoryDevice *  device = nullptr;
+    bool  isIo = (address >> 8) == s_kIoPage;
+
+
+
+    m_ioAccesses += isIo ? 1 : 0;
+
+    return (isIo && m_ioObserver != nullptr) ? ReadObserved (address) : ReadUnobserved (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadObserved
+//
+//  The I/O observer's byte, or the device's when the observer returns false.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MemoryBus::ReadObserved (Word address)
+{
+    Byte  value = 0;
+
+
+
+    if (!m_ioObserver->OnIoAccess (address, false, 0, value))
+    {
+        return ReadUnobserved (address);
+    }
+
+    m_floatingBusValue = value;
+
+    return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadUnobserved
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline Byte MemoryBus::ReadUnobserved (Word address)
+{
+    MemoryDevice *  device = FindDevice (address);
     Byte            value  = 0;
 
 
-
-    m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
-
-    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
-    {
-        m_floatingBusValue = value;
-        return value;
-    }
-
-    device = FindDevice (address);
 
     if (device != nullptr)
     {

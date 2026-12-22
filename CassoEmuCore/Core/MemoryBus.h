@@ -267,6 +267,8 @@ private:
     MemoryDevice * FindDevice (Word address) const;
 
     Byte ReadUnreported   (Word address);
+    Byte ReadObserved     (Word address);
+    Byte ReadUnobserved   (Word address);
     Byte ReadReported     (Word address);
     Byte ReadFromDevice   (Word address);
     Byte ReadWatchedPage  (Word address);
