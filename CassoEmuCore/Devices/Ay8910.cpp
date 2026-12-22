@@ -949,6 +949,11 @@ HRESULT Ay8910::LoadState (StateReader & reader)
     hr = reader.EndSection();
     CHR (hr);
 
+    //  The generators are not in the state. The envelope starts again in
+    //  the form register 13 has, so a repeating or sustained envelope goes on
+    //  sounding; without this it stopped at the first ramp.
+    RestartEnvelope (m_regs[kRegEnvShape]);
+
 Error:
     return hr;
 }
