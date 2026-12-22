@@ -68,13 +68,16 @@ public:
     //  with its blocks in memory and its path reserved, for a state from
     //  before the attach. Retain writes pending blocks and moves the media
     //  there, which empties the drive, with `position` as the history
-    //  position the media left the drive at; UndoRetain puts it back after
-    //  an attach that failed. SeatRetained swaps the retained media with
+    //  position the media left the drive at. The media is on its file
+    //  until CommitRetain, called after the attach that replaces it, moves
+    //  its blocks to memory; UndoRetain puts it back, file and written
+    //  blocks included, after an attach that failed. SeatRetained swaps the retained media with
     //  path into the drive; ReleaseRetained releases all of them.
     //  PruneRetained releases each one that was in the drive only outside
     //  the history from `oldest` to `newest`: before the oldest keyframe, or
     //  after a cut that dropped the history it was in.
     HRESULT  Retain           (uint64_t position);
+    HRESULT  CommitRetain     ();
     HRESULT  UndoRetain       ();
     HRESULT  SeatRetained     (const std::string & path);
     void     ReleaseRetained  ();
@@ -101,6 +104,7 @@ public:
     HRESULT  Flush   ();
 
     bool                       IsAttached        () const { return m_source != nullptr; }
+    bool                       IsOnPath          (const IDiskFileIo & fileIo, const std::string & path) const;
     uint32_t                   GetBlockCount     () const { return m_blockCount; }
     bool                       IsWriteProtected  () const { return m_protect.Any(); }
     const WriteProtectInfo   & GetWriteProtect   () const { return m_protect; }
@@ -114,6 +118,12 @@ public:
     //  for a machine state; a keyframe shares the block buffers. A load puts
     //  them back, and a block written since the save gets its content from
     //  before the first write. A state saved with other media doesn't load.
+    //
+    //  A state for a file also has an identity of every block of the media.
+    //  A load checks it against the media in the drive with the state's
+    //  blocks put back, and fails when they differ: the image changed
+    //  between the save and the load, and writing the state's blocks into it
+    //  would mix the two. A keyframe has no identity.
     void     SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
 
@@ -143,6 +153,10 @@ private:
     static bool         IsNibbleImage  (const std::string & path);
     static bool         IsPathOf       (const std::string & path, const std::string & current, const std::vector<std::string> & former);
 
+    //  The identity of the media's blocks as attached with `written` in
+    //  place of the blocks it lists. Never 0.
+    HRESULT  GetIdentity (const IBlockSource::WrittenBlocks & written, uint64_t & outIdentity) const;
+
     //  The file the media is on is `file` from now on, written to match the
     //  media.
     HRESULT  MoveToFile (std::unique_ptr<BlockImageFile> file);
@@ -160,6 +174,16 @@ private:
     //  Each block written since the media was attached, as it is now.
     IBlockSource::WrittenBlocks       m_written;
 
+    //  Set in a saved block count when an identity follows the blocks.
+    static constexpr uint32_t         kHasIdentity     = 0x80000000;
+
+    //  The identity SaveState last wrote, and the count of changes to the
+    //  blocks it was made at, so a save with no write since is not hashed
+    //  again.
+    uint64_t                          m_changes        = 0;
+    mutable uint64_t                  m_identity       = 0;
+    mutable uint64_t                  m_identityAt     = UINT64_MAX;
+
     //  The retiredAt of media that is in the drive at the end of history.
     static constexpr uint64_t         kLatest          = UINT64_MAX;
 
@@ -173,6 +197,7 @@ private:
         WriteProtectInfo               protect;
         std::vector<std::string>       formerPaths;
         bool                           isInMemory = false;
+        IBlockSource::WrittenBlocks    written;                 // until CommitRetain, for UndoRetain
         uint64_t                       attachedAt = 0;
         uint64_t                       retiredAt  = kLatest;
     };

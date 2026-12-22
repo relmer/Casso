@@ -313,16 +313,17 @@ Error:
 
 HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string & path, std::wstring & outError)
 {
-    HRESULT                  hr         = S_OK;
-    HRESULT                  hrPrevious = S_OK;
-    BlockDeviceMedia       * media      = nullptr;
-    PortConfig             * port       = nullptr;
-    const BlockDriveSpec   * spec       = nullptr;
-    uint32_t                 maxBlocks  = 0;
-    bool                     isRetained = false;
-    SiderCard              * sider      = nullptr;
-    uint64_t                 imageBytes = 0;
-    std::string              device;
+    HRESULT                 hr          = S_OK;
+    HRESULT                 hrPrevious  = S_OK;
+    BlockDeviceMedia      * media       = nullptr;
+    PortConfig            * port        = nullptr;
+    const BlockDriveSpec  * spec        = nullptr;
+    uint32_t                maxBlocks   = 0;
+    bool                    isRetained  = false;
+    bool                    isSameImage = false;
+    SiderCard             * sider       = nullptr;
+    uint64_t                imageBytes  = 0;
+    std::string             device;
     std::string              label      = "hard disk";
     std::wstring             notice;
     std::string              previous;
@@ -397,6 +398,18 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
         maxBlocks = spec->maxBlocks;
     }
 
+    //  With history on, the image the drive already has is written to its
+    //  file and stays: detaching it would drop the blocks an earlier state
+    //  needs.
+    isSameImage = m_diskStore.IsRetainingMedia() && media->IsOnPath (GetBlockMediaFileIo(), path);
+
+    if (isSameImage)
+    {
+        hr = media->Flush();
+    }
+
+    BAIL_OUT_IF (isSameImage, hr);
+
     previous    = media->GetPath();
     isRetained  = m_diskStore.IsRetainingMedia() && media->IsAttached();
 
@@ -421,6 +434,11 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
     if (FAILED (hr) && isRetained)
     {
         hrPrevious = media->UndoRetain();
+        IGNORE_RETURN_VALUE (hrPrevious, S_OK);
+    }
+    else if (isRetained)
+    {
+        hrPrevious = media->CommitRetain();
         IGNORE_RETURN_VALUE (hrPrevious, S_OK);
     }
     else if (FAILED (hr) && !previous.empty())
