@@ -529,11 +529,11 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
 
     if (isDriveWp)
     {
-        image = m_machine.GetDiskStore().GetImage (kDiskControllerSlot, record.value);
+        image = m_machine.GetDiskStore().GetImage (record.GetDiskBay(), record.value);
 
         if (image != nullptr)
         {
-            image->SetUserWriteProtected (record.detail != 0);
+            image->SetUserWriteProtected (record.IsProtected());
         }
     }
     else if (isHostState)
@@ -575,7 +575,7 @@ Error:
 
 void Replayer::ReportMedia (const InputRecord & record)
 {
-    Disk2Controller  * controller = m_machine.GetRefs().diskController;
+    Disk2Controller  * controller = m_machine.GetStorage().FindDiskController (record.GetDiskBay());
     IDisk2EventSink  * sink       = (controller != nullptr) ? controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints) : nullptr;
 
 

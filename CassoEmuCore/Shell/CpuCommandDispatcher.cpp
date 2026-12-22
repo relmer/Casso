@@ -7,6 +7,7 @@
 #include "resource.h"
 #include "Core/TextEncoding.h"
 #include "Shell/CpuManager.h"
+#include "Shell/MachineStorage.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonValue.h"
@@ -294,7 +295,10 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input)
+bool CpuCommandDispatcher::TryGetJournalInput (
+    const EmulatorCommand  & cmd,
+    InputRecord            & input,
+    const MachineStorage   * storage)
 {
     bool  isInput = true;
 
@@ -357,6 +361,12 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
         case IDM_DISK_WP2:
             input.kind  = InputKind::ImageWriteProtect;
             input.value = (cmd.id == IDM_DISK_WP1) ? 0 : 1;
+            input.SetDiskBay (cmd.payload.empty() ? InputRecord::kMainDiskBay : std::atoi (cmd.payload.c_str()));
+            break;
+
+        case IDM_FLOPPY35_INSERT:
+        case IDM_FLOPPY35_EJECT:
+            isInput = TryGetSecondCardDisk (cmd, storage, input);
             break;
 
         default:
@@ -365,6 +375,48 @@ bool CpuCommandDispatcher::TryGetJournalInput (const EmulatorCommand & cmd, Inpu
     }
 
     return isInput;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TryGetSecondCardDisk
+//
+//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject.
+//  Slot 0 is a //c's disk port and slot 6 a storage card, both with 3.5-inch
+//  drives.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CpuCommandDispatcher::TryGetSecondCardDisk (
+    const EmulatorCommand  & cmd,
+    const MachineStorage   * storage,
+    InputRecord            & input)
+{
+    int   slot     = 0;
+    int   drive    = 0;
+    int   consumed = 0;
+    int   fields   = sscanf_s (cmd.payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
+    bool  isSecond = fields == 2 && storage != nullptr && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+
+
+
+    if (isSecond)
+    {
+        input.kind  = (cmd.id == IDM_FLOPPY35_INSERT) ? InputKind::DiskMount : InputKind::DiskEject;
+        input.value = static_cast<Byte> (drive);
+        input.SetDiskBay (slot);
+
+        if (cmd.id == IDM_FLOPPY35_INSERT)
+        {
+            input.payload = cmd.payload.substr ((size_t) consumed);
+        }
+    }
+
+    return isSecond;
 }
 
 

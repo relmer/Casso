@@ -91,6 +91,9 @@ enum class InputLine : uint16_t
 //  A replay landing on a position has applied the second kind there but not
 //  yet the first.
 //
+//  A disk input's drive is in value, and the bay of its Disk II card in the
+//  high byte of detail: a second card's slot, or 0 for the main card.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct InputRecord
@@ -103,6 +106,14 @@ struct InputRecord
     uint64_t     data       = 0;
     bool         isObserved = false;
     std::string  payload;
+
+    static constexpr int       kMainDiskBay  = 6;
+    static constexpr int       kDiskBayShift = 8;
+    static constexpr uint16_t  kDiskFlagMask = 0xFF;
+
+    void  SetDiskBay (int bay)       { detail = static_cast<uint16_t> ((detail & kDiskFlagMask) | ((bay == kMainDiskBay) ? 0 : (bay << kDiskBayShift))); }
+    int   GetDiskBay () const        { return ((detail >> kDiskBayShift) != 0) ? (detail >> kDiskBayShift) : kMainDiskBay; }
+    bool  IsProtected() const        { return (detail & kDiskFlagMask) != 0; }     // for DriveWriteProtect
 };
 
 

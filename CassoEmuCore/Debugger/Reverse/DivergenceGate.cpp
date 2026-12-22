@@ -17,7 +17,8 @@
 //
 //  The commands the input journal records, which are the ones that change
 //  what the machine computes; the answer to a changed disk file, which can
-//  put a different disk in the drive; and a machine switch, a state file
+//  put a different disk in the drive; a disk put in or taken out of a drive
+//  by its slot, a 3.5-inch one included; and a machine switch, a state file
 //  loaded or a debugger restart, each of which replaces the machine. A
 //  change to the machine's configuration in Settings arrives as a switch.
 //  A paste types into the machine as keys do.
@@ -36,6 +37,8 @@ bool DivergenceGate::IsStateChangingCommand (WORD id)
     switch (id)
     {
         case IDM_DISK_RESOLVE_CHANGE:
+        case IDM_FLOPPY35_INSERT:
+        case IDM_FLOPPY35_EJECT:
         case IDM_FILE_OPEN:
         case IDM_FILE_LOAD_STATE:
         case IDM_DEBUG_RESTART:
