@@ -1662,7 +1662,7 @@ void SettingsSheet::UpdateRestartNotice()
 //  The Storage tab is present only while the staged hardware config has an
 //  enabled Disk ][ controller or a cassette port, and its disk drive settings
 //  only while there is a controller. Both are checked on each dialog tick, so
-//  a card change, a machine switch and Cancel all update the open sheet.
+//  a card change updates the open sheet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
