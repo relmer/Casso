@@ -271,7 +271,8 @@ SlotAdvice SlotCards::GetSlotAdvice (const std::string & machineId, const Hardwa
     SlotAdvice     advice;
     std::wstring   name     = TextEncoding::Utf8ToWide (GetCardLabel (entry));
     bool           isIIe    = machineId == "Apple2e" || machineId == "Apple2eEnhanced";
-    bool           hasRom   = !entry.rom.empty() || !entry.firmware.empty() || entry.type == kpszThunderClockDevice ||
+    bool           hasRom   = !entry.rom.empty() || !entry.firmware.empty() || entry.type == kpszParallelPrinterDevice ||
+                              entry.type == kpszThunderClockDevice ||
                               BlockDeviceCatalog::FindCard (entry.type) != nullptr;
 
 

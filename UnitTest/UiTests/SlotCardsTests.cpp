@@ -342,6 +342,7 @@ public:
     {
         HardwareEntry  disk;
         HardwareEntry  board;
+        HardwareEntry  printer;
         SlotAdvice     advice;
 
 
@@ -369,6 +370,13 @@ public:
         advice            = SlotCards::GetSlotAdvice ("Apple2e", board);
         Assert::IsTrue (advice.level == SlotAdvice::Level::Info, L"a card without a ROM works in slot 3");
         Assert::IsTrue (advice.text.find (L"slot 4 or 5") != std::wstring::npos, advice.text.c_str());
+
+        printer.kind        = HardwareEntryKind::Slot;
+        printer.type        = "parallel-printer";
+        printer.displayName = "Slot 3: Parallel printer card";
+        printer.slot        = 3;
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2e", printer).level == SlotAdvice::Level::Warning, L"the printer card has a built-in ROM");
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2Plus", printer).level == SlotAdvice::Level::Info);
     }
 
 

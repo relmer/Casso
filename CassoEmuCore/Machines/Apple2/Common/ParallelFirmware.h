@@ -29,13 +29,15 @@ static constexpr Word   s_kParallelFirmwareOrigin = 0xC100;
 
 static constexpr Byte   s_kParallelFirmwareBytes[] =
 {
-    0x4C, 0x0D, 0xC1, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x48, 0x98, 0x48, 0x20, 0x13, 0xC1, 0x68, 0x68, 0x29, 0x0F, 0xA8,
+    0x18, 0x90, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x48, 0x98, 0x48, 0x8A, 0x48, 0x08, 0x78, 0xAD, 0xF8, 0x07, 0x48,
+    0xA9, 0x60, 0x8D, 0xF8, 0x07, 0x20, 0xF8, 0x07, 0xBA, 0xBD, 0x00, 0x01,
+    0xA8, 0x68, 0x8D, 0xF8, 0x07, 0x28, 0x68, 0xAA, 0x98, 0x29, 0x0F, 0xA8,
     0x68, 0x99, 0xF8, 0x06, 0x98, 0x0A, 0x0A, 0x0A, 0x0A, 0xA8, 0xB9, 0x81,
     0xC0, 0x10, 0xFB, 0x68, 0x48, 0x99, 0x80, 0xC0, 0xC9, 0x8D, 0xF0, 0x10,
     0xC9, 0x0D, 0xF0, 0x0C, 0x98, 0x4A, 0x4A, 0x4A, 0x4A, 0xA8, 0xB9, 0xF8,
     0x06, 0xA8, 0x68, 0x60, 0xB9, 0x81, 0xC0, 0x10, 0xFB, 0xA9, 0x0A, 0x99,
-    0x80, 0xC0, 0x4C, 0x34, 0xC1,
+    0x80, 0xC0, 0xD0, 0xE8,
 };
 
 static constexpr const char *   s_kParallelFirmwareSource = R"ASM(; ============================================================================
@@ -58,13 +60,13 @@ static constexpr const char *   s_kParallelFirmwareSource = R"ASM(; ============
 ;  $C100). The card installs these bytes at $Cn00 for its configured slot and
 ;  pads the remainder of the page.
 ;
-;    $Cn00      JMP OUTPUT        -- CSW per-character entry (PR#n output)
+;    $Cn00      branch to OUTPUT  -- CSW per-character entry (PR#n output)
 ;    $Cn03-$Cn0C  zeroed -- NOT the Pascal 1.1 firmware signature (see above)
 ;    OUTPUT     per-character output routine
 ;
-;  Slot-independent: the output routine discovers its own slot at runtime via
-;  the return-address on the stack, so the same bytes work in any slot; only
-;  the assembly origin is fixed (for the parity test).
+;  The same bytes run in any slot. Every jump within the page is a relative
+;  branch, and OUTPUT finds its slot from a return address on the stack. The
+;  assembly origin is fixed only for the parity test.
 ;
 ;  Print Shop and other direct-hardware drivers ignore this firmware entirely:
 ;  they drive the card's I/O locations ($C08n data / $C08n+1 status) themselves
@@ -76,10 +78,14 @@ ROMBASE = $C100          ; default slot-1 ROM page (assembly origin only)
 IODATA  = $C080          ; data latch base; runtime index = slot*16
 IOSTAT  = $C081          ; status base;     runtime index = slot*16
 YSAVE   = $06F8          ; per-slot screen-hole scratch (base + slot#): caller Y
+SHARED  = $07F8          ; screen hole shared by every slot's firmware
+STACK   = $0100
+RTSOP   = $60            ; the RTS opcode
 
         .org ROMBASE
 
-        jmp OUTPUT               ; $Cn00: CSW per-character entry point
+        clc                      ; $Cn00: CSW per-character entry point
+        bcc OUTPUT               ; always taken
 
         ; $Cn03-$Cn0C: deliberately blank. In particular $Cn05 / $Cn07 / $Cn0B
         ; are NOT $38 / $18 / $01, so the IIe sees no Pascal 1.1 firmware card
@@ -90,10 +96,17 @@ YSAVE   = $06F8          ; per-slot screen-hole scratch (base + slot#): caller Y
 ;  OUTPUT -- per-character output (char in A). The COUT-handler contract:
 ;  return the character in A and preserve X and Y -- AppleSoft and DOS keep
 ;  live state in X across COUT calls, so a handler that clobbers it corrupts
-;  the caller (the "PR#1 floods the printer" bug). X is therefore never
-;  touched: all I/O indexing runs through Y, and the caller's Y parks in our
-;  slot's screen-hole scratch byte (the sanctioned per-slot firmware
-;  workspace, exactly how the real cards did it).
+;  the caller (the "PR#1 floods the printer" bug). X is on the stack only
+;  during the slot lookup: all I/O indexing runs through Y, and the caller's Y
+;  parks in our slot's screen-hole scratch byte (the sanctioned per-slot
+;  firmware workspace, exactly how the real cards did it).
+;
+;  The slot lookup calls an RTS in RAM. The return address is then just below
+;  the stack pointer, and its high byte is $Cn. The RTS is in the shared screen
+;  hole, because a program's input can be in the buffer at $0200 while it
+;  prints. The 80-column firmware also uses that byte, so its value is restored.
+;  Interrupts are off meanwhile, since a handler could overwrite the RTS or the
+;  return address.
 ;
 ;  Honors the ready bit, so if the card ever de-asserts ready (high-water
 ;  backpressure) the guest waits here instead of losing a byte.
@@ -110,10 +123,26 @@ OUTPUT:
         tya
         pha                      ; park caller Y (moved to the screen hole below)
 
-        jsr HERE                 ; push return address (high byte = $Cn)
-HERE:
-        pla                      ; discard return low byte
-        pla                      ; A = return high byte = $Cn
+        txa
+        pha                      ; park caller X
+
+        php
+        sei
+        lda SHARED
+        pha                      ; park the shared screen hole's value
+        lda #RTSOP
+        sta SHARED
+        jsr SHARED               ; push and pull a return address (high byte = $Cn)
+        tsx
+        lda STACK,x              ; A = $Cn
+        tay
+        pla
+        sta SHARED               ; the shared screen hole's value restored
+        plp                      ; interrupts as the caller had them
+
+        pla
+        tax                      ; caller X restored
+        tya
         and #$0F                 ; A = slot number
         tay                      ; Y = slot # (screen-hole index)
         pla                      ; A = caller Y
@@ -155,5 +184,5 @@ LFWAIT:
         bpl LFWAIT
         lda #$0A
         sta IODATA,y             ; line feed after CR (like Apple's card)
-        jmp DONE
+        bne DONE                 ; always taken: A is $0A
 )ASM";
