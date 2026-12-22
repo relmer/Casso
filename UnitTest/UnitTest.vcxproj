@@ -937,7 +937,12 @@
     <ClCompile Include="PrinterTests\ImageWriterCalibrationTests.cpp" />
     <ClCompile Include="PrinterTests\PrintPaginationTests.cpp" />
     <ClCompile Include="PrinterTests\ObjMeshParserTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterChromeModelTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterFanfoldLayoutTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterFocusOrderTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterGestureMapTests.cpp" />
     <ClCompile Include="PrinterTests\PrinterStatusModelTests.cpp" />
+    <ClCompile Include="PrinterTests\PrinterWindowPrefsTests.cpp" />
     <ClCompile Include="PrinterTests\PrinterViewportTests.cpp" />
     <ClCompile Include="Casso\ClipboardTextTests.cpp" />
     <ClCompile Include="Casso\ClipboardSeamTests.cpp" />
@@ -1039,11 +1044,13 @@
     <ClCompile Include="UiTests\ControllersPageLiveTests.cpp" />
     <ClCompile Include="UiTests\CrtLetterboxLayoutTests.cpp" />
     <ClCompile Include="UiTests\SceneCameraTests.cpp" />
+    <ClCompile Include="UiTests\SceneOrbitTests.cpp" />
     <ClCompile Include="UiTests\CurvedDisplayMathTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeBandLayoutTests.cpp" />
     <ClCompile Include="UiTests\ChromeStatusBarTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneModelTests.cpp" />
+    <ClCompile Include="UiTests\PrinterSceneModelTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneRecorderTests.cpp" />
     <ClCompile Include="UiTests\DeskSceneHitTesterTests.cpp" />
     <ClCompile Include="UiTests\FullscreenStripStateTests.cpp" />
@@ -1221,6 +1228,7 @@
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
+    <ClCompile Include="EmuTests\ThunderClockCardTests.cpp" />
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
     <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />

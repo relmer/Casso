@@ -14,6 +14,17 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
+  ][+ dates files with the PC's date and time.
+- Add a camera control to the printer window. Turn the printer with a drag,
+  Shift+scroll, or the control at the bottom right, and reset the view with
+  its center button.
+- Light the ImageWriter II's print quality lamps to match the quality a
+  program selects.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
 
 #### Casso Explorer
 
@@ -26,6 +37,13 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Start new setups on the Apple //e Enhanced.
+- Replace the printer window's text buttons with an icon toolbar, and add a
+  status bar with the printer state, page number, and zoom.
+- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
+  cartridge, and key labels.
+- Draw flat fanfold paper in the printer window on flat themes.
+- Reopen the printer window where it was closed.
+- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
 - Make color the default monitor color on every machine.
 - Auto-hide the drives by default, and hide them half a second after the
   pointer moves off them.
@@ -54,6 +72,8 @@ Entries before versioning was introduced use dates only.
   slot 1.
 - Warn when the parallel printer card is in a //e's slot 3, where the 80-column
   firmware hides the card's ROM.
+- GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
+  support. They used to run as instructions.
 
 #### Casso Explorer
 

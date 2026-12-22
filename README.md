@@ -556,8 +556,8 @@ next launch rebuilds it.
 
 ### CPU
 
-All 56 standard 6502 mnemonics plus the 65C02 set, and the stable undocumented
-NMOS opcodes (SAX, LAX, DCP, ISC, SLO, RLA, SRE, RRA and the NOP family).
+All 56 standard 6502 mnemonics plus the 65C02 set, and every undocumented NMOS
+opcode, including the unstable ones and the JAMs that halt the CPU.
 Cycle-accurate IRQ/NMI infrastructure. Validated against
 [Klaus Dormann's functional test suite](https://github.com/Klaus2m5/6502_65C02_functional_tests)
 (full pass) and [Tom Harte's SingleStepTests](https://github.com/SingleStepTests/ProcessorTests),
@@ -751,6 +751,22 @@ Software that uses the chip's raw Ethernet mode, such as IP65 and ADTPro's
 Ethernet client, gets a built-in virtual network: a DHCP server, DNS relayed to
 the PC's DNS server, the PC itself at 10.0.65.1, and port forwards to servers on
 the Apple II.
+
+### Clocks
+
+ProDOS dates your files from the PC's clock, through either of two devices:
+
+- A **ThunderClock card** for the ][, ][+, //e and //e Enhanced. Put it in any
+  slot on the **Slots** tab in Settings. ProDOS has a driver for it, so any
+  ProDOS disk works.
+- A **no-slot clock** in the //e, //e Enhanced, //c and //c Plus, on by default.
+  ProDOS reads it through a driver on the ProDOS disks Casso supplies and
+  creates.
+
+ProDOS works out the year for a ThunderClock from the month, day and weekday,
+and each version covers only a few years. ProDOS 2.4.3 covers 2023 through
+February 2028. In an older ProDOS, the month, day and time are right but the year
+is wrong. With the no-slot clock's driver, the year is right in every version.
 
 ### Input
 

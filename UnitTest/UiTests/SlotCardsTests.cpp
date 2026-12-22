@@ -81,7 +81,7 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 2, onIIe.size(), L"no card, the Storage heading, then every card");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 4, onIIe.size(), L"no card, the Storage and Other headings, every storage card, and the clock card");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
 
@@ -295,6 +295,44 @@ public:
 
         Assert::IsTrue (text.find (R"("slot":4,"device":"disk-ii","rom":"Disk2.rom")") != std::string::npos, L"the moved card's ROM");
         Assert::IsTrue (text.find (R"("ports":["disk-ii-drive","disk-ii-drive"])") != std::string::npos, L"its drives");
+    }
+
+
+    //  THE CLOCK CARD IS OFFERED ON EVERY MACHINE WITH SLOTS, though no stock
+    //  config lists it, and it is saved with only its slot and device. ProDOS
+    //  looks for it in every slot, so only a //e's slot 3 gets a warning.
+    TEST_METHOD (ClockCard_OfferedAndSaved)
+    {
+        SettingsPanelState           st;
+        SettingsRecordingSink        sink;
+        JsonValue                    machine = Parse (kMachineJson);
+        JsonValue                    out;
+        std::wstring                 error;
+        std::vector<SlotCardChoice>  choices;
+        int                          index   = -1;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        choices = st.GetCardChoices();
+
+        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 2].label);
+        Assert::AreEqual (std::wstring (L"ThunderClock card"),  choices.back().label);
+        Assert::AreEqual (std::string (kpszThunderClockDevice), choices.back().device);
+        Assert::IsTrue   (choices.back().allowed);
+
+        AssertSucceeded (st.SetSlotCard (7, kpszThunderClockDevice, error));
+        index = SlotCards::FindSlot (st.GetHardware(), 7);
+        Assert::AreEqual (std::string ("Slot 7: ThunderClock card"), st.GetHardware()[(size_t) index].displayName);
+        Assert::IsTrue   (st.GetSlotAdvice (7).text.empty());
+        Assert::IsTrue   (st.RequiresReset());
+
+        st.Apply (sink, out);
+        Assert::IsTrue (Write (out).find (R"("slot":7,"device":"thunderclock")") != std::string::npos);
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (3, kpszThunderClockDevice, error));
+        Assert::IsTrue (st.GetSlotAdvice (3).level == SlotAdvice::Level::Warning);
     }
 
 
