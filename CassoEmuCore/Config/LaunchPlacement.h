@@ -21,9 +21,9 @@ struct ImageClass;
 //  Floppy525       A Disk II image: .dsk, .do, .po, .woz, .nib, .nb2, or a
 //                  2IMG file of a 5.25-inch disk.
 //  ThirteenSector  A .d13, also in drive 1, with the 13-sector ROM.
-//  FloppyBlocks    A 140K, 400K or 800K block image, for a UniDisk 3.5 or an
-//                  Apple 3.5 Drive. The SCSI card's drive detaches an image
-//                  of these sizes.
+//  FloppyBlocks    A 140K, 400K or 800K block image, or a WOZ image of a
+//                  3.5-inch disk, for a UniDisk 3.5 or an Apple 3.5 Drive.
+//                  The SCSI card's drive detaches an image of these sizes.
 //  HardDisk        Any other block count, for the SCSI card.
 //  Unsupported     Anything else.
 //

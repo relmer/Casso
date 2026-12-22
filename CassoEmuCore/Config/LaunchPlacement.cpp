@@ -68,8 +68,8 @@ DiskImageFacts DiskImageFacts::Read (IDiskFileIo & fileIo, const std::string & p
 //
 //  A Disk II mounts sector, nibble, WOZ and 2IMG images. A 5.25-inch image in
 //  a Disk Copy container is blocks, so it goes on a 3.5-inch drive, which
-//  takes a 140K block image. A 3.5-inch WOZ image isn't one the block
-//  drives read.
+//  takes a 140K block image. So does a 3.5-inch WOZ image, which every
+//  3.5-inch drive reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -94,7 +94,7 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
     {
         facts.kind = LaunchImageKind::Floppy525;
     }
-    else if (imageClass.blockCount == 0 || imageClass.layout == ImageLayout::Woz)
+    else if (imageClass.blockCount == 0)
     {
         facts.kind = LaunchImageKind::Unsupported;
     }

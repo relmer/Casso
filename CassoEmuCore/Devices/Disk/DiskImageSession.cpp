@@ -1174,12 +1174,19 @@ std::string DiskImageSession::DescribeCommitFailure (HRESULT hr, CommitPlan::Ste
 
 std::string DiskImageSession::DescribeReplaceFailure (HRESULT hr)
 {
-    const char *  sentence = (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED))
-                                 ? "is write-protected. Clear its read-only attribute "
-                                   "and try again. Nothing was written"
-                                 : "could not be replaced. It may be read-only or in use";
+    std::string  sentence = "could not be replaced. It may be read-only or in use";
 
 
+
+    if (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED))
+    {
+        sentence = "is write-protected. Clear its read-only attribute "
+                   "and try again. Nothing was written";
+    }
+    else if (hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT))
+    {
+        sentence = "is on a write-protected disk, so nothing was written";
+    }
 
     return sentence;
 }
@@ -1262,10 +1269,11 @@ HRESULT DiskImageSession::CommitImage (
     const vector<Byte>  & newImageBytes,
     DiskCommandResult   & result)
 {
-    HRESULT               hr           = S_OK;
-    bool                  held         = false;
-    bool                  stale        = false;
-    bool                  protectedWoz = false;
+    HRESULT               hr         = S_OK;
+    bool                  held       = false;
+    bool                  stale      = false;
+    bool                  isWritable = true;
+    std::string           flag;
     CommitPlan::Progress  progress;
     FileStamp             observed;
 
@@ -1281,12 +1289,16 @@ HRESULT DiskImageSession::CommitImage (
     CBRFEx (!held, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION),
             RefuseCommit (opened.imagePath, kInUseRefusalText, result));
 
-    //  A WOZ marked write-protected is one the emulated drive won't write
-    //  either.
-    protectedWoz = !opened.isNew && WozLoader::IsWriteProtectFlagSet (opened.fileBytes);
+    //  A WOZ or 2IMG image marked write-protected is write-protected in the
+    //  emulated drives too.
+    if (!opened.isNew)
+    {
+        flag       = VolumeImage::GetWriteProtectFlag (opened.fileBytes);
+        isWritable = flag.empty();
+    }
 
-    CBRFEx (!protectedWoz, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT),
-            RefuseCommit (opened.imagePath, "is write-protected by the flag in its WOZ file, so nothing was written", result));
+    CBRFEx (isWritable, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT),
+            RefuseCommit (opened.imagePath, "is write-protected by " + flag + ", so nothing was written", result));
 
     progress.furthestAttempted = CommitPlan::Step::Reverify;
 

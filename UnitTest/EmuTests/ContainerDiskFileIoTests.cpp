@@ -1,11 +1,14 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "PartitionCard.h"
 #include "Devices/Disk/Archives/ContainerDiskFileIo.h"
 #include "Devices/Disk/Archives/ContainerPath.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Core/TextEncoding.h"
 #include "Update/ZipArchive.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -92,6 +95,59 @@ public:
         Assert::AreEqual ((size_t) 2, entries.size());
         Assert::IsTrue (entries[0].data == std::vector<Byte> { 'h', 'i' });
         Assert::IsTrue (fake.HasNoTemporaryFiles());
+    }
+
+
+    //  The locked flag of a 2IMG image covers the partitions on it.
+    TEST_METHOD (Put_IntoAPartitionOfALocked2ImgImage_ChangesNothing)
+    {
+        static constexpr const char *  kDrive     = "C:\\Disks\\drive.2mg";
+        static constexpr const char *  kPartition = "C:\\Disks\\drive.2mg|#2.po";
+
+        std::vector<Byte>  card = PartitionCard::MakeCard();
+
+
+
+        card.resize ((size_t) PartitionCard::kCardBlocks * PartitionCard::kBlock);
+
+        for (bool isLocked : { true, false })
+        {
+            FakeDiskFileIo       fake;
+            ContainerDiskFileIo  io (fake);
+            DiskCommandRunner    runner (io);
+            CommandLineOptions   put    = MakeOptions (CommandLineOptions::DiskOptions::Command::Put);
+            DiskCommandResult    result;
+            TwoImgHeader         header;
+            std::vector<Byte>    file;
+            std::wstring         message;
+
+
+
+            header.flags      = isLocked ? TwoImgHeader::kFlagLocked : 0;
+            header.format     = TwoImgHeader::kFormatProDosOrder;
+            header.blockCount = PartitionCard::kCardBlocks;
+            TwoImgContainer::Build (header, card, file);
+
+            fake.files[kDrive]   = file;
+            fake.stamps[kDrive]  = FileStamp { file.size(), 100 };
+            fake.files["GREET"]  = std::vector<Byte> (300, 0x41);
+            fake.stamps["GREET"] = FileStamp { 300, 100 };
+
+            put.disk.imagePath      = kPartition;
+            put.disk.hostFile       = "GREET";
+            put.disk.path           = "GREET";
+            put.disk.typeName       = "B";
+            put.disk.loadAddress    = 0x2000;
+            put.disk.hasLoadAddress = true;
+
+            result  = runner.Run (put);
+            message = TextEncoding::NarrowToWide (result.diagnostics);
+
+            Assert::AreEqual (isLocked, result.exitStatus != DiskCommandResult::kClean, message.c_str());
+            Assert::AreEqual (isLocked, result.diagnostics.find ("is on a write-protected disk") != std::string::npos, message.c_str());
+            Assert::AreEqual (isLocked, fake.files[kDrive] == file);
+            Assert::IsTrue   (fake.HasNoTemporaryFiles());
+        }
     }
 
 

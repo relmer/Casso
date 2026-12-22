@@ -27,6 +27,21 @@ bool TwoImgContainer::IsTwoImg (std::span<const Byte> bytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TwoImgContainer::IsLocked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TwoImgContainer::IsLocked (std::span<const Byte> bytes)
+{
+    return IsTwoImg (bytes) && (ReadLittle32 (bytes, kOffFlags) & TwoImgHeader::kFlagLocked) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TwoImgContainer::Parse
 //
 //  The payload, comment and creator data must each lie inside the file. A

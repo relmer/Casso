@@ -55,6 +55,7 @@ Entries before versioning was introduced use dates only.
   changes to them.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
+- Boot a 3.5-inch WOZ image opened from File Explorer.
 
 #### Casso Explorer
 
@@ -80,6 +81,7 @@ Entries before versioning was introduced use dates only.
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
 - Open, and copy files to, 3.5-inch WOZ images.
+- Don't change a 2IMG image that is marked as locked.
 
 ## [1.34.2] - 2026-12-18
 

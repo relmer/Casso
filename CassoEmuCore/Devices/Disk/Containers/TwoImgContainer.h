@@ -57,6 +57,11 @@ public:
     static constexpr size_t  kHeaderSize = 64;
 
     static bool     IsTwoImg (std::span<const Byte> bytes);
+
+    //  Whether a 2IMG file's header marks it locked. `bytes` can be the
+    //  header alone. False for any other file.
+    static bool     IsLocked (std::span<const Byte> bytes);
+
     static HRESULT  Parse    (std::span<const Byte> bytes, TwoImgHeader & outHeader, std::vector<Byte> & outPayload, std::string & outError);
     static void     Build    (const TwoImgHeader & header, std::span<const Byte> payload, std::vector<Byte> & outBytes);
 

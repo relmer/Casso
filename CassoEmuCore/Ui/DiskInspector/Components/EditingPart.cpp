@@ -8,6 +8,7 @@
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Devices/Disk/Inspector/InspectorImageLoader.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
+#include "Machines/Apple2/Common/VolumeImage.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "Seams/Win32HostDialogs.h"
 #include "Ui/DiskInspector/Components/IInspectorComponentHost.h"
@@ -883,16 +884,18 @@ Error:
 
 bool EditingPart::SaveBEdits()
 {
-    HRESULT               hr      = S_OK;
+    HRESULT               hr         = S_OK;
     Win32DiskFileIo       fileIo;
     CommitPlan::Progress  progress;
-    std::string           path    = TextEncoding::WideToUtf8 (m_session.comparison.GetSourceB().path);
-    std::wstring          name    = m_session.context.GetSideName (1);
-    std::wstring          reason  = GetBEditBlock();
-    vector<SectorWrite>   writes  = m_session.edits.BuildWrites (m_session.comparison.GetB(), 1);
+    std::string           path       = TextEncoding::WideToUtf8 (m_session.comparison.GetSourceB().path);
+    std::wstring          name       = m_session.context.GetSideName (1);
+    std::wstring          reason     = GetBEditBlock();
+    vector<SectorWrite>   writes     = m_session.edits.BuildWrites (m_session.comparison.GetB(), 1);
     vector<Byte>          bytes;
     vector<Byte>          edited;
-    bool                  canSave = reason.empty();
+    std::string           flag;
+    bool                  canSave    = reason.empty();
+    bool                  isWritable = false;
 
 
 
@@ -901,6 +904,10 @@ bool EditingPart::SaveBEdits()
     reason = L"the file could not be read";
     hr     = DiskFileCommit::ReadFileBytes (path, bytes);
     CHR (hr);
+
+    flag       = VolumeImage::GetWriteProtectFlag (bytes);
+    isWritable = flag.empty();
+    CBRFEx (isWritable, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), reason = L"it is write-protected by " + TextEncoding::Utf8ToWide (flag));
 
     hr = InspectorImageLoader::ApplyWrites (bytes, path, writes, edited, reason);
     CHR (hr);
