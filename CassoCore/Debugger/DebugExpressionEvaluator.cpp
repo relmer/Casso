@@ -18,22 +18,27 @@
 //  read as `<` followed by `=`. Higher precedence binds tighter; every unary
 //  operator binds tighter than any binary one.
 //
+//  `<<` and `>>` are the shifts, as in C. A comparison with a low or high
+//  byte takes a space: `A < <ADDR`.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBinaryOperators[18] =
+const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBinaryOperators[20] =
 {
-    { "//", ExpressionOperator::Divide,         9 },
+    { "<<", ExpressionOperator::ShiftLeft,      8 },
+    { ">>", ExpressionOperator::ShiftRight,     8 },
+    { "//", ExpressionOperator::Divide,         10 },
     { "<=", ExpressionOperator::LessOrEqual,    7 },
     { ">=", ExpressionOperator::GreaterOrEqual, 7 },
     { "==", ExpressionOperator::Equal,          6 },
     { "!=", ExpressionOperator::NotEqual,       6 },
     { "&&", ExpressionOperator::LogicalAnd,     2 },
     { "||", ExpressionOperator::LogicalOr,      1 },
-    { "*",  ExpressionOperator::Multiply,       9 },
-    { "/",  ExpressionOperator::Divide,         9 },
-    { "%",  ExpressionOperator::Modulo,         9 },
-    { "+",  ExpressionOperator::Add,            8 },
-    { "-",  ExpressionOperator::Subtract,       8 },
+    { "*",  ExpressionOperator::Multiply,       10 },
+    { "/",  ExpressionOperator::Divide,         10 },
+    { "%",  ExpressionOperator::Modulo,         10 },
+    { "+",  ExpressionOperator::Add,            9 },
+    { "-",  ExpressionOperator::Subtract,       9 },
     { "<",  ExpressionOperator::Less,           7 },
     { ">",  ExpressionOperator::Greater,        7 },
     { "=",  ExpressionOperator::Equal,          6 },
@@ -46,14 +51,14 @@ const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBi
 //  value.
 const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kUnaryOperators[8] =
 {
-    { "-",  ExpressionOperator::Negate,         10 },
-    { "+",  ExpressionOperator::Identity,       10 },
-    { "&",  ExpressionOperator::Identity,       10 },
-    { "!",  ExpressionOperator::LogicalNot,     10 },
-    { "~",  ExpressionOperator::Complement,     10 },
-    { "<",  ExpressionOperator::LowByte,        10 },
-    { ">",  ExpressionOperator::HighByte,       10 },
-    { "*",  ExpressionOperator::Dereference,    10 },
+    { "-",  ExpressionOperator::Negate,         11 },
+    { "+",  ExpressionOperator::Identity,       11 },
+    { "&",  ExpressionOperator::Identity,       11 },
+    { "!",  ExpressionOperator::LogicalNot,     11 },
+    { "~",  ExpressionOperator::Complement,     11 },
+    { "<",  ExpressionOperator::LowByte,        11 },
+    { ">",  ExpressionOperator::HighByte,       11 },
+    { "*",  ExpressionOperator::Dereference,    11 },
 };
 
 
@@ -1156,6 +1161,8 @@ bool DebugExpressionEvaluator::TryApplyBinary (
     case ExpressionOperator::NotEqual:       wide = lhs != rhs;           break;
     case ExpressionOperator::LogicalAnd:     wide = lhs && rhs;           break;
     case ExpressionOperator::LogicalOr:      wide = lhs || rhs;           break;
+    case ExpressionOperator::ShiftLeft:      wide = (rhs >= 0 && rhs < kShiftBits) ? (int64_t) lhs * ((int64_t) 1 << rhs) : (lhs == 0 ? 0 : INT64_MAX);  break;
+    case ExpressionOperator::ShiftRight:     wide = (rhs >= 0) ? (int64_t) (lhs >> (std::min) (rhs, kShiftBits - 1)) : INT64_MAX;                    break;
     default:                                 wide = 0;                    break;
     }
 

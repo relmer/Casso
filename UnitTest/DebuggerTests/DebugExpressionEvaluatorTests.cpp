@@ -147,6 +147,25 @@ namespace DebuggerTests
 
 
 
+        //  `<<` and `>>` shift, as in C, and bind between + and a
+        //  comparison. With a space, `< <` is a comparison with a low byte.
+        TEST_METHOD (Shifts)
+        {
+            MockExpressionContext context;
+
+
+
+            Expect (context, "1<<4",        0x10);
+            Expect (context, "F0>>4",       0x0F);
+            Expect (context, "30>>4==3",    1);
+            Expect (context, "1<<2+1",      8);
+            Expect (context, "-10>>2",      -4);
+            Expect (context, "1 < <1234",   1);
+            Expect (context, "50 > >1234",  1);
+        }
+
+
+
         TEST_METHOD (LogicalOperators)
         {
             MockExpressionContext context;

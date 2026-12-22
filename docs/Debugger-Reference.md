@@ -813,8 +813,8 @@ line has the expression and its value. On a data breakpoint, `ACCESS` and
 is set, so an unknown symbol or a read of an I/O address is an error then, not
 at the first hit.
 
-An expression has `+ - * / %`, `& | ^ ~`, `! && ||`, the comparisons `== != <
-> <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
+An expression has `+ - * / %`, `& | ^ ~`, the shifts `<< >>`, `! && ||`, the
+comparisons `== != < > <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
 typed in a dialog reads numbers as the console's mode does. A register is
 `A`, `X`, `Y`, `P`, `S` or `PC`, and a symbol is its address; `*addr` is the
 byte at an address, and `<` and `>` before a value are its low and high byte.
