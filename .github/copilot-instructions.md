@@ -533,10 +533,11 @@ void Function2()
 - **Debugger tests under `UnitTest/DebuggerTests/` build into
   `DebuggerUnitTest.dll`**, from `DebuggerUnitTest/DebuggerUnitTest.vcxproj`.
   Every other unit test builds into `UnitTest.dll`. A DLL has at most 65,535
-  exports and `TEST_METHOD` exports three symbols per test, so one DLL with
-  every test fails to link (LNK1189). Add a new `.cpp` with tests to exactly
-  one of the two projects. A helper `.cpp` with no tests goes in each project
-  that uses it. `RunTests.ps1` runs both DLLs and prints one total.
+  exports, and one over that limit fails to link (LNK1189). Each test takes two
+  exports, from the `TEST_METHOD` in `UnitTest/Pch.h`. Add a new `.cpp` with
+  tests to exactly one of the two projects. A helper `.cpp` with no tests goes
+  in each project that uses it. `RunTests.ps1` runs both DLLs and prints one
+  total.
 
 ### Test Isolation
 - Tests must be **deterministic** and **repeatable**
