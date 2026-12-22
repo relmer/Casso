@@ -624,14 +624,14 @@ public:
 
     //  The fat-track write over the link: the erases with no flux, the ring
     //  (track 5 of a WOZ built in memory) at 5 and 5.5, then the tracks
-    //  outside the ring. Each ring is on the drive at its position after
-    //  every step, so nothing written later passed over it, an erased
-    //  position the rings don't use has no flux at all, and tracks 0, 4 and 7 are there. The emulated stepper moves
-    //  half tracks, so a write at a quarter position (odd) lands a half track
-    //  away, where the arm stays; those steps are built and checked in the
-    //  unit tests and left out here. The emulated drive has no write width and
-    //  no bleed, so this checks positions only.
-    TEST_METHOD (TheFatTrackWrite_LeavesTheRingAtEachPosition_AndTracksFourAndSevenBeside)
+    //  outside the ring. A write erases what is a half track to either side of
+    //  it, so the write at 5.5 erases the ring at 5, and only the last ring is
+    //  on the disk. An erased position the rings don't use has no flux at all,
+    //  and tracks 0, 4 and 7 are there. The emulated stepper moves half tracks,
+    //  so a write at a quarter position (odd) lands a half track away, where
+    //  the arm stays; those steps are built and checked in the unit tests and
+    //  left out here.
+    TEST_METHOD (TheFatTrackWrite_LeavesTheLastRing_AndTracksFourAndSevenBeside)
     {
         static constexpr int     kRingLow  = 20;
         static constexpr int     kRingHigh = 22;
@@ -693,11 +693,14 @@ public:
 
         Assert::IsTrue (written > rings.size() + 1, L"the erases, rings and tracks at whole and half tracks are written");
 
-        for (const FatTrackStep & step : steps)
+        for (size_t i = 0; i < steps.size(); i++)
         {
-            std::vector<uint8_t>  onDisk = GetTrackBits (rig, step.position);
-            size_t                flux   = (size_t) std::count (onDisk.begin(), onDisk.end(), (uint8_t) 1);
-            bool                  isRing = std::find (rings.begin(), rings.end(), step.position) != rings.end();
+            const FatTrackStep   & step      = steps[i];
+            std::vector<uint8_t>   onDisk    = GetTrackBits (rig, step.position);
+            size_t                 flux      = (size_t) std::count (onDisk.begin(), onDisk.end(), (uint8_t) 1);
+            bool                   isRing    = std::find (rings.begin(), rings.end(), step.position) != rings.end();
+            auto                   isBeside  = [&step] (const FatTrackStep & later) { return std::abs (later.position - step.position) == kHalfStep; };
+            bool                   isTrimmed = std::any_of (steps.begin() + (ptrdiff_t) i + 1, steps.end(), isBeside);
 
             if (step.position % kHalfStep != 0)
             {
@@ -710,6 +713,11 @@ public:
 
                 failed += isQuiet ? 0 : 1;
                 Logger::WriteMessage (std::format ("Erased position {}: {} flux changes{}\n", step.position, flux, isQuiet ? "" : ", not erased").c_str());
+            }
+            else if (step.kind != FatTrackStep::Kind::Erase && isTrimmed)
+            {
+                failed += flux == 0 ? 0 : 1;
+                Logger::WriteMessage (std::format ("Ring at position {}: {} flux changes after the write beside it\n", step.position, flux).c_str());
             }
             else if (step.kind != FatTrackStep::Kind::Erase)
             {
