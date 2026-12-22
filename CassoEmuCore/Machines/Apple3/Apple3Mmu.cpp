@@ -1156,7 +1156,8 @@ Error:
 //  The source of a page of the CPU's address space: the I/O space, the ROM,
 //  the system bank, the selected bank, or nothing for an absent bank. Page 0
 //  and the stack page are the pages the zero page register and the stack
-//  selection move them to. A page under write protection has a suffix.
+//  selection move them to. A page under write protection has a suffix. In
+//  Apple II emulation the source is an Apple II's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1169,6 +1170,11 @@ std::string Apple3Mmu::GetPageSource (int page) const
     std::string  source;
 
 
+
+    if (m_isLockedOut)
+    {
+        return GetApple2PageSource (page);
+    }
 
     if (page == 0)
     {
@@ -1220,7 +1226,8 @@ std::string Apple3Mmu::GetPageSource (int page) const
 //  space, the ROM, the system bank, a numbered bank, or nothing for an absent
 //  bank. A write to RAM at $C000 and above is ignored while write protection
 //  is on. Page 0 and the stack page are the pages the zero page register and
-//  the stack selection move them to.
+//  the stack selection move them to. In Apple II emulation the mapping is an
+//  Apple II's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1235,6 +1242,11 @@ DiagnosticsMemoryMap::Page Apple3Mmu::GetPageMapping (int page) const
     DiagnosticsMemoryMap::Page  mapping;
 
 
+
+    if (m_isLockedOut)
+    {
+        return GetApple2PageMapping (page);
+    }
 
     if (page == 0)
     {
@@ -1284,6 +1296,78 @@ DiagnosticsMemoryMap::Page Apple3Mmu::GetPageMapping (int page) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Apple3Mmu::GetApple2PageMapping
+//
+//  A page as an Apple II has it: main RAM below $C000, the I/O page, the slot
+//  ROMs, and the ROM at $D000. The Apple II Emulation disk loads that ROM into
+//  the system bank and write protects it, so protected RAM there is ROM to
+//  the program; while the disk loads it, it is RAM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DiagnosticsMemoryMap::Page Apple3Mmu::GetApple2PageMapping (int page) const
+{
+    static constexpr int        kFirstRomPage = 0xD0;
+    bool                        isRomSelected = (m_environment & kEnvRomSelect) != 0;
+    bool                        isProtected   = (m_environment & kEnvWriteProtect) != 0;
+    bool                        isIo          = IsIoPage (page);
+    bool                        isAbsent      = page >= s_kFirstBankPage && page < s_kFirstHighSystem && !IsBankPresent (m_bank);
+    bool                        isReadOnly    = isIo || isProtected || (isRomSelected && page >= s_kFirstRomPage);
+    DiagnosticsMemoryMap::Page  mapping;
+
+
+
+    mapping.read  = isAbsent ? MemorySource::None : MemorySource::Main;
+    mapping.write = mapping.read;
+
+    if (page == s_kFirstIoPage && isIo)
+    {
+        mapping.read  = MemorySource::Io;
+        mapping.write = MemorySource::Io;
+    }
+    else if (page >= s_kFirstIoPage && isReadOnly)
+    {
+        mapping.read  = (page >= kFirstRomPage) ? MemorySource::Rom : MemorySource::SlotRom;
+        mapping.write = MemorySource::None;
+    }
+
+    return mapping;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3Mmu::GetApple2PageSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Apple3Mmu::GetApple2PageSource (int page) const
+{
+    std::string  source = "none";
+
+
+
+    switch (GetApple2PageMapping (page).read)
+    {
+    case MemorySource::Main:    source = "main RAM"; break;
+    case MemorySource::Io:      source = "I/O";      break;
+    case MemorySource::SlotRom: source = "slot ROM"; break;
+    case MemorySource::Rom:     source = "ROM";      break;
+    default:                                         break;
+    }
+
+    return source;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Apple3Mmu::GetDiagnostics
 //
 //  The environment, bank and zero page registers, the stack page they imply,
@@ -1311,7 +1395,7 @@ void Apple3Mmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
     registers.rows.push_back (P::MakeHexRow  ("Bank",        m_bank,        P::kByteDigits));
     registers.rows.push_back (P::MakeHexRow  ("Zero page",   m_zeroPage,    P::kByteDigits));
     registers.rows.push_back (P::MakeHexRow  ("Stack page",  stackPage,     P::kByteDigits));
-    registers.rows.push_back (P::MakeFlagRow ("Apple II lockout", m_isLockedOut));
+    registers.rows.push_back (P::MakeFlagRow ("Apple II emulation", m_isLockedOut));
 
     for (int page = 1; page <= kPageCount; page++)
     {
@@ -1336,6 +1420,6 @@ void Apple3Mmu::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
         map.pages[(size_t) page] = GetPageMapping (page);
     }
 
-    map.isBanked = true;
+    map.isBanked = !m_isLockedOut;
     snapshot.visual = std::move (map);
 }

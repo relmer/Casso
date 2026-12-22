@@ -186,6 +186,14 @@ public:
     virtual void                WriteIo           (Word address, Byte value) = 0;
     virtual void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const = 0;
 
+    //  Whether an Apple /// is in its Apple II emulation mode. The machine's
+    //  info, switches and registers are then an Apple II's.
+    virtual bool                IsApple2Emulation () const { return false; }
+
+    //  What each page reads and writes, on a machine whose map isn't an
+    //  Apple II's; false on every other.
+    virtual bool                TryGetPageMap     (DiagnosticsMemoryMap & map) const { (void) map; return false; }
+
     // The slot of the card whose $C800 expansion ROM is selected, 0 for
     // none; false where that is not known.
     virtual bool                TryGetExpansionRomSlot (int & slot) const { slot = 0; return false; }

@@ -1,0 +1,255 @@
+#include "Pch.h"
+
+#include "DebuggerTests/HandlerTestRig.h"
+#include "Debugger/Handlers/MemoryHandlers.h"
+#include "Debugger/Handlers/SymbolHandlers.h"
+#include "Debugger/MemoryMap.h"
+#include "Debugger/Reverse/ReverseController.h"
+#include "EmuTests/ReverseSessionRig.h"
+#include "HResultAssert.h"
+#include "Machines/Apple3/Apple3System.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Apple3EmulationModeTests
+//
+//  The debugger follows an Apple /// into its Apple II emulation mode and
+//  back: the machine's info, registers, switches, symbols and memory map are
+//  a ][+'s in it, and after a seek in history to either side of the switch
+//  the machine is the one on that side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+namespace DebuggerTests
+{
+    TEST_CLASS (Apple3EmulationModeTests)
+    {
+    public:
+
+        using Rig = MachineHandlerRig<SymbolHandlers>;
+
+        static constexpr Word  kPortDdra      = 0xFFE3;    // the E VIA's data direction register A
+        static constexpr Word  kPort          = 0xFFEF;    // the E VIA's port A
+        static constexpr Byte  kLockedOutputs = 0x4F;
+        static constexpr Byte  kLockedPort    = 0x00;
+        static constexpr Byte  kEmulationEnv  = 0xFC;      // the environment the emulation disk locks
+
+
+        //  The writes the Apple II Emulation disk ends with.
+        static void EnterEmulation (MachineHost & machine)
+        {
+            machine.GetApple3()->GetMmu().SetEnvironment (kEmulationEnv);
+            machine.GetMemoryBus().WriteByte (kPort,     kLockedPort);
+            machine.GetMemoryBus().WriteByte (kPortDdra, kLockedOutputs);
+            Assert::IsTrue (machine.GetApple3()->GetMmu().IsLockedOut());
+        }
+
+
+        static bool HasSymbol (DebugSession & session, const std::string & name)
+        {
+            Word  address = 0;
+
+
+
+            return session.GetSymbols().TryResolveIn (SymbolTableId::Main, name, address);
+        }
+
+
+        static std::string Map (Rig & rig)
+        {
+            MemoryHandlers  memory;
+            DebugCommand    command;
+            Reply           reply;
+            std::string     text;
+
+
+
+            command.verb = DebugVerb::ShowMemoryMap;
+            Assert::IsTrue (memory.TryExecute (rig.session, command, reply));
+
+            for (const std::string & line : std::get<MessageData> (reply.data).lines)
+            {
+                text += line + "\n";
+            }
+
+            return text;
+        }
+
+
+        TEST_METHOD (MachineInfo_IsAnApple2Plus)
+        {
+            auto                               rig      = std::make_unique<Rig> ("Apple3");
+            std::vector<DebugMachineRegister>  registers;
+            DebugMachineInfo                   info;
+
+
+
+            rig->target.GetMachineRegisters (registers);
+            info = rig->target.GetMachineInfo();
+            Assert::AreEqual (std::string ("Apple3"), info.machineId);
+            Assert::IsFalse  (registers.empty(), L"E, B and Z");
+            Assert::IsNotNull (rig->target.GetDisassemblyMachine (false, DebugAddress::kColon), L"SOS calls");
+
+            EnterEmulation (rig->machine);
+
+            rig->target.GetMachineRegisters (registers);
+            info = rig->target.GetMachineInfo();
+            Assert::AreEqual (std::string ("Apple2Plus"), info.machineId);
+            Assert::AreEqual (std::string ("Apple2Plus"), info.name);
+            Assert::AreEqual (std::string ("Disk ]["),    info.slotCards[6], L"the built-in drive");
+            Assert::IsTrue   (registers.empty());
+            Assert::IsFalse  (rig->target.TrySetMachineRegister ("B", 1));
+            Assert::IsNull   (rig->target.GetDisassemblyMachine (false, DebugAddress::kColon), L"BRK is a BRK");
+        }
+
+
+        TEST_METHOD (SoftSwitches_AreAnApple2s)
+        {
+            auto                     rig      = std::make_unique<Rig> ("Apple3");
+            std::vector<SoftSwitch>  switches;
+
+
+
+            rig->target.GetSoftSwitches (switches);
+            Assert::IsTrue (switches.empty());
+
+            EnterEmulation (rig->machine);
+            (void) rig->machine.GetMemoryBus().ReadByte (0xC050);
+            (void) rig->machine.GetMemoryBus().ReadByte (0xC057);
+            (void) rig->machine.GetMemoryBus().ReadByte (0xC055);
+
+            rig->target.GetSoftSwitches (switches);
+
+            Assert::AreEqual ((size_t) 4, switches.size());
+            Assert::AreEqual (std::string ("TEXT"),  switches[0].name);
+            Assert::IsFalse  (switches[0].value);
+            Assert::AreEqual (std::string ("PAGE2"), switches[2].name);
+            Assert::IsTrue   (switches[2].value);
+            Assert::AreEqual (std::string ("HIRES"), switches[3].name);
+            Assert::IsTrue   (switches[3].value);
+        }
+
+
+        TEST_METHOD (Symbols_FollowTheModeWithTheUsersSymbolsInThem)
+        {
+            auto  rig  = std::make_unique<Rig> ("Apple3");
+            Word  user = 0;
+
+
+
+            Assert::IsFalse (HasSymbol (rig->session, "COUT"));
+            rig->RunOk ("SYMMAIN MINE = 1234");
+
+            EnterEmulation (rig->machine);
+            rig->RunOk ("SYM");
+            Assert::IsTrue   (HasSymbol (rig->session, "COUT"), L"a Monitor routine");
+            Assert::IsTrue   (rig->session.GetSymbols().TryResolveIn (SymbolTableId::Main, "MINE", user));
+            Assert::AreEqual ((Word) 0x1234, user);
+
+            rig->machine.GetApple3()->GetVias().Reset();
+            rig->RunOk ("SYM");
+            Assert::IsFalse (HasSymbol (rig->session, "COUT"), L"a reset ends the mode");
+            Assert::IsTrue  (HasSymbol (rig->session, "MINE"));
+        }
+
+
+        TEST_METHOD (Symbols_FollowTheModeInTheNextView)
+        {
+            auto              rig  = std::make_unique<Rig> ("Apple3");
+            DebugSessionView  view;
+            Word              cout = 0;
+
+
+
+            EnterEmulation (rig->machine);
+            rig->session.TakeView (view);
+
+            Assert::IsTrue (view.symbols->TryResolveIn (SymbolTableId::Main, "COUT", cout));
+        }
+
+
+        TEST_METHOD (MemoryMap_IsAnApple2s)
+        {
+            auto         rig = std::make_unique<Rig> ("Apple3");
+            std::string  map;
+
+
+
+            rig->machine.GetApple3()->GetMmu().SetEnvironment (0x74);
+            rig->machine.GetApple3()->GetMmu().SetBank        (1);
+            map = Map (*rig);
+            Assert::IsTrue (map.find ("$2000-$9FFF  bank 1") != std::string::npos,      L"the switched bank");
+            Assert::IsTrue (map.find ("$0000-$1FFF  system bank") != std::string::npos, L"the system bank");
+
+            EnterEmulation (rig->machine);
+            map = Map (*rig);
+            Assert::IsTrue (map.find ("$0000-$BFFF  main RAM") != std::string::npos, L"48K");
+            Assert::IsTrue (map.find ("$D000-$FFFF  ROM") != std::string::npos,      L"the Apple II's ROM");
+            Assert::IsTrue (map.find ("bank") == std::string::npos);
+        }
+
+
+        TEST_METHOD (History_ASeekAcrossTheSwitchGivesThatSidesMachine)
+        {
+            static constexpr Word      kStart        = 0xB000;
+            static constexpr uint64_t  kBeforeCycles = 600;
+            static constexpr uint64_t  kAfterCycles  = 6000;
+
+            auto                 rig        = std::make_unique<Rig> ("Apple3");
+            MachineHost        & machine    = rig->machine;
+            ReverseController    controller (machine);
+            Apple3Mmu          & mmu        = machine.GetApple3()->GetMmu();
+            ReverseResult        result;
+            uint64_t             before     = 0;
+            HRESULT              hr         = S_OK;
+
+
+
+            mmu.SetEnvironment (kEmulationEnv & ~Apple3Mmu::kEnvWriteProtect);
+
+            rig->Load (kStart,
+            {
+                0xA0, 0x00,          // LDY #$00
+                0x88,                // DEY
+                0xD0, 0xFD,          // BNE *-1
+                0xA9, 0x00,          // LDA #$00
+                0x8D, 0xEF, 0xFF,    // STA $FFEF
+                0xA9, 0x4F,          // LDA #$4F
+                0x8D, 0xE3, 0xFF,    // STA $FFE3
+                0x4C, 0x0F, 0xB0,    // JMP *
+            }, kStart);
+
+            hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+            AssertSucceeded (hr, L"Start");
+
+            machine.GetRunner().RunCycles (kBeforeCycles);
+            before = machine.GetCpu()->GetTotalCycles();
+            Assert::IsFalse (mmu.IsLockedOut(), L"in the delay loop");
+
+            machine.GetRunner().RunCycles (kAfterCycles);
+            Assert::IsTrue (mmu.IsLockedOut(), L"past the switch");
+            rig->RunOk ("SYM");
+            Assert::IsTrue (HasSymbol (rig->session, "COUT"));
+
+            hr = controller.GetSeeker().SeekToCycle (before, result);
+            AssertSucceeded  (hr, L"SeekToCycle before");
+            rig->RunOk ("SYM");
+            Assert::IsFalse  (mmu.IsLockedOut(), L"before the switch");
+            Assert::AreEqual (std::string ("Apple3"), rig->target.GetMachineInfo().machineId);
+            Assert::IsFalse  (HasSymbol (rig->session, "COUT"));
+
+            hr = controller.GetSeeker().SeekToCycle (UINT64_MAX, result);
+            AssertSucceeded  (hr, L"SeekToCycle live");
+            rig->RunOk ("SYM");
+            Assert::IsTrue   (mmu.IsLockedOut(), L"after the switch");
+            Assert::AreEqual (std::string ("Apple2Plus"), rig->target.GetMachineInfo().machineId);
+            Assert::IsTrue   (HasSymbol (rig->session, "COUT"));
+        }
+    };
+}

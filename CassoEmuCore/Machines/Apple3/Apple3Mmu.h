@@ -159,6 +159,8 @@ private:
     std::string   GetPageSource      (int page) const;
 
     DiagnosticsMemoryMap::Page  GetPageMapping (int page) const;
+    DiagnosticsMemoryMap::Page  GetApple2PageMapping (int page) const;
+    std::string                 GetApple2PageSource  (int page) const;
 
     MemoryBus        * m_bus           = nullptr;
     MemoryDevice     * m_io            = nullptr;

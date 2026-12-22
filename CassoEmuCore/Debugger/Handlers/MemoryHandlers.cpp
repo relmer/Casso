@@ -1298,9 +1298,16 @@ void MemoryHandlers::ShowMap (DebugSession & session, Reply & reply)
 {
     std::vector<SoftSwitch>  switches;
     std::optional<int>       expansionSlot;
+    DiagnosticsMemoryMap     pages;
     int                      slot = 0;
 
 
+
+    if (session.GetTarget().TryGetPageMap (pages))
+    {
+        reply.data = MessageData { MemoryMap::Format (MemoryMap::Build (pages)) };
+        return;
+    }
 
     session.GetTarget().GetSoftSwitches (switches);
 

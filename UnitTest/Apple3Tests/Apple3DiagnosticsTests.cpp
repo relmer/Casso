@@ -135,7 +135,7 @@ public:
         ExpectValue (snapshot, "Bank",       "$01");
         ExpectValue (snapshot, "Zero page",  "$18");
         ExpectValue (snapshot, "Stack page", "$01");
-        ExpectValue (snapshot, "Apple II lockout", "off");
+        ExpectValue (snapshot, "Apple II emulation", "off");
 
         ExpectValue (snapshot, "$0000-$1FFF", "system");
         ExpectValue (snapshot, "$2000-$9FFF", "bank 1");
@@ -177,7 +177,42 @@ public:
 
         f.mmu.SetLockout (true);
 
-        ExpectValue (Snapshot (f.mmu), "Apple II lockout", "on");
+        ExpectValue (Snapshot (f.mmu), "Apple II emulation", "on");
+    }
+
+
+    //  In Apple II emulation the pages are an Apple II's, with the ROM the
+    //  emulation disk loaded as ROM once it is write protected.
+    TEST_METHOD (Memory_LockoutMapsAnApple2)
+    {
+        static constexpr size_t  kRomPage = 0xD0;
+        Apple3TestFixture        f;
+        DiagnosticsSnapshot      snapshot;
+        DiagnosticsMemoryMap     map;
+
+
+
+        f.mmu.SetEnvironment (0xFC);
+        f.mmu.SetBank        (1);
+        f.mmu.SetZeroPage    (0x00);
+        f.mmu.SetLockout     (true);
+
+        snapshot = Snapshot (f.mmu);
+        map      = std::get<DiagnosticsMemoryMap> (snapshot.visual);
+
+        ExpectValue (snapshot, "$0000-$BFFF", "main RAM");
+        ExpectValue (snapshot, "$C000-$C0FF", "I/O");
+        ExpectValue (snapshot, "$C100-$CFFF", "slot ROM");
+        ExpectValue (snapshot, "$D000-$FFFF", "ROM");
+        Assert::IsFalse  (map.isBanked);
+        Assert::AreEqual ((int) MemorySource::Rom,  (int) map.pages[kRomPage].read);
+        Assert::AreEqual ((int) MemorySource::None, (int) map.pages[kRomPage].write);
+
+        f.mmu.SetEnvironment (0xF4);
+        ExpectValue (Snapshot (f.mmu), "$D000-$FFFF", "main RAM");
+
+        f.mmu.SetLockout (false);
+        Assert::IsTrue (std::get<DiagnosticsMemoryMap> (Snapshot (f.mmu).visual).isBanked);
     }
 
 

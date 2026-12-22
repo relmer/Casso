@@ -1,6 +1,8 @@
 #pragma once
 
+struct DiagnosticsMemoryMap;
 struct SoftSwitch;
+enum class MemorySource;
 
 
 
@@ -41,12 +43,15 @@ struct MemoryMapRange
 //  With the slot whose expansion ROM is selected known, 0 for none,
 //  $C800-$CEFF is that slot's ROM and $CF00-$CFFF reads the floating bus.
 //
+//  An Apple ///'s map is built from its pages instead.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class MemoryMap
 {
 public:
     static std::vector<MemoryMapRange>  Build  (const std::vector<SoftSwitch> & switches, std::optional<int> expansionSlot = std::nullopt);
+    static std::vector<MemoryMapRange>  Build  (const DiagnosticsMemoryMap & map);
     static std::vector<std::string>     Format (const std::vector<MemoryMapRange> & ranges);
 
     static constexpr const char *  kMainRam     = "main RAM";
@@ -57,8 +62,10 @@ public:
     static constexpr const char *  kIo          = "I/O";
     static constexpr const char *  kNothing     = "nothing";
     static constexpr const char *  kFloatingBus = "unused (floating bus)";
+    static constexpr const char *  kSystemBank  = "system bank";
 
 private:
+    static std::string  GetSourceText (MemorySource source, Byte bank);
     static bool  TryGetSwitch (const std::vector<SoftSwitch> & switches, const char * name, bool & value);
     static void  Add          (std::vector<MemoryMapRange> & ranges, Word first, Word last, const std::string & read, const std::string & write);
     static void  AddExpansion (std::vector<MemoryMapRange> & ranges, std::optional<int> expansionSlot, const std::string & read);

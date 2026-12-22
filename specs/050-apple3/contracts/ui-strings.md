@@ -58,3 +58,5 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Memory window bar | Current view, System bank, Bank %1 | approved 2026-11-18 |
 | Serial log port | Built-in | approved 2026-11-18 |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
+| Memory panel mapping rows in Apple II emulation | main RAM, I/O, slot ROM, ROM | awaiting approval |
+| MAP command, Apple /// ranges | system bank, bank %1 (with the existing ROM, I/O and nothing) | awaiting approval |
