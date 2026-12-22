@@ -53,12 +53,13 @@ MachineConnectors::~MachineConnectors() = default;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard)
+void MachineConnectors::SetSerialPort (int port, Acia6551 * acia, bool onCard, bool takesPlugs)
 {
     if (port >= 1 && port <= kPortCount)
     {
         m_serialPorts[(size_t) port]  = acia;
         m_serialOnCard[(size_t) port] = onCard;
+        m_takesPlugs[(size_t) port]   = onCard || takesPlugs;
     }
 }
 
@@ -81,8 +82,8 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
     HRESULT           hr     = S_OK;
     bool              known  = port >= 1 && port <= kPortCount;
     Acia6551        * acia   = known ? m_serialPorts[(size_t) port] : nullptr;
-    bool              onCard = known && m_serialOnCard[(size_t) port];
-    bool              cardly = onCard && (device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn);
+    bool              plugs  = known && m_takesPlugs[(size_t) port];
+    bool              cardly = plugs && (device == kpszSerialLoopback || device == kpszSerialFileOut || device == kpszSerialFileIn);
     SerialPortDevice  parsed;
 
 
@@ -90,7 +91,7 @@ HRESULT MachineConnectors::ConnectSerialPort (int port, const std::string & devi
     CBRAEx (known, E_INVALIDARG);
     CBREx (acia != nullptr, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
 
-    InstallSerialEndpoint (port, onCard ? nullptr : std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
+    InstallSerialEndpoint (port, plugs ? nullptr : std::make_unique<AciaLoopbackEndpoint> (acia), nullptr);
 
     if (m_runningRegistry != nullptr)
     {
@@ -530,6 +531,7 @@ void MachineConnectors::DetachSerialPorts()
     m_serialBridges   = {};
     m_serialEndpoints = {};
     m_serialOnCard    = {};
+    m_takesPlugs      = {};
     m_printerPort     = 0;
     m_printerEndpoint = nullptr;
     m_parallelCards   = {};

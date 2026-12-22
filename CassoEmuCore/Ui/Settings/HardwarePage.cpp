@@ -10,6 +10,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
+#include "Ui/Settings/SerialCardPage.h"
 
 
 
@@ -146,6 +147,11 @@ HardwarePage::HardwarePage(std::wstring title)
         Adopt (m_serialLabels[i]);
         Adopt (m_serialDropdowns[i]);
     }
+
+    Adopt (m_serialPathLabel);
+    Adopt (m_serialPathValue);
+    Adopt (m_serialBrowse);
+    m_serialBrowse.SetOnClick ([this] () { OnBrowseSerialFile(); });
 
     Adopt (m_memoryDropdown);
     Adopt (m_drivesLabel);
@@ -319,7 +325,8 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         }
     }
 
-    y = PlaceBankedRows (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
+    y = PlaceSerialPathRows (x, controlsX, y, labelWidth, (int) rect.right - pad - controlsX, rowHeight, sectionGap);
+    y = PlaceBankedRows     (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
 
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
@@ -592,6 +599,7 @@ void HardwarePage::Rebuild()
         }
 
         RebuildSerialPorts (*state);
+        RebuildSerialPath (*state);
         RebuildBanked (*state);
         RebuildRunningCards();
 
@@ -1003,7 +1011,8 @@ void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
         int                        selected = 0;
         size_t                     index    = (size_t) (port - 1);
 
-        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected);
+        //  The Apple ///'s one port takes the card's loopback plug and files.
+        BuildSerialChoices (port, m_comPorts, state.GetSerialPortDevice (port), labels, m_serialDevices[index], selected, count == 1);
 
         m_serialDropdowns[index].SetItems    (labels);
         m_serialDropdowns[index].SetSelected (selected);
@@ -1012,6 +1021,7 @@ void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
             if (choice >= 0 && choice < (int) m_serialDevices[index].size())
             {
                 statePtr->SetSerialPortDevice (port, m_serialDevices[index][(size_t) choice]);
+                RebuildSerialPath (*statePtr);
             }
         });
     }
@@ -1021,6 +1031,127 @@ void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
         m_serialCount = count;
         SetRect (m_baseRect, m_scaler);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildSerialPath
+//
+//  The Apple ///'s serial port has a file row while a file attachment is
+//  chosen for it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildSerialPath (SettingsPanelState & state)
+{
+    std::string  device = state.GetSerialPortDevice (1);
+    bool         isFile = device == kpszSerialFileOut || device == kpszSerialFileIn;
+    bool         show   = state.GetSerialPortCount() == 1 && isFile;
+
+
+
+    m_serialPath = state.GetSerialPortPath (1);
+    m_serialPathValue.SetText (m_serialPath.empty() ? std::wstring (L"(none chosen)") : TextEncoding::NarrowToWide (m_serialPath));
+
+    if (show != m_showSerialPath)
+    {
+        m_showSerialPath = show;
+        RelayoutRows();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::OnBrowseSerialFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::OnBrowseSerialFile()
+{
+    std::string  path      = m_serialPath;
+    bool         forOutput = m_state != nullptr && m_state->GetSerialPortDevice (1) == kpszSerialFileOut;
+
+
+
+    if (m_state != nullptr && m_onBrowse && m_onBrowse (forOutput, path))
+    {
+        m_state->SetSerialPortPath (1, path);
+        RebuildSerialPath (*m_state);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RelayoutRows
+//
+//  Rows came or went, so the page is laid out again and the tab order
+//  rebuilt.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RelayoutRows()
+{
+    SetRect (m_baseRect, m_scaler);
+
+    if (m_onLayoutChanged)
+    {
+        m_onLayoutChanged();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::PlaceSerialPathRows
+//
+//  The serial port's file and the button that picks it, below the port.
+//  Returns the top of the next row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int valueWidth, int rowHeight, int sectionGap)
+{
+    int  buttonWidth = m_scaler.ToPx (DxuiButtonRow::GetWidthForLabel (L"Browse..."));
+
+
+
+    m_serialPathLabel.SetText (L"File:");
+    m_serialBrowse.SetLabel   (L"Browse...");
+
+    m_serialPathLabel.SetVisible (m_showSerialPath);
+    m_serialPathValue.SetVisible (m_showSerialPath);
+    m_serialBrowse.SetVisible    (m_showSerialPath);
+
+    if (m_showSerialPath)
+    {
+        m_serialPathLabel.SetRect (MakeRect (x, y, labelWidth, rowHeight));
+        m_serialPathValue.SetRect (MakeRect (controlsX, y, valueWidth, rowHeight));
+        y += rowHeight;
+
+        m_serialBrowse.Layout (MakeRect (controlsX, y, buttonWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
+    m_serialPathLabel.Layout (m_serialPathLabel.GetBounds(), m_scaler);
+    m_serialPathValue.Layout (m_serialPathValue.GetBounds(), m_scaler);
+    m_serialBrowse.Layout    (m_serialBrowse.GetBounds(), m_scaler);
+
+    return y;
 }
 
 
@@ -1185,7 +1316,8 @@ std::vector<std::wstring> HardwarePage::MakeProFileChoices()
 ////////////////////////////////////////////////////////////////////////////////
 
 void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring> & comPorts, const std::string & current,
-                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected)
+                                       std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected,
+                                       bool takesPlugs)
 {
     SerialPortDevice  tcp;
 
@@ -1200,6 +1332,12 @@ void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring>
     //  The ImageWriter II is connected on the Printing tab, so it is listed
     //  below, with any other device not offered, only while the port has it.
     outDevices.push_back (std::string());
+
+    for (int plug = SerialCardPage::kLoopbackChoice; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
+    {
+        outDevices.push_back (SerialCardPage::kAttachmentDevices[plug]);
+    }
+
     outDevices.push_back (SerialPortDevice::Format (tcp));
 
     for (const std::wstring & comPort : comPorts)
@@ -1218,7 +1356,17 @@ void HardwarePage::BuildSerialChoices (int port, const std::vector<std::wstring>
 
     for (const std::string & device : outDevices)
     {
-        outLabels.push_back (DescribeSerialDevice (device));
+        std::wstring  label = DescribeSerialDevice (device);
+
+        for (int plug = SerialCardPage::kLoopbackChoice; takesPlugs && plug <= SerialCardPage::kFileInChoice; plug++)
+        {
+            if (device == SerialCardPage::kAttachmentDevices[plug])
+            {
+                label = SerialCardPage::GetPlugLabel (plug);
+            }
+        }
+
+        outLabels.push_back (label);
     }
 
     outSelected = (int) (std::find (outDevices.begin(), outDevices.end(), current) - outDevices.begin());

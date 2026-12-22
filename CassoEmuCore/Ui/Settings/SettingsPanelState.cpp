@@ -1433,11 +1433,16 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
     {
         std::array<std::string, std::size (kpszSerialPortNames)>  staged;
         std::array<bool, std::size (kpszSerialPortNames)>         changed = {};
+        std::array<std::string, std::size (kpszSerialPortNames)>  paths;
 
         for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
         {
+            const char  * name = GetSerialPortName (m_original.machinePorts, (int) i + 1);
+
             staged[i]  = GetSerialPortDevice ((int) i + 1);
-            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, GetSerialPortName (m_original.machinePorts, (int) i + 1));
+            paths[i]   = GetSerialPortPath ((int) i + 1);
+            changed[i] = staged[i] != SettingsJson::GetPortDevice (m_original.machinePorts, name)
+                      || paths[i]  != SettingsConnectors::ReadPortPath (m_original.machinePorts, name);
         }
 
         std::optional<SettingsMachinePort>  stagedDiskPort = GetChangedDiskPort();
@@ -1450,6 +1455,7 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
             if (changed[i])
             {
                 SetSerialPortDevice ((int) i + 1, staged[i]);
+                SetSerialPortPath   ((int) i + 1, paths[i]);
             }
         }
 

@@ -79,7 +79,7 @@ public:
     static constexpr Word  kRegisterCount = 4;
 
     // The serial log's port: a card's slot number, or a built-in port's
-    // number with this bit set.
+    // number with this bit set. The bit alone is the Apple ///'s one port.
     static constexpr Byte  kCommPortBuiltIn = 0x80;
 
     // Status register bits.

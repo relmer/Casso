@@ -300,6 +300,55 @@ public:
     }
 
 
+    TEST_METHOD (SerialPort_OffersEachSuperSerialCardAttachment)
+    {
+        std::vector<std::wstring>  labels;
+        std::vector<std::string>   devices;
+        int                        selected = 0;
+
+
+
+        HardwarePage::BuildSerialChoices (1, { L"COM3" }, "", labels, devices, selected, true);
+
+        Assert::AreEqual ((size_t) 6, devices.size());
+        Assert::AreEqual (std::wstring (L"Not connected"),        labels[0]);
+        Assert::AreEqual (std::wstring (L"Loopback plug"),        labels[1]);
+        Assert::AreEqual (std::wstring (L"Write output to file"), labels[2]);
+        Assert::AreEqual (std::wstring (L"Read input from file"), labels[3]);
+        Assert::AreEqual (std::string (kpszSerialLoopback),       devices[1]);
+        Assert::AreEqual (std::string (kpszSerialFileOut),        devices[2]);
+        Assert::AreEqual (std::string (kpszSerialFileIn),         devices[3]);
+        Assert::AreEqual (std::string ("tcp:6501"),               devices[4]);
+        Assert::AreEqual (std::string ("com:COM3"),               devices[5]);
+    }
+
+
+    TEST_METHOD (SerialPort_FileIsSavedAndApplied)
+    {
+        SettingsPanelState     state;
+        SettingsPanelState     reloaded;
+        SettingsRecordingSink  sink;
+        JsonValue              defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+        JsonValue              saved;
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
+
+        state.SetSerialPortDevice (1, kpszSerialFileOut);
+        state.SetSerialPortPath   (1, "C:\\out.txt");
+
+        Assert::IsTrue  (state.IsDirty());
+        Assert::IsFalse (state.RequiresReset());
+        AssertSucceeded (state.Apply (sink, saved));
+        Assert::AreEqual ((size_t) 1, sink.serialConnects.size());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, saved));
+        Assert::AreEqual (std::string (kpszSerialFileOut), reloaded.GetSerialPortDevice (1));
+        Assert::AreEqual (std::string ("C:\\out.txt"),     reloaded.GetSerialPortPath (1));
+    }
+
+
     TEST_METHOD (ProFileCard_MovesBetweenSlots)
     {
         SettingsPanelState  state;

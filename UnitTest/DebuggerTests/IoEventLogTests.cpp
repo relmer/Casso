@@ -155,6 +155,7 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Slot 2"), IoEventLog::GetSerialPortName (2));
             Assert::AreEqual (std::string ("Port 1"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn | 1));
             Assert::AreEqual (std::string ("Port 2"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn | 2));
+            Assert::AreEqual (std::string ("Built-in"), IoEventLog::GetSerialPortName (Acia6551::kCommPortBuiltIn));
 
             entry.kind  = IoEventKind::SerialSent;
             entry.chip  = 2;

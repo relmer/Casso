@@ -327,6 +327,11 @@ std::string IoEventLog::FormatSpeechWrite (const IoEvent & entry)
 
 std::string IoEventLog::GetSerialPortName (Byte port)
 {
+    if (port == Acia6551::kCommPortBuiltIn)
+    {
+        return "Built-in";
+    }
+
     if (port & Acia6551::kCommPortBuiltIn)
     {
         return std::format ("Port {}", port & ~Acia6551::kCommPortBuiltIn);

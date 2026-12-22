@@ -45,7 +45,8 @@ bool SettingsConnectors::AreSerialPortsChanged() const
 
     for (int port = 1; !changed && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
     {
-        changed = GetSerialPortDevice (port) != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port));
+        changed = GetSerialPortDevice (port) != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port))
+               || GetSerialPortPath   (port) != ReadPortPath (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port));
     }
 
     return changed;
@@ -177,6 +178,88 @@ void SettingsConnectors::StageSerialPortDevice (int port, const std::string & de
             break;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSerialPortPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SettingsConnectors::GetSerialPortPath (int port) const
+{
+    bool  valid = port >= 1 && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames);
+
+
+
+    return valid ? ReadPortPath (m_owner.m_current.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_current.machinePorts, port)) : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSerialPortPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsConnectors::SetSerialPortPath (int port, const std::string & path)
+{
+    if (port < 1 || port > (int) std::size (SettingsPanelState::kpszSerialPortNames))
+    {
+        return;
+    }
+
+    for (SettingsMachinePort & entry : m_owner.m_current.machinePorts)
+    {
+        if (entry.name == SettingsPanelState::GetSerialPortName (m_owner.m_current.machinePorts, port))
+        {
+            std::erase_if (entry.otherKeys, [] (const std::pair<std::string, JsonValue> & key) { return key.first == SettingsPanelState::kpszPortPathKey; });
+
+            if (!path.empty())
+            {
+                entry.otherKeys.emplace_back (SettingsPanelState::kpszPortPathKey, JsonValue (path));
+            }
+
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadPortPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SettingsConnectors::ReadPortPath (const std::vector<SettingsMachinePort> & ports, const std::string & name)
+{
+    std::string  path;
+
+
+
+    for (const SettingsMachinePort & entry : ports)
+    {
+        for (const auto & [key, value] : entry.otherKeys)
+        {
+            if (entry.name == name && key == SettingsPanelState::kpszPortPathKey && value.GetType() == JsonType::String)
+            {
+                path = value.GetString();
+            }
+        }
+    }
+
+    return path;
 }
 
 
@@ -748,12 +831,15 @@ void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
 
         for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
         {
-            std::string  device  = GetSerialPortDevice (port);
-            bool         changed = device != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port));
+            const char  * name    = SettingsPanelState::GetSerialPortName (m_owner.m_original.machinePorts, port);
+            std::string   device  = GetSerialPortDevice (port);
+            std::string   path    = GetSerialPortPath (port);
+            bool          changed = device != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, name)
+                                 || path   != ReadPortPath (m_owner.m_original.machinePorts, name);
 
             if (changed && (device == kpszImageWriterDevice) == printerPass)
             {
-                sink.ApplySerialPortDevice (port, device, std::string());
+                sink.ApplySerialPortDevice (port, device, path);
             }
         }
 

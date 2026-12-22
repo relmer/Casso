@@ -109,9 +109,10 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
         }
     }
 
+    //  The Apple ///'s 6551 is among its providers above.
     for (const Acia6551 * acia : refs.serialChips)
     {
-        if (!acia->GetDiagnosticsId().empty())
+        if (!isApple3 && !acia->GetDiagnosticsId().empty())
         {
             providers.push_back (acia);
         }

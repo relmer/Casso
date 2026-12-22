@@ -41,6 +41,11 @@ public:
     std::string  GetSerialPortDevice (int port) const;
     void         SetSerialPortDevice (int port, const std::string & device);
 
+    // The host file a file attachment on a built-in serial port uses.
+    std::string  GetSerialPortPath   (int port) const;
+    void         SetSerialPortPath   (int port, const std::string & path);
+
+
     // Where the ImageWriter II is attached: nothing, or one of the staged
     // machine's connectors that can take it, which are each turned-on
     // parallel card and Super Serial Card, then a //c's ports 1 and 2. It is
@@ -89,6 +94,8 @@ private:
 
     // The rule MachineConfig::FindPrinterConnection applies, to staged state.
     static PrinterConnection  FindPrinterConnection (const std::vector<HardwareEntry> & hardware, const std::vector<SettingsMachinePort> & machinePorts);
+
+    static std::string  ReadPortPath (const std::vector<SettingsMachinePort> & ports, const std::string & name);
 
     void  StageSerialPortDevice (int port, const std::string & device);
     void  ApplyConnectors       (ISettingsApplySink & sink) const;

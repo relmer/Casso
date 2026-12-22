@@ -2,6 +2,7 @@
 
 #include "Core/MachineConfig.h"
 #include "Devices/Acia6551.h"
+#include "HResultAssert.h"
 #include "EmuTests/TestMachine.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Shell/MachineConnectors.h"
@@ -17,8 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  Apple3SerialTests
 //
 //  The built-in 6551 at $C0F0 is serial port 1, and the "serial" port
-//  setting attaches its device. The shipped setting is empty, the loopback
-//  plug, so a byte sent comes back.
+//  setting attaches its device. The shipped setting is empty, nothing
+//  plugged in, and the port takes each attachment a Super Serial Card does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -38,6 +39,12 @@ public:
     static constexpr Byte      kCommandOn      = 0x0B;
 
 
+    static void Plug (TestMachine & machine)
+    {
+        AssertSucceeded (machine.GetConnectors().ConnectSerialPort (1, kpszSerialLoopback, nullptr, nullptr));
+    }
+
+
     TEST_METHOD (TheBuiltInAciaIsSerialPort1)
     {
         TestMachine  machine ("Apple3");
@@ -45,7 +52,38 @@ public:
 
 
         Assert::IsFalse (machine.GetConnectors().IsSerialPortOnCard (1), L"the port is built in");
-        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, std::string(), nullptr, nullptr), L"an empty device is the loopback plug");
+        Assert::AreEqual (S_OK, machine.GetConnectors().ConnectSerialPort (1, std::string(), nullptr, nullptr));
+    }
+
+
+    //  The serial chip list is what the serial log and the input journal
+    //  attach to.
+    TEST_METHOD (TheBuiltInPortIsInTheSerialLog)
+    {
+        TestMachine  machine ("Apple3");
+
+
+
+        Assert::AreEqual ((size_t) 1, machine.GetRefs().serialChips.size());
+        Assert::AreEqual<Byte> (Acia6551::kCommPortBuiltIn, machine.GetRefs().serialChips[0]->GetCommPort());
+    }
+
+
+    TEST_METHOD (NothingPluggedIn_ASentByteDoesNotComeBack)
+    {
+        TestMachine  machine ("Apple3");
+        EmuCpu     & cpu      = *machine.GetCpu();
+
+
+
+        machine.GetRunner().RunCycles (kTicksPerSecond / 10);
+
+        cpu.WriteByte (kControl, k9600Baud);
+        cpu.WriteByte (kCommand, kCommandOn);
+        cpu.WriteByte (kData,    0x55);
+        machine.GetRunner().RunCycles (kTicksPerSecond / 10);
+
+        Assert::AreEqual<int> (0, machine.GetApple3()->GetAcia().Read (kStatus) & Acia6551::kStatusRxFull);
     }
 
 
@@ -57,6 +95,7 @@ public:
 
 
 
+        Plug (machine);
         machine.GetRunner().RunCycles (kTicksPerSecond / 10);
 
         cpu.WriteByte (kControl, k9600Baud);
@@ -86,6 +125,7 @@ public:
 
 
 
+        Plug (machine);
         machine.GetRunner().RunCycles (kTicksPerSecond / 10);
         cpu.WriteByte (kCommand, kCommandOn);
 

@@ -53,11 +53,12 @@ public:
     //  be opened again at once. A //c's port loops back when the new device
     //  is empty or cannot be opened; a card's connector is then empty. A
     //  card's connector also takes a loopback plug and the two file
-    //  attachments, whose file is `path`.
+    //  attachments, whose file is `path`, and so does a built-in port set up
+    //  with `takesPlugs`, the Apple ///'s, which is empty as a card's is.
     //  The ImageWriter II is attached to one connector at a time, so it
     //  fails with ERROR_BUSY on a port while another connector has it.
     //  Called on the CPU thread.
-    void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false);
+    void     SetSerialPort      (int port, Acia6551 * acia, bool onCard = false, bool takesPlugs = false);
     HRESULT  ConnectSerialPort  (int port, const std::string & device, IByteStreamFactory * factory, SerialTrafficLog * log,
                                  const std::string & path = std::string());
 
@@ -109,6 +110,7 @@ private:
     std::array<std::unique_ptr<IAciaEndpoint>, kPortCount + 1>   m_serialEndpoints;
     std::array<AciaBridgeEndpoint *, kPortCount + 1>              m_serialBridges   = {};
     std::array<bool, kPortCount + 1>                              m_serialOnCard    = {};
+    std::array<bool, kPortCount + 1>                              m_takesPlugs      = {};   // loopback plug and file attachments
     std::array<uint16_t, kPortCount + 1>                          m_serialTcpPorts  = {};   // each connector's TCP port, 0 for none
 
     //  The serial port the ImageWriter II is attached to, or 0, and its

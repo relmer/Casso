@@ -250,7 +250,9 @@ void Apple3MachineBuilder::WireSound (const MachineConfig & config)
 //  WireSerialPort
 //
 //  The built-in 6551 is serial port 1, and the "serial" port setting
-//  attaches its device, as the //c's "serial1" does.
+//  attaches its device. It takes each attachment a Super Serial Card does.
+//  The serial log and the input journal include it through the serial chip
+//  list; the system's device sync ticks it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -262,9 +264,13 @@ void Apple3MachineBuilder::WireSerialPort (const MachineConfig & config)
 
 
 
-    m_host.GetConnectors().SetSerialPort (s_kSerialPortNumber, &m_host.GetApple3()->GetAcia());
+    m_host.GetApple3()->GetAcia().SetCommPort (Acia6551::kCommPortBuiltIn);
+    m_host.GetRefs().serialChips.push_back (&m_host.GetApple3()->GetAcia());
 
-    hr = m_host.GetConnectors().ConnectSerialPort (s_kSerialPortNumber, (port != nullptr) ? port->device : std::string(), m_services.streamFactory, log);
+    m_host.GetConnectors().SetSerialPort (s_kSerialPortNumber, &m_host.GetApple3()->GetAcia(), false, true);
+
+    hr = m_host.GetConnectors().ConnectSerialPort (s_kSerialPortNumber, (port != nullptr) ? port->device : std::string(), m_services.streamFactory, log,
+                                                   (port != nullptr) ? port->path : std::string());
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
