@@ -106,6 +106,28 @@ function Start-GateStep {
 }
 
 #
+#  On the build machine, builds and test runs take turns with other jobs' steps,
+#  see JobLane.ps1. The gate gets in line for one step per lane at a time, so a
+#  job from another worktree can run between two of its steps.
+#
+$useLanes = [bool]$env:CASSO_JOB_LANES
+$tickets  = @{}
+
+if ($useLanes) {
+    . (Join-Path $PSScriptRoot 'JobLane.ps1')
+}
+
+function Get-StepLane {
+    param($Step)
+
+    if (-not $useLanes) {
+        return ''
+    }
+
+    return $Step.IsBuild ? 'build' : (Split-Path $Step.Script -Leaf) -eq 'RunTests.ps1' ? 'test' : ''
+}
+
+#
 #  Start every step whose needs have passed, as long as the build cap allows,
 #  then wait for a step to end and look again. Once a step fails, nothing new
 #  starts; the steps already running finish.
@@ -124,6 +146,17 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
             $ready = @($step.Needs | Where-Object { -not $passed.ContainsKey($_) }).Count -eq 0
             $room  = -not $step.IsBuild -or @($running | Where-Object { $_.Step.IsBuild }).Count -lt $MaxBuilds
 
+            $lane  = Get-StepLane $step
+
+            if ($ready -and $room -and $lane) {
+                if ($running | Where-Object { (Get-StepLane $_.Step) -eq $lane }) {
+                    continue
+                }
+
+                $tickets[$lane] ??= New-LaneTicket $lane
+                $room = Enter-JobLane $tickets[$lane]
+            }
+
             if ($ready -and $room) {
                 $pending.Remove($step) | Out-Null
                 $running.Add((Start-GateStep $step))
@@ -131,7 +164,8 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
         }
     }
 
-    if ($running.Count -eq 0) {
+    #  With nothing running, the only thing left to wait for is a lane.
+    if ($running.Count -eq 0 -and $tickets.Count -eq 0) {
         break
     }
 
@@ -145,6 +179,13 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
         $r.Timer.Stop()
         $running.Remove($r) | Out-Null
 
+        $lane = Get-StepLane $r.Step
+
+        if ($lane) {
+            Exit-JobLane $tickets[$lane]
+            $tickets.Remove($lane)
+        }
+
         $code   = $r.Process.ExitCode
         $status = ($code -eq 0) ? 'ok' : 'FAILED'
 
@@ -154,11 +195,23 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
             $passed[$r.Step.Name] = $true
         } elseif (-not $failed) {
             $failed = $r
+
+            #  Nothing new starts, so remove this gate's tickets.
+            foreach ($name in @($tickets.Keys | Where-Object { -not $tickets[$_].Lock })) {
+                Exit-JobLane $tickets[$name]
+                $tickets.Remove($name)
+            }
         }
     }
 }
 
 $gateTimer.Stop()
+
+if (-not $failed -and $passed.Count -ne $steps.Count) {
+    Write-Host ''
+    Write-Host "GATE FAILED: only $($passed.Count) of $($steps.Count) steps ran." -ForegroundColor Red
+    exit 1
+}
 
 if ($failed) {
     Write-Host ''
