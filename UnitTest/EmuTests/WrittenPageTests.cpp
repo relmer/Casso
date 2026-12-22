@@ -148,6 +148,38 @@ public:
     }
 
 
+    //  A save between each change, so each bank's store has to mark its page
+    //  after the switch to that bank.
+    TEST_METHOD (AStoreAfterEachLanguageCardBankChangeIsCaptured)
+    {
+        static constexpr Word  kSwitches[] = { s_kLcBank2RamRw, s_kLcBank1RamRw, s_kLcBank2RamRw };
+        TestMachine            machine ("Apple2e");
+        Byte                   value       = s_kWritten;
+
+
+
+        machine.PowerCycle();
+
+        machine.GetMemoryBus().ReadByte  (s_kLcBank1RamRw);
+        machine.GetMemoryBus().ReadByte  (s_kLcBank1RamRw);
+        machine.GetMemoryBus().WriteByte (s_kLcBankAddress, s_kWritten);
+
+        for (Word lcSwitch : kSwitches)
+        {
+            value++;
+
+            machine.GetMemoryBus().ReadByte (lcSwitch);
+            machine.GetMemoryBus().ReadByte (lcSwitch);
+
+            ExpectCapturedOn (machine, L"the bank selected last", [value] (TestMachine & m)
+            {
+                m.GetMemoryBus().WriteByte (s_kLcBankAddress, value);
+                m.GetMemoryBus().WriteByte (s_kLcHighAddress, value);
+            });
+        }
+    }
+
+
     TEST_METHOD (AWriteToAWatchedPageIsCaptured)
     {
         ExpectCaptured (L"a watched page", [] (TestMachine & machine)
