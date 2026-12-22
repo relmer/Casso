@@ -76,9 +76,13 @@ after S0 rings.
 | `ATI` | `Casso modem` |
 | `A/` | Repeat the last command |
 
-`B`, `L`, `M`, `N`, `W`, `Y`, `&K`, `&S` and `&W` are accepted and ignored, so
+`B`, `L`, `M`, `N`, `W`, `Y`, `&K`, `&Q`, `&S` and `&W` are accepted and ignored, so
 initialization strings written for real modems work. A command line longer than
 40 characters is `ERROR`.
+
+Some terminal programs, such as ProTERM, receive through interrupts. With a
+Super Serial Card, turn on **Interrupts** in the card's options on the Slots tab
+for them. With it off, ProTERM reports "unable to init your modem".
 
 The escape to command mode is the Hayes one: a second of silence, `+++`, and a
 second of silence, all in emulated time, so it works at any emulation speed.

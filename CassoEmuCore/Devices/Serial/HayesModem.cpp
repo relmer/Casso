@@ -457,7 +457,7 @@ bool HayesModem::ExecuteAmpersand (
     const std::string  & line,
     size_t             & at)
 {
-    constexpr std::string_view  kIgnored  = "KSW";
+    constexpr std::string_view  kIgnored  = "KQSW";
     char                        command   = (at < line.size()) ? (char) toupper (line[at++]) : '\0';
     bool                        hasDigits = false;
     int                         number    = ReadNumber (line, at, hasDigits);

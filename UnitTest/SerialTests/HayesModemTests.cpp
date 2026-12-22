@@ -733,6 +733,23 @@ namespace HayesModemTestNs
         }
 
 
+        //  The setup strings ProTERM 3.1's 9,600 baud driver sends at startup
+        //  and before it waits for a call.
+        TEST_METHOD (ProTermSetupStringsAreAccepted)
+        {
+            for (const char * line : { "ATE0V1Q0S0=0S7=99S8=2&C0&D0\r", "ATX3&D2\r", "ATV1E0&Q5\r" })
+            {
+                ModemDriver  driver;
+
+
+
+                driver.Type (line);
+
+                Assert::IsTrue (driver.Output().ends_with ("\r\nOK\r\n"));
+            }
+        }
+
+
         TEST_METHOD (ALineLongerThanTheBufferIsAnError)
         {
             ModemDriver  driver;
