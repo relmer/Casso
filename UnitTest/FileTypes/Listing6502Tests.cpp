@@ -77,6 +77,19 @@ public:
     }
 
 
+    //  BBR0 $12, then a branch address past the NOP.
+    TEST_METHOD (BitBranchTarget_IsALabel)
+    {
+        std::vector<std::wstring>  lines = List ({ 0x0F, 0x12, 0x01, 0xEA, 0x60 });
+
+
+
+        Assert::AreEqual ((size_t) 4, lines.size());
+        Assert::IsTrue   (lines[0].ends_with (L"BBR0 $12,L2004"), lines[0].c_str());
+        Assert::AreEqual (std::wstring (L"      L2004"), lines[2]);
+    }
+
+
     TEST_METHOD (CodeAfterAReturn_IsTriedAndKept)
     {
         std::vector<std::wstring>  lines = List ({ 0x60, 0xA9, 0x01, 0x60 });
