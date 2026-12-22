@@ -1,6 +1,7 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/FluxTrack.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
@@ -198,6 +199,31 @@ public:
         Assert::AreEqual (DiskImage::kDefaultTrackCount, img.GetTrackCount());
         Assert::IsTrue (img.GetTrackBitCount (0) > 0,
             L"Track 0 must have bit data after nibblization");
+    }
+
+    //  A track made from sectors has fewer bits than one turn of a drive at
+    //  300 rpm. The formatter of the Apple /// System Utilities measures the
+    //  track that is on the disk, and needs 16 sectors of at least 3,177 bits,
+    //  so on such a disk it reports that the drive is too fast (spec 050,
+    //  research.md R26).
+    TEST_METHOD (NibblizeDsk_TracksAreShorterThanATurn)
+    {
+        constexpr size_t  kTrackBits           = 50624;
+        constexpr size_t  kFormatterSectorBits = 3177;
+        DiskImage         img;
+        HRESULT           hr                   = Nibblizer::NibblizeDsk (MakeAllValueImage (0), img);
+
+
+
+        AssertSucceeded (hr);
+
+        for (int track = 0; track < img.GetTrackCount(); track++)
+        {
+            Assert::AreEqual (kTrackBits, img.GetTrackBitCount (track));
+        }
+
+        Assert::IsTrue (kTrackBits < kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"the formatter's sectors do not fit");
+        Assert::IsTrue (FluxTrack::kNominalRevolutionCells >= kFormatterSectorBits * NibbleFormat::kSectorsPerTrack, L"they fit on one turn");
     }
 
     TEST_METHOD (NibblizeDsk_RejectsShortImage)
