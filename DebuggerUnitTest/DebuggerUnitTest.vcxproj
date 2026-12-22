@@ -203,6 +203,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugMemoryViewPatchTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryEditModelTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ColorLegendTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerClosedCostTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerColorKeyTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryRegionOutlineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryPaneTests.cpp" />
