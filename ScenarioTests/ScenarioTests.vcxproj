@@ -297,6 +297,7 @@
     <ClCompile Include="SiderInstallTests.cpp" />
     <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
+    <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
     <ClCompile Include="Apple2cPlusTests.cpp" />
