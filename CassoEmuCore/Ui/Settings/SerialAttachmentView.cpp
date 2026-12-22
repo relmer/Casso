@@ -274,10 +274,9 @@ void SerialAttachmentView::ReadOptions (const std::string & device)
 //
 //  SerialAttachmentView::BuildItems
 //
-//  None, an empty device, is first, then the loopback plug, the files, the
-//  COM port, the CassoLink port, TCP and the modem. A device set outside
-//  this list, such as the ImageWriter II from the Printing page, is added at
-//  the end.
+//  None, an empty device, is first, then the ImageWriter II, the loopback
+//  plug, the files, the COM port, the CassoLink port, TCP and the modem. A
+//  device set outside this list is added at the end.
 //
 //  The item selected stays selected while it matches the device (see
 //  FindItem), so TCP set to the CassoLink port stays TCP. A device set
@@ -294,6 +293,7 @@ void SerialAttachmentView::BuildItems()
 
     m_items.clear();
     m_items.push_back ({ L"None",                 "" });
+    m_items.push_back ({ L"ImageWriter II",       kpszImageWriterDevice });
     m_items.push_back ({ L"Loopback plug",        kpszSerialLoopback });
     m_items.push_back ({ L"Write output to file", kpszSerialFileOut });
     m_items.push_back ({ L"Read input from file", kpszSerialFileIn });
@@ -409,6 +409,52 @@ bool SerialAttachmentView::IsSelectedKind (SerialPortDevice::Kind kind) const
 
 
     return isValid && !m_items[(size_t) m_selected].isExact && m_items[(size_t) m_selected].kind == kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialAttachmentView::GetSummary
+//
+//  The selected item's label, then the option by which one such device
+//  differs from another: a file's name without its folder, the COM port,
+//  or the TCP host and port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SerialAttachmentView::GetSummary() const
+{
+    bool          isValid = m_selected >= 0 && m_selected < (int) m_items.size();
+    bool          isFile  = IsSelected (kpszSerialFileOut) || IsSelected (kpszSerialFileIn);
+    std::wstring  summary = isValid ? m_items[(size_t) m_selected].label : std::wstring (L"None");
+    std::wstring  option;
+    size_t        folder  = 0;
+
+
+
+    if (isFile)
+    {
+        option = TextEncoding::NarrowToWide (m_choice.path);
+        folder = option.find_last_of (L"\\/");
+        option = (folder == std::wstring::npos) ? option : option.substr (folder + 1);
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Com))
+    {
+        option = m_com.comPort;
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Tcp) && m_isTcpConnect)
+    {
+        option = std::format (L"{}:{}", TextEncoding::NarrowToWide (m_tcpHost), m_tcp.tcpPort);
+    }
+    else if (IsSelectedKind (SerialPortDevice::Kind::Tcp))
+    {
+        option = std::format (L"port {}", m_tcp.tcpPort);
+    }
+
+    return option.empty() ? summary : summary + L" " + option;
 }
 
 
@@ -919,7 +965,8 @@ std::vector<std::wstring> SerialAttachmentView::GetRowLabels() const
 //
 //  SerialAttachmentView::GetItemNote
 //
-//  What each attachment does with the connector's lines.
+//  What each attachment does with the connector's lines. None has the note
+//  the page set for an empty connector, while it is selected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -973,11 +1020,21 @@ std::wstring SerialAttachmentView::GetItemNote (int item) const
     }
     else if (device == kpszImageWriterDevice)
     {
-        note = L"The emulated ImageWriter II, connected on the Printing tab.";
+        note = (m_kind == Kind::Card) ? L"The ImageWriter II requires printer mode."
+                                      : L"What the port sends is printed on the emulated ImageWriter II.";
+
+        if (m_kind != Kind::Card && !m_printerNote.empty())
+        {
+            note += L" " + m_printerNote;
+        }
     }
     else if (device.starts_with ("tcp:"))
     {
         note = std::format (L"A program on this PC, such as Casso Explorer's CassoLink, connects to this port. Bytes arrive at the {} at its baud rate.", owner);
+    }
+    else if (device.empty() && item == m_selected)
+    {
+        note = m_emptyNote;
     }
 
     return note;

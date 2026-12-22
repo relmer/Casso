@@ -76,6 +76,14 @@ public:
     void  SetOnBrowse      (BrowseFn fn)              { m_onBrowse = std::move (fn); }
     void  SetOnChange      (ChangeFn fn)              { m_onChange = std::move (fn); }
     void  SetChoice        (const SerialAttachmentChoice & choice);
+
+    // A note under None while it is selected, such as why the connector
+    // was emptied; empty for no note.
+    void  SetEmptyNote     (std::wstring note)        { m_emptyNote = std::move (note); }
+
+    // A sentence after the ImageWriter II's note on a built-in port; empty
+    // for none.
+    void  SetPrinterNote   (std::wstring note)        { m_printerNote = std::move (note); }
     void  SetCassoLinkPort (uint16_t port);
     int   Layout           (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
@@ -85,6 +93,10 @@ public:
     // item selected.
     std::vector<std::string>  GetDevices () const;
     std::wstring              GetNote    () const { return GetItemNote (m_selected); }
+
+    // The item selected and its main option, such as "COM port COM3", for a
+    // one-line description of the connector.
+    std::wstring              GetSummary () const;
 
     // The height Layout adds for the tallest attachment, its note measured
     // by `noteHeightPx`, and the labels of every row, so a page can size and
@@ -198,6 +210,8 @@ private:
     BrowseFn                    m_onBrowse;
     ChangeFn                    m_onChange;
     std::wstring                m_noteText;
+    std::wstring                m_emptyNote;
+    std::wstring                m_printerNote;
 
     DxuiLabel                  m_attachLabel;
     DxuiComboBox               m_attach;

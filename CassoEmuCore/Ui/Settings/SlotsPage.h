@@ -6,34 +6,13 @@
 #include "Core/MachineCards.h"
 #include "Ui/Settings/SerialCardPage.h"
 #include "Ui/Settings/NetworkPage.h"
+#include "Ui/Settings/ParallelCardPane.h"
+#include "Ui/Settings/SettingsDetailGroup.h"
+#include "Ui/Settings/SettingsRowPanel.h"
 
 
 
 class DxuiHwndSource;
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  SlotsTabGroup
-//
-//  The selected slot's options, which Tab walks through as a whole right
-//  after the slot's dropdown.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-class SlotsTabGroup : public DxuiPanel
-{
-public:
-    bool  IsTabGroup       () const override { return true; }
-    RECT  GetTabGroupPlace () const override { return m_place; }
-    void  SetPlace         (const RECT & place) { m_place = place; }
-
-private:
-    RECT  m_place = {};
-};
 
 
 
@@ -49,9 +28,10 @@ private:
 //  in a slot software doesn't expect. Tab goes through the slots in order,
 //  and through the selected slot's options right after it. The selected slot's card options are on the right: how many drives are connected to a
 //  storage or Disk II card, or which kind of drive is on each SCSI ID, the
-//  firmware a storage card runs, and a Super Serial Card's switches and
-//  connection. Images are inserted and ejected from the drives themselves,
-//  not here. Each edit takes a machine reset to apply.
+//  firmware a storage card runs, a Super Serial Card's switches and
+//  connection, and what is attached to a parallel printer card. Images are
+//  inserted and ejected from the drives themselves, not here. A change of
+//  card or drive takes a machine reset to apply.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -81,6 +61,12 @@ public:
 
     // The Uthernet II's settings, on the card's slot.
     NetworkPage     & GetNetworkPage () { return m_network; }
+
+    // A parallel printer card's connector, on the card's slot.
+    ParallelCardPane  & GetParallelPane () { return m_parallel; }
+
+    // Selects a slot and moves the focus to its card dropdown.
+    void  FocusRow (int slot);
 
     // The edits, exposed for unit tests.
     void                  SelectSlot       (int slot);
@@ -150,24 +136,20 @@ private:
     bool                 IsDiskIiSelected       () const;
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
+    bool                 IsParallelSelected     () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);
     void                 OnEdited               (HRESULT hr, const std::wstring & error = std::wstring());
     void                 Relayout               ();
-    RECT                 GetRowRect             (int row) const;
-    RECT                 GetRowLabelRect        (int row) const;
     void                 BuildChoices           (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
     void                 ApplyRunningCard       (int slot, std::vector<SlotCardChoice> & choices, int & index) const;
     int                  GetRunningChange       (int slot) const;
     void                 LayoutRunningNotice    ();
     void                 PlaceAdviceTips        (IDxuiTextRenderer & text);
     void                 MeasureColumns         ();
-    int                  MeasureTextPx          (const std::wstring & str) const;
-    int                  GetListWidthPx         () const;
     int                  GetDetailLabelColumnPx () const;
     int                  GetPanelMinWidthPx     ();
-    void                 FocusRow               (int slot);
 
     SettingsPanelState            * m_state          = nullptr;
     CardChosenFn                    m_onCardChosen;
@@ -175,8 +157,7 @@ private:
     RECT                            m_baseRect       = {};
     RECT                            m_panelRect      = {};
     DxuiDpiScaler                   m_scaler;
-    int                             m_slotLabelPx    = 0;   // measured at paint; 0 before the first
-    int                             m_listWidthPx    = 0;
+    SettingsRowPanel                m_rows;
 
     static constexpr size_t  kSlotCount = kLastSlot - kFirstSlot + 1;
 
@@ -197,14 +178,14 @@ private:
     std::array<DxuiCheckbox, kMaxPorts>   m_timingBoxes;
     SerialCardPage                        m_serial;
     NetworkPage                           m_network;
+    ParallelCardPane                      m_parallel;
 
     // Last, so they are destroyed before the controls they list.
-    SlotsTabGroup                         m_detailGroup;
+    SettingsDetailGroup                   m_detailGroup;
 
     std::vector<SlotCardChoice>     m_cardChoices;
     std::wstring                    m_prompt;
     int                             m_selectedSlot   = kFirstSlot + 1;   // slot 1, past the Language Card's
-    int                             m_newlyFocused   = -1;               // slot whose dropdown took focus since the pointer last moved
     int                             m_countBase      = 0;
     size_t                          m_portRows       = 0;
     bool                            m_isCounted      = false;

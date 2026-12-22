@@ -2226,22 +2226,20 @@ void MachineBuilder::SelectVideoMode()
 //  WireParallelPrinter
 //
 //  Attaches the ImageWriter II to a parallel card whose connector lists it,
-//  or lists nothing, unless an earlier connector already has it. Otherwise
-//  the card's connector is empty.
+//  or lists nothing. Otherwise the card's connector is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineBuilder::WireParallelPrinter (const SlotConfig & slot, PrinterCard & card)
 {
-    HRESULT        hr     = S_OK;
-    MachineRefs  & refs   = m_host.GetRefs();
-    bool           wanted = slot.ports.empty() || slot.ports.front().device == kpszImageWriterDevice;
+    HRESULT  hr     = S_OK;
+    bool     wanted = slot.ports.empty() || slot.ports.front().device == kpszImageWriterDevice;
 
 
 
     m_host.GetConnectors().SetParallelCard (slot.slot, &card);
 
-    if (wanted && refs.printerRing == nullptr)
+    if (wanted)
     {
         hr = m_host.GetConnectors().ConnectParallelPrinter (slot.slot, true);
         IGNORE_RETURN_VALUE (hr, S_OK);
@@ -2321,6 +2319,7 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
         refs.superSerialCard = &card;
     }
 
+    m_host.GetConnectors().SetSerialCard (slot.slot, &card);
     m_host.GetConnectors().SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
 }

@@ -416,8 +416,31 @@ public:
     }
 
 
-    TEST_METHOD (Merge_UserOnly_Key_Preserved)
+    //  A //c with a saved connector change is as the user saved it: the
+    //  stock printer on port 1 is not put back.
+    TEST_METHOD (Merge_SavedPorts_OverrideTheStockPrinter)
     {
+        JsonValue  d = ParseOrFail (R"JSON({ "ports": [ { "name": "disk",    "device": "" },
+                                                        { "name": "serial1", "device": "imagewriter" },
+                                                        { "name": "serial2", "device": "" } ] })JSON");
+        JsonValue  u = ParseOrFail (R"JSON({ "ports": [ { "name": "disk",    "device": "" },
+                                                        { "name": "serial1", "device": "" },
+                                                        { "name": "serial2", "device": "modem" } ] })JSON");
+        JsonValue  none;
+        JsonValue  m;
+
+
+
+        m = UserConfigStore::MergeJson (d, u);
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (u, m), L"the saved ports are used whole");
+
+        none = ParseOrFail ("{}");
+        m    = UserConfigStore::MergeJson (d, none);
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (d, m), L"with no saved change, port 1 has the printer");
+    }
+
+
+    TEST_METHOD (Merge_UserOnly_Key_Preserved)    {
         JsonValue  m;
 
 

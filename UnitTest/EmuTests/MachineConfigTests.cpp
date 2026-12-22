@@ -767,34 +767,41 @@ public:
     }
 
 
-    //  A parallel card listing nothing has the printer, as it did before the
-    //  printer could be moved. The printer is attached to the first
-    //  connector in build order.
-    TEST_METHOD (FindPrinterConnection_FollowsTheConnectorsInBuildOrder)
+    //  A parallel card listing nothing has the printer. Every enabled
+    //  connector that has it is listed: the cards by slot, then the //c's
+    //  ports.
+    TEST_METHOD (GetPrinterConnections_ListsEveryConnectorWithThePrinter)
     {
+        using Kind = PrinterConnection::Kind;
+
         MachineConfig  config;
         SlotConfig     serial = MakeSlot (2, kpszSuperSerialCardDevice, true);
         PortConfig     port1;
+        PortConfig     port2;
 
-        config.slots.push_back (MakeSlot (1, kpszParallelPrinterDevice, true));
+
+
         serial.ports = { PortConfig { "", kpszImageWriterDevice, "" } };
         config.slots.push_back (serial);
+        config.slots.push_back (MakeSlot (1, kpszParallelPrinterDevice, true));
 
-        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection { PrinterConnection::Kind::ParallelCard, 1 });
+        Assert::IsTrue (config.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::ParallelCard, 1 }, { Kind::SerialCard, 2 } }, L"both cards, by slot");
 
-        config.slots[0].ports = { PortConfig {} };
-        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialCard, 2 }, L"an empty parallel connector");
+        config.slots[1].ports = { PortConfig {} };
+        Assert::IsTrue (config.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialCard, 2 } }, L"an empty parallel connector");
 
-        config.slots[1].enabled = false;
-        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection(), L"a turned-off card has none");
+        config.slots[0].enabled = false;
+        Assert::IsTrue (config.GetPrinterConnections().empty(), L"a turned-off card isn't listed");
 
         port1.name   = "serial1";
         port1.device = kpszImageWriterDevice;
+        port2.name   = "serial2";
+        port2.device = kpszImageWriterDevice;
         config.slots.clear();
+        config.ports.push_back (port2);
         config.ports.push_back (port1);
-        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialPort, 1 }, L"a //c's port 1");
+        Assert::IsTrue (config.GetPrinterConnections() == std::vector<PrinterConnection> { { Kind::SerialPort, 1 }, { Kind::SerialPort, 2 } }, L"both of a //c's ports");
     }
-
 
     TEST_METHOD (HasEnabledSlotDevice_EmptyConfigHasNone)
     {

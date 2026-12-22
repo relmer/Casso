@@ -721,7 +721,29 @@ void SerialCardPage::Rebuild()
 
     m_attachment.SetMachineName   (SerialAttachmentView::GetMachineTitle (m_state));
     m_attachment.SetCassoLinkPort ((uint16_t) (SerialAttachmentView::kCassoLinkBasePort + m_slot));
-    m_attachment.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card) : SerialAttachmentChoice {});
+    m_attachment.SetChoice        ((m_state != nullptr) ? m_state->GetSerialAttachment (SerialPortId::Card, m_slot) : SerialAttachmentChoice {});
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerialCardPage::SetSlot
+//
+//  Another slot's card has no note about this one's connector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SerialCardPage::SetSlot (int slot)
+{
+    if (slot != m_slot)
+    {
+        m_attachment.SetEmptyNote ({});
+    }
+
+    m_slot = slot;
 }
 
 
@@ -770,30 +792,34 @@ void SerialCardPage::OnRowPicked (int row, int choice)
 //
 //  SerialCardPage::OnAttachmentChanged
 //
+//  The ImageWriter II sets the card to printer mode, and another device in
+//  its place restores the earlier mode, so the settings are synced when the
+//  switches changed.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialCardPage::OnAttachmentChanged (const SerialAttachmentChoice & choice)
 {
-    HRESULT       hr = S_OK;
-    std::wstring  notice;
+    HRESULT      hr     = S_OK;
+    SscSwitches  before = ReadStagedSwitches();
 
 
+
+    m_attachment.SetEmptyNote ({});
 
     if (m_state != nullptr)
     {
-        hr = m_state->SetSerialAttachment (SerialPortId::Card, choice);
+        hr = m_state->SetSerialAttachment (SerialPortId::Card, choice, m_slot);
         IGNORE_RETURN_VALUE (hr, S_OK);
+    }
 
-        notice = m_state->TakeNotice();
+    if (ReadStagedSwitches() != before)
+    {
+        Rebuild();
     }
 
     Relayout();
     MarkDirty();
-
-    if (!notice.empty() && m_onNotice)
-    {
-        m_onNotice (notice);
-    }
 }
 
 
@@ -845,9 +871,11 @@ void SerialCardPage::OnRestoreDefaults()
 
     if (m_state != nullptr)
     {
-        hr = m_state->SetSerialAttachment (SerialPortId::Card, {});
+        hr = m_state->SetSerialAttachment (SerialPortId::Card, {}, m_slot);
         IGNORE_RETURN_VALUE (hr, S_OK);
     }
+
+    m_attachment.SetEmptyNote ({});
 
     Rebuild();
     Relayout();
@@ -870,7 +898,7 @@ void SerialCardPage::OnRestoreDefaults()
 SscSwitches SerialCardPage::ReadStagedSwitches() const
 {
     SscSwitches  switches = SscSwitches::MakeDefault();
-    int          index    = (m_state != nullptr) ? m_state->FindSerialCard() : -1;
+    int          index    = (m_state != nullptr) ? m_state->FindSerialCard (m_slot) : -1;
     bool         parsed   = false;
 
 
@@ -896,30 +924,38 @@ SscSwitches SerialCardPage::ReadStagedSwitches() const
 //
 //  SerialCardPage::StageSwitches
 //
+//  A mode other than printer mode empties a connector that has the
+//  ImageWriter II, and the reason is in the connector's note.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void SerialCardPage::StageSwitches (const SscSwitches & switches)
 {
-    HRESULT       hr = S_OK;
-    std::wstring  notice;
+    HRESULT  hr         = S_OK;
+    bool     hadPrinter = false;
+    bool     hasPrinter = false;
 
 
 
     if (m_state != nullptr)
     {
-        hr = m_state->SetSerialCardSwitches (switches.GetBankText (SscBank::Sw1),
+        hadPrinter = m_state->GetSerialAttachment (SerialPortId::Card, m_slot).device == kpszImageWriterDevice;
+
+        hr = m_state->SetSerialCardSwitches (m_slot,
+                                             switches.GetBankText (SscBank::Sw1),
                                              switches.GetBankText (SscBank::Sw2));
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        notice = m_state->TakeNotice();
+        hasPrinter = m_state->GetSerialAttachment (SerialPortId::Card, m_slot).device == kpszImageWriterDevice;
+    }
+
+    if (hadPrinter && !hasPrinter)
+    {
+        m_attachment.SetEmptyNote (L"The ImageWriter II was disconnected because it requires printer mode.");
+        m_attachment.SetChoice    (m_state->GetSerialAttachment (SerialPortId::Card, m_slot));
     }
 
     SyncSwitches (switches);
-
-    if (!notice.empty() && m_onNotice)
-    {
-        m_onNotice (notice);
-    }
 }
 
 

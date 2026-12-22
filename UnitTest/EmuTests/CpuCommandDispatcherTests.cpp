@@ -46,15 +46,17 @@ public:
     }
 
 
-    TEST_METHOD (SerialCardSwitchesSplitAtTheBar)
+    TEST_METHOD (SerialCardSwitchesSplitAtTheBars)
     {
         Notebook  target;
 
-        Dispatch (IDM_SSC_SWITCHES, "on on off off on on off|off off on on off off on", target);
+        Dispatch (IDM_SSC_SWITCHES, "2|on on off off on on off|off off on on off off on", target);
         Dispatch (IDM_SSC_SWITCHES, "no separator", target);
+        Dispatch (IDM_SSC_SWITCHES, "on on off off on on off|off off on on off off on", target);
+        Dispatch (IDM_SSC_SWITCHES, "2|on on off off on on off", target);
 
-        Assert::AreEqual ((size_t) 1, target.calls.size(), L"a payload with no separator is ignored");
-        Assert::AreEqual (std::string ("SetSerialCardSwitches on on off off on on off / off off on on off off on"), target.calls[0]);
+        Assert::AreEqual ((size_t) 1, target.calls.size(), L"a payload without the slot and both banks is ignored");
+        Assert::AreEqual (std::string ("SetSerialCardSwitches 2: on on off off on on off / off off on on off off on"), target.calls[0]);
     }
 
 
@@ -590,9 +592,9 @@ private:
             return S_OK;
         }
 
-        void     SetSerialCardSwitches (const std::string & sw1, const std::string & sw2) override
+        void     SetSerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2) override
         {
-            calls.push_back ("SetSerialCardSwitches " + sw1 + " / " + sw2);
+            calls.push_back (std::format ("SetSerialCardSwitches {}: {} / {}", slot, sw1, sw2));
         }
 
         void     ConfigureNetworkCard (const NetworkCardSettings & settings) override

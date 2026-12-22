@@ -77,6 +77,50 @@ namespace SerialAttachmentBuildTestNs
         }
 
 
+        //  With the printer on both ports, what each port sends is printed,
+        //  and both ports' lines drop while the ring is nearly full.
+        TEST_METHOD (AnApple2cPrintsFromBothPorts)
+        {
+            TestMachine        machine ("Apple2c", [] (MachineConfig & config)
+            {
+                SetApple2cPort (config, kpszSerialPort2Name, kpszImageWriterDevice);
+            });
+            PrinterByteRing  & ring    = machine.GetPrinterRing();
+            Acia6551         & port1   = *machine.GetRefs().serialChips[0];
+            Acia6551         & port2   = *machine.GetRefs().serialChips[1];
+            Byte               out     = 0;
+            uint32_t           i       = 0;
+
+
+
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (port1.GetEndpoint()));
+            Assert::IsNotNull (dynamic_cast<AciaPrinterEndpoint *> (port2.GetEndpoint()));
+
+            port1.GetEndpoint()->OnByteTransmitted ('1');
+            port2.GetEndpoint()->OnByteTransmitted ('2');
+
+            Assert::IsTrue (ring.TryPop (out));
+            Assert::AreEqual<Byte> ('1', out);
+            Assert::IsTrue (ring.TryPop (out));
+            Assert::AreEqual<Byte> ('2', out);
+
+            for (i = 0; i < PrinterByteRing::kByteRingCapacity - AciaPrinterEndpoint::kBusyFreeBytes; i++)
+            {
+                Assert::IsTrue (ring.TryPush (0));
+            }
+
+            Assert::IsTrue (port1.IsCtsTrue() && port2.IsCtsTrue(), L"both ready before either sends");
+
+            port1.GetEndpoint()->OnByteTransmitted ('1');
+            port2.GetEndpoint()->OnByteTransmitted ('2');
+
+            machine.GetRunner().RunCycles (5000);
+
+            Assert::IsFalse (port1.IsCtsTrue(), L"port 1 is busy near full");
+            Assert::IsFalse (port2.IsCtsTrue(), L"port 2 is busy near full");
+        }
+
+
         TEST_METHOD (AnApple2cPortTakesItsConfiguredAttachment)
         {
             TestMachine  machine ("Apple2c", [] (MachineConfig & config)

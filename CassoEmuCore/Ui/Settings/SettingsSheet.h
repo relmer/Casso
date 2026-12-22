@@ -18,7 +18,6 @@
 #include "GeneralPage.h"
 #include "HardwarePage.h"
 #include "SlotsPage.h"
-#include "DiskPortPage.h"
 #include "DiskPage.h"
 #include "ThemePage.h"
 #include "DisplayPage.h"
@@ -36,7 +35,7 @@ class PrintingPage;
 class DiskPage;
 class ScreenshotsPage;
 class SerialCardPage;
-class SerialPortsPage;
+class PortsPage;
 
 
 
@@ -232,13 +231,12 @@ private:
     GeneralPage      * m_generalPage     = nullptr;
     HardwarePage     * m_hardwarePage    = nullptr;
     SlotsPage        * m_slotsPage       = nullptr;
-    DiskPortPage     * m_diskPortPage    = nullptr;
     DiskPage         * m_diskPage        = nullptr;
     ThemePage        * m_themePage       = nullptr;
     DisplayPage      * m_displayPage     = nullptr;
     PrintingPage     * m_printingPage    = nullptr;
     SerialCardPage   * m_serialPage      = nullptr;
-    SerialPortsPage  * m_serialPortsPage = nullptr;
+    PortsPage        * m_portsPage       = nullptr;
     NetworkPage      * m_networkPage     = nullptr;
     ScreenshotsPage  * m_shotsPage       = nullptr;
     ControllersPage  * m_controllersPage = nullptr;
@@ -262,10 +260,6 @@ private:
     int            m_slotsPageIndex    = -1;
     bool           m_slotsTabVisible   = true;
 
-    // The same pair for the Disk port tab, which only a //c or //c Plus has.
-    int            m_diskPortPageIndex  = -1;
-    bool           m_diskPortTabVisible = true;
-
     // Refresh the Disk and Network tabs' presence from the staged hardware
     // config.
     void  UpdateDiskTabVisibility    ();
@@ -275,9 +269,6 @@ private:
     // last tick, so turning it on offers its firmware download.
     bool           m_serialCardOn     = true;
 
-    // A cross-tab change's notice, for a message box on the next tick.
-    std::wstring   m_pendingNotice;
-
     // A card just put in a slot, whose firmware download is offered on the
     // next tick when the firmware is missing.
     std::string    m_pendingCardDevice;
@@ -286,16 +277,17 @@ private:
 
     void           UpdateSerialTabVisibility ();
 
-    // The Serial ports tab, present while the staged machine has built-in
+    // The Ports tab, present while the staged machine has built-in
     // serial ports, as the //c does; and the file picker both serial pages
     // use.
-    int            m_serialPortsPageIndex  = -1;
-    bool           m_serialPortsTabVisible = true;
+    int            m_portsPageIndex  = -1;
+    bool           m_portsTabVisible = true;
 
-    void          UpdateSerialPortsTabVisibility ();
-    bool          BrowseSerialFile               (bool forOutput, std::string & inOutPath);
-    bool          IsSerialFirmwareMissing        () const;
-    std::wstring  GetSerialFirmwareStatus        () const;
+    void          UpdatePortsTabVisibility ();
+    void          OpenPrinterConnector     (const PrinterConnection & connection);
+    bool          BrowseSerialFile         (bool forOutput, std::string & inOutPath);
+    bool          IsSerialFirmwareMissing  () const;
+    std::wstring  GetSerialFirmwareStatus  () const;
 
     // The card is turned on only with Apple's firmware installed. Turning it
     // on without the firmware turns it off again and opens the download
@@ -303,10 +295,6 @@ private:
     // DownloadSerialFirmware returns true when the firmware was written.
     bool           DownloadSerialFirmware (const std::wstring & intro);
 
-    // Displays `notice`, a change one tab made to another's settings, on the
-    // next tick, and syncs the connector tabs to it.
-    void           ReportCrossTabChange   (const std::wstring & notice);
-    void           ShowPendingNotice      ();
     void           SetSerialCardEnabled   (bool enabled);
 
     // The shimmer over a tab that turning a card on adds.

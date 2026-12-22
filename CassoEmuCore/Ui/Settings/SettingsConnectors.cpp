@@ -108,28 +108,6 @@ std::string SettingsConnectors::GetSerialPortDevice (int port) const
 
 void SettingsConnectors::SetSerialPortDevice (int port, const std::string & device)
 {
-    if (device == kpszImageWriterDevice)
-    {
-        SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialPort, port });
-    }
-    else
-    {
-        StageSerialPortDevice (port, device);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  StageSerialPortDevice
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsConnectors::StageSerialPortDevice (int port, const std::string & device)
-{
     if (port < 1 || port > (int) std::size (SettingsPanelState::kpszSerialPortNames))
     {
         return;
@@ -151,34 +129,13 @@ void SettingsConnectors::StageSerialPortDevice (int port, const std::string & de
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetPrinterChoices
+//  GetPrinterConnections
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<PrinterConnection> SettingsConnectors::GetPrinterChoices() const
+std::vector<PrinterConnection> SettingsConnectors::GetPrinterConnections() const
 {
-    std::vector<PrinterConnection>  choices = { PrinterConnection() };
-
-
-
-    for (const HardwareEntry & entry : m_owner.m_current.hardware)
-    {
-        if (entry.kind == HardwareEntryKind::Slot && entry.enabled && entry.type == kpszParallelPrinterDevice)
-        {
-            choices.push_back (PrinterConnection { PrinterConnection::Kind::ParallelCard, entry.slot });
-        }
-        else if (entry.kind == HardwareEntryKind::Slot && entry.enabled && entry.type == kpszSuperSerialCardDevice)
-        {
-            choices.push_back (PrinterConnection { PrinterConnection::Kind::SerialCard, entry.slot });
-        }
-    }
-
-    for (int port = 1; HasSerialPorts() && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
-    {
-        choices.push_back (PrinterConnection { PrinterConnection::Kind::SerialPort, port });
-    }
-
-    return choices;
+    return GetPrinterConnections (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
 }
 
 
@@ -187,13 +144,21 @@ std::vector<PrinterConnection> SettingsConnectors::GetPrinterChoices() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetPrinterConnection
+//  HasParallelPrinter
+//
+//  A turned-on parallel card whose connector lists the printer, or lists
+//  nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PrinterConnection SettingsConnectors::GetPrinterConnection() const
+bool SettingsConnectors::HasParallelPrinter (int slot) const
 {
-    return FindPrinterConnection (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
+    PrinterConnection               wanted = { PrinterConnection::Kind::ParallelCard, slot };
+    std::vector<PrinterConnection>  all    = GetPrinterConnections();
+
+
+
+    return std::find (all.begin(), all.end(), wanted) != all.end();
 }
 
 
@@ -202,84 +167,34 @@ PrinterConnection SettingsConnectors::GetPrinterConnection() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  SetPrinterConnection
+//  SetParallelPrinter
 //
-//  Every connector is set, chosen or not, so a turned-off parallel card that
-//  lists nothing does not take the printer back when it is turned on. A card
-//  whose connector was read listing nothing lists nothing again where that
-//  has the same meaning, so moving the printer back is no change.
+//  A card whose connector was read listing nothing lists nothing again when
+//  the printer is attached, so attaching it again is no change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsConnectors::SetPrinterConnection (const PrinterConnection & connection)
+HRESULT SettingsConnectors::SetParallelPrinter (int slot, bool attached)
 {
-    PrinterConnection  previous = FindPrinterConnection (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
+    HRESULT          hr      = S_OK;
+    HardwareEntry  * entry   = FindSlotEntry (slot, kpszParallelPrinterDevice);
+    bool             hasCard = entry != nullptr;
 
 
 
-    for (size_t i = 0; i < m_owner.m_current.hardware.size(); i++)
+    CBR (hasCard);
+
+    if (attached)
     {
-        HardwareEntry &  entry    = m_owner.m_current.hardware[i];
-        bool             readBare = i < m_owner.m_original.hardware.size() && m_owner.m_original.hardware[i].ports.empty();
-        bool             parallel = entry.kind == HardwareEntryKind::Slot && entry.type == kpszParallelPrinterDevice;
-        bool             serial   = entry.kind == HardwareEntryKind::Slot && entry.type == kpszSuperSerialCardDevice;
-        bool             has      = !entry.ports.empty() && entry.ports.front() == kpszImageWriterDevice;
-        bool             chosen   = entry.slot == connection.number
-                                 && ((parallel && connection.kind == PrinterConnection::Kind::ParallelCard)
-                                  || (serial   && connection.kind == PrinterConnection::Kind::SerialCard));
-
-        if (parallel && chosen)
-        {
-            entry.ports = readBare ? std::vector<std::string>() : std::vector<std::string> { kpszImageWriterDevice };
-        }
-        else if (parallel && (has || entry.ports.empty()))
-        {
-            entry.ports = { std::string() };
-        }
-        else if (serial && chosen)
-        {
-            //  The connector the printer displaces, to put back when it goes.
-            if (!has)
-            {
-                entry.portBeforePrinter     = entry.ports.empty() ? std::string() : entry.ports.front();
-                entry.portPathBeforePrinter = entry.portPath;
-            }
-
-            entry.ports    = { kpszImageWriterDevice };
-            entry.portPath.clear();
-        }
-        else if (serial && has)
-        {
-            if (!entry.portBeforePrinter.empty())
-            {
-                entry.ports    = { entry.portBeforePrinter };
-                entry.portPath = entry.portPathBeforePrinter;
-            }
-            else
-            {
-                entry.ports = readBare ? std::vector<std::string>() : std::vector<std::string> { std::string() };
-            }
-
-            entry.portBeforePrinter.clear();
-            entry.portPathBeforePrinter.clear();
-        }
+        entry->ports = WasReadBare (*entry) ? std::vector<std::string>() : std::vector<std::string> { kpszImageWriterDevice };
+    }
+    else
+    {
+        entry->ports = { std::string() };
     }
 
-    for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
-    {
-        bool  chosen = connection.kind == PrinterConnection::Kind::SerialPort && connection.number == port;
-
-        if (chosen)
-        {
-            StageSerialPortDevice (port, kpszImageWriterDevice);
-        }
-        else if (GetSerialPortDevice (port) == kpszImageWriterDevice)
-        {
-            StageSerialPortDevice (port, std::string());
-        }
-    }
-
-    StageCardPrinterChange (previous, connection);
+Error:
+    return hr;
 }
 
 
@@ -288,19 +203,24 @@ void SettingsConnectors::SetPrinterConnection (const PrinterConnection & connect
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TakeNotice
+//  WasReadBare
+//
+//  Whether the card in the entry's slot was read with no connector list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring SettingsConnectors::TakeNotice()
+bool SettingsConnectors::WasReadBare (const HardwareEntry & entry) const
 {
-    std::wstring  notice = std::move (m_notice);
+    bool  bare = false;
 
 
 
-    m_notice.clear();
+    for (const HardwareEntry & read : m_owner.m_original.hardware)
+    {
+        bare = bare || (read.kind == entry.kind && read.slot == entry.slot && read.type == entry.type && read.ports.empty());
+    }
 
-    return notice;
+    return bare;
 }
 
 
@@ -350,35 +270,6 @@ void SettingsConnectors::WriteSwitches (HardwareEntry & entry, const SscSwitches
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetModeName
-//
-//  As a notice's sentence has it, after "switched from" or "switched back to".
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * SettingsConnectors::GetModeName (SscMode mode)
-{
-    const wchar_t  * name = L"communications mode";
-
-
-
-    switch (mode)
-    {
-        case SscMode::Printer:  name = L"printer mode";                       break;
-        case SscMode::SicP8:    name = L"its Serial Interface Card P8 mode";  break;
-        case SscMode::SicP8A:   name = L"its Serial Interface Card P8A mode"; break;
-        default:                                                              break;
-    }
-
-    return name;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  FindSlotEntry
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -412,25 +303,19 @@ HardwareEntry * SettingsConnectors::FindSlotEntry (int slot, const char * type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsConnectors::SetCardPrinterMode (int slot)
+void SettingsConnectors::SetCardPrinterMode (HardwareEntry & entry)
 {
-    HardwareEntry  * entry    = FindSlotEntry (slot, kpszSuperSerialCardDevice);
-    SscSwitches      switches = (entry != nullptr) ? ReadSwitches (*entry) : SscSwitches::MakeDefault();
+    SscSwitches  switches = ReadSwitches (entry);
 
 
 
-    if (entry != nullptr && switches.GetMode() != SscMode::Printer)
+    if (switches.GetMode() != SscMode::Printer)
     {
-        const wchar_t  * before = GetModeName (switches.GetMode());
-
-        entry->switchesSw1BeforePrinter = switches.GetBankText (SscBank::Sw1);
+        entry.switchesSw1BeforePrinter = switches.GetBankText (SscBank::Sw1);
 
         switches.SetOn (SscBank::Sw1, 5, false);
         switches.SetOn (SscBank::Sw1, 6, true);
-        WriteSwitches (*entry, switches);
-
-        m_notice = std::format (L"The ImageWriter II requires printer mode, so the Super Serial Card in slot {} was switched from {}. "
-                                L"If you connect the printer somewhere else, the card will be switched back to {}.", slot, before, before);
+        WriteSwitches (entry, switches);
     }
 }
 
@@ -448,13 +333,12 @@ void SettingsConnectors::SetCardPrinterMode (int slot)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsConnectors::RestoreCardMode (int slot)
+void SettingsConnectors::RestoreCardMode (HardwareEntry & entry)
 {
-    HardwareEntry  * entry    = FindSlotEntry (slot, kpszSuperSerialCardDevice);
-    bool             saved    = entry != nullptr && !entry->switchesSw1BeforePrinter.empty();
-    SscSwitches      switches = saved ? ReadSwitches (*entry) : SscSwitches::MakeDefault();
-    SscSwitches      before   = SscSwitches::MakeDefault();
-    bool             parsed   = saved && before.TryParseBankText (SscBank::Sw1, entry->switchesSw1BeforePrinter);
+    bool         saved    = !entry.switchesSw1BeforePrinter.empty();
+    SscSwitches  switches = ReadSwitches (entry);
+    SscSwitches  before   = SscSwitches::MakeDefault();
+    bool         parsed   = saved && before.TryParseBankText (SscBank::Sw1, entry.switchesSw1BeforePrinter);
 
 
 
@@ -462,25 +346,19 @@ void SettingsConnectors::RestoreCardMode (int slot)
     {
         switches.SetOn (SscBank::Sw1, 5, before.IsOn (SscBank::Sw1, 5));
         switches.SetOn (SscBank::Sw1, 6, before.IsOn (SscBank::Sw1, 6));
-        WriteSwitches (*entry, switches);
+        WriteSwitches (entry, switches);
 
         for (const HardwareEntry & read : m_owner.m_original.hardware)
         {
-            if (read.kind == entry->kind && read.slot == slot && read.type == entry->type && ReadSwitches (read) == switches)
+            if (read.kind == entry.kind && read.slot == entry.slot && read.type == entry.type && ReadSwitches (read) == switches)
             {
-                entry->switchesSw1 = read.switchesSw1;
-                entry->switchesSw2 = read.switchesSw2;
+                entry.switchesSw1 = read.switchesSw1;
+                entry.switchesSw2 = read.switchesSw2;
             }
         }
-
-        m_notice = std::format (L"The Super Serial Card in slot {} was switched back to {}, the mode it had before the "
-                                L"ImageWriter II was connected to it.", slot, GetModeName (switches.GetMode()));
     }
 
-    if (saved)
-    {
-        entry->switchesSw1BeforePrinter.clear();
-    }
+    entry.switchesSw1BeforePrinter.clear();
 }
 
 
@@ -489,40 +367,15 @@ void SettingsConnectors::RestoreCardMode (int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  StageCardPrinterChange
+//  GetPrinterConnections
+//
+//  The cards by slot, lowest first, then the //c's ports.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsConnectors::StageCardPrinterChange (const PrinterConnection & from, const PrinterConnection & to)
+std::vector<PrinterConnection> SettingsConnectors::GetPrinterConnections (const std::vector<HardwareEntry> & hardware, const std::vector<SettingsMachinePort> & machinePorts)
 {
-    bool  moved = from != to;
-
-
-
-    if (moved && from.kind == PrinterConnection::Kind::SerialCard)
-    {
-        RestoreCardMode (from.number);
-    }
-
-    if (moved && to.kind == PrinterConnection::Kind::SerialCard)
-    {
-        SetCardPrinterMode (to.number);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  FindPrinterConnection
-//
-////////////////////////////////////////////////////////////////////////////////
-
-PrinterConnection SettingsConnectors::FindPrinterConnection (const std::vector<HardwareEntry> & hardware, const std::vector<SettingsMachinePort> & machinePorts)
-{
-    PrinterConnection  found;
+    std::vector<PrinterConnection>  found;
 
 
 
@@ -533,19 +386,19 @@ PrinterConnection SettingsConnectors::FindPrinterConnection (const std::vector<H
         bool  parallel = slot && entry.type == kpszParallelPrinterDevice && (has || entry.ports.empty());
         bool  serial   = slot && entry.type == kpszSuperSerialCardDevice && has;
 
-        if (found.kind == PrinterConnection::Kind::None && (parallel || serial))
+        if (parallel || serial)
         {
-            found.kind   = parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard;
-            found.number = entry.slot;
+            found.push_back ({ parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard, entry.slot });
         }
     }
 
-    for (int port = 1; found.kind == PrinterConnection::Kind::None && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
+    std::stable_sort (found.begin(), found.end(), [] (const PrinterConnection & a, const PrinterConnection & b) { return a.number < b.number; });
+
+    for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
     {
         if (SettingsJson::GetPortDevice (machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]) == kpszImageWriterDevice)
         {
-            found.kind   = PrinterConnection::Kind::SerialPort;
-            found.number = port;
+            found.push_back ({ PrinterConnection::Kind::SerialPort, port });
         }
     }
 
@@ -559,6 +412,8 @@ PrinterConnection SettingsConnectors::FindPrinterConnection (const std::vector<H
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  FindSerialCard
+//
+//  The first Super Serial Card, or the one in a slot.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -586,17 +441,53 @@ int SettingsConnectors::FindSerialCard() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SettingsConnectors::FindSerialCard
+//
+//  The enabled or disabled Super Serial Card in a slot, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int SettingsConnectors::FindSerialCard (int slot) const
+{
+    int  index = -1;
+
+
+
+    for (size_t i = 0; index < 0 && i < m_owner.m_current.hardware.size(); ++i)
+    {
+        if (m_owner.m_current.hardware[i].kind == HardwareEntryKind::Slot &&
+            m_owner.m_current.hardware[i].slot == slot &&
+            m_owner.m_current.hardware[i].type == kpszSuperSerialCardDevice)
+        {
+            index = static_cast<int> (i);
+        }
+    }
+
+    return index;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HasEnabledSerialCard
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SettingsConnectors::HasEnabledSerialCard() const
 {
-    int  index = FindSerialCard();
+    bool  found = false;
 
 
 
-    return index >= 0 && m_owner.m_current.hardware[static_cast<size_t> (index)].enabled;
+    for (const HardwareEntry & entry : m_owner.m_current.hardware)
+    {
+        found = found || (entry.kind == HardwareEntryKind::Slot && entry.enabled && entry.type == kpszSuperSerialCardDevice);
+    }
+
+    return found;
 }
 
 
@@ -607,37 +498,31 @@ bool SettingsConnectors::HasEnabledSerialCard() const
 //
 //  SetSerialCardSwitches
 //
+//  A mode other than printer mode on a card with the ImageWriter II empties
+//  the card's connector, since the printer requires printer mode.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SettingsConnectors::SetSerialCardSwitches (const std::string & sw1, const std::string & sw2)
+HRESULT SettingsConnectors::SetSerialCardSwitches (int slot, const std::string & sw1, const std::string & sw2)
 {
-    HRESULT            hr         = S_OK;
-    int                index      = FindSerialCard();
-    bool               hasCard    = index >= 0;
-    PrinterConnection  connection;
-    int                slot       = 0;
-    bool               leaves     = false;
+    HRESULT          hr         = S_OK;
+    HardwareEntry  * entry      = FindSlotEntry (slot, kpszSuperSerialCardDevice);
+    bool             hasCard    = entry != nullptr;
+    bool             hasPrinter = false;
 
 
 
     CBR (hasCard);
 
-    m_owner.m_current.hardware[static_cast<size_t> (index)].switchesSw1 = sw1;
-    m_owner.m_current.hardware[static_cast<size_t> (index)].switchesSw2 = sw2;
+    entry->switchesSw1 = sw1;
+    entry->switchesSw2 = sw2;
 
-    connection = FindPrinterConnection (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
-    slot       = m_owner.m_current.hardware[static_cast<size_t> (index)].slot;
-    leaves     = connection.kind == PrinterConnection::Kind::SerialCard
-              && connection.number == slot
-              && ReadSwitches (m_owner.m_current.hardware[static_cast<size_t> (index)]).GetMode() != SscMode::Printer;
+    hasPrinter = !entry->ports.empty() && entry->ports.front() == kpszImageWriterDevice;
 
-    if (leaves)
+    if (hasPrinter && ReadSwitches (*entry).GetMode() != SscMode::Printer)
     {
-        m_owner.m_current.hardware[static_cast<size_t> (index)].switchesSw1BeforePrinter.clear();
-        SetPrinterConnection (PrinterConnection());
-
-        m_notice = L"The ImageWriter II has been disconnected from the Super Serial Card because it requires printer mode. "
-                   L"You can reconnect it on the Printing tab.";
+        entry->ports = WasReadBare (*entry) ? std::vector<std::string>() : std::vector<std::string> { std::string() };
+        entry->switchesSw1BeforePrinter.clear();
     }
 
 Error:
@@ -653,33 +538,36 @@ Error:
 //  SetSerialCardAttachment
 //
 //  The card has one connector, so the staged port list is that one entry;
-//  an empty device stages an empty connector.
+//  an empty device stages an empty connector, or no list on a card read
+//  with none, so emptying it again is no change. The ImageWriter II sets the
+//  card to printer mode, and another device in its place restores the mode
+//  the card had before.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT SettingsConnectors::SetSerialCardAttachment (const std::string & device, const std::string & path)
+HRESULT SettingsConnectors::SetSerialCardAttachment (int slot, const std::string & device, const std::string & path)
 {
-    HRESULT          hr      = S_OK;
-    int              index   = FindSerialCard();
-    bool             hasCard = index >= 0;
-    HardwareEntry  * entry   = nullptr;
+    HRESULT          hr         = S_OK;
+    HardwareEntry  * entry      = FindSlotEntry (slot, kpszSuperSerialCardDevice);
+    bool             hasCard    = entry != nullptr;
+    bool             hadPrinter = false;
+    bool             isPrinter  = device == kpszImageWriterDevice;
 
 
 
     CBR (hasCard);
 
-    entry = &m_owner.m_current.hardware[static_cast<size_t> (index)];
+    hadPrinter      = !entry->ports.empty() && entry->ports.front() == kpszImageWriterDevice;
+    entry->ports    = (device.empty() && WasReadBare (*entry)) ? std::vector<std::string>() : std::vector<std::string> { device };
+    entry->portPath = isPrinter ? std::string() : path;
 
-    if (device == kpszImageWriterDevice)
+    if (isPrinter && !hadPrinter)
     {
-        SetPrinterConnection (PrinterConnection { PrinterConnection::Kind::SerialCard, entry->slot });
+        SetCardPrinterMode (*entry);
     }
-    else
+    else if (!isPrinter && hadPrinter)
     {
-        entry->ports    = { device };
-        entry->portPath = path;
-        entry->portBeforePrinter.clear();
-        entry->portPathBeforePrinter.clear();
+        RestoreCardMode (*entry);
     }
 
 Error:
@@ -695,60 +583,55 @@ Error:
 //  ApplyConnectors
 //
 //  The //c's serial ports, each Super Serial Card's connector and each
-//  parallel card's printer. The connectors whose new device is not the
-//  ImageWriter II go first, and the one whose new device is the printer
-//  last, so the printer is free when it is attached. Every serial change is
+//  parallel card's printer, where its device changed. Every serial change is
 //  made live, with no reset.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsConnectors::ApplyConnectors (ISettingsApplySink & sink) const
 {
-    PrinterConnection  before = FindPrinterConnection (m_owner.m_original.hardware, m_owner.m_original.machinePorts);
-    PrinterConnection  after  = FindPrinterConnection (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
+    std::vector<PrinterConnection>  before = GetPrinterConnections (m_owner.m_original.hardware, m_owner.m_original.machinePorts);
+    std::vector<PrinterConnection>  after  = GetPrinterConnections (m_owner.m_current.hardware, m_owner.m_current.machinePorts);
 
 
 
-    for (int pass = 0; pass < 2; ++pass)
+    for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
     {
-        bool  printerPass = pass == 1;
+        const char                 * name    = SettingsPanelState::kpszSerialPortNames[port - 1];
+        const SettingsMachinePort  * now     = SettingsPanelState::FindMachinePort (m_owner.m_current.machinePorts,  name);
+        const SettingsMachinePort  * then    = SettingsPanelState::FindMachinePort (m_owner.m_original.machinePorts, name);
+        std::string                  device  = GetSerialPortDevice (port);
+        std::string                  was     = SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, name);
+        std::string                  path    = (now != nullptr) ? now->path : std::string();
+        bool                         changed = device != was || (then != nullptr && path != then->path);
 
-        for (int port = 1; port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); ++port)
+        if (changed)
         {
-            const char                 * name    = SettingsPanelState::kpszSerialPortNames[port - 1];
-            const SettingsMachinePort  * now     = SettingsPanelState::FindMachinePort (m_owner.m_current.machinePorts,  name);
-            const SettingsMachinePort  * then    = SettingsPanelState::FindMachinePort (m_owner.m_original.machinePorts, name);
-            std::string                  device  = GetSerialPortDevice (port);
-            std::string                  was     = SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, name);
-            std::string                  path    = (now != nullptr) ? now->path : std::string();
-            bool                         changed = device != was || (then != nullptr && path != then->path);
+            sink.ApplySerialPortDevice (port, device, path);
+        }
+    }
 
-            if (changed && (device == kpszImageWriterDevice) == printerPass)
-            {
-                sink.ApplySerialPortDevice (port, device, path);
-            }
+    for (size_t i = 0; i < m_owner.m_current.hardware.size() && i < m_owner.m_original.hardware.size(); ++i)
+    {
+        const HardwareEntry &  now      = m_owner.m_current.hardware[i];
+        const HardwareEntry &  was      = m_owner.m_original.hardware[i];
+        bool                   slot     = now.kind == HardwareEntryKind::Slot && now.enabled;
+        bool                   serial   = slot && now.type == kpszSuperSerialCardDevice;
+        bool                   parallel = slot && now.type == kpszParallelPrinterDevice;
+        std::string            device   = now.ports.empty() ? std::string() : now.ports.front();
+        std::string            wasOn    = was.ports.empty() ? std::string() : was.ports.front();
+        PrinterConnection      card     = { PrinterConnection::Kind::ParallelCard, now.slot };
+        bool                   had      = std::find (before.begin(), before.end(), card) != before.end();
+        bool                   has      = std::find (after.begin(),  after.end(),  card) != after.end();
+
+        if (serial && (device != wasOn || now.portPath != was.portPath))
+        {
+            sink.ApplySerialPortDevice (now.slot, device, now.portPath);
         }
 
-        for (size_t i = 0; i < m_owner.m_current.hardware.size() && i < m_owner.m_original.hardware.size(); ++i)
+        if (parallel && had != has)
         {
-            const HardwareEntry &  now      = m_owner.m_current.hardware[i];
-            const HardwareEntry &  was      = m_owner.m_original.hardware[i];
-            bool                   slot     = now.kind == HardwareEntryKind::Slot && now.enabled;
-            bool                   serial   = slot && now.type == kpszSuperSerialCardDevice;
-            bool                   parallel = slot && now.type == kpszParallelPrinterDevice;
-            std::string            device   = now.ports.empty() ? std::string() : now.ports.front();
-            bool                   had      = before.kind == PrinterConnection::Kind::ParallelCard && before.number == now.slot;
-            bool                   has      = after.kind  == PrinterConnection::Kind::ParallelCard && after.number  == now.slot;
-
-            if (serial && (now.ports != was.ports || now.portPath != was.portPath) && (device == kpszImageWriterDevice) == printerPass)
-            {
-                sink.ApplySerialPortDevice (now.slot, device, now.portPath);
-            }
-
-            if (parallel && had != has && has == printerPass)
-            {
-                sink.ApplyParallelPrinter (now.slot, has);
-            }
+            sink.ApplyParallelPrinter (now.slot, has);
         }
     }
 }

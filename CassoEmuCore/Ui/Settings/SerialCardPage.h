@@ -22,8 +22,9 @@ class SettingsPanelState;
 //  Settings > Serial card: the Super Serial Card's firmware status, its DIP
 //  switches as the settings they select (SscSettingsModel) and as a drawing
 //  of the switches themselves, and what is plugged into its serial
-//  connector. Present only while the staged hardware has the card turned on,
-//  as the Storage page follows the disk controller.
+//  connector, for the card in the slot set by SetSlot. With the ImageWriter
+//  II on the connector the card is in printer mode; a change to another
+//  mode empties the connector, and the reason is in a note under it.
 //
 //  Edits are staged in SettingsPanelState. On OK the switches are applied to the
 //  running card without a reset; a change of attachment rebuilds the
@@ -52,12 +53,9 @@ public:
     void  SetSerialPorts    (IHostSerialPorts * ports) { m_attachment.SetSerialPorts (ports); }
     void  SetAdapters       (SerialAttachmentView::AdaptersFn fn) { m_attachment.SetAdapters (std::move (fn)); }
 
-    // Reports a change a switch made on another tab, such as the ImageWriter
-    // II disconnected when the card is switched out of printer mode.
-    void  SetOnNotice       (std::function<void (const std::wstring &)> fn) { m_onNotice = std::move (fn); }
-
-    // The card's slot, for the PR# and IN# commands in the mode's note.
-    void  SetSlot           (int slot) { m_slot = slot; }
+    // The slot of the card the page edits, also used for the PR# and IN#
+    // commands in the mode's note.
+    void  SetSlot           (int slot);
 
     // Called after the rows change, which changes what Tab reaches.
     void  SetOnLayoutChanged (std::function<void()> fn) { m_onLayoutChanged = std::move (fn); }
@@ -121,7 +119,6 @@ private:
     SettingsPanelState *     m_state     = nullptr;
     DxuiHwndSource *         m_popupHost = nullptr;
     std::function<void()>    m_onDownload;
-    std::function<void (const std::wstring &)>  m_onNotice;
 
     DxuiInfoBar              m_firmwareBanner;
     DxuiInfoBar              m_listenBanner;

@@ -16,7 +16,7 @@
 #include "Shell/Components/ShellSerialCard.h"
 #include "Shell/Components/ShellNetworkCard.h"
 #include "Ui/Settings/SerialCardPage.h"
-#include "Ui/Settings/SerialPortsPage.h"
+#include "Ui/Settings/PortsPage.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Core/MachineCards.h"
@@ -116,14 +116,13 @@ void SettingsSheet::OnBuildPages()
     m_generalPage  = CreatePage<GeneralPage>  (L"General");
     m_hardwarePage = CreatePage<HardwarePage> (L"Machine");   // machine + CPU + hardware
     m_slotsPage    = CreatePage<SlotsPage>    (L"Slots");
-    m_diskPortPage = CreatePage<DiskPortPage> (L"Disk port");
+    m_portsPage    = CreatePage<PortsPage>    (L"Ports");
     m_diskPage     = CreatePage<DiskPage>     (L"Storage");
     m_themePage    = CreatePage<ThemePage>    (L"Theme");
     m_displayPage  = CreatePage<DisplayPage>  (L"CRT effects");
     m_printingPage = CreatePage<PrintingPage> (L"Printing");
     m_serialPage   = &m_slotsPage->GetSerialPage();
     m_networkPage  = &m_slotsPage->GetNetworkPage();
-    m_serialPortsPage = CreatePage<SerialPortsPage> (L"Serial ports");
     m_shotsPage    = CreatePage<ScreenshotsPage> (L"Screenshots");
     m_controllersPage = CreatePage<ControllersPage> (L"Controllers");
 
@@ -299,8 +298,7 @@ HRESULT SettingsSheet::OpenModeless (
     // an enabled Disk ][ controller. Remember its page index for the toggle.
     m_diskPageIndex   = IndexOfPage (m_diskPage);
     m_slotsPageIndex  = IndexOfPage (m_slotsPage);
-    m_diskPortPageIndex = IndexOfPage (m_diskPortPage);
-    m_serialPortsPageIndex = IndexOfPage (m_serialPortsPage);
+    m_portsPageIndex = IndexOfPage (m_portsPage);
 
     // The Network tab likewise exists only while the staged config has the
     // Uthernet II turned on.
@@ -558,12 +556,11 @@ HRESULT SettingsSheet::OpenModeless (
     // escape the client clip (FR-054 / FR-061).
     m_hardwarePage->SetPopupHost (GetPopupHost());
     m_slotsPage->SetPopupHost    (GetPopupHost());
-    m_diskPortPage->SetPopupHost (GetPopupHost());
     m_diskPage->SetPopupHost     (GetPopupHost());
     m_themePage->SetPopupHost    (GetPopupHost());
     m_displayPage->SetPopupHost  (GetPopupHost());
     m_printingPage->SetPopupHost (GetPopupHost());
-    m_serialPortsPage->SetPopupHost (GetPopupHost());
+    m_portsPage->SetPopupHost (GetPopupHost());
     m_shotsPage->SetPopupHost    (GetPopupHost());
     m_controllersPage->SetPopupHost (GetPopupHost());
 
@@ -684,11 +681,8 @@ HRESULT SettingsSheet::OpenModeless (
     // printing prefs too). The printer's connector is staged machine state.
     m_printingPage->SetPrefs (&prefs);
     m_printingPage->SetState (&m_state);
+    m_printingPage->SetOnOpen ([this] (const PrinterConnection & connection) { OpenPrinterConnector (connection); });
 
-    // A change on one of these tabs that alters the other's settings is
-    // reported, and both are synced to it.
-    m_printingPage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
-    m_hardwarePage->SetOnNotice ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_slotsPage->SetOnAnimate    ([this] () { UpdateTickInterval(); });
     m_slotsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_slotsPage); });
     m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
@@ -697,7 +691,6 @@ HRESULT SettingsSheet::OpenModeless (
     // Serial card page: the staged slot entry, the firmware's status in the
     // running machine's config, the shell's download, and the file pickers.
     m_slotsPage->SetState           (&m_state);
-    m_diskPortPage->SetState        (&m_state);
     m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
     m_serialPage->SetOnDownload ([this] ()
     {
@@ -706,17 +699,18 @@ HRESULT SettingsSheet::OpenModeless (
 
         IGNORE_RETURN_VALUE (downloaded, false);
     });
-    m_serialPage->SetOnNotice      ([this] (const std::wstring & notice) { ReportCrossTabChange (notice); });
     m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
     m_serialPage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
     m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
     m_serialPage->SetAdapters      (&Win32NetworkAdapters::List);
 
-    // Serial ports page, on a //c: the same pickers and the PC's COM ports.
-    m_serialPortsPage->SetState       (&m_state);
-    m_serialPortsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
-    m_serialPortsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
-    m_serialPortsPage->SetAdapters    (&Win32NetworkAdapters::List);
+    // Ports page, on a //c: the same pickers and the PC's COM ports.
+    m_portsPage->SetState       (&m_state);
+    m_portsPage->SetOnBrowse    ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
+    m_portsPage->SetSerialPorts (&m_emuShell->GetHostSerialPorts());
+    m_portsPage->SetAdapters    (&Win32NetworkAdapters::List);
+    m_portsPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_portsPage); });
+    m_portsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
 
     m_shotsPage->SetDefaultFolder (ScreenshotCapture::DefaultFolder().wstring());
     m_shotsPage->SetPrefs (&prefs);
@@ -751,6 +745,7 @@ HRESULT SettingsSheet::OpenModeless (
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
+    UpdatePortsTabVisibility();
 
     // Show the window BEFORE the final Rebuild: the first valid layout only
     // happens once the window is shown (WM_SIZE against the real client size),
@@ -768,10 +763,9 @@ HRESULT SettingsSheet::OpenModeless (
     Show();
     m_hardwarePage->Rebuild();
     m_slotsPage->Rebuild();
-    m_diskPortPage->Rebuild();
     m_diskPage->Rebuild();
     m_serialPage->Rebuild();
-    m_serialPortsPage->Rebuild();
+    m_portsPage->Rebuild();
     m_displayPage->Rebuild();
     m_networkPage->Rebuild();
     m_printingPage->Sync();
@@ -1174,10 +1168,9 @@ void SettingsSheet::OnDialogTick()
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
-    UpdateSerialPortsTabVisibility();
+    UpdatePortsTabVisibility();
     m_sparkle.Update();
     UpdateTickInterval();
-    ShowPendingNotice();
     OfferCardFirmware();
 
     // The Machine tab's tree, a machine switch and Cancel all change the
@@ -1443,10 +1436,10 @@ void SettingsSheet::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
         m_serialPage->GetAttachment().SetTextRenderer (GetTextRenderer());
     }
 
-    if (m_serialPortsPage != nullptr)
+    if (m_portsPage != nullptr)
     {
-        m_serialPortsPage->GetPort (SerialPortId::Port1).SetTextRenderer (GetTextRenderer());
-        m_serialPortsPage->GetPort (SerialPortId::Port2).SetTextRenderer (GetTextRenderer());
+        m_portsPage->GetPort (SerialPortId::Port1).SetTextRenderer (GetTextRenderer());
+        m_portsPage->GetPort (SerialPortId::Port2).SetTextRenderer (GetTextRenderer());
     }
 
     // Restart notice fills the bottom bar from the left edge to just short of
@@ -1555,18 +1548,6 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 
 
 
-    // A //c has a disk port in place of slots.
-    if (m_diskPortPageIndex >= 0 && want == m_diskPortTabVisible)
-    {
-        m_diskPortTabVisible = !want;
-        SetPageVisible (m_diskPortPageIndex, !want);
-
-        if (!want)
-        {
-            m_sparkle.Start (m_diskPortPageIndex);
-        }
-    }
-
     if (m_slotsPageIndex < 0 || want == m_slotsTabVisible)
     {
         return;
@@ -1633,7 +1614,7 @@ void SettingsSheet::UpdateSerialTabVisibility()
     if (turnedOn)
     {
         m_serialPage->Rebuild();
-    m_serialPortsPage->Rebuild();
+    m_portsPage->Rebuild();
     }
 
 Error:
@@ -1724,55 +1705,6 @@ std::wstring SettingsSheet::GetSerialFirmwareStatus() const
     }
 
     return text;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ReportCrossTabChange
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::ReportCrossTabChange (const std::wstring & notice)
-{
-    m_serialPage->Rebuild();
-    m_printingPage->Sync();
-    m_hardwarePage->Rebuild();
-    m_slotsPage->Rebuild();
-    m_diskPortPage->Rebuild();
-    Invalidate();
-
-    m_pendingNotice = notice;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ShowPendingNotice
-//
-//  On the tick after the change, so the drop-down the change was picked
-//  from is closed before the message box opens over it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void SettingsSheet::ShowPendingNotice()
-{
-    std::wstring  notice = std::move (m_pendingNotice);
-
-
-
-    m_pendingNotice.clear();
-
-    if (!notice.empty())
-    {
-        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), notice.c_str(), L"Settings", MB_OK | MB_ICONINFORMATION);
-    }
 }
 
 
@@ -1902,30 +1834,67 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  UpdateSerialPortsTabVisibility
+//  UpdatePortsTabVisibility
 //
-//  The Serial ports tab is present only while the staged machine has
-//  built-in serial ports, as the Network tab follows the Uthernet II.
+//  The Ports tab is present only while the staged machine has built-in
+//  serial ports.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdateSerialPortsTabVisibility()
+void SettingsSheet::UpdatePortsTabVisibility()
 {
     bool  want = m_state.HasBuiltInSerialPorts();
 
 
 
-    if (m_serialPortsPageIndex < 0 || want == m_serialPortsTabVisible)
+    if (m_portsPageIndex < 0 || want == m_portsTabVisible)
     {
         return;
     }
 
-    m_serialPortsTabVisible = want;
-    SetPageVisible (m_serialPortsPageIndex, want);
+    m_portsTabVisible = want;
+    SetPageVisible (m_portsPageIndex, want);
 
     if (want)
     {
-        m_serialPortsPage->Rebuild();
+        m_portsPage->Rebuild();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OpenPrinterConnector
+//
+//  A Printing tab line: opens the Ports or Slots tab and moves the focus to
+//  the connector's row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::OpenPrinterConnector (const PrinterConnection & connection)
+{
+    PrinterLinkTarget  target = PrintingPage::GetLinkTarget (connection, m_state);
+    int                index  = target.isPortsTab ? m_portsPageIndex : m_slotsPageIndex;
+
+
+
+    if (index < 0)
+    {
+        return;
+    }
+
+    SetActivePage (index);
+
+    if (target.isPortsTab)
+    {
+        m_portsPage->FocusRow (target.row);
+    }
+    else
+    {
+        m_slotsPage->FocusRow (target.row);
     }
 }
 

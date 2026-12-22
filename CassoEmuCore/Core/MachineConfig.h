@@ -448,11 +448,10 @@ struct MachineConfig
     }
 
 
-    // The connector the ImageWriter II is attached to. When more than one
-    // lists it, the printer is attached to the first in build order: the
-    // enabled slots, in the order they are listed, then the //c's ports 1
+    // The connectors the ImageWriter II is attached to: the enabled cards
+    // that have it, by slot from lowest to highest, then the //c's ports 1
     // and 2.
-    PrinterConnection  FindPrinterConnection () const;
+    vector<PrinterConnection>  GetPrinterConnections () const;
 
 
     // The machine's own named connector, or nullptr when it has none by that

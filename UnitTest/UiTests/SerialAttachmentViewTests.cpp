@@ -11,13 +11,15 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 namespace SerialAttachmentViewTestNs
 {
-    //  With no CassoLink port: None, Loopback, Output file, Input file, COM
+    //  With no CassoLink port: None, ImageWriter II, Loopback, Output file,
+    //  Input file, COM
     //  port, TCP, Modem. The CassoLink port, when offered, is before TCP.
-    static constexpr int  kComPortChoice     = 4;
-    static constexpr int  kTcpChoice         = 5;
-    static constexpr int  kModemChoice       = 6;
-    static constexpr int  kCassoLinkChoice   = 5;
-    static constexpr int  kTcpAfterCassoLink = 6;
+    static constexpr int  kFileOutChoice     = 3;
+    static constexpr int  kComPortChoice     = 5;
+    static constexpr int  kTcpChoice         = 6;
+    static constexpr int  kModemChoice       = 7;
+    static constexpr int  kCassoLinkChoice   = 6;
+    static constexpr int  kTcpAfterCassoLink = 7;
     static constexpr int  kConnectChoice     = 0;
     static constexpr int  kListenChoice      = 1;
     static constexpr int  k9600BaudChoice    = 6;
@@ -114,12 +116,12 @@ namespace SerialAttachmentViewTestNs
 
 
 
-            Assert::IsTrue (std::vector<std::string> { "", kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, "com:", "tcp:1977", "modem" }
+            Assert::IsTrue (std::vector<std::string> { "", kpszImageWriterDevice, kpszSerialLoopback, kpszSerialFileOut, kpszSerialFileIn, "com:", "tcp:1977", "modem" }
                             == rig.view.GetDevices());
 
             rig.view.SetChoice ({ kpszSerialLoopback, "" });
             rig.Lay();
-            Assert::AreEqual (1, rig.view.GetAttachDropdown().GetSelectedIndex(), L"the loopback plug");
+            Assert::AreEqual (2, rig.view.GetAttachDropdown().GetSelectedIndex(), L"the loopback plug");
             Assert::IsFalse (rig.view.GetNoteText().empty(), L"with its note");
         }
 
@@ -418,26 +420,81 @@ namespace SerialAttachmentViewTestNs
         }
 
 
-        //  The ImageWriter II is connected on the Printing page, so it is
-        //  listed only while the port has it.
-        TEST_METHOD (ThePrinterIsListedOnlyWhereItIs)
+        //  The ImageWriter II is second in the list, after None, on a card
+        //  and on a built-in port, and a card's note is its mode.
+        TEST_METHOD (ThePrinterIsSecondInTheList)
         {
-            ViewRig  rig;
-            size_t   count = rig.view.GetDevices().size();
+            constexpr int  kPrinterChoice = 1;
+            ViewRig        rig;
+            ViewRig        port (SerialAttachmentView::Kind::BuiltInPort);
+            size_t         count = rig.view.GetDevices().size();
 
 
 
-            rig.view.SetChoice ({ kpszImageWriterDevice, "" });
+            Assert::AreEqual (std::wstring (L"ImageWriter II"), rig.view.GetAttachDropdown().GetItems()[kPrinterChoice]);
+            Assert::AreEqual (std::wstring (L"ImageWriter II"), port.view.GetAttachDropdown().GetItems()[kPrinterChoice]);
+
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kPrinterChoice);
             rig.Lay();
-            Assert::AreEqual (count + 1, rig.view.GetDevices().size());
-            Assert::AreEqual ((int) count, rig.view.GetAttachDropdown().GetSelectedIndex());
-            Assert::AreEqual (std::wstring (L"ImageWriter II"), rig.view.GetAttachDropdown().GetItems()[count]);
-            Assert::IsFalse (rig.view.GetNoteText().empty());
 
-            rig.view.SetChoice ({ "", "" });
-            Assert::AreEqual (count, rig.view.GetDevices().size());
+            Assert::AreEqual (std::string (kpszImageWriterDevice), rig.reported.back().device);
+            Assert::AreEqual (count, rig.view.GetDevices().size(), L"it isn't added a second time");
+            Assert::AreEqual (std::wstring (L"The ImageWriter II requires printer mode."), rig.view.GetNoteText());
+
+            port.view.SetChoice ({ kpszImageWriterDevice, "" });
+            port.Lay();
+            Assert::AreEqual (kPrinterChoice, port.view.GetAttachDropdown().GetSelectedIndex());
+            Assert::IsTrue   (port.view.GetNoteText().find (L"printer mode") == std::wstring::npos, L"a built-in port has no mode");
         }
 
+
+        //  A sentence the page sets for the printer on a built-in port
+        //  follows the printer's note, and a card's note doesn't have it.
+        TEST_METHOD (APortsPrinterSentenceFollowsThePrintersNote)
+        {
+            ViewRig  card;
+            ViewRig  port (SerialAttachmentView::Kind::BuiltInPort);
+
+
+
+            card.view.SetPrinterNote (L"Lines print over each other.");
+            port.view.SetPrinterNote (L"Lines print over each other.");
+
+            card.view.SetChoice ({ kpszImageWriterDevice, "" });
+            card.Lay();
+            port.view.SetChoice ({ kpszImageWriterDevice, "" });
+            port.Lay();
+
+            Assert::AreEqual (std::wstring (L"The ImageWriter II requires printer mode."), card.view.GetNoteText());
+            Assert::AreEqual (std::wstring (L"What the port sends is printed on the emulated ImageWriter II. Lines print over each other."), port.view.GetNoteText());
+
+            port.view.SetChoice ({ kpszSerialLoopback, "" });
+            port.Lay();
+            Assert::IsTrue (port.view.GetNoteText().find (L"over each other") == std::wstring::npos, L"another device has its note alone");
+        }
+
+
+        //  A note the page sets for an empty connector is under None while
+        //  None is selected.
+        TEST_METHOD (AnEmptyConnectorsNoteIsUnderNone)
+        {
+            ViewRig  rig;
+
+
+
+            rig.view.SetEmptyNote (L"The ImageWriter II was disconnected because it requires printer mode.");
+            rig.Lay();
+            Assert::AreEqual (std::wstring (L"The ImageWriter II was disconnected because it requires printer mode."), rig.view.GetNoteText());
+
+            rig.view.SetChoice ({ kpszSerialLoopback, "" });
+            rig.Lay();
+            Assert::IsTrue (rig.view.GetNoteText().find (L"disconnected") == std::wstring::npos);
+
+            rig.view.SetChoice ({ "", "" });
+            rig.view.SetEmptyNote ({});
+            rig.Lay();
+            Assert::IsTrue (rig.view.GetNoteText().empty());
+        }
 
         TEST_METHOD (TelnetIsInTheDevice)
         {
@@ -489,7 +546,7 @@ namespace SerialAttachmentViewTestNs
                 return true;
             });
 
-            ViewRig::Pick (rig.view.GetAttachDropdown(), 2);
+            ViewRig::Pick (rig.view.GetAttachDropdown(), kFileOutChoice);
             rig.Lay();
             Assert::IsTrue (rig.view.GetBrowseButton().IsVisible());
 
@@ -512,6 +569,38 @@ namespace SerialAttachmentViewTestNs
             Assert::AreEqual (std::string(), rig.reported.back().path);
         }
 
+
+        //  The one-line description: the item's label, and the option that
+        //  differs between two such devices.
+        TEST_METHOD (TheSummaryIsTheItemAndItsMainOption)
+        {
+            ViewRig  rig;
+
+
+
+            Assert::AreEqual (std::wstring (L"None"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszSerialLoopback, "" });
+            Assert::AreEqual (std::wstring (L"Loopback plug"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszSerialFileOut, "C:\\Logs\\out.txt" });
+            Assert::AreEqual (std::wstring (L"Write output to file out.txt"), rig.view.GetSummary(), L"the file's name without its folder");
+
+            rig.view.SetChoice ({ "com:COM3", "" });
+            Assert::AreEqual (std::wstring (L"COM port COM3"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "tcp:bbs.example.org:23", "" });
+            Assert::AreEqual (std::wstring (L"TCP connection bbs.example.org:23"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "tcp:1977", "" });
+            Assert::AreEqual (std::wstring (L"TCP connection port 1977"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ "modem", "" });
+            Assert::AreEqual (std::wstring (L"Modem"), rig.view.GetSummary());
+
+            rig.view.SetChoice ({ kpszImageWriterDevice, "" });
+            Assert::AreEqual (std::wstring (L"ImageWriter II"), rig.view.GetSummary());
+        }
 
         TEST_METHOD (PortsParse)
         {

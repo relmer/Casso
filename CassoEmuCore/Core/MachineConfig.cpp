@@ -1927,14 +1927,14 @@ void MachineConfigLoader::LoadKeyboardConfig (const JsonValue & keyboard, Machin
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineConfig::FindPrinterConnection
+//  MachineConfig::GetPrinterConnections
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-PrinterConnection MachineConfig::FindPrinterConnection() const
+vector<PrinterConnection> MachineConfig::GetPrinterConnections() const
 {
-    PrinterConnection  found;
-    const PortConfig * port = nullptr;
+    vector<PrinterConnection>  found;
+    const PortConfig         * port = nullptr;
 
 
 
@@ -1945,21 +1945,21 @@ PrinterConnection MachineConfig::FindPrinterConnection() const
         bool  serial   = entry.device == kpszSuperSerialCardDevice
                       && !entry.ports.empty() && entry.ports.front().device == kpszImageWriterDevice;
 
-        if (found.kind == PrinterConnection::Kind::None && entry.enabled && (parallel || serial))
+        if (entry.enabled && (parallel || serial))
         {
-            found.kind   = parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard;
-            found.number = entry.slot;
+            found.push_back ({ parallel ? PrinterConnection::Kind::ParallelCard : PrinterConnection::Kind::SerialCard, entry.slot });
         }
     }
 
-    for (int number = 1; found.kind == PrinterConnection::Kind::None && number <= 2; number++)
+    stable_sort (found.begin(), found.end(), [] (const PrinterConnection & a, const PrinterConnection & b) { return a.number < b.number; });
+
+    for (int number = 1; number <= 2; number++)
     {
         port = FindPort (std::format ("serial{}", number));
 
         if (port != nullptr && port->device == kpszImageWriterDevice)
         {
-            found.kind   = PrinterConnection::Kind::SerialPort;
-            found.number = number;
+            found.push_back ({ PrinterConnection::Kind::SerialPort, number });
         }
     }
 

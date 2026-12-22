@@ -15,6 +15,12 @@ Entries before versioning was introduced use dates only.
 - Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
   machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
 - Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
+- Choose what is on the //c's and //c Plus's serial ports and disk port on
+  the new Ports tab in Settings.
+- Attach the ImageWriter II to a Super Serial Card or either //c serial port,
+  and to more than one connector at once.
+- Choose whether a parallel card has the ImageWriter II attached, on the
+  Slots tab.
 
 #### Casso Explorer
 
@@ -42,6 +48,9 @@ Entries before versioning was introduced use dates only.
 
 - Press a dialog button's letter to choose it, without Alt, in a dialog with
   no text box.
+- List each connector the ImageWriter II is attached to on the Printing tab.
+  Each line is a link to that connector's tab.
+- Remove the Disk port tab. Its drives are on the Ports tab.
 
 ### Fixed
 

@@ -67,7 +67,7 @@ namespace NetworkSettingsTests
         void  ApplyMouseConnected         (bool)                         override {}
         void  ApplySerialPortDevice       (int, const std::string &, const std::string &) override {}
         void  ApplyParallelPrinter        (int, bool)                    override {}
-        void  ApplySerialCardSwitches     (const std::string &, const std::string &) override {}
+        void  ApplySerialCardSwitches     (int, const std::string &, const std::string &) override {}
         void  ApplyNetworkCard            (const NetworkCardSettings & settings) override { last = settings; ++applied; }
         void  QueueMachineReset           ()                             override { ++resets; }
 
