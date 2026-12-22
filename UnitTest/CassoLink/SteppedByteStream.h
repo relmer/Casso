@@ -38,6 +38,7 @@ public:
 
     //  The machine's time, from the cycles it has run through this stream.
     uint64_t GetTickMs        () override                               { return (uint64_t) ((double) m_total / CassoLinkHost::kCpuCyclesPerMs); }
+    bool     IsClockedByReads () const override                         { return true; }
 
     //  The line closed once the machine has run `cycles` through this
     //  stream, as when the PC's end goes away at that point.

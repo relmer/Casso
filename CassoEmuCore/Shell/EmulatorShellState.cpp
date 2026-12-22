@@ -1,6 +1,8 @@
 #include "Pch.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellRenderer.h"
+#include "Shell/Components/ShellInput.h"
+#include "Shell/Components/ShellControllers.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -287,11 +289,18 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     m_debugger->GetHistory().StopRecording();
 
-    hr = MachineStateFile::Apply (m_machine, contents, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, outError);
 
     m_debugger->GetHistory().StartRecording();
 
     CHR (hr);
+
+    //  The state has the Joyport as the players were set when it was saved.
+    //  The machine reads the players as they are set now.
+    if (m_input != nullptr)
+    {
+        m_input->GetControllers().ApplyJoyportToMachine();
+    }
 
     speaker = m_machine.GetRefs().speaker;
 
@@ -565,7 +574,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         m_debugger->GetHistory().StopRecording();
     }
 
-    hr = MachineStateFile::Apply (m_machine, contents, error);
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, error);
     CHR (hr);
 
     speaker = m_machine.GetRefs().speaker;
@@ -797,14 +806,17 @@ bool EmulatorShell::ShowHistoryWarning (
 //
 //  The automatic state is deleted here, so the next power-on and the next
 //  launch start fresh. Quitting Casso doesn't come through here and saves
-//  the state.
+//  the state. The warning is about the history, so it is shown only when
+//  there is history.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::ConfirmPowerCycle()
 {
     std::error_code  ec;
-    bool             isProceed = ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
+    ShellHistory   * history   = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    bool             isProceed = history == nullptr || !history->HasHistory() ||
+                                 ShowHistoryWarning (HistoryWarning::PowerCycle, GetPowerCycleLine (GetMachineDisplayName()));
 
 
 

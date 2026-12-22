@@ -65,6 +65,7 @@ public:
     // row (top of the current pin band) plus the interpreter's dot column.
     int                  GetHeadRow        () const { return m_raster.GetPaperRow (); }
     int                  GetHeadColumnDots () const { return m_interpreter.GetHeadColumnDots (); }
+    PrintQuality         GetPrintQuality   () const { return m_interpreter.GetPrintQuality (); }
 
     void    SetByteObserver (function<void (const Byte *, size_t)> observer) { m_observer = move (observer); }
 

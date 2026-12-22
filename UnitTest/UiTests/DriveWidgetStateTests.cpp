@@ -387,11 +387,14 @@ public:
     {
         WriteProtectInfo  wpSetting;
         WriteProtectInfo  wpImage;
+        WriteProtectInfo  wpTwoImg;
         WriteProtectInfo  wpReadOnly;
         WriteProtectInfo  wpNoPerm;
 
         wpSetting.userSetting   = true;
         wpImage.imageFlag       = true;
+        wpTwoImg.imageFlag      = true;
+        wpTwoImg.flagKind       = WriteProtectFlagKind::TwoImg;
         wpReadOnly.readOnlyFile = true;
         wpNoPerm.noPermission   = true;
 
@@ -399,6 +402,8 @@ public:
                           ComposeWriteProtectTooltip (2, L"a.woz", wpSetting));
         Assert::AreEqual (std::wstring (L"\"Blank Disk.woz\" is write-protected (WOZ write-protect flag)."),
                           ComposeWriteProtectTooltip (1, L"Blank Disk.woz", wpImage));
+        Assert::AreEqual (std::wstring (L"\"foo.2mg\" is write-protected (2IMG write-protect flag)."),
+                          ComposeWriteProtectTooltip (1, L"foo.2mg", wpTwoImg));
         Assert::AreEqual (std::wstring (L"\"foo.dsk\" is write-protected (file is read-only)."),
                           ComposeWriteProtectTooltip (1, L"foo.dsk", wpReadOnly));
         Assert::AreEqual (std::wstring (L"\"foo.dsk\" is write-protected (no write permission)."),

@@ -295,8 +295,9 @@ bool BreakpointTable::TrySetEnabled (int id, bool enabled)
     {
         if (entry.id == id)
         {
-            entry.enabled = enabled;
-            isFound       = true;
+            entry.enabled         = enabled;
+            entry.isFailureLogged = false;
+            isFound               = true;
         }
     }
 
@@ -498,6 +499,43 @@ std::string BreakpointTable::FormatLog (int id, const std::string & log, const I
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointTable::FormatFailure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointTable::FormatFailure (int id, const std::string & condition, const std::string & error)
+{
+    return std::format ("Breakpoint #{} didn't stop: IF {} can't be evaluated: {}.", id, condition, error);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointTable::NoteFailure
+//
+//  Written once until the condition is set again or the breakpoint enabled,
+//  since the address may be passed at every turn of a loop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BreakpointTable::NoteFailure (Breakpoint & entry, const std::string & error)
+{
+    if (!error.empty() && !entry.isFailureLogged)
+    {
+        entry.isFailureLogged = true;
+        m_logs.push_back (FormatFailure (entry.id, entry.condition.text, error));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointTable::TrySetCondition
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -510,7 +548,8 @@ bool BreakpointTable::TrySetCondition (int id, const Expression & condition)
 
     if (found != m_entries.end())
     {
-        found->condition = condition;
+        found->condition       = condition;
+        found->isFailureLogged = false;
     }
 
     return found != m_entries.end();
@@ -683,13 +722,20 @@ bool BreakpointTable::TryMatchBasic (const std::function<bool (const Breakpoint 
 {
     bool                    isHit = false;
     std::optional<int32_t>  value;
+    std::string             error;
 
 
 
     for (Breakpoint & entry : m_entries)
     {
-        if (!entry.enabled || !entry.IsBasic() || !isMatch (entry) || !ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value))
+        if (!entry.enabled || !entry.IsBasic() || !isMatch (entry))
         {
+            continue;
+        }
+
+        if (!ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value, error))
+        {
+            NoteFailure (entry, error);
             continue;
         }
 
@@ -778,6 +824,7 @@ bool BreakpointTable::TryMatchDisk (
 {
     bool                    isHit = false;
     std::optional<int32_t>  entryValue;
+    std::string             error;
 
 
 
@@ -787,8 +834,14 @@ bool BreakpointTable::TryMatchDisk (
 
 
 
-        if (!isTarget || !ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, entryValue))
+        if (!isTarget)
         {
+            continue;
+        }
+
+        if (!ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, entryValue, error))
+        {
+            NoteFailure (entry, error);
             continue;
         }
 
@@ -849,7 +902,8 @@ int BreakpointTable::AddCopy (const Breakpoint & entry)
 
 
 
-    copy.hits = 0;
+    copy.hits            = 0;
+    copy.isFailureLogged = false;
     return Add (copy);
 }
 
@@ -1003,6 +1057,10 @@ bool BreakpointTable::TryMatchBeforeInstruction (
                 m_lastConditionError = conditionError;
                 isHit                = true;
             }
+            else
+            {
+                NoteFailure (entry, conditionError);
+            }
         }
     }
 
@@ -1023,13 +1081,20 @@ bool BreakpointTable::TryMatchInterrupt (const IDebugExpressionContext & context
 {
     bool                    isHit = false;
     std::optional<int32_t>  value;
+    std::string             error;
 
 
 
     for (Breakpoint & entry : m_entries)
     {
-        if (!entry.enabled || entry.kind != BreakpointKind::Interrupt || !ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value))
+        if (!entry.enabled || entry.kind != BreakpointKind::Interrupt)
         {
+            continue;
+        }
+
+        if (!ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, value, error))
+        {
+            NoteFailure (entry, error);
             continue;
         }
 
@@ -1072,6 +1137,7 @@ bool BreakpointTable::TryMatchWrite (
 {
     bool                    isHit = false;
     std::optional<int32_t>  entryValue;
+    std::string             error;
 
 
 
@@ -1081,8 +1147,14 @@ bool BreakpointTable::TryMatchWrite (
 
 
 
-        if (!isTarget || !ConditionContext::IsMet (entry.condition, context, address, value, entryValue))
+        if (!isTarget)
         {
+            continue;
+        }
+
+        if (!ConditionContext::IsMet (entry.condition, context, address, value, entryValue, error))
+        {
+            NoteFailure (entry, error);
             continue;
         }
 
@@ -1226,7 +1298,7 @@ bool BreakpointTable::TryMatchEntry (
         return SUCCEEDED (hr) && value != 0;
 
     case BreakpointKind::Disk:
-        return entry.IsDiskCall() && routine == pc && DiskCallVector::IsRequestMatch (*entry.disk, context) &&
+        return entry.IsDiskCall() && routine == pc && DiskCallVector::IsRequestMatch (*entry.disk, m_mainDiskSlot, context) &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     default:

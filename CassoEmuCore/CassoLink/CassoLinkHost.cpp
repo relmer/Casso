@@ -125,6 +125,21 @@ DWORD CassoLinkHost::GetSilenceMs() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::IsClockedByReads
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkHost::IsClockedByReads() const
+{
+    return m_stream->IsClockedByReads();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::Consume
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1245,6 +1260,45 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::ClearSessionScreen
+//
+//  The Session screen has no reply, and one sent as the Apple sends a Ready
+//  is lost, so the cleared screen is sent again until a Ready reports the
+//  Full Send screen gone. That Ready is the next request's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::ClearSessionScreen()
+{
+    HRESULT  hr    = S_OK;
+    bool     shown = true;
+
+
+
+    for (int attempt = 0; attempt < kMaxResends && shown; attempt++)
+    {
+        hr = SendSessionScreen (false, 0, {});
+        CHR (hr);
+
+        hr = AwaitReady();
+        CHR (hr);
+
+        m_readyPending = true;
+        shown          = m_client.isFullSendScreen;
+    }
+
+    CBREx (!shown, HRESULT_FROM_WIN32 (ERROR_RETRY));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::SendScreenPart
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1460,16 +1514,17 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
         SetProgramChip (chip);
     }
 
-    m_client.programVersion = (Word) (packet.payload[0] | (packet.payload[1] << 8));
-    m_client.shimVersion    = (Byte) (packet.payload[2] & ~flags);
-    m_client.driveMap       = (Byte) (packet.payload[3] & ~LinkProgram::kReadyFreeCard);
-    m_client.hasFreeCard    = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0 && !m_ignoreFreeCard;
-    m_client.hasRomId       = packet.payload.size() >= 9;
-    m_client.hasProgramCrc  = packet.payload.size() >= 11;
-    m_client.hasSlotIds     = packet.payload.size() >= 11 + m_client.slotIds.size();
-    m_client.programCrc     = m_client.hasProgramCrc ? (Word) (packet.payload[9] | (packet.payload[10] << 8)) : (Word) 0;
-    m_client.isSos          = chip == LinkChip::Sos;
-    m_hasClient             = true;
+    m_client.programVersion   = (Word) (packet.payload[0] | (packet.payload[1] << 8));
+    m_client.shimVersion      = (Byte) (packet.payload[2] & ~flags);
+    m_client.driveMap         = (Byte) (packet.payload[3] & ~(LinkProgram::kReadyFreeCard | LinkProgram::kReadyFullSend));
+    m_client.hasFreeCard      = (packet.payload[3] & LinkProgram::kReadyFreeCard) != 0 && !m_ignoreFreeCard;
+    m_client.isFullSendScreen = (packet.payload[3] & LinkProgram::kReadyFullSend) != 0;
+    m_client.hasRomId         = packet.payload.size() >= 9;
+    m_client.hasProgramCrc    = packet.payload.size() >= 11;
+    m_client.hasSlotIds       = packet.payload.size() >= 11 + m_client.slotIds.size();
+    m_client.programCrc       = m_client.hasProgramCrc ? (Word) (packet.payload[9] | (packet.payload[10] << 8)) : (Word) 0;
+    m_client.isSos            = chip == LinkChip::Sos;
+    m_hasClient               = true;
 
     if (m_client.hasRomId)
     {

@@ -349,13 +349,17 @@ void DebuggerWindow::SaveUndoHistories()
 
 void DebuggerWindow::SaveColumnWidths()
 {
-    std::string  text;
+    std::string             text;
+    std::set<std::wstring>  saved;
+    std::set<std::wstring>  panes;
 
 
 
     for (DxuiListView * list : GetLists())
     {
-        std::wstring  pane = GetPaneOfControl (list);
+        std::wstring  pane = GetColumnWidthsKey (list);
+
+        panes.insert (GetPaneOfControl (list));
 
         if (pane.empty() || !m_columnWidths.contains (pane))
         {
@@ -363,6 +367,7 @@ void DebuggerWindow::SaveColumnWidths()
         }
 
         m_columnWidths[pane].clear();
+        saved.insert (pane);
         text += SourcePathList::WideToUtf8 (pane) + "=";
 
         for (size_t c = 0; c < list->GetColumnCount(); c++)
@@ -372,6 +377,25 @@ void DebuggerWindow::SaveColumnWidths()
 
             m_columnWidths[pane].push_back (dip);
             text += std::format ("{}{}", (c == 0) ? "" : ",", dip);
+        }
+
+        text += ";";
+    }
+
+    //  The widths of a set of columns a pane's list does not have now are
+    //  saved as they were.
+    for (const auto & [key, dips] : m_columnWidths)
+    {
+        if (saved.contains (key) || !panes.contains (key.substr (0, key.find (L'.'))))
+        {
+            continue;
+        }
+
+        text += SourcePathList::WideToUtf8 (key) + "=";
+
+        for (size_t c = 0; c < dips.size(); c++)
+        {
+            text += std::format ("{}{}", (c == 0) ? "" : ",", dips[c]);
         }
 
         text += ";";
@@ -431,7 +455,7 @@ void DebuggerWindow::ApplyColumnWidths()
 
     for (DxuiListView * list : GetLists())
     {
-        auto  widths = m_columnWidths.find (GetPaneOfControl (list));
+        auto  widths = m_columnWidths.find (GetColumnWidthsKey (list));
 
         if (widths == m_columnWidths.end())
         {

@@ -139,8 +139,7 @@ HRESULT Replayer::RunTo (
     HRESULT             hr         = S_OK;
     DebugHook         * hook       = m_machine.GetRunner().GetDebugHook();
     IWatchSink        * watchSink  = m_machine.GetMemoryBus().GetWatchSink();
-    Disk2Controller   * controller = m_machine.GetRefs().diskController;
-    IDisk2EventSink   * diskSink   = (controller != nullptr) ? controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints) : nullptr;
+    Disk2Controller   * controller = nullptr;
     EmuCpu            * cpu        = m_machine.GetCpu();
     uint64_t            position   = 0;
     uint64_t            cycle      = 0;
@@ -166,9 +165,11 @@ HRESULT Replayer::RunTo (
 
     // The same for the disk: the debugger's disk breakpoints would count
     // what the replay reads.
-    if (controller != nullptr)
+    for (int bay : m_machine.GetStorage().GetDiskBays())
     {
-        controller->SetEventSink (ObserverSlot::Breakpoints, (stopTest != nullptr) ? stopTest->GetDiskSink() : nullptr);
+        controller       = m_machine.GetStorage().FindDiskController (bay);
+        m_diskSinks[bay] = controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints);
+        controller->SetEventSink (ObserverSlot::Breakpoints, (stopTest != nullptr) ? stopTest->GetDiskSink (bay) : nullptr);
     }
 
     m_machine.GetRunner().SetDebugHook (nullptr);
@@ -232,10 +233,12 @@ Error:
     m_machine.GetRunner().SetDebugHook (hook);
     m_machine.GetMemoryBus().SetWatchSink (watchSink);
 
-    if (controller != nullptr)
+    for (const auto & [bay, sink] : m_diskSinks)
     {
-        controller->SetEventSink (ObserverSlot::Breakpoints, diskSink);
+        m_machine.GetStorage().FindDiskController (bay)->SetEventSink (ObserverSlot::Breakpoints, sink);
     }
+
+    m_diskSinks.clear();
 
     return hr;
 }
@@ -513,7 +516,8 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     bool         isPowerCycle = record.kind == InputKind::PowerCycle;
     bool         isHostState  = record.kind == InputKind::HostState;
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
-    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach;
+    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach ||
+                         record.kind == InputKind::Floppy35Mount || record.kind == InputKind::Floppy35Eject;
 
 
 
@@ -526,7 +530,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     if (isDriveWp)
     {
         //  The flag alone: a replay never saves.
-        m_machine.GetDiskStore().SetUserWriteProtectFlag (kDiskControllerSlot, record.value, record.detail != 0);
+        m_machine.GetDiskStore().SetUserWriteProtectFlag (record.GetDiskBay(), record.value, record.IsProtected());
     }
     else if (isHostState)
     {
@@ -567,7 +571,7 @@ Error:
 
 void Replayer::ReportMedia (const InputRecord & record)
 {
-    Disk2Controller  * controller = m_machine.GetRefs().diskController;
+    Disk2Controller  * controller = m_machine.GetStorage().FindDiskController (record.GetDiskBay());
     IDisk2EventSink  * sink       = (controller != nullptr) ? controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints) : nullptr;
 
 
@@ -658,7 +662,8 @@ HRESULT Replayer::CheckKeyframe (ReplayReport & report)
     isDue = m_nextKeyframe < m_keyframes.GetArena().GetCount() && m_keyframes.GetArena().GetInfo (m_nextKeyframe).position == position;
     BAIL_OUT_IF (!isDue, S_OK);
 
-    writer.Reuse (writer.TakeBytes());
+    writer.Reuse       (writer.TakeBytes());
+    writer.SetKeyframe (true);
 
     hr = m_machine.GetStateStream().SaveState (writer);
     CHR (hr);

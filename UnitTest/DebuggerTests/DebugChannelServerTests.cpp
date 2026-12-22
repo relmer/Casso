@@ -270,6 +270,53 @@ namespace DebuggerTests
 
         //  A reply goes only to the client that asked, which is what makes the
         //  id worth echoing.
+        //  A client closes at a line longer than kMaxLineBytes, so a reply
+        //  that long is sent as an error instead.
+        //  The bytes the console marks a link with are taken out of a
+        //  client's line, so text from a client is never a link.
+        TEST_METHOD (AClientsLineHasNoLinkBytes)
+        {
+            InMemoryPipeTransport  transport;
+            RecordingRunner        runner;
+            DebugChannelServer     server (transport, runner);
+            ChannelConnectionId    asked = 0;
+
+
+
+            server.Open();
+            asked = transport.Connect();
+
+            transport.Send (asked, Command ("ECHO \\u0001C:\\\\x.lnk\\u0002README.txt\\u0003", 7));
+            server.Pump();
+
+            Assert::AreEqual ((size_t) 1, runner.ran.size());
+            Assert::AreEqual (std::string ("ECHO C:\\x.lnkREADME.txt"), runner.ran[0].line);
+        }
+
+
+        TEST_METHOD (AReplyTooLongForOneLineIsAnError)
+        {
+            InMemoryPipeTransport  transport;
+            RecordingRunner        runner;
+            DebugChannelServer     server (transport, runner);
+            ChannelConnectionId    asked = 0;
+
+
+
+            server.Open();
+            asked = transport.Connect();
+
+            runner.output.assign (ChannelProtocol::kMaxLineBytes / 64, std::string (80, 'x'));
+            transport.Send (asked, Command ("u 0,4000", 7));
+            server.Pump();
+
+            Assert::AreEqual ((size_t) 1, transport.Written (asked).size());
+            Assert::IsTrue   (transport.Written (asked).front().size() < ChannelProtocol::kMaxLineBytes);
+            Assert::IsTrue   (transport.Written (asked).front().find ("reply too long") != std::string::npos);
+        }
+
+
+
         TEST_METHOD (AReplyGoesOnlyToTheClientThatAsked)
         {
             InMemoryPipeTransport  transport;

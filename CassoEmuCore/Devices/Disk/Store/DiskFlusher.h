@@ -324,7 +324,7 @@ private:
 
     //  The write-protect change's file work and completion.
     void           PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,
-                                          bool writeProtected, std::function<void (HRESULT)> done);
+                                          bool isTwoImg, bool writeProtected, std::function<void (HRESULT)> done);
 
     //  The real speed key's file work and completion.
     void           PatchRealSpeedKey     (int slot, int drive, uint64_t imageId, const string & path,

@@ -317,8 +317,8 @@ bool DxuiDialogController::TryClickButton (int commandId)
 //  of: the letter after the `&` in its label, or, for a label with no `&`,
 //  its first letter when no other button's label starts with it and no
 //  button's `&` letter is that key. A link or a toolbar button has no first
-//  letter key. Alt is not needed unless a text box is visible, where
-//  the letter is typed.
+//  letter key. Alt is not needed unless a text box, a list or a tree is
+//  visible, where the letter is typed or moves the selection.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -346,7 +346,9 @@ bool DxuiDialogController::TryClickAccessKey (WPARAM vk)
 
 
 
-        hasText = hasText || (control->IsEnabled() && control->GetAccessibleRole() == DxuiAccessibleRole::TextInput);
+        hasText = hasText || (control->IsEnabled() && (control->GetAccessibleRole() == DxuiAccessibleRole::TextInput ||
+                                                       control->GetAccessibleRole() == DxuiAccessibleRole::ListView  ||
+                                                       control->GetAccessibleRole() == DxuiAccessibleRole::TreeView));
 
         if (button == nullptr || !button->IsEnabled())
         {

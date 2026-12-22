@@ -198,16 +198,76 @@ namespace DebuggerTests
 
 
 
-            context.cErrors["b > 1"] = "'b' isn't in scope here";
+            context.cErrors["b > 1"] = "The expression divides by zero.";
             Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
             Assert::AreEqual (id, hitId);
-            Assert::AreEqual (std::string ("'b' isn't in scope here"), table.GetLastConditionError());
+            Assert::AreEqual (std::string ("The expression divides by zero."), table.GetLastConditionError());
             Assert::IsFalse  (table.GetLastConditionValue().has_value());
 
             context.cErrors.clear();
             context.cValues["b > 1"] = 1;
             Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
             Assert::IsTrue   (table.GetLastConditionError().empty());
+        }
+
+
+
+        //  A C variable out of scope at the hit is a condition not met. One
+        //  message has the reason, however many times the address is passed,
+        //  and another after the condition is set again.
+        TEST_METHOD (CConditionOutOfScope_DoesNotStopAndHasOneMessage)
+        {
+            int                       nextId  = 0;
+            BreakpointTable           table (nextId);
+            MockExpressionContext     context;
+            int                       id      = table.AddAddress (0x1000, 0x1000, Parse ("b > 1"));
+            int                       hitId   = -1;
+            std::vector<std::string>  logs;
+
+
+
+            context.cErrors["b > 1"] = "'b' isn't in scope here";
+            context.cError           = IDebugExpressionContext::kNotInScope;
+
+            Assert::IsFalse  (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::IsFalse  (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::AreEqual (0u, table.GetAll().at (0).hits);
+
+            logs = table.TakeLogs();
+            Assert::AreEqual ((size_t) 1, logs.size());
+            Assert::AreEqual (std::string ("Breakpoint #0 didn't stop: IF b > 1 can't be evaluated: 'b' isn't in scope here."), logs.at (0));
+
+            Assert::IsTrue   (table.TrySetCondition (id, Parse ("b > 1")));
+            Assert::IsFalse  (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::AreEqual ((size_t) 1, table.TakeLogs().size());
+
+            context.cErrors.clear();
+            context.cValues["b > 1"] = 1;
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+        }
+
+
+
+        //  A condition only C's grammar reads, with the C debug information
+        //  it was written for not loaded, stops with the reason too.
+        TEST_METHOD (CConditionWithNoDebugInformation_StopsWithTheReason)
+        {
+            int                    nextId  = 0;
+            BreakpointTable        table (nextId);
+            MockExpressionContext  context;
+            Expression             cOnly;
+            std::string            error;
+            int                    hitId   = -1;
+
+
+
+            Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseCondition ("grid[1][2] == 60", cOnly, error));
+            Assert::IsTrue   (cOnly.isC);
+
+            table.AddAddress (0x1000, 0x1000, cOnly);
+
+            Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
+            Assert::AreEqual (std::string ("It is a C expression, and no C debug information for it is loaded."), table.GetLastConditionError());
         }
 
 

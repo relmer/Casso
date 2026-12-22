@@ -18,9 +18,17 @@ static constexpr std::pair<char, Byte>  s_kFlags[] =
     { 'V', InstructionSemantics::kOverflow }, { 'N', InstructionSemantics::kNegative },
 };
 
+//  The registers an operation uses with no pointer in its microcode row.
+static constexpr std::pair<const char *, Byte>  s_kRegisters[] =
+{
+    { "A", InstructionSemantics::kAccumulator }, { "X", InstructionSemantics::kIndexX       },
+    { "Y", InstructionSemantics::kIndexY      }, { "S", InstructionSemantics::kStackPointer },
+};
+
 //  The bytes a read with no peek returns, one run each: between them every
 //  bit is both 0 and 1, so anything the byte feeds comes out different.
 static constexpr Byte  s_kFills[] = { 0x00, 0xFF, 0x55, 0xAA };
+static constexpr Byte  kTxs       = 0x9A;
 
 
 
@@ -89,6 +97,12 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
     reads     = semantics.readsFlags;
     writes    = semantics.writesFlags;
 
+    //  TXS is the one transfer that doesn't change a flag.
+    if (opcode == kTxs)
+    {
+        writes = 0;
+    }
+
     //  PHP reads every flag out and PLP writes every one back; the microcode
     //  rows for those point at the status register itself.
     if (const char * source = cpu.GetSourceRegister (opcode); source != nullptr && std::string (source) == "P")
@@ -136,10 +150,13 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
         AddItem (result.items, Kind::Register, destination, 0, false, true);
     }
 
-    //  The accumulator an ALU operation uses without its row saying so.
-    if (semantics.readsAccumulator || semantics.writesAccumulator)
+    //  The registers the operation uses with no pointer in its row.
+    for (const auto & [name, bit] : s_kRegisters)
     {
-        AddItem (result.items, Kind::Register, "A", 0, semantics.readsAccumulator, semantics.writesAccumulator);
+        if (((semantics.readsRegisters | semantics.writesRegisters) & bit) != 0)
+        {
+            AddItem (result.items, Kind::Register, name, 0, (semantics.readsRegisters & bit) != 0, (semantics.writesRegisters & bit) != 0);
+        }
     }
 
     switch (microcode->globalAddressingMode)

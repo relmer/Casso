@@ -6,6 +6,10 @@
 #include "Machines/Apple2/Common/Disk2Controller.h"
 
 
+//  The main card's drives are this slot's bays, whichever slot the card is in.
+static constexpr int  s_kMainBay = 6;
+
+
 
 
 
@@ -39,9 +43,10 @@ DriveStatusPublisher::DriveStatusPublisher() :
 ////////////////////////////////////////////////////////////////////////////////
 
 DriveStatusChange DriveStatusPublisher::Publish (
-    const DiskImageStore  & store,
-    const Disk2Controller * controller,
-    bool                    isActivityDue)
+    const DiskImageStore                     & store,
+    const Disk2Controller                    * controller,
+    bool                                       isActivityDue,
+    const std::vector<Disk2Controller *>     & controllers)
 {
     HRESULT                             hr              = S_OK;
     const ThreadOwnership             & ownership       = store.GetThreadOwnership();
@@ -56,7 +61,15 @@ DriveStatusChange DriveStatusPublisher::Publish (
 
     ASSERT_THREAD_OWNERSHIP (ownership);
 
-    SampleActivity (controller, activity);
+    SampleActivity (controller, s_kMainBay, activity);
+
+    for (const Disk2Controller * card : controllers)
+    {
+        if (card != nullptr && card != controller)
+        {
+            SampleActivity (card, card->GetSlot(), activity);
+        }
+    }
 
     isBaysMoved     = store.GetStatusGeneration() != m_bayGeneration;
     isActivityMoved = activity != m_activity || hasController != m_hasController;
@@ -156,12 +169,12 @@ void DriveStatusPublisher::BuildBays (const DiskImageStore & store, DriveStatus:
 //
 //  SampleActivity
 //
-//  Slot 6's drives: motor, head and nibble counters. With no controller,
+//  One card's drives: motor, head and nibble counters. With no controller,
 //  every drive is idle with no head position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, DriveStatus::ActivityTable & out)
+void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, int slot, DriveStatus::ActivityTable & out)
 {
     int  drive = 0;
 
@@ -181,6 +194,6 @@ void DriveStatusPublisher::SampleActivity (const Disk2Controller * controller, D
             activity.writeNibbles     = engine.GetWriteNibbles();
         }
 
-        out[drive] = activity;
+        out[slot * DiskBayTable::kDriveCount + drive] = activity;
     }
 }

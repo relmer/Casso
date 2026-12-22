@@ -47,8 +47,8 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_DISK_INSPECT1,            MainMenuId::Disk,    L"Inspect &disk 1...",     nullptr          },
     { IDM_DISK_THUMBNAIL1,          MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail", nullptr },
     { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Pl&ug in a 3.5-inch drive", nullptr       },
-    { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"Plu&g in a 5.25-inch drive", nullptr      },
+    { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Attac&h a 3.5-inch drive", nullptr        },
+    { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"&Attach a 5.25-inch drive", nullptr       },
     { IDM_STORAGE_DRIVE2,           MainMenuId::Disk,    L"Attac&h drive 2",        nullptr          },
     { IDM_DISK_INSERT2,             MainMenuId::Disk,    L"I&nsert drive 2...",     L"Ctrl+2"        },
     { IDM_DISK_EJECT2,              MainMenuId::Disk,    L"Eje&ct drive 2",         L"Ctrl+Shift+2"  },
@@ -140,6 +140,7 @@ static constexpr const wchar_t * s_kGlyphPrint      = L"\uE749";   // printer (m
 static constexpr const wchar_t * s_kGlyphColor      = L"\uE790";   // artist's palette
 static constexpr const wchar_t * s_kGlyphFullscreen = L"\uE740";   // diagonal arrows, outward
 static constexpr const wchar_t * s_kGlyphRestore    = L"\uE73F";   // diagonal arrows, inward
+static constexpr const wchar_t * s_kGlyphMonitor    = L"\uE7F4";   // screen on a stand
 static constexpr const wchar_t * s_kGlyphMouse      = L"\uE962";   // mouse: the one input device MDL2 draws better than we can
 static constexpr const wchar_t * s_kGlyphPause      = L"\uE769";   // two bars
 static constexpr const wchar_t * s_kGlyphResume     = L"\uE768";   // play triangle
@@ -203,16 +204,16 @@ static constexpr ToolbarRow  s_kToolbarRows[] =
     { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr,  0,  0, true  },
 };
 
-// The machine, speed, monitor color and zoom cells have no glyph, so they are
-// labeled at every width; the toolbar never drops the label of an entry without
-// one.
+// The machine, speed and zoom cells have no glyph, so they are labeled at
+// every width. The monitor color cell has one, and its priority of -1 keeps
+// the color's label beside it.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
     { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
     { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
     { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
     { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        L"Monitor",   L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, s_kGlyphMonitor, nullptr,     L"Monitor color",              -1, 4, false },
     { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
     { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
     { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
@@ -415,8 +416,7 @@ EmulatorCommands::EmulatorCommands()
 //
 //  EmulatorCommands::BindStatusFaces
 //
-//  A status cell's label is its current value, except the monitor color cell's,
-//  which is always "Monitor". The tip is the word for what the cell is for. A
+//  A status cell's label is its current value. The tip is the word for what the cell is for. A
 //  labeled slot has only an explicit tip, which is why the tip is set from the
 //  label here.
 //
@@ -446,7 +446,8 @@ void EmulatorCommands::BindStatusFaces()
 
     if (color != nullptr)
     {
-        color->tip = color->label;
+        color->tip       = color->label;
+        color->labelText = [this] () { return GetMonitorColorLabel(); };
     }
 
     if (theme != nullptr)
@@ -656,6 +657,25 @@ std::wstring EmulatorCommands::GetThemeLabel() const
 
 
     return inRange ? m_themeRows[(size_t) m_themeIndex]->label : std::wstring (L"Theme");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetMonitorColorLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetMonitorColorLabel() const
+{
+    bool  inRange = m_colorIndex >= 0 && (size_t) m_colorIndex < std::size (s_kMonitorColorRows);
+
+
+
+    return inRange ? std::wstring (s_kMonitorColorRows[m_colorIndex]) : std::wstring (L"Color");
 }
 
 

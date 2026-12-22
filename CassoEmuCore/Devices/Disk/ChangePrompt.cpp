@@ -266,6 +266,8 @@ ChangePrompt ChangePrompt::Compose (const std::string & imagePath, int drive,
 //  gets here too, and there the writer is unknown and the insertion is theirs.
 //  Naming the wrong program sends them to look at a build that never ran.
 //
+//  A change from before a resume has an empty prompt, which is never put up.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, int drive,
@@ -284,6 +286,11 @@ ChangePrompt ChangePrompt::ComposeReloadReport (const std::string & imagePath, i
                                             : (L"the " + machine);
 
 
+
+    if (author == ChangeAuthor::BeforeResume)
+    {
+        return prompt;
+    }
 
     prompt.title = L"Disk modified outside Casso";
 

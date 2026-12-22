@@ -36,7 +36,7 @@ public:
     const DiskBay           & GetBay                  (int slot, int drive) const;
 
     bool                      IsFileInAnotherBay      (const string & path, int exceptSlot, int exceptDrive,
-                                                       int & outDrive) const;
+                                                       int & outSlot, int & outDrive) const;
     bool                      IsDirectoryInAnotherBay (const string & directory, int exceptSlot, int exceptDrive) const;
 
     //  The bay with this disk in it, or null when the disk has left it.
@@ -81,7 +81,7 @@ public:
     //  Write-protect flags set on a mounted image without saving it: the
     //  user's setting, and the file's read-only and permission state.
     void                      SetUserWriteProtectFlag (int slot, int drive, bool isProtected);
-    void                      SetFileWriteProtect     (int slot, int drive, bool isReadOnly, bool hasNoPermission);
+    bool                      SetFileWriteProtect     (int slot, int drive, bool isReadOnly, bool hasNoPermission);
 
 private:
     DiskBay                  m_bays[kSlotCount][kDriveCount];

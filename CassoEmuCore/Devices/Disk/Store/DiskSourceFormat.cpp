@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Store/DiskSourceFormat.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -80,10 +82,101 @@ HRESULT DiskSourceFormat::GetSourceFormatByExtension (const string & path, DiskF
     {
         outFmt = DiskFormat::App;
     }
+    else if (ext == "d13")
+    {
+        outFmt = DiskFormat::D13;
+    }
     else
     {
         hr = E_FAIL;
     }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsTwoImgExtension
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DiskSourceFormat::IsTwoImgExtension (const string & path)
+{
+    wstring  extension = fs::path (path).extension().wstring();
+
+
+
+    return _wcsicmp (extension.c_str(), L".2mg") == 0 || _wcsicmp (extension.c_str(), L".2img") == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ResolveFormat
+//
+//  A file with a .woz extension is only ever a WOZ, as ImageClassifier takes
+//  it. A 2IMG payload the size of a 400K or 800K disk is a good image for a
+//  different drive, so its message is about the drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskSourceFormat::ResolveFormat (
+    const string        & path,
+    const vector<Byte>  & bytes,
+    DiskFormat          & outFmt,
+    MountDiagnosis      & outDiagnosis)
+{
+    constexpr size_t  k400KBytes = 400 * 1024;
+    constexpr size_t  k800KBytes = 800 * 1024;
+
+
+
+    HRESULT       hr       = S_OK;
+    HRESULT       hrName   = GetSourceFormatByExtension (path, outFmt);
+    bool          isWoz    = SUCCEEDED (hrName) && outFmt == DiskFormat::Woz;
+    bool          isTwoImg = !isWoz && (TwoImgContainer::IsTwoImg (bytes) || IsTwoImgExtension (path));
+    bool          hasData  = !bytes.empty();
+    bool          is35     = false;
+    TwoImgHeader  header;
+    vector<Byte>  payload;
+    string        problem;
+
+
+
+    outDiagnosis              = MountDiagnosis();
+    outDiagnosis.fileByteSize = bytes.size();
+
+    if (!isTwoImg)
+    {
+        CHRF (hrName, (hr = hrName, outDiagnosis.failure = MountFailure::UnknownExtension));
+
+        outDiagnosis.format = outFmt;
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outDiagnosis.failure = MountFailure::EmptyFile);
+
+    hr = TwoImgContainer::Extract525 (bytes, header, payload, outFmt, problem);
+
+    if (FAILED (hr))
+    {
+        is35                 = payload.size() == k400KBytes || payload.size() == k800KBytes;
+        outDiagnosis.failure = is35 ? MountFailure::Not525 : MountFailure::MalformedTwoImg;
+        outDiagnosis.problem = problem;
+    }
+
+    CHR (hr);
+
+    outDiagnosis.format = outFmt;
 
 Error:
     return hr;
@@ -173,11 +266,12 @@ MountDiagnosis DiskSourceFormat::ClassifyLoadFailure (DiskFormat fmt, const vect
     MountDiagnosis  diagnosis;
     HRESULT         hrGeometry  = S_OK;
     size_t          size        = bytes.size();
+    size_t          sectorSize  = fmt == DiskFormat::D13 ? ThirteenSectorCodec::kImageByteSize : (size_t) NibbleFormat::kImageByteSize;
     size_t          trackSize   = 0;
     int             trackCount  = 0;
     bool            hasNibble   = false;
     bool            isTrackstar = false;
-    bool            isSized     = size == (size_t) NibbleFormat::kImageByteSize;
+    bool            isSized     = size == sectorSize;
 
 
 

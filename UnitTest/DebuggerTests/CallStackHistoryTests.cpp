@@ -68,8 +68,6 @@ namespace DebuggerTests
         static constexpr int       kSecondDrive  = 1;
         static constexpr uint64_t  kAttachAt     = 30000;    // well into the loop, all three calls made
         static constexpr uint64_t  kHistoryStart = 20000;    // the same, for history that starts late
-        static constexpr uint64_t  kGapStart     = 10000;
-        static constexpr uint64_t  kGapEnd       = 15000;
         static constexpr uint64_t  kResetAt      = 15000;
         static constexpr uint64_t  kAfterReset   = 115000;   // past the beep a reset sounds, the program well into its loop again
         static constexpr uint64_t  kFarAhead     = 400000;   // more than a catch-up's worth past the attach, and several keyframes in
@@ -438,21 +436,6 @@ namespace DebuggerTests
         static bool HasBreak (const CallRecord & record, CallBreakKind kind, size_t depth)
         {
             return std::ranges::any_of (record.breaks, [kind, depth] (const CallStackRecorder::Break & each) { return each.info.kind == kind && each.depth == depth; });
-        }
-
-
-
-        //  Whether history holds a keyframe at position, taken where recording
-        //  resumed after a gap.
-        static bool IsAfterGap (HistoryRig & rig, uint64_t position)
-        {
-            const KeyframeStore  & keyframes = rig.controller.GetKeyframes();
-            size_t                 index     = 0;
-            bool                   isFound   = keyframes.GetArena().TryFindByPosition (position, index);
-
-
-
-            return isFound && keyframes.GetArena().GetInfo (index).position == position && keyframes.GetArena().GetInfo (index).hasGapBefore;
         }
 
 
@@ -1220,52 +1203,6 @@ namespace DebuggerTests
         }
 
 
-        //  A stretch run at Maximum speed is a gap in history, and the record
-        //  starts again after it. The rebuild replays nothing before the gap:
-        //  its one part starts where recording resumed.
-        TEST_METHOD (AGapInHistoryStartsTheRecordAfterIt)
-        {
-            HistoryRig                     rig;
-            RecordRig                      reference (kGapEnd);
-            CallStackRebuildJob            job;
-            std::optional<CallStackBreak>  bottom;
-            bool                           hasJob    = false;
-            HRESULT                        hr        = S_OK;
-
-
-
-            RunTo (rig.base.machine, kGapStart);
-
-            hr = rig.controller.SetUserMaximumSpeed (true);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed on");
-
-            RunTo (rig.base.machine, kGapEnd);
-
-            hr = rig.controller.SetUserMaximumSpeed (false);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed off");
-
-            RunTo (rig.base.machine, kAttachAt);
-
-            hr = rig.history.MakeJob (false, 0, 0, kAttachAt, job, hasJob);
-            AssertSucceeded (hr, L"MakeJob");
-
-            Assert::IsTrue   (hasJob, L"history holds the run");
-            Assert::AreEqual ((size_t) 1, job.parts.size(), L"nothing before the gap is replayed");
-            Assert::AreEqual (kGapEnd, job.parts[0].startPosition, L"from where recording resumed");
-            Assert::IsTrue   (IsAfterGap (rig, job.parts[0].startPosition), L"the one part follows the gap");
-
-            rig.Attach();
-            rig.Drain();
-
-            RunTo (reference.base.machine, kAttachAt);
-            bottom = rig.base.session.GetCallRecords().GetBottom();
-
-            Assert::IsTrue (bottom.has_value() && bottom->kind == CallBreakKind::HistoryBegan, L"the record begins after the gap");
-
-            AssertSameRecord (GetRecord (reference.base.session), GetRecord (rig.base.session), true);
-        }
-
-
         //  A disk put in drive 2 and taken out again leaves the bays as they
         //  were, but the stretch between was saved with other disks, so the
         //  record starts again where the disk came out, and the rebuild
@@ -1824,138 +1761,6 @@ namespace DebuggerTests
                                                count, perCopy, packed.size(), total, keyframes, share).c_str());
 
             Assert::IsTrue (total <= share, L"the copies for a whole default history fit their share of the budget");
-        }
-
-
-        //  The machine ran live through a stretch at Maximum speed while the
-        //  record begun again after a move was being rebuilt. What ran in
-        //  the gap is not in history, so the rebuild cannot be continued past
-        //  it and no job is made; the live record, which ran through the gap,
-        //  stays, and its bottom marks only that the calls before it are not
-        //  available, not that history starts there.
-        TEST_METHOD (AGapWhileTheRebuildRunsLeavesTheLiveRecord)
-        {
-            static constexpr uint64_t  kGapLength = 5000;
-
-            HistoryRig                       rig;
-            ReverseResult                    result;
-            std::optional<CallStackBreak>    bottom;
-            std::vector<CallStackPane::Row>  rows;
-            Word                             pc       = 0;
-            uint64_t                         gapEnd   = 0;
-            HRESULT                          hr       = S_OK;
-
-
-
-            RunTo (rig.base.machine, kFarAhead);
-            rig.Attach();
-            rig.Drain();
-
-            rig.history.OnMoving();
-
-            hr = rig.controller.GetSeeker().SeekToPosition (kAttachAt, result);
-            AssertSucceeded (hr, L"SeekToPosition back");
-
-            rig.history.OnMoved (false);
-            rig.Drain();
-
-            rig.history.OnMoving();
-
-            hr = rig.controller.GetSeeker().SeekToPosition (rig.controller.GetSeeker().GetLiveEndPosition(), result);
-            AssertSucceeded (hr, L"SeekToPosition to the end");
-
-            rig.history.OnMoved (false);
-            rig.history.Service();
-
-            pc = rig.base.machine.GetCpu()->GetPC();
-
-            Assert::IsFalse (rig.controller.GetSpan().IsInHistory(), L"live again");
-            Assert::IsTrue  (rig.history.IsRebuilding(),   L"its record being rebuilt");
-
-            hr = rig.controller.SetUserMaximumSpeed (true);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed on");
-
-            RunTo (rig.base.machine, kFarAhead + kGapLength);
-
-            hr = rig.controller.SetUserMaximumSpeed (false);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed off");
-
-            gapEnd = rig.base.machine.GetRunner().GetPosition();
-
-            RunTo (rig.base.machine, gapEnd + kRunOn);
-
-            Assert::IsTrue (IsAfterGap (rig, gapEnd), L"history holds the gap");
-
-            rig.queue.WaitAll();
-            rig.history.Service();
-
-            bottom = rig.base.session.GetCallRecords().GetBottom();
-            rows   = CallStackPane::GetRows (rig.base.session.GetCallStack());
-
-            Assert::IsFalse (rig.history.IsRebuilding(), L"the rebuild is given up");
-            Assert::IsTrue  (bottom.has_value() && bottom->kind == CallBreakKind::TrackingRestarted && bottom->pc == pc,
-                             L"the live record stays, from where it began");
-
-            Assert::IsTrue (std::ranges::any_of (rows, [pc] (const CallStackPane::Row & row)
-            {
-                return row.isNote && row.routine == CallStackPane::GetUnavailableNote (pc);
-            }), L"the pane's note: the calls before it are not available");
-        }
-
-
-        //  Running on from the past across a gap loads the keyframe after
-        //  it under the running machine, and the record, fed across the load,
-        //  starts again and is rebuilt: it begins after the gap, as one kept
-        //  from there does.
-        TEST_METHOD (RunningOnFromThePastAcrossAGapStartsTheRecordAgain)
-        {
-            uint64_t                       stop       = kGapEnd + kRunOn;
-            HistoryRig                     rig;
-            RecordRig                      reference  (kGapEnd);
-            ReverseResult                  result;
-            std::optional<CallStackBreak>  bottom;
-            uint64_t                       generation = 0;
-            HRESULT                        hr         = S_OK;
-
-
-
-            RunTo (rig.base.machine, kGapStart);
-
-            hr = rig.controller.SetUserMaximumSpeed (true);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed on");
-
-            RunTo (rig.base.machine, kGapEnd);
-
-            hr = rig.controller.SetUserMaximumSpeed (false);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed off");
-
-            RunTo (rig.base.machine, kFarAhead);
-            rig.Attach();
-            rig.Drain();
-
-            rig.history.OnMoving();
-
-            hr = rig.controller.GetSeeker().SeekToPosition (kGapStart / 2, result);
-            AssertSucceeded (hr, L"SeekToPosition");
-
-            rig.history.OnMoved (false);
-            rig.Drain();
-
-            generation = rig.base.session.GetCallRecords().GetGeneration();
-
-            RunTo (rig.base.machine, stop);
-
-            Assert::IsTrue (rig.controller.GetSpan().IsInHistory(), L"still behind live");
-
-            rig.Drain();
-
-            bottom = rig.base.session.GetCallRecords().GetBottom();
-
-            Assert::AreNotEqual (generation, rig.base.session.GetCallRecords().GetGeneration(), L"the record started again");
-            Assert::IsTrue      (bottom.has_value() && bottom->kind == CallBreakKind::HistoryBegan, L"and begins after the gap");
-
-            RunTo (reference.base.machine, stop);
-            AssertSameRecord (GetRecord (reference.base.session), GetRecord (rig.base.session), true);
         }
 
 

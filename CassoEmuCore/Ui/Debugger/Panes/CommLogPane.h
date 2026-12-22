@@ -63,6 +63,7 @@ protected:
     void                   MakeCells      (const Row & row, Cells & out) const override;
     size_t                 GetLabelColumn () const override { return kPort; }
     size_t                 GetTextColumn  () const override { return kHex; }
+    std::optional<uint64_t>  GetFilterKey (const Row & row, size_t column) const override;
 
 private:
     bool               m_isNetwork = false;

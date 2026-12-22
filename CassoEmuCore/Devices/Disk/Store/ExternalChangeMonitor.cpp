@@ -379,6 +379,14 @@ void ExternalChangeMonitor::ApplyChangedFile (ReloadJob & job)
             return;
         }
 
+        //  The guest wrote after the resume and before this pass, so the user
+        //  picks a version, as for any change with no stated intent.
+        if (intent == ExternalChangeIntent::ChangedSinceSave)
+        {
+            intent           = ExternalChangeIntent::Unstated;
+            situation.intent = intent;
+        }
+
         situation.guestDirty = false;
         action               = ExternalChangePolicy::Decide (situation);
         preserved            = true;
@@ -406,17 +414,19 @@ void ExternalChangeMonitor::ApplyChangedFile (ReloadJob & job)
     //  when the change was found due, and the record it came from is refreshed
     //  by every later write -- a read taken now would credit this reload to
     //  whoever wrote most recently rather than to whoever asked for it.
-    author = (intent == ExternalChangeIntent::Unstated) ? ChangeAuthor::AnotherProgram
-           : job.fromCassoExplorer                      ? ChangeAuthor::CassoExplorer
-                                                        : ChangeAuthor::CassoCli;
+    author = (intent == ExternalChangeIntent::Unstated)         ? ChangeAuthor::AnotherProgram
+           : (intent == ExternalChangeIntent::ChangedSinceSave) ? ChangeAuthor::BeforeResume
+           : job.fromCassoExplorer                              ? ChangeAuthor::CassoExplorer
+                                                                : ChangeAuthor::CassoCli;
 
     m_actions.CarryOutChangeAction (slot, drive, action, bytes, author, job.current);
 
     //  The file's writability, probed in the job, on the disk the bay has
-    //  after the change.
-    if (m_bays.GetBay (slot, drive).mounted)
+    //  after the change. A new write-protect state is a media change
+    //  too: the reload above reported one before the state was set.
+    if (m_bays.GetBay (slot, drive).mounted && m_bays.SetFileWriteProtect (slot, drive, job.isReadOnly, job.isDenied))
     {
-        m_bays.SetFileWriteProtect (slot, drive, job.isReadOnly, job.isDenied);
+        m_bays.NotifyMediaChanged();
     }
 
     return;
@@ -496,13 +506,14 @@ bool ExternalChangeMonitor::IsReloadDue (DiskBay & entry, ExternalChangeIntent &
 
 bool ExternalChangeMonitor::IsLoadable (const string & path, const vector<Byte> & bytes)
 {
-    HRESULT     hr     = S_OK;
-    DiskFormat  fmt    = DiskFormat::Dsk;
-    bool        usable = false;
+    HRESULT         hr     = S_OK;
+    DiskFormat      fmt    = DiskFormat::Dsk;
+    bool            usable = false;
+    MountDiagnosis  ignored;
 
 
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, fmt);
+    hr = DiskSourceFormat::ResolveFormat (path, bytes, fmt, ignored);
 
     if (SUCCEEDED (hr))
     {

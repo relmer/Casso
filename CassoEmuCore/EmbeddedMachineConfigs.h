@@ -37,7 +37,7 @@ struct EmbeddedConfig
 inline constexpr EmbeddedConfig s_kEmbeddedConfigs[] =
 {
     { IDR_MACHINE_APPLE2,          "Apple2",          "Apple2.json",         14 },
-    { IDR_MACHINE_APPLE2PLUS,      "Apple2Plus",      "Apple2Plus.json",     17 },
+    { IDR_MACHINE_APPLE2PLUS,      "Apple2Plus",      "Apple2Plus.json",     18 },
     { IDR_MACHINE_APPLE2E,         "Apple2e",         "Apple2e.json",        18 },
     { IDR_MACHINE_APPLE2C,         "Apple2c",         "Apple2c.json",         6 },
     { IDR_MACHINE_APPLE2E_ENHANCED,"Apple2eEnhanced", "Apple2eEnhanced.json",13 },

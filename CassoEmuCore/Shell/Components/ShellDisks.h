@@ -5,6 +5,8 @@
 #include "Core/AppMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/FloppyDiskHistory.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Seams/IntentReplyTracker.h"
 #include "Seams/Win32IntentChannel.h"
@@ -94,13 +96,13 @@ public:
     void     RemountDisks            () override;
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
-    HRESULT  ToggleImageWriteProtect (int drive) override;
+    HRESULT  ToggleImageWriteProtect (int slot, int drive) override;
     void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & questionPath,
                                       const std::string & savePath) override;
-    void     AssessSalvage           (int drive) override;
-    void     WriteSalvagedCopy       (int drive, uint64_t mediaId, const std::string & path) override;
-    void     PostSalvageDone         (int drive, const std::string & path, HRESULT hrCopy, const DenibblizeReport & report);
+    void     AssessSalvage           (int slot, int drive) override;
+    void     WriteSalvagedCopy       (int slot, int drive, uint64_t mediaId, const std::string & path) override;
+    void     PostSalvageDone         (int slot, int drive, const std::string & path, HRESULT hrCopy, const DenibblizeReport & report);
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
     void     EjectFloppy35           (int slot, int drive) override;
     HRESULT  AttachHardDisk          (int slot, int drive, const std::string & path) override;
@@ -111,6 +113,7 @@ public:
     // offers to save the image to a new file when the file didn't reopen.
     // CPU thread.
     void     OnHardDiskReturned      (int slot, int drive, const std::string & path, HRESULT hr);
+    void     OnFloppy35Lost          (const std::string & path);
 
     // A hard disk's new image, posted from the CPU thread to the UI thread
     // as AppMessage::ShellHardDiskImage, which saves it with the machine.
@@ -131,6 +134,17 @@ public:
     HRESULT  Mount (int slot, int drive, const std::wstring & path) override;
     void     Eject (int slot, int drive) override;
 
+    // The same for a floppy drive on the desk or the drive bar, and a drive
+    // on a card other than the main Disk II.
+    HRESULT  MountInDeskDrive (const DeskDrive & drive, const std::wstring & path);
+    void     EjectDeskDrive   (const DeskDrive & drive);
+    void     MountCardFloppy  (int slot, int drive, const std::wstring & path);
+
+    // The slot for a floppy drive's disks in the history. A
+    // storage card in slot 6 with 3.5-inch drives doesn't share the main Disk
+    // II's.
+    static int  GetHistorySlot (FloppyMedium medium, int slot);
+
     // Opens the drive's picker, or brings it to the front when it is open.
     void  BrowseForDisk (int drive);
 
@@ -146,23 +160,33 @@ public:
     // it to DiskMru, which drops anything that did not actually mount.
     void  RecordRecentDisk (const std::wstring & path, HRESULT mountResult);
 
+    //  Whether `slot` has a Disk II card other than the main one, whose drives
+    //  are slot 6's.
+    bool  IsSecondCardSlot (int slot) const;
+
     // Whether the Disk menu offers the write-protect toggle for a drive, and
     // salvage: only a damaged image with ordinary 16-sector structure can be
     // rebuilt from its sectors.
-    bool  IsWriteProtectToggleOffered (int drive);
-    bool  IsSalvageOffered            (int drive);
+    bool  IsWriteProtectToggleOffered (int slot, int drive);
+    bool  IsSalvageOffered            (int slot, int drive);
+
+    // Starts the salvage of a drive's disk: posts the command to the CPU
+    // thread, which owns the disk store.
+    void  RunSalvageFlow (int slot, int drive);
 
     // Salvage's two results, posted from the CPU thread, which reads the
     // damaged disk, to the UI thread, which asks the user: the assessment to
     // offer, and then the result of writing the copy.
     struct SalvageOffer
     {
+        int                slot  = 6;
         int                drive = 0;
         SalvageAssessment  assessment;
     };
 
     struct SalvageOutcome
     {
+        int               slot  = 6;
         int               drive = 0;
         HRESULT           hr    = S_OK;
         DenibblizeReport  report;
@@ -177,13 +201,13 @@ public:
 
     // Puts the salvaged copy into the drive through the ordinary insert
     // command. Static, so a test can call it with a DiskManager and no shell.
-    static HRESULT  InsertSalvagedCopy (DiskManager & disks, int drive, const std::string & path);
+    static HRESULT  InsertSalvagedCopy (DiskManager & disks, int slot, int drive, const std::string & path);
 
     // Reports a freshly mounted image that failed its stored checksum, with
     // salvage offered inline. Raised here rather than by the loader because a
     // dialog with an action on it is the shell's business, and EhmNotifyUser
     // carries a string and nothing else.
-    void  ReportDamagedMount (int drive, const BayStatus & bay);
+    void  ReportDamagedMount (int slot, int drive, const BayStatus & bay);
 
     // Whether the second drive is shown, and whether this machine has anywhere
     // to plug one. The //c's external drive is an optional add-on, shown only
@@ -316,6 +340,10 @@ public:
     void  ApplyStartupRealSpeed ();
     void  SaveRealSpeedDisks    ();
 
+    //  The disks each floppy drive had, for the drive menu's swap row. Kept
+    //  on the UI thread.
+    FloppyDiskHistory  & GetFloppyHistory () { return m_floppyHistory; }
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -387,7 +415,10 @@ private:
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
-    std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
+    FloppyDiskHistory                  m_floppyHistory;
+
+    // By the drive's bay in the disk store.
+    std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_isDriveRealSpeed {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

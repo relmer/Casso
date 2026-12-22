@@ -228,6 +228,8 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     { "Apple2Plus",      "e720b2281ffde29bc2067f8947ab54862cf8d40c247d037f5fd88bffaee29d0d" },
     { "Apple2e",         "9d51db710ea374ee1ce47865ea7f25669cfd3fc7f994a526098974860ee7b5eb" },
     { "Apple2eEnhanced", "4c83153f08222e05af6f25dcaa1310014d2c98d579d4588483b2899381c4b702" },
+    // The ][+ before the Language Card in slot 0: Apple2Plus v17.
+    { "Apple2Plus",      "af00e700ba79999bd3a6012f6a264272e50a4d957fccec6c28a20924476cc431" },
 };
 
 

@@ -230,3 +230,82 @@ HRESULT Sony35WozDisk::CopyForReplay (ReplayBlockMedia & outCopy)
 
     return S_OK;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::ReturnToFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35WozDisk::ReturnToFile (IDiskFileIo & fileIo)
+{
+    HRESULT               hr       = S_OK;
+    bool                  isSame   = false;
+    std::vector<Byte>     bytes;
+    DiskImage             onFile;
+    CommitPlan::Progress  progress = {};
+
+
+
+    BAIL_OUT_IF (!IsInMemory(), S_OK);
+
+    hr = fileIo.ReadAllBytes (m_path, bytes);
+    CHR (hr);
+
+    onFile.LoadFromBytes (DiskFormat::Woz, bytes, m_path);
+    isSame = onFile.IsLoaded() && IsSameTracks (m_image, onFile);
+
+    if (!isSame)
+    {
+        CBREx (!m_isProtected, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT));
+
+        hr = m_image.Serialize (bytes);
+        CHR (hr);
+
+        hr = DurableCommit::Commit (fileIo, m_path, bytes, 0, CommitMode::Replace, progress);
+        CHR (hr);
+    }
+
+    m_bytes  = std::make_shared<const std::vector<Byte>> (std::move (bytes));
+    m_fileIo = &fileIo;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35WozDisk::IsSameTracks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Sony35WozDisk::IsSameTracks (const DiskImage & a, const DiskImage & b)
+{
+    bool  isSame = true;
+    int   slotA  = 0;
+    int   slotB  = 0;
+
+
+
+    for (int key = 0; isSame && key < Gcr35Track::kTracks * s_kSides; key++)
+    {
+        slotA  = a.GetMappedSlot (key);
+        slotB  = b.GetMappedSlot (key);
+        isSame = (slotA < 0) == (slotB < 0);
+
+        if (isSame && slotA >= 0)
+        {
+            isSame = a.GetTrackBitCount (slotA) == b.GetTrackBitCount (slotB) && a.GetTrackBits (slotA) == b.GetTrackBits (slotB);
+        }
+    }
+
+    return isSame;
+}

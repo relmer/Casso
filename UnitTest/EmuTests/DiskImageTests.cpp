@@ -272,6 +272,68 @@ public:
     }
 
 
+    //  A write at track 2.5 for a quarter of a turn from its middle: tracks 2
+    //  and 3 lose that stretch, and the bits before and after it are as they
+    //  were written.
+    TEST_METHOD (AHalfTrackWrite_TrimsItsStretch_FromTheTracksBeside)
+    {
+        DiskImage  img;
+        int        half = 0;
+
+
+
+        MakeTracks (img);
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            img.WriteBit (2, at, 1);
+            img.WriteBit (3, at, 1);
+        }
+
+        half = img.PrepareQuarterTrackWrite (10, 64);
+
+        img.TrimNeighborBands (10, 0.5, 0.25);
+
+        for (int track = 2; track <= 3; track++)
+        {
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 31), L"the bit before the stretch");
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 32), L"the stretch's first bit");
+            Assert::AreEqual ((uint8_t) 0, img.ReadBit (track, 47), L"the stretch's last bit");
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (track, 48), L"the bit after the stretch");
+        }
+
+        Assert::AreNotEqual (2, half);
+    }
+
+
+    //  A write at a whole track of a sector image, whose half tracks map to
+    //  the whole tracks: the tracks on either side have every bit.
+    TEST_METHOD (AWholeTrackWrite_TrimsNothing_OnASectorImage)
+    {
+        DiskImage  img;
+
+
+
+        MakeTracks (img);
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            img.WriteBit (1, at, 1);
+            img.WriteBit (3, at, 1);
+        }
+
+        (void) img.PrepareQuarterTrackWrite (8, 64);
+
+        img.TrimNeighborBands (8, 0.0, 1.0);
+
+        for (size_t at = 0; at < 64; at++)
+        {
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (1, at));
+            Assert::AreEqual ((uint8_t) 1, img.ReadBit (3, at));
+        }
+    }
+
+
     //  A write at a whole track of a sector image goes into that track.
     TEST_METHOD (AWholeTrackWrite_GoesIntoItsTrack)
     {

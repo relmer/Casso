@@ -14,7 +14,8 @@
 //
 //  What a drive is called on the drive bar and in its tip on the desk: two
 //  lines, its name, and its form factor and capacity. A Disk II is numbered
-//  as DOS numbers it; an HD20SC's name has its SCSI ID. A 3.5-inch drive or
+//  as DOS numbers it, or has its slot and drive on a machine with two Disk II
+//  cards; an HD20SC's name has its SCSI ID. A 3.5-inch drive or
 //  ProFile has its ProDOS slot and drive added when `numbered`, for a class
 //  with two of the same kind.
 //
@@ -51,5 +52,6 @@ public:
                                      bool                 isWriteProtected);
 
 private:
+    static std::wstring  GetDiskIiTitle (const DeskDrive & drive);
     static std::wstring  GetDisk2cTitle (const DeskDrive & drive);
 };

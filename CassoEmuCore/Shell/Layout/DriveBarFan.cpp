@@ -10,44 +10,76 @@
 //
 //  DriveBarFan::Group
 //
+//  With only floppies on the bar, drive 1 is alone on the left and the
+//  other floppies are one stack to its right, so two floppies sit side by
+//  side. With hard disks or a docked recorder on the bar too, the floppies
+//  are one stack, so the row is narrower.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<std::vector<DeskDrive>> DriveBarFan::Group (const std::vector<DeskDrivePlacement> & plan)
+std::vector<std::vector<DeskDrive>> DriveBarFan::Group (const std::vector<DeskDrivePlacement> & plan, bool recorderDocked)
 {
     std::vector<std::vector<DeskDrive>>  out;
+    std::vector<DeskDrive>               hardDisks = GetClassOnBar (plan, DeskDriveClass::HardDisk);
+    std::vector<DeskDrive>               floppies  = GetClassOnBar (plan, DeskDriveClass::Floppy);
+    bool                                 splitD1   = hardDisks.empty() && !recorderDocked && floppies.size() > 1;
 
 
 
-    for (DeskDriveClass driveClass : { DeskDriveClass::HardDisk, DeskDriveClass::Floppy })
+    if (!hardDisks.empty())
     {
-        std::vector<DeskDrivePlacement>  members;
-        std::vector<DeskDrive>           drives;
+        out.push_back (std::move (hardDisks));
+    }
 
-
-
-        for (const DeskDrivePlacement & placement : plan)
-        {
-            if (placement.spot == DeskDriveSpot::DriveBar && DeskDrivePlan::GetClass (placement.drive.model) == driveClass)
-            {
-                members.push_back (placement);
-            }
-        }
-
-        std::stable_sort (members.begin(), members.end(),
-                          [] (const DeskDrivePlacement & a, const DeskDrivePlacement & b) { return a.level < b.level; });
-
-        for (const DeskDrivePlacement & placement : members)
-        {
-            drives.push_back (placement.drive);
-        }
-
-        if (!drives.empty())
-        {
-            out.push_back (std::move (drives));
-        }
+    if (splitD1)
+    {
+        out.push_back ({ floppies.front() });
+        out.push_back (std::vector<DeskDrive> (floppies.begin() + 1, floppies.end()));
+    }
+    else if (!floppies.empty())
+    {
+        out.push_back (std::move (floppies));
     }
 
     return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::GetClassOnBar
+//
+//  The class's drives on the drive bar, from the bottom of its stack up.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<DeskDrive> DriveBarFan::GetClassOnBar (const std::vector<DeskDrivePlacement> & plan, DeskDriveClass driveClass)
+{
+    std::vector<DeskDrivePlacement>  members;
+    std::vector<DeskDrive>           drives;
+
+
+
+    for (const DeskDrivePlacement & placement : plan)
+    {
+        if (placement.spot == DeskDriveSpot::DriveBar && DeskDrivePlan::GetClass (placement.drive.model) == driveClass)
+        {
+            members.push_back (placement);
+        }
+    }
+
+    std::stable_sort (members.begin(), members.end(),
+                      [] (const DeskDrivePlacement & a, const DeskDrivePlacement & b) { return a.level < b.level; });
+
+    for (const DeskDrivePlacement & placement : members)
+    {
+        drives.push_back (placement.drive);
+    }
+
+    return drives;
 }
 
 
@@ -124,21 +156,6 @@ void DriveBarFan::SetClasses (std::vector<std::vector<DeskDrive>> classes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveBarFan::GetRowWidth
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DriveBarFan::GetRowWidth (int classCount, int slotWidthPx, int gapPx)
-{
-    return (classCount <= 0) ? 0 : classCount * slotWidthPx + (classCount - 1) * gapPx;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  DriveBarFan::GetFittingZoom
 //
 //  The boxes and their margins grow with the zoom; the edges and the gaps
@@ -169,25 +186,16 @@ float DriveBarFan::GetFittingZoom (int classCount, int boxWidthPx, int recorderB
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  DriveBarFan::GetFittingGap
+//  DriveBarFan::GetEvenGap
+//
+//  `boxCount` boxes have `boxCount` + 1 gaps: one before each box and one
+//  after the last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int DriveBarFan::GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int recorderBoxPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx)
+int DriveBarFan::GetEvenGap (int boxCount, int boxesPx, int clientWidthPx, int minGapPx, int maxGapPx)
 {
-    int  gap      = gapPx;
-    int  gapCount = classCount - 1 + ((recorderBoxPx > 0 && classCount > 0) ? 1 : 0);
-    int  room     = 0;
-
-
-
-    if (gapCount > 0)
-    {
-        room = clientWidthPx - 2 * edgePx - classCount * (slotWidthPx + boxExtraPx) - recorderBoxPx;
-        gap  = std::min (gapPx, std::max (minBoxGapPx, room / gapCount) + boxExtraPx);
-    }
-
-    return gap;
+    return std::clamp ((clientWidthPx - boxesPx) / (std::max (0, boxCount) + 1), minGapPx, std::max (minGapPx, maxGapPx));
 }
 
 
@@ -212,6 +220,51 @@ void DriveBarFan::Layout (int originX, int rowTop, SIZE slotPx, int gapXPx, int 
     m_gapY    = gapYPx;
     m_pad     = panelPadPx;
     m_arrow   = arrowPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::GetBoxWidth
+//
+//  A stack's box has room for its arrow while the fans can close.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveBarFan::GetBoxWidth (int classIndex) const
+{
+    int  extra = (GetEntryCount (classIndex) > 1 && !m_expandAll) ? m_arrow : 0;
+
+
+
+    return (GetEntryCount (classIndex) > 0) ? (int) m_slot.cx + 2 * m_pad + extra : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveBarFan::GetBoxesWidth
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int DriveBarFan::GetBoxesWidth() const
+{
+    int  width = 0;
+
+
+
+    for (int c = 0; c < GetClassCount(); c++)
+    {
+        width += GetBoxWidth (c);
+    }
+
+    return width;
 }
 
 
@@ -276,6 +329,30 @@ const DeskDrive & DriveBarFan::GetDrive (int classIndex, int entry) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveBarFan::HasDrive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DriveBarFan::HasDrive (int classIndex, const DeskDrive & drive) const
+{
+    bool  found = false;
+
+
+
+    for (int i = 0; i < GetEntryCount (classIndex) && !found; i++)
+    {
+        found = m_classes[(size_t) classIndex][(size_t) i] == drive;
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveBarFan::IsClassOpen
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -302,13 +379,18 @@ bool DriveBarFan::IsClassOpen (int classIndex) const
 RECT DriveBarFan::GetSlotRect (int classIndex, int entry) const
 {
     RECT   rc       = {};
-    int    x        = m_originX + classIndex * ((int) m_slot.cx + m_gapX);
+    int    x        = m_originX;
     int    step     = (int) m_slot.cy + m_gapY;
     float  progress = IsClassOpen (classIndex) ? m_fanProgress : 0.0f;
     int    rise     = 0;
     int    y        = 0;
 
 
+
+    for (int c = 0; c < classIndex; c++)
+    {
+        x += GetBoxWidth (c) + m_gapX;
+    }
 
     if (entry >= 0 && entry < GetEntryCount (classIndex))
     {

@@ -30,11 +30,16 @@ namespace BreakpointImportDialectTests
     public:
         std::vector<std::string>  Import (const std::string & script)
         {
+            files.WriteAllText (L"C:\\Work\\import.txt", script);
+            return ImportFile ("C:\\Work\\import.txt");
+        }
+
+        std::vector<std::string>  ImportFile (const std::string & path)
+        {
             BreakpointStep  step;
 
-            files.WriteAllText (L"C:\\Work\\import.txt", script);
             step.kind = BreakpointStep::Kind::Import;
-            step.path = "C:\\Work\\import.txt";
+            step.path = path;
             return view.GetCommands().ExecuteBreakpointStep (controller.GetSession(), step);
         }
 
@@ -186,6 +191,72 @@ namespace BreakpointImportDialectTests
 
             Assert::AreEqual ((size_t) 1, list.size());
             Assert::IsTrue   (list[0].enabled, L"no breakpoint was changed");
+        }
+
+
+
+        //  The stops BPSAVE writes as a setting are turned on as BPLOAD turns
+        //  them on, and are not counted as skipped.
+        TEST_METHOD (SavedStopSettingsAreApplied)
+        {
+            ImportRig                 rig;
+            DebugSession            & session = rig.controller.GetSession();
+            std::vector<std::string>  lines;
+
+
+
+            for (const char * line : { "BP 0300", "BRKUNINIT ON", "BRKUNSTABLE ON", "BPSAVE C:\\Work\\stops.txt", "BPC *", "BRKUNINIT OFF", "BRKUNSTABLE OFF" })
+            {
+                Assert::IsTrue (rig.Run (line).status == CommandStatus::Ok, TextEncoding::NarrowToWide (line).c_str());
+            }
+
+            Assert::IsFalse (session.GetStops().HasUnwrittenBreak());
+            Assert::IsFalse (session.GetStops().HasUnstableBreak());
+
+            lines = rig.ImportFile ("C:\\Work\\stops.txt");
+
+            Assert::IsTrue   (session.GetStops().HasUnwrittenBreak());
+            Assert::IsTrue   (session.GetStops().HasUnstableBreak());
+            Assert::AreEqual ((size_t) 1, rig.List().size());
+            Assert::IsTrue   (lines.back().find ("skipped") == std::string::npos, TextEncoding::NarrowToWide (lines.back()).c_str());
+        }
+
+
+
+        //  WinDbg's form of the line has a ! before it. The settings take no
+        //  number, so BPD 1 is the script's second breakpoint.
+        TEST_METHOD (AStopSettingTakesNoBreakpointNumber)
+        {
+            ImportRig                    rig;
+            std::vector<BreakpointInfo>  list;
+
+
+
+            rig.Import ("BP 0300\n!brkuninit on\nBP 0310\nBPD 1\n");
+            list = rig.List();
+
+            Assert::IsTrue   (rig.controller.GetSession().GetStops().HasUnwrittenBreak());
+            Assert::AreEqual ((size_t) 2, list.size());
+            Assert::IsTrue   (list[0].enabled);
+            Assert::IsFalse  (list[1].enabled);
+        }
+
+
+
+        //  An import only adds stops, so OFF is a skipped line, as is the
+        //  command with no setting.
+        TEST_METHOD (AStopSettingTurnedOffIsSkipped)
+        {
+            ImportRig                 rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.Run ("BRKUNINIT ON");
+            lines = rig.Import ("BP 0300\nBRKUNINIT OFF\nBRKUNINIT\n");
+
+            Assert::IsTrue (rig.controller.GetSession().GetStops().HasUnwrittenBreak());
+            Assert::IsTrue (lines.back().find ("skipped 2 lines ") != std::string::npos, TextEncoding::NarrowToWide (lines.back()).c_str());
         }
     };
 }

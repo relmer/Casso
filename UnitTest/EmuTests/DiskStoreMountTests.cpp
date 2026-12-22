@@ -258,7 +258,6 @@ public:
     {
         DiskImageStore  store;
         FakeDiskFileIo  io;
-        MountDiagnosis  diagnosis;
 
 
 
@@ -266,9 +265,10 @@ public:
         io.SeedDurable ("C:\\work\\game.dsk", MakeDsk (0x11));
 
         AssertSucceeded (store.Mount (kSlot, 0, "C:\\work\\game.dsk"));
-        AssertFailed    (store.Mount (kSlot, 1, "game.dsk", diagnosis));
+        AssertSucceeded (store.Mount (kSlot, 1, "game.dsk"));
 
-        Assert::IsTrue (diagnosis.failure == MountFailure::AlreadyMounted, L"drive 1 has the file");
+        Assert::IsFalse  (store.IsMounted (kSlot, 0), L"the file moved out of drive 1");
+        Assert::AreEqual (string ("C:\\work\\game.dsk"), store.GetSourcePath (kSlot, 1), L"and is in drive 2 by its full path");
     }
 
 

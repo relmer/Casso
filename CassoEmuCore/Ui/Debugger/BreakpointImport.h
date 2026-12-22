@@ -18,12 +18,13 @@ struct Reply;
 //  GSSquared's commands -- added to those already set. Only breakpoint lines
 //  are read. A MODE line sets the dialect tried first for the lines after it.
 //  A line that sets a breakpoint in some dialect runs as typed, in that
-//  dialect; a line that disables, enables or changes one is applied to the
-//  breakpoint its number stands for -- the script counts its breakpoints from
-//  0, as it would after its own clear-all -- and every other line, a clear
-//  among them, is skipped rather than run. A breakpoint whose definition is
-//  the same as one already set is removed again, so a load doesn't add copies,
-//  and the script's lines that change it are passed over.
+//  dialect, as does BRKUNINIT ON or BRKUNSTABLE ON; a line that disables,
+//  enables or changes one is applied to the breakpoint its number stands for
+//  -- the script counts its breakpoints from 0, as it would after its own
+//  clear-all -- and every other line, a clear among them, is skipped rather
+//  than run. A breakpoint whose definition is the same as one already set is
+//  removed again, so a load doesn't add copies, and the script's lines that
+//  change it are passed over.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -41,6 +42,7 @@ private:
     static constexpr int  kDuplicate = -2;
 
     static bool  IsClearAll    (const std::string & line);
+    static bool  IsStopSetting (const DebugCommand & command);
     static int   RemoveCopy    (DebugSession & session, int added);
     static bool  TryReadMode   (const std::string & line, CommandMode & mode);
     static bool  TryParse      (DebugSession & session, const std::string & line, CommandMode mode, DebugCommand & command);

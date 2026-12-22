@@ -65,6 +65,27 @@ public:
     }
 
 
+    TEST_METHOD (Load_MemoryExpansionKB_DefaultsToNone)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (0, config.memoryExpansionKB);
+
+        json.insert (json.find ('{') + 1, "\"memoryExpansionKB\": 512,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (512, config.memoryExpansionKB);
+    }
+
+
     TEST_METHOD (Load_NoSlotClockKeyFalse_TurnsTheClockOff)
     {
         std::string            json  = MinimalJson();
@@ -593,6 +614,33 @@ public:
             L"Error message must mention the bad field.");
     }
 
+
+    //  The startup picker loads its second choice into the config it loaded
+    //  the first one into. The //c Plus's internal 3.5-inch port must not
+    //  survive into the //c, or the //c's 5.25-inch drive is missing.
+    TEST_METHOD (Load_SecondMachineReplacesTheFirstsPorts)
+    {
+        MachineConfig          config;
+        std::string            error;
+        std::string            first  = MinimalJson();
+        std::string            second = MinimalJson();
+        std::vector<fs::path>  paths  = { "/mock" };
+        HRESULT                hr     = S_OK;
+
+
+
+        first.insert  (first.rfind ('}'),  R"(, "ports": [ { "name": "internal", "device": "apple35-drive" }, { "name": "disk", "device": "" } ])");
+        second.insert (second.rfind ('}'), R"(, "ports": [ { "name": "disk", "device": "" } ])");
+
+        hr = MachineConfigLoader::Load (first, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        hr = MachineConfigLoader::Load (second, "TestMachine", paths, MockResolveAll, config, error);
+        AssertSucceeded (hr, TextEncoding::NarrowToWide (error).c_str());
+
+        Assert::AreEqual (size_t (1), config.ports.size());
+        Assert::IsTrue   (config.FindPort ("internal") == nullptr);
+    }
 
 
     //

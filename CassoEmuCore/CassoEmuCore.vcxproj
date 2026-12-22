@@ -273,6 +273,7 @@
     <ClCompile Include="Debugger\Events\DebugEventHistory.cpp" />
     <ClCompile Include="Debugger\Events\KeyframeStretches.cpp" />
     <ClCompile Include="Debugger\Events\IoEventDecoder.cpp" />
+    <ClCompile Include="Debugger\Events\DiskCardEvents.cpp" />
     <ClCompile Include="Debugger\Events\MachineEventFeed.cpp" />
     <ClCompile Include="Shell\DebugEventLogs.cpp" />
     <ClCompile Include="Ui\Debugger\DisassemblyCells.cpp" />
@@ -329,6 +330,7 @@
     <ClCompile Include="Ui\Debugger\Panes\DisassemblyBranchArrows.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\FindWidgets.cpp" />
     <ClCompile Include="Ui\Debugger\Panes\ConsolePanes.cpp" />
+    <ClCompile Include="Ui\Debugger\Panes\CommandModeBar.cpp" />
     <ClCompile Include="Ui\Debugger\ViewMenuRows.cpp" />
     <ClCompile Include="Ui\Debugger\TooltipCoordinator.cpp" />
     <ClCompile Include="Ui\Debugger\FloatingPanes.cpp" />
@@ -355,6 +357,7 @@
     <ClCompile Include="Ui\Debugger\UndoText.cpp" />
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceRangePanel.cpp" />
     <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
@@ -429,6 +432,8 @@
     <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
     <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceSavedInfobar.cpp" />
+    <ClCompile Include="Debugger\TraceSaveProgress.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
     <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
@@ -449,6 +454,8 @@
     <ClCompile Include="Debugger\DebugProgramFiles.cpp" />
     <ClCompile Include="Debugger\DebugStopMonitor.cpp" />
     <ClCompile Include="Debugger\DiskBreakpointMonitor.cpp" />
+    <ClCompile Include="Debugger\DiskCardContext.cpp" />
+    <ClCompile Include="Debugger\DiskCardMonitor.cpp" />
     <ClCompile Include="Debugger\DiskFieldTracker.cpp" />
     <ClCompile Include="Debugger\DiskLogicalMap.cpp" />
     <ClCompile Include="Debugger\DiskCallVector.cpp" />
@@ -713,6 +720,7 @@
     <ClCompile Include="CassoLink\Session\SiderReportLink.cpp" />
     <ClCompile Include="CassoLink\Session\SiderReportStore.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteArcs.cpp" />
+    <ClCompile Include="CassoLink\Session\FatTrackWrite.cpp" />
     <ClCompile Include="CassoLink\Session\RawWritePass.cpp" />
     <ClCompile Include="CassoLink\Session\RawWriteStream.cpp" />
     <ClCompile Include="DiskCheck\BlockMapStore.cpp" />
@@ -725,6 +733,7 @@
     <ClCompile Include="DiskCheck\BootSounds.cpp" />
     <ClCompile Include="DiskCheck\BootImage.cpp" />
     <ClCompile Include="DiskCheck\BootProbe.cpp" />
+    <ClCompile Include="DiskCheck\UnemulatedHardware.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendDisk.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifest.cpp" />
     <ClCompile Include="CassoLink\FullSend\FullSendManifestFile.cpp" />
@@ -781,7 +790,9 @@
     <ClCompile Include="Devices\Disk\FluxTrack.cpp" />
     <ClCompile Include="Devices\Disk\FluxBitView.cpp" />
     <ClCompile Include="Devices\Disk\DiskFieldFormat.cpp" />
+    <ClCompile Include="Devices\Disk\Rw18Format.cpp" />
     <ClCompile Include="Devices\Disk\SectorFieldWriter.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\AddressDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\FieldLocator.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\Blocks\BlockComparison.cpp" />
@@ -838,12 +849,14 @@
     <ClCompile Include="Devices\Disk\Inspector\InspectorSearch.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackExport.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\StandardTrackDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Rw18TrackDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackAnalyzer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\LatchFramer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackCopy.cpp" />
     <ClCompile Include="Devices\Disk\DamagedMountReport.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Disk2NibbleEngine.cpp" />
     <ClCompile Include="Machines\Apple2\Common\Disk2NibbleRecord.cpp" />
+    <ClCompile Include="Devices\Disk\FloppyDiskHistory.cpp" />
     <ClCompile Include="Devices\Disk\MountDiagnosis.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NibbleImageCodec.cpp" />
     <ClCompile Include="Machines\Apple2\Common\TrackstarImageCodec.cpp" />
@@ -1161,6 +1174,10 @@
     <ClCompile Include="FileTypes\IigsFormats.cpp" />
     <ClCompile Include="FileTypes\OmfFile.cpp" />
     <ClCompile Include="FileTypes\CodeTracer.cpp" />
+    <ClCompile Include="FileTypes\CodeWalk6502.cpp" />
+    <ClCompile Include="FileTypes\ExecutionTrace.cpp" />
+    <ClCompile Include="FileTypes\SourceDisassembler.cpp" />
+    <ClCompile Include="FileTypes\DisassemblySyntax.cpp" />
     <ClCompile Include="FileTypes\Listing6502.cpp" />
     <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
@@ -1566,6 +1583,8 @@
     <ClCompile Include="Seams\Win32DiskFileIo.cpp" />
     <ClCompile Include="Cli\DiskCommand.cpp" />
     <ClCompile Include="Cli\BasicCommand.cpp" />
+    <ClCompile Include="Cli\DisasmCommand.cpp" />
+    <ClCompile Include="Cli\DisasmCommandRunner.cpp" />
     <ClCompile Include="Cli\ArtifactWriter.cpp" />
     <ClCompile Include="Cli\ImageArtifactSink.cpp" />
     <ClCompile Include="Cli\As65Mode.cpp" />
@@ -1636,8 +1655,10 @@
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\HostTimeInput.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\ThunderClockCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
@@ -1687,6 +1708,7 @@
     <ClCompile Include="Devices\Printer\MeshBlob.cpp" />
     <ClCompile Include="Devices\Printer\MeshNormals.cpp" />
     <ClCompile Include="Devices\Printer\ObjMeshParser.cpp" />
+    <ClCompile Include="Devices\Printer\PrinterChromeModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterStatusModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterViewport.cpp" />
     <ClCompile Include="Config\BackgroundFileWriter.cpp" />
@@ -1697,6 +1719,7 @@
     <ClCompile Include="Config\MachineInputPrefs.cpp" />
     <ClCompile Include="Config\CrtResolver.cpp" />
     <ClCompile Include="Config\DiskInspectorPrefs.cpp" />
+    <ClCompile Include="Config\PrinterWindowPrefs.cpp" />
     <ClCompile Include="Ui\ThemeLoader.cpp" />
     <ClCompile Include="Ui\ColorUtil.cpp" />
     <ClCompile Include="Ui\InkWriter.cpp" />
@@ -1907,12 +1930,23 @@
     <ClCompile Include="Ui\DiskInspector\PlatterRenderer.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterRingFeed.cpp" />
     <ClCompile Include="Ui\Printer3DScene.cpp" />
+    <ClCompile Include="Ui\PrinterPaperPath.cpp" />
+    <ClCompile Include="Ui\PrinterSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
+    <ClCompile Include="Ui\Scene\SceneLighting.cpp" />
+    <ClCompile Include="Ui\Scene\SceneOrbit.cpp" />
     <ClCompile Include="Ui\Scene\FullscreenStripState.cpp" />
+    <ClCompile Include="Ui\PrinterChromeFocus.cpp" />
+    <ClCompile Include="Ui\PrinterFanfoldLayout.cpp" />
+    <ClCompile Include="Ui\PrinterFocusOrder.cpp" />
+    <ClCompile Include="Ui\PrinterGestureMap.cpp" />
     <ClCompile Include="Ui\PrinterPanel.cpp" />
+    <ClCompile Include="Ui\PrinterPlacement.cpp" />
+    <ClCompile Include="Ui\PrinterStatusBand.cpp" />
+    <ClCompile Include="Ui\PrinterToolbar.cpp" />
     <ClCompile Include="Ui\PrinterPaperView.cpp" />
     <ClCompile Include="Shell\ClipboardManager.cpp" />
     <ClCompile Include="Shell\ScreenshotCapture.cpp" />
@@ -2032,6 +2066,8 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
     <ClCompile Include="External\StbVorbisWrapper.cpp">
       <EnableCodeAnalysis>false</EnableCodeAnalysis>
@@ -2039,6 +2075,7 @@
     </ClCompile>
     <ClCompile Include="Devices\BlockDevice\BlockDeviceCatalog.cpp" />
     <ClCompile Include="Devices\BlockDevice\BlockDeviceMedia.cpp" />
+    <ClCompile Include="Devices\BlockDevice\BlockWriteLog.cpp" />
     <ClCompile Include="Devices\BlockDevice\FileBlockSource.cpp" />
     <ClCompile Include="Devices\BlockDevice\MemoryBlockSource.cpp" />
     <ClCompile Include="Devices\BlockDevice\ScsiBus.cpp" />
@@ -2053,7 +2090,9 @@
     <ClCompile Include="Devices\BlockDevice\DriveTiming.cpp" />
     <ClCompile Include="Devices\BlockDevice\XebecS1410.cpp" />
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
+    <ClCompile Include="Devices\Floppy35\Woz35Codec.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
+    <ClCompile Include="Devices\Floppy35\Sony35DiskHistory.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35BlockDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35WozDisk.cpp" />
@@ -2065,6 +2104,8 @@
     <ClCompile Include="Devices\Floppy35\UniDisk35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\LironCard.cpp" />
     <ClCompile Include="Devices\Floppy35\SmartPortHost.cpp" />
+    <ClCompile Include="Devices\Floppy35\CycleClock.cpp" />
+    <ClCompile Include="Devices\Floppy35\FloppyPhaseGate.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cSmartPort.cpp" />
     <ClCompile Include="Devices\Floppy35\Apple2cPlusDiskPort.cpp" />
     <ClCompile Include="Machines\Apple2\Apple2cPlus\MigChip.cpp" />
@@ -2258,6 +2299,7 @@
     <ClInclude Include="Debugger\Events\ICommEventSink.h" />
     <ClInclude Include="Debugger\Events\IIoEventSource.h" />
     <ClInclude Include="Debugger\Events\IoEventDecoder.h" />
+    <ClInclude Include="Debugger\Events\DiskCardEvents.h" />
     <ClInclude Include="Debugger\Events\MachineEventFeed.h" />
     <ClInclude Include="Shell\DebugEventLogs.h" />
     <ClInclude Include="Shell\ScratchEventReplayer.h" />
@@ -2294,6 +2336,7 @@
     <ClInclude Include="Ui\Debugger\UndoText.h" />
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceRangePanel.h" />
     <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
@@ -2361,6 +2404,7 @@
     <ClInclude Include="Ui\Debugger\Panes\DisassemblyBranchArrows.h" />
     <ClInclude Include="Ui\Debugger\Panes\FindWidgets.h" />
     <ClInclude Include="Ui\Debugger\Panes\ConsolePanes.h" />
+    <ClInclude Include="Ui\Debugger\Panes\CommandModeBar.h" />
     <ClInclude Include="Ui\Debugger\ViewMenuRows.h" />
     <ClInclude Include="Ui\Debugger\TooltipCoordinator.h" />
     <ClInclude Include="Ui\Debugger\FloatingPanes.h" />
@@ -2410,6 +2454,8 @@
     <ClInclude Include="Ui\Debugger\Panes\CInfoVisibility.h" />
     <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
+    <ClInclude Include="Ui\Debugger\TraceSavedInfobar.h" />
+    <ClInclude Include="Debugger\TraceSaveProgress.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
     <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />
@@ -2432,6 +2478,8 @@
     <ClInclude Include="Debugger\DebugProgramFiles.h" />
     <ClInclude Include="Debugger\DebugStopMonitor.h" />
     <ClInclude Include="Debugger\DiskBreakpointMonitor.h" />
+    <ClInclude Include="Debugger\DiskCardContext.h" />
+    <ClInclude Include="Debugger\DiskCardMonitor.h" />
     <ClInclude Include="Debugger\DiskFieldTracker.h" />
     <ClInclude Include="Debugger\DiskLogicalMap.h" />
     <ClInclude Include="Debugger\DiskCallVector.h" />
@@ -2655,8 +2703,10 @@
     <ClInclude Include="Devices\Disk\FluxTrack.h" />
     <ClInclude Include="Devices\Disk\FluxBitView.h" />
     <ClInclude Include="Devices\Disk\DiskFieldFormat.h" />
+    <ClInclude Include="Devices\Disk\Rw18Format.h" />
     <ClInclude Include="Devices\Disk\SectorFieldWriter.h" />
     <ClInclude Include="Devices\Disk\SectorWrite.h" />
+    <ClInclude Include="Devices\Disk\Inspector\AddressDecoder.h" />
     <ClInclude Include="Devices\Disk\Inspector\FieldLocator.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\ApplePartitionMap.h" />
     <ClInclude Include="Devices\Disk\Inspector\Blocks\BlockComparison.h" />
@@ -2717,6 +2767,7 @@
     <ClInclude Include="Devices\Disk\Inspector\InspectorSearch.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackExport.h" />
     <ClInclude Include="Devices\Disk\Inspector\StandardTrackDecoder.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Rw18TrackDecoder.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackAnalysis.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackAnalyzer.h" />
     <ClInclude Include="Devices\Disk\Inspector\LatchFramer.h" />
@@ -2724,6 +2775,7 @@
     <ClInclude Include="Devices\Disk\DamagedMountReport.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2NibbleEngine.h" />
     <ClInclude Include="Machines\Apple2\Common\Disk2NibbleRecord.h" />
+    <ClInclude Include="Devices\Disk\FloppyDiskHistory.h" />
     <ClInclude Include="Devices\Disk\MountDiagnosis.h" />
     <ClInclude Include="Machines\Apple2\Common\NibbleImageCodec.h" />
     <ClInclude Include="Machines\Apple2\Common\TrackstarImageCodec.h" />
@@ -3076,6 +3128,10 @@
     <ClInclude Include="FileTypes\IigsFormats.h" />
     <ClInclude Include="FileTypes\OmfFile.h" />
     <ClInclude Include="FileTypes\CodeTracer.h" />
+    <ClInclude Include="FileTypes\CodeWalk6502.h" />
+    <ClInclude Include="FileTypes\ExecutionTrace.h" />
+    <ClInclude Include="FileTypes\SourceDisassembler.h" />
+    <ClInclude Include="FileTypes\DisassemblySyntax.h" />
     <ClInclude Include="FileTypes\Listing6502.h" />
     <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />
@@ -3174,6 +3230,8 @@
     <ClInclude Include="Seams\Win32DiskFileIo.h" />
     <ClInclude Include="Cli\DiskCommand.h" />
     <ClInclude Include="Cli\BasicCommand.h" />
+    <ClInclude Include="Cli\DisasmCommand.h" />
+    <ClInclude Include="Cli\DisasmCommandRunner.h" />
     <ClInclude Include="Cli\ArtifactWriter.h" />
     <ClInclude Include="Cli\ImageArtifactSink.h" />
     <ClInclude Include="Cli\As65Mode.h" />
@@ -3211,6 +3269,7 @@
     <ClInclude Include="Devices\Disk\DiskIoQueue.h" />
     <ClInclude Include="Devices\Disk\DriveStatus.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
+    <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
@@ -3333,6 +3392,7 @@
     <ClInclude Include="CassoLink\Session\ISiderReportLink.h" />
     <ClInclude Include="CassoLink\Session\ISiderReportOutput.h" />
     <ClInclude Include="CassoLink\Session\RawWriteArcs.h" />
+    <ClInclude Include="CassoLink\Session\FatTrackWrite.h" />
     <ClInclude Include="CassoLink\Session\RawWritePass.h" />
     <ClInclude Include="CassoLink\Session\RawWriteStream.h" />
     <ClInclude Include="CassoLink\Session\CassoLinkFullSend.h" />
@@ -3346,6 +3406,7 @@
     <ClInclude Include="DiskCheck\BootTitle.h" />
     <ClInclude Include="DiskCheck\BootSounds.h" />
     <ClInclude Include="DiskCheck\BootImage.h" />
+    <ClInclude Include="DiskCheck\UnemulatedHardware.h" />
     <ClInclude Include="DiskCheck\BootProbe.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendDisk.h" />
     <ClInclude Include="CassoLink\FullSend\FullSendManifest.h" />
@@ -3411,8 +3472,11 @@
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\HostTimeInput.h" />
     <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
     <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockFirmware.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
     <ClInclude Include="Machines\Apple2\Common\SlotRomPage.h" />
@@ -3474,11 +3538,13 @@
     <ClInclude Include="Devices\Printer\MeshBlob.h" />
     <ClInclude Include="Devices\Printer\MeshNormals.h" />
     <ClInclude Include="Devices\Printer\ObjMeshParser.h" />
+    <ClInclude Include="Devices\Printer\PrinterChromeModel.h" />
     <ClInclude Include="Devices\Printer\PrinterStatusModel.h" />
     <ClInclude Include="Devices\Printer\PrinterViewport.h" />
     <ClInclude Include="External\StbVorbisWrapper.h" />
     <ClInclude Include="External\stb_vorbis.c" />
     <ClInclude Include="Config\DiskInspectorPrefs.h" />
+    <ClInclude Include="Config\PrinterWindowPrefs.h" />
     <ClInclude Include="Config\IFileSystem.h" />
     <ClInclude Include="Config\BackgroundFileWriter.h" />
     <ClInclude Include="Config\Win32FileSystem.h" />
@@ -3719,13 +3785,24 @@
     <ClInclude Include="Ui\DiskInspector\PlatterRenderer.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterRingFeed.h" />
     <ClInclude Include="Ui\Printer3DScene.h" />
+    <ClInclude Include="Ui\PrinterPaperPath.h" />
+    <ClInclude Include="Ui\PrinterSceneModel.h" />
     <ClInclude Include="Ui\Scene\DeskScene.h" />
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />
     <ClInclude Include="Ui\Scene\DeskSceneFaceLabels.h" />
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
+    <ClInclude Include="Ui\Scene\SceneLighting.h" />
+    <ClInclude Include="Ui\Scene\SceneOrbit.h" />
     <ClInclude Include="Ui\Scene\FullscreenStripState.h" />
+    <ClInclude Include="Ui\PrinterChromeFocus.h" />
+    <ClInclude Include="Ui\PrinterFanfoldLayout.h" />
+    <ClInclude Include="Ui\PrinterFocusOrder.h" />
+    <ClInclude Include="Ui\PrinterGestureMap.h" />
     <ClInclude Include="Ui\PrinterPanel.h" />
+    <ClInclude Include="Ui\PrinterPlacement.h" />
+    <ClInclude Include="Ui\PrinterStatusBand.h" />
+    <ClInclude Include="Ui\PrinterToolbar.h" />
     <ClInclude Include="Ui\PrinterPaperView.h" />
     <ClInclude Include="Shell\DiskMenuRule.h" />
     <ClInclude Include="Shell\DiskPortChainRule.h" />
@@ -3868,6 +3945,8 @@
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
     <ClInclude Include="Machines\Apple2\Common\ReadEdges.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceCatalog.h" />
     <ClInclude Include="Core\SpscEventRing.h" />
@@ -3878,6 +3957,7 @@
     <ClInclude Include="Devices\Floppy35\IFloppy35EventSink.h" />
     <ClInclude Include="Devices\Floppy35\Floppy35EventRing.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceMedia.h" />
+    <ClInclude Include="Devices\BlockDevice\BlockWriteLog.h" />
     <ClInclude Include="Devices\BlockDevice\FileBlockSource.h" />
     <ClInclude Include="Devices\BlockDevice\IBlockSource.h" />
     <ClInclude Include="Devices\BlockDevice\MemoryBlockSource.h" />
@@ -3897,7 +3977,9 @@
     <ClInclude Include="Devices\BlockDevice\DriveTiming.h" />
     <ClInclude Include="Devices\BlockDevice\XebecS1410.h" />
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
+    <ClInclude Include="Devices\Floppy35\Woz35Codec.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
+    <ClInclude Include="Devices\Floppy35\Sony35DiskHistory.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\ISony35Disk.h" />
     <ClInclude Include="Devices\Floppy35\Sony35BlockDisk.h" />
@@ -3912,8 +3994,10 @@
     <ClInclude Include="Devices\Floppy35\UniDisk35Drive.h" />
     <ClInclude Include="Devices\Floppy35\LironCard.h" />
     <ClInclude Include="Devices\Floppy35\SmartPortHost.h" />
+    <ClInclude Include="Devices\Floppy35\CycleClock.h" />
+    <ClInclude Include="Devices\Floppy35\FloppyPhaseGate.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cSmartPort.h" />
-    <ClInclude Include="Machines\Apple2\Common\IDiskPortHook.h" />
+    <ClInclude Include="Machines\Apple2\Common\IDiskPort.h" />
     <ClInclude Include="Devices\Floppy35\Apple2cPlusDiskPort.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\Apple2cPlus.h" />
     <ClInclude Include="Machines\Apple2\Apple2cPlus\MigChip.h" />
@@ -3944,12 +4028,17 @@
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
     <None Include="Machines\Apple2\Common\CassoNsc.s" />
+    <None Include="Machines\Apple2\Common\MemoryExpansion.s" />
+    <None Include="Machines\Apple2\Common\ThunderClockFirmware.a65" />
   </ItemGroup>
   <ItemGroup>
     <!-- Casso's block firmware, embedded by AppleSources.targets as the
          CassoLink sources are. -->
     <CassoAppleSource Include="Devices\BlockDevice\CassoBlock.s">
       <Symbol>s_kCassoBlockSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="Machines\Apple2\Common\MemoryExpansion.s">
+      <Symbol>s_kMemoryExpansionSource</Symbol>
     </CassoAppleSource>
   </ItemGroup>
   <!--

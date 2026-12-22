@@ -84,14 +84,64 @@ public:
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"The screen changed and the drive stopped");
 
         //  The same boot, ended in a loop of disk nibbles, and in one that
-        //  reads the keyboard.
+        //  reads the keyboard or draws.
         booted.loopBytes = { 0xD5, 0xAA, 0xD5, 0xAA, 0xFF, 0xFF };
-        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::DidNotBoot, L"A short loop with no I/O");
-        Assert::AreEqual (std::string ("The program did not appear to be running valid code: it stopped in a short loop with no input or output."), reason);
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A short loop with no I/O");
+        Assert::AreEqual (std::string ("The program stopped in a short loop with no input or output, which often indicates a crash."), reason);
 
-        booted.loopBytes = { 0xAD, 0x00, 0xC0, 0x10, 0xFB };
+        booted.endIoAccesses = 1;
         Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that reads the keyboard");
+        booted.endIoAccesses  = 0;
+        booted.endVideoWrites = 1;
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A loop that draws");
+        booted.endVideoWrites = 0;
+
+        //  A finished program's JMP to itself at $62A0, and BRA and BNE to
+        //  itself.
+        booted.endPcs    = { 0x62A0, 0x62A0 };
+        booted.loopBytes = { 0x4C, 0xA0, 0x62 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A JMP to itself");
+        booted.loopBytes = { 0x80, 0xFE, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BRA to itself");
+        booted.loopBytes = { 0xD0, 0xFE, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Booted, L"A BNE to itself");
+        booted.loopBytes = { 0xD0, 0xFC, 0x00 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A BNE elsewhere");
+        booted.loopBytes = { 0x4C, 0xA3, 0x62 };
+        Assert::IsTrue (BootProbe::Judge (booted, limits, reason) == BootVerdict::Unclear, L"A JMP elsewhere");
+        booted.endPcs.clear();
         booted.loopBytes.clear();
+
+        //  The monitor's ERR, alone on a row or over the start of one,
+        //  and a program's ERROR message, which isn't it.
+        {
+            BootProbe::Trace  err      = booted;
+            BootProbe::Trace  overlaid = booted;
+            BootProbe::Trace  error    = booted;
+
+            err.rows      = { "@P{I^PI-l@P{", "ERR" };
+            overlaid.rows = { "ERR            APPLE ][" };
+            error.rows    = { "ERROR ON DISK -----40" };
+
+            Assert::IsTrue (BootProbe::Judge (err, limits, reason) == BootVerdict::DidNotBoot, L"The monitor's ERR");
+            Assert::IsTrue (BootProbe::Judge (overlaid, limits, reason) == BootVerdict::DidNotBoot, L"ERR over the start of a row");
+            Assert::IsTrue (BootProbe::Judge (error, limits, reason) == BootVerdict::Booted, L"A program's ERROR message");
+        }
+
+        //  A first sector of zeros, and a game's data disks.
+        {
+            BootProbe::Trace  zeros  = booted;
+            BootProbe::Trace  wiz    = booted;
+            BootProbe::Trace  player = booted;
+
+            zeros.rows  = { "               Apple //e", "", "0803-    A=01 X=60 Y=00 P=35 S=F9", "*" };
+            wiz.rows    = { "  BOOT FROM ANOTHER DISK" };
+            player.rows = { "        THIS IS A PLAYER DISK.", "     PLEASE INSERT THE MASTER DISK" };
+
+            Assert::IsTrue (BootProbe::Judge (zeros, limits, reason) == BootVerdict::NotBootable, L"A BRK in the first sector");
+            Assert::IsTrue (BootProbe::Judge (wiz, limits, reason) == BootVerdict::NotBootable, L"Wizardry V's data disk");
+            Assert::IsTrue (BootProbe::Judge (player, limits, reason) == BootVerdict::NotBootable, L"An Ultima III player disk");
+        }
 
         //  The same boot, ended on a nearly blank screen.
         booted.isBlank = true;
@@ -136,6 +186,47 @@ public:
         Assert::IsFalse (reason.empty(), L"Each verdict has a reason");
 
         Assert::AreEqual ("did-not-boot", BootProbe::GetVerdictName (BootVerdict::DidNotBoot));
+        Assert::AreEqual ("not-tested",   BootProbe::GetVerdictName (BootVerdict::NotTested));
+    }
+
+    //  The signs of a crash in a trace: instructions in the text page, the
+    //  stack pointer wrapping, undocumented opcodes and the boot ROM run
+    //  twice, each counted and each a crash in Judge at its rate.
+    TEST_METHOD (CountCrashSigns_CountsEachSign_AndJudgeReadsThem)
+    {
+        BootProbe::Limits          limits;
+        std::string                reason;
+        BootProbe::Trace           trace  = MakeTrace (100, 1, 11, 22, 40);
+        std::vector<CpuTraceStep>  steps;
+        auto                       legal  = [] (Byte opcode) { return opcode != 0x02 && opcode != 0x03; };
+
+
+
+        steps = { { 0x0400, 0xEA, 0x00 }, { 0x0401, 0xEA, 0xFF }, { 0x0402, 0x03, 0x00 }, { 0xC600, 0xA2, 0xF0 }, { 0x0800, 0xEA, 0xF0 } };
+        BootProbe::CountCrashSigns (steps, legal, trace);
+
+        Assert::AreEqual ((uint64_t) 5, trace.endSteps);
+        Assert::AreEqual ((uint64_t) 3, trace.endWildSteps);
+        Assert::AreEqual ((uint64_t) 3, trace.endStackWraps);
+        Assert::AreEqual ((uint64_t) 1, trace.endUndocumented);
+        Assert::AreEqual ((uint64_t) 1, trace.endBootRomEntries);
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::Booted, L"One of each is no crash");
+
+        trace.endBootRomEntries = 2;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"The boot ROM run twice");
+        Assert::AreEqual (std::string ("The machine restarted the boot over and over."), reason);
+        trace.endBootRomEntries = 0;
+
+        trace.endWildSteps = 5;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"Every instruction in the text page");
+        trace.endWildSteps = 0;
+
+        trace.endStackWraps = 16;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"The stack pointer wrapping over and over");
+        trace.endStackWraps = 0;
+
+        trace.endUndocumented = 64;
+        Assert::IsTrue (BootProbe::Judge (trace, limits, reason) == BootVerdict::DidNotBoot, L"Undocumented opcodes over and over");
     }
 
     //  DOS's I/O ERROR at the end of a boot is a disk DOS couldn't read, as a
@@ -157,8 +248,9 @@ public:
 
 
     //  A CP/M loader stops at the monitor after its message that no Z-80
-    //  card was found. The disk booted; Casso doesn't emulate the card.
-    TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_Booted)
+    //  card was found. Casso doesn't emulate the card, so the disk isn't
+    //  tested.
+    TEST_METHOD (Judge_ACpmLoaderWithNoZ80Card_IsNotTested)
     {
         BootProbe::Limits  limits;
         std::string        reason;
@@ -170,14 +262,15 @@ public:
         cpm.rows   = { "NO Z-80 CARD FOUND", "*" };
         crash.rows = { "", "*" };
 
-        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::Booted);
+        Assert::IsTrue (BootProbe::Judge (cpm, limits, reason) == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoZ80), reason);
         Assert::IsTrue (BootProbe::Judge (crash, limits, reason) == BootVerdict::DidNotBoot);
     }
 
 
     //  A GS/OS disk's boot code prints GS/OS REQUIRES APPLE IIGS HARDWARE
-    //  and loops. The disk booted; Casso doesn't emulate the IIgs.
-    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_Booted)
+    //  and loops. Casso doesn't emulate the IIgs, so the disk isn't tested.
+    TEST_METHOD (Judge_AGsOsDiskOnAnEightBitApple_IsNotTested)
     {
         BootProbe::Limits  limits;
         std::string        reason;
@@ -187,8 +280,8 @@ public:
 
         gsos.rows = { "", " GS/OS REQUIRES APPLE IIGS HARDWARE" };
 
-        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::Booted);
-        Assert::IsTrue (reason.find ("IIgs") != std::string::npos, TextEncoding::NarrowToWide (reason).c_str());
+        Assert::IsTrue (BootProbe::Judge (gsos, limits, reason) == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoIIgs), reason);
     }
 
 
@@ -327,6 +420,56 @@ public:
 
         Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
         Assert::IsTrue (slices < limits.slices / 4, std::format (L"ran {} slices", slices).c_str());
+    }
+
+
+    //  A boot that clears the screen and waits for a key ends on a blank
+    //  screen, which alone is unclear. The program reads the key typed at
+    //  the end and fills the screen, so it booted, and the report's screen
+    //  is the blank one from before the key.
+    TEST_METHOD (Probe_ThatWaitsForAKey_BootsAndKeepsTheScreenBeforeIt)
+    {
+        TestMachine        machine ("Apple2eEnhanced");
+        BootReport         report;
+        std::vector<Byte>  image (NibbleFormat::kImageByteSize, 0);
+        BootProbe::Limits  limits;
+        const Byte         code[] =
+        {
+            0x01,                   //  one sector to load
+            0xAD, 0xE8, 0xC0,       //  $801  LDA $C0E8, the slot 6 drive's motor off
+            0xA9, 0xA0,             //  $804  LDA #' '
+            0xA2, 0x00,             //  $806  LDX #0
+            0x9D, 0x00, 0x04,       //  $808  STA $400,X
+            0x9D, 0x00, 0x05,       //  $80B  STA $500,X
+            0x9D, 0x00, 0x06,       //  $80E  STA $600,X
+            0x9D, 0x00, 0x07,       //  $811  STA $700,X
+            0xE8,                   //  $814  INX
+            0xD0, 0xF1,             //  $815  BNE $808
+            0xAD, 0x00, 0xC0,       //  $817  LDA $C000
+            0x10, 0xFB,             //  $81A  BPL $817
+            0x8D, 0x10, 0xC0,       //  $81C  STA $C010
+            0xA9, 0xC1,             //  $81F  LDA #'A'
+            0xA2, 0x00,             //  $821  LDX #0
+            0x9D, 0x00, 0x04,       //  $823  STA $400,X
+            0x9D, 0x00, 0x05,       //  $826  STA $500,X
+            0x9D, 0x00, 0x06,       //  $829  STA $600,X
+            0x9D, 0x00, 0x07,       //  $82C  STA $700,X
+            0xE8,                   //  $82F  INX
+            0xD0, 0xF1,             //  $830  BNE $823
+            0x4C, 0x32, 0x08,       //  $832  JMP $832
+        };
+
+
+
+        std::copy (std::begin (code), std::end (code), image.begin());
+
+        limits.slices = 40;
+
+        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), image, DiskFormat::Dsk, limits, report));
+
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
+        Assert::AreEqual (std::string ("The program responded to a key press."), report.reason);
+        Assert::IsTrue (BootProbe::IsBlank (report.rows, report.isTextMode, report.frame), L"The screen from before the key");
     }
 
 

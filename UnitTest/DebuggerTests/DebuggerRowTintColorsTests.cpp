@@ -286,7 +286,7 @@ public:
         row[1].text = L"C28B";
         row[4].text = L"LDA KBD";
 
-        TracePane::AddColors (row, c);
+        TracePane::AddColors (row, TraceLayout::Casso, c);
 
         Assert::AreEqual (c.syntax.address, row[1].argb);
         Assert::AreEqual (c.syntax.symbol,  row[3].argb);

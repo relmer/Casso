@@ -268,9 +268,11 @@ public:
 
         Dispatch (IDM_DISK_WP2, "", target);
         Dispatch (IDM_DISK_WP1, "", target);
+        Dispatch (IDM_DISK_WP2, "5", target);
 
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 1"), target.calls[0]);
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 1"), target.calls[0]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 5 1"), target.calls[2], L"a second Disk II card");
     }
 
 
@@ -387,10 +389,12 @@ public:
 
         Dispatch (IDM_DISK_SALVAGE1, "", target);
         Dispatch (IDM_DISK_SALVAGE2, "", target);
+        Dispatch (IDM_DISK_SALVAGE2, "5", target);
 
-        Assert::AreEqual ((size_t) 2, target.calls.size());
-        Assert::AreEqual (std::string ("AssessSalvage 0"), target.calls[0]);
-        Assert::AreEqual (std::string ("AssessSalvage 1"), target.calls[1]);
+        Assert::AreEqual ((size_t) 3, target.calls.size());
+        Assert::AreEqual (std::string ("AssessSalvage 6 0"), target.calls[0]);
+        Assert::AreEqual (std::string ("AssessSalvage 6 1"), target.calls[1]);
+        Assert::AreEqual (std::string ("AssessSalvage 5 1"), target.calls[2], L"a second card's drive");
     }
 
 
@@ -398,12 +402,12 @@ public:
     {
         Notebook  target;
 
-        //  "<drive> <mediaId> <path>": the path is last and takes the rest of
-        //  the line, and the media id keeps all 64 bits.
-        Dispatch (IDM_DISK_SALVAGE_WRITE, "1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz", target);
+        //  "<slot> <drive> <mediaId> <path>": the path is last and takes the rest
+        //  of the line, and the media id keeps all 64 bits.
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "5 1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz", target);
 
         Assert::AreEqual ((size_t) 1, target.calls.size());
-        Assert::AreEqual (std::string ("WriteSalvagedCopy 1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz"),
+        Assert::AreEqual (std::string ("WriteSalvagedCopy 5 1 18446744073709551615 C:\\My Disks\\lost copy.salvaged.woz"),
                           target.calls[0]);
     }
 
@@ -412,9 +416,9 @@ public:
     {
         Notebook  target;
 
-        Dispatch (IDM_DISK_SALVAGE_WRITE, "one 7 C:\\x.woz", target);
-        Dispatch (IDM_DISK_SALVAGE_WRITE, "0 seven C:\\x.woz", target);
-        Dispatch (IDM_DISK_SALVAGE_WRITE, "0 7", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 one 7 C:\\x.woz", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 0 seven C:\\x.woz", target);
+        Dispatch (IDM_DISK_SALVAGE_WRITE, "6 0 7", target);
         Dispatch (IDM_DISK_SALVAGE_WRITE, "", target);
 
         Assert::IsTrue (target.calls.empty(), L"garbage is dropped, not guessed at");
@@ -685,9 +689,9 @@ private:
             calls.push_back (std::format ("SetDriveUserWriteProtect {} {}", drive, wp ? "on" : "off"));
         }
 
-        HRESULT  ToggleImageWriteProtect (int drive) override
+        HRESULT  ToggleImageWriteProtect (int slot, int drive) override
         {
-            calls.push_back (std::format ("ToggleImageWriteProtect {}", drive));
+            calls.push_back (std::format ("ToggleImageWriteProtect {} {}", slot, drive));
             return S_OK;
         }
 
@@ -702,11 +706,11 @@ private:
             calls.push_back (std::format ("ResolvePendingChange {} {} {} [{}] [{}]", slot, drive, action, questionPath, savePath));
         }
 
-        void     AssessSalvage (int drive) override { calls.push_back (std::format ("AssessSalvage {}", drive)); }
+        void     AssessSalvage (int slot, int drive) override { calls.push_back (std::format ("AssessSalvage {} {}", slot, drive)); }
 
-        void     WriteSalvagedCopy (int drive, uint64_t mediaId, const std::string & path) override
+        void     WriteSalvagedCopy (int slot, int drive, uint64_t mediaId, const std::string & path) override
         {
-            calls.push_back (std::format ("WriteSalvagedCopy {} {} {}", drive, mediaId, path));
+            calls.push_back (std::format ("WriteSalvagedCopy {} {} {} {}", slot, drive, mediaId, path));
         }
 
         void     InsertFloppy35 (int slot, int drive, const std::string & path) override
@@ -789,9 +793,9 @@ private:
         void     PauseDebugRun()     override { calls.push_back ("PauseDebugRun"); }
         void     RunDebugActions()   override { calls.push_back ("RunDebugActions"); }
 
-        void     SetDebugSoundMuted (int channel, bool isMuted) override
+        void     SetDebugSoundMuted (int slot, int channel, bool isMuted) override
         {
-            calls.push_back (std::format ("SetDebugSoundMuted {} {}", channel, isMuted ? "on" : "off"));
+            calls.push_back (std::format ("SetDebugSoundMuted {} {} {}", slot, channel, isMuted ? "on" : "off"));
         }
 
         void     SetDebugHeatMapHover (std::optional<Word> address) override

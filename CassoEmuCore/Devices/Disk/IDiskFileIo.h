@@ -90,6 +90,9 @@ public:
     //  disk; a store with no attributes takes it as done.
     virtual HRESULT  SetReadOnly   (const std::string & path, bool readOnly) { (void) path; (void) readOnly; return S_OK; }
 
+    //  The file's hidden attribute; a store with no attributes takes it as done.
+    virtual HRESULT  SetHidden     (const std::string & path, bool hidden) { (void) path; (void) hidden; return S_OK; }
+
     //  Replaces the target with the temporary in one step, so the target is
     //  either the old file or the new one. DurableCommit flushes the temporary
     //  first, so the new one's bytes survive a power cut.

@@ -80,6 +80,7 @@ public:
         UnwrittenRead,
         VideoLine,
         Beam,
+        UnstableOpcode,
         Count,
     };
 

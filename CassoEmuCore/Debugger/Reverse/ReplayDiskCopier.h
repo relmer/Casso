@@ -60,4 +60,5 @@ public:
 private:
     std::unordered_map<uint64_t, std::shared_ptr<const std::vector<Byte>>>  m_images;     // by medium
     std::shared_ptr<const std::vector<Byte>>                                m_blankSectorImage;
+    std::shared_ptr<const std::vector<Byte>>                                m_blankThirteenSectorImage;
 };

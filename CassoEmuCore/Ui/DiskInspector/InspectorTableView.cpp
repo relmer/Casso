@@ -281,6 +281,9 @@ void InspectorTableView::ShowRows()
             //  the difference color.
             cell.argb = (row.isDifferent && !line.empty()) ? (m_context.palette.colors.difference | 0xFF000000u) : 0;
 
+            //  A value the analysis found wrong is in the error color.
+            cell.argb = (line.size() < 32 && (row.badCells & (1u << line.size())) != 0) ? (m_context.palette.GetStateColor (SectorState::BadAddress) | 0xFF000000u) : cell.argb;
+
             //  A path is cut from its start, so the file's name at its end
             //  is visible.
             cell.elide = (text.size() > 2 && (text[1] == L':' || text.starts_with (L"\\\\"))) ? DxuiElide::PathHead : DxuiElide::None;

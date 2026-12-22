@@ -111,6 +111,7 @@ namespace DebuggerTests
             Assert::IsTrue   (ByteDialog::TryParseByte (L"7", value));
             Assert::AreEqual ((Byte) 0x07, value);
             Assert::IsFalse  (ByteDialog::TryParseByte (L"100", value), L"more than a byte");
+            Assert::IsFalse  (ByteDialog::TryParseByte (L"\uFF21\uFF19", value), L"full-width letters and digits are not hex");
             Assert::IsFalse  (ByteDialog::TryParseByte (L"", value));
             Assert::IsFalse  (ByteDialog::TryParseByte (L"zz", value));
         }

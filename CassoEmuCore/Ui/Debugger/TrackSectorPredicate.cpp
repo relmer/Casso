@@ -57,6 +57,7 @@ bool TrackSectorPredicate::TryParseDecimalQt (std::wstring_view tok, int & outQt
     {
         c = tok[i];
         CBR (c >= L'0' && c <= L'9');
+        CBR (whole <= kMaxWhole);
 
         whole = whole * 10 + (int) (c - L'0');
     }

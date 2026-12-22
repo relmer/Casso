@@ -279,13 +279,12 @@ bool BrkHandlers::IsInvalidOfLength (DebugSession & session, Byte opcode, int le
 //
 //  The length of an undocumented opcode, or 0 for a documented one.
 //
-//  An opcode the table executes but hides from the assembler (the stable
-//  NMOS undocumented opcodes, the 65C02's NOP fill) takes the length of its
+//  An opcode the table executes but hides from the assembler (the NMOS
+//  undocumented opcodes, the 65C02's NOP fill) takes the length of its
 //  addressing mode. Of the opcodes the table leaves undefined, those in
-//  column 2 are the NMOS JAMs, which halt the CPU and count as one byte. The
-//  rest are the unstable NMOS opcodes: they decode their operand the way the
-//  ALU instruction in the same row and column group does ($9B as $99, $AB
-//  as $A9), so they take that instruction's length.
+//  column 2 are the NMOS JAMs, which halt the CPU and count as one byte. Any
+//  other undefined opcode takes the length of the ALU instruction in the same
+//  row and column group ($9B as $99, $AB as $A9).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -621,6 +620,47 @@ void BrkHandlers::SetUnwritten (DebugSession & session, const DebugCommand & com
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrkHandlers::SetUnstable
+//
+//  BRKUNSTABLE [ON|OFF]: stop before an undocumented opcode of the NMOS 6502
+//  whose result varies between chips. Each form reports the setting. A 65C02
+//  doesn't have those opcodes, so ON is an error there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrkHandlers::SetUnstable (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    bool  isOn  = command.text == "ON";
+    bool  isOff = command.text == "OFF";
+
+
+
+    if (!isOn && !isOff && !command.text.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "BRKUNSTABLE takes ON or OFF.");
+        return;
+    }
+
+    if (isOn && !session.GetStops().HasUnstableOpcodes())
+    {
+        reply.SetError (CommandStatus::Error, "not available", "This machine's CPU has no unstable opcodes. Only an NMOS 6502 does.");
+        return;
+    }
+
+    if (isOn || isOff)
+    {
+        session.SetUnstableBreak (isOn);
+    }
+
+    reply.data = MessageData { { std::string ("Break on unstable opcode: ") + (session.GetStops().HasUnstableBreak() ? "on" : "off") } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrkHandlers::ReportUnwritten
 //
 //  The setting; whether the heat map knows which RAM has been written, which
@@ -690,4 +730,33 @@ bool BrkHandlers::IsBrkOn (const std::string & text)
     }
 
     return selector == kBrkSelector && isOn == true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrkHandlers::IsUnavailable
+//
+//  BRKUNSTABLE ON on a machine with a 65C02, in any case and spacing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrkHandlers::IsUnavailable (const DebugSession & session, const std::string & line)
+{
+    std::istringstream  words (line);
+    std::string         name;
+    std::string         setting;
+    std::string         extra;
+    bool                isLine = false;
+
+
+
+    words >> name >> setting >> extra;
+
+    isLine = SymbolTable::ToUpper (name) == "BRKUNSTABLE" && SymbolTable::ToUpper (setting) == "ON" && extra.empty();
+
+    return isLine && !session.GetStops().HasUnstableOpcodes();
 }

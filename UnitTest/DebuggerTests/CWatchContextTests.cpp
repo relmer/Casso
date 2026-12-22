@@ -233,6 +233,28 @@ namespace DebuggerTests
 
 
 
+        //  A caller's frame reads a register from what its call stored. The
+        //  live register is the called routine's, so it is no target for an
+        //  edit there; memory is.
+        TEST_METHOD (ACallersRegisterIsNotWritable)
+        {
+            Rig                                      rig;
+            CWatchFrame                              frame   = { .pc = kPc, .softStackPointer = kStack, .isOuter = true };
+            CWatchContext                            context (rig.target, rig.info, frame);
+            CVariableLocation                        split   = MakeLocation ({ MakeRegister (CRegisterMap::kDwarfA, 1), MakeAddress (0x20, 1) });
+            std::vector<std::optional<CByteTarget>>  targets;
+
+
+
+            context.GetByteTargets (split, 2, targets);
+
+            Assert::AreEqual ((size_t) 2, targets.size());
+            Assert::IsFalse  (targets[0].has_value(), L"the register");
+            Assert::IsTrue   (targets[1].has_value() && targets[1]->address == 0x20);
+        }
+
+
+
         TEST_METHOD (ConstantReadsAndIsNotWritable)
         {
             Rig                                      rig;

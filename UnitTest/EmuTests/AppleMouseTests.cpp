@@ -10,6 +10,7 @@
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Common/VideoTiming.h"
 #include "HResultAssert.h"
+#include "Debugger/Reverse/InputJournal.h"
 
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -314,6 +315,25 @@ public:
         advance (4000);                                   // next vblank onset
         Assert::AreEqual<Byte> (0x80, mouse.ReadVblInterrupt(), L"next onset re-latches");
         Assert::IsTrue (ic.IsAnyAsserted(), L"enabled + latched -> asserted");
+    }
+
+
+    //  The debugger's peek of $C063 has the guest's byte and adds nothing
+    //  to the input journal; the guest's read adds the change.
+    TEST_METHOD (Button_APeekIsNotJournaled)
+    {
+        AppleMouse    mouse;
+        InputJournal  journal;
+
+        journal.SetOn (true);
+        mouse.SetInputJournal (&journal);
+        mouse.SetButton (true);
+
+        Assert::AreEqual<Byte> (0x00, mouse.PeekButton());
+        Assert::AreEqual (journal.GetBeginIndex(), journal.GetEndIndex(), L"a peek is no input");
+
+        Assert::AreEqual<Byte> (0x00, mouse.ReadButton());
+        Assert::AreEqual (journal.GetBeginIndex() + 1, journal.GetEndIndex(), L"the guest's read is");
     }
 
 

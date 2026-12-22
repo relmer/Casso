@@ -58,6 +58,22 @@ public:
     }
 
 
+    //  Stop calls the hook first: a search through history is one command,
+    //  and the thread is joined only once it returns.
+    TEST_METHOD (StopCallsTheStoppingHookFirst)
+    {
+        CpuManager  cpu;
+        int         calls = 0;
+
+
+
+        cpu.SetStoppingHook ([&calls] { calls++; });
+        cpu.Stop();
+
+        Assert::AreEqual (1, calls);
+    }
+
+
     TEST_METHOD (PostCommand_WhilePaused_StillDispatches)
     {
         CpuManager         cpu;

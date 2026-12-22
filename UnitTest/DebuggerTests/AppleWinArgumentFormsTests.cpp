@@ -21,8 +21,8 @@ namespace DebuggerTests
     {
     public:
 
-        //  A decimal takes # and 0n, and hex only in WinDbg's syntax.
-        TEST_METHOD (Decimal_PrefixesBySyntax)
+        //  A decimal takes # and 0n; $ and 0x mark hex in every syntax.
+        TEST_METHOD (Decimal_Prefixes)
         {
             uint64_t  value = 0;
 
@@ -34,9 +34,10 @@ namespace DebuggerTests
             Assert::AreEqual ((uint64_t) 7, value);
             Assert::IsTrue  (AppleWinArgumentForms::TryParseDecimal ("0n12", value));
             Assert::AreEqual ((uint64_t) 12, value);
-            Assert::IsFalse (AppleWinArgumentForms::TryParseDecimal ("0x10", value));
-            Assert::IsTrue  (AppleWinArgumentForms::TryParseDecimal ("0x10", value, NumberSyntax::WinDbg));
+            Assert::IsTrue  (AppleWinArgumentForms::TryParseDecimal ("0x10", value));
             Assert::AreEqual ((uint64_t) 16, value);
+            Assert::IsTrue  (AppleWinArgumentForms::TryParseDecimal ("$20", value, NumberSyntax::GSSquared));
+            Assert::AreEqual ((uint64_t) 32, value);
             Assert::IsFalse (AppleWinArgumentForms::TryParseDecimal ("", value));
             Assert::IsFalse (AppleWinArgumentForms::TryParseDecimal ("12a", value));
         }
@@ -60,7 +61,7 @@ namespace DebuggerTests
             Assert::IsTrue  (AppleWinArgumentForms::IsNumberOrRange ("$300.3FF", NumberSyntax::AppleWin));
             Assert::IsTrue  (AppleWinArgumentForms::IsNumberOrRange ("0n10", NumberSyntax::AppleWin));
             Assert::IsTrue  (AppleWinArgumentForms::IsNumberOrRange ("0x300.0x3FF", NumberSyntax::WinDbg));
-            Assert::IsFalse (AppleWinArgumentForms::IsNumberOrRange ("0x300", NumberSyntax::AppleWin));
+            Assert::IsTrue  (AppleWinArgumentForms::IsNumberOrRange ("0x300", NumberSyntax::AppleWin));
             Assert::IsFalse (AppleWinArgumentForms::IsNumberOrRange ("COUT", NumberSyntax::AppleWin));
         }
 

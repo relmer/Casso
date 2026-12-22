@@ -104,6 +104,7 @@ public:
     DxuiComboBox                    & GetMachineDropdown    ()       { return m_machineDropdown; }
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
+    DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
     const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
@@ -170,6 +171,7 @@ private:
     static DxuiTreeCapabilityFlag  MapFlag             (CapabilityFlag flag);
     static std::wstring            Widen               (const std::string & narrow);
     void                           RebuildSerialPorts  (SettingsPanelState & state);
+    void                           RebuildMemory       (SettingsPanelState & state);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);
@@ -226,5 +228,10 @@ private:
     std::array<DxuiInfoTip, kMaxRunningCardRows>             m_runningTips;
     size_t                                                   m_runningRowsInUse     = 0;
     bool                                                     m_isRunningNoticeShown = false;
+
+    // The //c's memory expansion size: none, then each size.
+    DxuiLabel                                                m_memoryLabel;
+    DxuiComboBox                                             m_memoryDropdown;
+    bool                                                     m_showMemory = false;
 
 };

@@ -858,15 +858,13 @@ void DxuiTextLayout::AddPictureLines (int row, float widthPx, float pxPerDip)
 
 int DxuiTextLayout::GetFirstLineOfRow (int row) const
 {
-    for (size_t i = 0; i < m_lines.size(); i++)
-    {
-        if (m_lines[i].row == row)
-        {
-            return (int) i;
-        }
-    }
+    //  The lines are in row order, so the first of a row is found by
+    //  halving: the Find marks need the line of every match at each paint.
+    auto  first = std::lower_bound (m_lines.begin(), m_lines.end(), row, [] (const Line & line, int wanted) { return line.row < wanted; });
 
-    return -1;
+
+
+    return (first != m_lines.end() && first->row == row) ? (int) (first - m_lines.begin()) : -1;
 }
 
 

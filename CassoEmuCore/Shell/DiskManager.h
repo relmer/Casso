@@ -32,7 +32,7 @@ class IImageWatcher;
 //
 //  DiskManager
 //
-//  Owner of the slot-6 Disk II glue: scans the shell's owned-device
+//  Owner of the Disk II glue: scans the shell's owned-device
 //  list for the active controller, mounts/ejects through the
 //  DiskImageStore (which auto-flushes dirty images on Eject /
 //  SwitchMachine / PowerCycle / Shutdown), persists the per-machine
@@ -72,18 +72,19 @@ public:
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
 
-    //  The one floppy mount, for either medium. A 5.25-inch drive is slot 6's.
+    //  The one floppy mount, for either medium. A 5.25-inch drive is in slot 6,
+    //  or in a second Disk II card's slot.
     //  CPU thread, or the UI thread during Initialize before the CPU thread
     //  starts (MountCommandLineDisks); any other UI-thread caller goes
     //  through Mount.
     HRESULT  MountFloppy            (FloppyMedium medium, int slot, int drive, const std::string & path);
 
     //  A 5.25-inch mount with its file work on the disk store's I/O queue.
-    HRESULT  StartMountInSlot6      (int drive, const std::string & path);
+    HRESULT  StartFloppyMount       (int slot, int drive, const std::string & path);
 
-    //  The IDM_DISK_INSERTn mount: declined while the machine is behind live,
-    //  and otherwise StartMountInSlot6.
-    HRESULT  MountDiskForCommand    (int drive, const std::string & path);
+    //  An insert command's mount: declined while the machine is behind live,
+    //  and otherwise StartFloppyMount.
+    HRESULT  MountDiskForCommand    (int slot, int drive, const std::string & path);
 
     //  Called after any attempted mount, whatever started it: the command
     //  line, the picker, a machine switch, session restore. Every mount funnels
@@ -120,11 +121,11 @@ public:
     //  check made before every write is what has to carry the guarantee.
     void     InstallSharedImageSupport (bool watchDisabled);
 
-    void     EjectDiskInSlot6       (int drive);
+    void     EjectDisk              (int slot, int drive);
 
     //  After a declined insert or eject, the window closes the door it opened
     //  when the disk is in the drive.
-    void     RestoreDoor            (int drive);
+    void     RestoreDoor            (int slot, int drive);
 
     //  The one reaction to a disk changing in a bay, whoever caused it: a user
     //  mount or eject, a pick-up of an external change, a file that vanished.
@@ -140,7 +141,7 @@ public:
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
 
-    void     RemountSlot6Disks      ();
+    void     RemountDisks           ();
     void     MountCommandLineDisks  (const std::string & disk1Path,
                                      const std::string & disk2Path);
 
@@ -148,6 +149,10 @@ public:
     // command queue so the actual mount/eject runs on the CPU thread.
     HRESULT  Mount (int slot, int drive, const std::wstring & path);
     void     Eject (int slot, int drive);
+
+    // A drive on a card other than the main Disk II.
+    void     MountCardFloppy (int slot, int drive, const std::wstring & path);
+    void     EjectCardFloppy (int slot, int drive);
 
     void     UpdateDriveWidgets ();
 
@@ -172,17 +177,17 @@ public:
     static int64_t  GetNowMs ();
 
     // Applies the user's per-drive write-protect preference to a freshly
-    // mounted image. The backing file's writability is probed by the
-    // store's mount and reload jobs, and the image's embedded flag is set by
-    // its loader.
-    void     ApplyExternalWriteProtect (int drive);
+    // mounted image. The preference is for the main card's drives. The backing
+    // file's writability is probed by the store's mount and reload jobs, and
+    // the image's embedded flag is set by its loader.
+    void     ApplyExternalWriteProtect (int slot, int drive);
 
     // Write-protects the mounted image (the WOZ flag, or the read-only
     // attribute for formats with no flag), or write-enables it by clearing
     // whichever of the two are set. Ends by re-probing the file and
     // re-applying the external state, so every indicator reflects reality
     // whether the change stuck or failed.
-    HRESULT  ToggleImageWriteProtect (int drive);
+    HRESULT  ToggleImageWriteProtect (int slot, int drive);
 
     //  Called on the CPU thread with the notice text once a write-protect
     //  change has been carried out in full. DiskManager owns no UI, so the
@@ -204,26 +209,35 @@ private:
                                 bool hasController, int64_t nowMs);
 
     //  OnBayChange's door and sound.
-    void     PlayBayChangeEffects (int drive, BayChange change, bool suppressFx);
+    void     PlayBayChangeEffects (int slot, int drive, BayChange change, bool suppressFx);
+
+    //  Swaps the disks in a second Disk II card's drives for the ones the
+    //  machine had last.
+    void                MountSecondCardDisks ();
+
+    //  The sound source for a drive: the drive's for the main card, and the
+    //  card's for a second one. Null without audio.
+    Disk2AudioSource *  FindDriveAudio       (int slot, int drive);
 
     //  MountDiskForCommand's report of an insert declined behind live.
-    void     DeclineBehindLiveInsert (int drive, const std::string & path);
+    void     DeclineBehindLiveInsert (int slot, int drive, const std::string & path);
 
     //  A write-protect toggle's state from step to step while its file work
     //  is posted.
     struct WriteProtectToggle
     {
-        int                 drive       = 0;
-        uint64_t            imageId     = 0;
-        std::string         path;
-        std::wstring        wide;
-        DiskFormat          format      = DiskFormat::Dsk;
-        bool                imageFlag   = false;
-        bool                isReadOnly  = false;
-        bool                isDenied    = false;
-        bool                isCompleted = false;
-        HRESULT             hr          = S_OK;
-        WriteProtectChange  plan;
+        int                   slot        = 6;
+        int                   drive       = 0;
+        uint64_t              imageId     = 0;
+        std::string           path;
+        std::wstring          wide;
+        WriteProtectFlagKind  flagKind    = WriteProtectFlagKind::None;
+        bool                  imageFlag   = false;
+        bool                  isReadOnly  = false;
+        bool                  isDenied    = false;
+        bool                  isCompleted = false;
+        HRESULT               hr          = S_OK;
+        WriteProtectChange    plan;
     };
 
     //  ToggleImageWriteProtect's steps after the attribute's read.
@@ -232,6 +246,7 @@ private:
     void     SetWriteProtectFlag      (const std::shared_ptr<WriteProtectToggle> & job);
     void     FinishWriteProtectToggle (const std::shared_ptr<WriteProtectToggle> & job);
     bool     IsToggledDiskInDrive     (const WriteProtectToggle & job);
+
     //  What follows an attempted mount, whichever way it went.
     void     CompleteMount (FloppyMountReport report);
 
@@ -269,6 +284,7 @@ private:
 
     bool                     m_coldBootMountWindow  = true;
     bool                     m_programmaticRemount  = false;
+    bool                     m_isSwitchEject        = false;
 
     DriveStatusPublisher                m_statusPublisher;
     std::function<void ()>              m_statusWake;

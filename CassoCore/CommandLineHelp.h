@@ -64,7 +64,7 @@ public:
     //  line UNDER the rule now, the way each command's block describes itself,
     //  rather than as a heading two lines wide that no underline could match.
     static constexpr const char *  kExampleLeadIn =
-        "  The whole loop from source to a program running in the emulator:";
+        "  From source code to a bootable disk:";
 
     //  The prefix a chosen style writes its flags with. One place, because the
     //  help writes flags in dozens of sentences and a style decided in each of
@@ -99,6 +99,7 @@ public:
     //  The whole general page, banner included.
     static std::string  BuildGeneralHelp (const std::string & banner, char flagPrefix);
     static std::string  BuildBasicHelp   (const std::string & banner, char flagPrefix);
+    static std::string  BuildDisasmHelp  (const std::string & banner, char flagPrefix);
 
     //  The widest line BuildEmulatorHelp will produce.
     //
@@ -135,4 +136,15 @@ public:
     static std::string  WrapToColumns (const std::string & text,
                                        const std::string & indent,
                                        size_t              columns);
+
+private:
+    //  One mode on the general page: its command line and what it does.
+    struct UsageRow
+    {
+        CommandLineOptions::Subcommand     mode;
+        const char                       * commandLine;
+        const char                       * description;
+    };
+
+    static std::span<const UsageRow>  GetUsageRows();
 };

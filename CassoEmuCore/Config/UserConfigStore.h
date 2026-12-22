@@ -305,6 +305,11 @@ private:
         const JsonValue & defaultArr,
         bool              slotArray);
 
+    static void  AddShippedCardChanges (
+        const JsonValue         & currentArr,
+        const JsonValue         & defaultArr,
+        std::vector<JsonValue>  & delta);
+
     static bool  IsObjectArray (const JsonValue & v);
 
     // One DiffJson step for a key present in BOTH current and defaults.

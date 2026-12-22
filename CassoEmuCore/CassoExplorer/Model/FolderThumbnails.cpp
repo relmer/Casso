@@ -121,6 +121,25 @@ void FolderThumbnails::RemoveWindow (HWND window)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FolderThumbnails::SetFrontWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FolderThumbnails::SetFrontWindow (HWND window)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    m_front = window;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FolderThumbnails::SweepFolder
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -331,6 +350,56 @@ int FolderThumbnails::GetRank (const std::wstring & folder) const
     }
 
     return rank;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FolderThumbnails::GetLevel
+//
+//  The active tab is the front window's. Before a window is in front, or
+//  after it closes, every window's active tab counts.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BootQueue::Level FolderThumbnails::GetLevel (const std::wstring & path) const
+{
+    std::lock_guard  lock (m_lock);
+    std::wstring     folder      = std::filesystem::path (path).parent_path().wstring();
+    bool             isKnown     = IsCassoLocked (folder);
+    bool             hasFront    = m_windows.contains (m_front);
+    bool             isFront     = false;
+    bool             isSelected  = false;
+    bool             isInActive  = false;
+
+
+
+    for (const auto & [window, tabs] : m_windows)
+    {
+        isFront = !hasFront || window == m_front;
+
+        if (isFront && IsSameFolder (tabs.activeSelected, path))
+        {
+            return BootQueue::Level::SelectedActive;
+        }
+
+        isSelected = isSelected
+                  || IsSameFolder (tabs.activeSelected, path)
+                  || std::any_of (tabs.othersSelected.begin(), tabs.othersSelected.end(), [&path] (const std::wstring & other) { return IsSameFolder (other, path); });
+
+        isInActive = isInActive
+                  || (isFront && (IsSameFolder (tabs.active, folder) || (isKnown && tabs.casso == ThumbnailTabs::CassoNode::Active)));
+    }
+
+    if (isSelected)
+    {
+        return BootQueue::Level::Selected;
+    }
+
+    return isInActive ? BootQueue::Level::ActiveTab : BootQueue::Level::Other;
 }
 
 

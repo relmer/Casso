@@ -102,6 +102,11 @@ public:
     bool      DoesStateMatch    (size_t index, const std::vector<Byte> & state);
     HRESULT   TruncateAfter     (uint64_t cycle);
     HRESULT   DropAfterPosition (uint64_t position);
+    bool      TryDropOldestGroup()                                 { return m_arena.TryDropOldestGroup(); }
+
+    //  The next keyframe is stored whole and begins a group, so the ones
+    //  before it can be dropped.
+    void      EndGroup          ()                                 { m_isGroupEnding = true; }
     void      MarkNewestBoundary()                                 { m_arena.GetNewestInfo().isBoundary = true; }
     void      MarkNewestGap     (uint64_t gapStart);
     void      SetNewestActivity (const StretchActivity & activity) { m_arena.GetNewestInfo().activity = activity; }
@@ -138,8 +143,9 @@ private:
     KeyframeSettings                                     m_settings;
     KeyframeArena                                        m_arena;
     KeyframePackQueue                                    m_packQueue;
-    uint64_t                                             m_nextDueCycle = 0;
-    WallClock                                            m_wallClock    = &ReadWallClock;
+    uint64_t                                             m_nextDueCycle  = 0;
+    WallClock                                            m_wallClock     = &ReadWallClock;
+    bool                                                 m_isGroupEnding = false;
 
     //  Each owner's drop listener, in the order they were set.
     std::vector<std::pair<const void *, DropListener>>   m_dropListeners;

@@ -231,12 +231,19 @@ void MachineDebugTarget::ConfigureBankMap (
 //  MachineDebugTarget::ClearHeatMap
 //
 //  After a machine switch the CPU that held the map is gone; the new bus is
-//  given back its pages and the map is forgotten.
+//  given back its pages and the map is forgotten. A state loaded into the
+//  same machine has the same CPU, so its sinks are taken off the map.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineDebugTarget::ClearHeatMap()
 {
+    bool  isConnected = m_heat.IsOn() && TryConnectHeatMap (m_host, nullptr);
+
+
+
+    IGNORE_RETURN_VALUE (isConnected, false);
+
     m_host.GetMemoryBus().SetAllPagesWatched (false);
     m_heatHistory.OnMapStopped();
     m_heat.Stop();
@@ -655,20 +662,7 @@ void MachineDebugTarget::GetSoftSwitches (std::vector<SoftSwitch> & switches) co
 
 bool MachineDebugTarget::TryGetExpansionRomSlot (int & slot) const
 {
-    const Apple2eMmu       * mmu = m_host.GetMmu();
-    const ExpansionRomBus  * bus = m_host.GetRefs().expansionRomBus;
-
-
-
-    slot = 0;
-
-    if (mmu != nullptr && !mmu->GetCxxxRouter()->HasExternalSlots())
-    {
-        return false;
-    }
-
-    slot = (bus != nullptr) ? bus->GetSelectedSlot() : 0;
-    return true;
+    return m_view.TryGetExpansionRomSlot (slot);
 }
 
 
@@ -876,13 +870,28 @@ TapeDeck * MachineDebugTarget::GetTapeDeck()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::GetDiskBays
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> MachineDebugTarget::GetDiskBays() const
+{
+    return m_host.GetStorage().GetDiskBays();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::SetDiskEventSink
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineDebugTarget::SetDiskEventSink (IDisk2EventSink * sink)
+void MachineDebugTarget::SetDiskEventSink (int bay, IDisk2EventSink * sink)
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 
@@ -902,9 +911,9 @@ void MachineDebugTarget::SetDiskEventSink (IDisk2EventSink * sink)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::TryGetDiskState (DebugDiskState & state) const
+bool MachineDebugTarget::TryGetDiskState (int bay, DebugDiskState & state) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
     DiskImage        * disk       = nullptr;
 
 
@@ -943,9 +952,9 @@ bool MachineDebugTarget::TryGetDiskState (DebugDiskState & state) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord() const
+const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord (int bay) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 
@@ -962,9 +971,9 @@ const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::PeekDiskNibbles (int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const
+bool MachineDebugTarget::PeekDiskNibbles (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 
@@ -1125,14 +1134,15 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 //  MachineDebugTarget::GetMachineInfo
 //
 //  The machine's name, its devices' bus registers, the card and ROM file in
-//  each slot that is turned on, the system ROM's file, and slot 6's two drives, with an empty entry for an empty
-//  drive. A machine with no Disk II controller has no drives.
+//  each slot that is turned on, the system ROM's file, and each Disk II
+//  card's two drives, with an empty entry for an empty drive. A machine
+//  with no Disk II controller has no drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
 {
-    static constexpr int    kDiskSlot = 6;
+    static constexpr int    kDiskSlot = DebugMachineInfo::kMainDiskSlot;
     const std::wstring    & name      = m_host.GetCurrentMachineName();
     const DiskImageStore  & disks     = m_host.GetDiskStore();
     DebugMachineInfo        info;
@@ -1169,6 +1179,14 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
     for (int drive = 0; drive < DiskBayTable::kDriveCount; ++drive)
     {
         info.disks.push_back (disks.IsMounted (kDiskSlot, drive) ? disks.GetSourcePath (kDiskSlot, drive) : std::string());
+    }
+
+    for (int bay : GetDiskBays())
+    {
+        for (int drive = 0; bay != kDiskSlot && drive < DiskBayTable::kDriveCount; ++drive)
+        {
+            info.secondCardDisks.push_back ({ bay, drive, disks.IsMounted (bay, drive) ? disks.GetSourcePath (bay, drive) : std::string() });
+        }
     }
 
     return info;
@@ -1287,23 +1305,22 @@ std::vector<const IDiagnosticsProvider *> MachineDebugTarget::GetDiagnosticsProv
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineDebugTarget::TryGetMockingboardBase
+//  MachineDebugTarget::GetMockingboardBases
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::TryGetMockingboardBase (Word & base) const
+std::vector<Word> MachineDebugTarget::GetMockingboardBases() const
 {
-    const MockingboardCard  * card = m_host.GetRefs().mockingboard;
+    std::vector<Word>  bases;
 
 
 
-    if (card == nullptr)
+    for (const MockingboardCard * card : m_host.GetRefs().mockingboards)
     {
-        return false;
+        bases.push_back (card->GetStart());
     }
 
-    base = card->GetStart();
-    return true;
+    return bases;
 }
 
 

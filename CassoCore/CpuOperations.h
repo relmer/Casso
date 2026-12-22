@@ -77,6 +77,24 @@ public:
     static void RotateRightAndAdd    (Cpu & cpu, Word effectiveAddress);
     static void IncrementAndSubtract (Cpu & cpu, Word effectiveAddress);
 
+    // NMOS undocumented immediate opcodes and LAS.
+    static void AndToCarry           (Cpu & cpu, Byte operand);
+    static void AndAndShiftRight     (Cpu & cpu, Byte operand);
+    static void AndAndRotateRight    (Cpu & cpu, Byte operand);
+    static void SubtractFromAAndX    (Cpu & cpu, Byte operand);
+    static void AndWithStackPointer  (Cpu & cpu, Byte operand);
+    static void AndXWithUnstableA    (Cpu & cpu, Byte operand);
+    static void LoadAXWithUnstableA  (Cpu & cpu, Byte operand);
+
+    // NMOS undocumented stores that AND with the address's high byte.
+    static void StoreAXAndHighByte   (Cpu & cpu, Word effectiveAddress);
+    static void StoreXAndHighByte    (Cpu & cpu, Word effectiveAddress);
+    static void StoreYAndHighByte    (Cpu & cpu, Word effectiveAddress);
+    static void SetSpAndStore        (Cpu & cpu, Word effectiveAddress);
+
+    // Where those stores write, and the byte they write there.
+    static Word GetHighByteStore     (Byte value, Word effectiveAddress, Byte index, Byte & stored);
+
     // 65C02 (CMOS) operations.
     static void StoreZero             (Cpu & cpu, Word effectiveAddress);
     static void TestAndSetBits        (Cpu & cpu, Word effectiveAddress);
@@ -93,6 +111,14 @@ public:
 
 
 private:
+    // What ANE and LXA OR into A. On a real NMOS 6502 the value depends on the
+    // individual chip, and $00, $FF and $EE are all common. The result is the
+    // same on every chip when the operand is 0 or A is $FF. This is the value
+    // the Tom Harte SingleStepTests vectors use.
+    static constexpr Byte  kUnstableConstant = 0xEE;
+
+    static void StoreAndHighByte   (Cpu & cpu, Byte value, Word effectiveAddress, Byte index);
+
     // Bills the extra cycles a TAKEN branch costs. Call before moving PC.
     static void ChargeBranchCycles    (Cpu & cpu, Word target);
 };

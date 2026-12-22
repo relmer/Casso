@@ -160,8 +160,9 @@ bool WatchpointTable::TrySetEnabled (int id, bool enabled)
     {
         if (entry.id == id)
         {
-            entry.enabled = enabled;
-            isFound       = true;
+            entry.enabled         = enabled;
+            entry.isFailureLogged = false;
+            isFound               = true;
         }
     }
 
@@ -294,6 +295,27 @@ void WatchpointTable::NoteLog (const Watchpoint & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WatchpointTable::NoteFailure
+//
+//  Written once until the breakpoint is enabled again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WatchpointTable::NoteFailure (Watchpoint & entry, const std::string & error)
+{
+    if (!error.empty() && !entry.isFailureLogged)
+    {
+        entry.isFailureLogged = true;
+        m_logs.push_back (BreakpointTable::FormatFailure (entry.id, entry.condition.text, error));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WatchpointTable::AddCopy
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -304,8 +326,9 @@ int WatchpointTable::AddCopy (const Watchpoint & entry)
 
 
 
-    copy.id   = m_nextId++;
-    copy.hits = 0;
+    copy.id              = m_nextId++;
+    copy.hits            = 0;
+    copy.isFailureLogged = false;
 
     m_entries.push_back (copy);
     Publish();
@@ -447,6 +470,7 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
         {
             bool                    isInRange = touch.address >= entry.first && touch.address <= entry.last;
             std::optional<int32_t>  conditionValue;
+            std::string             error;
 
 
 
@@ -455,8 +479,9 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
                 continue;
             }
 
-            if (!IsConditionMet (entry.condition, touch.address, std::nullopt, conditionValue))
+            if (!IsConditionMet (entry.condition, touch.address, std::nullopt, conditionValue, error))
             {
+                NoteFailure (entry, error);
                 continue;
             }
 
@@ -498,6 +523,7 @@ bool WatchpointTable::TryMatchBefore (Word pc, const AccessPrediction & predicti
 bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 {
     std::optional<int32_t>  conditionValue;
+    std::string             error;
 
 
 
@@ -514,7 +540,7 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
                 continue;
             }
 
-            if (IsConditionMet (entry.condition, touch.address, std::nullopt, conditionValue))
+            if (IsConditionMet (entry.condition, touch.address, std::nullopt, conditionValue, error))
             {
                 return true;
             }
@@ -537,6 +563,7 @@ bool WatchpointTable::IsStopBefore (const AccessPrediction & prediction) const
 bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access) const
 {
     std::optional<int32_t>  conditionValue;
+    std::string             error;
 
 
 
@@ -551,7 +578,7 @@ bool WatchpointTable::IsStopOnAccess (Word address, Byte value, BusAccess access
             continue;
         }
 
-        if (IsConditionMet (entry.condition, address, value, conditionValue))
+        if (IsConditionMet (entry.condition, address, value, conditionValue, error))
         {
             return true;
         }
@@ -703,6 +730,7 @@ void WatchpointTable::OnWatchedAccess (Word address, Byte value, BusAccess acces
     WatchAccess             watched        = (access == BusAccess::Read) ? WatchAccess::Read : WatchAccess::Write;
     std::optional<Byte>     replaced       = (access == BusAccess::Write) ? previous : std::nullopt;
     std::optional<int32_t>  conditionValue;
+    std::string             error;
     int                     hitId          = 0;
     bool                    isHit          = false;
     bool                    isSuppressed   = IsSuppressed (address);
@@ -736,8 +764,9 @@ void WatchpointTable::OnWatchedAccess (Word address, Byte value, BusAccess acces
             continue;
         }
 
-        if (!IsConditionMet (entry.condition, address, value, conditionValue))
+        if (!IsConditionMet (entry.condition, address, value, conditionValue, error))
         {
+            NoteFailure (entry, error);
             continue;
         }
 
@@ -856,16 +885,18 @@ bool WatchpointTable::IsConditionMet (
     const Expression        & condition,
     Word                      address,
     std::optional<Byte>       value,
-    std::optional<int32_t>  & conditionValue) const
+    std::optional<int32_t>  & conditionValue,
+    std::string             & error) const
 {
     conditionValue.reset();
+    error.clear();
 
     if (condition.IsEmpty())
     {
         return true;
     }
 
-    return m_context != nullptr && ConditionContext::IsMet (condition, *m_context, address, value, conditionValue);
+    return m_context != nullptr && ConditionContext::IsMet (condition, *m_context, address, value, conditionValue, error);
 }
 
 

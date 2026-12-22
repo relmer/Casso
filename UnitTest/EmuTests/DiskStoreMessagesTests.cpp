@@ -115,7 +115,7 @@ public:
                                           DiskFormat::Dsk, 800 * 1024));
         wstring  woz   = DiskStoreMessages::FormatMountFailureMessage (
                              "C:\\disks\\Big.woz",
-                             DiagnosisOf (MountFailure::WozNot525,
+                             DiagnosisOf (MountFailure::Not525,
                                           DiskFormat::Woz, 1000));
 
 

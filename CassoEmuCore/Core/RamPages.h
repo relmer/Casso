@@ -15,10 +15,12 @@ class StateWriter;
 //
 //  Saves one RAM buffer so that reverse execution's keyframe saves copy only
 //  the pages written since the last one. The buffer is split into chunks of
-//  a few pages; a sharing save hands each chunk over as an immutable segment
-//  (see StateWriter::WriteShared), the same one every save shares until a
-//  page of the chunk is written, so a save copies only the chunks written
-//  since the save before it. Any other save writes the bytes as they are.
+//  a few pages. A buffer of megabytes takes larger chunks (Attach), since a
+//  long list of chunks costs a save more time than copying the bytes does. In
+//  a sharing save each chunk is an immutable segment (see
+//  StateWriter::WriteShared), the same one every save shares until a page of
+//  the chunk is written, so a save copies only the chunks written since the
+//  save before it. Any other save writes the bytes as they are.
 //
 //  Writes are noticed through one written flag per 256-byte page. The bus
 //  sets them for every store it makes into the buffer once the buffer is
@@ -47,7 +49,7 @@ public:
                RamPages  (const RamPages &) = delete;
     RamPages & operator= (const RamPages &) = delete;
 
-    void       Attach         (MemoryBus * bus, const Byte * data, size_t size);
+    void       Attach         (MemoryBus * bus, const Byte * data, size_t size, size_t chunkPages = kChunkPages);
     void       Detach         ();
     void       OnBusDestroyed ();
 
@@ -65,11 +67,12 @@ private:
     std::shared_ptr<std::vector<Byte>>  TakeChunkBuffer () const;
     bool                                IsChunkWritten  (size_t chunk) const;
 
-    MemoryBus                                                * m_bus      = nullptr;
-    const Byte                                               * m_data     = nullptr;
-    size_t                                                     m_size     = 0;
+    MemoryBus                                                * m_bus        = nullptr;
+    const Byte                                               * m_data       = nullptr;
+    size_t                                                     m_size       = 0;
+    size_t                                                     m_chunkPages = kChunkPages;
     mutable std::vector<Byte>                                  m_written;              // one flag per page
     mutable std::vector<Chunk>                                 m_chunks;               // what the last sharing save shared
     mutable std::vector<std::shared_ptr<std::vector<Byte>>>    m_pool;
-    mutable size_t                                             m_poolNext = 0;
+    mutable size_t                                             m_poolNext   = 0;
 };

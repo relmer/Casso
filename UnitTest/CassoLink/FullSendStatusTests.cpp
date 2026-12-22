@@ -608,6 +608,35 @@ public:
 
 
 
+    //  An image renamed in Casso Explorer takes its new name at once: in its
+    //  disk done, the drive's heading, and the activity lines, where a longer
+    //  name that begins with it is left alone. A boot result under the old
+    //  name is set in the renamed row.
+    TEST_METHOD (ARenamedImage_TakesItsNewNameEverywhere)
+    {
+        Rig                      rig;
+        FullSendSnapshot         snapshot;
+
+
+
+        rig.status.Begin();
+        rig.SendDisk (1, 1, false);
+        rig.status.SetTitle (2, "0001.dsk", std::string());
+        rig.status.AddLine ("Disk 0001 is 0001.dsk. 0001.dsk.bak and 0001.dsks are others.", 1);
+
+        rig.status.RenameFile ("0001.dsk", "Karateka.dsk");
+        rig.status.SetBoot    ("0001.dsk", FullSendManifest::kBootBooted);
+
+        snapshot = rig.status.GetSnapshot();
+
+        Assert::AreEqual (std::string ("Karateka.dsk"), snapshot.disks[0].row.file);
+        Assert::AreEqual (std::string (FullSendManifest::kBootBooted), snapshot.disks[0].row.boot, L"the boot result finds the renamed row");
+        Assert::AreEqual (std::string ("Karateka.dsk"), snapshot.drives[1].title);
+        Assert::AreEqual (std::string ("Disk 0001 is Karateka.dsk. 0001.dsk.bak and 0001.dsks are others."), snapshot.lines.back().text);
+    }
+
+
+
     //  An activity line has the drive it's about, 0 for the session.
     TEST_METHOD (AnActivityLine_HasItsDrive)
     {

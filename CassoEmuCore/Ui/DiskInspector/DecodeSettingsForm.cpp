@@ -47,6 +47,7 @@ bool DecodeSettingsForm::TryBuildRange (DecodeRange & outRange, std::wstring & o
     range.checks.isAddressChecksumOn = checkAddress;
     range.checks.isDataChecksumOn    = checkData;
     range.checks.isEpilogueOn        = checkEpilogues;
+    range.checks.isRw18On            = decodeRw18;
 
     if (isValid)
     {
@@ -90,6 +91,7 @@ DecodeSettingsForm DecodeSettingsForm::MakeFrom (const DecodeSettings & settings
             form.checkAddress     = range.checks.isAddressChecksumOn;
             form.checkData        = range.checks.isDataChecksumOn;
             form.checkEpilogues   = range.checks.isEpilogueOn;
+            form.decodeRw18       = range.checks.isRw18On;
         }
     }
 

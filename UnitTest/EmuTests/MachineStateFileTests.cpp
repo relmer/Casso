@@ -4,6 +4,7 @@
 #include "Devices/RomDevice.h"
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
@@ -215,7 +216,7 @@ public:
 
         before = ReverseSessionRig::Save (target);
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state from other ROM images must not load");
         Assert::AreEqual (std::string ("different ROM images"), error.label);
         Assert::IsTrue (before == ReverseSessionRig::Save (target), L"and the machine is unchanged");
@@ -330,7 +331,7 @@ public:
 
         Assert::IsTrue (diskId != 0 && otherId != 0, L"both drives hold a disk before the load");
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state cut short inside its section must not load");
         Assert::AreEqual (std::string ("state not loaded"), error.label);
 
@@ -378,7 +379,7 @@ public:
         image = store.GetImage (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive);
         image->WriteBit (0, 0, (uint8_t) (image->ReadBit (0, 0) ^ 1));
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
 
         AssertFailed (hr, L"the state is not loaded");
         Assert::AreEqual (std::string ("disk not saved"), error.label);
@@ -437,7 +438,7 @@ public:
         Assert::IsFalse (sounds[ReverseSessionRig::kDiskDrive].IsDiskPresent(), L"drive 1's sound source has no disk present before the load");
         Assert::IsTrue  (sounds[kOtherDrive].IsDiskPresent(),                   L"and drive 2's has one");
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state cut short inside its section must not load");
 
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
@@ -535,6 +536,246 @@ public:
     }
 
 
+    //  Every bay's file identity and unflushed flag, with Disk II cards in two
+    //  slots, are read back as they were at the save.
+    TEST_METHOD (EachDiskIsSavedWithItsFileIdentity)
+    {
+        constexpr int          kOtherSlot = 5;
+        constexpr int64_t      kModified  = 1234567890123;
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        ImageIdentity          first;
+        ImageIdentity          second;
+        std::vector<Byte>      bytes;
+        std::vector<Byte>      raw (NibbleFormat::kImageByteSize, 0);
+        MachineStateContents   contents;
+        MachineStateError      error;
+        HRESULT                hr         = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        first.recorded           = true;
+        first.stamp.sizeBytes    = raw.size();
+        first.stamp.modifiedUnix = kModified;
+
+        second                    = first;
+        second.stamp.modifiedUnix = kModified + 1;
+
+        hr = machine.GetDiskStore().MountFromBytes (kOtherSlot, 1, "C:\\Disks\\other.dsk", DiskFormat::Dsk, raw);
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        machine.GetDiskStore().GetSharedState (kOtherSlot, 1)->Mount (first);
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (second);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+        machine.GetDiskStore().GetImage (kOtherSlot, 1)->MarkDirty();
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        Assert::AreEqual<size_t> (2, contents.disks.size(), L"a disk in each of two slots");
+        Assert::AreEqual (kOtherSlot, contents.disks[0].slot);
+        Assert::IsTrue   (contents.disks[0].identity.Matches (first), L"slot 5's file identity");
+        Assert::IsTrue   (contents.disks[0].hasUnflushedWrites, L"slot 5 had writes not in its file");
+        Assert::AreEqual (6, contents.disks[1].slot);
+        Assert::IsTrue   (contents.disks[1].identity.Matches (second), L"slot 6's file identity");
+        Assert::IsFalse  (contents.disks[1].hasUnflushedWrites, L"slot 6 had none");
+    }
+
+
+    //  Every disk format is read back, and a format past the last is a damaged
+    //  file.
+    TEST_METHOD (EveryDiskFormatIsReadBack)
+    {
+        constexpr int          kFormatCount = static_cast<int> (DiskFormat::Count);
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        std::vector<Byte>      bytes;
+        MachineStateContents   contents;
+        MachineStateContents   parsed;
+        MachineStateError      error;
+        HRESULT                hr           = S_OK;
+        int                    format       = 0;
+
+
+
+        Prepare (machine, log, true);
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        for (format = 0; format <= kFormatCount; format++)
+        {
+            contents.disks[0].format = static_cast<DiskFormat> (format);
+
+            hr = MachineStateFile::Parse (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), parsed, error);
+
+            Assert::AreEqual (format < kFormatCount, SUCCEEDED (hr), std::format (L"disk format {}", format).c_str());
+        }
+    }
+
+
+    TEST_METHOD (AThirteenSectorDiskIsRestored)
+    {
+        constexpr Byte      kFill   = 0x5A;
+        TestMachine         machine ("Apple2e");
+        FileLog             log;
+        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize, kFill);
+        std::vector<Byte>   bytes;
+        std::vector<Byte>   restored;
+        DiskImageStore    & store   = machine.GetDiskStore();
+        HRESULT             hr      = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        hr = store.MountFromBytes (6, 1, "C:\\Disks\\dos32.d13", DiskFormat::D13, sectors);
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        bytes = Build (machine);
+        store.Eject (6, 1);
+        Load (machine, bytes);
+
+        Assert::IsTrue (store.IsMounted (6, 1));
+
+        hr = store.GetImage (6, 1)->Serialize (restored);
+        AssertSucceeded (hr, L"Serialize");
+        Assert::IsTrue (sectors == restored, L"the disk's sectors");
+    }
+
+
+    //  A payload section from before the identity fields loads, with no
+    //  identity for its disk.
+    TEST_METHOD (AVersionTwoPayloadLoadsWithNoFileIdentity)
+    {
+        constexpr uint16_t     kVersionTwo = 2;
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        ImageIdentity          identity;
+        std::vector<Byte>      bytes;
+        std::vector<Byte>      versionTwo;
+        MachineStateContents   contents;
+        MachineStateError      error;
+        HRESULT                hr          = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        identity.recorded = true;
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (identity);
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+        Assert::IsTrue (contents.disks[0].identity.recorded);
+
+        versionTwo = Assemble (MachineStateFile::kFormatVersion, kVersionTwo, contents);
+
+        hr = MachineStateFile::Parse (versionTwo, contents, error);
+        AssertSucceeded (hr, L"a version 2 payload parses");
+        Assert::AreEqual<size_t> (1, contents.disks.size());
+        Assert::IsFalse (contents.disks[0].identity.recorded,  L"with no file identity");
+        Assert::IsFalse (contents.disks[0].hasUnflushedWrites, L"and no unflushed flag");
+
+        Load (machine, versionTwo);
+    }
+
+
+    //  The guest's writes were flushed before the save, so the loaded disk has
+    //  nothing to flush, although its bits differ from the ones a mount of the
+    //  same bytes makes.
+    TEST_METHOD (AFlushedDiskHasNothingToFlushAfterALoad)
+    {
+        TestMachine           machine ("Apple2e");
+        FileLog               log;
+        ImageIdentity         identity;
+        std::vector<Byte>     bytes;
+
+
+
+        Prepare (machine, log, true);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
+
+        identity.recorded = true;
+
+        machine.GetDiskStore().SetIdentityReader ([identity] (const std::string &) { return identity; });
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (identity);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+
+        bytes = Build (machine);
+        Load (machine, bytes);
+        Assert::IsFalse (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"every write was in the file at the save");
+
+        machine.GetDiskStore().GetImage (6, 0)->MarkDirty();
+
+        bytes = Build (machine);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+        Load (machine, bytes);
+        Assert::IsTrue (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"a write was missing from the file at the save");
+    }
+
+
+    //  The image file changed after the save. A state the user loaded puts up
+    //  a question about it, and the resume of an automatic state doesn't.
+    TEST_METHOD (OnlyAUserLoadAsksAboutAChangedFile)
+    {
+        static constexpr StateLoadKind  kKinds[] = { StateLoadKind::LoadedByUser, StateLoadKind::AutomaticResume };
+
+
+
+        for (StateLoadKind kind : kKinds)
+        {
+            TestMachine            machine   ("Apple2e");
+            DiskImageStore       & store     = machine.GetDiskStore();
+            FileLog                log;
+            ImageIdentity          saved;
+            ImageIdentity          changed;
+            std::vector<Byte>      bytes;
+            MachineStateContents   contents;
+            MachineStateError      error;
+            int64_t                nowMs     = 0;
+            int                    questions = 0;
+            int                    expected  = kind == StateLoadKind::LoadedByUser ? 1 : 0;
+            HRESULT                hr        = S_OK;
+
+
+
+            Prepare (machine, log, false);
+
+            saved.recorded             = true;
+            changed                    = saved;
+            changed.stamp.modifiedUnix = saved.stamp.modifiedUnix + 1;
+
+            store.SetClock   ([&nowMs] () { return nowMs; });
+            store.SetAskSink ([&questions] (int, int, const ChangePrompt &) { questions++; return true; });
+            store.GetSharedState (6, 0)->Mount (saved);
+
+            bytes = Build (machine);
+            hr    = MachineStateFile::Parse (bytes, contents, error);
+            AssertSucceeded (hr, L"Parse");
+
+            log.pattern = s_kChangedPattern;
+            store.SetIdentityReader ([changed] (const std::string &) { return changed; });
+
+            hr = MachineStateFile::Apply (machine, contents, kind, error);
+            AssertSucceeded (hr, L"Apply");
+
+            nowMs += MountedImageState::kQuietPeriodMs;
+            store.GetChangeMonitor().ApplyPendingReload();
+
+            Assert::AreEqual (expected, questions);
+        }
+    }
+
+
     //  A payload section newer than this build reads is a newer format, not a
     //  damaged file.
     TEST_METHOD (ANewerPayloadSectionIsANewerFormat)
@@ -604,7 +845,7 @@ public:
         Prepare (target, targetLog, true);
         before = ReverseSessionRig::Save (target);
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH), hr, L"a newer device section must not load");
         Assert::AreEqual (std::string ("newer state format"), error.label);
         Assert::IsTrue   (before == ReverseSessionRig::Save (target), L"the failed load put the machine back as it was");
@@ -929,11 +1170,13 @@ private:
 
     //  A state file built field by field from contents, at the given format
     //  and section versions: from section version 2 on, with the save time
-    //  and thumbnail, and from format version 3 on, compressed, as
+    //  and thumbnail, from section version 3 on, with each disk's file identity
+    //  and unflushed flag, and from format version 3 on, compressed, as
     //  contracts/machine-state-file.md lays them out.
     static std::vector<Byte> Assemble (uint16_t formatVersion, uint16_t payloadVersion, const MachineStateContents & contents)
     {
         constexpr uint16_t  kFirstWithThumbnail = 2;
+        constexpr uint16_t  kFirstWithIdentity  = 3;
         constexpr uint16_t  kFirstCompressed    = 3;
         StateWriter         payload;
         SnapshotCompressor  compressor (COMPRESS_ALGORITHM_MSZIP);
@@ -963,6 +1206,14 @@ private:
             payload.WriteBytes  (reinterpret_cast<const Byte *> (disk.path.data()), disk.path.size());
             payload.WriteUInt32 (static_cast<uint32_t> (disk.image.size()));
             payload.WriteBytes  (disk.image.data(), disk.image.size());
+
+            if (payloadVersion >= kFirstWithIdentity)
+            {
+                payload.WriteBool   (disk.identity.recorded);
+                payload.WriteUInt64 (disk.identity.stamp.sizeBytes);
+                payload.WriteUInt64 (static_cast<uint64_t> (disk.identity.stamp.modifiedUnix));
+                payload.WriteBool   (disk.hasUnflushedWrites);
+            }
         }
 
         payload.WriteUInt32 (static_cast<uint32_t> (contents.machineState.size()));
@@ -1064,7 +1315,7 @@ private:
 
         if (SUCCEEDED (hr))
         {
-            hr = MachineStateFile::Apply (machine, contents, error);
+            hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, error);
         }
 
         return hr;

@@ -34,6 +34,8 @@ void DiskTrackSnapshot::Capture (const DiskImage & disk, const DiskTrackSnapshot
     m_userWriteProtected  = disk.m_userWriteProtected;
     m_quarterTrackMap     = disk.m_quarterTrackMap;
     m_isWriteCenter       = disk.m_isWriteCenter;
+    m_fileReadOnly        = disk.m_fileReadOnly;
+    m_fileNoPermission    = disk.m_fileNoPermission;
 
     m_tracks.assign (trackCount, Track());
 
@@ -126,6 +128,8 @@ HRESULT DiskTrackSnapshot::Restore (DiskImage & disk) const
     disk.m_dirty               = m_dirty;
     disk.m_imageWriteProtected = m_imageWriteProtected;
     disk.m_userWriteProtected  = m_userWriteProtected;
+    disk.m_fileReadOnly        = m_fileReadOnly;
+    disk.m_fileNoPermission    = m_fileNoPermission;
 
 Error:
     return hr;

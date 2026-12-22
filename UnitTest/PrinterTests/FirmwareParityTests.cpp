@@ -63,35 +63,58 @@ namespace FirmwareParityTests
 
             Assert::IsFalse (isPascalFirmware,
                              L"the printer card must not claim the Pascal 1.1 protocol");
-            Assert::AreEqual ((Byte) 0x4C, s_kParallelFirmwareBytes[0],
-                              L"$Cn00 is still JMP (the CSW output entry)");
+            Assert::AreEqual ((Byte) 0x18, s_kParallelFirmwareBytes[0], L"$Cn00 is CLC, then BCC to OUTPUT");
+            Assert::AreEqual ((Byte) 0x90, s_kParallelFirmwareBytes[1], L"$Cn00 is CLC, then BCC to OUTPUT");
         }
 
 
-        // Loads the embedded firmware at the slot-1 ROM page, marks the card
-        // ready, and enters OUTPUT the way COUT does (JMP $C100 with the
+        // The first and last slots a card can be in, and the most steps one
+        // character takes.
+        static constexpr int   kFirstSlot    = 1;
+        static constexpr int   kLastSlot     = 7;
+        static constexpr int   kStepCap      = 400;
+        static constexpr Byte  kCallerX      = 0x5A;
+        static constexpr Byte  kCallerY      = 0xA5;
+        static constexpr Word  kSharedSlot   = 0x07F8;
+        static constexpr Byte  kSharedValue  = 0xC3;
+        static constexpr Byte  kStackPointer = 0xFF;
+
+
+        static Word GetDataPort (int slot)
+        {
+            return (Word) (0xC080 + slot * 0x10);
+        }
+
+
+        // Loads the embedded firmware at the slot's ROM page, marks the card
+        // ready, and enters OUTPUT the way COUT does (JMP $Cn00 with the
         // character in A). Runs to the RTS sentinel with a hard step cap so a
         // runaway fails instead of hanging. Returns the step count.
-        static int RunOutput (TestCpu & cpu, Byte character, int cap = 400)
+        static int RunOutput (TestCpu & cpu, Byte character, int slot = kFirstSlot, Byte interruptDisable = 0)
         {
-            int  steps = 0;
+            Word  romBase = (Word) (0xC000 + slot * 0x100);
+            int   steps   = 0;
+
+
 
             cpu.InitForTest();
 
             for (size_t i = 0; i < sizeof (s_kParallelFirmwareBytes); i++)
             {
-                cpu.Poke ((Word) (s_kParallelFirmwareOrigin + i), s_kParallelFirmwareBytes[i]);
+                cpu.Poke ((Word) (romBase + i), s_kParallelFirmwareBytes[i]);
             }
 
-            cpu.Poke (0xC091, 0x83);        // slot-1 status port: ready (bit 7 set)
-            cpu.RegSP() = 0xFF;
+            cpu.Poke (kSharedSlot, kSharedValue);
+            cpu.Poke ((Word) (GetDataPort (slot) + 1), 0x83);   // status port: ready (bit 7 set)
+            cpu.RegSP() = kStackPointer;
             cpu.DoPushWord (0x7FFF);        // RTS returns here + 1 == 0x8000
             cpu.RegA()  = character;
-            cpu.RegX()  = 0x5A;            // sentinel: the COUT contract preserves X
-            cpu.RegY()  = 0xA5;            // ... and Y
-            cpu.RegPC() = (Word) s_kParallelFirmwareOrigin;
+            cpu.RegX()  = kCallerX;        // the COUT contract preserves X
+            cpu.RegY()  = kCallerY;        // ... and Y
+            cpu.RegPC() = romBase;
+            cpu.Status().flags.interruptDisable = interruptDisable;
 
-            while (cpu.RegPC() != 0x8000 && steps < cap)
+            while (cpu.RegPC() != 0x8000 && steps < kStepCap)
             {
                 cpu.Step();
                 steps++;
@@ -101,12 +124,62 @@ namespace FirmwareParityTests
         }
 
 
+        // Every slot: the character is written to that slot's data port, a CR
+        // adds a line feed, and A, X, Y, the stack pointer, and the interrupt
+        // flag come back with the caller's values.
+        TEST_METHOD (OutputWorksInEverySlot)
+        {
+            static constexpr Byte  kCharacters[] = { 0xC1, 0x8D, 0x0D };
+
+            for (int slot = kFirstSlot; slot <= kLastSlot; slot++)
+            {
+                for (Byte character : kCharacters)
+                {
+                    for (Byte interruptDisable : { (Byte) 0, (Byte) 1 })
+                    {
+                        TestCpu       cpu;
+                        int           steps   = RunOutput (cpu, character, slot, interruptDisable);
+                        Byte          latched = (character == 0xC1) ? character : (Byte) 0x0A;
+                        std::wstring  where   = std::format (L"slot {}, character ${:02X}", slot, character);
+
+
+
+                        Assert::IsTrue   (steps < kStepCap, (where + L": returns").c_str());
+                        Assert::AreEqual (latched, cpu.Peek (GetDataPort (slot)), (where + L": data port").c_str());
+                        Assert::AreEqual (character, cpu.RegA(), (where + L": A").c_str());
+                        Assert::AreEqual (kCallerX, cpu.RegX(), (where + L": X").c_str());
+                        Assert::AreEqual (kCallerY, cpu.RegY(), (where + L": Y").c_str());
+                        Assert::AreEqual (kStackPointer, cpu.RegSP(), (where + L": stack pointer").c_str());
+                        Assert::AreEqual ((int) interruptDisable, (int) cpu.Status().flags.interruptDisable, (where + L": interrupt flag").c_str());
+                    }
+                }
+            }
+        }
+
+
+        // The 80-column firmware and other cards use $07F8, and a program's
+        // input is in the buffer at $0200 while it prints.
+        TEST_METHOD (OutputPreservesSharedMemory)
+        {
+            TestCpu  cpu;
+
+            RunOutput (cpu, 0xC1, kLastSlot);
+
+            Assert::AreEqual (kSharedValue, cpu.Peek (kSharedSlot), L"$07F8 has the caller's value");
+
+            for (Word address = 0x0200; address < 0x0300; address++)
+            {
+                Assert::AreEqual ((Byte) 0, cpu.Peek (address), L"the input buffer is not written");
+            }
+        }
+
+
         TEST_METHOD (OutputLatchesCharacterAndReturnsCleanly)
         {
             TestCpu  cpu;
             int      steps = RunOutput (cpu, 0xC1);   // 'A' | high bit
 
-            Assert::IsTrue    (steps < 400, L"OUTPUT must terminate -- no runaway");
+            Assert::IsTrue    (steps < kStepCap, L"OUTPUT must terminate -- no runaway");
             Assert::AreEqual  ((Byte) 0xC1, cpu.Peek (0xC090), L"character latched to the slot-1 data port");
             Assert::AreEqual  ((Byte) 0xC1, cpu.RegA(),       L"A (the character) preserved for COUT");
         }
@@ -136,7 +209,7 @@ namespace FirmwareParityTests
             TestCpu  cpu;
             int      steps = RunOutput (cpu, 0x8D);   // CR (high bit)
 
-            Assert::IsTrue   (steps < 400, L"the CR + LF path must terminate");
+            Assert::IsTrue   (steps < kStepCap, L"the CR + LF path must terminate");
             Assert::AreEqual ((Byte) 0x0A, cpu.Peek (0xC090), L"LF written to the data port after the CR");
             Assert::AreEqual ((Byte) 0x8D, cpu.RegA(),       L"the CR character is preserved for COUT");
         }

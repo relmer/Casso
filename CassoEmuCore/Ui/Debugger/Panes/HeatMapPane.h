@@ -129,6 +129,7 @@ private:
     void  SaveOptions    (const HeatMapOptions & options);
     void  SetBarEntries  (bool isCumulative);
     void  ApplyGoTo      (const DebuggerViewSnapshot & snapshot);
+    void  ShowAddress    (Word address);
     bool  IsFetched      (Word address) const;
 
     IDebuggerWindowHost * const                & m_windowHost;

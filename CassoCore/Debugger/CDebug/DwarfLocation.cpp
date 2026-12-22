@@ -71,7 +71,7 @@ HRESULT DwarfLocation::Reduce (
             continue;
         }
 
-        ReducePiece (segment, (uint32_t) op.operand, piece);
+        ReducePiece (segment, (uint32_t) std::min (op.operand, (uint64_t) CValueBytes::kMaxSize), piece);
         out.pieces.push_back (piece);
         segment.clear();
     }
@@ -472,7 +472,8 @@ const CLocationExpression * DwarfLocation::FindExpression (const CVariableLocati
 //  Read
 //
 //  The value's bytes from each piece in turn. A location of one piece covers
-//  the whole value. Bytes past the last piece are optimized out.
+//  the whole value. Bytes past the last piece are optimized out, and the
+//  bytes of a piece past the end of the value are not read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -482,16 +483,19 @@ HRESULT DwarfLocation::Read (
     const ICLocationContext    & context,
     CValueBytes                & out)
 {
-    HRESULT  hr       = S_OK;
-    bool     isSingle = expression.pieces.size() == 1 && expression.pieces[0].size == 0;
+    HRESULT   hr        = S_OK;
+    bool      isSingle  = expression.pieces.size() == 1 && expression.pieces[0].size == 0;
+    uint32_t  remaining = 0;
 
 
 
     out = CValueBytes();
+    CBR (size <= CValueBytes::kMaxSize);
 
     for (const CLocationPiece & piece : expression.pieces)
     {
-        hr = ReadPiece (piece, isSingle ? size : piece.size, context, out);
+        remaining = size - (uint32_t) out.bytes.size();
+        hr        = ReadPiece (piece, isSingle ? size : std::min (piece.size, remaining), context, out);
         CHR (hr);
     }
 
@@ -759,7 +763,8 @@ bool DwarfLocation::TryApply (
 
 
 
-    if ((isBinary && stack.size() < kBinaryArity) || (isUnary && stack.empty()) || stack.size() >= kMaxStack)
+    if ((isBinary && stack.size() < kBinaryArity) || (isUnary && stack.empty()) || stack.size() >= kMaxStack ||
+        (op.opcode == DW_OP_deref_size && op.operand > kU64Bytes))
     {
         return false;
     }

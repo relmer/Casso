@@ -66,17 +66,18 @@ const BayStatus & DriveStatus::GetBay (int slot, int drive) const
 //
 //  GetActivity
 //
-//  Slot 6's drive, or no activity for a drive out of range.
+//  No activity for a slot or drive out of range, or a slot with no card.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const DriveActivity & DriveStatus::GetActivity (int drive) const
+const DriveActivity & DriveStatus::GetActivity (int slot, int drive) const
 {
-    bool  isValid = drive >= 0 && drive < DiskBayTable::kDriveCount;
+    bool  isValid = slot  >= 0 && slot  < DiskBayTable::kSlotCount &&
+                    drive >= 0 && drive < DiskBayTable::kDriveCount;
 
 
 
-    return isValid ? m_activity[drive] : s_kNoActivity;
+    return isValid ? m_activity[slot * DiskBayTable::kDriveCount + drive] : s_kNoActivity;
 }
 
 

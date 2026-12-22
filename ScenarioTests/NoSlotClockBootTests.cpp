@@ -289,13 +289,7 @@ public:
 
     TEST_METHOD (Apple2PlusWithLanguageCard_BootsWithoutAClock)
     {
-        TestMachine  machine ("Apple2Plus", [] (MachineConfig & config)
-                              {
-                                  InternalDevice  lc;
-
-                                  lc.type = kpszLanguageCardDevice;
-                                  config.internalDevices.push_back (lc);
-                              });
+        TestMachine  machine ("Apple2Plus");
 
 
 

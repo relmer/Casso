@@ -327,6 +327,11 @@ bool SymbolTable::TryResolve (const std::string & name, Word & address, SymbolTa
 //
 //  SymbolTable::TryFindNearestName
 //
+//  The name at the address, or the nearest one below it and the distance in
+//  hex. A built-in name below the firmware is a memory location or a soft
+//  switch and not a routine, so code past one is not labeled from it:
+//  $0820 is not MSLOT+$28.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SymbolTable::TryFindNearestName (Word address, Word maxBack, std::string & name) const
@@ -338,9 +343,14 @@ bool SymbolTable::TryFindNearestName (Word address, Word maxBack, std::string & 
 
     for (int back = 0; back <= (int) maxBack && back <= (int) address; back++)
     {
-        if (TryFindName ((Word) (address - back), found, table))
+        bool  isFound = TryFindName ((Word) (address - back), found, table);
+        bool  isData  = back > 0 && table == SymbolTableId::Main && address - back < kFirstFirmware;
+
+
+
+        if (isFound && !isData)
         {
-            name = (back == 0) ? found : std::format ("{}+{}", found, back);
+            name = (back == 0) ? found : std::format ("{}+${:X}", found, back);
             return true;
         }
     }

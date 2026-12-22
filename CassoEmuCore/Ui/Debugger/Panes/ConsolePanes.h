@@ -2,11 +2,10 @@
 
 #include "Ui/Debugger/CommandCompletion.h"
 #include "Ui/Debugger/ConsoleHistory.h"
-#include "Ui/Debugger/PaneBarSlot.h"
+#include "Ui/Debugger/Panes/CommandModeBar.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 
 class DebuggerPaneFrame;
-class ToolbarLabelEntry;
 class TraceFindProgress;
 
 
@@ -229,62 +228,6 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  ConsoleModeBar
-//
-//  The console's toolbar, in the breakpoints pane's style: a static "Mode:"
-//  label, then the mode the console reads, which the memory Address box
-//  follows too, as a drop-down reading the mode in force, and Find.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-class ConsoleModeBar
-{
-public:
-    using ModeChoice = std::pair<CommandMode, const wchar_t *>;
-
-    static constexpr int  kDialectEntry = 1;
-
-    explicit ConsoleModeBar (const DebuggerPaneParts & parts);
-    ~ConsoleModeBar();
-
-    ConsoleModeBar (const ConsoleModeBar &)             = delete;
-    ConsoleModeBar & operator= (const ConsoleModeBar &) = delete;
-
-    PaneBarSlot        & GetSlot        () { return m_bar; }
-    const PaneBarSlot  & GetSlot        () const { return m_bar; }
-    std::wstring         GetModeText    () const { return m_dialect->label; }
-
-    void                 Create         () { m_bar.Create(); }
-    void                 Configure      ();
-
-    //  The modes, the one in force checked. Built again before the drop-down
-    //  opens and when the mode changes, since the rows have the check they
-    //  were built with.
-    void                 SetMenus       ();
-
-    //  The modes in the drop-down's order, alphabetical by label; a mode's
-    //  label; the command box's prompt in a mode; and a mode's help
-    //  command.
-    static const std::vector<ModeChoice>  & GetModeChoices ();
-    static std::wstring                     GetModeLabel   (const wchar_t * mode);
-    static std::wstring                     GetPromptText  (CommandMode mode);
-    static std::wstring                     GetHelpCommand (CommandMode mode);
-
-private:
-    IPaneBars                           & m_paneBars;
-    IPaneCommands                       & m_paneCommands;
-    const LatestSnapshot                & m_latest;
-    PaneBarSlot                           m_bar;
-    std::unique_ptr<ToolbarLabelEntry>    m_label;
-    std::shared_ptr<DxuiCommand>          m_dialect;
-};
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  ConsolePane
 //
 //  The console: its mode bar over its text over its command line.
@@ -299,7 +242,7 @@ public:
 
     ConsoleOutput                  & GetOutput      () { return m_output; }
     CommandLine                    & GetCommandLine () { return m_commandLine; }
-    ConsoleModeBar                 & GetModeBar     () { return m_modeBar; }
+    CommandModeBar                 & GetModeBar     () { return m_modeBar; }
     DebuggerPaneFrame              * GetFrame       () const { return m_frame.get(); }
 
     const std::wstring             & GetId          () const override;
@@ -327,7 +270,7 @@ public:
 private:
     ConsoleOutput                         m_output;
     CommandLine                           m_commandLine;
-    ConsoleModeBar                        m_modeBar;
+    CommandModeBar                        m_modeBar;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     std::shared_ptr<TraceFindProgress>    m_findProgress;   // HISTORY FIND's, from the last snapshot
 };

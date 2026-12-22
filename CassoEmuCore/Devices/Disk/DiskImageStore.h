@@ -9,6 +9,7 @@
 #include "Devices/Disk/DiskIoQueue.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Disk/MountedImageState.h"
+#include "Devices/Disk/StateLoadKind.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
@@ -97,9 +98,13 @@ public:
     void                        PowerCycle                ();
 
     //  A machine state's disk back in its bay, built from the bytes the state
-    //  has rather than read from path (see DiskMounter).
+    //  has rather than read from path. savedIdentity is the file's identity at
+    //  the save, or a default one for an older state (see DiskMounter).
     HRESULT                     MountRestored             (int slot, int drive, const string & path,
-                                                           DiskFormat fmt, const vector<Byte> & bytes);
+                                                           DiskFormat fmt, const vector<Byte> & bytes,
+                                                           const ImageIdentity & savedIdentity = ImageIdentity(),
+                                                           bool hasUnflushedWrites = false,
+                                                           StateLoadKind kind = StateLoadKind::LoadedByUser);
 
     //  Reverse execution keeps guest writes in memory while it records: the
     //  disk is machine state then, and the file is written only by an eject,
@@ -290,6 +295,6 @@ private:
     ExternalChangeMonitor       m_changeMonitor  { m_bays, m_hooks, m_files, m_flusher, m_changeActions };
     BayWatchRegistry            m_watches        { m_bays, m_hooks, m_changeMonitor };
     RetainedMedia               m_media          { m_bays, m_watches, *this };
-    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, *this };
+    DiskMounter                 m_mounter        { m_bays, m_hooks, m_files, m_flusher, m_salvager, m_watches, m_media, m_changeMonitor, *this, *this };
     string                      m_emptyPath;
 };

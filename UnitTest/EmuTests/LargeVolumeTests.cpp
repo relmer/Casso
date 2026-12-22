@@ -1,5 +1,6 @@
 #include "Pch.h"
 #include "../EhmTestHelper.h"
+#include "Woz35Builder.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -8,6 +9,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
+#include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/DiskImageSession.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -348,6 +350,97 @@ public:
         AssertSucceeded (VolumeImage::Load (file, "disk.2mg", sectors, report));
         Assert::IsTrue (sectors == volume);
     }
+
+    //  800K ProDOS volume in a 3.5-inch WOZ image reads as the same blocks a
+    //  .po of it has.
+    TEST_METHOD (Load_ReadsA35InchWozAsBlocks)
+    {
+        vector<Byte>        volume = MakeVolume (k800KBlocks);
+        vector<Byte>        file   = Woz35Builder::Build (volume);
+        vector<Byte>        sectors;
+        SectorDecodeReport  report;
+
+
+
+        AssertSucceeded (VolumeImage::Load (file, "disk.woz", sectors, report));
+        Assert::IsTrue (sectors == volume);
+        Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::ProDos);
+    }
+
+
+    //  A changed block goes into the image, and the tracks without one stay
+    //  as they were captured.
+    TEST_METHOD (Save_A35InchWoz_ChangesOnlyTheBlocksTrack)
+    {
+        constexpr size_t  kBlock        = 512;
+        constexpr size_t  kChangedBlock = 700;
+
+        std::vector<Byte>   blocks (1600 * kBlock);
+        std::vector<Byte>   woz;
+        std::vector<Byte>   edited;
+        std::vector<Byte>   saved;
+        std::vector<Byte>   reread;
+        SectorDecodeReport  report;
+        std::string         reason;
+        DiskImage           before;
+        DiskImage           after;
+        int                 changed = 0;
+
+
+
+        for (size_t i = 0; i < blocks.size(); i++)
+        {
+            blocks[i] = (Byte) (i * 13 + (i >> 9));
+        }
+
+        woz    = Woz35Builder::Build (blocks);
+        edited = blocks;
+        std::fill_n (edited.begin() + kChangedBlock * kBlock, kBlock, (Byte) 0xE7);
+
+        AssertSucceeded (VolumeImage::Save (woz, "disk.woz", edited, saved, reason));
+        AssertSucceeded (VolumeImage::Load (saved, "disk.woz", reread, report));
+        Assert::IsTrue  (reread == edited);
+
+        AssertSucceeded (WozLoader::Load (woz,   before));
+        AssertSucceeded (WozLoader::Load (saved, after));
+        Assert::AreEqual (before.GetTrackCount(), after.GetTrackCount());
+
+        for (int track = 0; track < before.GetTrackCount(); track++)
+        {
+            Assert::AreEqual (before.GetTrackBitCount (track), after.GetTrackBitCount (track));
+
+            changed += (before.GetTrackBits (track) == after.GetTrackBits (track)) ? 0 : 1;
+        }
+
+        Assert::AreEqual (1, changed);
+    }
+
+
+
+    TEST_METHOD (Load_A35InchWozWithAMissingTrack_Fails)
+    {
+        constexpr int  kMissingEntry = 41;
+
+        std::vector<Byte>   woz    = Woz35Builder::Build (std::vector<Byte> (1600 * 512, 0), { kMissingEntry });
+        std::vector<Byte>   sectors;
+        std::vector<Byte>   saved;
+        SectorDecodeReport  report;
+        std::string         reason;
+        HRESULT             hrLoad = S_OK;
+        HRESULT             hrSave = S_OK;
+
+
+
+        hrLoad = VolumeImage::Load (woz, "disk.woz", sectors, report);
+        hrSave = VolumeImage::Save (woz, "disk.woz", std::vector<Byte> (1600 * 512, 1), saved, reason);
+
+        Assert::IsTrue (FAILED (hrLoad));
+        Assert::IsTrue (FAILED (hrSave));
+        Assert::IsTrue (saved.empty());
+        Assert::AreEqual (std::string ("has blocks that don't decode, so it can't be changed"), reason);
+    }
+
+
 
     TEST_METHOD (Details_ListTheTwoImgHeader)
     {

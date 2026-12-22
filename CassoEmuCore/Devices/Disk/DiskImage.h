@@ -219,6 +219,9 @@ public:
     //  inspector's "As inserted" comparison (FR-117). Saves don't change them.
     const vector<Byte> &  GetInsertedBytes () const { return m_insertedBytes.has_value() ? *m_insertedBytes : m_rawSourceBytes; }
 
+    //  True for a disk loaded from a 2IMG file, which it is saved back into.
+    bool             IsTwoImg            () const { return m_isTwoImg; }
+
     //  Records that a track's bits were replaced wholesale, which the bulk
     //  writers below must do because they bypass WriteBit and so bypass the
     //  bookkeeping it does. A consumer that copies clean tracks and re-derives
@@ -262,6 +265,11 @@ public:
     // no data. With no room for another slot, returns the slot the quarter
     // track maps to, or -1 for none.
     int              PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount);
+
+    // Erases the stretch a write at a quarter track trims from the data
+    // centered two quarter tracks to either side: `share` of a turn from
+    // `start`, both parts of a turn. Called as the write ends.
+    void             TrimNeighborBands        (int quarterTrack, double start, double share);
 
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees
@@ -329,7 +337,7 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kStateVersion       = 5;
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
@@ -363,6 +371,11 @@ private:
     void     TouchTrack        (int track);
     void     RenewIdentity     ();
     HRESULT  LoadDsk           (const vector<Byte> & raw);
+
+    //  The disk in its source format, without the 2IMG container. `source` is
+    //  the same disk as it was last loaded or saved.
+    HRESULT  SerializeDisk     (const vector<Byte> & source, vector<Byte> & outBytes) const;
+    HRESULT  SerializeTwoImg   (const vector<Byte> & source, vector<Byte> & outBytes) const;
     void     InitWholeTrackMap ();
 
     // Splits a bit index into the byte offset and shift that address it
@@ -407,6 +420,7 @@ private:
     bool                           m_fileReadOnly         = false;
     bool                           m_fileNoPermission     = false;
     bool                           m_sourceCrcMismatch    = false;
+    bool                           m_isTwoImg             = false;
     vector<Byte>                   m_rawSourceBytes;
 
     //  Set by the first save after the disk is inserted or reloaded. Without

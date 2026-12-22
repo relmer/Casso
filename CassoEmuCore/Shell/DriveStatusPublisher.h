@@ -48,14 +48,17 @@ class DriveStatusPublisher
 public:
     DriveStatusPublisher ();
 
-    DriveStatusChange                   Publish (const DiskImageStore  & store,
-                                                 const Disk2Controller * controller,
-                                                 bool                    isActivityDue);
+    //  controllers has the main card's, whose drives are slot 6's bays, and
+    //  each second card's, whose drives are the bays of its slot.
+    DriveStatusChange                   Publish (const DiskImageStore                     & store,
+                                                 const Disk2Controller                    * controller,
+                                                 bool                                       isActivityDue,
+                                                 const std::vector<Disk2Controller *>     & controllers = {});
     std::shared_ptr<const DriveStatus>  Take    () const;
 
 private:
     static void  BuildBays      (const DiskImageStore & store, DriveStatus::BayTable & out);
-    static void  SampleActivity (const Disk2Controller * controller, DriveStatus::ActivityTable & out);
+    static void  SampleActivity (const Disk2Controller * controller, int slot, DriveStatus::ActivityTable & out);
 
     //  The publishing thread only.
     uint64_t                                      m_sequence      = 0;

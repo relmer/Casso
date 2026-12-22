@@ -15,6 +15,7 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
+static constexpr int     s_kShownSlot    = 6;
 static constexpr int     s_kShownDrive   = 0;
 static constexpr size_t  s_kShownPattern = 43;
 static constexpr Byte    s_kShownHighBit = 0x80;
@@ -133,7 +134,7 @@ public:
                                   rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
                                   rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
 
-            manager.ApplyExternalWriteProtect (s_kShownDrive);
+            manager.ApplyExternalWriteProtect (s_kShownSlot, s_kShownDrive);
         }
 
         Assert::AreNotEqual (before, store.GetStatusGeneration(), L"the generation moved");
@@ -322,7 +323,7 @@ private:
 
             manager.SetWriteProtectChangedCallback ([&reports] (const std::wstring &) { reports++; });
 
-            hr = manager.ToggleImageWriteProtect (s_kShownDrive);
+            hr = manager.ToggleImageWriteProtect (s_kShownSlot, s_kShownDrive);
             AssertSucceeded (hr, L"ToggleImageWriteProtect");
 
             Assert::AreEqual ((size_t) 1, queue.GetPostedCount(), L"the attribute's read is posted");
@@ -374,7 +375,7 @@ private:
                                   rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
                                   rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
 
-            hr = manager.ToggleImageWriteProtect (s_kShownDrive);
+            hr = manager.ToggleImageWriteProtect (s_kShownSlot, s_kShownDrive);
             AssertSucceeded (hr, L"ToggleImageWriteProtect");
 
             store.Mount (6, s_kShownDrive, kInserted, [&mounted] (HRESULT hrMount, const MountDiagnosis &) { mounted = hrMount; });

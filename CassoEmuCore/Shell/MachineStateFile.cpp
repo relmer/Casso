@@ -117,6 +117,9 @@ HRESULT MachineStateFile::Build (
             hr = image->Serialize (disk.image);
             CHRF (hr, outError = MakeError ("disk not saved", "A mounted disk has data its image format cannot store, so the state was not saved."));
 
+            disk.identity           = store.GetSharedState (slot, drive)->GetIdentity();
+            disk.hasUnflushedWrites = image->IsDirty();
+
             disks.push_back (std::move (disk));
         }
     }
@@ -141,6 +144,10 @@ HRESULT MachineStateFile::Build (
         payload.WriteBytes  (reinterpret_cast<const Byte *> (saved.path.data()), saved.path.size());
         payload.WriteUInt32 (static_cast<uint32_t> (saved.image.size()));
         payload.WriteBytes  (saved.image.data(), saved.image.size());
+        payload.WriteBool   (saved.identity.recorded);
+        payload.WriteUInt64 (saved.identity.stamp.sizeBytes);
+        payload.WriteUInt64 (static_cast<uint64_t> (saved.identity.stamp.modifiedUnix));
+        payload.WriteBool   (saved.hasUnflushedWrites);
     }
 
     payload.WriteUInt32 (static_cast<uint32_t> (state.GetBytes().size()));
@@ -263,8 +270,14 @@ Error:
 //  nothing. Then the disks in the bays are saved, as a machine switch saves
 //  them, and a disk whose writes are in no file declines the load. Each bay
 //  is given the state's disk or emptied, and the machine's state is loaded
-//  over them. The state's disks are built from the bytes it carries; no
-//  image file is read.
+//  over them. The state's disks are built from the bytes in the state. An
+//  image file is read only when its size or time differs from the save, to
+//  compare it with those bytes.
+//
+//  The load marks a track as written when its bits differ from the ones built
+//  from the state's bytes, which is also true of a track the guest wrote and
+//  Casso saved to the file before the state. The mark is cleared on the disks
+//  whose files had every write, so a changed file is not taken for a conflict.
 //
 //  A device's section newer than this build reads is a newer format, as a
 //  newer payload section is in Parse: a build that raised one device's state
@@ -281,6 +294,7 @@ Error:
 HRESULT MachineStateFile::Apply (
     MachineHost                 & machine,
     const MachineStateContents  & contents,
+    StateLoadKind                 kind,
     MachineStateError           & outError)
 {
     HRESULT              hr           = S_OK;
@@ -290,7 +304,8 @@ HRESULT MachineStateFile::Apply (
     bool                 isStaged     = false;
     bool                 isNewer      = false;
     StateReader          reader (contents.machineState);
-    StateWriter          before;
+    StateWriter               before;
+    std::vector<DiskImage *>  flushed;
 
 
 
@@ -306,13 +321,18 @@ HRESULT MachineStateFile::Apply (
     store.SetMediaRetention (true);
     isStaged = true;
 
-    hr = RestoreDisks (machine, contents);
+    hr = RestoreDisks (machine, contents, kind, flushed);
     CHRF (hr, outError = MakeError ("disk not restored", "A disk in the state file could not be mounted."));
 
     hr      = machine.GetStateStream().LoadStateOverMountedMedia (reader);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
     CBRFEx (!isNewer, hr, outError = MakeError ("newer state format", "A device in the file was saved by a newer version of Casso."));
     CHRF   (hr,       outError = MakeError ("state not loaded", "The machine's state could not be read from the file."));
+
+    for (DiskImage * image : flushed)
+    {
+        image->ClearDirty();
+    }
 
     // The host connections open when the state was saved are gone, and the
     // ones open now are from the state just replaced, so each is closed.
@@ -613,6 +633,7 @@ HRESULT MachineStateFile::ReadPayload (
     uint32_t     count      = 0;
     uint32_t     length     = 0;
     uint32_t     i          = 0;
+    uint64_t     modified   = 0;
     Word         ch         = 0;
     Byte         value      = 0;
     bool         fits       = false;
@@ -651,7 +672,7 @@ HRESULT MachineStateFile::ReadPayload (
         reader.ReadByte (value);
         disk.format = static_cast<DiskFormat> (value);
 
-        fits = value <= static_cast<Byte> (DiskFormat::Nib);
+        fits = value < static_cast<Byte> (DiskFormat::Count);
         CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
         reader.ReadUInt32 (length);
@@ -667,6 +688,17 @@ HRESULT MachineStateFile::ReadPayload (
 
         disk.image.resize (length);
         reader.ReadBytes (disk.image.data(), length);
+
+        // Version 3 adds the image file's identity and the unflushed flag.
+        if (version >= kFirstVersionWithIdentity)
+        {
+            reader.ReadBool   (disk.identity.recorded);
+            reader.ReadUInt64 (disk.identity.stamp.sizeBytes);
+            reader.ReadUInt64 (modified);
+            reader.ReadBool   (disk.hasUnflushedWrites);
+
+            disk.identity.stamp.modifiedUnix = static_cast<int64_t> (modified);
+        }
 
         outContents.disks.push_back (std::move (disk));
     }
@@ -760,16 +792,21 @@ Error:
 //
 //  Each bay gets the state's disk, or is emptied when the state had none
 //  there. The bays were flushed before, so an eject here writes nothing.
+//  outFlushed gets the images with a saved file identity and no writes
+//  missing from the file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStateFile::RestoreDisks (
     MachineHost                 & machine,
-    const MachineStateContents  & contents)
+    const MachineStateContents  & contents,
+    StateLoadKind                 kind,
+    std::vector<DiskImage *>    & outFlushed)
 {
     HRESULT            hr     = S_OK;
     DiskImageStore   & store  = machine.GetDiskStore();
     const SavedDisk  * saved  = nullptr;
+    DiskImage        * image  = nullptr;
     int                slot   = 0;
     int                drive  = 0;
 
@@ -791,8 +828,15 @@ HRESULT MachineStateFile::RestoreDisks (
 
             if (saved != nullptr)
             {
-                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image);
+                hr = store.MountRestored (slot, drive, saved->path, saved->format, saved->image, saved->identity, saved->hasUnflushedWrites, kind);
                 CHR (hr);
+
+                image = store.GetImage (slot, drive);
+
+                if (saved->identity.recorded && !image->IsDirty())
+                {
+                    outFlushed.push_back (image);
+                }
             }
             else if (store.IsMounted (slot, drive))
             {

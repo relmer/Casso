@@ -123,11 +123,12 @@ public:
 
 private:
     void            ResolveZeroPage       ();
-    void            ResolveMain02_BF      ();
+    void            ResolveMain02_BF      (Byte * readBank, Byte * writeBank);
     void            ResolveText04_07      ();
     void            ResolveHires20_3F     ();
-    Byte          * SelectMainRead        (int page);
-    Byte          * SelectMainWrite       (int page);
+    void            MapPages              (int firstPage, int lastPage, Byte * readBank, Byte * writeBank);
+    Byte          * SelectMainRead        ();
+    Byte          * SelectMainWrite       ();
     MemorySource    GetRamSource          (const Byte * page) const;
     MemorySource    GetCxxxSource         (int page) const;
     int             GetExpansionSlot      () const;

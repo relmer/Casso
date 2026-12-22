@@ -101,6 +101,19 @@ public:
 
     bool  SetGdiClassicText (bool on) override { return std::exchange (m_gdiClassic, on); }
 
+    //  MeasureString with GDI classic text on, whichever mode is set.
+    HRESULT  MeasureStringGdi (const wchar_t * text, float fontSizePx, const wchar_t * fontFamily, float & outWidthPx) override
+    {
+        bool     was    = SetGdiClassicText (true);
+        float    height = 0.0f;
+        HRESULT  hr     = MeasureString (text, fontSizePx, fontFamily, outWidthPx, height);
+
+
+
+        (void) SetGdiClassicText (was);
+        return hr;
+    }
+
     HRESULT  DrawString    (const wchar_t      * text,
                             float                xDip,
                             float                yDip,

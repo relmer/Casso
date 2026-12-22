@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/AppleWinFormatter.h"
 #include "Debugger/Handlers/TraceHandlers.h"
 #include "HandlerTestRig.h"
 #include "TestHelpers.h"
@@ -224,21 +225,24 @@ namespace DebuggerTests
 
 
 
-        TEST_METHOD (Save_ASpanPastTheLimitFails)
+        //  A span longer than a chunk is saved whole, a chunk at a time.
+        TEST_METHOD (Save_ASpanLongerThanAChunkIsSavedWhole)
         {
-            Rig  rig;
+            Rig     rig;
+            size_t  total = TraceHandlers::kSaveChunk * 2 + 5;
 
 
 
-            rig.target.syntheticTrace = TraceHandlers::kMaxSpan + 1;
+            rig.target.syntheticTrace = total;
 
-            rig.RunFails ("HISTORY SAVE trace.txt 0:", "span too long");
-            Assert::AreEqual (0, rig.target.traceNowReads, L"nothing rebuilt for a span that fails");
+            Assert::AreEqual (std::format ("Saved {} trace entries to C:\\Work\\trace.txt.", total), rig.RunOk ("HISTORY SAVE trace.txt 0:").text.at (0));
+            Assert::AreEqual (total, CountLines (rig.files.PeekContent (L"C:\\Work\\trace.txt")));
+            Assert::AreEqual (3, rig.target.traceNowReads, L"one read a chunk");
         }
 
 
 
-        TEST_METHOD (Save_LastIsFromTheLastStop)
+        TEST_METHOD (Save_LastIsFromTheRunStart)
         {
             Rig        rig;
             StopEvent  stop;
@@ -249,7 +253,7 @@ namespace DebuggerTests
 
             rig.target.cycleCount = 60;
             stop.reason           = StopReason::Pause;
-            rig.target.Stop (stop);
+            rig.session.OnUserResumed();
 
             rig.target.cycleCount = 147;
             rig.target.Stop (stop);
@@ -409,19 +413,6 @@ namespace DebuggerTests
             Assert::IsTrue (saved.starts_with ("         129  032B"));
 
             Assert::AreEqual (std::string ("Saved 50 trace entries to C:\\Work\\trace.txt."), rig.RunOk ("HISTORY SAVE trace.txt COUNT 500").text.at (0));
-        }
-
-
-
-        TEST_METHOD (Save_CountOverTheLimitFails)
-        {
-            Rig  rig;
-
-
-
-            rig.target.syntheticTrace = TraceHandlers::kMaxSpan + 1;
-
-            rig.RunFails (std::format ("HISTORY SAVE trace.txt COUNT {}", TraceHandlers::kMaxSpan + 1), "span too long");
         }
 
 
@@ -613,6 +604,68 @@ namespace DebuggerTests
             rig.RunOk ("HISTORY SAVE trace.txt COLLAPSE");
 
             Assert::AreEqual ((size_t) 6, CountLines (rig.files.PeekContent (L"C:\\Work\\trace.txt")));
+        }
+
+
+
+        //  A loop that runs on past a chunk's end is written once.
+        TEST_METHOD (Save_CollapseJoinsALoopAcrossChunks)
+        {
+            Rig          rig;
+            std::string  saved;
+
+
+
+            FillLoop (rig, TraceHandlers::kSaveChunk + 32, 3);
+            rig.RunOk ("HISTORY SAVE trace.txt COLLAPSE");
+
+            saved = rig.files.PeekContent (L"C:\\Work\\trace.txt");
+            Assert::AreEqual ((size_t) 4, CountLines (saved));
+            Assert::IsTrue   (saved.find (std::format ("; the 3 instructions above ran {} more times", (TraceHandlers::kSaveChunk + 32) / 3 - 1)) != std::string::npos);
+        }
+
+
+
+        //  The fast line matches the formatted one, access and interrupt
+        //  included.
+        TEST_METHOD (Save_AppendedLineMatchesTheFormattedOne)
+        {
+            TraceRecord  record;
+            std::string  appended;
+
+
+
+            record.cycles        = 1234567;
+            record.pc            = 0x0300;
+            record.opcode        = 0xAD;
+            record.op1           = 0x00;
+            record.op2           = 0xC0;
+            record.length        = 3;
+            record.symbol        = "START";
+            record.instruction   = "LDA $C000";
+            record.a             = 0x12;
+            record.x             = 0x34;
+            record.y             = 0x56;
+            record.sp            = 0xFD;
+            record.p             = 0xA5;
+            record.hasAccess     = true;
+            record.accessAddress = 0xC000;
+            record.accessData    = 0x8D;
+            record.accessSymbol  = "KBD";
+            record.isInterrupt   = true;
+            record.isAvailable   = true;
+
+            for (TraceCycleColumn column : { TraceCycleColumn::Absolute, TraceCycleColumn::FromFirstLine, TraceCycleColumn::Off })
+            {
+                std::string  expected = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}  R C000=8D KBD  [interrupt]",
+                                                     (column == TraceCycleColumn::Off) ? std::string() : std::format ("{:>12}  ", (column == TraceCycleColumn::Absolute) ? 1234567 : 1234567 - 7),
+                                                     record.pc, AppleWinFormatter::FormatTraceBytes (record), record.symbol, record.instruction,
+                                                     record.a, record.x, record.y, record.sp, AppleWinFormatter::FormatFlags (record.p));
+
+                appended.clear();
+                AppleWinFormatter::AppendTraceLine (appended, record, column, 7);
+                Assert::AreEqual (expected, appended);
+            }
         }
 
 

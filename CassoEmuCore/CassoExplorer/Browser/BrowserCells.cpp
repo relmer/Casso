@@ -9,6 +9,7 @@
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "CassoExplorer/Browser/BrowserRowPaths.h"
+#include "CassoLink/FullSend/FullSendFolder.h"
 
 
 
@@ -850,8 +851,9 @@ std::wstring BrowserCells::GetTabLabel (size_t index) const
 //
 //  A host folder's rows are real files and folders, so each gets the shell's
 //  icon for its path, except a disk image, which has the picture of its
-//  screen, or Casso's floppy when it has no picture, and a tape recording,
-//  which has a cassette with the file's name written on it. A row inside an image has no host path, so it gets
+//  screen, or Casso's floppy when it has no picture, a tape recording,
+//  which has a cassette with the file's name written on it, and a Full Send
+//  reads file, which has a disk platter. A row inside an image has no host path, so it gets
 //  the generic folder or file icon.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -863,6 +865,13 @@ std::shared_ptr<const DxuiIconImage> BrowserCells::GetRowIcon (const CatalogRow 
     int           drive = 0;
 
 
+
+    //  A Full Send reads file in a folder has a disk platter with tracks on it.
+    if (!row.isDirectory && !row.isDiskImage && (at.kind == Location::Kind::HostFolder || at.kind == Location::Kind::ShellFolder)
+        && _wcsicmp (std::filesystem::path (row.name).extension().c_str(), TextEncoding::NarrowToWide (FullSendFolder::kReadsExtension).c_str()) == 0)
+    {
+        return icons.GetForKind (IShellIcons::Kind::DiskReads);
+    }
 
     //  A tape recording has the cassette wherever it is listed, titled with
     //  the file's name less its extension. It has no screen to take a picture

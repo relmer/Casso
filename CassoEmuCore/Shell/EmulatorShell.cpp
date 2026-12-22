@@ -1046,6 +1046,8 @@ void EmulatorShell::InitAssetPathsAndStores()
         m_disks->OnHardDiskReturned (slot, drive, path, hr);
     });
 
+    m_machine.GetStorage().SetFloppy35LostListener ([this] (const std::string & path) { m_disks->OnFloppy35Lost (path); });
+
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
 

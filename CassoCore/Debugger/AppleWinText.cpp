@@ -77,3 +77,22 @@ std::string AppleWinText::Join (const Tokens & tokens, size_t first)
 
     return joined;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinText::FormatAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string AppleWinText::FormatAddress (Word address)
+{
+    static constexpr Word  kFirstLetter = 0xA000;
+
+
+
+    return std::format ("{}{:04X}", address >= kFirstLetter ? "$" : "", address);
+}

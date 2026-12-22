@@ -54,10 +54,11 @@ DxuiFindResult TraceFindView::SelectMatch (const std::wstring & needle, bool mat
     request.query.matchCase = matchCase;
     request.query.wholeWord = wholeWord;
     request.query.isRegex   = isRegex;
+    request.query.layout    = m_layout;
     request.first           = forward ? (size_t) selected + 1 : (size_t) selected;
     request.isForward       = forward;
 
-    for (c = 0; c < TraceRowText::kColumns; c++)
+    for (c = 0; c < TraceRowText::GetColumnCount (m_layout); c++)
     {
         request.query.columns.push_back (m_list.IsColumnVisible (c));
     }

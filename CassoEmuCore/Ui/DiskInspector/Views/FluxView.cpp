@@ -103,9 +103,10 @@ std::wstring FluxView::FormatNoTiming (DiskFormat format, int wozInfoVersion)
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
+        case DiskFormat::D13:
             note = std::format (L"This is a .{} disk image, which has only the sectors' data. Casso builds its tracks from that data, "
                                 L"so they have no timing information or copy protection.",
-                                (format == DiskFormat::Dsk) ? L"dsk" : (format == DiskFormat::Do) ? L"do" : L"po");
+                                (format == DiskFormat::Dsk) ? L"dsk" : (format == DiskFormat::Do) ? L"do" : (format == DiskFormat::D13) ? L"d13" : L"po");
             break;
 
         case DiskFormat::Nib:

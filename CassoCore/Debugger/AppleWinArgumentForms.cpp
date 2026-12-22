@@ -70,12 +70,11 @@ bool AppleWinArgumentForms::TryParseCount (const std::string & text, uint32_t & 
 //  AppleWinArgumentForms::TryParseDecimal
 //
 //  Digits, with or without the # an id is listed with, or the 0n that marks a
-//  decimal number in an expression.
-//  In WinDbg's syntax 0x or $ marks hex.
+//  decimal number in an expression. 0x or $ marks hex.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinArgumentForms::TryParseDecimal (const std::string & text, uint64_t & value, NumberSyntax syntax)
+bool AppleWinArgumentForms::TryParseDecimal (const std::string & text, uint64_t & value, NumberSyntax)
 {
     static constexpr size_t  kMaxDigits    = 18;
     static constexpr size_t  kMaxHexDigits = 15;
@@ -90,10 +89,15 @@ bool AppleWinArgumentForms::TryParseDecimal (const std::string & text, uint64_t 
     {
         digits = text.substr (2);
     }
-    else if (syntax == NumberSyntax::WinDbg)
+    else if (upper.starts_with ("0X"))
     {
-        if      (upper.starts_with ("0X")) { digits = text.substr (2); radix = kHex; }
-        else if (upper.starts_with ("$"))  { digits = text.substr (1); radix = kHex; }
+        digits = text.substr (2);
+        radix  = kHex;
+    }
+    else if (upper.starts_with ("$"))
+    {
+        digits = text.substr (1);
+        radix  = kHex;
     }
 
     if (digits.empty() || digits.size() > (radix == kHex ? kMaxHexDigits : kMaxDigits) ||
@@ -115,11 +119,11 @@ bool AppleWinArgumentForms::TryParseDecimal (const std::string & text, uint64_t 
 //  AppleWinArgumentForms::IsNumberOrRange
 //
 //  Text made of digits, $ or 0n prefixes and a range's period, rather than a
-//  name; in WinDbg's syntax each end may also carry 0x.
+//  name. Each end may also carry 0x.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AppleWinArgumentForms::IsNumberOrRange (const std::string & text, NumberSyntax syntax)
+bool AppleWinArgumentForms::IsNumberOrRange (const std::string & text, NumberSyntax)
 {
     static constexpr const char * kNumberChars = "0123456789ABCDEFabcdef$.";
     std::string                   upper        = AppleWinText::ToUpper (text);
@@ -129,7 +133,7 @@ bool AppleWinArgumentForms::IsNumberOrRange (const std::string & text, NumberSyn
 
     for (;;)
     {
-        prefix = (syntax == NumberSyntax::WinDbg) ? upper.find ("0X") : std::string::npos;
+        prefix = upper.find ("0X");
         prefix = (prefix == std::string::npos) ? upper.find ("0N") : prefix;
 
         if (prefix == std::string::npos || (prefix > 0 && upper[prefix - 1] != '.'))

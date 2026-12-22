@@ -91,8 +91,8 @@ public:
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('3', '5', 'C', 'C');
-    static constexpr uint16_t  kStateVersion       = 2;
-    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
+    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     Byte                 GetBank       () const { return m_bank; }
 
 private:

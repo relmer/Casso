@@ -168,16 +168,18 @@ public:
     // IMachineState: head position, motor and Q6/Q7 as last pushed in, the bit
     // cursor, the sequencer registers, the head window, the weak-bit generator,
     // the nibble counters, the flux timeline, any write held for a flux
-    // track and the cells read since the last read lag clock. The read lag
-    // itself is wiring. The disk pointer is wiring and is not saved, so the media must be
-    // loaded before this, which checks the bit cursor against the track under
-    // the head.
+    // track, the cells read since the last read lag clock, and the stretch a
+    // write has covered so far, for the trim as it ends. The read lag itself
+    // is wiring. The disk pointer is wiring and is not saved, so the media must
+    // be loaded before this, which checks the bit cursor against the track
+    // under the head.
     HRESULT    SaveState (StateWriter & writer) const override;
     HRESULT    LoadState (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', '2', 'E', 'N');
-    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kStateVersion       = 5;
     static constexpr uint16_t  kLagStateVersion    = 4;   // the first with the read lag's cell count
+    static constexpr uint16_t  kTrimStateVersion   = 5;   // the first with the stretch a write covered
     static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
     // Puts any write the drive is in the middle of on a flux track into the
     // track now. A write to a flux track is held until it ends -- write mode
@@ -284,6 +286,9 @@ private:
     uint8_t  StepFluxPulse      ();
     void     RecordFluxWriteBit (uint8_t bit);
     void     PrepareWrite       ();
+    void     NoteWrittenCell    ();
+    void     TrimNeighbors      ();
+    void     SettleSlot         ();
 
     // The flux playback and held-write fields of a saved state, read and
     // checked before any of them is committed.
@@ -316,6 +321,11 @@ protected:
 
     // Whether the write under way has its slot from the disk yet.
     bool         m_isWritePrepared = false;
+
+    // The cells written since the write began, and the angle of the first,
+    // for the trim of neighboring data when the write ends.
+    size_t       m_trimCells       = 0;
+    double       m_trimStart       = 0;
 
     // Logic State Sequencer registers. m_lssState is the 4-bit P6
     // sequencer state (high nibble of the ROM command); m_lssClock is

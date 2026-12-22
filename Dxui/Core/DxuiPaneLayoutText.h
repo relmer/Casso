@@ -23,6 +23,7 @@ public:
     using Node       = DxuiPaneLayoutNode;
     using Floating   = DxuiPaneLayout::Floating;
     using AutoHidden = DxuiPaneLayout::AutoHidden;
+    using Home       = DxuiPaneLayout::Home;
     using Tokens     = std::vector<std::wstring>;
 
     //  A layout read from text, before the layout repairs its active tabs.
@@ -41,10 +42,12 @@ private:
     static void                    WriteNode         (const Node * node, std::wstring & out);
     static void                    WriteFloating     (const DxuiPaneLayout & layout, const Floating & floating, std::wstring & out);
     static void                    WriteAutoHidden   (const AutoHidden & hidden, std::wstring & out);
+    static void                    WriteHome         (const Home & home, std::wstring & out);
     static Tokens                  Tokenize          (const std::wstring & text);
     static std::unique_ptr<Node>   ReadNode          (const Tokens & tokens, size_t & at);
     static bool                    TryReadFloating   (const Tokens & tokens, size_t & at, Floating & out);
     static bool                    TryReadAutoHidden (const Tokens & tokens, size_t & at, AutoHidden & out);
+    static bool                    TryReadHome       (const Tokens & tokens, size_t & at, Home & out);
     static bool                    TryReadIndex      (const Tokens & tokens, size_t & at, int & index);
     static bool                    IsString          (const Tokens & tokens, size_t i);
     static bool                    HasPaneTwice      (const Parts & parts);

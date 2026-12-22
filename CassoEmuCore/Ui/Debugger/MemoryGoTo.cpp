@@ -52,7 +52,7 @@ bool MemoryGoTo::TryResolveGoTo (
         return false;
     }
 
-    isZeroPage = value <= kZeroPageMask && !IsWrittenAbsolute (operand.core);
+    isZeroPage = value <= kZeroPageMask && !IsWrittenAbsolute (operand.core, context);
 
     if (operand.index != 0)
     {
@@ -231,16 +231,23 @@ size_t MemoryGoTo::FindClosingParen (const std::string & text)
 //  MemoryGoTo::IsWrittenAbsolute
 //
 //  A bare hex number of three or four digits, as $0010 or 0010, is an
-//  absolute operand whatever its value, as an assembler reads it.
+//  absolute operand whatever its value, as an assembler reads it. FAC is a
+//  symbol first, so (FAC),Y takes its zero-page pointer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MemoryGoTo::IsWrittenAbsolute (const std::string & core)
+bool MemoryGoTo::IsWrittenAbsolute (const std::string & core, const IDebugExpressionContext & context)
 {
     static constexpr size_t  kZeroPageDigits = 2;
     std::string              digits          = core.starts_with ('$') ? core.substr (1) : core;
+    Word                     symbol          = 0;
 
 
+
+    if (context.TryResolveSymbol (core, symbol))
+    {
+        return false;
+    }
 
     return digits.size() > kZeroPageDigits && digits.find_first_not_of ("0123456789ABCDEFabcdef") == std::string::npos;
 }

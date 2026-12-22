@@ -4,6 +4,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SlotCards.h"
 
@@ -29,6 +30,8 @@ static constexpr int  s_kRowInsetDp     = 2;
 static constexpr float s_kTextDip       = 13.0f;  // the size the row labels and dropdowns draw their text in
 static constexpr int      s_kLanguageCardSlot    = 0;
 static constexpr LPCWSTR  s_kpszLanguageCardName = L"Language Card";
+static constexpr LPCWSTR  s_kpszDrivesLabel      = L"Drives:";
+static constexpr LPCWSTR  s_kpszMemoryLabel      = L"Memory:";
 static constexpr float s_kOutlineBrighten = 0.3f;   // how far the outline is mixed from the selection color toward the text color
 
 
@@ -474,7 +477,7 @@ SlotsPage::SlotsPage (std::wstring title)
 
     Adopt (m_detailGroup);
 
-    m_countLabel.SetText        (L"Drives:");
+    m_countLabel.SetText        (s_kpszDrivesLabel);
     m_firmware.SetSegments      ({ L"Casso's fast firmware", L"Apple's ROM" });
     m_firmwareNote.SetText      (L"Casso's firmware moves each block straight into memory, as a card with "
                                  L"DMA would, so disks load at once. Apple's ROM moves each byte through "
@@ -655,6 +658,58 @@ void SlotsPage::RebuildList()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::DisableSecondCards
+//
+//  A card Casso supports one of can't be picked for `slot` while another slot
+//  has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choices) const
+{
+    struct SingleCard
+    {
+        const char *     device;
+        const wchar_t *  reason;
+    };
+
+    static constexpr SingleCard  s_kSingleCards[] =
+    {
+        { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
+        { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
+    };
+
+
+
+    for (int other = kFirstSlot + 1; other <= kLastSlot && m_state != nullptr; other++)
+    {
+        int  found = FindInstalled (m_state->GetHardware(), other);
+
+        if (other == slot || found < 0)
+        {
+            continue;
+        }
+
+        for (const SingleCard & card : s_kSingleCards)
+        {
+            for (SlotCardChoice & choice : choices)
+            {
+                if (choice.device == card.device && m_state->GetHardware()[(size_t) found].type == card.device)
+                {
+                    choice.allowed = false;
+                    choice.tip     = std::vformat (card.reason, std::make_wformat_args (other));
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::BuildChoices
 //
 //  The cards a slot's dropdown lists, the one in the slot, and whether the
@@ -688,25 +743,7 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     outLocked  = selected != nullptr && selected->capability != CapabilityFlag::Optional;
     outChoices = (m_state != nullptr) ? m_state->GetCardChoices() : std::vector<SlotCardChoice>();
 
-    // One Uthernet II: Casso connects one card to the PC's network.
-    for (int other = kFirstSlot + 1; other <= kLastSlot && m_state != nullptr; other++)
-    {
-        int  found = FindInstalled (m_state->GetHardware(), other);
-
-        if (other == slot || found < 0 || m_state->GetHardware()[(size_t) found].type != SettingsPanelState::kpszNetworkCardDevice)
-        {
-            continue;
-        }
-
-        for (SlotCardChoice & choice : outChoices)
-        {
-            if (choice.device == SettingsPanelState::kpszNetworkCardDevice)
-            {
-                choice.allowed = false;
-                choice.tip     = std::format (L"Casso connects one Uthernet II to the network, and it's in slot {}.", other);
-            }
-        }
-    }
+    DisableSecondCards (slot, outChoices);
 
     if (selected != nullptr && BlockDeviceCatalog::FindCard (selected->type) == nullptr &&
         std::none_of (outChoices.begin(), outChoices.end(), [&] (const SlotCardChoice & c) { return c.device == selected->type; }))
@@ -780,9 +817,29 @@ void SlotsPage::RebuildDetail()
                                         : L"The Language Card adds 16K of RAM for 64K in all. ProDOS and most later software need it.");
     }
 
-    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected())
+    if (m_promptLabel.GetText().empty() && selected != nullptr && card == nullptr && !IsDiskIiSelected() && !IsSerialSelected() && !IsNetworkSelected() && !IsMemorySelected())
     {
         m_promptLabel.SetText (std::format (L"The {} has no options.", GetCardName (*selected)));
+    }
+
+    m_countLabel.SetText (IsMemorySelected() ? s_kpszMemoryLabel : s_kpszDrivesLabel);
+
+    if (selected != nullptr && IsMemorySelected())
+    {
+        std::span<const int>       sizes  = MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        std::vector<std::wstring>  items;
+        int                        choice = 0;
+
+
+
+        for (size_t i = 0; i < sizes.size(); i++)
+        {
+            items.push_back (MemoryExpansionCard::GetSizeText (sizes[i]));
+            choice = (sizes[i] == selected->memoryKB) ? (int) i : choice;
+        }
+
+        m_countDropdown.SetItems    (items);
+        m_countDropdown.SetSelected (choice);
     }
 
     if (selected != nullptr && IsDiskIiSelected())
@@ -924,7 +981,7 @@ void SlotsPage::Relayout()
     const HardwareEntry  * selected    = (m_state != nullptr && entry >= 0) ? &m_state->GetHardware()[(size_t) entry] : nullptr;
     const BlockCardSpec  * card        = (selected != nullptr) ? BlockDeviceCatalog::FindCard (selected->type) : nullptr;
     bool                   showBlock   = card != nullptr;
-    bool                   showCount   = (showBlock && m_isCounted) || IsDiskIiSelected();
+    bool                   showCount   = (showBlock && m_isCounted) || IsDiskIiSelected() || IsMemorySelected();
     bool                   showSerial  = IsSerialSelected();
     bool                   showNetwork = IsNetworkSelected();
     int                    listBottom  = 0;
@@ -1269,6 +1326,14 @@ int SlotsPage::GetPanelMinWidthPx()
 
     //  The Disk II: its number of drives.
     widest = std::max (widest, std::max (countPx, labelMin) + labelGap + probe.GetWidthForTextPx (probe.MeasureTextPx (L"2"), true));
+
+    //  The memory expansion card: its size.
+    for (int size : MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard))
+    {
+        int  sizePx = probe.GetWidthForTextPx (probe.MeasureTextPx (MemoryExpansionCard::GetSizeText (size)), true);
+
+        widest = std::max (widest, std::max (MeasureTextPx (s_kpszMemoryLabel), labelMin) + labelGap + sizePx);
+    }
 
     for (const BlockCardSpec & card : BlockDeviceCatalog::GetCards())
     {
@@ -1635,6 +1700,25 @@ bool SlotsPage::IsNetworkSelected() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::IsMemorySelected
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SlotsPage::IsMemorySelected() const
+{
+    int  entry = GetSelectedEntry();
+
+
+
+    return entry >= 0 && m_state->GetHardware()[(size_t) entry].type == kpszMemoryExpansionDevice;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::SelectSlot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1723,9 +1807,17 @@ void SlotsPage::ChooseCard (int choice)
 void SlotsPage::ApplyCard (const std::string & device)
 {
     std::wstring  error;
-    HRESULT       hr = m_state->SetSlotCard (m_selectedSlot, device, error);
+    HRESULT       hr     = m_state->SetSlotCard (m_selectedSlot, device, error);
+    int           change = GetRunningChange (m_selectedSlot);
 
 
+
+    //  The slot lists the card picked from here on, the one OK applies,
+    //  and not the running card it listed when the sheet opened.
+    if (SUCCEEDED (hr) && change >= 0)
+    {
+        m_runningChanges.erase (m_runningChanges.begin() + change);
+    }
 
     OnEdited (hr, error);
 
@@ -1775,7 +1867,7 @@ void SlotsPage::ChoosePortDrive (size_t port, int choice)
 //  SlotsPage::ChooseDriveCount
 //
 //  The number of drives connected to the card, from the dropdown's
-//  position.
+//  position. For a memory expansion card, the dropdown is its memory size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1791,7 +1883,18 @@ void SlotsPage::ChooseDriveCount (int choice)
         return;
     }
 
-    if (IsDiskIiSelected())
+    if (IsMemorySelected())
+    {
+        std::span<const int>  sizes = MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::SlotCard);
+        HRESULT               hr    = S_OK;
+
+        if ((size_t) choice < sizes.size())
+        {
+            hr = m_state->SetCardMemoryKB ((size_t) entry, sizes[(size_t) choice]);
+            OnEdited (hr);
+        }
+    }
+    else if (IsDiskIiSelected())
     {
         m_state->SetSecondDriveAttached (count >= 2);
         OnEdited (S_OK);

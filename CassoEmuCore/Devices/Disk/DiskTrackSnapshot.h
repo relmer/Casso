@@ -62,4 +62,6 @@ private:
     bool           m_dirty               = false;
     bool           m_imageWriteProtected = false;
     bool           m_userWriteProtected  = false;
+    bool           m_fileReadOnly        = false;
+    bool           m_fileNoPermission    = false;
 };

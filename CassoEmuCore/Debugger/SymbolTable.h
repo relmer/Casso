@@ -25,7 +25,8 @@
 class SymbolTable
 {
 public:
-    static constexpr int  kTableCount = 9;
+    static constexpr int   kTableCount    = 9;
+    static constexpr Word  kFirstFirmware = 0xC100;   // below it a built-in name is a memory location or a soft switch
 
     SymbolTable();
 

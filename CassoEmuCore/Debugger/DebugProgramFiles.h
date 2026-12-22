@@ -117,6 +117,8 @@ public:
 
     //  SRC and its forms, with the PC the source line is looked up at.
     void                  ExecuteSource     (const DebugCommand & command, Word pc, Reply & reply);
+    void                  ListSource        (const std::string & file, uint32_t line, Reply & reply) const;
+    void                  ListSourceAtPc    (Word pc, Reply & reply) const;
 
     void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset);
     void                              ForgetSymbolLoads  (SymbolTableId table);
@@ -154,6 +156,7 @@ private:
     std::vector<CodeSegment>              m_codeSegments;
     bool                                  m_isCodeChecked  = false;
     bool                                  m_isCodeMismatch = false;
+    std::shared_ptr<const CDebugInfo>     m_cDebugInfoOff;            // the C info a mismatch turned off, for a later match
     std::vector<std::string>              m_notices;
     std::vector<SymbolLoad>               m_symbolLoads;
     std::vector<AddedSymbol>              m_addedSymbols;

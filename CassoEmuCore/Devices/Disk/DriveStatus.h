@@ -13,7 +13,7 @@
 //
 //  DriveActivity
 //
-//  One slot 6 drive's motor, head and nibble counters at one instant.
+//  One Disk II drive's motor, head and nibble counters at one instant.
 //  headQuarterTrack is -1 when there is no controller.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +36,7 @@ struct DriveActivity
 //
 //  DriveStatus
 //
-//  Every bay and the slot 6 drives' activity, built at one instant on the
+//  Every bay and its drive's activity, built at one instant on the
 //  thread that owns the disk store and published whole. Snapshots taken
 //  between two bay changes share one bay table.
 //
@@ -46,7 +46,7 @@ class DriveStatus
 {
 public:
     using BayTable      = std::array<BayStatus, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
-    using ActivityTable = std::array<DriveActivity, DiskBayTable::kDriveCount>;
+    using ActivityTable = std::array<DriveActivity, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
 
     DriveStatus ();
     DriveStatus (uint64_t                          sequence,
@@ -57,9 +57,12 @@ public:
 
     uint64_t               GetSequence      () const { return m_sequence; }
     uint64_t               GetBayGeneration () const { return m_bayGeneration; }
+
+    //  Whether there is a main Disk II card, whose drives are slot 6's bays.
     bool                   HasController    () const { return m_hasController; }
+
     const BayStatus      & GetBay           (int slot, int drive) const;
-    const DriveActivity  & GetActivity      (int drive) const;
+    const DriveActivity  & GetActivity      (int slot, int drive) const;
 
     //  The mounted bays with a file behind them, as GetMountedSourcePaths
     //  returns them.

@@ -83,7 +83,7 @@ struct DisassemblyContext
     const std::map<uint32_t, std::string>  * longSymbols = nullptr;
 
     //  Opcodes the table has no instruction for are decoded as the NMOS
-    //  6502 decodes them: the unstable combined operations, and JAM.
+    //  6502 decodes them. JAM is the only one with no NMOS table entry.
     bool                                 nmosUndocumented = false;
 
     //  A JSR to `mliEntry` is followed by a call number, which is written
@@ -148,8 +148,8 @@ public:
     //  absolute or zero page operand refers to.
     static std::optional<Word>  GetOperandAddress (const Microcode * instructionSet, const DisassembledInstruction & line);
 
-    //  An NMOS opcode the table has no instruction for, decoded only when
-    //  DisassemblyContext::nmosUndocumented is set.
+    //  An NMOS opcode that real code rarely has: JAM, an unstable opcode, or
+    //  one of the immediate combined operations and LAS.
     static bool  IsUndocumented (const Microcode * instructionSet, Byte opcode);
 
     static constexpr size_t  kShortBytesWidth = 9;    // "AA BB CC "
@@ -178,7 +178,7 @@ public:
     static bool  IsStore (const std::string & mnemonic);
 
 private:
-    //  An NMOS opcode undefined in the CPU's table.
+    //  An NMOS undocumented opcode that real code rarely has.
     struct UndocumentedOpcode
     {
         Byte                                  opcode;
@@ -186,8 +186,8 @@ private:
         GlobalAddressingMode::AddressingMode  mode;
     };
 
-    //  The unstable combined operations, whose results depend on the chip
-    //  for some values, and the opcodes that halt the CPU. Source: groepaz,
+    //  The unstable operations, the immediate combined operations and LAS,
+    //  and the opcodes that halt the CPU. Source: groepaz,
     //  "No More Secrets: NMOS 6510 Unintended Opcodes", whose opcodes the
     //  6502 shares.
     static constexpr UndocumentedOpcode  s_kUndocumentedOpcodes[] =

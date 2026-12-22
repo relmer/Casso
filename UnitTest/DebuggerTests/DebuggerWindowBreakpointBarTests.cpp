@@ -198,19 +198,23 @@ namespace DebuggerBreakpointBarTests
                 labels.push_back (item.command != nullptr ? item.command->label : std::wstring());
             }
 
-            Assert::IsTrue (labels == std::vector<std::wstring> { L"Address...", L"Source line...", L"Condition...", L"Opcode...", L"BRK", L"BRK on interrupt", L"Memory", L"BASIC", L"Hardware" });
-            Assert::IsTrue (items[6].kind == DxuiPopupMenuItem::Kind::Submenu && items[6].children.size() == 3);
+            Assert::IsTrue (labels == std::vector<std::wstring> { L"Address...", L"Source line...", L"Condition...", L"Opcode...", L"BRK", L"BRK on interrupt", L"Unstable opcodes", L"Memory", L"BASIC", L"Hardware" });
+            Assert::IsTrue (items[7].kind == DxuiPopupMenuItem::Kind::Submenu && items[7].children.size() == 3);
             Assert::IsFalse (items[4].command->isChecked && items[4].command->isChecked(), L"BRK is off");
             Assert::IsFalse (items[1].command->IsEnabled(), L"no debug file, so no source line");
             Assert::AreEqual (std::wstring (BreakpointDialog::s_kNoSourceTip), items[1].command->GetTipText());
+            Assert::IsFalse (items[6].command->IsEnabled(), L"a CPU with no unstable opcodes");
+            Assert::AreEqual (std::wstring (BreakpointDialog::s_kNoUnstableTip), items[6].command->GetTipText());
 
             brk.id        = 9;
             brk.info.id   = 9;
             brk.info.kind = BreakpointKind::Brk;
             snapshot->breakpoints.push_back (brk);
+            snapshot->hasUnstableOpcodes = true;
             window.SetSnapshotForTest (snapshot);
 
             items = window.GetBreakpointsPane().GetNewMenuItems();
+            Assert::IsTrue (items[6].command->IsEnabled(), L"an NMOS 6502 has them");
             Assert::IsTrue (items[4].command->isChecked && items[4].command->isChecked(), L"BRK is on");
 
             items[4].command->dispatch();

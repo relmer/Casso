@@ -45,6 +45,7 @@ public:
     WindowPlacementProfile    GetWindowPlacements     () override;
     void                      ShowFileInFolder        (const std::wstring & path) override;
     bool                      ShowFileInCassoExplorer (const std::wstring & path) override;
+    void                      OpenFileInApp           (const std::wstring & path) override;
     void                      SaveSettings            () override;
     void                      PersistSwitchState      (const char * key, bool value) override;
     HeldHostInputs          & GetHeldHostInputs       () override;

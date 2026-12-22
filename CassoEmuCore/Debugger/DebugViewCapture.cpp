@@ -38,7 +38,16 @@ void DebugViewCapture::Take (
     out.instructionSet   = (out.instructionTable != nullptr) ? out.instructionTable->data() : nullptr;
     out.machineInfo    = target.GetMachineInfo();
     out.isKeyPending   = target.IsKeyPending();
-    out.diskState      = target.TryGetDiskState (disk) ? std::optional<DebugDiskState> (disk) : std::nullopt;
+
+    out.diskStates.clear();
+
+    for (int bay : target.GetDiskBays())
+    {
+        if (target.TryGetDiskState (bay, disk))
+        {
+            out.diskStates.push_back ({ bay, disk });
+        }
+    }
 
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);

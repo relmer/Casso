@@ -252,6 +252,9 @@ public:
     static void  RestoreRecord (DiskImage & image, const TrackCopy & copy);
 
 private:
+    //  Two drives for a Disk II card in each slot.
+    static constexpr int  kMaxDrives = 14;
+
     struct Waiting
     {
         uint64_t          id           = 0;
@@ -273,5 +276,5 @@ private:
     uint64_t                                       m_nextId           = 1;
     Notify                                         m_notify;
     vector<Waiting>                                m_waiting;
-    std::array<uint64_t, 2>                        m_lastWriteNibbles = {};
+    std::array<uint64_t, kMaxDrives>               m_lastWriteNibbles = {};
 };

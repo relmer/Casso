@@ -80,4 +80,6 @@ private:
     static bool             TryPeekWord     (const IDebugExpressionContext & memory, Word lo, Word hi, Word & value);
 
     static bool             TouchesOperand  (GlobalAddressingMode::AddressingMode mode);
+
+    static Word             GetWriteAddress (const Microcode & microcode, const Cpu6502Registers & registers, Word effective);
 };

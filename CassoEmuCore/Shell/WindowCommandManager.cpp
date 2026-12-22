@@ -1488,7 +1488,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
             // offer back; the dialogs open on the UI thread from there.
             if (target.IsDiskIi())
             {
-                m_shell.PostCommand (static_cast<WORD> ((drive == 0) ? IDM_DISK_SALVAGE1 : IDM_DISK_SALVAGE2));
+                m_shell.m_disks->RunSalvageFlow (6, drive);
             }
 
             break;

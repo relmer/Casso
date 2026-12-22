@@ -84,6 +84,7 @@ public:
     static constexpr uint64_t  kCyclesPerFrame = 17030;
     static constexpr Byte      kJsr            = 0x20;
     static constexpr Byte      kBrk            = 0x00;
+    static constexpr Byte      kTxs            = 0x9A;
 
     RoutineProfile ();
 

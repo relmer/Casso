@@ -142,8 +142,10 @@ public:
 
     // The Mockingboard panel: each 6522, each AY and the speech chip as rows,
     // and the sound board its graphic draws.
-    std::string  GetDiagnosticsId    () const override { return "mockingboard"; }
-    std::string  GetDiagnosticsTitle () const override { return "Mockingboard"; }
+    // The main card's id and title have no slot; a second card's have its slot.
+    std::string  GetDiagnosticsId    () const override { return m_isSecondCard ? std::format ("mockingboard-{}", m_slot) : "mockingboard"; }
+    std::string  GetDiagnosticsTitle () const override { return m_isSecondCard ? std::format ("Mockingboard, slot {}", m_slot) : "Mockingboard"; }
+    void         SetIsSecondCard     (bool isSecond)     { m_isSecondCard = isSecond; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
     // IMachineState: each VIA's last PSG control lines, then both VIAs, both
@@ -162,9 +164,10 @@ private:
 
     static std::string  GetBusState (Byte portB);
 
-    int                   m_slot    = 0;
-    Word                  m_base    = 0;
-    MockingboardVariant   m_variant = MockingboardVariant::SoundOnly;
+    int                  m_slot         = 0;
+    bool                 m_isSecondCard = false;
+    Word                 m_base         = 0;
+    MockingboardVariant  m_variant      = MockingboardVariant::SoundOnly;
 
     unique_ptr<Ssi263>    m_speech;
     Ssi263AudioSource     m_speechSource;

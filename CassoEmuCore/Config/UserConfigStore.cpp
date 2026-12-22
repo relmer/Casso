@@ -679,20 +679,8 @@ JsonValue UserConfigStore::BuildObjectWithOverrides (
 //  Carries `colorMode` into a UI-prefs delta even when it matches the shared
 //  default table.
 //
-//  EVERY OTHER UI PREFERENCE CAN BE STORED AS A DELTA against
-//  BuildUiPrefsDefaults, because for those the table IS the default: dropping
-//  a value that matches it loses nothing, since an absent key and the table's
-//  value mean the same thing on the way back in.
-//
-//  The color mode stopped being one of those the moment its default became a
-//  property of the machine's monitor. A green tube reads an absent key as
-//  green, so a user who deliberately picks Color on a //c writes a delta that
-//  is empty, saves nothing, and gets green back on the next launch -- their
-//  choice silently discarded precisely because it agreed with a table that no
-//  longer decides anything. A value whose default depends on the hardware
-//  cannot be encoded as a difference from hardware-independent defaults, so
-//  this one is always written out once the user has touched the machine's
-//  settings at all.
+//  The color mode is written out even when it is the default, so a later change
+//  to the default cannot override a mode the user chose.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1274,10 +1262,85 @@ JsonValue UserConfigStore::BuildHardwareDeltaArray (
         }
     }
 
+    if (slotArray)
+    {
+        AddShippedCardChanges (currentArr, defaultArr, delta);
+    }
+
     result = JsonValue (std::move (delta));
 
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::AddShippedCardChanges
+//
+//  Adds an entry for a shipped card that the current slots don't have, or
+//  MergeHardwareArray would put it back. The entry turns the card off. Also
+//  adds an entry for a shipped card in its slot when the user has a second one
+//  in a slot with no shipped card, or MergeHardwareArray would treat the second
+//  one as the shipped card, moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::AddShippedCardChanges (
+    const JsonValue         & currentArr,
+    const JsonValue         & defaultArr,
+    std::vector<JsonValue>  & delta)
+{
+    JsonValue          saved   (std::vector<JsonValue> { delta });
+    std::vector<bool>  matched (delta.size(), false);
+
+
+
+    for (size_t i = 0; i < defaultArr.GetArraySize(); ++i)
+    {
+        const JsonValue  & defEntry    = defaultArr.GetArrayElement (i);
+        int                slot        = -1;
+        int                savedIdx    = -1;
+        int                currentIdx  = -1;
+        int                movedIdx    = -1;
+        bool               isInstalled = true;
+
+        if (!TryGetIntField (defEntry, "slot", slot))
+        {
+            continue;
+        }
+
+        savedIdx = FindSlotByNumber (saved, slot);
+
+        if (savedIdx >= 0)
+        {
+            matched[(size_t) savedIdx] = true;
+            continue;
+        }
+
+        currentIdx = FindSlotByNumber (currentArr, slot);
+        movedIdx   = FindMovedCard (defEntry, defaultArr, saved, matched);
+
+        if (currentIdx < 0 && movedIdx >= 0)
+        {
+            matched[(size_t) movedIdx] = true;
+            continue;
+        }
+
+        (void) TryGetBoolField (defEntry, "enabled", isInstalled);
+
+        if (isInstalled && (currentIdx < 0 || movedIdx >= 0))
+        {
+            std::vector<std::pair<std::string, JsonValue>>  obj;
+
+            obj.emplace_back ("slot",    JsonValue ((double) slot));
+            obj.emplace_back ("enabled", JsonValue (currentIdx >= 0));
+            delta.emplace_back (JsonValue (std::move (obj)));
+        }
+    }
 }
 
 
@@ -2541,6 +2604,9 @@ HRESULT UserConfigStore::BuildCombinedJson (
         {
             hrGlobal = onDisk.FromJson (*existingGlobal);
         }
+
+        prefs->NoteDebuggerChange();
+        merged.isDebuggerChanged = prefs->isDebuggerChanged;
 
         if (SUCCEEDED (hrGlobal))
         {

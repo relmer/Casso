@@ -3,6 +3,7 @@
 #include "Devices/Disk/Store/DiskMounter.h"
 #include "Devices/Disk/ChangePrompt.h"
 #include "Devices/Disk/IDiskIoQueue.h"
+#include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/BayWatchRegistry.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
@@ -313,7 +314,8 @@ Error:
 HRESULT DiskMounter::CheckInNoOtherBay (MountJob & job)
 {
     HRESULT  hr        = S_OK;
-    bool     elsewhere = m_bays.IsFileInAnotherBay (job.path, job.slot, job.drive, job.diagnosis.occupiedDrive);
+    int      otherSlot = -1;
+    bool     elsewhere = m_bays.IsFileInAnotherBay (job.path, job.slot, job.drive, otherSlot, job.diagnosis.occupiedDrive);
 
 
 
@@ -332,12 +334,10 @@ Error:
 //
 //  Mount
 //
-//  Production mount path. ONE FILE, ONE DRIVE, and declined before a byte is
-//  read -- the bytes are not what is wrong with it. Two bays on one file each
-//  have a separate DiskImage, and a save writes the whole image, so from the
-//  guest's first write each drive overwrites whatever the other saved. One
-//  external change then raises the conflict twice, writes two rescue copies
-//  and puts two dialogs up in a row.
+//  Production mount path. ONE FILE, ONE DRIVE. Two bays on one file each have a
+//  separate DiskImage, and a save writes the whole image, so from the guest's
+//  first write each drive overwrites whatever the other saved. A file already
+//  in another drive is ejected from it first, so the disk moves.
 //
 //  THE SAME FILE BACK INTO THE SAME DRIVE IS NOT THIS. Re-mounting is how a
 //  machine switch and a reload put the disk back, so the bay being mounted
@@ -364,6 +364,7 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     HRESULT               hr      = S_OK;
     shared_ptr<MountJob>  job     = std::make_shared<MountJob>();
     bool                  isValid = DiskBayTable::IsValidBay (slot, drive);
+    bool                  isImage = false;
 
 
 
@@ -377,14 +378,86 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
 
     CBRAEx (isValid, E_INVALIDARG);
 
-    hr = CheckInNoOtherBay (*job);
-    CHR (hr);
+    isImage = ImageClassifier::IsImageExtension (fs::path (job->path).extension().wstring());
+    CBRF (isImage, job->diagnosis.failure = MountFailure::UnknownExtension);
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (job->path, job->format);
-    CHRF (hr, job->diagnosis.failure = MountFailure::UnknownExtension);
+    EjectFromOtherBay (job, [this, job] (HRESULT hrEject)
+    {
+        if (FAILED (hrEject))
+        {
+            FinishMount (job, hrEject);
+        }
+        else
+        {
+            StartFileMount (job);
+        }
+    });
 
-    job->diagnosis.format = job->format;
-    job->isSameFile       = m_bays.GetBay (slot, drive).mounted && DiskFileOps::IsSameFile (m_bays.GetBay (slot, drive).path, job->path);
+Error:
+    if (FAILED (hr))
+    {
+        FinishMount (job, hr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EjectFromOtherBay
+//
+//  Ejects the file from the other drive that has it, then calls next. The
+//  eject saves that disk's writes to the file before the mount reads it. An
+//  eject that is declined, or that waits for the answer to a question, does
+//  not empty the other drive, and the mount is declined with AlreadyMounted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskMounter::EjectFromOtherBay (const shared_ptr<MountJob> & job, std::function<void (HRESULT)> next)
+{
+    int   otherSlot  = -1;
+    int   otherDrive = -1;
+    bool  elsewhere  = m_bays.IsFileInAnotherBay (job->path, job->slot, job->drive, otherSlot, otherDrive);
+
+
+
+    if (!elsewhere)
+    {
+        next (S_OK);
+    }
+    else
+    {
+        m_lifecycle.Eject (otherSlot, otherDrive, [this, job, next] (bool isEjected)
+        {
+            UNREFERENCED_PARAMETER (isEjected);
+
+            next (CheckInNoOtherBay (*job));
+        });
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartFileMount
+//
+//  A mount of the file the bay already has saves the bay's disk first. Any
+//  other file is read right away.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskMounter::StartFileMount (const shared_ptr<MountJob> & job)
+{
+    const Entry  & entry = m_bays.GetBay (job->slot, job->drive);
+
+
+
+    job->isSameFile = entry.mounted && DiskFileOps::IsSameFile (entry.path, job->path);
 
     if (job->isSameFile)
     {
@@ -393,12 +466,6 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     else
     {
         ReadMountFile (job);
-    }
-
-Error:
-    if (FAILED (hr))
-    {
-        FinishMount (job, hr);
     }
 }
 
@@ -461,7 +528,8 @@ void DiskMounter::CheckSameFile (const shared_ptr<MountJob> & job, HRESULT hr)
 //
 //  The file's bytes, read on the I/O queue, and its identity stat'd after the
 //  read, matching the command line's read-then-stamp order. A stamp taken
-//  before the read could be of a file the loaded bytes did not come from.
+//  before the read could be of a file the loaded bytes did not come from. The
+//  loader is selected by the file's header or its extension.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -486,6 +554,14 @@ void DiskMounter::ReadMountFile (const shared_ptr<MountJob> & job)
         if (FAILED (job->result))
         {
             job->diagnosis.failure = MountFailure::FileUnreadable;
+        }
+        else
+        {
+            job->result = DiskSourceFormat::ResolveFormat (job->path, job->bytes, job->format, job->diagnosis);
+        }
+
+        if (FAILED (job->result))
+        {
             FinishMount (job, job->result);
         }
         else
@@ -628,7 +704,7 @@ HRESULT DiskMounter::LoadImage (DiskFormat fmt, const vector<Byte> & bytes, cons
         is525 = !about.isWoz || about.diskType == WozLoader::kDiskType525;
     }
 
-    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::WozNot525);
+    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::Not525);
 
     outImage = make_unique<DiskImage>();
     outImage->LoadFromBytes (fmt, bytes, path);
@@ -741,7 +817,7 @@ void DiskMounter::ReportReplaceOutcome (int slot, int drive, const string & newP
 //  Mount
 //
 //  Production mount path. Reads the file from the host filesystem then
-//  routes through the appropriate loader by extension.
+//  routes through the appropriate loader, by its header or its extension.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -765,10 +841,24 @@ HRESULT DiskMounter::Mount (int slot, int drive, const string & path)
 //  MountRestored
 //
 //  Puts a disk saved in a machine state back in its bay: the image is built
-//  from the bytes the state carries, never read from the file, so the guest
-//  sees what it saw at the save even if the file has changed since. The
-//  bay still answers to the file's path, which is where a later guest write
-//  is flushed, and the file is watched from here like any mounted image.
+//  from the bytes in the state, so the machine resumes with the disk it had
+//  at the save. The bay has the file's path, which is where a later guest
+//  write is flushed, and the file is watched from here like any mounted image.
+//
+//  THE BAY GETS THE FILE'S IDENTITY AT THE SAVE, not the one the file has now.
+//  A file with another identity was written after the save. When its bytes are
+//  the state's bytes, the write was Casso's flush of this disk, as at exit,
+//  where the state is saved before the flush. The bay then gets the file's
+//  current identity and has nothing left to flush. With any other bytes, or no
+//  file, a change is noted and the change monitor acts on it at its next pass.
+//  On an automatic resume, for a disk whose writes were all in the file at
+//  the save, the file's contents are mounted with no question. A disk with
+//  unflushed writes, or in a state the user loaded, gets the question any
+//  outside change gets. A flush before that pass finds the identities differ
+//  and writes to a new file, so the changed file is never overwritten.
+//
+//  A state without an identity gets the file's current one, and
+//  hasUnflushedWrites is not used: nothing indicates whether the file changed.
 //
 //  THE IMAGE IS LOADED FIRST, so the bay is as it was when the bytes do not
 //  load. A disk in the bay is retired without a save, so the caller saves
@@ -784,12 +874,20 @@ HRESULT DiskMounter::MountRestored (
     int                    drive,
     const string        &  path,
     DiskFormat             fmt,
-    const vector<Byte>  &  bytes)
+    const vector<Byte>  &  bytes,
+    const ImageIdentity &  savedIdentity,
+    bool                   hasUnflushedWrites,
+    StateLoadKind          kind)
 {
     HRESULT                hr           = S_OK;
+    HRESULT                hrRead       = S_OK;
     bool                   isValid      = DiskBayTable::IsValidBay (slot, drive);
     bool                   isSafeToSwap = false;
     bool                   isAttached   = false;
+    bool                   isCurrent    = true;
+    bool                   isUnwritten  = hasUnflushedWrites && savedIdentity.recorded;
+    ExternalChangeIntent   intent       = ExternalChangeIntent::Unstated;
+    vector<Byte>           fileBytes;
     string                 fullPath     = m_files.GetFileOps().GetFullPath (path);
     unique_ptr<DiskImage>  loaded;
     MountDiagnosis         diagnosis;
@@ -818,10 +916,40 @@ HRESULT DiskMounter::MountRestored (
 
     identity = m_files.ReadIdentity (fullPath);
 
+    if (savedIdentity.recorded && !savedIdentity.Matches (identity))
+    {
+        hrRead    = m_files.ReadImageFile (fullPath, fileBytes);
+        isCurrent = identity.recorded && SUCCEEDED (hrRead) && fileBytes == bytes;
+
+        if (isCurrent)
+        {
+            isUnwritten = false;
+        }
+        else
+        {
+            identity = savedIdentity;
+        }
+    }
+
+    if (isUnwritten)
+    {
+        m_bays.GetBay (slot, drive).image->MarkDirty();
+    }
+
     if (identity.recorded)
     {
         m_bays.GetBay (slot, drive).sharedState.Mount (identity);
         m_watches.BeginWatching (slot, drive);
+    }
+
+    if (!isCurrent)
+    {
+        if (kind == StateLoadKind::AutomaticResume && !isUnwritten)
+        {
+            intent = ExternalChangeIntent::ChangedSinceSave;
+        }
+
+        m_notes.NoteExternalChange (fullPath, intent);
     }
 
     m_events.EmitBayChange (slot, drive, BayChange::Inserted);

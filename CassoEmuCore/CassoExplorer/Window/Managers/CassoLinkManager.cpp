@@ -1452,6 +1452,7 @@ void CassoLinkManager::HandleTransferTimer()
     int        fromPeak = 0;
     ULONGLONG  now      = GetTickCount64();
     bool       animated = DxuiSystemSettings::Instance().AreAnimationsEnabled();
+    bool       isDetail = false;
 
 
 
@@ -1470,7 +1471,11 @@ void CassoLinkManager::HandleTransferTimer()
     fromPeak     = std::abs (m_pulseFrame - kPulseFrames);
 
     m_context.treePane.SetActivityPulse (animated ? (float) fromPeak / kPulseFrames : 1.0f);
-    m_context.statusBar.SetShimmer (animated);
+    //  A Full Send or job window on screen already shows the transfer, so the
+    //  status bar doesn't shimmer then.
+    isDetail = m_context.fullSendWindows.IsAnyWindowShown() || m_context.linkJobs.IsWindowShown();
+
+    m_context.statusBar.SetShimmer (animated && !isDetail);
     m_context.window.Invalidate();
 }
 

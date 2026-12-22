@@ -108,7 +108,7 @@ public:
 
         Assert::IsFalse (isAnyMounted,                             L"every bay is empty");
         Assert::IsFalse (status->HasController(),                  L"there is no controller");
-        Assert::AreEqual (-1, status->GetActivity (0).headQuarterTrack, L"and no head position");
+        Assert::AreEqual (-1, status->GetActivity (s_kStatusSlot, 0).headQuarterTrack, L"and no head position");
     }
 
 
@@ -144,9 +144,35 @@ public:
         after = rig.publisher.Take();
 
         Assert::AreNotEqual (before->GetSequence(), after->GetSequence(), L"a new status");
-        Assert::IsTrue (after->GetActivity (s_kStatusDrive).isMotorOn,  L"with the motor on");
+        Assert::IsTrue (after->GetActivity (s_kStatusSlot, s_kStatusDrive).isMotorOn,  L"with the motor on");
         Assert::IsTrue (&before->GetBay (s_kStatusSlot, s_kStatusDrive) == &after->GetBay (s_kStatusSlot, s_kStatusDrive),
                         L"sharing the bay table it had");
+    }
+
+
+    //  A second card's motor is in the activity of its slot, and the main
+    //  card's is in slot 6's.
+    TEST_METHOD (ASecondCardsActivityIsInItsSlot)
+    {
+        static constexpr int  kSecondSlot    = 5;
+        static constexpr int  kMotorOnOffset = 9;
+
+        Rig                                 rig;
+        Disk2Controller                     second (kSecondSlot);
+        std::vector<Disk2Controller *>      cards { rig.machine.GetRefs().diskController, &second };
+        std::shared_ptr<const DriveStatus>  status;
+
+
+
+        (void) rig.publisher.Publish (rig.store, cards[0], true, cards);
+        (void) second.Read (static_cast<Word> (0xC080 + kSecondSlot * 16 + kMotorOnOffset));
+
+        Assert::IsTrue (rig.publisher.Publish (rig.store, cards[0], true, cards) == DriveStatusChange::Activity, L"only activity changed");
+        status = rig.publisher.Take();
+
+        Assert::IsTrue   (status->GetActivity (kSecondSlot, 0).isMotorOn,                L"the second card's drive 1 is on");
+        Assert::IsFalse  (status->GetActivity (s_kStatusSlot, 0).isMotorOn,              L"the main card's is off");
+        Assert::AreEqual (-1, status->GetActivity (kSecondSlot - 1, 0).headQuarterTrack, L"and a slot with no card has no head position");
     }
 
 
@@ -171,7 +197,7 @@ public:
         AssertSucceeded (hr, L"MountFromBytes");
 
         Assert::IsTrue (rig.Publish (false) == DriveStatusChange::Bays,                    L"a bay change publishes");
-        Assert::IsTrue (rig.publisher.Take()->GetActivity (s_kStatusDrive).isMotorOn,      L"with the activity as it is now");
+        Assert::IsTrue (rig.publisher.Take()->GetActivity (s_kStatusSlot, s_kStatusDrive).isMotorOn,      L"with the activity as it is now");
     }
 
 

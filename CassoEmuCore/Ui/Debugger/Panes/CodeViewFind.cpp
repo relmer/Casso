@@ -180,6 +180,7 @@ std::vector<Word> CodeViewFind::FindLines (const Lines & lines, const Disassembl
     bool                 isSource   = options.IsOn (DisassemblyOptions::Option::Source) && source != nullptr;
     std::pair<int, int>  lastSource = { -1, 0 };
     std::vector<Word>    found;
+    std::wregex          pattern;
 
 
 
@@ -188,12 +189,27 @@ std::vector<Word> CodeViewFind::FindLines (const Lines & lines, const Disassembl
         return found;
     }
 
+    //  Compiled once for every column of every line. An expression that is
+    //  not valid, as one is while it is typed, matches nothing.
+    if (isRegex)
+    {
+        try
+        {
+            pattern.assign (needle, matchCase ? std::regex::ECMAScript : (std::regex::ECMAScript | std::regex::icase));
+        }
+        catch (const std::regex_error &)
+        {
+            return found;
+        }
+    }
+
     for (const DebuggerViewSnapshot::CodeLine & line : lines)
     {
         bool  isMatch = false;
         auto  matches = [&] (size_t column, const std::wstring & text)
         {
-            return visible[column] && !DxuiTextFind::FindAll (text, needle, matchCase, wholeWord, isRegex).empty();
+            return visible[column] && !(isRegex ? DxuiTextFind::FindAll (text, pattern, wholeWord)
+                                                : DxuiTextFind::FindAll (text, needle, matchCase, wholeWord, false)).empty();
         };
 
         isMatch = matches (DisassemblyCells::kAddressColumn,     std::format (L"{:04X}{}", line.address, colon ? L":" : L"")) ||
@@ -209,7 +225,8 @@ std::vector<Word> CodeViewFind::FindLines (const Lines & lines, const Disassembl
 
             lastSource = { line.sourceFileId, line.sourceLine };
             isMatch    = isMatch || (source (line.sourceFileId, line.sourceLine, text) &&
-                                     !DxuiTextFind::FindAll (text, needle, matchCase, wholeWord, isRegex).empty());
+                                     !(isRegex ? DxuiTextFind::FindAll (text, pattern, wholeWord)
+                                               : DxuiTextFind::FindAll (text, needle, matchCase, wholeWord, false)).empty());
         }
 
         if (isMatch)

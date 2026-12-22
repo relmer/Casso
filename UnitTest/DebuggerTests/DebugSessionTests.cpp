@@ -773,6 +773,16 @@ namespace DebuggerTests
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
             Assert::IsFalse  (session.GetInterpreter().IsAssembling());
 
+            //  A block opened in the console takes the console's lines: a
+            //  channel client's line in the meantime is a command.
+            session.GetInterpreter().BeginAssembly (0x0310);
+            session.SetScriptOwner (7);
+            reply = session.ExecuteLine ("FROB");
+            Assert::AreNotEqual (std::string ("assembly error"), reply.error.label, L"the line went to the assembler");
+            session.SetScriptOwner (0);
+            Assert::IsTrue   (session.GetInterpreter().IsAssembling());
+            reply = session.ExecuteLine ("");
+
             reply = session.ExecuteLine ("RTS");
             Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status, L"RTS is a command again");
             Assert::AreEqual ((int) RunState::Stepping, (int) session.GetRunState());

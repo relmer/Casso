@@ -21,18 +21,25 @@
 
 void IoEventDecoder::Seed (MachineHost & machine)
 {
-    MockingboardCard  * card = machine.GetRefs().mockingboard;
-    int                 chip = 0;
+    int  slot = 0;
+    int  chip = 0;
 
 
 
-    m_cycles    = machine.GetCpu()->GetCycleCounterPtr();
-    m_videoBits = GetVideoModeBits (machine);
-    m_boardPage = (card != nullptr) ? (card->GetStart() >> kPageShift) : kNoBoard;
+    m_cycles      = machine.GetCpu()->GetCycleCounterPtr();
+    m_videoBits   = GetVideoModeBits (machine);
+    m_hasBoard    = {};
+    m_lastControl = {};
 
-    for (chip = 0; chip < kChipCount; chip++)
+    for (const MockingboardCard * card : machine.GetRefs().mockingboards)
     {
-        m_lastControl[chip] = (card != nullptr) ? card->GetLastControl (chip) : 0;
+        slot             = card->GetSlot() % kSlotCount;
+        m_hasBoard[slot] = true;
+
+        for (chip = 0; chip < kChipCount; chip++)
+        {
+            m_lastControl[slot][chip] = card->GetLastControl (chip);
+        }
     }
 }
 
@@ -44,7 +51,7 @@ void IoEventDecoder::Seed (MachineHost & machine)
 //
 //  IoEventDecoder::GetFilter
 //
-//  The ranges IoEventLog::IsVideoSwitch and IsSpeaker take, and the card's
+//  The ranges IoEventLog::IsVideoSwitch and IsSpeaker take, and each card's
 //  page for writes.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -64,10 +71,13 @@ void IoEventDecoder::GetFilter (IoAccessFilter & outFilter) const
     outFilter.AddWrites (IoEventLog::kSpeakerFirst, IoEventLog::kSpeakerLast);
     outFilter.AddWrites (IoEventLog::kDisplayFirst, IoEventLog::kDisplayLast);
 
-    if (m_boardPage != kNoBoard)
+    for (int slot = 0; slot < kSlotCount; slot++)
     {
-        board = (Word) (m_boardPage << kPageShift);
-        outFilter.AddWrites (board, (Word) (board + kPageLast));
+        if (m_hasBoard[slot])
+        {
+            board = (Word) ((kSlotPages + slot) << kPageShift);
+            outFilter.AddWrites (board, (Word) (board + kPageLast));
+        }
     }
 }
 
@@ -95,6 +105,7 @@ size_t IoEventDecoder::DecodeOther (
     const VideoTiming  * timing = nullptr;
     uint64_t             cycle  = 0;
     uint16_t             after  = 0;
+    int                  slot   = isWrite ? GetBoardSlot (address) : 0;
     IoEvent              entry;
 
 
@@ -126,12 +137,28 @@ size_t IoEventDecoder::DecodeOther (
         return 1;
     }
 
-    if (isWrite && m_boardPage != kNoBoard && (address >> kPageShift) == m_boardPage)
-    {
-        return DecodeBoard (machine, address, value, *m_cycles, outEvents);
-    }
+    return (slot > 0) ? DecodeBoard (machine, slot, address, value, *m_cycles, outEvents) : 0;
+}
 
-    return 0;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoEventDecoder::GetBoardSlot
+//
+//  The slot of the Mockingboard whose page has the address, or 0.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int IoEventDecoder::GetBoardSlot (Word address) const
+{
+    int  slot = (address >> kPageShift) - kSlotPages;
+
+
+
+    return (slot > 0 && slot < kSlotCount && m_hasBoard[slot]) ? slot : 0;
 }
 
 
@@ -153,12 +180,13 @@ size_t IoEventDecoder::DecodeOther (
 
 size_t IoEventDecoder::DecodeBoard (
     MachineHost  & machine,
+    int            slot,
     Word           address,
     Byte           value,
     uint64_t       cycle,
     Events       & outEvents)
 {
-    MockingboardCard  * card    = machine.GetRefs().mockingboard;
+    MockingboardCard  * card    = nullptr;
     int                 chip    = ((address & kChipSelect) != 0) ? 1 : 0;
     Byte                reg     = (Byte) (address & kRegMask);
     Word                offset  = (Word) (address & kPageMask);
@@ -169,12 +197,18 @@ size_t IoEventDecoder::DecodeBoard (
 
     entry.cycle   = cycle;
     entry.kind    = IoEventKind::ViaWrite;
+    entry.slot    = (Byte) slot;
     entry.address = address;
     entry.chip    = (Byte) chip;
     entry.reg     = reg;
     entry.value   = value;
 
     outEvents[0] = entry;
+
+    for (MockingboardCard * each : machine.GetRefs().mockingboards)
+    {
+        card = (each->GetSlot() == slot) ? each : card;
+    }
 
     if (card == nullptr)
     {
@@ -219,21 +253,22 @@ bool IoEventDecoder::DecodeAyWrite (
 {
     Byte  portB   = card.GetVia (chip).GetPortB();
     Byte  control = (Byte) (portB & kAyControl);
+    int   slot    = card.GetSlot() % kSlotCount;
 
 
 
     if ((portB & kAyResetLow) == 0)
     {
-        m_lastControl[chip] = 0;
+        m_lastControl[slot][chip] = 0;
         return false;
     }
 
-    if (control == m_lastControl[chip])
+    if (control == m_lastControl[slot][chip])
     {
         return false;
     }
 
-    m_lastControl[chip] = control;
+    m_lastControl[slot][chip] = control;
 
     if (control != kAyWrite)
     {
@@ -243,6 +278,7 @@ bool IoEventDecoder::DecodeAyWrite (
     outEvent       = IoEvent();
     outEvent.cycle = cycle;
     outEvent.kind  = IoEventKind::AyWrite;
+    outEvent.slot  = (Byte) slot;
     outEvent.chip  = (Byte) chip;
     outEvent.reg   = card.GetPsg (chip).GetLatchedAddress();
     outEvent.value = card.GetVia (chip).GetPortA();

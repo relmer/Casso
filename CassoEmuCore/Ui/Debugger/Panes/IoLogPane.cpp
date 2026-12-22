@@ -67,7 +67,7 @@ void IoLogPane::SetOptionsText (const std::string & text)
     std::string  field;
     std::string  key;
     std::string  value;
-    int          headings = 0;
+    std::string  layout;
 
 
 
@@ -87,27 +87,43 @@ void IoLogPane::SetOptionsText (const std::string & text)
                 m_lanes[i] = value[i] == '1';
             }
         }
-        else if (key == "headings")
-        {
-            headings = std::atoi (value.c_str());
-        }
         else if (key == "columnLayout")
         {
-            SetColumnsText (value);
+            layout = value;
         }
 
         start = end + 1;
     }
 
-    //  The video log's Line and H columns became Scanline and Line cycle; a
-    //  width saved for the old headings is too narrow for the new ones.
-    if (headings < kHeadingsVersion)
+    //  A layout saved with older headings is for other columns.
+    if (!layout.empty() && EventLogText::GetHeadings (text, 0) >= kHeadingsVersion)
     {
-        GetList()->SetColumnOverrideWidthPx (kLine,       -1);
-        GetList()->SetColumnOverrideWidthPx (kHorizontal, -1);
+        SetColumnsText (layout);
     }
 
     MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::SetFilterText
+//
+//  Text without a headings field has the current columns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void IoLogPane::SetFilterText (const std::string & options)
+{
+    EventLogPane::SetFilterText (options);
+
+    if (EventLogText::GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    {
+        MoveFiltersForNewColumn (kSlot);
+    }
 }
 
 
@@ -187,6 +203,7 @@ IoLogPane::ColumnSpecs IoLogPane::GetColumnSpecs() const
              { L"Line cycle", DxuiTextHAlign::Right,  90,   m_isVideo,  L"The CPU cycle within the scanline, 0 to 64: the count Understanding the Apple II calls the horizontal counter" },
              { L"Since",      DxuiTextHAlign::Right,  80,   !m_isVideo, L"The cycles since the speaker's last toggle, or since the last write to a board" },
              { L"Address",    DxuiTextHAlign::Left,   70,   true,       L"The address the CPU read or wrote" },
+             { L"Slot",       DxuiTextHAlign::Right,  48,   !m_isVideo, L"The slot of the Mockingboard written to" },
              { L"Source",     DxuiTextHAlign::Left,  110,   !m_isVideo, L"The speaker, a Mockingboard's chips, or the SSI-263" },
              { L"Event",      DxuiTextHAlign::Left,    0,   true,       L"What the access did" } };
 }
@@ -344,6 +361,11 @@ void IoLogPane::MakeCells (
         out[kSource].text = (event.kind == IoEventKind::Speaker) ? L"Speaker" : std::format (L"Mockingboard {}", event.chip + 1);
     }
 
+    if (event.slot > 0)
+    {
+        out[kSlot].text = std::format (L"{}", event.slot);
+    }
+
     if (event.kind != IoEventKind::AyWrite)
     {
         out[kAddress].text = std::format (L"${:04X}", event.address);
@@ -384,4 +406,23 @@ std::optional<uint64_t> IoLogPane::GetSortNumber (const Row & row, size_t index,
     case kSince:      return (row.kind == DebugLogRowKind::Event) ? GetSince (index) : std::nullopt;
     default:          return std::nullopt;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetFilterKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> IoLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    constexpr int  kKindShift = 32;
+
+
+
+    return (column == kSource) ? std::optional<uint64_t> (((uint64_t) row.event.kind << kKindShift) | row.event.chip) : std::nullopt;
 }

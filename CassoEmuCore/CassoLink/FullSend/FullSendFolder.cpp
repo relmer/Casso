@@ -174,7 +174,8 @@ Error:
 //  CreateNew, so an existing file is never overwritten. When a file from another
 //  session or the user is already at the title, the next number in parentheses
 //  is added. A raw capture, withRaw, is written as the image, a WOZ; its
-//  reads, when there are any, go beside it with kReadsSuffix added. A sector
+//  reads, when there are any, go beside it with kReadsExtension in place of
+//  its extension. A sector
 //  image's list of unreadable sectors goes beside it, as for Read disk to
 //  image. A write-protected disk's image is write-protected: a WOZ by its
 //  INFO chunk, and a sector image by the file's read-only attribute. A title
@@ -307,7 +308,7 @@ HRESULT FullSendFolder::WriteBeside (const std::string & file, const FullSendIma
 
     if (hasReads)
     {
-        hr = DurableCommit::Commit (m_fileIo, GetPath (file + kReadsSuffix), image.reads, m_commitTag++, CommitMode::Replace, progress);
+        hr = DurableCommit::Commit (m_fileIo, GetPath (GetReadsName (file)), image.reads, m_commitTag++, CommitMode::Replace, progress);
         CHR (hr);
     }
 
@@ -550,6 +551,40 @@ const FullSendRow * FullSendFolder::FindWithImage (const RowMatch & matches)
 std::string FullSendFolder::GetPath (const std::string & file) const
 {
     return (std::filesystem::path (m_path) / file).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::GetReadsName
+//
+//  The reads file beside a raw capture: foo.woz has foo.reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::GetReadsName (const std::string & image)
+{
+    return std::filesystem::path (image).replace_extension (kReadsExtension).string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendFolder::GetOldReadsName
+//
+//  The reads file name that Casso 1.34 and earlier used: foo.woz.reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendFolder::GetOldReadsName (const std::string & image)
+{
+    return image + kReadsExtension;
 }
 
 

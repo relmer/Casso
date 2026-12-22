@@ -572,6 +572,12 @@ void DxuiTextInput::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text) con
         }
     }
 
+    if (m_hasError && m_theme != nullptr)
+    {
+        edgeArgb  = m_theme->ErrorForeground();
+        focusArgb = edgeArgb;
+    }
+
     //  Over another control's text, the fill goes through the text renderer,
     //  which draws after every painter fill and would otherwise show that
     //  text through the field. It is two bands that stop short of the
@@ -1326,6 +1332,10 @@ void DxuiTextInput::PasteFromClipboard()
 
 void DxuiTextInput::PasteText (std::wstring ins)
 {
+    size_t  maxLen = m_maxLen;
+
+
+
     for (auto & c : ins)
     {
         if (!m_pasteKeepsBreaks && (c == L'\r' || c == L'\n' || c == L'\t'))
@@ -1335,7 +1345,16 @@ void DxuiTextInput::PasteText (std::wstring ins)
     }
 
     RecordEdit (EditKind::Other);
+
+    //  Pasted lines are the owner's to take one at a time, so the limit on
+    //  one line's length is not a limit on the whole paste.
+    if (m_pasteKeepsBreaks && ins.find_first_of (L"\r\n") != std::wstring::npos)
+    {
+        m_maxLen = std::max (maxLen, m_text.size() + ins.size());
+    }
+
     InsertText (ins);
+    m_maxLen = maxLen;
 }
 
 

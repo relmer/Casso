@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
 #include "Machines/Apple2/Common/WozCompatibility.h"
 
@@ -107,9 +108,17 @@ HRESULT DiskImageStore::MountFromBytes (int slot, int drive, const string & virt
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskImageStore::MountRestored (int slot, int drive, const string & path, DiskFormat fmt, const vector<Byte> & bytes)
+HRESULT DiskImageStore::MountRestored (
+    int                    slot,
+    int                    drive,
+    const string        &  path,
+    DiskFormat             fmt,
+    const vector<Byte>  &  bytes,
+    const ImageIdentity &  savedIdentity,
+    bool                   hasUnflushedWrites,
+    StateLoadKind          kind)
 {
-    return m_mounter.MountRestored (slot, drive, path, fmt, bytes);
+    return m_mounter.MountRestored (slot, drive, path, fmt, bytes, savedIdentity, hasUnflushedWrites, kind);
 }
 
 
@@ -886,6 +895,9 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 {
     HRESULT                  hr         = S_OK;
     Entry                  & entry      = m_bays.GetBay (slot, drive);
+    DiskFormat               format     = entry.format;
+    HRESULT                  hrFormat   = S_OK;
+    MountDiagnosis           ignored;
     SalvageAssessment        assessment;
     HRESULT                  hrAssess   = S_OK;
     bool                     usable     = false;
@@ -894,7 +906,15 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 
 
 
-    loaded->LoadFromBytes (entry.format, bytes, entry.path);
+    //  Another program can write a 2IMG payload in a different format.
+    hrFormat = DiskSourceFormat::ResolveFormat (entry.path, bytes, format, ignored);
+
+    if (FAILED (hrFormat))
+    {
+        format = entry.format;
+    }
+
+    loaded->LoadFromBytes (format, bytes, entry.path);
 
     usable = loaded->IsLoaded();
     CBR (usable);
@@ -928,6 +948,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  instant a disk was reloaded. Assigning through keeps the address the
     //  drive was given.
     *entry.image = std::move (*loaded);
+    entry.format = format;
 
     //  The identity is refreshed from the file the bytes came from, so the
     //  swap does not immediately look like another external change. The
@@ -1525,13 +1546,19 @@ void DiskImageStore::SetUserWriteProtectFlag (int slot, int drive, bool isProtec
 //
 //  DiskImageStore::SetFileWriteProtect
 //
+//  The guest's next write goes to the disk or not by this state, so reverse
+//  execution needs a new state in its history as a media change.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImageStore::SetFileWriteProtect (int slot, int drive, bool isReadOnly, bool hasNoPermission)
 {
     ASSERT_THREAD_OWNERSHIP (m_bays.GetOwnership());
 
-    m_bays.SetFileWriteProtect (slot, drive, isReadOnly, hasNoPermission);
+    if (m_bays.SetFileWriteProtect (slot, drive, isReadOnly, hasNoPermission))
+    {
+        m_bays.NotifyMediaChanged();
+    }
 }
 
 

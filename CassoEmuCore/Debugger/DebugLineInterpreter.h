@@ -57,12 +57,13 @@ private:
     Reply                        ExecuteCommand        (const DebugCommand & command);
 
     static std::string           Trim                  (const std::string & text);
-    static bool                  TryTakeBankPrefix     (std::string & text, char separator, std::string & outWord, std::string & outError);
+    bool                         TryTakeBankPrefix     (std::string & text, char separator, std::string & outWord, std::string & outError) const;
 
     DebugSession                  & m_session;
     std::optional<CommandMode>      m_lineMode;
     std::string                     m_lineSpace;   // the line's bank prefix word, or empty
     std::optional<Word>             m_assemblyAddress;
+    bool                            m_isClientAssembly = false;   // a channel client's line opened the block
     std::unique_ptr<OpcodeTable>    m_assemblyOpcodes;
     MonitorState                    m_monitorState;
 };

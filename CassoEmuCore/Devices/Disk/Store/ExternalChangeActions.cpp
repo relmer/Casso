@@ -155,9 +155,11 @@ void ExternalChangeActions::ReadForAnswer (int slot, int drive, Entry & entry, C
         //  screen does not turn the answer into somebody else's reload.
         CarryOutChangeAction (job->slot, job->drive, action, job->bytes, ChangeAuthor::AnotherProgram, job->current);
 
-        if (m_bays.GetBay (job->slot, job->drive).mounted)
+        //  A new write-protect state is a media change too: the reload above
+        //  reported one before the state was set.
+        if (m_bays.GetBay (job->slot, job->drive).mounted && m_bays.SetFileWriteProtect (job->slot, job->drive, job->isReadOnly, job->isDenied))
         {
-            m_bays.SetFileWriteProtect (job->slot, job->drive, job->isReadOnly, job->isDenied);
+            m_bays.NotifyMediaChanged();
         }
     });
 }

@@ -27,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //       remain byte-identical to their pre-feature shape; their device
 //       lists contain ONLY the original ][/][+ device types and explicitly
 //       NONE of the //e-specific types (apple2e-keyboard,
-//       apple2e-softswitches, apple2e-mmu, language-card). Their RAM map
+//       apple2e-softswitches, apple2e-mmu). The ][+ has the Language Card
+//       in slot 0. The ][ has no card. Their RAM map
 //       is single-bank ($0000-$BFFF) with no `aux` bank. Their video-mode
 //       list contains exactly text40/lores/hires (no text80/dhgr).
 //

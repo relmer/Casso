@@ -29,7 +29,8 @@ public:
     //  True when the condition is empty, or evaluates to nonzero; result
     //  receives the value when there is one. A condition that cannot be
     //  evaluated is not met, unless it is a C expression: that one is met,
-    //  so the program stops, and error receives the reason.
+    //  so the program stops, and error receives the reason. A C variable
+    //  that isn't in scope is a condition not met, also with the reason.
     static bool     IsMet    (const Expression                & condition,
                               const IDebugExpressionContext   & inner,
                               std::optional<Word>               access,

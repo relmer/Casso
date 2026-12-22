@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "FetchBuffer.h"
 
 
 
@@ -15,6 +16,12 @@
 //  from. An interrupt the CPU takes reads as opcode $00, BRK's, which is what
 //  the 6502 forces into its instruction register to take one.
 //
+//  With a FetchBuffer, the CPU appends most fetches to it instead, and the
+//  watcher processes them later. OnWatchedFetch is then called only where the
+//  stack pointer is an interrupt's three bytes below the last watched
+//  fetch's, since what the interrupt pushed may be gone later; the watcher
+//  processes the buffer first.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class IOpcodeWatcher
@@ -22,7 +29,13 @@ class IOpcodeWatcher
 public:
     virtual ~IOpcodeWatcher() = default;
 
-    virtual void  OnWatchedFetch (Word pc, Byte sp, Byte opcode) = 0;
+    virtual void      OnWatchedFetch    (Word pc, Byte sp, Byte opcode) = 0;
+
+    //  The buffer has no room for the next fetch: process it and clear it.
+    virtual void      OnFetchBufferFull ()                              {}
+
+    //  A key for the memory mapped at pc now, stored with a JSR's fetch.
+    virtual uint16_t  GetFetchSource    (Word)                          { return 0; }
 };
 
 
@@ -68,8 +81,9 @@ public:
     static constexpr Byte  kInterruptOpcode = 0x00;
 
     // The opcodes, a 256-entry table, whose fetches the watcher gets, with
-    // the fetch after each; null for none. The table is read in place.
-    void  SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watcher);
+    // the fetch after each; null for none. The table is read in place. With
+    // a buffer, whose clock is set, the fetches go to it.
+    void  SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watcher, FetchBuffer * buffer = nullptr);
 
     // Where every opcode fetch goes; null for nowhere.
     void  SetFetchSink (IFetchSink * sink) { m_fetchSink = sink; Update(); }
@@ -88,6 +102,12 @@ public:
             ReportWatchedFetch (opcode, pc, sp);
         }
     }
+
+    // Whether a store at offset in the stack page is a push by the
+    // instruction running now, which writes at or below the stack pointer it
+    // started from. Known only with a buffer, whose last fetch is that
+    // instruction's when it pushes.
+    bool  IsPushAt (Byte offset) const { return m_buffer != nullptr && offset <= m_buffer->GetLastSp(); }
 
     __forceinline void  ObserveSink (Byte opcode, Word pc)
     {
@@ -109,11 +129,22 @@ public:
 private:
     using OpcodeTable = std::array<bool, 0x100>;
 
+    static constexpr Byte  kCallOpcode     = 0x20;     // JSR
+    static constexpr int   kInterruptBytes = 3;        // what an interrupt or BRK pushes
+
     static constexpr OpcodeTable  s_kNoOpcodes  = {};
     static constexpr OpcodeTable  s_kAllOpcodes = [] { OpcodeTable all {}; all.fill (true); return all; }();
 
     void  Update             () { m_isObserved = m_isTraceOn || m_watcher != nullptr || m_fetchSink != nullptr; }
     void  ReportWatchedFetch (Byte opcode, Word pc, Byte sp);
+
+    // Whether the stack pointer is where it would be after an interrupt or
+    // BRK at the last watched fetch.
+    bool  IsAfterInterrupt   (Byte sp) const { return sp == (Byte) (m_buffer->GetLastSp() - kInterruptBytes); }
+
+    // The fetch after a watched opcode is looked up in a table that has
+    // every opcode, so the watcher gets the registers that opcode left.
+    const bool *  GetTableAfter (Byte opcode) const { return m_watchOpcodes[opcode] ? s_kAllOpcodes.data() : m_watchOpcodes; }
 
     bool                m_isObserved   = false;
 
@@ -122,6 +153,7 @@ private:
     const bool        * m_watchOpcodes = nullptr;
     const bool        * m_watchFetch   = s_kNoOpcodes.data();
     IOpcodeWatcher    * m_watcher      = nullptr;
+    FetchBuffer       * m_buffer       = nullptr;
     IFetchSink        * m_fetchSink    = nullptr;
     bool                m_isTraceOn    = false;
 };

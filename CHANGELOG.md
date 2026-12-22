@@ -12,12 +12,175 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Add an "Insert <disk>" command to each floppy drive's menu that swaps in
+  the disk last used in that drive.
+- Support a second Disk II card, for four 5.25-inch drives.
+- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
+- Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
+  ProDOS uses it as a RAM disk.
+- Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
+  on in Settings, on the Machine tab.
+- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
+  ][+ dates files with the PC's date and time.
+- Add a camera control to the printer window. Turn the printer with a drag,
+  Shift+scroll, or the control at the bottom right, and reset the view with
+  its center button.
+- Light the ImageWriter II's print quality lamps to match the quality a
+  program selects.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
+
+#### Casso Explorer
+
+- Decode each address field's volume, track, sector, and checksum in the disk
+  inspector's platter and track strip, and mark a wrong value in red there,
+  in the Nibbles view, the sector header, and the fields table.
+- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
+  Persia: six sectors of three pages each, checked by checksum.
+- Check a captured RW18 track by its sector checksums, so a good track is
+  not read again or reported as unstable.
+- Block the characters Windows doesn't allow in a file name when renaming a
+  file in a folder, and list them in a tip, like File Explorer.
+- Add an icon for Full Send reads files.
+- GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
+  CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
+  on CP/M disks.
+
+#### CassoCli
+
+- Add a `disasm` command that turns a 6502 or 65C02 binary into source that
+  assembles to the same bytes, for `as65` or, with `--merlin`, for `merlin`. It
+  lists the jumps it can't follow, and `--trace` adds the code that ran in Casso.
+
+### Changed
+
+#### Casso
+
+- Start new setups on the Apple //e Enhanced.
+- GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
+  To remove it, set slot 0 to Empty in Settings, on the Slots tab.
+- Replace the printer window's text buttons with an icon toolbar, and add a
+  status bar with the printer state, page number, and zoom.
+- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
+  cartridge, and key labels.
+- Draw flat fanfold paper in the printer window on flat themes.
+- Reopen the printer window where it was closed.
+- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
+- Make color the default monitor color on every machine.
+- Auto-hide the drives by default, and hide them half a second after the
+  pointer moves off them.
+- Label the status bar's monitor entry with a monitor icon and the selected
+  color.
+- Place two floppy drives side by side in the drive dock. With more than two
+  and no other drives docked, drive 1 sits alone and the rest share a stack.
+- Space the drive dock's widgets evenly, at most three quarters of an inch
+  apart, and center the row on wider windows.
+- Hide the menu rows that move drives onto the desk on flat themes.
+- Label the //c Plus's port drive menu rows "Attach" and "Detach".
+- Move a disk from the drive it is in when you insert it into another drive.
+
+#### Casso Explorer
+
+- Capture a disk raw when any sector can't be read, not only when it looks
+  copy-protected.
+- Save a blank disk as a sector image instead of a raw capture.
+- GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
+- Rename a disk image's reads file with it, and update the Full Send list and
+  manifest to match.
+- Hide the Full Send folder's manifest file.
+- Name a raw capture's reads file `foo.reads` instead of `foo.woz.reads`.
+
+### Fixed
+
+#### Casso
+
+- Stop refilling an emptied slot, or moving a card back to its old slot, after
+  a restart.
+- Boot from a Disk II card in a slot other than 6.
+- Disable a second Super Serial Card in the slot choices.
+- Let auto-hidden drives slide away while the pointer is on the status bar.
+- Show the cassette recorder in the drive dock on flat themes when hard
+  disks are docked.
+- Show the cassette tape settings on the Storage tab even when the machine has
+  no Disk II controller.
+- Hide the cassette tape settings on the //c and //c Plus, which have no
+  cassette port.
+- Match Apple's timing for the //c disk port after its motor is turned off,
+  and stop a SmartPort write when the program runs out of bytes.
+- Erase the written stretch from the data a half track to either side of a
+  disk write, as a real drive's head does.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
+  changes to them.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
+- Boot a 3.5-inch WOZ image opened from File Explorer.
+- Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
+  hard disk firmware.
+- Print from BASIC and DOS with the parallel printer card in any slot, not just
+  slot 1.
+- Warn when the parallel printer card is in a //e's slot 3, where the 80-column
+  firmware hides the card's ROM.
+- GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
+  support. They used to run as instructions.
+
+#### Casso Explorer
+
+- Fix weak bytes in raw captures that mostly read one way, which could make a
+  capture fail to boot.
+- Fix raw writes that started inside a sector, which broke the sector at the
+  start of the track.
+- Switch to the tab already open on a folder or disk image when a command
+  line, a copied folder, or a shell folder name opens it, instead of adding
+  another tab.
+- Stop a running search when a new search starts.
+- List the instructions before a `BIT` that skips the next instruction as code
+  in program previews, instead of as data.
+- Put the label of a `BBR` or `BBS` instruction in place of the branch address
+  in program previews, instead of the zero page address.
+- Make thumbnails for the selected disk first, then the selected disks of
+  other tabs, then the active tab's disks. Switching tabs reorders the waiting
+  disks without dropping any.
+- Maintain the correct track start angle relative to the previous track when
+  writing a WOZ file to disk, so that copies of disks with protection sensitive
+  to track alignment, such as Hard Hat Mack, work.
+- Write only the arc of data at each half track, at its angle from the arc
+  before it, when a disk stores data on neighboring half tracks. A whole turn
+  written there erased part of the neighboring half tracks.
+- Capture disks with partly unformatted tracks, such as Choplifter, at the
+  correct track length.
+- Keep labels on the disk inspector's track strip from overlapping each
+  other or the nibble values.
+- Capture data on half tracks reliably.
+- Fix a capture of a copy-protected disk, such as Lode Runner, that
+  occasionally replaced a stretch of repeated data with zero bits and failed
+  to boot.
+- Open, and copy files to, 3.5-inch WOZ images.
+- Don't change a 2IMG image that is marked as locked.
+- Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
+- List files that ProDOS deleted in the disk inspector's file map.
+- Fix the rename box's caret, which disappeared after an arrow key and only
+  blinked while the mouse moved.
+- Place the caret before the extension when renaming starts.
+- Fix missing text in the preview of a CP/M source file that contains tabs.
+
+## [1.34.2] - 2026-12-18
+
+### Added
+
+#### Casso
+
+- Add a Mockingboard music demo disk, and rename the steady tone disk to
+  mockingboard-steady-tone.dsk.
 - Add a 4 MHz accelerator switch below the CPU speed in the //c Plus's
   machine settings. With it off, the CPU speeds are 1 MHz and 2 MHz.
 - Start the //c Plus at 1 MHz when Esc is down during Reset or Power.
 
 #### Casso Explorer
 
+- Show the name of the disk being booted for its thumbnail in the status bar.
 - Record the Casso version, its build commit and the CassoLink versions in a
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
@@ -47,6 +210,9 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Open a 5.25-inch disk on the //c after choosing the //c Plus first at startup.
+- Stop drawing the tape recorder over the title bar when a disk fails to load at
+  startup.
 - Show the //c Plus's speeds as 4 MHz and 8 MHz.
 - Keep a fast floppy load at maximum speed while the head moves.
 - Show in the status bar, beside the selected speed, when the //c Plus is
@@ -63,9 +229,30 @@ Entries before versioning was introduced use dates only.
   auto-hide drives, or where the drives sit.
 - Turn Load at real speed on or off for a WOZ disk without a warning that
   the disk was modified outside Casso.
+- Boot Rocky's Boots and other disks protected the same way on the //c.
+- Fix a heap corruption crash when two machines start at the same time.
 
 #### Casso Explorer
 
+- Mark the Mockingboard speech demos as booted. A jump to itself, where a
+  program stops on purpose, no longer counts as stuck.
+- Stop marking a program as stuck when it waits in a short loop that reads
+  a card or draws on the screen.
+- Report that a disk didn't boot when its program crashed: it ran from the
+  screen or the stack, ran undocumented instructions, or restarted the boot.
+- Mark a boot as unclear, not failed, when the only sign of a crash is a short
+  loop at the end. Report the monitor's ERR message as a failed boot.
+- Type a space at the end of an unclear boot, and mark the disk booted when its
+  program reads the key and responds. The thumbnail is the screen from before
+  the key.
+- Mark a blank disk, a data disk whose first sector is empty, and a game's data
+  disk that prompts for another disk as not bootable.
+- Fix boot checks of 800K and hard disk images that failed with no machine
+  when two ran at once.
+- Mark Apple ///, Apple IIgs, and CP/M disks as not tested without booting
+  them, since Casso doesn't emulate the machine or card they need.
+- Check disks again whose saved boot results came from an older version of
+  the boot check, instead of showing the old result.
 - Fix raw captures of disks protected by timing bits, such as Rocky's Boots,
   that came out with the wrong zero bits and didn't boot. Capture such a disk
   again to fix its image.
@@ -73,6 +260,18 @@ Entries before versioning was introduced use dates only.
   read of the track went wrong.
 - Fix raw captures that skipped bytes in one read of every track when the
   drive turned at full speed, which made tracks come out unstable.
+- Fix raw captures that reported a track unstable when one read of the track
+  went wrong.
+- Fix writing a WOZ file to disk at the wrong length for the drive's speed.
+  The drive is now timed on a freshly formatted track 0.
+- Truncate a track that is too long for the drive when writing a WOZ file to
+  disk, instead of wrapping it over its start. Karateka copies boot.
+- List the tracks that wrapped around or were truncated when writing a WOZ
+  file to disk.
+- Fix writing a WOZ file to disk for tracks split between two half-track
+  positions, as on Lode Runner.
+- Fix raw captures of weak-bit stretches that made a track longer than one
+  turn, and half tracks that came out at a different angle from their tracks.
 
 ## [1.34.1] - 2026-12-12
 

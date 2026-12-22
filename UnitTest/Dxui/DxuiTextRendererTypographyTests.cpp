@@ -94,11 +94,13 @@ public:
         Assert::AreEqual (kGlowRadiusEm, host.GetTypography().glowRadiusEm, L"and its radius");
         Assert::IsTrue   (host.GetTypography().monochromeGlyphs,            L"and its monochrome glyphs");
         Assert::IsNull   (host.GetTypography().bodyFaceFonts.Get(),         L"no font bytes, so the system face");
+        Assert::AreEqual (kGlowAlpha,    DxuiTextRenderer::GetDefaultTypography().glowAlpha, L"the static measures, which have no window, use it too");
 
         host.SetTheme (&plain);
 
         Assert::AreEqual ((uint8_t) 0, host.GetTypography().glowAlpha,    L"the system face's theme has no glow");
         Assert::AreEqual (0.0f,        host.GetTypography().glowRadiusEm);
         Assert::IsFalse  (host.GetTypography().monochromeGlyphs,          L"nor monochrome glyphs");
+        Assert::AreEqual ((uint8_t) 0, DxuiTextRenderer::GetDefaultTypography().glowAlpha);
     }
 };

@@ -286,6 +286,30 @@ public:
         Assert::IsFalse (ThumbnailStore::IsUserChange (L"C:\\Cache\\given.json"));
     }
 
+    //  A record with no version field is from an older boot check, so its
+    //  image is booted again. A record of the current version, and a
+    //  thumbnail the user set, are current.
+    TEST_METHOD (ARecordFromAnOlderBootCheck_IsNotCurrent)
+    {
+        std::string      older   = R"({ "verdict": "booted", "machine": "Apple2eEnhanced/hd", "reason": "", "title": "", "userSet": false, "clears": 0 })";
+        std::string      current = std::format (R"({{ "verdict": "notTested", "machine": "", "reason": "", "title": "", "version": {} }})", ThumbnailRecord::kVersion);
+        ThumbnailRecord  record;
+        bool             isUserSet = false;
+        int              clears    = 0;
+
+
+
+        AssertSucceeded (ThumbnailStore::ParseRecord (std::span<const Byte> ((const Byte *) older.data(), older.size()), record, isUserSet, clears));
+        Assert::AreEqual (0, record.version);
+        Assert::IsFalse  (ThumbnailStore::IsCurrent (record, false));
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (record, true), L"A thumbnail the user set has no boot result");
+
+        AssertSucceeded (ThumbnailStore::ParseRecord (std::span<const Byte> ((const Byte *) current.data(), current.size()), record, isUserSet, clears));
+        Assert::AreEqual (ThumbnailRecord::kVersion, record.version);
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (record, false));
+        Assert::IsTrue   (ThumbnailStore::IsCurrent (ThumbnailRecord(), false), L"A new record is from the current boot check");
+    }
+
     //  Removing the thumbnail the user set from an image with no booted one
     //  deletes the streams, so it isn't taken from them again.
     TEST_METHOD (Remove_WithNoBootedThumbnail_DeletesTheStreams)

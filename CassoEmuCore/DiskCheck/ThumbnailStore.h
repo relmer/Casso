@@ -16,14 +16,24 @@
 //  manifest has it, the machine it was booted on, the reason, and the title
 //  found on its text screen.
 //
+//  The version is the boot check's revision when the record was written.
+//  Raise kVersion when a change to the boot check changes the verdict for
+//  some images; a booted thumbnail with an older record is then booted again.
+//
+//  A disk the boot check didn't test, as one for hardware Casso doesn't
+//  emulate, has a record and no thumbnail.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 struct ThumbnailRecord
 {
+    static constexpr int  kVersion = 2;
+
     std::string  verdict;
     std::string  machine;
     std::string  reason;
     std::string  title;
+    int          version = kVersion;
 };
 
 
@@ -68,10 +78,13 @@ public:
     //  The SHA-256 of the image file, as lowercase hex.
     HRESULT  GetHash          (const std::filesystem::path & image, std::string & outHash);
 
-    //  outPng is empty with no thumbnail in the cache or the stream.
+    //  outPng is empty with no thumbnail in the cache or the stream. A
+    //  current record stored with no thumbnail is returned with an empty
+    //  outPng; otherwise outRecord has no verdict.
     HRESULT  Find             (const std::filesystem::path & image, std::vector<Byte> & outPng, ThumbnailRecord & outRecord, bool & outIsUserSet);
 
-    //  The thumbnail made by booting, and its record.
+    //  The thumbnail made by booting, and its record. An empty PNG stores
+    //  the record alone.
     HRESULT  Store            (const std::filesystem::path & image, std::span<const Byte> png, const ThumbnailRecord & record);
 
     //  The thumbnail the user set, returned in place of the booted one.
@@ -98,6 +111,14 @@ public:
     //  thumbnail is written only by the process that has it in view.
     static bool     IsUserChange (const std::filesystem::path & file);
 
+    //  Whether a record is from the current boot check. A thumbnail the
+    //  user set has no boot result, so its record is always current.
+    static bool     IsCurrent    (const ThumbnailRecord & record, bool isUserSet);
+
+    //  A record from the cache or the stream. A record with no version is
+    //  from before versions, which is version 0.
+    static HRESULT  ParseRecord  (std::span<const Byte> bytes, ThumbnailRecord & outRecord, bool & outIsUserSet, int & outClears);
+
     //  The streams of one file written to another, for a write that replaces
     //  an image with a temporary file. A file with no stream isn't an error.
     static HRESULT  CopyStream (const std::filesystem::path & from, const std::filesystem::path & to);
@@ -119,7 +140,6 @@ private:
     static HRESULT         WriteFile          (const std::filesystem::path & path, std::span<const Byte> bytes);
     static HRESULT         WriteStreams       (const std::filesystem::path & image, std::span<const Byte> png, const std::string & record);
     static bool            HasStreams         (const std::filesystem::path & image);
-    static HRESULT         ParseRecord        (std::span<const Byte> bytes, ThumbnailRecord & outRecord, bool & outIsUserSet, int & outClears);
     static Fields          GetRecordFields    (const ThumbnailRecord & record);
     static bool            IsHashName         (const std::wstring & file);
     HRESULT                ReadRecord         (const std::string & hash, ThumbnailRecord & outRecord) const;

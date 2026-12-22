@@ -97,6 +97,10 @@ enum class ChangeAuthor
 
     //  Anything else. The watcher saw the file change and that is all it saw.
     AnotherProgram,
+
+    //  The file changed between a machine state's save and its resume. It may
+    //  have been another machine in Casso, so no notice is composed.
+    BeforeResume,
 };
 
 

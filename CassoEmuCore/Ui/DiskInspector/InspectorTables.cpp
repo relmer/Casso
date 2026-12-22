@@ -2,6 +2,7 @@
 
 #include "Ui/DiskInspector/InspectorTables.h"
 #include "Core/UnicodeSymbols.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
 #include "Core/TextEncoding.h"
@@ -21,6 +22,12 @@
 static constexpr LPCWSTR  s_kpszNone = s_kpszEmDash;
 static constexpr LPCWSTR  s_kpszChanged = L", changed since the file was read";
 static constexpr size_t   s_kMaxAlignTable = 4'000'000;
+
+//  Columns of the Fields table, as GetFieldColumns lists them.
+static constexpr int      s_kSectorColumn       = 2;
+static constexpr int      s_kVolumeColumn       = 3;
+static constexpr int      s_kTrackColumn        = 4;
+static constexpr int      s_kAddressCheckColumn = 6;
 
 enum FindingColumn
 {
@@ -434,7 +441,8 @@ vector<TableRow> InspectorTables::BuildTracks (const DiskAnalysis & analysis, co
             FormatContent (e),
             FormatSharesWith (e),
             InspectorText::FormatTrackClass (e.trackClass),
-            (e.sectorsFound > 0) ? std::format (L"{} of {}", e.sectorsGood, e.sectorsFound) : std::wstring (s_kpszNone),
+            (e.sectorsFound > 0) ? std::format (L"{} of {}", e.sectorsGood, e.sectorsFound) :
+            (e.rw18Found > 0)    ? std::format (L"{} of {} RW18", e.rw18Good, e.rw18Found) : std::wstring (s_kpszNone),
             has  ? NumberFormat::FormatInteger (track->framed.nibbles.size()) : std::wstring (s_kpszNone),
             has  ? NumberFormat::FormatInteger (track->framed.cellCount) + L" (" + InspectorFormat::FormatPercent (track->framed.cellCount / kNominalCells - 1.0) + L")"
                  : std::wstring (s_kpszNone),
@@ -484,11 +492,12 @@ vector<TableRow> InspectorTables::BuildFields (const DiskAnalysis & analysis, in
 
     for (f = 0; track != nullptr && f < track->fields.size(); f++)
     {
-        const LocatedField &  field = track->fields[f];
-        const LocatedField *  data  = nullptr;
-        const LocatedField *  addr  = nullptr;
-        TableRow              row;
-        int                   count = 0;
+        const LocatedField &                                 field = track->fields[f];
+        const LocatedField *                                 data  = nullptr;
+        const LocatedField *                                 addr  = nullptr;
+        TableRow                                             row;
+        int                                                  count = 0;
+        std::array<AddressPart, AddressDecoder::kPartCount>  parts;
 
         if (field.role == FieldRole::Data && field.pairedField >= 0)
         {
@@ -527,12 +536,22 @@ vector<TableRow> InspectorTables::BuildFields (const DiskAnalysis & analysis, in
             data != nullptr ? FormatMarks (data->prologueFound) + L" / " + FormatMarks (std::span<const Byte> (data->epilogueFound.data(), data->hasEpilogueTail ? 3 : 2))
                             : L"No data field",
             data == nullptr ? std::wstring (s_kpszNone) : (checks.isDataChecksumOn ? FormatChecksum (data->data.storedChecksum, data->data.computedChecksum, data->data.isChecksumGood) : FormatUnchecked (data->data.storedChecksum, data->data.computedChecksum)),
-            field.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3",
+            field.kind == DiskFieldKind::Rw18 ? L"RW18" : field.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3",
             (f < track->fieldGaps.size() && track->fieldGaps[f].syncBefore.count > 0)
                 ? std::format (L"{} {} {}", track->fieldGaps[f].syncBefore.count, s_kpszMultiplyX, track->fieldGaps[f].syncBefore.widthCells)
                 : std::wstring (s_kpszNone),
             count > 0 ? std::to_wstring (count) : std::wstring(),
         };
+
+        //  An address field's volume, track, sector or checksum that is
+        //  wrong is in the error color.
+        if (addr != nullptr && AddressDecoder::FindParts (*track, analysis.summary.commonVolume, addr->bodyNibble, parts) >= 0)
+        {
+            row.badCells |= parts[static_cast<size_t> (AddressPartKind::Volume)].isWrong ? (1u << s_kVolumeColumn) : 0u;
+            row.badCells |= parts[static_cast<size_t> (AddressPartKind::Track)].isWrong ? (1u << s_kTrackColumn) : 0u;
+            row.badCells |= parts[static_cast<size_t> (AddressPartKind::Sector)].isWrong ? (1u << s_kSectorColumn) : 0u;
+            row.badCells |= (checks.isAddressChecksumOn && parts[static_cast<size_t> (AddressPartKind::Checksum)].isWrong) ? (1u << s_kAddressCheckColumn) : 0u;
+        }
 
         rows.push_back (std::move (row));
     }
@@ -1254,6 +1273,7 @@ std::wstring InspectorTables::FormatImageFormat (const ImageDetails & image)
         case DiskFormat::Po:  text = L"ProDOS-order sector image";                                                      break;
         case DiskFormat::Nib: text = L"Nibble image";                                                                   break;
         case DiskFormat::App: text = L"Trackstar image";                                                                break;
+        case DiskFormat::D13: text = L"13-sector image";                                                                break;
         default:              text = L"DOS-order sector image";                                                         break;
     }
 

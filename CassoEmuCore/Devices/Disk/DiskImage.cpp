@@ -6,10 +6,12 @@
 #include "DiskImageStore.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -275,6 +277,84 @@ int DiskImage::PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount)
     }
 
     return slot;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TrimNeighborBands
+//
+//  A write's band overlaps the edge of data centered two quarter tracks to
+//  either side, and a head there no longer reads that stretch. Here that
+//  stretch of the neighbor's turn is erased: `start` and `share` are the
+//  write's first cell and length as parts of a turn. A position that maps to
+//  the written slot, or to a slot centered elsewhere, is skipped, so a write
+//  to a whole track of a sector image trims nothing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskImage::TrimNeighborBands (int quarterTrack, double start, double share)
+{
+    constexpr int    kBandReach = 2;
+    int              written    = ResolveQuarterTrack (quarterTrack);
+    int              neighbor   = 0;
+    int              slot       = -1;
+    size_t           bits       = 0;
+    size_t           first      = 0;
+    size_t           count      = 0;
+    size_t           i          = 0;
+    size_t           at         = 0;
+    uint64_t         turn       = 0;
+    vector<uint8_t>  blank;
+
+
+
+    if (IsWriteProtected() || share <= 0.0)
+    {
+        return;
+    }
+
+    for (neighbor = quarterTrack - kBandReach; neighbor <= quarterTrack + kBandReach; neighbor += 2 * kBandReach)
+    {
+        slot = ResolveQuarterTrack (neighbor);
+
+        if (slot < 0 || slot == written || GetSlotCenter (slot) != neighbor)
+        {
+            continue;
+        }
+
+        if (GetTrackKind (slot) == TrackKind::Flux)
+        {
+            turn = m_fluxTracks[slot].GetRevolutionTicks();
+
+            blank.assign (static_cast<size_t> (share * static_cast<double> (turn * FluxTrack::kCellDenominator / FluxTrack::kCellNumerator)), 0);
+            SpliceFluxBulk (slot, static_cast<uint64_t> (start * static_cast<double> (turn)), blank);
+            continue;
+        }
+
+        bits  = m_trackBitCounts[slot];
+        first = static_cast<size_t> (start * static_cast<double> (bits));
+        count = std::min (bits, static_cast<size_t> (std::ceil (share * static_cast<double> (bits))));
+
+        for (i = 0; i < count; i++)
+        {
+            at = (first + i) % bits;
+
+            m_trackBits[slot][at >> 3] = static_cast<Byte> (m_trackBits[slot][at >> 3] & ~(0x80 >> (at & 7)));
+        }
+
+        if (count > 0)
+        {
+            m_trackDirty[slot]        = true;
+            m_trackGuestWritten[slot] = true;
+            m_dirty                   = true;
+
+            TouchTrack (slot);
+        }
+    }
 }
 
 
@@ -853,6 +933,9 @@ WriteProtectInfo DiskImage::GetWriteProtectInfo() const
     info.noPermission     = m_fileNoPermission;
     info.checksumMismatch = m_sourceCrcMismatch;
     info.damagedTracks    = HasDamagedTracks();
+    info.flagKind         = m_isTwoImg                  ? WriteProtectFlagKind::TwoImg
+                          : m_format == DiskFormat::Woz ? WriteProtectFlagKind::Woz
+                                                        : WriteProtectFlagKind::None;
 
     if (info.damagedTracks)
     {
@@ -1055,6 +1138,66 @@ void DiskImage::MarkSaved (const vector<Byte> & savedBytes)
 //
 //  Serialize
 //
+//  The bytes of the disk's file: a 2IMG file for a disk that came from one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
+{
+    return m_isTwoImg ? SerializeTwoImg (m_rawSourceBytes, outBytes) : SerializeDisk (m_rawSourceBytes, outBytes);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerializeTwoImg
+//
+//  The disk goes into the file's payload, and the write-protect flag into
+//  its header. The rest of the file is copied.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskImage::SerializeTwoImg (const vector<Byte> & source, vector<Byte> & outBytes) const
+{
+    HRESULT       hr     = S_OK;
+    DiskFormat    format = DiskFormat::Dsk;
+    TwoImgHeader  header;
+    vector<Byte>  prior;
+    vector<Byte>  disk;
+    vector<Byte>  file   = source;
+    std::string   error;
+
+
+
+    hr = TwoImgContainer::Extract525 (source, header, prior, format, error);
+    CHR (hr);
+
+    hr = SerializeDisk (prior, disk);
+    CHR (hr);
+
+    hr = TwoImgContainer::ReplacePayload (file, disk);
+    CHR (hr);
+
+    hr = TwoImgContainer::SetLocked (file, m_imageWriteProtected);
+    CHR (hr);
+
+    outBytes = std::move (file);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SerializeDisk
+//
 //  For sector-based formats (DSK/DO/PO) this calls back into the
 //  Denibblizer to recover the flat sector image. For WOZ images it
 //  re-emits a WOZ v2 byte image from the live per-track bit streams via
@@ -1062,7 +1205,7 @@ void DiskImage::MarkSaved (const vector<Byte> & savedBytes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
+HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & outBytes) const
 {
     HRESULT   hr = S_OK;
 
@@ -1088,11 +1231,15 @@ HRESULT DiskImage::Serialize (vector<Byte> & outBytes) const
             //  which matters because such tracks are much of the point of the
             //  format. The source bytes go in so untouched tracks are copied
             //  rather than re-derived.
-            hr = NibbleImageCodec::Serialize (*this, m_rawSourceBytes, outBytes);
+            hr = NibbleImageCodec::Serialize (*this, source, outBytes);
             break;
 
         case DiskFormat::App:
-            hr = TrackstarImageCodec::Serialize (*this, m_rawSourceBytes, outBytes);
+            hr = TrackstarImageCodec::Serialize (*this, source, outBytes);
+            break;
+
+        case DiskFormat::D13:
+            hr = ThirteenSectorCodec::Serialize (*this, outBytes);
             break;
 
         default:
@@ -1194,11 +1341,21 @@ void DiskImage::SetLoadedForTest (bool loaded, bool dirty)
 //  as last read or written (MarkSaved), and the .nib serializer copies clean
 //  tracks from them.
 //
+//  A 2IMG file is found by its header, whatever `fmt` is, and its payload
+//  loads in the header's format. Only a file taken for a WOZ isn't checked
+//  for one, since ImageClassifier doesn't either.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const string & sourcePath)
 {
-    HRESULT   hr = S_OK;
+    constexpr uint32_t     kLowByte = 0xFF;
+    HRESULT                hr       = S_OK;
+    TwoImgHeader           header;
+    vector<Byte>           payload;
+    std::string            error;
+    std::optional<Byte>    volume;
+    const vector<Byte>   * disk     = &raw;
 
 
 
@@ -1207,6 +1364,7 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_loaded         = false;
     m_dirty          = false;
     m_rawSourceBytes = raw;
+    m_isTwoImg       = fmt != DiskFormat::Woz && TwoImgContainer::IsTwoImg (raw);
     m_insertedBytes.reset();
     m_wozMetadata.Clear();
     m_damagedTracks.clear();
@@ -1218,24 +1376,43 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     InitWholeTrackMap();
     RenewIdentity();
 
+    if (m_isTwoImg)
+    {
+        hr = TwoImgContainer::Extract525 (raw, header, payload, fmt, error);
+        CHR (hr);
+
+        disk                  = &payload;
+        m_format              = fmt;
+        m_imageWriteProtected = (header.flags & TwoImgHeader::kFlagLocked) != 0;
+
+        if ((header.flags & TwoImgHeader::kFlagVolumeValid) != 0)
+        {
+            volume = static_cast<Byte> (header.flags & kLowByte);
+        }
+    }
+
     switch (fmt)
     {
         case DiskFormat::Dsk:
         case DiskFormat::Do:
         case DiskFormat::Po:
-            hr = Nibblizer::Nibblize (raw, fmt, *this);
+            hr = Nibblizer::Nibblize (*disk, fmt, *this, volume);
             break;
 
         case DiskFormat::Woz:
-            hr = WozLoader::Load (raw, *this);
+            hr = WozLoader::Load (*disk, *this);
             break;
 
         case DiskFormat::Nib:
-            hr = NibbleImageCodec::Load (raw, *this);
+            hr = NibbleImageCodec::Load (*disk, *this);
             break;
 
         case DiskFormat::App:
-            hr = TrackstarImageCodec::Load (raw, *this);
+            hr = TrackstarImageCodec::Load (*disk, *this);
+            break;
+
+        case DiskFormat::D13:
+            hr = ThirteenSectorCodec::Nibblize (*disk, ThirteenSectorCodec::GetImageVolume (*disk), *this);
             break;
 
         default:
@@ -1243,11 +1420,11 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
             break;
     }
 
-    if (SUCCEEDED (hr))
-    {
-        m_loaded = true;
-    }
+    CHR (hr);
 
+    m_loaded = true;
+
+Error:
     IGNORE_RETURN_VALUE (hr, S_OK);
 }
 
@@ -1293,6 +1470,7 @@ HRESULT DiskImage::Load (const string & filePath)
     m_dirty          = false;
     m_format         = DiskFormat::Dsk;
     m_rawSourceBytes = move (raw);
+    m_isTwoImg       = false;
     m_insertedBytes.reset();
     m_wozMetadata.Clear();
     InitWholeTrackMap();
@@ -1357,6 +1535,7 @@ void DiskImage::Eject()
     InitWholeTrackMap();
     RenewIdentity();
     m_saveCount           = 0;
+    m_isTwoImg            = false;
     m_loaded              = false;
     m_dirty               = false;
     m_imageWriteProtected = false;
@@ -1579,6 +1758,9 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
         writer.WriteBool   (m_isWriteCenter[qt]);
     }
 
+    writer.WriteBool (m_fileReadOnly);
+    writer.WriteBool (m_fileNoPermission);
+
     return writer.EndSection();
 }
 
@@ -1665,7 +1847,9 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //  differs from this image's is from another disk. A version 3 state has
 //  no quarter-track map, so its track count must match. From version 4 the
 //  slots and the map are as saved, which can add or remove the slots that
-//  writes between whole tracks made. Each track's byte size is capped before
+//  writes between whole tracks made. From version 5 the host file's
+//  protection is as saved too; after an older state's load it is the file's
+//  present protection. Each track's byte size is capped before
 //  it is allocated, its bit count must fit in its bytes, and a flux track's
 //  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
 //  send a reader past one. The tracks are read into a staging copy and
@@ -1688,6 +1872,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     uint32_t              track               = 0;
     bool                  imageWriteProtected = false;
     bool                  userWriteProtected  = false;
+    bool                  fileReadOnly        = m_fileReadOnly;
+    bool                  fileNoPermission    = m_fileNoPermission;
     vector<vector<Byte>>  trackBits;
     vector<size_t>        trackBitCounts;
     vector<TrackKind>     slotKinds;
@@ -1754,6 +1940,12 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         }
     }
 
+    if (version >= 5)
+    {
+        reader.ReadBool (fileReadOnly);
+        reader.ReadBool (fileNoPermission);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -1782,6 +1974,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     m_imageWriteProtected = imageWriteProtected;
     m_userWriteProtected  = userWriteProtected;
+    m_fileReadOnly        = fileReadOnly;
+    m_fileNoPermission    = fileNoPermission;
 
     for (track = 0; track < trackCount; track++)
     {

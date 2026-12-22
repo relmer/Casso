@@ -261,6 +261,37 @@ namespace DebuggerTests
 
 
 
+        //  A saved line's address is read back as the number, though the ROM
+        //  has a symbol FADD.
+        TEST_METHOD (ASavedAddressIsNotReadBackAsASymbol)
+        {
+            Rig                       rig;
+            std::vector<std::string>  lines;
+
+
+
+            rig.RunOk ("BP $FADD");
+            rig.RunOk ("BPMW $FADD:$FAE0");
+
+            for (const Breakpoint & entry : rig.session.GetBreakpoints().GetAll())
+            {
+                lines.push_back (BreakpointHandlers::MakeDefinition (BreakpointHandlers::MakeInfo (entry)));
+            }
+
+            for (const Watchpoint & entry : rig.session.GetWatchpoints().GetAll())
+            {
+                lines.push_back (BreakpointHandlers::MakeDefinition (BreakpointHandlers::MakeInfo (entry)));
+            }
+
+            Assert::IsTrue (lines == std::vector<std::string> { "BP $FADD", "BPMW $FADD:$FAE0" });
+
+            rig.RunOk ("BPC *");
+            rig.RunOk (lines[0]);
+            Assert::AreEqual ((Word) 0xFADD, rig.session.GetBreakpoints().GetAll().at (0).first);
+        }
+
+
+
         TEST_METHOD (BPMW_If_Value_StopsOnlyOnAMatchingWrite)
         {
             Rig  rig;

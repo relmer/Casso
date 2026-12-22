@@ -425,7 +425,7 @@ void FlameGraphView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, co
     for (const Bar & bar : m_bars)
     {
         float     top   = GetRowTop (bar.row);
-        uint32_t  fill  = GetRoutineColor (m_tree[bar.node].routine);
+        uint32_t  fill  = GetRoutineColor (m_routines[m_tree[bar.node].routine].GetColorIndex (m_tree[bar.node].routine));
 
         if (top >= (float) m_boundsDip.bottom)
         {

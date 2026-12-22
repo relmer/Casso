@@ -10,23 +10,77 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  OnIwmAccess
+//  Apple2cSmartPort
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cSmartPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byte & outValue)
+Apple2cSmartPort::Apple2cSmartPort (bool hasFloppyAfter) : m_hasFloppyAfter (hasFloppyAfter)
 {
-    Byte  result  = m_port.Access (offset, isWrite, value);
-    bool  isPorts = IsPorts (m_port.GetIwm().GetSwitches());
+    m_port.GetIwm().AttachDrive (0, &m_drives[0]);
+    m_port.GetIwm().AttachDrive (1, &m_drives[1]);
+}
 
 
 
-    if (isPorts)
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AttachFloppies
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::AttachFloppies (IDiskDriveBus & driveOne, IDiskDriveBus & driveTwo)
+{
+    m_floppies = { &driveOne, &driveTwo };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsFloppyDriven
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cSmartPort::IsFloppyDriven()
+{
+    int  drive = m_port.GetIwm().GetDrive();
+
+
+
+    return IsFloppy (drive, GetDriven (drive));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetDriven
+//
+//  What IWM drive `drive` (0 or 1) is connected to: drive 1 to the built-in
+//  drive, and drive 2 to the bus while it has the port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IDiskDriveBus & Apple2cSmartPort::GetDriven (int drive)
+{
+    IDiskDriveBus  * floppy = m_floppies[(size_t) drive];
+    SmartPortBus   & bus    = m_port.GetBus();
+    bool             isBus  = m_port.GetDriveCount() > 0 && (!m_hasFloppyAfter || bus.IsEnabledAt (0) || bus.IsReset());
+
+
+
+    if (floppy == nullptr || (drive == kDriveTwo && isBus))
     {
-        outValue = result;
+        return bus;
     }
 
-    return isPorts;
+    return *floppy;
 }
 
 
@@ -35,23 +89,26 @@ bool Apple2cSmartPort::OnIwmAccess (int offset, bool isWrite, Byte value, Byte &
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  IsPorts
+//  SyncEnables
 //
-//  Whether an access is the port's, with the switches as they are after it:
-//  drive 2 selected, a drive on the chain, and the bus enabled when a
-//  5.25-inch drive follows the chain.
+//  A 5.25-inch drive is enabled while the IWM enables its drive and it is
+//  connected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cSmartPort::IsPorts (const Iwm::SwitchState & after) const
+void Apple2cSmartPort::SyncEnables()
 {
-    bool  isDriveTwo = after.drive == kDriveTwo;
-    bool  hasDrives  = m_port.GetDriveCount() > 0;
-    bool  hasBus     = !m_hasFloppyAfter || m_port.GetBus().IsEnabledAt (0) || m_port.GetBus().IsReset();
+    for (int drive = 0; drive < Iwm::kDrives; drive++)
+    {
+        IDiskDriveBus  * floppy = m_floppies[(size_t) drive];
 
 
 
-    return isDriveTwo && hasDrives && hasBus;
+        if (floppy != nullptr)
+        {
+            floppy->SetEnabled (m_iwmEnabled[(size_t) drive] && IsFloppy (drive, GetDriven (drive)));
+        }
+    }
 }
 
 
@@ -60,25 +117,184 @@ bool Apple2cSmartPort::IsPorts (const Iwm::SwitchState & after) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryPeekIwmAccess
+//  PortDrive::Sync
 //
-//  OnIwmAccess's answer for a read, from the switches as they are after the
-//  access. The port's byte is the one a read returns only when the port is
-//  selected.
+//  A 5.25-inch drive newly connected gets the phases, less those already on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool Apple2cSmartPort::TryPeekIwmAccess (int offset, bool & outIsPorts, Byte & outValue) const
+IDiskDriveBus & Apple2cSmartPort::PortDrive::Sync()
 {
-    Byte  byte    = 0;
-    bool  canPeek = m_port.GetIwm().TryPeekAccess (offset, byte);
+    IDiskDriveBus            & driven = m_smartPort.GetDriven (m_drive);
+    FloppyPhaseGate          & gate   = m_smartPort.m_gates[(size_t) m_drive];
+    FloppyPhaseGate::Phases    phases = {};
 
 
 
-    outIsPorts = IsPorts (m_port.GetIwm().GetSwitchesAfter (offset));
-    outValue   = outIsPorts ? byte : (Byte) 0;
+    if (&driven != m_driven)
+    {
+        m_driven = &driven;
 
-    return canPeek || !outIsPorts;
+        if (m_smartPort.IsFloppy (m_drive, driven))
+        {
+            gate.Connect (m_smartPort.m_phases);
+            phases = gate.Filter (m_smartPort.m_phases);
+            driven.SetPhases (phases[0], phases[1], phases[2], phases[3]);
+        }
+
+        m_smartPort.SyncEnables();
+    }
+
+    return driven;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetPhases
+//
+//  The bus gets the phases first, since they can change whether it has the
+//  port.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::PortDrive::SetPhases (bool ph0, bool ph1, bool ph2, bool ph3)
+{
+    FloppyPhaseGate::Phases    phases = { ph0, ph1, ph2, ph3 };
+    IDiskDriveBus            * driven = nullptr;
+
+
+
+    m_smartPort.m_phases = phases;
+    m_smartPort.m_port.GetBus().SetPhases (ph0, ph1, ph2, ph3);
+
+    driven = &Sync();
+
+    if (m_smartPort.IsFloppy (m_drive, *driven))
+    {
+        phases = m_smartPort.m_gates[(size_t) m_drive].Filter (phases);
+        driven->SetPhases (phases[0], phases[1], phases[2], phases[3]);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetSense
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple2cSmartPort::PortDrive::GetSense() const
+{
+    return m_smartPort.GetDriven (m_drive).GetSense();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::ReadCell
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2cSmartPort::PortDrive::ReadCell (uint64_t cellEndNs)
+{
+    return Sync().ReadCell (cellEndNs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::WriteCell
+//
+//  A cell written to a 5.25-inch drive goes on the bus too.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::PortDrive::WriteCell (Byte bit, uint64_t cellEndNs)
+{
+    IDiskDriveBus  & driven = Sync();
+
+
+
+    driven.WriteCell (bit, cellEndNs);
+
+    if (m_smartPort.IsFloppy (m_drive, driven))
+    {
+        m_smartPort.m_port.GetBus().WriteCell (bit, cellEndNs);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::Advance
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::PortDrive::Advance (uint64_t elapsedNs)
+{
+    m_smartPort.GetDriven (m_drive).Advance (elapsedNs);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetCellNs
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Apple2cSmartPort::PortDrive::GetCellNs() const
+{
+    return m_smartPort.GetDriven (m_drive).GetCellNs();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetQuietUntil
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t Apple2cSmartPort::PortDrive::GetQuietUntil() const
+{
+    return m_smartPort.GetDriven (m_drive).GetQuietUntil();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetEnabled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2cSmartPort::PortDrive::SetEnabled (bool isEnabled)
+{
+    m_smartPort.m_iwmEnabled[(size_t) m_drive] = isEnabled;
+    m_smartPort.SyncEnables();
 }
 
 
@@ -126,6 +342,29 @@ HRESULT Apple2cSmartPort::SaveState (StateWriter & writer) const
     hr = m_port.SaveState (writer);
     CHR (hr);
 
+    for (const PortDrive & drive : m_drives)
+    {
+        writer.WriteByte (drive.GetDrivenId());
+    }
+
+    for (bool phase : m_phases)
+    {
+        writer.WriteBool (phase);
+    }
+
+    for (bool enabled : m_iwmEnabled)
+    {
+        writer.WriteBool (enabled);
+    }
+
+    for (const FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool ignored : gate.GetIgnored())
+        {
+            writer.WriteBool (ignored);
+        }
+    }
+
     hr = writer.EndSection();
 
 Error:
@@ -144,8 +383,10 @@ Error:
 
 HRESULT Apple2cSmartPort::LoadState (StateReader & reader)
 {
-    HRESULT   hr      = S_OK;
-    uint16_t  version = 0;
+    HRESULT                  hr       = S_OK;
+    uint16_t                 version  = 0;
+    Byte                     drivenId = 0;
+    FloppyPhaseGate::Phases  ignored  = {};
 
 
 
@@ -157,7 +398,100 @@ HRESULT Apple2cSmartPort::LoadState (StateReader & reader)
     hr = m_port.LoadState (reader);
     CHR (hr);
 
+    for (PortDrive & drive : m_drives)
+    {
+        reader.ReadByte (drivenId);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        hr = drive.SetDrivenId (drivenId);
+        CHR (hr);
+    }
+
+    for (bool & phase : m_phases)
+    {
+        reader.ReadBool (phase);
+    }
+
+    for (bool & enabled : m_iwmEnabled)
+    {
+        reader.ReadBool (enabled);
+    }
+
+    for (FloppyPhaseGate & gate : m_gates)
+    {
+        for (bool & phase : ignored)
+        {
+            reader.ReadBool (phase);
+        }
+
+        gate.Connect (ignored);
+    }
+
     hr = reader.EndSection();
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::GetDrivenId
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte Apple2cSmartPort::PortDrive::GetDrivenId() const
+{
+    Byte  id = kDrivenBus;
+
+
+
+    if (m_driven == nullptr)
+    {
+        id = kDrivenNone;
+    }
+    else if (m_smartPort.IsFloppy (m_drive, *m_driven))
+    {
+        id = kDrivenFloppy;
+    }
+
+    return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PortDrive::SetDrivenId
+//
+//  An ID that isn't one GetDrivenId returns is bad data, and so is a
+//  5.25-inch drive on a port with none attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Apple2cSmartPort::PortDrive::SetDrivenId (Byte id)
+{
+    HRESULT          hr     = S_OK;
+    IDiskDriveBus  * floppy = m_smartPort.m_floppies[(size_t) m_drive];
+
+
+
+    CBREx (id <= kDrivenFloppy,                      HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (id != kDrivenFloppy || floppy != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    switch (id)
+    {
+        case kDrivenNone:   m_driven = nullptr;                        break;
+        case kDrivenFloppy: m_driven = floppy;                         break;
+        default:            m_driven = &m_smartPort.m_port.GetBus();   break;
+    }
 
 Error:
     return hr;

@@ -2,6 +2,7 @@
 
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/ExternalChangePolicy.h"
 #include "Devices/Disk/IDiskIoQueue.h"
 #include "Devices/Disk/PreservedCopy.h"
@@ -409,6 +410,7 @@ void DiskFlusher::TryWriteRecoveryImage (Entry & entry, PathDone done)
     const MountedImageState  & state      = entry.sharedState;
     DiskFileOps                ops        = m_files.GetFileOps();
     bool                       canCopy    = entry.image != nullptr && !entry.path.empty();
+    int                        otherSlot  = -1;
     int                        otherDrive = -1;
 
 
@@ -429,7 +431,7 @@ void DiskFlusher::TryWriteRecoveryImage (Entry & entry, PathDone done)
         job->imagePath    = entry.path;
         job->copyPath     = state.GetRecoveryPath();
         job->copyIdentity = state.GetRecoveryIdentity();
-        job->isElsewhere  = !job->copyPath.empty() && m_bays.IsFileInAnotherBay (job->copyPath, entry.slot, entry.drive, otherDrive);
+        job->isElsewhere  = !job->copyPath.empty() && m_bays.IsFileInAnotherBay (job->copyPath, entry.slot, entry.drive, otherSlot, otherDrive);
         job->isCurrent    = state.IsRecoveryCurrent (job->imageId, job->generations);
         job->isNameFixed  = m_hooks.flushSink && m_hooks.fileIo == nullptr;
         job->hrWoz        = WozLoader::Serialize (*entry.image, job->wozBytes);
@@ -533,8 +535,9 @@ bool DiskFlusher::IsRecoveryCopyIntact (const Entry & entry)
     const MountedImageState  & state       = entry.sharedState;
     const ImageIdentity      & recorded    = state.GetRecoveryIdentity();
     bool                       isSame      = !recorded.recorded || m_files.ReadIdentity (state.GetRecoveryPath()).Matches (recorded);
+    int                        otherSlot   = -1;
     int                        otherDrive  = -1;
-    bool                       isElsewhere = m_bays.IsFileInAnotherBay (state.GetRecoveryPath(), entry.slot, entry.drive, otherDrive);
+    bool                       isElsewhere = m_bays.IsFileInAnotherBay (state.GetRecoveryPath(), entry.slot, entry.drive, otherSlot, otherDrive);
 
 
 
@@ -1592,10 +1595,10 @@ void DiskFlusher::Flush (int slot, int drive, std::function<void (HRESULT)> done
 //
 //  SetImageWriteProtect
 //
-//  Change a mounted WOZ's write-protect flag in its backing file, by patching
-//  the one byte that holds it. The flag lives inside the file, so the change
-//  has to be written; the question is how much of the file gets rewritten to
-//  carry it. The answer here is one byte plus the header CRC.
+//  Change a mounted WOZ or 2IMG image's write-protect flag in its backing
+//  file, by patching the one byte that has it. The flag lives inside the file,
+//  so the change has to be written; the question is how much of the file is
+//  rewritten for it. The answer here is one byte, plus a WOZ's header CRC.
 //
 //  The path this replaces sent the flag through DiskImage::Serialize, the full
 //  rebuild-from-model writer. Everything that writer could not reproduce was
@@ -1658,6 +1661,8 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
     bool      isValid   = DiskBayTable::IsValidBay (slot, drive);
     bool      isDamaged = false;
     bool      hasPath   = false;
+    bool      hasFlag   = false;
+    bool      isTwoImg  = false;
     uint64_t  imageId   = 0;
     string    path;
 
@@ -1671,7 +1676,9 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
         Entry &  entry = m_bays.GetBay (slot, drive);
 
         CBREx (entry.mounted && entry.image != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
-        CBRAEx (entry.format == DiskFormat::Woz, E_INVALIDARG);
+        isTwoImg = entry.image->IsTwoImg();
+        hasFlag  = isTwoImg || entry.format == DiskFormat::Woz;
+        CBRAEx (hasFlag, E_INVALIDARG);
         hasPath = !entry.path.empty();
         CBR (hasPath);
 
@@ -1681,7 +1688,7 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
         imageId = entry.image->GetImageId();
         path    = entry.path;
 
-        Save (entry, FlushMoment::Running, [this, slot, drive, imageId, path, writeProtected, done] (HRESULT hrSave, const FlushOutcome & outcome)
+        Save (entry, FlushMoment::Running, [this, slot, drive, imageId, path, isTwoImg, writeProtected, done] (HRESULT hrSave, const FlushOutcome & outcome)
         {
             UNREFERENCED_PARAMETER (outcome);
 
@@ -1692,7 +1699,7 @@ void DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtected
             else
             {
                 DeferSaves (imageId);
-                PatchWriteProtectFlag (slot, drive, imageId, path, writeProtected, done);
+                PatchWriteProtectFlag (slot, drive, imageId, path, isTwoImg, writeProtected, done);
             }
         });
     }
@@ -1712,8 +1719,8 @@ Error:
 //
 //  PatchWriteProtectFlag
 //
-//  I/O thread: the file is read, its INFO flag byte set and the header CRC
-//  recomputed, and the bytes committed. In the completion, while the same
+//  I/O thread: the file is read, its WOZ INFO flag byte set and the header CRC
+//  recomputed, or its 2IMG lock bit set, and the bytes committed. In the completion, while the same
 //  disk is in the bay, the live image's flag follows the file, and the
 //  bay's identity moves with this store's write, as after a save, so the
 //  next poll does not report a change the user made from the Disk menu as
@@ -1728,7 +1735,7 @@ Error:
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, const string & path,
-                                            bool writeProtected, std::function<void (HRESULT)> done)
+                                            bool isTwoImg, bool writeProtected, std::function<void (HRESULT)> done)
 {
     struct PatchJob
     {
@@ -1748,7 +1755,7 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
         job->recorded = m_bays.GetBay (slot, drive).sharedState.GetIdentity();
     }
 
-    m_hooks.ioQueue->Post ([job, ops, path, writeProtected]
+    m_hooks.ioQueue->Post ([job, ops, path, isTwoImg, writeProtected]
     {
         vector<Byte>  bytes;
 
@@ -1764,7 +1771,7 @@ void DiskFlusher::PatchWriteProtectFlag (int slot, int drive, uint64_t imageId, 
 
         if (SUCCEEDED (job->hr))
         {
-            job->hr = WozLoader::SetWriteProtectFlag (bytes, writeProtected);
+            job->hr = isTwoImg ? TwoImgContainer::SetLocked (bytes, writeProtected) : WozLoader::SetWriteProtectFlag (bytes, writeProtected);
         }
 
         if (SUCCEEDED (job->hr))

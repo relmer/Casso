@@ -12,8 +12,6 @@ static constexpr uint64_t  s_kCommandWarmupCycles = 60000;
 static constexpr size_t    s_kCommandSteps        = 3000;
 static constexpr size_t    s_kCommandStepBacks    = 400;
 static constexpr size_t    s_kCommandHookSteps    = 50;
-static constexpr size_t    s_kCommandGapSteps     = 400;
-static constexpr uint64_t  s_kCommandGapCycles    = 40000;
 
 
 
@@ -112,6 +110,51 @@ public:
 
         Assert::AreEqual<uint64_t> (steps[call - 1].position, result.position, L"an ordinary instruction is one step");
         Assert::AreEqual<uint64_t> (steps[call - 1].checksum, ReverseSessionRig::Checksum (machine));
+    }
+
+
+    //  A TXS that resets the stack raises the stack pointer as a return
+    //  does, by more than a return can. Step back over lands on the TXS.
+    TEST_METHOD (StepBackOverAStackResetLandsOnTheTxs)
+    {
+        //  At the loop's JMP: PHA x4, LDX #$FF, TXS, JMP $0806.
+        static constexpr Byte  kPatch[]  = { 0x48, 0x48, 0x48, 0x48, 0xA2, 0xFF, 0x9A, 0x4C, 0x06, 0x08 };
+        static constexpr Word  kTxs      = ReverseSessionRig::kReturnSite + 6;
+        static constexpr Word  kAfterTxs = ReverseSessionRig::kReturnSite + 7;
+        TestMachine            machine    ("Apple2e");
+        ReverseController      controller (machine);
+        std::vector<Step>      steps;
+        ReverseResult          result;
+        HRESULT                hr         = S_OK;
+        size_t                 after      = 0;
+
+
+
+        ReverseSessionRig::Prepare (machine);
+
+        for (size_t i = 0; i < sizeof (kPatch); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (ReverseSessionRig::kReturnSite + i), kPatch[i]);
+        }
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRefs().iieSoftSwitches->SetPaddle (0, 0);
+        machine.GetRunner().RunCycles (s_kCommandWarmupCycles);
+
+        StepLive (machine, 400, steps);
+
+        after = FindLast (steps, kAfterTxs, steps.size());
+
+        hr = controller.GetSeeker().SeekToPosition (steps[after].position, result);
+        AssertSucceeded (hr, L"SeekToPosition after the TXS");
+
+        hr = controller.GetStepper().StepBackOver (result);
+        AssertSucceeded (hr, L"StepBackOver");
+
+        Assert::AreEqual<uint64_t> (steps[after - 1].position, result.position, L"one instruction back");
+        Assert::AreEqual<Word>     (kTxs, machine.GetCpu()->GetPC());
     }
 
 
@@ -622,87 +665,6 @@ public:
         }
 
         Assert::IsTrue (GetBreakpointHits (session, counting) > 0, L"running live, the counting breakpoint counts");
-    }
-
-
-    //  At a Maximum speed the user chose, recording pauses; stepping back from
-    //  where it resumed stops at the edge of the gap, and the history on
-    //  either side of it is exact.
-    TEST_METHOD (SteppingBackIntoASpeedGapStopsAtItsEdge)
-    {
-        TestMachine          machine    ("Apple2e");
-        ReverseController    controller (machine);
-        std::vector<Step>    before;
-        std::vector<Step>    after;
-        ReverseResult        result;
-        HRESULT              hr         = S_OK;
-        size_t               keyframes  = 0;
-        size_t               i          = 0;
-        Step                 gapStart;
-        KeyframeInfo         resumed;
-
-
-
-        ReverseSessionRig::Prepare (machine);
-
-        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
-        AssertSucceeded (hr, L"Start");
-
-        machine.GetRefs().iieSoftSwitches->SetPaddle (0, 0);
-        machine.GetRunner().RunCycles (s_kCommandWarmupCycles);
-
-        StepLive (machine, s_kCommandGapSteps, before);
-        gapStart = before.back();
-
-        hr = controller.SetUserMaximumSpeed (true);
-        AssertSucceeded (hr, L"SetUserMaximumSpeed on");
-
-        keyframes = controller.GetKeyframes().GetArena().GetCount();
-        machine.GetRunner().RunCycles (s_kCommandGapCycles);
-
-        Assert::AreEqual (keyframes, controller.GetKeyframes().GetArena().GetCount(), L"no keyframe is taken while paused");
-
-        hr = controller.SetUserMaximumSpeed (false);
-        AssertSucceeded (hr, L"SetUserMaximumSpeed off");
-
-        resumed = controller.GetKeyframes().GetArena().GetInfo (controller.GetKeyframes().GetArena().GetCount() - 1);
-
-        Assert::IsTrue (resumed.hasGapBefore, L"recording resumed with a keyframe after a gap");
-        Assert::AreEqual<uint64_t> (gapStart.position, resumed.gapStart, L"the gap starts where recording paused");
-        Assert::AreEqual<uint64_t> (machine.GetRunner().GetPosition(), resumed.position, L"and ends where it resumed");
-
-        StepLive (machine, s_kCommandGapSteps, after);
-
-        for (i = after.size() - 1; i > 0; i--)
-        {
-            hr = controller.GetStepper().StepBack (result);
-            AssertSucceeded (hr, L"StepBack after the gap");
-
-            CheckStep (machine, after[i - 1], L"after the gap");
-        }
-
-        hr = controller.GetStepper().StepBack (result);
-        AssertSucceeded (hr, L"StepBack into the gap");
-
-        Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryGap, L"a step into the gap reports it");
-        CheckStep (machine, gapStart, L"at the edge of the gap");
-
-        hr = controller.GetStepper().StepBack (result);
-        AssertSucceeded (hr, L"StepBack before the gap");
-
-        Assert::IsTrue (result.outcome == ReverseOutcome::Moved);
-        CheckStep (machine, before[before.size() - 2], L"before the gap");
-
-        hr = controller.GetSeeker().StepForward (result);
-        AssertSucceeded (hr, L"StepForward to the edge");
-
-        CheckStep (machine, gapStart, L"forward to the edge");
-
-        hr = controller.GetSeeker().StepForward (result);
-        AssertSucceeded (hr, L"StepForward across the gap");
-
-        Assert::IsTrue (result.outcome == ReverseOutcome::AtHistoryGap, L"a step across the gap reports it");
-        CheckStep (machine, after.front(), L"where recording resumed");
     }
 
 

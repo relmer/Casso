@@ -194,7 +194,40 @@ namespace DebuggerControllerTests
 
             //  The machine's drives are reported, empty ones as null.
             Assert::IsFalse  (hello.disks.empty(), L"the drives are listed");
-            Assert::IsFalse  (hello.disks[0].has_value(), L"an empty drive reads as null");
+            Assert::IsFalse  (hello.disks[0].path.has_value(), L"an empty drive reads as null");
+        }
+
+
+
+        //  Both cards' drives, each with its slot: the main card's in 6, then
+        //  the second card's in 5.
+        TEST_METHOD (TheHandshakeHasBothDiskCardsDrives)
+        {
+            TestMachine            machine ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  second;
+
+
+
+                second.slot   = 5;
+                second.device = "disk-ii";
+                config.slots.push_back (second);
+            });
+            CpuManager             cpuManager;
+            InMemoryPipeTransport  transport;
+            InMemoryFileSystem     files;
+            DebuggerController     controller (machine, Rig::InitCpu (cpuManager, true), transport, files, [] (ChannelHello &) {}, 4242);
+            ChannelHello           hello      = controller.GetInstance();
+            std::string            drives;
+
+
+
+            for (const ChannelDisk & disk : hello.disks)
+            {
+                drives += std::format ("S{},D{} ", disk.slot, disk.drive);
+            }
+
+            Assert::AreEqual (std::string ("S6,D1 S6,D2 S5,D1 S5,D2 "), drives);
         }
 
 

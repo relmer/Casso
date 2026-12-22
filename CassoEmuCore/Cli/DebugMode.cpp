@@ -15,6 +15,10 @@
 
 
 
+static constexpr char  kUtf8Mark[] = "\xEF\xBB\xBF";
+
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -108,6 +112,13 @@ HRESULT DebugMode::ReadScript (const std::string & path, std::string & text)
     {
         hr = HostFile::ReadAll (path, text);
         CHR (hr);
+    }
+
+    //  A script saved by Visual Studio or Windows PowerShell begins with a
+    //  byte order mark, which is not part of its first command.
+    if (text.starts_with (kUtf8Mark))
+    {
+        text.erase (0, strlen (kUtf8Mark));
     }
 
 Error:

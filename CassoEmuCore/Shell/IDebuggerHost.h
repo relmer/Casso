@@ -80,6 +80,9 @@ public:
     //  when Casso Explorer is not beside the emulator or does not start.
     virtual bool                    ShowFileInCassoExplorer (const std::wstring & path) = 0;
 
+    //  A file in the app Windows opens its type with. UI thread.
+    virtual void                    OpenFileInApp       (const std::wstring & path) = 0;
+
     //  Saves the preferences, the debugger's settings among them, after a
     //  short delay; and a machine switch's position, which the machine's own
     //  preferences keep.

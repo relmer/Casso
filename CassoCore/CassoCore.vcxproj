@@ -151,6 +151,8 @@
     <ClCompile Include="BasicRenumber.cpp" />
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
+    <ClCompile Include="CommandLineParserDisasm.cpp" />
+    <ClCompile Include="CommandLineHelpDisasm.cpp" />
     <ClCompile Include="Disassembler.cpp" />
     <ClCompile Include="Md5.cpp" />
     <ClCompile Include="Sha1.cpp" />
@@ -211,7 +213,7 @@
     <ClCompile Include="Debugger\InstructionSemantics.cpp" />
     <ClCompile Include="Debugger\EffectiveAddress.cpp" />
     <ClCompile Include="Debugger\SymbolFileReader.cpp" />
-    <ClCompile Include="Debugger\WinDbgExpressionContext.cpp" />
+    <ClCompile Include="Debugger\NumberSyntaxContext.cpp" />
     <ClCompile Include="Debugger\WinDbgParser.cpp" />
     <ClCompile Include="Directive.cpp" />
     <ClCompile Include="Parser.cpp" />
@@ -237,6 +239,7 @@
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
     <ClInclude Include="CpuFetchObservers.h" />
+    <ClInclude Include="FetchBuffer.h" />
     <ClInclude Include="CpuStepPrinter.h" />
     <ClInclude Include="CpuOperandInfo.h" />
     <ClInclude Include="InstructionSetBuilder.h" />
@@ -335,7 +338,7 @@
     <ClInclude Include="Debugger\MonitorState.h" />
     <ClInclude Include="Debugger\EffectiveAddress.h" />
     <ClInclude Include="Debugger\SymbolFileReader.h" />
-    <ClInclude Include="Debugger\WinDbgExpressionContext.h" />
+    <ClInclude Include="Debugger\NumberSyntaxContext.h" />
     <ClInclude Include="Debugger\WinDbgParser.h" />
     <ClInclude Include="Directive.h" />
     <ClInclude Include="Parser.h" />

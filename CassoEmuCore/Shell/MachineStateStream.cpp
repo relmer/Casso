@@ -8,6 +8,7 @@
 #include "Core/StateWriter.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Machines/Apple2/Common/CassettePort.h"
 #include "Shell/MachineStateStream.h"
 
 
@@ -141,6 +142,13 @@ HRESULT MachineStateStream::LoadStateSeating (StateReader & reader, bool isOverM
 
     // After the header, which put the saved disks back in their bays.
     m_parts.GetStateParts (m_stateParts);
+
+    //  The cassette port is as a reset has it after a state without it.
+    if (version < kFirstWithCassette)
+    {
+        std::erase_if (m_stateParts, [] (IMachineState * part) { return dynamic_cast<CassettePort *> (part) != nullptr; });
+    }
+
     partCount = m_stateParts.size();
 
     CBREx (savedParts == partCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));

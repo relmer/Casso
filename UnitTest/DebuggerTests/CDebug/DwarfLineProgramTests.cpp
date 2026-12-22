@@ -208,5 +208,103 @@ namespace DebuggerTests
             hr = Parse ({ DW_LNS_extended_op, 5, DW_LNE_set_address, 0x03 }, program, built);
             Assert::IsTrue (FAILED (hr));
         }
+
+
+
+        //  A line program with a header written byte by byte. `tables` is
+        //  the directory and file tables, after an opcode_base of 1.
+        static HRESULT ParseRaw (const std::vector<Byte> & tables, uint32_t extraHeaderLength, DwarfLineProgram & out, std::string & error)
+        {
+            constexpr uint32_t  kFieldsBeforeTables = 6;
+            constexpr uint32_t  kFieldsBeforeLength = 8;
+            std::vector<Byte>   line;
+            DwarfSections       sections;
+            uint32_t            headerLength        = kFieldsBeforeTables + (uint32_t) tables.size();
+
+
+
+            DwarfImageBuilder::AppendUnsigned (line, kFieldsBeforeLength + headerLength, sizeof (uint32_t));
+            DwarfImageBuilder::AppendUnsigned (line, DwarfLineProgram::kVersion, sizeof (uint16_t));
+            line.push_back (sizeof (uint32_t));
+            line.push_back (0);
+            DwarfImageBuilder::AppendUnsigned (line, headerLength + extraHeaderLength, sizeof (uint32_t));
+            line.insert (line.end(), { 1, 1, 1, 0xfb, 14, 1 });
+            line.insert (line.end(), tables.begin(), tables.end());
+
+            sections.line = line;
+            return DwarfLineProgram::Parse (sections, 0, out, error);
+        }
+
+
+
+        //  A length of 2^64 - 11 wraps the cursor back to the opcode itself.
+        TEST_METHOD (ExtendedOpcodeLengthThatWrapsFails)
+        {
+            HRESULT                                   hr      = S_OK;
+            DwarfLineProgram                          program;
+            std::map<std::string, std::vector<Byte>>  built;
+
+
+
+            hr = Parse ({ DW_LNS_extended_op, 0xf5, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x80 }, program, built);
+            Assert::IsTrue (FAILED (hr));
+        }
+
+
+
+        TEST_METHOD (SetAddressWiderThanEightBytesFails)
+        {
+            HRESULT                                   hr      = S_OK;
+            DwarfLineProgram                          program;
+            std::map<std::string, std::vector<Byte>>  built;
+
+
+
+            hr = Parse ({ DW_LNS_extended_op, 10, DW_LNE_set_address, 1, 2, 3, 4, 5, 6, 7, 8, 9, DW_LNS_copy }, program, built);
+            Assert::IsTrue (FAILED (hr));
+        }
+
+
+
+        TEST_METHOD (EntryCountPastTheEndOfTheUnitFails)
+        {
+            HRESULT            hr      = S_OK;
+            DwarfLineProgram   program;
+            std::string        error;
+            std::vector<Byte>  tables  = { 0, 0xe8, 0x07, 0, 0 };   // no format, 1000 directories
+
+
+
+            hr = ParseRaw (tables, 0, program, error);
+            Assert::IsTrue (FAILED (hr));
+            Assert::IsTrue (error.find ("1000") != std::string::npos);
+        }
+
+
+
+        TEST_METHOD (EmptyTablesParse)
+        {
+            DwarfLineProgram  program;
+            std::string       error;
+
+
+
+            Assert::AreEqual (S_OK, ParseRaw ({ 0, 0, 0, 0 }, 0, program, error));
+            Assert::IsTrue   (program.GetFiles().empty());
+        }
+
+
+
+        TEST_METHOD (HeaderLengthPastTheEndOfTheUnitFails)
+        {
+            HRESULT           hr      = S_OK;
+            DwarfLineProgram  program;
+            std::string       error;
+
+
+
+            hr = ParseRaw ({ 0, 0, 0, 0 }, 0x100, program, error);
+            Assert::IsTrue (FAILED (hr));
+        }
     };
 }

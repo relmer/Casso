@@ -1016,6 +1016,7 @@ bool DebugEventLogs::BuildDelta (
     DebugLogDelta<T>  & outDelta)
 {
     bool  isNeeded = false;
+    bool  isWanted = false;
 
 
 
@@ -1051,8 +1052,12 @@ bool DebugEventLogs::BuildDelta (
         log.cutFrom      = DebugLogDelta<T>::kNoCut;
     }
 
+    isWanted = log.wantedBefore != 0;
+
     SendNewer (log, outDelta);
     SendOlder (log, outDelta);
+
+    outDelta.isOlderClosed = isWanted && log.wantedBefore == 0;
 
     outDelta.heldFrom     = log.heldFrom;
     outDelta.isAtStart    = log.heldFrom <= GetOldestOf (log);

@@ -77,7 +77,7 @@ namespace BreakpointNameTests
             rig.RunFails ("BPNAME * \"X\"", "invalid arguments");
         }
 
-        TEST_METHOD (TheNameIsListedButNeverSaved)
+        TEST_METHOD (TheNameIsListedAndSaved)
         {
             Rig          rig;
             Reply        reply;
@@ -94,7 +94,7 @@ namespace BreakpointNameTests
             json = ReplyJson::WriteReply (reply, 1);
             Assert::IsTrue (json.find ("\"name\":\"Loop top\"") != std::string::npos, TextEncoding::NarrowToWide (json).c_str());
 
-            Assert::AreEqual (std::string ("BPC *\nBP 0300\n"), BreakpointHandlers::MakeScript (rig.session), L"BPSAVE writes AppleWin's script");
+            Assert::AreEqual (std::string ("BPC *\nBP 0300\nBPNAME 0 \"Loop top\"\n"), BreakpointHandlers::MakeScript (rig.session), L"BPSAVE writes the name after the breakpoint");
         }
 
         TEST_METHOD (BpeditKeepsTheName)

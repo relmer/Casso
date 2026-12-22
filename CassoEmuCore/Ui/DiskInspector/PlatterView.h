@@ -90,7 +90,9 @@ private:
     void           DrawUpright    (IDxuiTextRenderer & text, const PlatterPlacement & view, double turn, double radius, const std::wstring & value, float widthPx,
                                    float textPx, uint32_t argb, float dyPx = 0.0f) const;
     void           DrawTag        (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, double turn, double radius,
-                                   const std::wstring & value, float textPx, float dyPx = 0.0f) const;
+                                   const std::wstring & value, float textPx, float dyPx = 0.0f, uint32_t argb = 0) const;
+    void           DrawAddressBlock (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, const TrackAnalysis & track,
+                                     const RingTurns & turns, int body, int lap, double radius, float textPx, uint32_t ink) const;
     bool                           BuildTip          (POINT pointPx, InspectorTip & outTip) const;
     bool                           IsShowingValues   (const PlatterPlacement & view, int quarterTrack) const;
     bool                           IsShowingTicks    (const PlatterPlacement & view, int quarterTrack) const;

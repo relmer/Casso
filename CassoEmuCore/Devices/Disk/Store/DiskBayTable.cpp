@@ -76,6 +76,7 @@ bool DiskBayTable::IsFileInAnotherBay (
     const string  & path,
     int             exceptSlot,
     int             exceptDrive,
+    int           & outSlot,
     int           & outDrive) const
 {
     int   slot  = 0;
@@ -84,6 +85,7 @@ bool DiskBayTable::IsFileInAnotherBay (
 
 
 
+    outSlot  = -1;
     outDrive = -1;
 
     if (path.empty())
@@ -104,6 +106,7 @@ bool DiskBayTable::IsFileInAnotherBay (
 
             if (other.mounted && MountedImageState::IsSamePath (other.path, path))
             {
+                outSlot  = slot;
                 outDrive = drive;
                 found    = true;
             }
@@ -290,16 +293,30 @@ void DiskBayTable::SetUserWriteProtectFlag (int slot, int drive, bool isProtecte
 //  DiskBayTable::SetFileWriteProtect
 //
 //  The backing file's read-only and permission state on the mounted image.
+//  Returns whether the state is a new one. The guest's next write goes to the
+//  disk or not by it, so reverse execution needs a new state in its history as
+//  a media change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskBayTable::SetFileWriteProtect (int slot, int drive, bool isReadOnly, bool hasNoPermission)
+bool DiskBayTable::SetFileWriteProtect (int slot, int drive, bool isReadOnly, bool hasNoPermission)
 {
-    if (IsValidBay (slot, drive) && m_bays[slot][drive].image != nullptr)
+    WriteProtectInfo  before;
+    bool              hasImage = IsValidBay (slot, drive) && m_bays[slot][drive].image != nullptr;
+    bool              isNew    = false;
+
+
+
+    if (hasImage)
     {
+        before = m_bays[slot][drive].image->GetWriteProtectInfo();
+        isNew  = before.readOnlyFile != isReadOnly || before.noPermission != hasNoPermission;
+
         m_bays[slot][drive].image->SetFileWriteProtect (isReadOnly, hasNoPermission);
         MarkStatusChanged();
     }
+
+    return isNew;
 }
 
 

@@ -29,6 +29,7 @@
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
+static constexpr int     s_kRemountSlot     = 6;
 static constexpr int     s_kRemountDrive    = 0;
 static constexpr size_t  s_kRemountPattern  = 37;
 static constexpr Byte    s_kRemountHighBit  = 0x80;
@@ -107,7 +108,7 @@ public:
         store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
 
         AssertSucceeded (shell->fs.WriteAllText (kSaved, std::string()), L"the file is there");
-        AssertSucceeded (DiskSettings::WriteSavedDiskPath (shell->config, shell->fs, s_kRemountDrive, shell->machineName, kSaved), L"WriteSavedDiskPath");
+        AssertSucceeded (DiskSettings::WriteSavedDiskPath (shell->config, shell->fs, s_kRemountSlot, s_kRemountDrive, shell->machineName, kSaved), L"WriteSavedDiskPath");
 
         {
             DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
@@ -149,7 +150,7 @@ public:
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
             manager.SetMountCompletedCallback ([&seen] (const FloppyMountReport & report) { seen = report; });
-            AssertSucceeded (manager.MountDiskForCommand (s_kRemountDrive, "game.nib"), L"MountDiskForCommand");
+            AssertSucceeded (manager.MountDiskForCommand (s_kRemountSlot, s_kRemountDrive, "game.nib"), L"MountDiskForCommand");
         }
 
         Assert::AreEqual (std::string ("game.nib"), seen.path, L"the requested path");
@@ -210,7 +211,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         Assert::AreEqual<size_t> (0, writes, L"the remount wrote nothing to the file");
@@ -249,7 +250,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         machine.SoftReset();
@@ -290,7 +291,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         machine.SoftReset();
@@ -367,7 +368,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         machine.SoftReset();
@@ -424,7 +425,7 @@ public:
             hr = standIn.Take (store.GetThreadOwnership());
             AssertSucceeded (hr, L"Take");
 
-            hrInsert = ShellDisks::InsertSalvagedCopy (manager, s_kRemountDrive, "damaged (salvaged).nib");
+            hrInsert = ShellDisks::InsertSalvagedCopy (manager, s_kRemountSlot, s_kRemountDrive, "damaged (salvaged).nib");
 
             hr = standIn.GiveBack();
             AssertSucceeded (hr, L"GiveBack");
@@ -591,7 +592,7 @@ public:
             afterInsert = shell->widgetState[s_kRemountDrive].doorState;
 
             manager.Eject (6, s_kRemountDrive);
-            manager.EjectDiskInSlot6 (s_kRemountDrive);
+            manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
             (void) manager.PublishDriveStatus (true);
             manager.UpdateDriveWidgets();
             afterEject = shell->widgetState[s_kRemountDrive].doorState;
@@ -628,7 +629,7 @@ public:
             manager.UpdateDriveWidgets();
 
             manager.Eject (6, s_kRemountDrive);
-            manager.EjectDiskInSlot6 (s_kRemountDrive);
+            manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
             (void) manager.PublishDriveStatus (true);
             manager.UpdateDriveWidgets();
 
@@ -678,7 +679,7 @@ public:
             image = store.GetImage (6, s_kRemountDrive);
             image->WriteBit (0, s_kRemountBitIndex, image->ReadBit (0, s_kRemountBitIndex) ^ 1);
 
-            manager.EjectDiskInSlot6 (s_kRemountDrive);
+            manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
             whileAsked = ReadRememberedPath (*shell);
 
             store.GetChangeActions().ResolvePendingChange (6, s_kRemountDrive, ChangeAction::Discard, "");
@@ -740,9 +741,9 @@ public:
                     store.SetFlushHold (true);
                 }
 
-                (void) manager.MountDiskForCommand (s_kRemountDrive, "C:\\work\\other.nib");
-                manager.EjectDiskInSlot6 (s_kRemountDrive);
-                (void) manager.ToggleImageWriteProtect (s_kRemountDrive);
+                (void) manager.MountDiskForCommand (s_kRemountSlot, s_kRemountDrive, "C:\\work\\other.nib");
+                manager.EjectDisk (s_kRemountSlot, s_kRemountDrive);
+                (void) manager.ToggleImageWriteProtect (s_kRemountSlot, s_kRemountDrive);
 
                 store.SetReplaying (false);
                 store.SetFlushHold (false);
@@ -800,7 +801,7 @@ public:
     {
         RunSameFileRemount ([] (DiskManager & manager, TestMachine & machine)
         {
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
             machine.SoftReset();
         });
     }
@@ -820,7 +821,7 @@ public:
         RunSameFileRemount ([] (DiskManager & manager, TestMachine & machine)
         {
             machine.PowerCycle();
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         });
     }
 
@@ -991,7 +992,7 @@ private:
     static std::wstring ReadRememberedPath (Shell & shell)
     {
         std::wstring  path;
-        HRESULT       hr = DiskSettings::ReadSavedDiskPath (shell.config, shell.fs, s_kRemountDrive, shell.machineName, path);
+        HRESULT       hr = DiskSettings::ReadSavedDiskPath (shell.config, shell.fs, s_kRemountSlot, s_kRemountDrive, shell.machineName, path);
 
 
 

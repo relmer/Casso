@@ -624,7 +624,7 @@ bool BreakpointsPane::AddMenuItems (DxuiListView * list, int row, PaneMenuItems 
     //  Its type and the fields of that type, in a dialog; the result is
     //  the definition BPEDIT takes, as a person could have typed it
     //  (FR-094).
-    if (bp.info.kind != BreakpointKind::UnwrittenRead)
+    if (bp.info.kind != BreakpointKind::UnwrittenRead && bp.info.kind != BreakpointKind::UnstableOpcode)
     {
         items.push_back ({ L"Settings...", [this, bp] { EditInDialog (bp); } });
     }
@@ -887,8 +887,9 @@ std::vector<std::wstring> BreakpointsPane::GetSourceFiles (const DebuggerViewSna
 //
 //  BreakpointsPane::MakeTypeCommand
 //
-//  BRK, BRK on interrupt, Reading uninitialized memory and BASIC errors take
-//  only a condition, which Edit adds; they toggle with ON and OFF.
+//  BRK, BRK on interrupt, Reading uninitialized memory, Unstable opcodes and
+//  BASIC errors take at most a condition, which Edit adds; they toggle with
+//  ON and OFF.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -897,13 +898,16 @@ std::shared_ptr<DxuiCommand> BreakpointsPane::MakeTypeCommand (BreakpointDialog:
     using Type = BreakpointDialog::Type;
 
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
-    BreakpointKind                kind     = (type == Type::Brk)           ? BreakpointKind::Brk
-                                           : (type == Type::Interrupt)     ? BreakpointKind::Interrupt
-                                           : (type == Type::UnwrittenRead) ? BreakpointKind::UnwrittenRead
-                                           :                                 BreakpointKind::BasicError;
-    bool                          isToggle = type == Type::Brk || type == Type::Interrupt || type == Type::UnwrittenRead || type == Type::BasicError;
+    BreakpointKind                kind     = (type == Type::Brk)            ? BreakpointKind::Brk
+                                           : (type == Type::Interrupt)      ? BreakpointKind::Interrupt
+                                           : (type == Type::UnwrittenRead)  ? BreakpointKind::UnwrittenRead
+                                           : (type == Type::UnstableOpcode) ? BreakpointKind::UnstableOpcode
+                                           :                                  BreakpointKind::BasicError;
+    bool                          isToggle = type == Type::Brk || type == Type::Interrupt || type == Type::UnwrittenRead ||
+                                             type == Type::UnstableOpcode || type == Type::BasicError;
     bool                          isOn     = snapshot != nullptr && std::ranges::any_of (snapshot->breakpoints,
                                                  [kind] (const DebuggerViewSnapshot::BreakpointLine & bp) { return bp.info.kind == kind; });
+    std::shared_ptr<DxuiCommand>  command;
 
 
 
@@ -911,9 +915,11 @@ std::shared_ptr<DxuiCommand> BreakpointsPane::MakeTypeCommand (BreakpointDialog:
     //  row is disabled and its tip has why.
     if (type == Type::SourceLine)
     {
-        auto  command = DebuggerMenuCommand::Make (std::wstring (label) + L"...", [this, type] { NewBreakpoint (type); });
         bool  hasFile = !GetSourceFiles (snapshot).empty();
 
+
+
+        command            = DebuggerMenuCommand::Make (std::wstring (label) + L"...", [this, type] { NewBreakpoint (type); });
         command->isEnabled = [hasFile] { return hasFile; };
         command->tip       = hasFile ? std::wstring() : std::wstring (BreakpointDialog::s_kNoSourceTip);
         return command;
@@ -924,10 +930,20 @@ std::shared_ptr<DxuiCommand> BreakpointsPane::MakeTypeCommand (BreakpointDialog:
         return DebuggerMenuCommand::Make (std::wstring (label) + L"...", [this, type] { NewBreakpoint (type); });
     }
 
-    return DebuggerMenuCommand::Make (label, isOn, [this, type, isOn]
+    command = DebuggerMenuCommand::Make (label, isOn, [this, type, isOn]
     {
         RunStep ({ BreakpointStep::Kind::Actions, { BreakpointActions::GetDefineBreakpoint (BreakpointDefinition::MakeSwitch (type, !isOn), m_latest.GetMode()) }, {} });
     });
+
+    //  A 65C02 has no unstable opcodes, so there the row is disabled and its
+    //  tip has why.
+    if (type == Type::UnstableOpcode && snapshot != nullptr && !snapshot->hasUnstableOpcodes)
+    {
+        command->isEnabled = [] { return false; };
+        command->tip       = BreakpointDialog::s_kNoUnstableTip;
+    }
+
+    return command;
 }
 
 
@@ -944,9 +960,10 @@ std::shared_ptr<DxuiCommand> BreakpointsPane::MakeTypeCommand (BreakpointDialog:
 
 DebuggerAction BreakpointsPane::GetClearAction (const DebuggerViewSnapshot::BreakpointLine & bp) const
 {
-    BreakpointDefinition::Type  type = (bp.info.kind == BreakpointKind::UnwrittenRead) ? BreakpointDefinition::Type::UnwrittenRead
-                                     : (bp.info.kind == BreakpointKind::VideoLine)     ? BreakpointDefinition::Type::VideoLine
-                                     :                                                   BreakpointDefinition::Type::Beam;
+    BreakpointDefinition::Type  type = (bp.info.kind == BreakpointKind::UnwrittenRead)  ? BreakpointDefinition::Type::UnwrittenRead
+                                     : (bp.info.kind == BreakpointKind::UnstableOpcode) ? BreakpointDefinition::Type::UnstableOpcode
+                                     : (bp.info.kind == BreakpointKind::VideoLine)      ? BreakpointDefinition::Type::VideoLine
+                                     :                                                    BreakpointDefinition::Type::Beam;
 
 
 
@@ -974,7 +991,8 @@ void BreakpointsPane::NewBreakpoint (BreakpointDialog::Type type)
 
 
 
-    result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0, MakeValidator (std::nullopt),
+    result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0,
+                                       (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), MakeValidator (std::nullopt),
                                        GetSourceFiles (snapshot));
 
     //  The dialog is modal, so the latest snapshot is read again for the id
@@ -1016,7 +1034,8 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
         place = BreakpointDialog::SourcePlace { SourcePathList::Utf8ToWide (file), line };
     }
 
-    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, std::nullopt, MakeValidator (editedId), GetSourceFiles (snapshot), place);
+    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), std::nullopt,
+                                           MakeValidator (editedId), GetSourceFiles (snapshot), place);
     snapshot = m_latest.Get();
 
     if (result.has_value())

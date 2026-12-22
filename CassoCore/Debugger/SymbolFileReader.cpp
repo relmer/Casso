@@ -499,7 +499,8 @@ void SymbolFileReader::ReadCasso (const std::vector<std::string> & lines, std::v
 //  symbol with no scope at all is taken too. Local labels and the labels
 //  macro expansions made sit in scopes below it. An import carries no
 //  value; its export elsewhere supplies the address. An equate is a
-//  constant.
+//  constant. A label with no segment, as `COUT := $FDED` makes, is an
+//  address, and the disassembly uses it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -522,7 +523,7 @@ void SymbolFileReader::ReadCc65 (const DebugFile & file, std::vector<SymbolFileE
     {
         if (symbol.type != "imp" && (symbol.scope < 0 || topLevel.contains (symbol.scope)))
         {
-            Add (symbols, symbol.name, (Word) symbol.value, symbol.type == kEquate || symbol.segment < 0, (Word) symbol.size);
+            Add (symbols, symbol.name, (Word) symbol.value, symbol.type == kEquate, (Word) symbol.size);
         }
     }
 }
