@@ -883,6 +883,7 @@ Error:
 
 bool AppleWinRunParser::TryParseSkipArguments (const AppleWinArguments & args, DebugCommand & command, std::string & error)
 {
+    Word         symbol  = 0;
     std::string  first;
     std::string  ignored;
 
@@ -925,7 +926,7 @@ bool AppleWinRunParser::TryParseSkipArguments (const AppleWinArguments & args, D
 
     command.verb = DebugVerb::AddStepFilter;
 
-    if (!AppleWinArgumentForms::IsNumberOrRange (first, args.context->GetNumberSyntax()))
+    if (args.context->TryResolveSymbol (first, symbol) || !AppleWinArgumentForms::IsNumberOrRange (first, args.context->GetNumberSyntax()))
     {
         command.text = first;
     }

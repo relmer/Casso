@@ -71,7 +71,7 @@ namespace DebuggerToolPanesTests
         void  SetDebuggerPlacement    (const RECT &)                             override {}
 
         void  RunDebuggerCommandInMode (const std::string &, CommandMode) override {}
-        void  RunDebuggerAction       (const DebuggerAction & action)   override { commands.push_back (action.echo); }
+        void  RunDebuggerAction       (const DebuggerAction & action)   override { commands.push_back (action.echo); actions.push_back (action); }
 
         bool  TakeDebuggerUpdate (std::shared_ptr<const DebuggerViewSnapshot> &, std::vector<std::string> &) override { return false; }
         bool  TryGetDebuggerPlacement (RECT &)                                   override { return false; }
@@ -84,8 +84,9 @@ namespace DebuggerToolPanesTests
         SourceLookup  FindDebuggerSource         (const DebugSourceFile &, const std::wstring &, const std::string &)                     override { return {}; }
         SourceLookup  MatchDroppedDebuggerSource (const std::vector<DebugSourceFile> &, const std::wstring &, const std::string &, int &) override { return {}; }
 
-        std::vector<std::string>  goTos;
-        std::vector<std::string>  commands;
+        std::vector<std::string>     goTos;
+        std::vector<std::string>     commands;
+        std::vector<DebuggerAction>  actions;
 
         FakeHostDialogs &  GetFakeDialogs() { return m_dialogs; }
 
@@ -571,12 +572,14 @@ namespace DebuggerToolPanesTests
             ToolWindow         window   (theme, host);
             DxuiDpiScaler      scaler;
             auto               snapshot = std::make_shared<DebuggerViewSnapshot>();
+            auto               symbols  = MakeSymbols();
             StepFiltersPane  * pane     = nullptr;
             PaneMenuItems      items;
 
 
 
-            snapshot->symbols     = MakeSymbols();
+            symbols->symbols.push_back ({ "FADD", 0xE7BE, SymbolTableId::Main });
+            snapshot->symbols     = symbols;
             snapshot->stepFilters = { { "", 0xF800, 0xF8FF }, { "LOOP", 0x0300, 0x0300 } };
 
             scaler.SetDpi (96);
@@ -589,7 +592,7 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual  (std::wstring (L"$F800-$F8FF"), pane->GetList()->GetCellsOfRow (0)[0].text, L"a range by its range");
             Assert::AreEqual  (std::wstring (L"LOOP"),        pane->GetList()->GetCellsOfRow (1)[0].text, L"a routine by its name");
 
-            for (const wchar_t * typed : { L"FC00.FCFF", L"COUT", L"NOSUCH" })
+            for (const wchar_t * typed : { L"FC00.FCFF", L"COUT", L"NOSUCH", L"FADD", L"$FADD" })
             {
                 window.typed = typed;
                 pane->AddFilter();
@@ -605,7 +608,9 @@ namespace DebuggerToolPanesTests
                 }
             }
 
-            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP FC00.FCFF", "SKIP COUT", "SKIP -F800.F8FF" }, L"NOSUCH is no symbol");
+            Assert::AreEqual ((Word) 0xE7BE, host.actions.at (2).command.a1, L"FADD is the symbol");
+            Assert::AreEqual ((Word) 0xFADD, host.actions.at (3).command.a1, L"$FADD is the number");
+            Assert::IsTrue (host.commands == std::vector<std::string> { "SKIP FC00.FCFF", "SKIP COUT", "SKIP FADD", "SKIP FADD", "SKIP -F800.F8FF" }, L"NOSUCH is no symbol");
         }
 
 

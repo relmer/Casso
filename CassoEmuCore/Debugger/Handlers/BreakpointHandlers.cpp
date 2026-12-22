@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/Handlers/BreakpointGroupHandlers.h"
 #include "Debugger/Handlers/BrkHandlers.h"
 
@@ -187,8 +188,8 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 {
     static constexpr const char * kAccessNames[] = { "BPMR", "BPMW", "BPM" };
     std::string                   range          = (info.last > info.address)
-                                                 ? std::format ("{:04X}:{:04X}", info.address, info.last)
-                                                 : std::format ("{:04X}", info.address);
+                                                 ? AppleWinText::FormatAddress (info.address) + ":" + AppleWinText::FormatAddress (info.last)
+                                                 : AppleWinText::FormatAddress (info.address);
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
     std::string                   places         = range;
@@ -197,7 +198,7 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 
     for (Word address : info.moreAddresses)
     {
-        places += std::format (" {:04X}", address);
+        places += " " + AppleWinText::FormatAddress (address);
     }
 
     switch (info.kind)

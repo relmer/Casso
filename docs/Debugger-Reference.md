@@ -1160,7 +1160,7 @@ builds the Monitor, Applesoft, DOS 3.3 and ProDOS tables in, adding the
 SYM LOAD "game.dbg"       load into the User table
 SYMUSER2 LOAD "lib.sym",4000   load another table, with a hex offset
 SYM COUT                  look a name up in every enabled table
-SYM FDED                  look an address up
+SYM FDED                  look an address up; with a $, never a symbol
 SYM                       count the symbols in each table
 ```
 
@@ -2648,8 +2648,13 @@ The debugger reads each line in one of five modes.
   `T`, `D`, `U`, `SYM` and so on. Values may be expressions and symbols. A
   bare number is hex; `$` or `#` also marks hex, as in AppleWin, so does
   `0x`, and `0n` marks decimal, as in `0n192`. A word is a loaded symbol first, as in
-  AppleWin, then a register, then a hex number, so with Applesoft's symbols
-  loaded `FADD` is the routine and `$FADD` the number. `@A`, `@X`, `@Y`, `@P`,
+  AppleWin, then a register, then a hex number. `FADD`, `FAC` and `ACC` are
+  ROM symbols and hex numbers too: while their tables are on, `FADD` is the
+  routine at $E7BE, `FAC` is $9D and `ACC` is $45, and `$FADD`, `$FAC` and
+  `$ACC` are the numbers. The same rule applies wherever the debugger takes an
+  expression: a command, a condition, a watch, the address boxes of the Memory
+  and Heat map panes, **Go to**, and a step filter. In a condition a register
+  letter is always the register. `@A`, `@X`, `@Y`, `@P`,
   `@S` and `@PC` are always the register. A word resolves the same way in
   Casso and GSSquared modes.
 - **Monitor** uses the Apple II Monitor's syntax: `300.30F`, `300: A9 41`,
@@ -2733,7 +2738,8 @@ Each command has the effect of the AppleWin command beside it.
 | `lsa file:line` | the source around a line, with `>` at the line | none |
 
 - A bare number is hex; `0x300` and `$300` are the same, and `0n10` is
-  decimal. A loaded symbol comes before a number, and `@a`, `@x`, `@y`, `@sp`,
+  decimal. A loaded symbol comes before a number, so `FAC` is the symbol and
+  `0xFAC` or `$FAC` the number; `a` is $0A, not the register. `@a`, `@x`, `@y`, `@sp`,
   `@pc` and `@fl` are the registers. A length is `l` and a count in the
   command's units.
 - The prompt is `0:000>`. A stop prints AppleWin's stop line, then `r`'s.

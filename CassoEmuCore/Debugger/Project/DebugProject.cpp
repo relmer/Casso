@@ -7,6 +7,7 @@
 #include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/AppleWinCommandTable.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -46,7 +47,7 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
     //  such a symbol's name resolves.
     for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
     {
-        script += std::format ("SYM{} {} = {:04X}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name, added.address);
+        script += std::format ("SYM{} {} = {}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name, AppleWinText::FormatAddress (added.address));
     }
 
     script += BreakpointHandlers::MakeScript (session);
@@ -59,7 +60,7 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
 
     for (const StepFilterEntry & entry : session.GetStepFilter().GetEntries())
     {
-        engineScript.push_back (entry.name.empty() ? std::format ("SKIP {:04X}.{:04X}", entry.first, entry.last) : "SKIP " + entry.name);
+        engineScript.push_back (entry.name.empty() ? std::format ("SKIP {}.{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last)) : "SKIP " + entry.name);
     }
 
     for (const DataBlockEntry & entry : session.GetDataBlocks().GetAll())
@@ -881,7 +882,7 @@ std::string DebugProject::MakeDataLine (const DataBlockEntry & entry)
                        : (entry.kind == DataBlockKind::Text)    ? "ASC"
                        : (entry.kind == DataBlockKind::Float)   ? "DF"
                        :                                          "DB";
-    std::string  range = std::format ("{:04X}:{:04X}", entry.first, entry.last);
+    std::string  range = std::format ("{}:{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
 
 
 

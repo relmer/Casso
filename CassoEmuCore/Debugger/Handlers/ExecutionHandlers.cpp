@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/ExecutionHandlers.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Debugger/Reverse/HistoryStatus.h"
 
@@ -1547,7 +1548,7 @@ std::vector<std::string> ExecutionHandlers::MakeScript() const
 
 
 
-    lines.push_back (m_stopwatch.IsArmed() ? std::format ("STOPWATCH {:04X} {:04X}", m_stopwatch.GetStart(), m_stopwatch.GetStop()) : std::string ("STOPWATCH OFF"));
+    lines.push_back (m_stopwatch.IsArmed() ? std::format ("STOPWATCH {} {}", AppleWinText::FormatAddress (m_stopwatch.GetStart()), AppleWinText::FormatAddress (m_stopwatch.GetStop())) : std::string ("STOPWATCH OFF"));
     lines.push_back (m_profile.IsOn() ? "PROFILE ON" : "PROFILE OFF");
 
     //  The name as it was typed, which may have quotes of its own.
