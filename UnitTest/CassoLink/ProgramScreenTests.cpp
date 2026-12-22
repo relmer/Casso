@@ -5,6 +5,7 @@
 #include "../EmuTests/TextScreenScraper.h"
 #include "Core/TextEncoding.h"
 #include "Devices/RamDevice.h"
+#include "ProgramLine.h"
 #include "ProgramRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -31,6 +32,15 @@ public:
     static constexpr uint64_t  kSettleCycles = 30 * 17'030;   // for the program to draw after a packet
     static constexpr Byte      kFastControl  = 0x10;          // 115,200 baud
     static constexpr Byte      kCatalogTrack = 17;
+    static constexpr uint64_t  kSecond       = ProgramLine::kClockHz;
+    static constexpr Byte      kEscapeKey    = 0x1B;
+    static constexpr Word      kKeyStrobe    = 0xC010;
+
+    //  The program's text for a silent PC, a lost link, and a Full Send it ended.
+    static constexpr const char *  kConnected  = "CassoLink: Connected";
+    static constexpr const char *  kNoReply    = "CassoLink: No reply";
+    static constexpr const char *  kLinkLost   = "--:-- Link lost: no reply from the PC";
+    static constexpr const char *  kIncomplete = "Send ended incomplete";
 
     //  The rows, by their numbers on the text page.
     static constexpr int  kRowStatus       = 0;
@@ -316,5 +326,261 @@ public:
 
         Assert::IsTrue (keys.find ("F: Full Send") != std::string::npos, TextEncoding::NarrowToWide ("the keys after the PC connects: " + keys).c_str());
         Assert::IsTrue (head.find ("History:") != std::string::npos, TextEncoding::NarrowToWide ("the history's title: " + head).c_str());
+    }
+
+    static std::string  Row (ProgramLine & line, int row)
+    {
+        std::string  text = TextScreenScraper::Scrape40 (line.rig.machine.GetMemoryBus(), 0x0400)[(size_t) row];
+
+
+
+        return text.substr (0, text.find_last_not_of (' ') + 1);
+    }
+
+    static void  AssertRow (ProgramLine & line, int row, const std::string & text, const wchar_t * what)
+    {
+        std::string  drawn = Row (line, row);
+
+
+
+        Assert::AreEqual (text, drawn, (std::wstring (what) + L": " + TextEncoding::NarrowToWide (drawn)).c_str());
+    }
+
+    //  Two sectors' write, up to its wait for the first.
+    static void  StartWrite (ProgramLine & line)
+    {
+        line.Send (CassoLinkCodec::kWriteSectors, { 1, 0, 2, 3, 4, 0, 0 });
+        Assert::AreEqual<int> (CassoLinkCodec::kAcknowledge, line.AwaitPacket (5 * kSecond).command, L"the first sector requested");
+        line.Beat (3);
+    }
+
+    //  A Full Send's pause, with `text` for its prompt.
+    static void  StartPause (ProgramLine & line, const std::string & text)
+    {
+        std::vector<Byte>  prompt = { 0 };
+
+
+
+        prompt.insert (prompt.end(), text.begin(), text.end());
+        prompt.push_back (0);
+        line.Send (CassoLinkCodec::kWaitForKey, prompt);
+        line.Run (ProgramLine::kSettleCycles);
+        AssertRow (line, kRowHistory1, text, L"the pause's prompt");
+    }
+
+    //  The row for the PC changes a second after its last byte, and changes
+    //  back at its next one. The wait goes on.
+    TEST_METHOD (ASilentPC_IsOnTheStatusRow_UntilItsNextByte)
+    {
+        ProgramLine  line;
+
+
+
+        line.Beat (5);
+        line.Run (4 * kSecond / 5);
+        AssertRow (line, kRowStatus, kConnected, L"under a second");
+
+        line.Run (kSecond / 2);
+        AssertRow (line, kRowStatus, kNoReply, L"after a second");
+        line.AssertReceived ({}, L"nothing is sent");
+
+        line.Beat (3, ProgramLine::kBeatCycles);
+        AssertRow (line, kRowStatus, kConnected, L"after the next byte");
+
+        line.Run (2 * kSecond);
+        AssertRow (line, kRowStatus, kNoReply, L"silent again");
+        line.SendRaw ({ CassoLinkCodec::kStreamResync });
+        line.Run (ProgramLine::kSettleCycles);
+        AssertRow (line, kRowStatus, kConnected, L"after a resync");
+        line.AssertReceived ({ CassoLinkCodec::kReady }, L"one Ready");
+    }
+
+    //  Before the PC's first packet there is no reply to miss.
+    TEST_METHOD (WithNoPCYet_TheStatusRowReadsWaiting)
+    {
+        ProgramLine  line;
+
+
+
+        line.Beat (5);
+        line.PokeByte ("pcflag", 0);
+        line.Run (7 * kSecond);
+
+        Assert::AreEqual<int> (0, line.Peek ("pcflag"), L"no PC yet");
+        AssertRow (line, kRowHistory1, "", L"no link was lost");
+    }
+
+    //  The row is drawn in the middle of a packet and of a write, and neither
+    //  loses anything.
+    TEST_METHOD (ASilenceInsideAPacketAndAWrite_ChangesNeither)
+    {
+        std::vector<Byte>  packet = ProgramLine::Pack (CassoLinkCodec::kLabel, { 'L', 'A', 'T', 'E' });
+        std::vector<Byte>  data   (CassoLinkHost::kSectorSize, 0);
+        CassoLinkPacket    status;
+        ProgramLine        line   (Dos33());
+
+
+
+        for (size_t i = 0; i < data.size(); i++)
+        {
+            data[i] = (Byte) (i * 7);
+        }
+
+        line.Beat (3);
+        line.SendRaw (std::vector<Byte> (packet.begin(), packet.begin() + 6));
+        line.Run (2 * kSecond);
+        AssertRow (line, kRowStatus, kNoReply, L"inside a packet");
+        line.SendRaw (std::vector<Byte> (packet.begin() + 6, packet.end()));
+        line.Run (ProgramLine::kSettleCycles);
+        line.AssertReceived ({ CassoLinkCodec::kReady }, L"the packet is taken");
+        AssertRow (line, kRowLabel,  "LATE",     L"the label");
+        AssertRow (line, kRowStatus, kConnected, L"after the packet");
+
+        StartWrite (line);
+
+        for (Byte sector : { (Byte) 3, (Byte) 4 })
+        {
+            std::vector<Byte>  wire;
+            std::vector<Byte>  escaped;
+
+
+
+            AssertSucceeded (CassoLinkCodec::EncodeSectorNibbles (0, sector, data, wire));
+            CassoLinkCodec::EscapeStream (wire, escaped);
+
+            line.Run (2 * kSecond);
+            AssertRow (line, kRowStatus, kNoReply, L"at the wait for a sector");
+            line.SendRaw (std::vector<Byte> (escaped.begin(), escaped.begin() + 100));
+            line.Run (2 * kSecond);
+            line.SendRaw (std::vector<Byte> (escaped.begin() + 100, escaped.end()));
+            status = line.AwaitPacket (10 * kSecond);
+        }
+
+        Assert::AreEqual<int> (CassoLinkCodec::kStatus,    status.command,    L"the write ends");
+        Assert::AreEqual<int> (2,                          status.payload[3], L"both sectors written");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone,  status.payload[4], L"with no error");
+    }
+
+    //  Escape ends an operation only while the PC is silent, and a second one
+    //  ends CassoLink.
+    TEST_METHOD (EscapeWithASilentPC_EndsTheOperation_AndThenCassoLink)
+    {
+        ProgramLine  line (Dos33());
+
+
+
+        StartWrite (line);
+        line.rig.Press (kEscapeKey);
+        line.Beat (10);
+        line.AssertReceived ({}, L"Escape does nothing while the PC is there");
+        line.rig.machine.GetMemoryBus().ReadByte (kKeyStrobe);
+
+        line.Run (2 * kSecond);
+        Assert::IsTrue (line.IsMotorOn(), L"the write waits");
+        line.rig.Press (kEscapeKey);
+        line.Run (ProgramLine::kSettleCycles);
+        line.AssertReceived ({ CassoLinkCodec::kReady }, L"a Ready with no Status");
+        AssertRow (line, kRowStatus, kNoReply, L"no byte came");
+        AssertRow (line, kRowDrive1, "D1: Idle", L"the drive");
+
+        line.Run (2 * kSecond);
+        Assert::IsFalse (line.IsMotorOn(), L"the motor is off");
+        AssertRow (line, kRowStatus, kNoReply, L"the row stays");
+
+        line.rig.Press (kEscapeKey);
+        line.Run (ProgramLine::kSettleCycles);
+        line.SendRaw ({ CassoLinkCodec::kStreamResync });
+        line.Run (ProgramLine::kSettleCycles);
+        line.AssertReceived ({}, L"no program to reply");
+    }
+
+    //  Five seconds after its last byte the PC is gone: the motor stops, and
+    //  the history has it once.
+    TEST_METHOD (APCGoneDuringAWrite_StopsTheMotor_AndIsInTheHistoryOnce)
+    {
+        ProgramLine  line (Dos33());
+
+
+
+        StartWrite (line);
+        line.Run (4 * kSecond);
+        Assert::IsTrue (line.IsMotorOn(), L"four seconds are not enough");
+        AssertRow (line, kRowHistory1, "", L"nor in the history");
+
+        line.Run (40 * kSecond);
+        Assert::IsFalse (line.IsMotorOn(), L"the motor is off");
+        AssertRow (line, kRowStatus,   kNoReply,  L"the status row");
+        AssertRow (line, kRowHistory1, kLinkLost, L"the history");
+        AssertRow (line, kRowHistory2, "",        L"once");
+        line.AssertReceived ({}, L"the write waits on");
+    }
+
+    //  A Full Send's screen has its end, at a pause or between requests, until
+    //  Escape or a new connection. The history then has the lost link.
+    TEST_METHOD (APCGoneDuringAFullSend_IsOnItsScreen_UntilEscapeOrAHello)
+    {
+        for (bool isPause : { false, true })
+        {
+            for (bool isEscape : { false, true })
+            {
+                std::wstring  what = std::format (L"{}, {}: ", isPause ? L"at a pause" : L"between requests", isEscape ? L"Escape" : L"a Hello");
+                ProgramLine   line (Dos33());
+
+
+
+                line.Beat (3);
+                line.StartFullSend();
+
+                if (isPause)
+                {
+                    StartPause (line, "Press Space");
+                }
+
+                line.Beat (3);
+                line.Run (2 * kSecond);
+                AssertRow (line, kRowStatus, kNoReply, (what + L"the status row").c_str());
+
+                line.Run (7 * kSecond);
+                AssertRow (line, kRowHistory1, kIncomplete, (what + L"the screen").c_str());
+                Assert::IsFalse (line.IsMotorOn(), (what + L"the motor").c_str());
+                line.TakePackets();
+
+                if (isEscape)
+                {
+                    line.rig.Press (kEscapeKey);
+                }
+                else
+                {
+                    line.Send (CassoLinkCodec::kHello);
+                }
+
+                line.Run (2 * ProgramLine::kSettleCycles);
+                line.AssertReceived ({ CassoLinkCodec::kReady }, (what + L"one Ready").c_str());
+                AssertRow (line, kRowHistoryTitle, "History:", (what + L"the standard screen").c_str());
+                AssertRow (line, kRowHistory1,     kLinkLost,  (what + L"the history").c_str());
+                AssertRow (line, kRowStatus, isEscape ? kNoReply : kConnected, (what + L"the row after it").c_str());
+            }
+        }
+    }
+
+    //  A PC that is there at a pause for longer than five seconds, with a
+    //  heartbeat each 50 ms, is not reported.
+    TEST_METHOD (AHeartbeatAtAPause_KeepsThePCConnected)
+    {
+        ProgramLine  line;
+
+
+
+        line.Beat (3);
+        line.StartFullSend();
+        StartPause (line, "Press Space");
+        line.Beat (160);
+        AssertRow (line, kRowStatus,   kConnected,    L"the status row");
+        AssertRow (line, kRowHistory1, "Press Space", L"the prompt");
+
+        line.Run (2 * kSecond);
+        AssertRow (line, kRowStatus, kNoReply, L"with no heartbeat");
+        line.Beat (3);
+        AssertRow (line, kRowStatus, kConnected, L"with one again");
     }
 };

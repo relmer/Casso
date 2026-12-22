@@ -324,7 +324,7 @@ public:
     //  error row is cleared on the standard screen, and drive 7's row isn't.
     TEST_METHOD (AReplyAfterASilence_DoesNotClearDrive7sRow)
     {
-        static constexpr uint64_t  kSilence = 3 * kClockHz / 2;    // under PCGONE's 5 seconds
+        static constexpr uint64_t  kSilence = 3 * kClockHz / 2;    // silent, and not yet gone
 
         ProgramRig                rig (Dos33());
         FullSendScreen            session;

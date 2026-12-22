@@ -348,8 +348,8 @@ public:
 
 
     //  With no heartbeat for several seconds, the PC is gone: the history has
-    //  the link lost with no time, as the Apple has no clock, and the PC is
-    //  waited for again. The label of its operation stays, as the PC may be
+    //  the link lost with no time, as the Apple has no clock, and the status
+    //  row reads that there is no reply. The label of its operation stays, as the PC may be
     //  back.
     TEST_METHOD (APcThatStopsAnswering_IsWaitedForAgain_AndItsLabelStays)
     {
@@ -369,7 +369,7 @@ public:
         rows = TextScreenScraper::Scrape (rig.machine);
 
         Assert::AreEqual ((size_t) 0, rows[4].find ("READING THE CATALOG OF D2"), L"the label row");
-        Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), L"the PC is waited for");
+        Assert::AreNotEqual (std::string::npos, rows[0].find ("No reply"), L"the status row");
         Assert::AreEqual (0, (int) rows[15].find ("--:-- Link lost: no reply from the PC"), L"the history's top line");
     }
 
@@ -397,7 +397,7 @@ public:
 
         rows = TextScreenScraper::Scrape (rig.machine);
 
-        Assert::AreNotEqual (std::string::npos, rows[0].find ("Waiting"), TextEncoding::NarrowToWide (rows[0]).c_str());
+        Assert::AreNotEqual (std::string::npos, rows[0].find ("No reply"), TextEncoding::NarrowToWide (rows[0]).c_str());
     }
 
 

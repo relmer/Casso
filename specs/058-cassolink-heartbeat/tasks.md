@@ -140,8 +140,8 @@
 - [x] T067 [US2] Restore the IIgs's speed and the //c Plus's control word in `gsrestore`, and set 1 MHz before the jump to the shim in `doload`, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-020)
 - [x] T068 [US2] Run `TheProgram_EndsBelowItsPageBuffer` and `ModuleFitTests` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
 - [x] T069 [US2] Run the disk reads, writes, formats, captures, and raw writes on a //c Plus in `ScenarioTests/CassoLinkSessionScenarioTests.cpp` and on a IIgs in `ScenarioTests/CassoLinkIIgsTests.cpp` and `CassoLinkSccTests.cpp`, each time limited. MAME's IIgs doesn't pass the read-back check of a 5.25-inch write, so a format, a capture, and a raw write on a IIgs are only in `ProgramSpeedTests`
-- [ ] T083 [US2] Test 230,400 baud on a fast IIgs (R13): in a trial build, accept rate 1 in `dospeed` of `CassoEmuCore/CassoLink/Apple/Program.s` on the 8530 build alone, run block transfers with no 5.25 motor on in `ScenarioTests/CassoLinkSccTests.cpp`, and run a 5.25 read to find what happens at 1 MHz. Add the result to `specs/058-cassolink-heartbeat/research.md` R13, and discard the trial unless the owner approves it
-- [ ] T070 [US2] Run `scripts/LinkThroughput.ps1` for the "after" column of `specs/058-cassolink-heartbeat/throughput.md`, with the real //c and the owner at the machine as in T007, and check SC-004: a IIgs's block transfers separately from its 5.25 reads, and no slower on a 1 MHz Apple (SC-003, SC-004). Commit the phase
+- [x] T083 [US2] Test 230,400 baud on a fast IIgs (R13): in a trial build, accept rate 1 in `dospeed` of `CassoEmuCore/CassoLink/Apple/Program.s` on the 8530 build alone, run block transfers with no 5.25 motor on in `ScenarioTests/CassoLinkSccTests.cpp`, and run a 5.25 read to find what happens at 1 MHz. Add the result to `specs/058-cassolink-heartbeat/research.md` R13, and discard the trial unless the owner approves it
+- [ ] T070 [US2] Run `scripts/LinkThroughput.ps1` for the "after" column of `specs/058-cassolink-heartbeat/throughput.md`, with the real //c and the owner at the machine as in T007, and check SC-004: a IIgs's block transfers separately from its 5.25 reads, and no slower on a 1 MHz Apple (SC-003, SC-004). Commit the phase. The emulated rows are measured, and the real //c awaits the owner
 
 **Checkpoint**: SC-003 and SC-004 pass.
 
@@ -151,12 +151,12 @@
 
 **Independent test**: close the PC side during a read, a write, and a Full Send.
 
-- [ ] T071 [P] [US3] Add tests in `UnitTest/CassoLink/ProgramScreenTests.cpp`: "PC not answering" after 20 missed heartbeats, cleared by the next byte, with no end to the wait; Escape to the standard screen; and Escape there with no operation as the end of CassoLink (FR-008)
-- [ ] T072 [US3] Add tests in `UnitTest/CassoLink/ProgramScreenTests.cpp` for five silence periods: the motor off, the link-lost line, the Full Send's incomplete text, and a return to the standard screen on Escape and on Hello (FR-009)
-- [ ] T073 [US3] Add the silent state to the status row, and Escape as the end of the wait, in `CassoEmuCore/CassoLink/Apple/Program.s` and `CassoEmuCore/CassoLink/Apple/SosInterp.s`. Get the owner's approval of the text (FR-008)
-- [ ] T074 [US3] Replace `PCGONE` and the seconds of `nopc` with five silence periods in `CassoEmuCore/CassoLink/Apple/Program.s`: the motor goes off, `lostlog` draws its line, and a Full Send's screen reads that the send ended incomplete until Escape or Hello. Get the owner's approval of the text (FR-009)
-- [ ] T075 [US3] Run `TheProgram_EndsBelowItsPageBuffer` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
-- [ ] T076 [US3] Add scenarios to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: close the PC side during a read, a write, and a Full Send on a 1 MHz Apple, check the row within 2 s and Escape, then connect again (SC-006). Commit the phase
+- [x] T071 [P] [US3] Add tests in `UnitTest/CassoLink/ProgramScreenTests.cpp`: "PC not answering" after 20 missed heartbeats, cleared by the next byte, with no end to the wait; Escape to the standard screen; and Escape there with no operation as the end of CassoLink (FR-008)
+- [x] T072 [US3] Add tests in `UnitTest/CassoLink/ProgramScreenTests.cpp` for five silence periods: the motor off, the link-lost line, the Full Send's incomplete text, and a return to the standard screen on Escape and on Hello (FR-009)
+- [ ] T073 [US3] Add the silent state to the status row, and Escape as the end of the wait, in `CassoEmuCore/CassoLink/Apple/Program.s` and `CassoEmuCore/CassoLink/Apple/SosInterp.s`. Get the owner's approval of the text (FR-008). The code is done, and the text awaits the owner
+- [ ] T074 [US3] Replace `PCGONE` and the seconds of `nopc` with five silence periods in `CassoEmuCore/CassoLink/Apple/Program.s`: the motor goes off, `lostlog` draws its line, and a Full Send's screen reads that the send ended incomplete until Escape or Hello. Get the owner's approval of the text (FR-009). The code is done, and the text awaits the owner
+- [x] T075 [US3] Run `TheProgram_EndsBelowItsPageBuffer` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
+- [x] T076 [US3] Add scenarios to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: close the PC side during a read, a write, and a Full Send on a 1 MHz Apple, check the row within 2 s and Escape, then connect again (SC-006). Commit the phase
 
 **Checkpoint**: SC-006 passes.
 

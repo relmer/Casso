@@ -113,6 +113,11 @@ the standard screen, V and Q during a Full Send. Escape on the standard screen
 ends CassoLink. No Ready follows a Key packet sent this way, and the PC's
 turn to send continues. The PC reads Key packets during its heartbeats.
 
+A 6551 stores one received byte, so a request that arrives while a Key packet
+is sent is lost. During a Full Send the PC's next request follows Ready at once.
+So V and Q are sent ahead of Ready, or in the wait only after a heartbeat, which
+the PC sends when it has no request ready.
+
 ## Silence
 
 The program counts polls between heartbeats. The measure is the most recent

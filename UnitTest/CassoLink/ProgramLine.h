@@ -148,6 +148,8 @@ struct ProgramLine
         return rig.machine.GetCpu()->ReadByte ((Word) (found->second + offset));
     }
 
+    void  PokeByte (const char * symbol, Byte value) { rig.machine.GetCpu()->WriteByte (symbols.at (symbol), value); }
+
     void  PokeWord (const char * symbol, Word value)
     {
         rig.machine.GetCpu()->WriteByte (symbols.at (symbol),              (Byte) (value & 0xFF));

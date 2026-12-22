@@ -337,7 +337,7 @@ public:
 
         line.Run (3 * kSecond);
         line.AssertReceived ({ kReady }, L"a Ready once the PC is gone");
-        Assert::AreEqual<int> (0, line.Peek ("pcflag"), L"the PC is gone");
+        Assert::AreEqual<int> (1, line.Peek ("pclost"), L"the PC is gone");
     }
 
 
@@ -356,11 +356,11 @@ public:
         line.TakePackets();
 
         line.Run (4 * kSecond);
-        Assert::AreEqual<int> (1, line.Peek ("pcflag"), L"four seconds are not enough");
+        Assert::AreEqual<int> (0, line.Peek ("pclost"), L"four seconds are not enough");
 
         line.Run (20 * kSecond);
         line.AssertReceived ({}, L"nothing is sent");
-        Assert::AreEqual<int> (0, line.Peek ("pcflag"), L"the PC is gone");
+        Assert::AreEqual<int> (1, line.Peek ("pclost"), L"the PC is gone");
         Assert::AreEqual (std::string ("LEFT"), Row (line, kRowLabel), L"the label stays");
 
         line.SendRaw ({ kResync });
@@ -488,7 +488,7 @@ public:
 
         line.Beat (3);
         line.Run (7 * kSecond);
-        Assert::AreEqual<int> (0, line.Peek ("pcflag"), L"gone at the slower speed's time");
+        Assert::AreEqual<int> (1, line.Peek ("pclost"), L"gone at the slower speed's time");
     }
 
 

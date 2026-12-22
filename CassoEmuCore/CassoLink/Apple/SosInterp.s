@@ -141,7 +141,14 @@ TXMAX    = 240                  ; bytes put before they are written
 RXGAP    = 24                   ; polls with no byte that end a fill
 FLOOR    = 50                   ; polls in 50 ms, a poll READ and half a millisecond
 FASTEST  = 100                  ; the fastest Apple, as a multiple of the real one
-GONE     = 100                  ; the gaps with no byte before the PC is gone
+SILENT   = 20                   ; the gaps with no byte before the PC is silent
+GONE     = 100                  ; and before it is gone
+PCHERE   = 1                    ; pcstate: the PC is there
+PCSILENT = 2                    ; it is silent
+PCENDED  = 3                    ; it is silent, and a wait ended with no byte from it
+KBD      = $C000                ; the keyboard, with I/O space on
+KBDSTRB  = $C010
+ESCKEY   = $9B
 
 ; Buffers, after the code, page-aligned so indexed loads never cross a page.
 ; SOS.INTERP's code length covers them, so SOS loads zeros over them.
@@ -200,6 +207,8 @@ gap      = $3A                  ; and $3B: the polls between two heartbeats, mea
 quietn   = $3C                  ; and $3D: the polls since the last byte
 beat     = $3E                  ; nonzero after a heartbeat of this wait
 inpkt    = $3F                  ; nonzero from a packet's first byte to its last
+pcstate  = $40                  ; 0 before a first packet, then PCHERE and the others
+pclost   = $41                  ; nonzero once a PC that is gone has been reported
 
         .org SOSORG
 
@@ -212,6 +221,8 @@ entry:  cld
         sta txn
         sta op
         sta direct
+        sta pcstate
+        sta pclost
         jsr setgap
         jsr mktables
         jsr selfcrc
@@ -233,6 +244,7 @@ main:   lda #OPIDLE
 mnwait: jsr getenvt
         jsr getpayload
         bcs mnwait              ; damaged: the PC sends a resync
+        jsr pcback
         lda envcmd
         cmp #CMDSPEED
         bne notspeed
@@ -1176,9 +1188,23 @@ setgap: lda #<(FLOOR * FASTEST)
         sta gap+1
         rts
 
-; gbquiet: a poll with no byte. A PC gone at main ends nothing, but a packet
-; cut off has no resync coming, so it is dropped, and Ready follows.
-gbquiet: inc quietn
+; gbquiet: a poll with no byte. A silent PC, and one that is gone, each have a
+; line on the console once. Neither ends the wait, but a packet cut off by a PC
+; that is gone has no resync coming, so it is dropped, and Ready follows. With
+; the 6551 run directly, Escape ends an operation while the PC is silent; at a
+; rate .RS232 runs, SOS has the keyboard.
+gbquiet: lda quietn
+        ora quietn+1
+        bne gqcount
+        lda pcstate             ; the first poll of a wait follows a byte, so a
+        cmp #PCSILENT           ; silent PC is back, unless the last wait ended
+        bcc gqcount             ; with none
+        dec pcstate
+        cmp #PCSILENT
+        bne gqcount
+        inc pcstate
+        jsr pcback
+gqcount: inc quietn
         bne gqgap
         inc quietn+1
         bne gqgap
@@ -1188,21 +1214,68 @@ gqgap:  inc el
         inc el+1
 gqcmp:  lda el
         cmp gap
-        bne gqdone
+        bne gqkey
         lda el+1
         cmp gap+1
-        bne gqdone
+        bne gqkey
         lda #0
         sta el
         sta el+1
         inc periods
         lda periods
+        cmp #SILENT
+        beq gqsilent
         cmp #GONE
-        bne gqdone
-        lda inpkt
+        bne gqkey
+        lda pcstate
+        beq gqdrop
+        lda pclost
+        bne gqdrop
+        inc pclost
+        ldx #msglost-msgs
+        jsr showmsg
+gqdrop: lda inpkt
         beq gqdone
-        jmp resync
+gqend:  lda pcstate
+        beq gqready
+        lda #PCENDED
+        sta pcstate
+gqready: jmp resync
+gqsilent: lda pcstate
+        cmp #PCHERE
+        bne gqdone
+        inc pcstate
+        ldx #msgquiet-msgs
+        jmp showmsg
+gqkey:  bit direct
+        bpl gqdone
+        lda pcstate
+        cmp #PCSILENT
+        bcc gqdone
+        lda op
+        ora inpkt
+        beq gqdone
+        lda KBD
+        cmp #ESCKEY
+        bne gqdone
+        sta KBDSTRB
+        beq gqend               ; always
 gqdone: rts
+
+; pcback: a packet or a byte arrived, so the PC is there, with a line on the
+; console after a silence.
+pcback: lda pcstate
+        cmp #PCHERE
+        beq pbsame
+        ldx #PCHERE
+        stx pcstate
+        ldx #0
+        stx pclost
+        cmp #PCSILENT
+        bcc pbsame
+        ldx #msgback-msgs
+        jmp showmsg
+pbsame: rts
 
 ; openrs: .RS232 opened and set up: 8 data bits, no parity, no protocol, no
 ; hardware handshake, immediate read, newline mode off, and the rate in the
@@ -1506,6 +1579,12 @@ msgs:
 msgtitle: .text "CassoLink for the Apple ///"
           .byte 0
 msgwait:  .text "Waiting for Casso Explorer on .RS232"
+          .byte 0
+msgquiet: .text "No reply"
+          .byte 0
+msgback:  .text "Connected"
+          .byte 0
+msglost:  .text "Link lost: no reply from the PC"
           .byte 0
 msgnors:  .text "No .RS232 driver. Add it to SOS.DRIVER with the System Configuration Program."
           .byte 0
