@@ -309,6 +309,14 @@ if ($Disk2)
     $arguments += @($secondDrive, "`"$((Resolve-Path $Disk2).Path)`"")
 }
 
+# MAME looks for the first unused file name at each snapshot, and with thousands
+# of files in its snap folder that stops the machine for seconds. Each run has an
+# empty folder instead.
+$snapFolder = Join-Path $env:TEMP "CassoEmuTargets\snap-$Target"
+
+Remove-Item $snapFolder -Recurse -Force -ErrorAction SilentlyContinue
+$arguments += @('-snapshot_directory', "`"$snapFolder`"")
+
 # The limit is emulated time, which passes faster when unthrottled.
 $arguments += @('-skip_gameinfo', '-seconds_to_run', ($Unthrottled ? '36000' : '3600'))
 

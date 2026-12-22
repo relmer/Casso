@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "EmulatorLink.h"
+#include "FastGuestRig.h"
 #include "FakeDiskFileIo.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -44,7 +45,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //    Apple II 3.5" Disk Controller Card in slot 7, with a TCP serial
 //    connection to the card's socket.
 //
-//  Both run through scripts\EmuTargets\Mame.ps1 with -Disks35.
+//  Each runs through scripts\EmuTargets\Mame.ps1 with -Disks35. MAME runs at
+//  the machine's speed, or as fast as the PC allows with
+//  CASSO_35_UNTHROTTLED set.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -58,6 +61,14 @@ public:
     static constexpr DWORD     kVolumeMs   = 600'000;
     static constexpr DWORD     kFileMs     = 180'000;
     static constexpr size_t    kBlocks     = BlockBootBuilder::k800KBlocks;
+
+
+
+    //  Mame.ps1's switch for the speed CASSO_35_UNTHROTTLED selects.
+    static std::wstring  GetSpeedSwitch()
+    {
+        return EmulatorLink::GetSetting ("CASSO_35_UNTHROTTLED").empty() ? L"" : L" -Unthrottled";
+    }
 
 
 
@@ -118,8 +129,8 @@ public:
         }
 
         emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Stop", target));
-        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Headless", target,
-                                                                                   (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort)),
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Headless{}", target,
+                                                                                   (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort, GetSpeedSwitch())),
                         folder);
 
         if (isTcp)
@@ -239,9 +250,10 @@ public:
 
     static void  RunFullSend (const std::string & run)
     {
-        static constexpr DWORD         kSendMs  = 20 * 60 * 1000;
-        static constexpr DWORD         kPollMs  = 1000;
-        static constexpr const char *  kFolder  = "C:\\Box";
+        static constexpr DWORD         kSendMs    = 20 * 60 * 1000;
+        static constexpr DWORD         kPollMs    = 1000;
+        static constexpr size_t        kLastLines = 60;
+        static constexpr const char *  kFolder    = "C:\\Box";
 
         std::filesystem::path              folder    = std::filesystem::temp_directory_path() / "Casso35";
         LinkShimOptions                    options;
@@ -252,7 +264,7 @@ public:
         Win32ByteStreamFactory             factory;
         InMemoryCassoLinkFolder            linkFolder;
         FakeDiskFileIo                     fileIo;
-        EmulatorLink::Sink                 sink;
+        FastGuestRig::RigSink              sink;
         std::unique_ptr<CassoLinkSession>  session;
         CassoLinkSettings                  settings;
         EmulatorLink::Process              emulator;
@@ -346,9 +358,9 @@ public:
         }
 
         emulator.stopCommand = EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Stop", target));
-        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Script \"{}\" -Headless", target,
+        emulator.Start (EmulatorLink::MakeTargetCommand (L"Mame.ps1", std::format (L"-Target {} -Disk1 \"{}\" -Disk2 \"{}\" -Port {} -Disks35 -Script \"{}\" -Headless{}", target,
                                                                                    (folder / "boot.po").wstring(), (folder / "volume.po").wstring(), kPort,
-                                                                                   (folder / "insert.lua").wstring())),
+                                                                                   (folder / "insert.lua").wstring(), GetSpeedSwitch())),
                         folder);
 
         if (isTcp)
@@ -376,6 +388,20 @@ public:
         }
 
         Logger::WriteMessage (("Saved:" + saved + "\n").c_str());
+
+        //  The link's last packets, for a send that ends early.
+        if (snapshot.disks.size() < expected)
+        {
+            size_t  count = sink.GetLineCount();
+
+
+
+            for (const std::string & line : sink.GetLines (count - std::min (count, kLastLines)))
+            {
+                Logger::WriteMessage ((line + "\n").c_str());
+            }
+        }
+
         Assert::AreEqual<size_t> (expected, snapshot.disks.size(), TextEncoding::NarrowToWide (std::format ("each disk is sent, the last on its insert; {:08X} {}; saved:{}", (uint32_t) send->result, send->message, saved)).c_str());
 
         session->PressFullSendKey (CassoLinkCodec::kKeyQuit);
