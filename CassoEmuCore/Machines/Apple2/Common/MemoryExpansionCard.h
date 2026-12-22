@@ -4,6 +4,7 @@
 
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
+#include "Core/RamPages.h"
 #include "Machines/Apple2/Common/IExpansionRomCard.h"
 #include "Machines/Apple2/Common/MemoryExpansionFirmware.h"
 #include "Machines/Apple2/Common/SlotRomPage.h"
@@ -59,6 +60,9 @@ public:
     static constexpr Word  kAddressMiddle    = 0x1;
     static constexpr Word  kAddressHigh      = 0x2;
     static constexpr Word  kData             = 0x3;
+
+    // The pages of memory in one chunk of a keyframe's save.
+    static constexpr size_t  kRamChunkPages  = 64;
 
     MemoryExpansionCard (int slot, Form form, MemoryBus & bus);
 
@@ -123,6 +127,7 @@ private:
     SlotRomPage                      m_slotPage;
     MemoryExpansionFirmware          m_firmware;
     std::vector<Byte>                m_ram;
+    RamPages                         m_ramPages;                         // marks the memory's written pages; see RamPages
     std::array<Byte, kAddressBytes>  m_address             = {};
     bool                             m_isEnabled           = false;
     bool                             m_isExpansionSelected = false;
