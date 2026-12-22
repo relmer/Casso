@@ -17,7 +17,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ProfileTable::Record (Word pc, Byte opcode, Byte cycles, Byte penalties)
+void ProfileTable::Record (
+    const DebugAddress  & at,
+    Byte                  opcode,
+    Byte                  cycles,
+    Byte                  penalties)
 {
     uint64_t  penaltyCycles = 0;
     uint64_t  baseCycles    = 0;
@@ -51,7 +55,7 @@ void ProfileTable::Record (Word pc, Byte opcode, Byte cycles, Byte penalties)
 
     ++m_byOpcode[opcode].count;
     m_byOpcode[opcode].cycles += baseCycles;
-    m_byAddress[pc]           += cycles;
+    m_byAddress[GetKey (at)]  += cycles;
     m_totalCycles             += cycles;
     ++m_instructions;
 }
@@ -106,3 +110,51 @@ void ProfileTable::Add (const ProfileTable & other)
     m_totalCycles           += other.m_totalCycles;
     m_instructions          += other.m_instructions;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTable::GetKey
+//
+//  The space and bank above the address, so an address in the current view
+//  is its own key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t ProfileTable::GetKey (const DebugAddress & at)
+{
+    return ((uint32_t) at.GetSpace() << kSpaceShift) | ((uint32_t) at.GetBank() << kBankShift) | at.GetAddress();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileTable::KeyToAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress ProfileTable::KeyToAddress (uint32_t key)
+{
+    Word  address = (Word) key;
+    Byte  bank    = (Byte) (key >> kBankShift);
+
+
+
+    switch ((DebugAddressSpace) (key >> kSpaceShift))
+    {
+    case DebugAddressSpace::Bank:   return DebugAddress::MakeBank (bank, address);
+    case DebugAddressSpace::System: return DebugAddress::MakeSystem (address);
+    case DebugAddressSpace::Rom:    return DebugAddress::MakeRom (address);
+    default:                        return DebugAddress (address);
+    }
+}
+
+
+
+

@@ -1082,9 +1082,14 @@ JsonValue ReplyJson::MakeProfile (const ProfileData & data)
 
     for (const ProfileAddressEntry & entry : data.addresses)
     {
-        addresses.push_back (JsonValue (Members { { "address", MakeNumber ((int64_t) entry.address) },
-                                                  { "symbol",  entry.symbol.empty() ? JsonValue (nullptr) : MakeString (entry.symbol) },
-                                                  { "cycles",  MakeNumber ((int64_t) entry.cycles) } }));
+        Members  members { { "address", MakeNumber ((int64_t) entry.address) },
+                           { "symbol",  entry.symbol.empty() ? JsonValue (nullptr) : MakeString (entry.symbol) },
+                           { "cycles",  MakeNumber ((int64_t) entry.cycles) } };
+
+
+
+        AddSpace (entry.at, entry.address, members);
+        addresses.push_back (JsonValue (std::move (members)));
     }
 
     for (const ProfileRoutineEntry & entry : data.routines)

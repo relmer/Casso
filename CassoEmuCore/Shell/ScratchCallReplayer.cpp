@@ -968,6 +968,12 @@ void ScratchCallReplayer::AttachRecorder()
     m_recorder.SetSoftStackLocator ([this] { return m_softStackAddress; });
     m_recorder.SetRegisterReader   ([machine] { return machine->GetCpu()->GetCpu6502()->GetRegisters(); });
 
+    //  The stack page in use, which the Apple ///'s registers can move.
+    m_recorder.SetStackLocator ([this]
+    {
+        return (m_view != nullptr) ? m_view->ResolveCurrentView (CallStackFrame::kStackPage) : DebugAddress (CallStackFrame::kStackPage);
+    });
+
     m_recorder.SetWriterLocator ([this, machine]
     {
         const EmuCpu  * cpu = machine->GetCpu();

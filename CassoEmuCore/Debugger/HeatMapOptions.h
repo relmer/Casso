@@ -22,7 +22,9 @@
 //  The banks: Cpu is the 64 KB the CPU addresses. Main and Aux are where
 //  accesses land, as the //e's DRAM holds them, the language card's banks in
 //  the top 16 KB (HeatSpace); LanguageCard and AuxLanguageCard show that top
-//  16 KB alone. Rom is the ROM reads reach.
+//  16 KB alone. Rom is the ROM reads reach. Past those, on a machine with
+//  numbered 32K banks, the Apple ///, each bank is a bank of its own
+//  (MakeNumberedBank), shown at the $2000-$9FFF it covers.
 //
 //  Blend mixes the colors of an address touched more than one way, and gives
 //  one both run as code and written its own color, rather than showing the
@@ -51,7 +53,13 @@ public:
         Rom,
     };
 
-    static constexpr size_t  kBankCount = 6;
+    static constexpr size_t  kBankCount         = 6;     // the banks above
+    static constexpr size_t  kNumberedBankCount = 16;    // the numbered banks a machine can have after them
+
+    //  The bank of a numbered 32K bank, and the number of a bank that is
+    //  one.
+    static Bank            MakeNumberedBank    (Byte number) { return (Bank) (kBankCount + number); }
+    static bool            TryGetBankNumber    (Bank bank, Byte & outNumber);
 
     //  The fade times the pane offers, in seconds of machine time.
     static constexpr std::array<int, 6>  kFadeChoices        = { 2, 5, 10, 20, 30, 60 };
@@ -84,6 +92,11 @@ public:
     static HeatSpace       GetSpace            (Bank bank);
     static bool            IsShown             (Bank bank, Word address);
 
+    //  Where the map counts an address the bank shows, and the address the
+    //  bank shows a location at; false where the bank doesn't show it.
+    static HeatLocation    GetLocation         (Bank bank, Word address);
+    static bool            TryGetShownAddress  (Bank bank, const HeatLocation & location, Word & outAddress);
+
     //  The address the CPU reaches an address of the bank at, as the
     //  language card maps it in: bank 1 of a RAM space, held at $C000, is
     //  reached at $D000. A breakpoint or a symbol is on that address.
@@ -104,5 +117,6 @@ public:
     static bool            TryGetBank          (const std::string & word, Bank & outBank);
 
 private:
-    static constexpr std::string_view  kIgnoreKey = "ignore=";
+    static constexpr std::string_view  kIgnoreKey    = "ignore=";
+    static constexpr std::string_view  kNumberedWord = "bank";      // "bank3" in the settings' text
 };

@@ -1122,6 +1122,7 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
     HeatAccessPlan   plan;
     bool             isRecording = m_history.IsRecording();
     uint64_t         oldest      = 0;
+    HeatLocation     location    = HeatMapOptions::GetLocation (request.bank, request.address);
 
 
 
@@ -1132,7 +1133,7 @@ void ShellDebugger::RunDebugHeatMapAccess (const HeatAccessRequest & request)
 
     if (m_debugController->GetSession().GetTarget().FoldHeatMap() != nullptr)
     {
-        state = m_debugController->GetSession().GetTarget().LookUpHeatMapAccess (HeatMapOptions::GetSpace (request.bank), request.isWrite, request.address, access);
+        state = m_debugController->GetSession().GetTarget().LookUpHeatMapAccess (location.space, request.isWrite, location.index, access);
     }
 
     if (isRecording)

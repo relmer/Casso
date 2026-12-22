@@ -54,13 +54,10 @@ std::string HeatMapOptions::ToText() const
         text += " blend";
     }
 
-    for (const auto & [each, word] : s_kBankWords)
+    if (bank != Bank::Cpu)
     {
-        if (each == bank && bank != Bank::Cpu)
-        {
-            text += " bank=";
-            text += word;
-        }
+        text += " bank=";
+        text += GetBankWord (bank);
     }
 
     if (ignoreSameWrites)
@@ -95,6 +92,7 @@ std::string HeatMapOptions::ToText() const
 HeatMapOptions HeatMapOptions::FromText (const std::string & text)
 {
     static constexpr std::string_view  kFadeKey       = "fade=";
+    static constexpr std::string_view  kBankKey       = "bank=";
     static constexpr size_t            kMaxFadeDigits = 4;
     HeatMapOptions                     options;
     std::istringstream                 words (text);
@@ -123,12 +121,9 @@ HeatMapOptions HeatMapOptions::FromText (const std::string & text)
             options.ignoreSameWrites = true;
         }
 
-        for (const auto & [each, name] : s_kBankWords)
+        if (word.starts_with (kBankKey))
         {
-            if (word == std::string ("bank=") + name)
-            {
-                options.bank = each;
-            }
+            (void) TryGetBank (word.substr (kBankKey.size()), options.bank);
         }
 
         if (word.starts_with (kIgnoreKey))
@@ -171,6 +166,15 @@ HeatMapOptions HeatMapOptions::FromText (const std::string & text)
 
 HeatSpace HeatMapOptions::GetSpace (Bank bank)
 {
+    Byte  number = 0;
+
+
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return HeatBankMap::GetBankLocation (number, HeatBankMap::kBankFirst).space;
+    }
+
     switch (bank)
     {
     case Bank::Main:
@@ -190,17 +194,119 @@ HeatSpace HeatMapOptions::GetSpace (Bank bank)
 //
 //  HeatMapOptions::IsShown
 //
-//  A language card view shows the top 16 KB of its RAM's space alone.
+//  A language card view shows the top 16 KB of its RAM's space alone, and
+//  a numbered bank the $2000-$9FFF it covers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HeatMapOptions::IsShown (Bank bank, Word address)
 {
     bool  isCardView = bank == Bank::LanguageCard || bank == Bank::AuxLanguageCard;
+    Byte  number     = 0;
 
 
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return address >= HeatBankMap::kBankFirst && address <= HeatBankMap::kBankLast;
+    }
 
     return !isCardView || address >= kLanguageCardFirst;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapOptions::TryGetBankNumber
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapOptions::TryGetBankNumber (
+    Bank    bank,
+    Byte  & outNumber)
+{
+    size_t  value = (size_t) bank;
+
+
+
+    if (value < kBankCount || value >= kBankCount + kNumberedBankCount)
+    {
+        return false;
+    }
+
+    outNumber = (Byte) (value - kBankCount);
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapOptions::GetLocation
+//
+//  A numbered bank's address is where HeatBankMap packs it; any other
+//  bank's is the address in its space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HeatLocation HeatMapOptions::GetLocation (Bank bank, Word address)
+{
+    Byte  number = 0;
+
+
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return HeatBankMap::GetBankLocation (number, address);
+    }
+
+    return HeatLocation { GetSpace (bank), address };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapOptions::TryGetShownAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool HeatMapOptions::TryGetShownAddress (
+    Bank                  bank,
+    const HeatLocation  & location,
+    Word                & outAddress)
+{
+    Byte  number  = 0;
+    Byte  inBank  = 0;
+    Word  address = 0;
+
+
+
+    if (TryGetBankNumber (bank, number))
+    {
+        if (!HeatBankMap::TryGetBankAddress (location, inBank, address) || inBank != number)
+        {
+            return false;
+        }
+
+        outAddress = address;
+        return true;
+    }
+
+    if (location.space != GetSpace (bank) || !IsShown (bank, location.index))
+    {
+        return false;
+    }
+
+    outAddress = location.index;
+    return true;
 }
 
 
@@ -247,6 +353,15 @@ bool HeatMapOptions::IsAvailable (
     Bank                  bank,
     const HeatBankMap   & bankMap)
 {
+    Byte  number = 0;
+
+
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return bankMap.HasBank (number);
+    }
+
     switch (bank)
     {
     case Bank::LanguageCard:    return bankMap.HasLanguageCard();
@@ -267,6 +382,15 @@ bool HeatMapOptions::IsAvailable (
 
 std::wstring HeatMapOptions::GetBankLabel (Bank bank)
 {
+    Byte  number = 0;
+
+
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return std::format (L"Bank {}", number);
+    }
+
     switch (bank)
     {
     case Bank::Main:            return L"Main RAM";
@@ -305,8 +429,14 @@ std::wstring HeatMapOptions::DescribeLocation (
     std::wstring    side       = isAux ? L"Aux " : (hasAux ? L"Main " : L"");
     std::wstring    card       = side.empty() ? std::wstring (L"Language card") : side + L"language card";
     std::wstring    high       = side.empty() ? std::wstring (L"High RAM")      : side + L"high RAM";
+    Byte            number     = 0;
 
 
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return std::format (L"Bank {} ${:04X}", number, address);
+    }
 
     if (space == HeatSpace::Cpu)
     {
@@ -348,9 +478,15 @@ std::wstring HeatMapOptions::DescribeLocation (
 
 std::string HeatMapOptions::GetBankWord (Bank bank)
 {
-    std::string  word = "cpu";
+    std::string  word   = "cpu";
+    Byte         number = 0;
 
 
+
+    if (TryGetBankNumber (bank, number))
+    {
+        return std::format ("{}{}", kNumberedWord, number);
+    }
 
     for (const auto & [each, name] : s_kBankWords)
     {
@@ -377,6 +513,12 @@ bool HeatMapOptions::TryGetBank (
     const std::string  & word,
     Bank               & outBank)
 {
+    constexpr size_t  kMaxDigits = 2;
+    std::string       digits;
+    size_t            number     = 0;
+
+
+
     for (const auto & [each, name] : s_kBankWords)
     {
         if (word == name)
@@ -386,7 +528,27 @@ bool HeatMapOptions::TryGetBank (
         }
     }
 
-    return false;
+    if (!word.starts_with (kNumberedWord))
+    {
+        return false;
+    }
+
+    digits = word.substr (kNumberedWord.size());
+
+    if (digits.empty() || digits.size() > kMaxDigits || digits.find_first_not_of ("0123456789") != std::string::npos)
+    {
+        return false;
+    }
+
+    number = (size_t) std::stoi (digits);
+
+    if (number >= kNumberedBankCount)
+    {
+        return false;
+    }
+
+    outBank = MakeNumberedBank ((Byte) number);
+    return true;
 }
 
 

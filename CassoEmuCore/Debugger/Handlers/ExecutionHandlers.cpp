@@ -555,6 +555,7 @@ void ExecutionHandlers::RecordProfile (DebugSession & session, Word pc)
     BillProfile (session);
 
     pending.pc          = pc;
+    pending.at          = target.ResolveCurrentView (pc);
     pending.opcode      = Peek (target, pc);
     pending.startCycles = target.GetCycleCount();
     m_profilePending    = pending;
@@ -597,7 +598,7 @@ void ExecutionHandlers::BillProfile (DebugSession & session)
     cycles    = target.GetCycleCount() - m_profilePending->startCycles;
     penalties = target.GetLastPenalties();
 
-    m_profile.Record  (m_profilePending->pc, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
+    m_profile.Record  (m_profilePending->at, m_profilePending->opcode, (Byte) std::min (cycles, kMaxBilledCycles), penalties);
     m_routines.Record (m_profilePending->pc, m_profilePending->opcode, std::min (cycles, kMaxBilledCycles), target.GetRegisters().sp,
                        m_profilePending->startCycles, RoutineProfile::kCyclesPerFrame);
     m_profilePending.reset();
@@ -675,12 +676,13 @@ void ExecutionHandlers::BuildProfile (DebugSession & session, ProfileList list, 
         return;
     }
 
-    for (const auto & [address, cycles] : m_profile.GetByAddress())
+    for (const auto & [key, cycles] : m_profile.GetByAddress())
     {
-        entry.address = address;
+        entry.at      = ProfileTable::KeyToAddress (key);
+        entry.address = entry.at.GetAddress();
         entry.cycles  = cycles;
         entry.symbol.clear();
-        session.GetSymbols().TryFindName (address, entry.symbol, table);
+        session.GetSymbols().TryFindName (entry.address, entry.symbol, table);
         data.addresses.push_back (entry);
     }
 
