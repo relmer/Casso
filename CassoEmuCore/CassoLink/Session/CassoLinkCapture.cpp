@@ -8,6 +8,7 @@
 #include "CassoLink/Session/CassoLinkDiskTransfer.h"
 #include "Devices/Disk/DiskFieldFormat.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 #include "CassoLink/LinkProgram.h"
@@ -1400,10 +1401,10 @@ Error:
 //  CassoLinkCapture::IsUnsettled
 //
 //  Whether a whole track's stream is unstable and doesn't decode every
-//  sector, as BuildWoz reports a track, or a read other than the first
-//  repeats when the first doesn't: the first read then skipped bytes. A
-//  track none of whose reads repeat is unformatted, and more reads don't
-//  change that.
+//  sector, standard or RW18 (HasEverySector), as BuildWoz reports a track,
+//  or a read other than the first repeats when the first doesn't: the first
+//  read then skipped bytes. A track none of whose reads repeat is
+//  unformatted, and more reads don't change that.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1411,8 +1412,6 @@ bool CassoLinkCapture::IsUnsettled (const Position & position)
 {
     Stream  stream;
     bool    unstable  = false;
-    bool    thirteen  = false;
-    int     addressed = 0;
     size_t  start     = 0;
     size_t  length    = 0;
     bool    made      = MakeStream (position, stream, unstable);
@@ -1422,7 +1421,7 @@ bool CassoLinkCapture::IsUnsettled (const Position & position)
 
     if (made)
     {
-        unsettled = unstable && CountSectors (stream.bytes, position.position / 4, thirteen, addressed) != (thirteen ? 13 : 16);
+        unsettled = unstable && !HasEverySector (stream.bytes, position.position / 4);
     }
     else
     {
@@ -1572,6 +1571,121 @@ int CassoLinkCapture::CountSectors (std::span<const Byte> revolution, int track,
     outAddressed = (int) addressed.size();
 
     return (int) found.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CountRw18Sectors
+//
+//  The RW18 sectors of a revolution whose address field's check value is
+//  right and whose data field ends in D4 and decodes with a good checksum,
+//  each sector number counted once. The address field's track number isn't
+//  compared with the physical track, as some titles store a track's data
+//  under another track's number. A field across the revolution's end is found
+//  in the revolution's start, which follows its end on the disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int CassoLinkCapture::CountRw18Sectors (std::span<const Byte> revolution)
+{
+    static constexpr size_t  kSectorAt  = Rw18Format::kMarkNibbles + 1;
+    static constexpr size_t  kCheckAt   = kSectorAt + 1;
+    static constexpr size_t  kEndAt     = Rw18Format::kAddressLength - 1;
+    static constexpr size_t  kMostBytes = Rw18Format::kAddressLength + Rw18Format::kIdSearchNibbles + Rw18Format::kDataLength;
+
+
+
+    std::vector<Byte>  bytes;
+    Rw18SectorDecode   sector;
+    std::set<int>      found;
+    size_t             wrap = std::min (revolution.size(), kMostBytes);
+
+
+
+    for (Byte value : revolution)
+    {
+        bytes.push_back (value | 0x80);
+    }
+
+    bytes.insert (bytes.end(), bytes.begin(), bytes.begin() + (ptrdiff_t) wrap);
+
+    for (size_t at = 0; at + kMostBytes <= bytes.size() && at < revolution.size(); at++)
+    {
+        Byte    track   = 0;
+        Byte    number  = 0;
+        Byte    check   = 0;
+        size_t  data    = at + Rw18Format::kAddressLength;
+        size_t  last    = data + Rw18Format::kIdSearchNibbles;
+        bool    hasData = false;
+
+        if (bytes[at] != Rw18Format::kMark0 || bytes[at + 1] != Rw18Format::kMark1 || bytes[at + kEndAt] != Rw18Format::kAddressEnd)
+        {
+            continue;
+        }
+
+        track  = DiskFieldFormat::TranslateNibble (DiskFieldKind::Sixteen, bytes[at + Rw18Format::kMarkNibbles]);
+        number = DiskFieldFormat::TranslateNibble (DiskFieldKind::Sixteen, bytes[at + kSectorAt]);
+        check  = DiskFieldFormat::TranslateNibble (DiskFieldKind::Sixteen, bytes[at + kCheckAt]);
+
+        if (track == DiskFieldFormat::kNotInTable || number == DiskFieldFormat::kNotInTable || check == DiskFieldFormat::kNotInTable)
+        {
+            continue;
+        }
+
+        if ((track ^ number ^ check) != 0 || number >= Rw18Format::kSectors)
+        {
+            continue;
+        }
+
+        while (!hasData && data <= last)
+        {
+            hasData = bytes[data + Rw18Format::kDataLength - 1] == Rw18Format::kDataEnd;
+            data   += hasData ? 0 : 1;
+        }
+
+        if (!hasData)
+        {
+            continue;
+        }
+
+        //  The body follows the ID nibble, and the checksum nibble the body.
+        Rw18Format::DecodeSector (std::span<const Byte> (&bytes[data + 1], Rw18Format::kBodyNibbles), bytes[data + 1 + Rw18Format::kBodyNibbles], sector);
+
+        if (sector.isChecksumGood && sector.invalidNibbles.empty())
+        {
+            found.insert (number);
+        }
+    }
+
+    return (int) found.size();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::HasEverySector
+//
+//  Whether every sector of a revolution decodes, as a standard 13 or
+//  16-sector track or as an RW18 track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::HasEverySector (std::span<const Byte> revolution, int track)
+{
+    bool  thirteen  = false;
+    int   addressed = 0;
+    int   sectors   = CountSectors (revolution, track, thirteen, addressed);
+
+
+
+    return sectors == (thirteen ? 13 : 16) || CountRw18Sectors (revolution) == Rw18Format::kSectors;
 }
 
 
@@ -2096,11 +2210,7 @@ HRESULT CassoLinkCapture::BuildWoz (const std::vector<Position> & positions, int
         //  empty sectors, each like the next, has little to align a read by.
         if (unstable)
         {
-            bool  thirteen  = false;
-            int   addressed = 0;
-            int   sectors   = CountSectors (stream.bytes, position.position / 4, thirteen, addressed);
-
-            unstable = sectors != (thirteen ? 13 : 16);
+            unstable = !HasEverySector (stream.bytes, position.position / 4);
         }
 
         if (unstable)

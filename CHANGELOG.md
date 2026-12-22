@@ -22,6 +22,8 @@ Entries before versioning was introduced use dates only.
   in the Nibbles view, the sector header, and the fields table.
 - Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
   Persia: six sectors of three pages each, checked by checksum.
+- Check a captured RW18 track by its sector checksums, so a good track is
+  not read again or reported as unstable.
 
 ### Changed
 

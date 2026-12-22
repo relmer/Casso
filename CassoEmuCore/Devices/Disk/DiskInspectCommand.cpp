@@ -292,6 +292,12 @@ std::string DiskInspectCommand::FormatSummary (const DiskAnalysis & analysis)
         default:                                  add ("damaged");           break;
     }
 
+    //  A disk with standard sectors and RW18 tracks has both in its format.
+    if (summary.rw18Tracks > 0 && summary.format != DiskFormatClass::Rw18)
+    {
+        text += " and RW18";
+    }
+
     if (summary.tracksWithData > 0)
     {
         add (std::format ("{} tracks with data", summary.tracksWithData));

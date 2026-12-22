@@ -2,6 +2,7 @@
 
 #include "../EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Devices/Disk/DiskInspectCommand.h"
 #include "Devices/Disk/Rw18Format.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
 #include "Devices/Disk/Inspector/FindingFormatter.h"
@@ -447,6 +448,7 @@ public:
         Assert::AreEqual (0xA9,   analysis.summary.commonRw18Id);
         Assert::AreEqual (static_cast<int> (Rw18TestEncoder::kVolume), analysis.summary.commonVolume, L"RW18 address fields have no volume");
         Assert::AreEqual (std::wstring (L"16-sector and RW18"), chips[0].text);
+        Assert::IsTrue (DiskInspectCommand::FormatSummary (analysis).rfind ("16-sector and RW18, ", 0) == 0, L"the command line has the same format text");
         Assert::IsTrue (std::any_of (chips.begin(), chips.end(), [] (const SummaryChip & c) { return c.text == L"204 of 204 RW18 sectors good"; }));
         Assert::IsTrue (std::all_of (analysis.fileMaps.begin(), analysis.fileMaps.end(), [] (const FileMap & m) { return m.fileSystem == MapFileSystem::None; }), L"no file system is found");
     }
