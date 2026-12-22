@@ -23,6 +23,7 @@ class DxuiHwndSource;
 //      * Machine selector (DxuiComboBox) -- the outermost control; switching
 //        machines reloads the rest of the sheet.
 //      * CPU speed        (DxuiComboBox: authentic / 2x / max)
+//      * Accelerator      (DxuiToggle, on the //c Plus)
 //      * Hardware spec    (read-only CPU / clock / memory-region rows)
 //      * Device tree      (DxuiTreeView of internal devices + slots)
 //
@@ -79,6 +80,8 @@ public:
     DxuiComboBox                    & GetMachineDropdown    ()       { return m_machineDropdown; }
     DxuiComboBox                    & GetSpeedDropdown      ()       { return m_speed; }
     const DxuiComboBox              & GetSpeedDropdown      () const { return m_speed; }
+    DxuiComboBox                    & GetMemoryDropdown     ()       { return m_memoryDropdown; }
+    const DxuiToggle                & GetAcceleratorToggle  () const { return m_accelerator; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
@@ -131,6 +134,9 @@ public:
     // it too, for a connector set outside its list.
     static std::wstring  DescribeSerialDevice (const std::string & device);
 
+    // The CPU speed choices for a CPU clock in Hz, in SettingsSpeedMode order.
+    static std::vector<std::wstring>  MakeSpeedChoices (uint32_t cpuClockHz);
+
     // The TCP port a //c serial port offers on this PC: 6501 for port 1,
     // 6502 for port 2.
     static constexpr uint16_t  kSerialTcpBasePort = 6500;
@@ -141,6 +147,9 @@ private:
     static DxuiTreeCapabilityFlag  MapFlag            (CapabilityFlag flag);
     static std::wstring            Widen              (const std::string & narrow);
     void                           RebuildSerialPorts (SettingsPanelState & state);
+    void                           RebuildMemory      (SettingsPanelState & state);
+    uint32_t                       GetCpuClockHz      () const;
+    void                           ShowClockSpeeds    ();
     // The spec block is CPU / Clock / Memory-header (3 fixed rows) + N dynamic
     // memory-region rows (one per region). The machine identity is shown by the
     // dropdown above, so no read-only "Machine:" spec row. Cap the memory rows
@@ -159,6 +168,9 @@ private:
     DxuiLabel                            m_speedLabel;
     DxuiComboBox                         m_machineDropdown;
     DxuiComboBox                         m_speed;
+    DxuiLabel                            m_acceleratorLabel;
+    DxuiToggle                           m_accelerator;
+    bool                                 m_showAccelerator = false;
 
     std::array<DxuiLabel, kInfoRowCount>  m_infoLabels;
     std::array<DxuiLabel, kInfoRowCount>  m_infoValues;
@@ -176,5 +188,10 @@ private:
     std::array<std::vector<std::string>, kSerialPortCount>   m_serialDevices;
     std::vector<std::wstring>                                m_comPorts;
     bool                                                     m_showSerial = false;
+
+    // The //c's memory expansion size: none, then each size.
+    DxuiLabel                                                m_memoryLabel;
+    DxuiComboBox                                             m_memoryDropdown;
+    bool                                                     m_showMemory = false;
 
 };

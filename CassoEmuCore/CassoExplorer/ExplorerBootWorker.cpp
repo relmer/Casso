@@ -242,6 +242,25 @@ void ExplorerBootWorker::SetRank (BootQueue::RankFn rank)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerBootWorker::SetLevel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBootWorker::SetLevel (BootQueue::LevelFn level)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    m_level = std::move (level);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerBootWorker::Add
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -314,6 +333,25 @@ size_t ExplorerBootWorker::GetPending() const
 
 
     return m_queue.GetCount() + (m_working ? 1 : 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ExplorerBootWorker::GetCurrent
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring ExplorerBootWorker::GetCurrent() const
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    return m_current;
 }
 
 
@@ -420,6 +458,9 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         given  = m_given;
     }
 
+    //  Thumbnail boots run at below-normal priority so the UI stays responsive.
+    limits.isBackground = true;
+
     isKnown = BootImage::IsKnownExtension (narrow);
     CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));
 
@@ -457,14 +498,18 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
     result.reason    = report.reason;
 
     //  A disk that doesn't boot and has a saved game has the save for its
-    //  thumbnail, drawn as a text screen.
-    if (report.verdict != BootVerdict::Booted)
+    //  thumbnail, drawn as a text screen. A disk for hardware Casso doesn't
+    //  emulate has no thumbnail, and its record is stored alone.
+    if (report.verdict != BootVerdict::Booted && report.verdict != BootVerdict::NotTested)
     {
         DrawSave (bytes, TextEncoding::WideToNarrow (file.wstring()), m_build, report);
     }
 
-    hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
-    CHR (hr);
+    if (report.verdict != BootVerdict::NotTested)
+    {
+        hr = PicturePreview::EncodePng (report.frame, report.width, report.height, png);
+        CHR (hr);
+    }
 
     record.verdict = BootProbe::GetVerdictName (report.verdict);
     record.machine = result.machine;
@@ -505,8 +550,9 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         //  system is a failed capture. One that boots isn't, as a crack's odd
         //  catalog reads as bad. The Apple's tone has the same rule. A raw
         //  capture has every track, so the count from the sector read before
-        //  it doesn't apply.
-        result.isComplete = report.verdict == BootVerdict::Booted
+        //  it doesn't apply. A disk for a machine or card Casso doesn't emulate
+        //  is judged as one that boots.
+        result.isComplete = report.verdict == BootVerdict::Booted || report.verdict == BootVerdict::NotTested
                             || ((row.unreadable == 0 || row.status == FullSendManifest::kStatusRawCapture) && result.fsCheck != FullSendManifest::kCheckBad);
 
         //  An image saved as a number is renamed with the user's earlier name
@@ -771,6 +817,7 @@ std::string ExplorerBootWorker::Describe (const Result & result)
         case BootVerdict::Booted:      text = std::format ("{} booted on the {}.", name, machine);                           break;
         case BootVerdict::DidNotBoot:  text = std::format ("{} did not boot on the {}. {}", name, machine, result.reason);   break;
         case BootVerdict::NotBootable: text = std::format ("{} is not a bootable disk. {}", name, result.reason);           break;
+        case BootVerdict::NotTested:   text = std::format ("{} was not tested ({}).", name, result.reason);               break;
         default:                       text = std::format ("It is unclear whether {} boots on the {}. {}", name, machine, result.reason); break;
     }
 
@@ -873,7 +920,7 @@ void ExplorerBootWorker::Run()
                 return;
             }
 
-            isTaken = m_queue.TryTakeNext (m_rank, item);
+            isTaken = m_queue.TryTakeNext (m_level, m_rank, item);
 
             //  The folder images can be removed while the emulator is busy.
             if (!isTaken)
@@ -883,6 +930,13 @@ void ExplorerBootWorker::Run()
 
             m_working = true;
             m_current = item.path;
+            onCount   = m_onCount;
+        }
+
+        //  The status bar shows the image being booted.
+        if (onCount)
+        {
+            onCount();
         }
 
         result        = Check (item.path, item.model);

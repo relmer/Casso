@@ -55,16 +55,16 @@ public:
     void  AttachTape (const TapeDeck * deck, TapeAudioSource::NowFn busCycles);
 
     // CPU thread: bring the output up, and take it down.
-    void  Start (MockingboardCard * mockingboard);
+    void  Start (const std::vector<MockingboardCard *> & mockingboards);
     void  Stop  ();
 
     // CPU thread, once a frame: reopen a lost or changed endpoint, and
     // re-decode every sound when the device's rate moved.
-    void      ServiceEndpointChanges ()       { m_wasapiAudio.ServiceEndpointChanges(); }
-    bool      IsOutputUp             () const { return m_wasapiAudio.IsInitialized(); }
-    uint32_t  GetSampleRate          () const { return m_wasapiAudio.GetSampleRate(); }
-    bool      HasDeviceRateChanged   () const { return m_wasapiAudio.GetSampleRate() != m_audioAssetSampleRate; }
-    void      LoadAssetsForDeviceRate (MockingboardCard * mockingboard);
+    void      ServiceEndpointChanges  ()       { m_wasapiAudio.ServiceEndpointChanges(); }
+    bool      IsOutputUp              () const { return m_wasapiAudio.IsInitialized(); }
+    uint32_t  GetSampleRate           () const { return m_wasapiAudio.GetSampleRate(); }
+    bool      HasDeviceRateChanged    () const { return m_wasapiAudio.GetSampleRate() != m_audioAssetSampleRate; }
+    void      LoadAssetsForDeviceRate (const std::vector<MockingboardCard *> & mockingboards);
 
     // CPU thread, once a slice: how many samples it owes, then the slice's
     // speaker toggles mixed with every other source.

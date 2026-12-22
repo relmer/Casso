@@ -104,7 +104,7 @@ class LinkProgram
 {
 public:
     static constexpr Word    kProgramVersion    = 129;
-    static constexpr Byte    kShimVersion       = 14;
+    static constexpr Byte    kShimVersion       { 14 };
     static constexpr Word    kShimAddress       = 0x3A00;
 
     //  The first program version with the stream rules: heartbeats, escaped
@@ -161,27 +161,36 @@ public:
     //  The block module's id and version in its header. The SOS build
     //  reports them as loaded, as the block requests are in it.
     static constexpr Byte    kBlockModuleId      = 2;
-    static constexpr Byte    kBlockModuleVersion = 9;
+    static constexpr Byte    kBlockModuleVersion { 9 };
 
     //  The Sider module's id and version in its header (Sider.s).
     static constexpr Byte    kSiderModuleId      = 5;
-    static constexpr Byte    kSiderModuleVersion = 1;
+    static constexpr Byte    kSiderModuleVersion { 1 };
 
     //  The measure module's id and version in its header (Measure.s).
     static constexpr Byte    kMeasureModuleId      = 6;
-    static constexpr Byte    kMeasureModuleVersion = 1;
+    static constexpr Byte    kMeasureModuleVersion { 1 };
 
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
     //  has the same id and kCaptureCardVersion; its reads are
     //  CassoLinkCodec::kCaptureCardPages long.
     static constexpr Byte    kCaptureModuleId      = 1;
-    static constexpr Byte    kCaptureModuleVersion = 15;
-    static constexpr Byte    kCaptureCardVersion   = 17;
+    static constexpr Byte    kCaptureModuleVersion { 23 };
+    static constexpr Byte    kCaptureCardVersion   { 24 };
+
+    //  A version is one byte in a module's header, so the braces fail the
+    //  build for a version past 255. The host tells the two capture builds
+    //  apart by their versions alone.
+    static_assert (kCaptureModuleVersion != kCaptureCardVersion);
 
     //  Ready's drive map bit for a language card that is present and free
     //  (Program.s, lccheck). A program before version 118 never sets it.
     static constexpr Byte    kReadyFreeCard     = 0x04;
+
+    //  Ready's drive map bit while a Full Send's screen is up (Program.s,
+    //  sendready). A program before version 127 never sets it.
+    static constexpr Byte    kReadyFullSend     = 0x08;
 
     //  The universal boot disk's payload: the first stage, which finds the
     //  machine's interfaces and waits for the PC on all of them, then each

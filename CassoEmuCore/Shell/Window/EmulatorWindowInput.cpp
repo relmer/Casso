@@ -1858,9 +1858,9 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     BAIL_OUT_IF (driveTook, S_OK);
 
-    // The recorder docked beside the drive bar is the flat widget, not a
+    // The recorder on the drive bar is the flat widget, not a
     // scene object.
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked())
+    if (m_tapeDeck->IsRecorderOnDriveBar())
     {
         tapeRegion = m_tapeDeck->GetWidget().HitTest (x, y);
 
@@ -1940,10 +1940,10 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
             driveTook = true;
         }
 
-        // A 3.5-inch drive or hard disk on the desk picks an image for itself.
+        // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk
+        // picks an image for itself.
         else if (extra >= 0 && !driveTook &&
-                 (ShellDeskScene::IsFloppy35 (m_scene->m_deskScene.GetExtraDrive (extra)) ||
-                  ShellDeskScene::IsHardDisk (m_scene->m_deskScene.GetExtraDrive (extra))))
+                 ShellDeskScene::TakesImage (m_scene->m_deskScene.GetExtraDrive (extra)))
         {
             m_scene->BrowseExtraDrive (extra);
             driveTook = true;
@@ -2192,12 +2192,12 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
     {
         const DeskDrive  & drive = fan.GetDrive (c, entry);
 
-        return (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+        return DeskDrivePlan::IsMainDiskII (drive)
                ? drive.drive
                : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
     }
 
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
+    if (m_tapeDeck->IsRecorderOnDriveBar() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
     {
         return kStorageMenuRecorder;
     }
@@ -2409,6 +2409,7 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 
     state.pointerMode         = m_pointerMode;
+    state.isContextMenuOpen   = m_host != nullptr && m_host->GetContextMenu().IsVisible();
     state.toolbarOwnsKeyboard = m_chrome->m_toolbar.OwnsKeyboard() || m_chrome->m_status.GetBar().OwnsKeyboard();
     state.isChromeFocused     = m_chromeFocusIndex != s_kChromeFocusNone;
     state.isMenuOpen          = m_chrome->m_mainMenu.IsOpen();
@@ -2443,6 +2444,10 @@ void EmulatorShell::DispatchShellKey (
         // The pointer is captured and hidden, so Esc is the only way out and
         // has to work whatever else is up.
         SetPointerMapping (InputMappingMode::Off);
+        break;
+
+    case ShellKeyOwner::ContextMenu:
+        (void) m_host->GetContextMenu().OnKey (vk);
         break;
 
     case ShellKeyOwner::Toolbar:

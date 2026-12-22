@@ -27,6 +27,10 @@ struct CassoLinkClient
     //  driveMap. Earlier programs report none.
     bool  hasFreeCard    = false;
 
+    //  The program's Full Send screen is up (LinkProgram::kReadyFullSend),
+    //  which is not in driveMap. Earlier programs report none.
+    bool  isFullSendScreen = false;
+
     //  The program's Ready has the ROM's identification bytes: $FBB3,
     //  $FBC0, $FBBF, $FB1E, and 1 for a IIgs. The shim's has none.
     bool                 hasRomId = false;

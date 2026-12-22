@@ -139,35 +139,156 @@ public:
         commands.SetZoomQuery ([] () { return 150; });
 
         Assert::AreEqual (std::wstring (L"2 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
-        Assert::AreEqual (std::wstring (L"Monitor"), commands.Find (EmulatorCommands::kIdColor)->GetShortText());
+        Assert::AreEqual (std::wstring (L"Amber"), commands.Find (EmulatorCommands::kIdColor)->GetShortText());
         Assert::AreEqual (std::wstring (L"150%"),  commands.Find (EmulatorCommands::kIdZoom)->GetShortText());
     }
 
 
-    TEST_METHOD (SpeedFace_ReadsMax_WithTheLoadsIcon)
+    //  The speeds are multiples of the machine's CPU clock, read when drawn,
+    //  so a machine switch changes them.
+    TEST_METHOD (SpeedRows_FollowTheCpuClock)
+    {
+        struct ClockCase
+        {
+            uint32_t         clockHz;
+            const wchar_t  * normal;
+            const wchar_t  * twice;
+        };
+
+        constexpr ClockCase  kCases[] =
+        {
+            { 1'020'484, L"1 MHz", L"2 MHz" },
+            { 4'000'000, L"4 MHz", L"8 MHz" },
+            { 2'040'968, L"2 MHz", L"4 MHz" },
+        };
+
+        EmulatorCommands  commands;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+        uint32_t          clockHz = 0;
+
+
+
+        commands.SetCheckQuery    ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery ([&clockHz] () { return clockHz; });
+
+        std::vector<DxuiPopupMenuItem>  rows = commands.GetSpeedItems();
+
+        Assert::AreEqual ((size_t) 3, rows.size());
+
+        for (const ClockCase & clock : kCases)
+        {
+            clockHz = clock.clockHz;
+
+            Assert::AreEqual (std::wstring (clock.normal), rows[0].command->GetLabelText());
+            Assert::AreEqual (std::wstring (clock.twice),  rows[1].command->GetLabelText());
+            Assert::AreEqual (std::wstring (L"Max"),       rows[2].command->GetLabelText());
+
+            checked = IDM_MACHINE_SPEED_1X;
+            Assert::AreEqual (std::wstring (clock.normal), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+            checked = IDM_MACHINE_SPEED_2X;
+            Assert::AreEqual (std::wstring (clock.twice),  commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
+        }
+    }
+
+
+    TEST_METHOD (SpeedFace_ShowsAFastLoadBesideTheSelectedSpeed)
     {
         EmulatorCommands  commands;
-        TurboReason       reason = TurboReason::None;
+        TurboReason       reason  = TurboReason::None;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
 
 
 
-        commands.SetCheckQuery ([] (WORD id) { return id == IDM_MACHINE_SPEED_1X; });
+        commands.SetCheckQuery ([&checked] (WORD id) { return id == checked; });
         commands.SetTurboQuery ([&reason] () { return reason; });
 
-        Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
-        Assert::IsNull   (commands.Find (EmulatorCommands::kIdSpeed)->glyph);
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"1 MHz"), cell->GetShortText());
 
         reason = TurboReason::Floppy;
-        Assert::AreEqual (std::wstring (L"Max"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
-        Assert::AreEqual (std::wstring (L"\uE74E"), std::wstring (commands.Find (EmulatorCommands::kIdSpeed)->glyph), L"a floppy icon, not an emoji in the text");
+        Assert::AreEqual (std::wstring (L"1 MHz (\uE74E Max)"), cell->GetShortText());
 
         reason = TurboReason::Tape;
-        Assert::AreEqual (std::wstring (L"Max"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText());
-        Assert::AreEqual (std::wstring (L"\uE8D6"), std::wstring (commands.Find (EmulatorCommands::kIdSpeed)->glyph));
+        Assert::AreEqual (std::wstring (L"1 MHz (\uE8D6 Max)"), cell->GetShortText());
 
-        reason = TurboReason::None;
-        Assert::AreEqual (std::wstring (L"1 MHz"), commands.Find (EmulatorCommands::kIdSpeed)->GetShortText(), L"the user's speed once the load ends");
-        Assert::IsNull   (commands.Find (EmulatorCommands::kIdSpeed)->glyph);
+        reason = TurboReason::Install;
+        Assert::AreEqual (std::wstring (L"1 MHz (Max)"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = TurboReason::None;
+        Assert::AreEqual (std::wstring (L"1 MHz"), cell->GetShortText(), L"the user's speed once the load ends");
+    }
+
+
+    TEST_METHOD (SpeedFace_ShowsASlowdownAndItsReason)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason  = SlowdownReason::Disk;
+        WORD              checked = IDM_MACHINE_SPEED_1X;
+
+
+
+        commands.SetCheckQuery        ([&checked] (WORD id) { return id == checked; });
+        commands.SetCpuClockQuery     ([] () { return 4'000'000u; });
+        commands.SetMachineClockQuery ([] () { return 1'020'484u; });
+        commands.SetSlowdownQuery     ([&reason] () { return reason; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"4 MHz (\uE74E 1 MHz)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Slowed for disk access"), cell->tip);
+
+        checked = IDM_MACHINE_SPEED_2X;
+        Assert::AreEqual (std::wstring (L"8 MHz (\uE74E 2 MHz)"), cell->GetShortText());
+
+        reason = SlowdownReason::SerialPort1;
+        Assert::AreEqual (std::wstring (L"8 MHz (\uE749 2 MHz)"), cell->GetShortText());
+
+        reason = SlowdownReason::SerialPort2;
+        Assert::AreEqual (std::wstring (L"8 MHz (\uE717 2 MHz)"), cell->GetShortText());
+
+        reason = SlowdownReason::Slot;
+        Assert::AreEqual (std::wstring (L"8 MHz (\uF8F0 2 MHz)"), cell->GetShortText());
+
+        reason = SlowdownReason::Off;
+        Assert::AreEqual (std::wstring (L"8 MHz (2 MHz)"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_MAX;
+        Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());
+
+        checked = IDM_MACHINE_SPEED_1X;
+        reason  = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"4 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+    }
+
+
+    TEST_METHOD (SpeedFace_AcceleratorOff_UsesTheMachineClock)
+    {
+        EmulatorCommands  commands;
+        SlowdownReason    reason = SlowdownReason::Off;
+
+
+
+        commands.SetCheckQuery         ([] (WORD id) { return id == IDM_MACHINE_SPEED_2X; });
+        commands.SetCpuClockQuery      ([] () { return 4'000'000u; });
+        commands.SetMachineClockQuery  ([] () { return 1'020'484u; });
+        commands.SetSlowdownQuery      ([&reason] () { return reason; });
+        commands.SetAcceleratorOffQuery ([] () { return true; });
+
+        std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
+
+        Assert::AreEqual (std::wstring (L"2 MHz"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Speed"), cell->tip);
+        Assert::AreEqual (std::wstring (L"1 MHz"), commands.GetSpeedItems()[0].command->GetLabelText());
+
+        reason = SlowdownReason::None;
+        Assert::AreEqual (std::wstring (L"2 MHz (8 MHz)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"Accelerator turned on by software"), cell->tip);
     }
 
 

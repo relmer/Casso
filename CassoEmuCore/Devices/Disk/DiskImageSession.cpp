@@ -14,6 +14,7 @@
 #include "Devices/Disk/Stamp/FormatStamp.h"
 #include "Devices/Disk/Stamp/FormatStampChunk.h"
 #include "Devices/Disk/Stamp/FormatStampJson.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 
 
 
@@ -336,7 +337,8 @@ std::string DiskImageSession::FormatDetailHeading (const char * heading)
 //
 //  What a WOZ image records about itself: who imaged it, what it is, how much
 //  of the surface carries data, and -- for a commercially pressed disk -- its
-//  title and publisher.
+//  title and publisher. An image set to load at real speed also has a load
+//  speed line.
 //
 //  THE QUARTER-TRACK COUNT IS REAL INFORMATION AND NOT TRIVIA. The head steps
 //  in quarter tracks; a disk written on half or quarter tracks is a copy
@@ -359,6 +361,7 @@ std::string DiskImageSession::DescribeWozChunks (const std::vector<Byte> & fileB
     std::string             media;
     char                    note[160] = {};
     bool                    customs   = false;
+    bool                    isReal    = false;
 
 
 
@@ -393,6 +396,11 @@ std::string DiskImageSession::DescribeWozChunks (const std::vector<Byte> & fileB
                                                                  : "not recorded";
 
         text += FormatDetailLine ("boots as", boot);
+    }
+
+    if (WozRealSpeedTag::TryRead (fileBytes, isReal) && isReal)
+    {
+        text += FormatDetailLine ("load speed", "real speed");
     }
 
     if (!woz.meta.empty())
@@ -1166,12 +1174,19 @@ std::string DiskImageSession::DescribeCommitFailure (HRESULT hr, CommitPlan::Ste
 
 std::string DiskImageSession::DescribeReplaceFailure (HRESULT hr)
 {
-    const char *  sentence = (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED))
-                                 ? "is write-protected. Clear its read-only attribute "
-                                   "and try again. Nothing was written"
-                                 : "could not be replaced. It may be read-only or in use";
+    std::string  sentence = "could not be replaced. It may be read-only or in use";
 
 
+
+    if (hr == HRESULT_FROM_WIN32 (ERROR_ACCESS_DENIED))
+    {
+        sentence = "is write-protected. Clear its read-only attribute "
+                   "and try again. Nothing was written";
+    }
+    else if (hr == HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT))
+    {
+        sentence = "is on a write-protected disk, so nothing was written";
+    }
 
     return sentence;
 }
@@ -1254,10 +1269,11 @@ HRESULT DiskImageSession::CommitImage (
     const vector<Byte>  & newImageBytes,
     DiskCommandResult   & result)
 {
-    HRESULT               hr           = S_OK;
-    bool                  held         = false;
-    bool                  stale        = false;
-    bool                  protectedWoz = false;
+    HRESULT               hr         = S_OK;
+    bool                  held       = false;
+    bool                  stale      = false;
+    bool                  isWritable = true;
+    std::string           flag;
     CommitPlan::Progress  progress;
     FileStamp             observed;
 
@@ -1273,12 +1289,16 @@ HRESULT DiskImageSession::CommitImage (
     CBRFEx (!held, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION),
             RefuseCommit (opened.imagePath, kInUseRefusalText, result));
 
-    //  A WOZ marked write-protected is one the emulated drive won't write
-    //  either.
-    protectedWoz = !opened.isNew && WozLoader::IsWriteProtectFlagSet (opened.fileBytes);
+    //  A WOZ or 2IMG image marked write-protected is write-protected in the
+    //  emulated drives too.
+    if (!opened.isNew)
+    {
+        flag       = VolumeImage::GetWriteProtectFlag (opened.fileBytes);
+        isWritable = flag.empty();
+    }
 
-    CBRFEx (!protectedWoz, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT),
-            RefuseCommit (opened.imagePath, "is write-protected by the flag in its WOZ file, so nothing was written", result));
+    CBRFEx (isWritable, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT),
+            RefuseCommit (opened.imagePath, "is write-protected by " + flag + ", so nothing was written", result));
 
     progress.furthestAttempted = CommitPlan::Step::Reverify;
 

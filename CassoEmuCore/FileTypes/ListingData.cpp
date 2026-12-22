@@ -258,13 +258,14 @@ std::string ListingData::MakeLabel (uint32_t address)
 //
 //  ListingData::ReplaceNumber
 //
-//  The operand's first $ and the hex digits after it become `text`.
+//  The operand's last $ and the hex digits after it become `text`. The last
+//  number in BBR0 $12,$3456 is the branch address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void ListingData::ReplaceNumber (std::string & ioOperand, const std::string & text)
 {
-    size_t  start = ioOperand.find ('$');
+    size_t  start = ioOperand.rfind ('$');
     size_t  end   = start;
 
 

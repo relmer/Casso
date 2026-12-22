@@ -8,6 +8,7 @@
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
 #include "DiskCheck/BootImage.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -113,6 +114,10 @@ public:
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::Unclear));
         Assert::IsTrue (BootCheck::IsBetter (BootVerdict::Unclear, BootVerdict::DidNotBoot));
         Assert::IsFalse (BootCheck::IsBetter (BootVerdict::DidNotBoot, BootVerdict::DidNotBoot));
+        Assert::IsTrue  (BootCheck::IsBetter (BootVerdict::NotTested, BootVerdict::NotBootable));
+        Assert::IsTrue  (BootCheck::IsBetter (BootVerdict::Booted, BootVerdict::NotTested));
+        Assert::IsTrue  (BootCheck::IsFinal (BootVerdict::NotTested));
+        Assert::IsFalse (BootCheck::IsFinal (BootVerdict::Unclear));
     }
 
     //  A boot's machine has only its Disk II cards: a card this build can't
@@ -247,6 +252,30 @@ public:
         AssertSucceeded (BootCheck::Run (woz, format, "Apple ][+", limits, BuildThirteenFromFixtures, report, machine, missing));
 
         Assert::IsTrue (report.verdict == BootVerdict::DidNotBoot, TextEncoding::NarrowToWide (report.reason).c_str());
+    }
+
+    //  An Apple /// disk isn't tested, from its first sector alone: no
+    //  machine is built for it.
+    TEST_METHOD (AnAppleIIIDisk_IsNotTested_WithNoMachineBuilt)
+    {
+        std::vector<Byte>         disk   (NibbleFormat::kImageByteSize, 0);
+        const Byte                kSos[] = { 0x4C, 0x6E, 0xA0, 'S', 'O', 'S', ' ', 'B', 'O', 'O', 'T' };
+        int                       built  = 0;
+        BootReport                report;
+        std::string               machine;
+        std::vector<std::string>  missing;
+        BootCheck::MachineFn      count  = [&built] (const std::string &, BootCheck::Built &, std::string &) { built++; return E_FAIL; };
+
+
+
+        std::copy (std::begin (kSos), std::end (kSos), disk.begin());
+
+        AssertSucceeded (BootCheck::Run (disk, DiskFormat::Dsk, "Apple //e enhanced", BootProbe::Limits(), count, report, machine, missing));
+
+        Assert::IsTrue   (report.verdict == BootVerdict::NotTested);
+        Assert::AreEqual (std::string (BootProbe::kpszNoApple3), report.reason);
+        Assert::AreEqual (0, built, L"No machine is built");
+        Assert::IsTrue   (report.frame.empty(), L"No screen");
     }
 
     //  A .d13 as the 13-sector boot ROM reads it. The ROM decodes the first

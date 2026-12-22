@@ -178,7 +178,7 @@ std::wstring ExplorerCassoTarget::GetOpenLabel() const
     IGNORE_RETURN_VALUE (hr, S_OK);
 
     machine = StockMachines::Find (prefs.lastSelectedMachine);
-    machine = machine != nullptr ? machine : StockMachines::Find ("Apple2e");
+    machine = machine != nullptr ? machine : StockMachines::Find ("Apple2eEnhanced");
 
     return std::format (L"Open in &Casso ({})", machine->label);
 }
@@ -226,7 +226,7 @@ HWND ExplorerCassoTarget::FindCassoTarget() const
 //  ExplorerCassoTarget::GetDefaultMachineDriveCount
 //
 //  The drives of the machine a new Casso would start, chosen as Casso chooses
-//  it: the machine last selected, else the Apple //e. Read once, from its
+//  it: the machine last selected, else the Apple //e Enhanced. Read once, from its
 //  configuration alone; its ROMs are not needed to count its drives. Both
 //  drives when the configuration cannot be read.
 //
@@ -234,7 +234,7 @@ HWND ExplorerCassoTarget::FindCassoTarget() const
 
 int ExplorerCassoTarget::GetDefaultMachineDriveCount()
 {
-    constexpr std::wstring_view  s_kPreferredDefaultMachine = L"Apple2e";
+    constexpr std::wstring_view  s_kPreferredDefaultMachine = L"Apple2eEnhanced";
     HRESULT                hr          = S_OK;
     GlobalUserPrefs        prefs;
     Win32FileSystem        files;

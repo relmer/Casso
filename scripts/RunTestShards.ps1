@@ -10,10 +10,14 @@
     classes into -Shards groups, and runs one vstest.console per group with
     a /TestCaseFilter that selects those classes.
 
-    Classes are dealt out largest first to the shard with the fewest tests,
-    so the shards have about the same number of tests. A class always runs
-    whole in one process, so its CLASS_INITIALIZE and any state its methods
-    share are not split.
+    Classes are dealt out longest first to the shard with the least predicted
+    time so far. A test's predicted time is its seconds in the last passing run
+    of the same DLL and configuration, which that run saved to
+    %TEMP%\CassoTestTimes\<Dll>-<Config>.csv. A test with no record costs the
+    median recorded time, so with no record at all the shards are balanced by
+    test count. A class always runs whole in one process, so its
+    CLASS_INITIALIZE and any state its methods share are not split.
+    Predicted and actual seconds per shard are printed after the run.
 
     The total of the shards' test counts must equal the count from the
     listing. A shard whose filter matched nothing, or a class left out of
@@ -39,6 +43,10 @@
     more. A second stall fails the shard. The slowest single test takes about
     a minute and a half, so the default leaves a wide margin.
 
+.PARAMETER TimeoutMinutes
+    vstest stops a shard that runs longer than this, even one that keeps
+    writing output or using CPU, which the stall guard lets run.
+
 .PARAMETER ResultsDirectory
     Where each shard's TRX file and the merged CSV go. Default:
     CASSO_TEST_RESULTS_DIR, which RunMergeGate.ps1 sets to its log directory,
@@ -59,7 +67,9 @@ param(
 
     [string]$ResultsDirectory = '',
 
-    [int]$StallSeconds = 300
+    [int]$StallSeconds = 300,
+
+    [int]$TimeoutMinutes = 60
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,6 +85,10 @@ if (-not $ResultsDirectory) {
 }
 
 New-Item -ItemType Directory -Force $ResultsDirectory | Out-Null
+
+#  Where the last passing run's per-test times are kept.
+$timesDir  = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoTestTimes'
+$timesPath = Join-Path $timesDir ('{0}-{1}.csv' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll), (Split-Path (Split-Path $TestDll -Parent) -Leaf))
 
 $runName = '{0}-{1}-{2}' -f [System.IO.Path]::GetFileNameWithoutExtension($TestDll), (Split-Path (Split-Path $TestDll -Parent) -Leaf), (Get-Date -Format 'HHmmss')
 $trxDir  = Join-Path $ResultsDirectory $runName
@@ -137,18 +151,46 @@ foreach ($a in $byClass) {
     }
 }
 
+#  Recorded seconds per test. A test with no record costs the median, and a
+#  floor keeps a run of zero-second tests ordered by count.
+$recorded = @{}
+
+if (Test-Path $timesPath) {
+    foreach ($row in (Import-Csv $timesPath)) {
+        $recorded[$row.Test] = [double] $row.Seconds
+    }
+}
+
+$costFloor = 0.01
+$median    = $costFloor
+
+if ($recorded.Count -gt 0) {
+    $sorted = @($recorded.Values | Sort-Object)
+    $median = [Math]::Max($costFloor, $sorted[[int] ($sorted.Count / 2)])
+}
+
+$costOf = @{}
+
+foreach ($t in $allTests) {
+    $costOf[$t] = $recorded.ContainsKey($t) ? [Math]::Max($costFloor, $recorded[$t]) : $median
+}
+
 $classes = @($byClass |
     Group-Object { $groupOf[$_.Name] } |
     ForEach-Object {
+        $tests = @($_.Group | ForEach-Object { $_.Group })
+
         [pscustomobject]@{
             Names = @($_.Group | ForEach-Object Name)
-            Count = ($_.Group | Measure-Object Count -Sum).Sum
+            Count = $tests.Count
+            Cost  = ($tests | ForEach-Object { $costOf[$_] } | Measure-Object -Sum).Sum
         }
     } |
-    Sort-Object Count -Descending)
+    Sort-Object Cost -Descending)
 
 $shardCount = [Math]::Max(1, [Math]::Min($Shards, $classes.Count))
 $shardTests = New-Object int[] $shardCount
+$shardCost  = New-Object double[] $shardCount
 $shardNames = [System.Collections.Generic.List[object]]::new()
 
 for ($i = 0; $i -lt $shardCount; $i++) {
@@ -156,12 +198,13 @@ for ($i = 0; $i -lt $shardCount; $i++) {
 }
 
 foreach ($class in $classes) {
-    $target = [Array]::IndexOf($shardTests, [int] ($shardTests | Measure-Object -Minimum).Minimum)
+    $target = [Array]::IndexOf($shardCost, [double] ($shardCost | Measure-Object -Minimum).Minimum)
     $shardNames[$target].AddRange([string[]] $class.Names)
     $shardTests[$target] += $class.Count
+    $shardCost[$target]  += $class.Cost
 }
 
-Write-Host ("{0} tests in {1} classes, {2} shards" -f $allTests.Count, $byClass.Count, $shardCount)
+Write-Host ("{0} tests in {1} classes, {2} shards ({3})" -f $allTests.Count, $byClass.Count, $shardCount, ($recorded.Count -gt 0 ? "balanced by times in $timesPath" : 'no recorded times, balanced by count'))
 
 #
 #  One vstest.console per shard. The filter selects each class by the
@@ -173,7 +216,7 @@ $processes = @()
 function Start-Shard ($shardIndex, $shardFilter)
 {
     $logPath    = Join-Path $workDir "shard$shardIndex.log"
-    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx")
+    $vstestArgs = @("`"$TestDll`"", "`"/TestCaseFilter:$shardFilter`"", "`"/ResultsDirectory:$trxDir`"", "/Logger:trx;LogFileName=shard$shardIndex.trx", '--', "RunConfiguration.TestSessionTimeout=$($TimeoutMinutes * 60000)")
 
     return Start-Process -FilePath $VSTestPath -ArgumentList $vstestArgs -NoNewWindow -PassThru `                         -RedirectStandardOutput $logPath -RedirectStandardError "$logPath.err"
 }
@@ -194,15 +237,35 @@ for ($i = 0; $i -lt $shardCount; $i++) {
         Attempts   = 1
         Stalled    = $false
         LastLength = -1
+        LastCpu    = 0.0
         LastChange = Get-Date
     }
 }
 
 #
-#  A test host that dies leaves its vstest.console waiting forever, so a
-#  shard that stops writing output is stopped and run once more. A stall is
-#  reported, so a flaky host does not pass unnoticed.
+#  When a test host dies or hangs, its vstest.console never exits. A shard
+#  with no new output whose test process uses no CPU is stopped and run once
+#  more. A long test with no output uses the CPU, so it is not stopped. A
+#  stall is reported, so a flaky host does not pass unnoticed.
 #
+function Get-ShardCpuSeconds ($process)
+{
+    #  Native tests run inside vstest.console itself; a managed run adds a
+    #  test host under it.
+    $process.Refresh()
+    $seconds = $process.TotalProcessorTime.TotalSeconds
+
+    foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" -ErrorAction SilentlyContinue)) {
+        $testHost = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
+
+        if ($testHost) {
+            $seconds += $testHost.TotalProcessorTime.TotalSeconds
+        }
+    }
+
+    return $seconds
+}
+
 while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
     Start-Sleep -Seconds 5
 
@@ -212,8 +275,12 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $length = (Get-Item $p.Log -ErrorAction SilentlyContinue).Length
+        $cpu    = Get-ShardCpuSeconds $p.Process
+        $isBusy = ($cpu - $p.LastCpu) -ge 0.5
 
-        if ($length -ne $p.LastLength) {
+        $p.LastCpu = $cpu
+
+        if ($length -ne $p.LastLength -or $isBusy) {
             $p.LastLength = $length
             $p.LastChange = Get-Date
             continue
@@ -224,7 +291,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         }
 
         $lastLine = @(Get-Content $p.Log -Tail 1)
-        Write-Host ("Shard {0} wrote nothing for {1} s (attempt {2}). Last output: {3}" -f $p.Index, $StallSeconds, $p.Attempts, $lastLine) -ForegroundColor Yellow
+        Write-Host ("Shard {0} wrote nothing and used no CPU for {1} s (attempt {2}). Last output: {3}" -f $p.Index, $StallSeconds, $p.Attempts, ($lastLine -join '')) -ForegroundColor Yellow
         $p.Process.Kill($true)
         $p.Process.WaitForExit()
 
@@ -236,6 +303,7 @@ while (@($processes | Where-Object { -not $_.Process.HasExited }).Count -gt 0) {
         $p.Attempts++
         $p.Process    = Start-Shard $p.Index $p.Filter
         $p.LastLength = -1
+        $p.LastCpu    = 0.0
         $p.LastChange = Get-Date
     }
 }
@@ -290,10 +358,25 @@ Write-Host ("Total: {0} of {1} tests run, {2} passed" -f $totalRun, $allTests.Co
 #  whose test host crashed wrote none, and that fails the run.
 $trxPaths = @(0..($shardCount - 1) | ForEach-Object { Join-Path $trxDir "shard$_.trx" })
 
-& (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath $trxPaths -OutputCsv (Join-Path $ResultsDirectory "$runName.csv")
+$csvPath = Join-Path $ResultsDirectory "$runName.csv"
+
+& (Join-Path $PSScriptRoot 'SummarizeTestResults.ps1') -TrxPath $trxPaths -OutputCsv $csvPath
 
 if ($LASTEXITCODE -ne 0) {
     $failed = $true
+}
+
+#  Predicted against actual seconds per shard, from the merged CSV.
+if (Test-Path $csvPath) {
+    $actual = @{}
+
+    foreach ($row in (Import-Csv $csvPath)) {
+        $actual[[int] $row.Shard] += [double] $row.Seconds
+    }
+
+    for ($i = 0; $i -lt $shardCount; $i++) {
+        Write-Host ("Shard {0}: predicted {1,7:N1} s, actual {2,7:N1} s" -f $i, $shardCost[$i], $actual[$i])
+    }
 }
 
 if ($totalRun -ne $allTests.Count) {
@@ -308,6 +391,13 @@ if ($failedNames.Count -gt 0) {
 }
 
 Remove-Item -Recurse -Force $workDir -ErrorAction SilentlyContinue
+
+#  A passing run's times become the next run's prediction. A filtered run
+#  has only some of the tests, so it does not replace the record.
+if (-not $failed -and -not $Filter -and (Test-Path $csvPath)) {
+    New-Item -ItemType Directory -Force $timesDir | Out-Null
+    Copy-Item $csvPath $timesPath -Force
+}
 
 if ($failed) {
     exit 1

@@ -3,6 +3,8 @@
 #include "Pch.h"
 
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/Store/DiskBayTable.h"
+#include "Devices/Disk/FloppyDiskHistory.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Seams/IntentReplyTracker.h"
 #include "Seams/Win32IntentChannel.h"
@@ -90,7 +92,7 @@ public:
     void     RemountDisks            () override;
     HRESULT  MountDisk               (int drive, const std::string & path) override;
     void     EjectDisk               (int drive) override;
-    HRESULT  ToggleImageWriteProtect (int drive) override;
+    HRESULT  ToggleImageWriteProtect (int slot, int drive) override;
     void     SetDiskRealSpeed        (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override;
     void     ResolvePendingChange    (int slot, int drive, int action, const std::string & savePath) override;
     void     InsertFloppy35          (int slot, int drive, const std::string & path) override;
@@ -116,6 +118,17 @@ public:
     HRESULT  Mount (int slot, int drive, const std::wstring & path) override;
     void     Eject (int slot, int drive) override;
 
+    // The same for a floppy drive on the desk or the drive bar, and a drive
+    // on a card other than the main Disk II.
+    HRESULT  MountInDeskDrive (const DeskDrive & drive, const std::wstring & path);
+    void     EjectDeskDrive   (const DeskDrive & drive);
+    void     MountCardFloppy  (int slot, int drive, const std::wstring & path);
+
+    // The slot for a floppy drive's disks in the history. A
+    // storage card in slot 6 with 3.5-inch drives doesn't share the main Disk
+    // II's.
+    static int  GetHistorySlot (FloppyMedium medium, int slot);
+
     // Opens the drive's picker, or brings it to the front when it is open.
     void  BrowseForDisk (int drive);
 
@@ -131,21 +144,25 @@ public:
     // it to DiskMru, which drops anything that did not actually mount.
     void  RecordRecentDisk (const std::wstring & path, HRESULT mountResult);
 
+    //  Whether `slot` has a Disk II card other than the main one, whose drives
+    //  are slot 6's.
+    bool  IsSecondCardSlot (int slot) const;
+
     // Whether the Disk menu offers the write-protect toggle for a drive, and
     // salvage: only a damaged image with ordinary 16-sector structure can be
     // rebuilt from its sectors.
-    bool  IsWriteProtectToggleOffered (int drive);
-    bool  IsSalvageOffered            (int drive);
+    bool  IsWriteProtectToggleOffered (int slot, int drive);
+    bool  IsSalvageOffered            (int slot, int drive);
 
     // The whole salvage interaction: assess, show the figures, write the copy
     // on confirmation, then offer to insert it.
-    void  RunSalvageFlow (int drive);
+    void  RunSalvageFlow (int slot, int drive);
 
     // Reports a freshly mounted image that failed its stored checksum, with
     // salvage offered inline. Raised here rather than by the loader because a
     // dialog with an action on it is the shell's business, and EhmNotifyUser
     // carries a string and nothing else.
-    void  ReportDamagedMount (int drive);
+    void  ReportDamagedMount (int slot, int drive);
 
     // Whether the second drive is shown, and whether this machine has anywhere
     // to plug one. The //c's external drive is an optional add-on, shown only
@@ -206,7 +223,7 @@ public:
 
     // Records a mounted disk's folder in the known-folder list Casso
     // Explorer and the picker share.
-    void  RecordKnownFolder (const std::string & imagePath);
+    static void  RecordKnownFolder (const std::string & imagePath);
 
     // Wires the store's decision report to the tools waiting on a reload.
     void  InstallIntentReplies ();
@@ -260,6 +277,10 @@ public:
     void  ToggleRealSpeed       (FloppyMedium medium, int slot, int drive);
     bool  IsRealSpeed           (FloppyMedium medium, int slot, int drive);
     void  ApplyStartupRealSpeed ();
+
+    //  The disks each floppy drive had, for the drive menu's swap row. Kept
+    //  on the UI thread.
+    FloppyDiskHistory  & GetFloppyHistory () { return m_floppyHistory; }
 
     // Offers a mouse event to the message bar, if one is up.
     //
@@ -320,7 +341,10 @@ private:
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
-    std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
+    FloppyDiskHistory                  m_floppyHistory;
+
+    // By the drive's bay in the disk store.
+    std::array<std::array<std::atomic<bool>, DiskBayTable::kDriveCount>, DiskBayTable::kSlotCount>  m_isDriveRealSpeed {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.
     std::array<bool, 2>                m_userWriteProtect { { false, false } };

@@ -25,7 +25,7 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_unprotectedWoz_setsFlagOnly)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (true, false, false, L"a.woz");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, false, false, L"a.woz");
 
             Assert::IsTrue  (plan.protecting);
             Assert::IsTrue  (plan.changesImageFlag, L"a WOZ is protected by its own flag");
@@ -36,7 +36,7 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_unprotectedDsk_setsAttributeOnly)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (false, false, false, L"a.dsk");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::None, false, false, L"a.dsk");
 
             Assert::IsTrue  (plan.protecting);
             Assert::IsTrue  (plan.changesAttribute, L"a DSK has no flag, so the attribute stands in");
@@ -47,7 +47,7 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_readOnlyDsk_clearsAttribute)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (false, false, true, L"a.dsk");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::None, false, true, L"a.dsk");
 
             Assert::IsFalse (plan.protecting, L"the command write-enables what it write-protected");
             Assert::IsTrue  (plan.changesAttribute);
@@ -58,7 +58,7 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_flaggedWoz_clearsFlagOnly)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (true, true, false, L"a.woz");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, true, false, L"a.woz");
 
             Assert::IsFalse (plan.protecting);
             Assert::IsTrue  (plan.changesImageFlag);
@@ -69,7 +69,7 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_readOnlyWoz_clearsAttributeOnly)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (true, false, true, L"a.woz");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, false, true, L"a.woz");
 
             Assert::IsFalse (plan.protecting, L"a read-only WOZ is protected even with its flag clear");
             Assert::IsTrue  (plan.changesAttribute);
@@ -80,11 +80,25 @@ namespace WriteProtectChangeTests
 
         TEST_METHOD (MakePlan_wozWithBoth_clearsBoth)
         {
-            WriteProtectChange  plan = WriteProtectChange::MakePlan (true, true, true, L"a.woz");
+            WriteProtectChange  plan = WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, true, true, L"a.woz");
 
             Assert::IsFalse (plan.protecting);
             Assert::IsTrue  (plan.changesImageFlag, L"leaving either set leaves the disk protected");
             Assert::IsTrue  (plan.changesAttribute);
+        }
+
+
+
+        TEST_METHOD (MakePlan_twoImg_changesTheHeaderFlag)
+        {
+            WriteProtectChange  lock   = WriteProtectChange::MakePlan (WriteProtectFlagKind::TwoImg, false, false, L"a.2mg");
+            WriteProtectChange  unlock = WriteProtectChange::MakePlan (WriteProtectFlagKind::TwoImg, true,  true,  L"a.2mg");
+
+            Assert::IsTrue   (lock.changesImageFlag);
+            Assert::IsFalse  (lock.changesAttribute);
+            Assert::AreEqual (wstring (L"Set 2IMG write-protect flag for \"a.2mg\""), WriteProtectChange::DescribeResult (lock));
+            Assert::AreEqual (wstring (L"Cleared read-only attribute and 2IMG write-protect flag for \"a.2mg\""),
+                              WriteProtectChange::DescribeResult (unlock));
         }
 
 
@@ -133,17 +147,17 @@ namespace WriteProtectChangeTests
         TEST_METHOD (DescribeResult_everyReachablePlan)
         {
             Assert::AreEqual (wstring (L"Set WOZ write-protect flag for \"a.woz\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (true,  false, false, L"a.woz")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, false, false, L"a.woz")));
             Assert::AreEqual (wstring (L"Set read-only attribute for \"a.dsk\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (false, false, false, L"a.dsk")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::None, false, false, L"a.dsk")));
             Assert::AreEqual (wstring (L"Cleared read-only attribute for \"a.dsk\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (false, false, true,  L"a.dsk")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::None, false, true,  L"a.dsk")));
             Assert::AreEqual (wstring (L"Cleared WOZ write-protect flag for \"a.woz\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (true,  true,  false, L"a.woz")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, true,  false, L"a.woz")));
             Assert::AreEqual (wstring (L"Cleared read-only attribute for \"a.woz\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (true,  false, true,  L"a.woz")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, false, true,  L"a.woz")));
             Assert::AreEqual (wstring (L"Cleared read-only attribute and WOZ write-protect flag for \"a.woz\""),
-                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (true,  true,  true,  L"a.woz")));
+                              WriteProtectChange::DescribeResult (WriteProtectChange::MakePlan (WriteProtectFlagKind::Woz, true,  true,  L"a.woz")));
         }
     };
 }

@@ -218,6 +218,41 @@ namespace CassoLinkBlockTransferTests
         }
 
 
+
+        //  A verified read stopped at block 1,000 saves the partial image and
+        //  its record, and the next read continues after the record's last
+        //  block.
+        TEST_METHOD (AStoppedRead_ContinuesAfterItsLastBlock)
+        {
+            FakeDiskFileIo                  io;
+            FakeBlocks                      blocks;
+            CassoLinkBlockDevice            device = MakeDevice();
+            CassoLinkBlockTransfer::Result  result;
+            std::string                     image  = "C:\\Images\\Big.po";
+            uint32_t                        done   = 0;
+            uint32_t                        next   = 0;
+
+
+
+            blocks.disk = MakeDisk();
+
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CANCELLED),
+                              CassoLinkBlockTransfer::ReadDevice (blocks, io, device, image, true, true,
+                                                                  [&done] (uint32_t count, uint32_t) { done = count; }, [&done] () { return done >= kDropAt; }, result));
+            Assert::IsTrue  (io.files.contains (CassoLinkResume::GetPartialPath (image)), L"The partial image");
+            Assert::IsTrue  (io.files.contains (CassoLinkResume::GetRecordPath (image)),  L"And its record");
+            Assert::IsFalse (io.files.contains (image));
+
+            Assert::IsTrue (CassoLinkBlockTransfer::FindResume (blocks, io, device, image, true, next), L"The offer to continue");
+            Assert::IsTrue (next >= kDropAt - CassoLinkResume::kEveryBlocks && next <= done, std::format (L"From block {}, {} done", next, done).c_str());
+
+            AssertSucceeded (CassoLinkBlockTransfer::ReadDevice (blocks, io, device, image, true, true, nullptr, nullptr, result));
+
+            Assert::AreEqual (next, result.firstBlock);
+            Assert::IsTrue   (io.files[image] == blocks.disk, L"The image is the device's");
+        }
+
+
         TEST_METHOD (AWriteTheLinkDrops_ContinuesAfterItsLastBlock)
         {
             FakeDiskFileIo                  io;

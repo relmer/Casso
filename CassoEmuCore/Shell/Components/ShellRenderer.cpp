@@ -821,6 +821,25 @@ bool ShellRenderer::TryPresentUiFrame()
                 }
             }
 
+            // A second Disk II card's drives have their names in the desk's
+            // extra drives' labels.
+            for (int i = 0; i < (int) m_shell.m_scene->m_sceneExtraPath.size() && i < m_shell.m_scene->m_deskScene.GetExtraCount(); i++)
+            {
+                const DeskDrive  & drive  = m_shell.m_scene->m_deskScene.GetExtraDrive (i);
+                std::string        source = ShellDeskScene::IsSecondDiskII (drive) ? m_shell.m_scene->GetDriveImagePath (drive) : std::string();
+
+                if (!source.empty() && m_shell.m_scene->IsDriveWriteProtected (drive))
+                {
+                    source += "*";
+                }
+
+                if (source != m_shell.m_scene->m_sceneExtraPath[(size_t) i])
+                {
+                    m_shell.m_scene->m_sceneExtraPath[(size_t) i] = source;
+                    labelsMoved                                   = true;
+                }
+            }
+
             // The recorder's keys follow the transport, and a clicked key's
             // dip needs frames until it is back up.
             if (m_shell.m_scene->SyncRecorderKeys ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
@@ -911,8 +930,9 @@ bool ShellRenderer::TryPresentUiFrame()
         // A drive's menu pins the strip too, or the drive it was opened on
         // would slide away while the pointer is on the menu. So does a drag
         // of the window's frame, which takes the pointer off the strip.
-        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_chrome->m_status.IsHolding (cursor) ||
-                               m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
+        // The status bar doesn't pin the strip: a pointer on it is not on the
+        // drives.
+        inputs.pinned        = m_shell.m_inSizeMove || m_shell.m_scene->m_stripBrowseOpen || m_shell.m_chrome->m_driveTooltip.IsVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
@@ -1601,12 +1621,14 @@ void ShellRenderer::TakeScreenshot()
         //  all -- they are widgets in a band docked under it, where the desk
         //  scene models them inside the picture area. Full scene left them
         //  out, which made it identical to Screen only in every flat theme.
-        //  The band's surface runs from its top to the bottom of the client,
-        //  so the union takes the switch bar between them as well: those
-        //  switches are the machine's too.
+        //  The //c switch bar is under the drives, and those switches are the
+        //  machine's too, so it is part of the union.
         if (m_shell.m_chrome->m_driveBandSurface.IsVisible())
         {
-            inputs.machineChromePx = m_shell.m_chrome->m_driveBandSurface.GetBounds();
+            RECT  drives   = m_shell.m_chrome->m_driveBandSurface.GetBounds();
+            RECT  switches = m_shell.m_chrome->m_switchBand.GetBounds();
+
+            UnionRect (&inputs.machineChromePx, &drives, &switches);
         }
     }
 
@@ -1888,8 +1910,9 @@ void ShellRenderer::AllocateFramebuffers()
 //  ShellRenderer::PlaceFullscreenStatusBar
 //
 //  In fullscreen the status bar is along the bottom edge, under the drive
-//  strip, and slides up with it. With no strip, it is up while the pointer
-//  is at the bottom edge or on the bar, and while one of its menus is open.
+//  strip, and slides up with it. It stays up while the pointer is on the bar
+//  and while one of its menus is open, after the strip has gone. With no
+//  strip, the pointer at the bottom edge also raises it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1913,6 +1936,11 @@ void ShellRenderer::PlaceFullscreenStatusBar (bool isStripRunning)
     if (isStripRunning)
     {
         progress = m_shell.m_scene->m_stripState.SlideProgress (nowMs);
+
+        if (m_shell.TryGetHoverPoint (cursor) && status.IsHolding (cursor))
+        {
+            progress = 1.0f;
+        }
     }
     else if (m_shell.TryGetHoverPoint (cursor))
     {

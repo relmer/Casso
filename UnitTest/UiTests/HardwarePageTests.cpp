@@ -1,6 +1,11 @@
 #include "Pch.h"
 
+#include "Core/JsonParser.h"
 #include "Ui/Settings/HardwarePage.h"
+#include "Ui/Settings/SettingsPanelState.h"
+
+// The settings state and the page are large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -44,6 +49,21 @@ public:
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
     //  after the card's Casso firmware switch. No hard disk has a real timing
     //  row.
+    TEST_METHOD (MakeSpeedChoices_MultiplesOfTheCpuClock)
+    {
+        std::vector<std::wstring>  fast  = HardwarePage::MakeSpeedChoices (4'000'000);
+        std::vector<std::wstring>  plain = HardwarePage::MakeSpeedChoices (1'020'484);
+
+
+
+        Assert::AreEqual ((size_t) 3, fast.size());
+        Assert::AreEqual (std::wstring (L"4 MHz"), fast[0]);
+        Assert::AreEqual (std::wstring (L"8 MHz"), fast[1]);
+        Assert::AreEqual (std::wstring (L"1 MHz"), plain[0]);
+        Assert::AreEqual (std::wstring (L"2 MHz"), plain[1]);
+    }
+
+
     TEST_METHOD (BuildNodes_BlockCardDrivesAndRealTiming)
     {
         std::vector<HardwareEntry>  entries;
@@ -341,6 +361,52 @@ public:
 
         Assert::AreEqual (2, selected);
         Assert::AreEqual (std::wstring (L"ImageWriter II"), labels[2]);
+    }
+
+
+    //  The //c's Memory expansion list has each size after None, and Tab moves
+    //  to it. No other machine's page has the row.
+    TEST_METHOD (MemoryExpansion_IsReachedByTabOnTheApple2cOnly)
+    {
+        for (const char * id : { "Apple2c", "Apple2cPlus", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            bool                has2c    = std::string (id) != "Apple2eEnhanced";
+            bool                isFound  = false;
+
+
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (has2c, page.GetMemoryDropdown().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetMemoryDropdown();
+            }
+
+            Assert::AreEqual (has2c, isFound);
+
+            if (has2c)
+            {
+                Assert::AreEqual ((size_t) 5, page.GetMemoryDropdown().GetItems().size());
+                Assert::AreEqual (std::wstring (L"None"), page.GetMemoryDropdown().GetItems().front());
+                Assert::AreEqual (0, page.GetMemoryDropdown().GetSelectedIndex());
+            }
+        }
     }
 
 

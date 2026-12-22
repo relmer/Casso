@@ -541,6 +541,10 @@ public:
         Assert::AreEqual (std::wstring (L"Image file"),      disks[2]);
         Assert::AreEqual (size_t (2), versions.size());
         Assert::AreEqual (std::wstring (L"As inserted"),     versions[1]);
+
+        disks = CompareDialog::GetDiskLabels (4, { L"slot 6 drive 1", L"slot 6 drive 2", L"slot 5 drive 1", L"slot 5 drive 2" });
+        Assert::AreEqual (size_t (5), disks.size());
+        Assert::AreEqual (std::wstring (L"Disk in slot 5 drive 1"), disks[2]);
     }
 
 

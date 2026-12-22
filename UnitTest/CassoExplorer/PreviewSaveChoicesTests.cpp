@@ -117,4 +117,106 @@ public:
         preview.paragraphs = { paragraph };
         Assert::AreEqual (std::wstring (L"Dear Sir\r\n"), PreviewSaveChoices::GetViewText (preview));
     }
+
+
+    //  Assert that HasViewText matches whether GetViewText returns any text.
+    static void AssertHasViewText (const PreviewContent & preview, bool expected, const wchar_t * message)
+    {
+        Assert::AreEqual (expected, PreviewSaveChoices::HasViewText (preview), message);
+        Assert::AreEqual (!PreviewSaveChoices::GetViewText (preview).empty(), PreviewSaveChoices::HasViewText (preview), message);
+    }
+
+
+    TEST_METHOD (HasViewText_Document)
+    {
+        PreviewContent  preview;
+        Paragraph       paragraph;
+
+
+
+        preview.kind = PreviewContent::Kind::Document;
+        AssertHasViewText (preview, false, L"A document with no paragraphs has no text");
+
+        preview.paragraphs = { Paragraph() };
+        AssertHasViewText (preview, true, L"An empty paragraph is a line of its own");
+
+        paragraph.runs     = { Run { L"" }, Run { L"" } };
+        preview.paragraphs = { paragraph, paragraph };
+        AssertHasViewText (preview, true, L"Paragraphs of empty runs are lines");
+
+        paragraph.runs     = { Run { L"Dear Sir" } };
+        preview.paragraphs = { paragraph };
+        AssertHasViewText (preview, true, L"A paragraph with text");
+    }
+
+
+    TEST_METHOD (HasViewText_RecordTables)
+    {
+        PreviewContent               preview;
+        Paragraph                    paragraph;
+        std::shared_ptr<RecordTable> table = std::make_shared<RecordTable>();
+        RecordTable::Record          record;
+
+
+
+        preview.kind       = PreviewContent::Kind::Document;
+        paragraph.table    = table;
+        preview.paragraphs = { paragraph };
+        AssertHasViewText (preview, false, L"A table with no title and no records flattens to nothing");
+
+        table->records = { RecordTable::Record() };
+        AssertHasViewText (preview, false, L"One record with no card or details flattens to nothing");
+
+        table->records = { RecordTable::Record(), RecordTable::Record() };
+        AssertHasViewText (preview, true, L"A second record adds the blank line between records");
+
+        record.card.push_back (Paragraph());
+        table->records = { record };
+        AssertHasViewText (preview, true, L"A record's card is a paragraph");
+
+        table->records.clear();
+        table->title = L"Customers";
+        AssertHasViewText (preview, true, L"The title is a paragraph");
+    }
+
+
+    TEST_METHOD (HasViewText_OtherKinds)
+    {
+        PreviewContent  preview;
+
+
+
+        preview.kind = PreviewContent::Kind::Listing;
+        AssertHasViewText (preview, false, L"A listing with no lines");
+
+        preview.lines = { L"10 PRINT" };
+        AssertHasViewText (preview, true, L"A listing with a line");
+
+        preview      = PreviewContent();
+        preview.kind = PreviewContent::Kind::Grid;
+        AssertHasViewText (preview, true, L"A grid always has its heading line");
+
+        preview      = PreviewContent();
+        preview.kind = PreviewContent::Kind::Variables;
+        AssertHasViewText (preview, false, L"No variables");
+
+        preview.variables = { VariableRow { L"A", L"Real", L"1" } };
+        AssertHasViewText (preview, true, L"A variable");
+
+        preview      = PreviewContent();
+        preview.kind = PreviewContent::Kind::Hex;
+        AssertHasViewText (preview, false, L"No bytes");
+
+        preview.bytes = { 0x41 };
+        AssertHasViewText (preview, true, L"A byte is a dump line");
+
+        preview       = PreviewContent();
+        preview.kind  = PreviewContent::Kind::Hex;
+        preview.lines = { L"0800: 41" };
+        AssertHasViewText (preview, true, L"A hex view's lines");
+
+        preview      = PreviewContent();
+        preview.kind = PreviewContent::Kind::Picture;
+        AssertHasViewText (preview, false, L"A picture has no lines of text");
+    }
 };

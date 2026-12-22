@@ -49,7 +49,8 @@ ExplorerMenus::ExplorerMenus (ExplorerContext & context)
 //  Start reading the commands installed apps add and New's choices. Once
 //  the window is started, each menu reads Settings' Context menu page from
 //  the registry; before then, and in a test with no window, the menus take
-//  the page's defaults.
+//  the page's defaults. With no window to post to, nothing is read: a test
+//  doesn't spend time reading the PC's packages and handlers.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -57,8 +58,11 @@ void ExplorerMenus::StartPackagedCommands (HWND hwnd, UINT message, UINT assocMe
 {
     m_commandsStarted = hwnd != nullptr;
 
-    m_shellMenuHandlers.Start (hwnd, message);
-    m_packagedCommands.Start (hwnd, assocMessage);
+    if (m_commandsStarted)
+    {
+        m_shellMenuHandlers.Start (hwnd, message);
+        m_packagedCommands.Start (hwnd, assocMessage);
+    }
 }
 
 
@@ -510,6 +514,7 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             { L"casso.about",     kAboutSvg     },
             { L"casso.lock",      kLockSvg      },
             { L"casso.unlock",    kUnlockSvg    },
+            { L"casso.cassowary", kCassowarySvg },
         };
 
         for (const auto & [artName, art] : s_kArt)
@@ -518,6 +523,15 @@ const std::string * ExplorerMenus::GetMenuSvg (const wchar_t * name)
             {
                 svg = ApplyIconPalette (art, dark);
             }
+        }
+
+        //  The cassowary with the slash over it.
+        if (wcscmp (name, L"casso.cassowary.remove") == 0)
+        {
+            std::string  slashed = kCassowarySvg;
+
+            slashed.erase (slashed.size() - strlen ("</svg>"));
+            svg = ApplyIconPalette (slashed + kRemoveSlashSvg, dark);
         }
     }
     else
@@ -693,6 +707,20 @@ void ExplorerMenus::AddPinMenuCommand (std::vector<DxuiPopupMenuItem> & items, c
         m_context.treePane.RefreshTree();
     });
     m_menuCommands.back()->menuSvg = GetMenuSvg (pinned ? L"windows.unpinfromhome" : L"windows.pintohome");
+
+    //  A frequent folder can also be taken out of Quick access.
+    if (m_context.browser.IsFrequentInQuickAccess (folder))
+    {
+        AddMenuCommand (items, L"Remove from &Quick access", [this, folder]()
+        {
+            HRESULT  hr = m_context.shellVerbs.RemoveFromQuickAccess (m_context.window.GetHwnd(), folder);
+
+            IGNORE_RETURN_VALUE (hr, S_OK);
+            m_context.browser.RefreshShellRoots();
+            m_context.treePane.RefreshTree();
+        });
+        m_menuCommands.back()->menuSvg = GetMenuSvg (L"windows.close");
+    }
 }
 
 

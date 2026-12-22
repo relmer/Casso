@@ -190,7 +190,8 @@ HRESULT BlockDeviceMedia::Attach (
     CBREx (isClaimed, HRESULT_FROM_WIN32 (ERROR_SHARING_VIOLATION));
 
     m_protect           = hostProtect;
-    m_protect.imageFlag = IsLockedTwoImg (*file);
+    m_protect.imageFlag = TwoImgContainer::IsLocked (file->GetHeader());
+    m_protect.flagKind  = (file->GetKind() == BlockContainerKind::TwoImg) ? WriteProtectFlagKind::TwoImg : WriteProtectFlagKind::None;
     m_file              = std::move (file);
     m_path              = path;
     m_pathKey           = key;
@@ -523,25 +524,4 @@ bool BlockDeviceMedia::ChangeClaim (const std::string & key, bool isClaim)
     }
 
     return changed;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  IsLockedTwoImg
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BlockDeviceMedia::IsLockedTwoImg (const BlockImageFile & file)
-{
-    constexpr size_t    kFlagsOffset = 16;
-    const auto        & header       = file.GetHeader();
-    bool                isTwo        = file.GetKind() == BlockContainerKind::TwoImg && header.size() >= kFlagsOffset + sizeof (uint32_t);
-
-
-
-    return isTwo && (BlockImageFile::ReadLittleLong (header, kFlagsOffset) & TwoImgHeader::kFlagLocked) != 0;
 }

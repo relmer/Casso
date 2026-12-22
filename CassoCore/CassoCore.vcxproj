@@ -143,6 +143,8 @@
     <ClCompile Include="BasicRenumber.cpp" />
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
+    <ClCompile Include="CommandLineParserDisasm.cpp" />
+    <ClCompile Include="CommandLineHelpDisasm.cpp" />
     <ClCompile Include="Disassembler.cpp" />
     <ClCompile Include="PCodeDisassembler.cpp" />
     <ClCompile Include="IntegerBasicDetokenizer.cpp" />

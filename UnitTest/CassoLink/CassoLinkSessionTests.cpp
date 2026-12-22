@@ -485,6 +485,56 @@ public:
 
 
 
+    //  A PC that connects to an Apple left on a Full Send's screen, as after
+    //  CE closes during one, sends the standard screen again until the
+    //  Apple's Ready reports it drawn, so a cleared screen lost on the line
+    //  doesn't leave the Apple in the Full Send.
+    TEST_METHOD (AConnectToAnAppleOnAFullSendScreen_ClearsItEvenWhenTheClearIsLost)
+    {
+        Rig  rig;
+
+
+
+        rig.apple.readyEveryMs   = 200;
+        rig.apple.fullSendScreen = true;
+        rig.apple.dropScreens    = 1;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"the first cleared screen was lost");
+        Assert::IsFalse (rig.apple.fullSendScreen.load(), L"the Apple left its Full Send screen");
+    }
+
+
+
+
+    //  With the stream rules, the cleared screen's Ready is its reply, and one
+    //  lost on the line is sent again after a resync.
+    TEST_METHOD (AConnectWithTheStreamRules_SendsALostClearedScreenAgain)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.fullSendScreen = true;
+        rig.apple.dropScreens    = 1;
+        rig.Start();
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::AreEqual (1, rig.apple.dropped.load(), L"the first cleared screen was lost");
+        Assert::AreEqual ((size_t) 1, rig.apple.screens.size(), L"and sent once more");
+        Assert::IsTrue   (rig.apple.resyncs >= 1);
+        Assert::IsFalse  (rig.apple.fullSendScreen.load());
+    }
+
+
+
+
     //  With the stream rules, the end of the user's operation is one Idle
     //  without a payload, and no Ready gets an Idle.
     TEST_METHOD (AnOperationWithTheStreamRules_EndsWithOneIdle)

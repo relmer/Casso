@@ -7,6 +7,7 @@
 class CassoLinkHost;
 class DiskImage;
 struct CaptureTiming;
+enum class DiskFieldKind;
 
 
 
@@ -104,6 +105,10 @@ public:
         //  Each sector taken whole from another read (RepairProlog), as its
         //  position and sector number.
         std::vector<std::pair<int, int>>  replaced;
+
+        //  The capture module's version from its header, 0 for an image
+        //  built from saved reads.
+        Byte                   captureModule = 0;
     };
 
     //  Where a capture is: the position of its last read, that read's number
@@ -131,6 +136,13 @@ public:
 
     static HRESULT  BuildWoz (const std::vector<Position> & positions, int lastPosition, const std::string & imageDate, Byte drive, Result & outResult);
 
+    //  The META values that identify what made a captured image: the Casso
+    //  version and the commit it was built from, and the link program's and
+    //  the capture module's versions. The second is empty when the module's
+    //  version is 0, for an image built from saved reads.
+    static std::string  FormatBuild        ();
+    static std::string  FormatLinkVersions (Byte captureModule);
+
     //  An earlier capture's reads of the same disk added after the reads
     //  each position has, so a WOZ built from them has both captures' reads
     //  to take each byte and sector from. A position only the earlier capture
@@ -154,16 +166,74 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
-    //  Whether a whole track a //c's IWM read is plain, judged from its first
-    //  kWholeReads reads alone: each has a revolution with an address field
-    //  for every sector of a 16-sector track, its checksum right and ending
-    //  DE AA, a data field after it that decodes and ends DE AA, and gaps of
-    //  at most s_kPlainJunk bytes after a field's epilog and then
-    //  s_kPlainSyncs sync bytes or more; and the reads have the same data
-    //  fields. Such a track is given no more reads, and its stream is its
-    //  first read's revolution. Its weak bytes are those the whole reads'
-    //  stream marks weak, kept only in a gap's junk (MakePlainStream).
+    //  The RW18 sectors of a revolution whose address field's check value is
+    //  right and whose data field decodes with a good checksum, each sector
+    //  number counted once.
+    static int      CountRw18Sectors (std::span<const Byte> revolution);
+
+    //  Whether a whole track's stream decodes fewer sectors than one
+    //  revolution of the track's first read.
+    static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
+
+    //  Whether a whole track a //c's IWM read is plain, judged from its
+    //  first kWholeReads reads alone: each has a revolution with an address
+    //  field for every sector of a 16-sector or a 13-sector track, its
+    //  checksum right and ending DE AA, a data field after it that decodes
+    //  and ends DE AA, and gaps of at most s_kPlainJunk bytes after a
+    //  field's epilog and then s_kPlainSyncs sync bytes or more; and the
+    //  reads have the same data fields. A gap can have a run of sync bytes
+    //  before those bytes too, as the gap a format ends in has
+    //  (IsPlainGap), when the reads mark that run as sync bytes
+    //  (AreEarlierMarked). A 13-sector track's gap before sector 0 can have
+    //  the bytes an earlier format left, and its reads settle its sync
+    //  bytes' zero bits (CountPlainZeros). Such a track is given no more
+    //  reads, and its stream is its first read's revolution. Only bytes of
+    //  a gap's junk can be weak: those the whole reads' stream marks weak
+    //  (MakePlainStream).
     static bool     IsPlainTrack    (const Position & position);
+
+    //  The share of a byte's catches at 10 cycles from which it is counted
+    //  with two zero bits after it, for a track whose sync bytes have
+    //  `syncSet` marks in `syncRead` catches there; and whether `set` marks
+    //  in `read` catches are near enough a cutoff to read the track again.
+    static double   GetTwoZeroBitCutoff (double syncSet, double syncRead);
+    static bool     IsShareNearCutoff   (int set, int read, double cutoff);
+
+    //  Whether the run of FF of `count` bytes from `first`, which can cross
+    //  the end of a revolution, is a sector's data, not sync bytes (FitGap).
+    static bool     IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count);
+
+    //  The zero bits after each weak byte changed by one at a time, each
+    //  weak byte in turn, until ioMissing bits are added, or taken away when
+    //  it is negative, or no weak byte can change: each has 0 to UINT8_MAX.
+    //  ioMissing is left with the bits that couldn't be fitted (FitGap).
+    static void     FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing);
+
+    //  The first s_kSharedBytes bytes of `whole`, from a byte a multiple of
+    //  s_kSharedStep in, with s_kSharedValues values or more, that are once
+    //  in a revolution of `other`, which can wrap past its end: the byte of
+    //  each they start at. High bits are ignored. False when none are. Two
+    //  positions a half track apart read the same sector at the same angle,
+    //  so this lines them up (PlaceTracks).
+    static bool     FindSharedBytes (std::span<const Byte> whole, std::span<const Byte> other, size_t & outWhole, size_t & outOther);
+
+    //  The bytes of a position's stream whose zero bits more reads would
+    //  settle (CountZeros), 0 when it has no stream.
+    static size_t   CountUnsure         (const Position & position);
+
+    //  Removes from a read's windows, each its place in the read and in a
+    //  revolution of `length` bytes, every run found far from where the
+    //  windows before and after it are (AnchorRead).
+    static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
+
+    //  The drive's revolution in the Apple's cycles, timed on track 0 by the
+    //  capture module. 0 when track 0 has no marker to time it by, as a blank
+    //  disk's hasn't, or the drive has no disk.
+    static HRESULT  TimeDrive (CassoLinkHost & host, Byte drive, std::span<const Byte> module, double & outCycles);
+
+    //  A position's revolution in cycles from its reads, as TimeDrive takes
+    //  them: 0 when its second read didn't wait on a marker from its first.
+    static double   TimeTrack (const Position & position);
 
     //  One read of track 0, for whether a drive whose track 0 has no sectors
     //  has a disk: a revolution that repeats from a window of varied bytes
@@ -196,6 +266,8 @@ private:
         size_t                unsureData = 0;    // and those in a data field
         bool                  quiet      = false; // the reads mark bytes as a Disk II does, not as a //c's IWM does (IsQuiet)
         std::vector<int>      timed;             // each byte's zero bits from the moments the reads caught it, -1 unknown (TimeZeros)
+        bool                  placed     = true;  // `start` is known: the first read aligns to the revolution
+        bool                  separate   = false; // a half track read kWholeReads times, never a whole track's stream (FindWholeTrack)
     };
 
     //  The marks of each byte, at 8, at 12 and at 10 cycles: the count set
@@ -216,16 +288,18 @@ private:
         std::vector<bool>  stretch;
     };
 
-    //  A read's revolution as a plain track's (ReadPlainTurn): each sector's
-    //  data field, the sync bytes that end each gap, and each gap's junk and
-    //  its first byte's place, the gap after sector n's address field at 2n
-    //  and after its data field at 2n + 1.
+    //  A read's revolution as a plain track's (ReadPlainTurn): its sectors'
+    //  format, each sector's data field, the sync bytes that end each gap,
+    //  and each gap's junk and its first byte's place, the gap after sector
+    //  n's address field at 2n and after its data field at 2n + 1.
     struct PlainTurn
     {
         size_t                          start = 0;
+        DiskFieldKind                   kind  = {};
         std::vector<Byte>               revolution;
         std::vector<std::vector<Byte>>  sectors;
         std::vector<bool>               syncs;
+        std::vector<bool>               earlier;
         std::vector<std::vector<Byte>>  junk;
         std::vector<size_t>             junkAt;
     };
@@ -266,6 +340,8 @@ private:
     static bool                 IsUnsure          (const Position & position, bool isStandard);
     static bool                 IsTimed           (const Position & position);
     static HRESULT              ReadUnsure        (Run & run, bool isStandard, Position & ioPosition);
+    static HRESULT              ReadUnsettled     (Run & run, Position & ioPosition);
+    static bool                 IsUnsettled       (const Position & position);
     static HRESULT              Analyze           (Run & run, const std::function<void()> & work);
     static void                 FindMarker        (const std::vector<Byte> & revolution, std::vector<Byte> & outMarker);
     static void                 PlaceTracks       (const std::vector<Position> & positions, const std::map<int, Stream> & streams, double revolution, std::map<int, size_t> & outRotations, bool & outSynchronized);
@@ -308,36 +384,46 @@ private:
     static bool               IsAddressFieldAt     (std::span<const Byte> revolution, size_t at);
     static bool               IsAddressPrologAt    (std::span<const Byte> revolution, size_t at);
     static void               MarkProtectedEndings (const std::vector<Byte> & bytes, const std::vector<int> & differing, std::vector<bool> & ioWeak);
+    static std::vector<bool>  FindProtectedEndings (const std::vector<Byte> & bytes);
+    static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
+    static bool               HasEverySector       (std::span<const Byte> revolution, int track);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);
     static void         TimeZeros          (const Position & position, const std::vector<Byte> & bytes, const std::vector<Alignment> & alignments, std::vector<int> & outZeros);
     static bool         IsAboveBase        (double set, double read, double base);
     static uint8_t      CountByteZeros     (const Marks & marks, size_t at, const double (&base)[2]);
-    static uint8_t      CountZeroBits      (const std::vector<Byte> & bytes, const Marks & marks, size_t at);
+    static uint8_t      CountZeroBits      (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff);
+    static bool         IsNearCutoff       (const std::vector<Byte> & bytes, const Marks & marks, size_t at, double cutoff);
     static bool         IsZeroBitCandidate (const Marks & marks, size_t at);
     static bool         IsMarkedOften      (int set, int read, double base);
     static bool         IsQuiet            (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks);
     static bool         IsFourAndFourRun   (const std::vector<Byte> & bytes, size_t first, size_t end, bool either);
     static bool         MakeStream         (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant = false, bool raw = false);
     static bool         BuildStream        (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         BuildFrom          (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant);
+    static bool         ChooseReference    (const Position & position, Position & outChosen);
+    static void         CollectAligned     (const Position & position, std::set<size_t> & outAligned);
+    static bool         IsWholeRead        (const Position & position, size_t read);
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
-    static bool         CheckPlainReads    (const Position & position);
+    static bool         CheckPlainReads    (const Position & position, uint8_t & outSyncZeros);
+    static uint8_t      CountPlainZeros    (const Position & position, std::span<const PlainTurn> turns);
+    static bool         AreEarlierMarked   (const Position & position, std::span<const PlainTurn> turns);
     static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
     static bool         FindRawShift       (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift);
     static void         CutToWholeReads    (const Position & position, Position & outFirst);
     static bool         ReadPlainTurn      (std::span<const Byte> read, int track, PlainTurn & outTurn);
-    static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, PlainTurn & ioTurn, size_t gap);
+    static bool         IsPlainGap         (std::span<const Byte> bytes, size_t from, size_t to, size_t length, size_t mostJunk, PlainTurn & ioTurn, size_t gap);
     static uint64_t     HashReads          (const Position & position, bool tolerant, bool raw);
     static int          FindWholeTrack     (const std::map<int, Stream> & streams, int position);
     static bool         IsSameStream       (std::span<const Byte> a, std::span<const Byte> b);
-    static size_t       FindDataField      (std::span<const Byte> bytes, size_t at);
+    static size_t       FindDataField      (std::span<const Byte> bytes, size_t at, DiskFieldKind kind);
     static bool         RepairFields       (const Position & position, std::vector<Byte> & ioRevolution);
     static bool         RepairProlog       (const Position & position, std::vector<Byte> & ioRevolution, std::vector<int> & outSectors);
     static std::string  DescribeResult     (const Result & result, Byte drive);
-    static bool         IsAddressAt        (std::span<const Byte> bytes, size_t at);
+    static bool         IsAddressAt        (std::span<const Byte> bytes, size_t at, DiskFieldKind kind);
     static size_t       FindNextField      (std::span<const Byte> bytes, size_t at);
     static void         UniteSyncZeros     (std::map<int, Stream> & ioStreams);
     static bool         FindGap            (const Stream & stream, size_t & outFirst, size_t & outEnd);
@@ -409,6 +495,8 @@ private:
     static constexpr size_t  s_kEndingFieldShare   = 2;      // one address field in this many, at least, has a marked ending for any to count
     static constexpr size_t  s_kProbeShare         = 4;
     static constexpr int     s_kWeakReads          = 2;
+    static constexpr int     s_kSteadyReads        = 3;      // the reads of a lone weak byte's most common value, at least, for KeepSteadyBytes
+    static constexpr int     s_kSteadyShare        = 2;      // how many times as often as the next value it is read, at least
     static constexpr size_t  s_kConsensusGap       = 4;
     static constexpr Byte    s_kStepPair           = 1;
     static constexpr Byte    s_kStepFewer          = 2;
@@ -429,32 +517,64 @@ private:
     static constexpr double  s_kQuietBase          = 0.05;     // the baseline below which a byte's marks can settle its zero bits; a Disk II's is about 0.01 and a //c's about 0.1
     static constexpr size_t  s_kUnsureBytes        = 4;        // the unsure bytes that have a whole track read again
     static constexpr int     s_kTimingReads        = 9;        // and the reads it is given
+    static constexpr int     s_kRereads            = 2;        // the times a whole track whose reads don't settle its stream is read kWholeReads more times (ReadUnsettled)
 
     //  A plain track (IsPlainTrack): its sectors, the bytes after a field's
     //  epilog that may be other than sync bytes, the sync bytes in a row that
-    //  end each gap, and the zero bits written after each of those.
+    //  end each gap, and the zero bits written after each of those on a
+    //  16-sector track.
     static constexpr size_t   s_kPlainSectors   = 16;
+    static constexpr size_t   s_kPlainSectors13 = 13;
     static constexpr size_t   s_kPlainJunk      = 16;
     static constexpr size_t   s_kPlainSyncs     = 4;
     static constexpr uint8_t  s_kPlainSyncZeros = 2;
     static constexpr size_t   s_kPlainRawShift  = 1;
 
+    //  CountPlainZeros: the share of a 13-sector track's sync bytes that
+    //  the read at 12 cycles marks, at most with one zero bit after each and
+    //  at least with two. Real disks measured 0.03 to 0.09 and 0.54 to 0.71.
+    static constexpr double  s_kMostOneZeroSyncs  = 0.2;
+    static constexpr double  s_kLeastTwoZeroSyncs = 0.4;
+
+    //  AreEarlierMarked: the least share of a gap's earlier run of sync
+    //  bytes that the reads at 8 cycles mark. A real //c marked nearly every
+    //  sync byte of a CassoLink format's gap, and 1 in 15 of the FF bytes
+    //  with no zero bits in Lode Runner's gaps.
+    static constexpr double  s_kLeastEarlierMarked = 0.5;
+
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
-    //  byte, and the tenths of its catches there that count two.
-    static constexpr int     s_kTenths             = 10;
-    static constexpr int     s_kZeroBitMarks       = 2;
-    static constexpr int     s_kTwoZeroBitShare    = 7;
+    //  byte, and the share of its catches there that count two on a track
+    //  with too few catches of its sync bytes to set a cutoff from them.
+    //  GetTwoZeroBitCutoff: the share of catches at 10 cycles that mark a
+    //  byte followed by one zero bit, measured at 0.31 to 0.47 on emulated
+    //  and real machines; the highest share it takes for the sync bytes and
+    //  the lowest it takes as a two-zero-bit share, under 0.85 measured on
+    //  an emulated //e; the lowest and highest cutoff, and the sync bytes'
+    //  catches it needs.
+    //  IsShareNearCutoff: how near the cutoff a byte's share is unsure, and
+    //  the slack for a share that equals a value as a double can't.
+    static constexpr int     s_kZeroBitMarks         = 2;
+    static constexpr double  s_kTwoZeroBitShare      = 0.7;
+    static constexpr double  s_kOneZeroBitShare      = 0.4;
+    static constexpr double  s_kMostTwoZeroBitShare  = 0.99;
+    static constexpr double  s_kLeastTwoZeroBitShare = 0.8;
+    static constexpr double  s_kLowestCutoff         = 0.6;
+    static constexpr double  s_kHighestCutoff        = 0.85;
+    static constexpr double  s_kCutoffCatches        = 300.0;
+    static constexpr double  s_kCutoffBand           = 0.05;
+    static constexpr double  s_kShareSlack           = 1e-9;
 
     //  TimeZeros: the cycles between polls of the latch, and a mask of every
     //  moment a byte can be caught in them; the cycles a whole byte stays in
     //  the latch with no zero bits after it; the cycles from the second read
-    //  of a byte to the next poll, one more for a byte marked; and the bytes
+    //  of a byte to the next poll, marked or not (Capture.s keeps both paths
+    //  the same length); and the bytes
     //  in a page of the capture's buffer, at whose end the loop is a cycle
     //  shorter.
     static constexpr int      s_kPollCycles    = 7;
     static constexpr uint8_t  s_kAllPhases     = 0x7F;
     static constexpr int      s_kHoldCycles    = 9;
-    static constexpr int      s_kLoopTail      = 17;
+    static constexpr int      s_kLoopTail      = 19;
     static constexpr int      s_kPageBytes     = 256;
     static constexpr int      s_kWaitCycles[]  = { 8, 12 };   // the second read of a byte, by a read's delay
     static constexpr int      s_kZeroCycles    = 4;           // a bit's cycles
@@ -465,12 +585,16 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for
     //  a 13-sector one and AD for a data field. RDOS begins its address
     //  fields D4 AA B7. DOS ends a field DE AA.
     static constexpr Byte    s_kEpilog0       = 0xDE;
     static constexpr Byte    s_kEpilog1       = 0xAA;
+    static constexpr size_t  s_kSharedBytes   = 32;       // the bytes FindSharedBytes matches
+    static constexpr size_t  s_kSharedStep    = 16;       // the step between the starts FindSharedBytes tries
+    static constexpr size_t  s_kSharedValues  = 8;        // the fewest values those bytes have, so they aren't filler
     static constexpr Byte    s_kProlog0       = 0xD5;
     static constexpr Byte    s_kProlog1       = 0xAA;
     static constexpr Byte    s_kAddress16     = 0x96;
@@ -509,12 +633,23 @@ private:
     static constexpr double  s_kSelfSyncCycles   = 25680.0;
     static constexpr double  s_kRevolutionSpread = 0.1;
 
+    //  A 300 rpm drive's turn in the Apple's cycles, and how far from it a
+    //  measured revolution may be.
+    static constexpr double  s_kTurnCycles = 204100.0;
+    static constexpr double  s_kTurnSpread = 0.04;
+
     //  A version 2 WOZ's header, its CRC's place in it, and the INFO chunk's
     //  synchronized flag's place in the file.
     static constexpr size_t  s_kWozHeaderBytes   = 12;
     static constexpr size_t  s_kWozCrcOffset     = 8;
     static constexpr size_t  s_kInfoSynchronized = 23;
     static constexpr size_t  s_kInfoProtected    = 22;
+
+    //  A module's version in its header, and the META keys for what made
+    //  a captured image (FormatBuild, FormatLinkVersions).
+    static constexpr size_t      s_kModuleVersionAt = 3;
+    static constexpr const char  s_kBuildKey[]      = "casso_build";
+    static constexpr const char  s_kLinkKey[]       = "cassolink";
 
     //  The streams made from each position's reads, by HashReads, so the
     //  passes over a capture make each once (MakeStream). The analysis runs

@@ -68,6 +68,7 @@ public:
     HRESULT      ListDesktopFolders     (std::vector<ShellFolderItem> & outFolders) override { return m_namespace.ListDesktopFolders (outFolders); }
     HRESULT      ListDesktopNamespace   (std::vector<ShellFolderItem> & outFolders) override { return m_namespace.ListDesktopNamespace (outFolders); }
     HRESULT      SetPinnedToQuickAccess (HWND owner, const std::wstring & folder, bool pinned) override { return m_namespace.SetPinnedToQuickAccess (owner, folder, pinned); }
+    HRESULT      RemoveFromQuickAccess  (HWND owner, const std::wstring & folder) override { return m_namespace.RemoveFromQuickAccess (owner, folder); }
     bool         IsArchive              (const std::wstring & path) override { return m_namespace.IsArchive (path); }
     HRESULT      DeletePermanently      (HWND owner, const std::vector<std::wstring> & ids) override { return m_recycleBin.DeletePermanently (owner, ids); }
     HRESULT      DragItems              (const std::vector<std::wstring> & ids, DWORD allowedEffects, const DxuiIconImage * dragImage = nullptr) override { return m_transfers.DragItems (ids, allowedEffects, dragImage); }

@@ -21,6 +21,8 @@
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
 #include "Shell/CpuManager.h"
+#include "Shell/AcceleratorSlowdownGovernor.h"
+#include "Shell/TurboDisplayHold.h"
 #include "Shell/ShellInspectorHost.h"
 #include "Shell/MachineHost.h"
 #include "CommandLineOptions.h"
@@ -300,8 +302,11 @@ private:
     bool                 IsDiskInspectorWindow    (HWND hwnd) const;
     void                 ReleaseClosedInspectors  ();
 
-    //  Whether an enabled Disk II card is in a slot other than 6.
-    bool               HasOtherDiskController () const;
+    //  The image in one of the inspector host's drives, or empty, and whether
+    //  the drive is attached.
+    std::wstring       GetInspectorDrivePath    (int drive) const;
+    bool               IsInspectorDriveAttached (int drive) const;
+
     DxuiMessageResult  OnKeyDown              (WPARAM vk, LPARAM lParam) override;
     DxuiMessageResult  OnKeyUp                (WPARAM vk, LPARAM lParam) override;
 
@@ -379,6 +384,7 @@ private:
     void     SaveTrace                 () override;
     void     ConfigureNetworkCard      (const NetworkCardSettings & settings) override;
     void     HoldAppleKeysThroughReset (bool openApple, bool closedApple) override;
+    void     HoldEscapeThroughReset    () override;
     HRESULT  ConnectSerialPort         (int port, const std::string & device, const std::string & path) override;
     HRESULT  ConnectParallelPrinter    (int slot, bool attached) override;
     void     SetSerialCardSwitches     (const std::string & sw1, const std::string & sw2) override;
@@ -387,15 +393,20 @@ private:
     // the UI thread where the key state is valid. The strip, the toolbar and
     // the menu all come through here so a Ctrl-Open-Apple-Reset cold starts
     // from any of them.
-    void     RequestReset ();
+    void  RequestReset      ();
+    void  RequestPowerCycle ();
 
     // Engages or releases the fast-load override from the floppy and tape
     // governors.
-    void ApplyLoadTurbo ();
+    void  ApplyLoadTurbo            ();
+    void  UpdateAcceleratorSlowdown ();
 
     // Set while the SiderWare installer runs, from its restart until its
     // partitions are formatted, to run it at Maximum speed.
-    std::atomic<bool>  m_isInstallTurbo { false };
+    std::atomic<bool>              m_isInstallTurbo      { false };
+    AcceleratorSlowdownGovernor    m_slowdownGovernor;   // CPU thread only
+    TurboDisplayHold               m_turboDisplay;       // CPU thread only
+    Apple2cPlusAccelerator       * m_governedAccelerator = nullptr;   // the one m_slowdownGovernor was reset for
 
     void  OnCpuThreadStart       ();
     void  OnCpuThreadStop        ();
@@ -495,6 +506,8 @@ private:
     // `outNth` specify the drive's place on the //c Plus's disk port chain,
     // empty and -1 for a drive that can't be unplugged.
     void    ShowFloppyContextMenu     (const DeskDrive & drive, int x, int y);
+    void    AddSwapDiskRow            (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
+    void    AddSecondDiskIiRows       (const DeskDrive & drive, std::vector<DxuiPopupMenuItem> & items);
     void    FindPortDrive             (const DeskDrive & drive, std::string & outDevice, int & outNth) const;
     int     StorageDeviceAt           (int x, int y) const;
 

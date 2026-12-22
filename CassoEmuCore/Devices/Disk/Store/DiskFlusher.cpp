@@ -2,12 +2,14 @@
 
 #include "Devices/Disk/Store/DiskFlusher.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Store/BayFileAccess.h"
 #include "Devices/Disk/Store/DiskBayTable.h"
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Devices/Disk/Store/DiskStoreHooks.h"
 #include "Devices/Disk/Store/DiskStoreInterfaces.h"
 #include "Devices/Disk/Store/DiskStoreMessages.h"
+#include "Devices/Disk/WozRealSpeedTag.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
 
@@ -148,6 +150,7 @@ bool DiskFlusher::RescueOnTheWayOut (DiskBay & entry, const string & original)
     }
 
     entry.image->ClearDirty();
+    entry.image->SetSavedBytes (held);
     entry.image->NoteSaved();
 
     return true;
@@ -341,6 +344,7 @@ HRESULT DiskFlusher::FlushEntry (DiskBay & entry, FlushMoment moment)
     // must not repeat on every later eject or power cycle.
     entry.image->SetSourceCrcMismatch (false);
     entry.image->ClearDirty();
+    entry.image->SetSavedBytes (bytes);
     entry.image->NoteSaved();
 
     //  The file this store just wrote is a change to it, and without this the
@@ -392,10 +396,10 @@ Error:
 //
 //  SetImageWriteProtect
 //
-//  Change a mounted WOZ's write-protect flag in its backing file, by patching
-//  the one byte that holds it. The flag lives inside the file, so the change
-//  has to be written; the question is how much of the file gets rewritten to
-//  carry it. The answer here is one byte plus the header CRC.
+//  Change a mounted WOZ or 2IMG image's write-protect flag in its backing
+//  file, by patching the one byte that has it. The flag lives inside the file,
+//  so the change has to be written; the question is how much of the file is
+//  rewritten for it. The answer here is one byte, plus a WOZ's header CRC.
 //
 //  The path this replaces sent the flag through DiskImage::Serialize, the full
 //  rebuild-from-model writer. Everything that writer could not reproduce was
@@ -411,7 +415,8 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
 {
     HRESULT       hr        = S_OK;
     bool          bayOk     = false;
-    bool          isWoz     = false;
+    bool          hasFlag   = false;
+    bool          isTwoImg  = false;
     bool          hasPath   = false;
     bool          hasImage  = false;
     bool          isDamaged = false;
@@ -428,8 +433,9 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
         hasImage = (entry.mounted && entry.image != nullptr);
         CBREx (hasImage, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-        isWoz = (entry.format == DiskFormat::Woz);
-        CBRAEx (isWoz, E_INVALIDARG);
+        isTwoImg = entry.image->IsTwoImg();
+        hasFlag  = isTwoImg || entry.format == DiskFormat::Woz;
+        CBRAEx (hasFlag, E_INVALIDARG);
 
         hasPath = !entry.path.empty();
         CBR (hasPath);
@@ -451,7 +457,7 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
         hr = m_files.ReadImageFile (entry.path, bytes);
         CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr).c_str());
 
-        hr = WozLoader::SetWriteProtectFlag (bytes, writeProtected);
+        hr = isTwoImg ? TwoImgContainer::SetLocked (bytes, writeProtected) : WozLoader::SetWriteProtectFlag (bytes, writeProtected);
         CHRN (hr, DiskStoreMessages::FormatFlushLossMessage (entry.path, hr).c_str());
 
         if (m_hooks.flushSink)
@@ -481,6 +487,86 @@ HRESULT DiskFlusher::SetImageWriteProtect (int slot, int drive, bool writeProtec
         {
             entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
         }
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFlusher::SetImageRealSpeed
+//
+//  After the write, the bay's file identity is updated to match, as after a
+//  flush. A file already changed outside Casso is not written, since that
+//  would hide the change from the monitor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT DiskFlusher::SetImageRealSpeed (int slot, int drive, bool isRealSpeed)
+{
+    HRESULT        hr         = S_OK;
+    bool           bayOk      = false;
+    bool           isWritable = false;
+    bool           isCurrent  = false;
+    vector<Byte>   bytes;
+    WozMetadata    meta;
+    ImageIdentity  current;
+
+
+
+    bayOk = DiskBayTable::IsValidBay (slot, drive);
+    CBRAEx (bayOk, E_INVALIDARG);
+
+    {
+        DiskBay &  entry = m_bays.GetBay (slot, drive);
+
+        isWritable = entry.mounted && entry.image != nullptr && entry.format == DiskFormat::Woz && !entry.path.empty();
+        CBR (isWritable);
+
+        isWritable = !entry.image->IsWriteProtected();
+        CBR (isWritable);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            current   = m_files.ReadIdentity (entry.path);
+            isCurrent = entry.sharedState.GetIdentity().Matches (current);
+            CBR (isCurrent);
+        }
+
+        hr = m_files.ReadImageFile (entry.path, bytes);
+        CHR (hr);
+
+        hr = WozRealSpeedTag::Write (bytes, isRealSpeed);
+        CHR (hr);
+
+        if (m_hooks.flushSink)
+        {
+            hr = m_hooks.flushSink (entry.path, bytes);
+        }
+        else
+        {
+            hr = DiskFileCommit::WriteFileAtomically (entry.path, bytes);
+        }
+
+        CHR (hr);
+
+        if (entry.sharedState.GetIdentity().recorded)
+        {
+            entry.sharedState.SetIdentity (m_files.ReadIdentity (entry.path));
+        }
+
+        //  The next flush re-serializes the image, so the image needs the key
+        //  too.
+        meta = entry.image->GetWozMetadata();
+        hr   = WozRealSpeedTag::CopyCassTo (bytes, meta);
+        CHR (hr);
+
+        entry.image->SetWozMetadata (meta);
     }
 
 Error:

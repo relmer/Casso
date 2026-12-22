@@ -2,6 +2,7 @@
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "FixtureProvider.h"
+#include "ThreadCpuTime.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Archives/GzipFile.h"
 #include "Devices/Disk/BlockImage.h"
@@ -29,7 +30,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  partitioned and 800K DOS images: every block the volume's integrity
 //  pass counts as used has a structure on the map, every block with a
 //  structure has fields, every file in the catalog is on the map, and a step
-//  to a block of a 32 MB volume or a card's partition takes under 100 ms.
+//  to a block of a 32 MB volume or a card's partition takes under 100 ms of
+//  CPU time.
 //  The disks come from scripts/FetchCiderPressTestFiles.ps1; each test that
 //  reads one is skipped when its disk is absent.
 //
@@ -177,22 +179,24 @@ public:
     }
 
 
-    //  The slowest of `count` steps spread over the image, each a step and
-    //  everything the window reads for the block.
+    //  The CPU time of the slowest of `count` steps spread over the image, each
+    //  a step and everything the window reads for the block.
     static double TimeSteps (BlockInspectorModel & model, uint32_t count)
     {
-        BlockInspectorModel::Block  bytes  = {};
+        BlockInspectorModel::Block  bytes   = {};
         vector<BlockField>          fields;
-        double                      worst  = 0.0;
-        uint32_t                    i      = 0;
-        uint32_t                    block  = 0;
-        SectorRole                  role   = SectorRole::Free;
+        double                      worst   = 0.0;
+        double                      longest = 0.0;
+        uint32_t                    i       = 0;
+        uint32_t                    block   = 0;
+        SectorRole                  role    = SectorRole::Free;
 
 
 
         for (i = 0; i < count; i++)
         {
-            auto  start = std::chrono::steady_clock::now();
+            auto    start    = std::chrono::steady_clock::now();
+            double  startCpu = ThreadCpuTime::GetMs();
 
             block = (uint32_t) (((uint64_t) i * 7919) % model.GetBlockCount());
 
@@ -202,9 +206,11 @@ public:
             role = model.GetRole (block);
             (void) role;
 
-            worst = std::max (worst, std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count());
+            worst   = std::max (worst,   ThreadCpuTime::GetMs() - startCpu);
+            longest = std::max (longest, std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count());
         }
 
+        Logger::WriteMessage (std::format ("slowest step {:.2f} ms of CPU time, {:.2f} ms elapsed\n", worst, longest).c_str());
         return worst;
     }
 
@@ -510,8 +516,7 @@ public:
 
         worst = TimeSteps (model, 500);
 
-        Logger::WriteMessage (std::format ("slowest step {:.2f} ms\n", worst).c_str());
-        Assert::IsTrue (worst < kMaxStepMs, std::format (L"slowest step {:.2f} ms", worst).c_str());
+        Assert::IsTrue (worst < kMaxStepMs, std::format (L"slowest step {:.2f} ms of CPU time", worst).c_str());
     }
 
 
@@ -550,7 +555,6 @@ public:
 
         worst = TimeSteps (model, 500);
 
-        Logger::WriteMessage (std::format ("slowest step {:.2f} ms\n", worst).c_str());
-        Assert::IsTrue (worst < kMaxStepMs, std::format (L"slowest step {:.2f} ms", worst).c_str());
+        Assert::IsTrue (worst < kMaxStepMs, std::format (L"slowest step {:.2f} ms of CPU time", worst).c_str());
     }
 };

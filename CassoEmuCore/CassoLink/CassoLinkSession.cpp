@@ -1176,7 +1176,8 @@ void CassoLinkSession::SetState (LinkState state)
     if (state == LinkState::Ready && before != LinkState::Busy)
     {
         //  A new connection may be to another Apple, with other drives.
-        m_diskTransfer.m_revolutionMs = {};
+        m_diskTransfer.m_revolutionMs          = {};
+        m_diskTransfer.m_isTimedOnWrittenTrack = {};
 
         m_sink.OnActivity (std::format ("Connected to {}", TextEncoding::WideToNarrow (GetModelName().empty() ? std::wstring (L"the Apple") : GetModelName())));
     }

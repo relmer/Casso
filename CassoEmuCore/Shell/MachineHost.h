@@ -294,17 +294,26 @@ public:
     //  one would hold rather than the contents it just had.
     void  PowerCycle();
 
-    //  Points the slot 6 controller's drive at the image the disk store has
-    //  in that bay, or at the controller's own empty disk when the bay is
-    //  empty. The store's default bay-change sink; a shell that installs its
-    //  own sink calls this from it.
+    //  Points the drive's controller at the image the disk store has in that
+    //  bay, or at the controller's empty disk when the bay is empty. The
+    //  store's default bay-change sink; a shell that installs another sink
+    //  calls this from it.
     void  ConnectDiskToController (int slot, int drive);
 
-    //  The slot 6 Disk II card's 16-sector and 13-sector boot ROMs, and the
-    //  device on the bus with the card's ROM on a ][ or ][+, null where the
-    //  //e's MMU has it. Either ROM is empty when its file isn't installed.
-    //  Set by the machine build.
-    void  SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+    //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
+    //  one for slot 6, whichever slot its card is in, and a second card's for
+    //  its slot. Null for a slot without one.
+    class Disk2Controller *  FindDiskController (int slot) const;
+
+    //  Esc is down through the next reset or power cycle.
+    void  HoldEscapeThroughReset() noexcept { m_isEscapeHeld = true; }
+
+    //  A Disk II card's 16-sector and 13-sector boot ROMs, and the device on
+    //  the bus with the card's ROM on a ][ or ][+, null where the //e's MMU
+    //  has it. Either ROM is empty when its file isn't installed. Set by the
+    //  machine build.
+    void  AddDisk2Roms   (int cardSlot, std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+    void  ClearDisk2Roms ();
 
     static constexpr const char *  s_kDisk2Rom16 = "Disk2.rom";
     static constexpr const char *  s_kDisk2Rom13 = "Disk2_13Sector.rom";
@@ -339,8 +348,9 @@ public:
     //  card in `slot`, or for slot 0 the //c disk port's: the //c Plus's
     //  internal drive as drive 0, then the drives on the chain. Null for a
     //  slot or drive without one. Inserting or ejecting runs on the CPU thread.
-    class Sony35Drive *  FindFloppy35   (int slot, int drive);
-    HRESULT              EjectFloppy35  (int slot, int drive);
+    class Sony35Drive *  FindFloppy35           (int slot, int drive);
+    HRESULT              EjectFloppy35          (int slot, int drive);
+    void                 EjectFloppy35Elsewhere (int slot, int drive, const std::string & path);
 
     //  Every floppy insert goes through this, for either medium. A 5.25-inch
     //  failure sets outDiagnosis, a 3.5-inch one sets outError.
@@ -381,10 +391,22 @@ private:
     //  Power-on bytes the fill must not decide: the power-up byte and the
     //  monitor's random seed.
     void  ApplyPowerOnOverrides();
+    void  PressEscapeForReset  ();
+
+    //  A card's boot ROMs. `slot` is its drives' bay in the disk store.
+    struct Disk2Roms
+    {
+        int                 slot     = 0;
+        int                 cardSlot = 0;
+        std::vector<Byte>   rom16;
+        std::vector<Byte>   rom13;
+        class RomDevice   * device   = nullptr;
+        bool                is13     = false;
+    };
 
     //  The card's ROM to match the disk in drive 1: the 13-sector ROM for a
     //  13-sector disk, the 16-sector ROM for any other, when both are set.
-    void  MatchDisk2Rom();
+    void  MatchDisk2Rom (int slot);
 
     //  Puts `endpoint` on the port in place of whatever was there, closing
     //  the old bridge's stream. `bridge` is the endpoint when it is one.
@@ -448,6 +470,7 @@ private:
     // frame budget.
     std::unique_ptr<DiskImageStore>  m_diskStore;
     std::unique_ptr<MachineConfig>   m_config;
+    bool                             m_isEscapeHeld = false;
 
     // The recorder plugged into the cassette jacks. It is the owner's, not the
     // machine's, so it outlives every rebuild; each new cassette port is
@@ -465,12 +488,9 @@ private:
     WriteProtectProbe                 m_blockProbe;
     std::vector<std::wstring>         m_blockMediaProblems;
 
-    std::vector<Byte>                 m_disk2Rom16;
-    std::vector<Byte>                 m_disk2Rom13;
-    class RomDevice                 * m_disk2RomDevice = nullptr;
-    bool                              m_isDisk2Rom13   = false;
-    bool                              m_isBootPending  = false;
-    int                               m_onceBootSlot   = 0;
+    std::vector<Disk2Roms>            m_disk2Roms;
+    bool                              m_isBootPending = false;
+    int                               m_onceBootSlot  = 0;
     std::string                       m_stockImageFolder;
 
     std::wstring  m_currentMachineName;

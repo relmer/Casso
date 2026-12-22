@@ -57,6 +57,7 @@ public:
     virtual HRESULT  SwitchMachine             (const std::wstring & machineName)  = 0;
     virtual void     SoftReset                 ()                                  = 0;
     virtual void     HoldAppleKeysThroughReset (bool openApple, bool closedApple)  = 0;
+    virtual void     HoldEscapeThroughReset    ()                                  = 0;
     virtual void     PowerCycle                ()                                  = 0;
     virtual void     StepInstruction           ()                                  = 0;
     virtual void     SaveTrace                 ()                                  = 0;
@@ -98,7 +99,7 @@ public:
     virtual HRESULT  MountDisk                (int drive, const std::string & path)  = 0;
     virtual void     EjectDisk                (int drive)                            = 0;
     virtual void     SetDriveUserWriteProtect (int drive, bool wp)                   = 0;
-    virtual HRESULT  ToggleImageWriteProtect  (int drive)                            = 0;
+    virtual HRESULT  ToggleImageWriteProtect  (int slot, int drive)                  = 0;
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,

@@ -62,7 +62,7 @@ public:
     static constexpr DWORD         kPromptProbeWaitMs = 1500;
     static constexpr DWORD         kSpeedSliceMs      = 2000;   // each speed's turn while a line waits for a Ready at two
     HRESULT  StartWithBootstrap   (const CassoLinkSettings & settings, std::shared_ptr<LinkOperation> & outOperation);
-    HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0);
+    HRESULT  Connect              (std::stop_token stop, DWORD openAt = 0, DWORD tapeMs = 0);
     HRESULT  RunBootstrap         (std::stop_token stop, LinkOperation & operation);
     HRESULT  RunCassetteBootstrap (std::stop_token stop, LinkOperation & operation);
     HRESULT  OpenStream           (DWORD baud, std::stop_token stop);

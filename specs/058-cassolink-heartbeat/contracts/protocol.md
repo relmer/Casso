@@ -65,6 +65,10 @@ the wait that follows. It returns to `main`:
   program on the SOS interpreter, which has no shim, and a command the program
   doesn't have.
 
+Bit 3 of Ready's drive map is set while a Full Send's screen is up. A Hello and a
+Session screen without a session both clear it. After it connects, the PC sends
+the standard screen until a Ready has the bit clear, at most 5 times.
+
 A damaged packet at `main` is dropped without a Ready. The PC's timeout and
 resync recover it.
 
@@ -209,6 +213,12 @@ not count as a packet for this measure.
 | Eject | Ejects a drive that is already empty |
 | Wait for key, Wait for a disk or key | Draws the prompt again; a key whose Key packet was lost must be pressed again |
 | Load program, Exit | Not resent; Hello finds what is running |
+
+A raw track write can include a marker, a run of nibbles at another even
+quarter-track position. The program reads there for the marker, for about three
+turns at most, and then writes the track at an angle from it. The time is part of
+the 15 s worst case, and a second write looks for the marker again. A write
+without the marker found is reported by a done count of 2 in its Status.
 
 Measure track is a request of the measure module, which the PC loads before it
 when a track read or write has overwritten it. The SOS interpreter doesn't

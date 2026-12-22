@@ -132,6 +132,8 @@ public:
     std::atomic<int>                keyWaits        { 0 };
     std::atomic<bool>               quitPending     { false };
     std::atomic<bool>               fullSendPending { false };
+    std::atomic<bool>               fullSendScreen  { false };   // a Session screen marked active is up
+    std::atomic<int>                dropScreens     { 0 };       // Session screens to lose, as sent during a Ready
     //  A block device in slot 7, a SmartPort's unit 1, with blockDisk's
     //  blocks when it has any; and the module the host loaded, by its
     //  header's id and version.
@@ -638,7 +640,7 @@ private:
 
             if (line.hasRules ? isDue : !silent)
             {
-                SendPacket (line, CassoLinkCodec::kReady, appleIII ? MakeSosReady() : std::vector<Byte> { (Byte) (version & 0xFF), (Byte) (version >> 8), LinkProgram::kShimVersion, 0x03 });
+                SendPacket (line, CassoLinkCodec::kReady, appleIII ? MakeSosReady() : std::vector<Byte> { (Byte) (version & 0xFF), (Byte) (version >> 8), LinkProgram::kShimVersion, (Byte) (0x03 | (fullSendScreen ? LinkProgram::kReadyFullSend : 0)) });
             }
 
             silent      = false;
@@ -682,7 +684,8 @@ private:
 
                 case CassoLinkCodec::kHello:
                     hellos++;
-                    shimIdles += (version == 0) ? 1 : 0;
+                    shimIdles     += (version == 0) ? 1 : 0;
+                    fullSendScreen = fullSendScreen && !line.hasRules;   // a Hello ends a Full Send's session
                     line.stream.Advance (2);
                     break;
 
@@ -780,7 +783,16 @@ private:
                 {
                     std::lock_guard<std::mutex>  guard (lock);
 
+                    if (dropScreens > 0)
+                    {
+                        dropScreens--;
+                        dropped++;
+                        isDue = false;
+                        break;
+                    }
+
                     screens.push_back (packet.payload);
+                    fullSendScreen = !packet.payload.empty() && packet.payload[0] != 0;
                     break;
                 }
 

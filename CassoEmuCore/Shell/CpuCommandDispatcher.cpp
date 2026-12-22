@@ -48,12 +48,22 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
             // state moves around the click.
             targets.machine.HoldAppleKeysThroughReset (cmd.payload.find ("open")   != std::string::npos,
                                                        cmd.payload.find ("closed") != std::string::npos);
+            if (cmd.payload.find ("escape") != std::string::npos)
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
             targets.machine.CancelInstall();
             targets.disks.RemountDisks();
             targets.machine.SoftReset();
             break;
 
         case IDM_MACHINE_POWERCYCLE:
+            if (cmd.payload == "escape")
+            {
+                targets.machine.HoldEscapeThroughReset();
+            }
+
             targets.machine.CancelInstall();
             targets.machine.PowerCycle();
             targets.disks.RemountDisks();
@@ -107,7 +117,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-            hr = targets.disks.ToggleImageWriteProtect ((cmd.id == IDM_DISK_WP1) ? 0 : 1);
+            // The payload is a second Disk II card's slot, empty for slot 6.
+            hr = targets.disks.ToggleImageWriteProtect (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_WP1) ? 0 : 1);
             IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 

@@ -13,6 +13,7 @@ the modern conveniences are opt-in.
 - [Assembler flags](#assembler-flags)
 - [Output formats](#output-formats)
 - [Running code](#running-code)
+- [Disassembling](#disassembling)
 - [One source, one image](#one-source-one-image)
 - [Language reference](#language-reference)
 - [Examples](#examples)
@@ -30,6 +31,7 @@ CassoCli merlin <source> [flags]       assemble Merlin syntax
 CassoCli run <binary> [opts]           run a binary
 CassoCli run <source> --as65|--merlin [opts]
                                        assemble under the named dialect, then run
+CassoCli disasm <binary> [opts]        disassemble a binary to as65 or Merlin source
 CassoCli --help | -?
 CassoCli --version
 ```
@@ -263,6 +265,78 @@ change what is assembled. The rest describe a file `run` never writes.
 | `-v` | Verbose: what was assembled or loaded, the entry point, the stop reason, the cycle count, and the final register file. On stderr. |
 
 Addresses accept `$8000` or `0x8000`.
+
+---
+
+## Disassembling
+
+`disasm` turns a 6502 binary into source that `as65` or `merlin` assembles to
+the same bytes:
+
+```
+CassoCli disk get mydisk.dsk PROG --out prog.bin
+CassoCli disasm prog.bin --org 6000 --out prog.a65
+CassoCli as65 prog.a65 -o prog2.bin
+```
+
+Code is followed from the first byte through branches, jumps and calls. Every
+byte that isn't code is a `.byte`, or a `DFB` in Merlin source. Before writing
+the source, `disasm` assembles it and compares the result to the input, and writes nothing if they
+differ.
+
+| Option | Meaning |
+|---|---|
+| `--org <addr>` | The address the file loads at. Not needed for a file with a DOS 3.3 header, whose address is used and whose header is left out of the source. With `--org`, the whole file is the program. |
+| `--out <file>` | Write the source to a file instead of standard output. |
+| `--as65` | Write as65 source. This is the default. |
+| `--merlin` | Write Merlin source. |
+| `-x` | Disassemble 65C02 code. Assemble as65 source with `as65 -x`. Merlin source selects the 65C02 with `XC`. |
+| `--entry <addr>` | Another address where code starts. Can be repeated. |
+| `--data <first>-<last>` | Addresses that are data, both ends included. Can be repeated. |
+| `--label <name>=<addr>` | The label for an address. It is an equate for an address outside the program. Can be repeated. |
+| `--trace <file>` | A CPU trace file from Casso. The instructions in it are code. |
+
+Addresses are hexadecimal, with or without a leading `$`.
+
+**Jumps it can't follow are listed.** The destination of `JMP ($03F2)` is in
+memory, and an `RTS` after a `PHA` goes to an address the program pushed. Each
+one is listed at the top of the source and on stderr, and the table it uses is
+data:
+
+```
+; Jumps not followed:
+;   $600A  RTS to an address the program pushed
+```
+
+Add the destinations with `--entry`, or get them from a trace: start Casso with
+`--trace`, run the program, choose **Debug > Save CPU trace**, and pass the file
+it writes to the desktop with `--trace`. The list then includes the addresses
+each jump went to.
+
+**Undocumented opcodes are data with the instruction in a comment**, since
+neither assembler has mnemonics for them:
+
+```
+        .byte $A7,$12                         ; LAX $12 (undocumented)
+```
+
+So is a documented instruction that the assembler would assemble to different
+bytes, such as `LDA $0012` with a two-byte address, which it shortens to `LDA $12`.
+
+With `--merlin`, the same program is written the way Merlin source is, with each
+label at the start of its instruction's line:
+
+```
+COUT     =     $FDED
+
+         ORG   $6000
+
+START    LDA   #$C1
+         JSR   COUT
+         RTS
+```
+
+The exit code is 0 when the source was written and 2 when it wasn't.
 
 ---
 

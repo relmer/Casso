@@ -453,6 +453,7 @@ HRESULT CassoLinkHost::WriteRawTrack (Byte drive, Byte position, const RawWriteS
     CBRAEx (valid, E_INVALIDARG);
 
     request = { drive, position, (Byte) (count & 0xFF), (Byte) (count >> 8), percents[0], percents[1] };
+    request.resize (kRawRequestBytes, 0);
 
     hr = SendStreamRequest (CassoLinkCodec::kWriteRawTrack, request, moduleStream, std::format ("track {}'s bits", position / 4.0), outStatus, kRawPieceBytes);
     CHR (hr);
@@ -475,7 +476,7 @@ HRESULT CassoLinkHost::WriteRawPass (Byte drive, const RawWritePass & pass, std:
 {
     HRESULT            hr      = S_OK;
     std::vector<Byte>  request;
-    bool               valid   = pass.position >= 0 && pass.position < CassoLinkCodec::kQuarterTracks && pass.count > 0 && pass.stream.size() == 2 * RawWriteStream::kMaxBytes;
+    bool               valid   = pass.position >= 0 && pass.position < CassoLinkCodec::kQuarterTracks && pass.count > 0 && pass.stream.size() == 2 * RawWriteStream::kMaxBytes && pass.marker.size() <= kRawMarkerMax;
 
 
 
@@ -483,6 +484,17 @@ HRESULT CassoLinkHost::WriteRawPass (Byte drive, const RawWritePass & pass, std:
     CBRAEx (valid, E_INVALIDARG);
 
     request = { drive, (Byte) pass.position, (Byte) (pass.count & 0xFF), (Byte) (pass.count >> 8), percents[0], percents[1] };
+
+    //  A marker's length, its position, and its nibbles; 0 for none.
+    request.resize (kRawRequestBytes, 0);
+
+    if (pass.markerPosition >= 0)
+    {
+        request[kRawMarkerAt]     = (Byte) pass.marker.size();
+        request[kRawMarkerAt + 1] = (Byte) pass.markerPosition;
+
+        std::copy (pass.marker.begin(), pass.marker.end(), request.begin() + kRawMarkerAt + 2);
+    }
 
     hr = SendStreamRequest (CassoLinkCodec::kWriteRawTrack, request, pass.stream, std::format ("the arcs from track {}", pass.position / 4.0), outStatus, kRawPieceBytes);
     CHR (hr);

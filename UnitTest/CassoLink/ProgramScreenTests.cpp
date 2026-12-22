@@ -43,6 +43,7 @@ public:
     static constexpr int  kRowHistoryTitle = 14;
     static constexpr int  kRowHistory1     = 15;
     static constexpr int  kRowHistory2     = 16;
+    static constexpr int  kRowKeys         = 23;
 
     static std::vector<Byte>  Dos33()
     {
@@ -279,5 +280,41 @@ public:
         rig.host->SetProgress (0, 0);
         AssertSucceeded (rig.host->SendSessionScreen (false, 0, {}));
         AssertRow (rig, kRowBar2, "", L"after the session");
+    }
+
+    //  A PC that connects while the Apple waits at a Full Send's pause, as when
+    //  CE closes there, returns it to the standard screen, and its Ready
+    //  reports the change.
+    TEST_METHOD (APCThatConnectsAtAFullSendsPause_EndsIt)
+    {
+        static constexpr uint64_t  kWaitCycles = 3 * 1'020'484;
+        ProgramRig                 rig ({}, Dos33());
+        const Byte                 prompt[] = { CassoLinkCodec::kWaitKeys, 0xC9, 0xCE, 0 };
+        std::vector<Byte>          packet;
+        std::string                keys;
+        std::string                head;
+
+
+
+        AssertSucceeded (rig.host->SetSpeed (kFastControl));
+        AssertSucceeded (rig.host->SendSessionScreen (true, 0, { "Full Send", "Sent 21   Dup 2   Bad 2" }));
+        rig.machine.RunCycles (kSettleCycles);
+
+        //  A Wait for key from the first CE, which closes before a key is pressed.
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kWaitForKey, prompt, packet));
+        AssertSucceeded (rig.stream->Write (packet.data(), packet.size()));
+        rig.machine.RunCycles (kWaitCycles);
+
+        rig.host = std::make_unique<CassoLinkHost> (rig.stream, rig.folder, [] () { return std::array<Byte, 4> {}; });
+
+        AssertSucceeded (rig.host->SetColumns (true));
+        Assert::AreEqual (S_OK, rig.host->ClearSessionScreen(), L"a Ready reports the standard screen");
+        rig.machine.RunCycles (kSettleCycles);
+
+        keys = TextScreenScraper::Scrape (rig.machine)[(size_t) kRowKeys];
+        head = TextScreenScraper::Scrape (rig.machine)[(size_t) kRowHistoryTitle];
+
+        Assert::IsTrue (keys.find ("F: Full Send") != std::string::npos, TextEncoding::NarrowToWide ("the keys after the PC connects: " + keys).c_str());
+        Assert::IsTrue (head.find ("History:") != std::string::npos, TextEncoding::NarrowToWide ("the history's title: " + head).c_str());
     }
 };

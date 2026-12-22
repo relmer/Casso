@@ -743,7 +743,7 @@ void WindowCommandManager::OnMachineCommand (int id)
 
         case IDM_MACHINE_POWERCYCLE:
         {
-            m_shell.PostCommand (static_cast<WORD> (id));
+            m_shell.RequestPowerCycle();
             break;
         }
 
@@ -943,12 +943,10 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
-        // Either one changes what is on the desk and how much room the scene
-        // has, so the scene is reset to frame it, as Ctrl+0 does.
+        // The setter posts the Ctrl+0 reset.
         case IDM_VIEW_AUTOHIDE_DRIVES:
         {
             m_shell.m_chrome->SetAutoHideDrives (!m_shell.m_settings->GetPrefs().autoHideDrives);
-            m_shell.m_scene->ResetSceneView();
             break;
         }
 
@@ -962,6 +960,7 @@ void WindowCommandManager::OnViewCommand (int id)
             break;
         }
 
+        // The setter posts the Ctrl+0 reset.
         case IDM_VIEW_MONITOR_FRAME:
         {
             m_shell.m_chrome->SetCrtMonitorEnabled (!m_shell.m_settings->GetPrefs().crtMonitor);
@@ -1547,7 +1546,7 @@ void WindowCommandManager::OnDiskCommand (int id)
             // Stays on the UI thread: the flow opens Dxui modals.
             if (target.IsDiskIi())
             {
-                m_shell.m_disks->RunSalvageFlow (drive);
+                m_shell.m_disks->RunSalvageFlow (6, drive);
             }
 
             break;

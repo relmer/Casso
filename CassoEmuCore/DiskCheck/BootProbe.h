@@ -5,6 +5,7 @@
 #include "Devices/Disk/DiskImage.h"
 
 class MachineBuilder;
+struct CpuTraceStep;
 class MachineHost;
 struct MachineConfig;
 
@@ -28,6 +29,7 @@ enum class BootVerdict
     Booted,
     DidNotBoot,
     NotBootable,
+    NotTested,                                        // the disk is for a machine or card Casso doesn't emulate; the reason indicates which
 };
 
 struct BootReport
@@ -60,10 +62,14 @@ struct BootReport
 //  the motor on and the head moving. Booted as well: at the limit, a screen
 //  that isn't blank with the motor off for most of that long. Did not
 //  boot: the screen is as it was when the drive started, at the limit; or
-//  the machine is at the monitor's prompt, or at BASIC's after an error.
-//  Not bootable: the screen has ProDOS's message that it found no system
-//  file. Any other end is unclear. The run ends once booted has been true
-//  for bootedSlices slices.
+//  the machine is at the monitor's prompt, or at BASIC's after an error;
+//  or the trace at the end has direct evidence of a crash. Not bootable:
+//  the screen has ProDOS's message that it found no system file. Not
+//  tested: the screen has a GS/OS or CP/M loader's message that the Apple
+//  IIgs or the Z-80 card it needs isn't there, for a disk that
+//  UnemulatedHardware couldn't read. Any other end, such as a short loop
+//  with no I/O, is unclear. The run ends once booted has been true for
+//  bootedSlices slices.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -76,6 +82,8 @@ public:
         int       slices        = 120;
         int       settledSlices = 20;
         int       bootedSlices  = 60;
+        int       endedSlices   = 3;
+        bool      isBackground  = false;
     };
 
     //  One slice's sample.
@@ -105,7 +113,27 @@ public:
         //  not in one such range is read an instruction at a time.
         std::vector<Word>         endPcs;
         std::vector<Byte>         loopBytes;
+
+        //  Over the run that samples endPcs: reads and writes of the soft
+        //  switches and writes to the slots' space, and writes that change a
+        //  displayed byte.
+        uint64_t                  endIoAccesses  = 0;
+        uint64_t                  endVideoWrites = 0;
+
+        //  Over the same run: the instructions, those in zero page, the
+        //  stack or the text page, the times the stack pointer wrapped, the
+        //  undocumented opcodes, and the entries to a slot's boot ROM at
+        //  $Cn00.
+        uint64_t                  endSteps          = 0;
+        uint64_t                  endWildSteps      = 0;
+        uint64_t                  endStackWraps     = 0;
+        uint64_t                  endUndocumented   = 0;
+        uint64_t                  endBootRomEntries = 0;
     };
+
+    //  Called after each slice with the machine, the samples so far and the
+    //  slice's frame. A harness records the boot through it.
+    using SliceFn = std::function<void (MachineHost & host, const Trace & trace, const std::vector<uint32_t> & frame)>;
 
     static constexpr int  kDiskSlot  = 6;
     static constexpr int  kDiskDrive = 0;      // drive 1, as the disk store counts from 0
@@ -116,6 +144,8 @@ public:
     static constexpr int  kEndPcs    = 256;
     static constexpr int  kEndCycles = 997;    // between two of them, a prime so a loop's period doesn't hide its instructions
 
+    static constexpr size_t  kEndTrace = 131072;   // instructions traced while they are sampled, more than run
+
     //  The image mounted on the machine, which is power cycled first, then
     //  run to a verdict. The machine is the caller's, built by the builder.
     //  With a stop flag, the boot ends with E_ABORT once the flag is set,
@@ -123,7 +153,7 @@ public:
     //  A 3.5-inch image goes in the machine's internal 3.5-inch drive, as
     //  the //c Plus has, and every other in slot 6, drive 1.
     static HRESULT      Probe (MachineHost & host, MachineBuilder & builder, const std::vector<Byte> & image, DiskFormat format, const Limits & limits, BootReport & outReport,
-                               const std::atomic<bool> * stop = nullptr);
+                               const std::atomic<bool> * stop = nullptr, const SliceFn & onSlice = SliceFn());
 
     //  Whether an image is of a 3.5-inch disk: an 800K or 400K sector
     //  image, or a WOZ whose disk type is 3.5-inch.
@@ -138,11 +168,27 @@ public:
 
     static BootVerdict  Judge (const Trace & trace, const Limits & limits, std::string & outReason);
 
-    //  Whether the program is in a short loop with no reference to the
-    //  I/O space, $C000 to $C0FF, so with no key, button or paddle read
-    //  and no sound, as a program that jumped into data is. A loop in
-    //  ROM, as the monitor's wait for a key is, isn't one.
+    //  Whether the program is in a short loop that didn't access I/O or
+    //  write to the screen at the end, so with no key, button or paddle
+    //  read and no sound, as a program that jumped into data is.
     static bool  IsStuck  (const Trace & trace);
+
+    //  Whether the program, given a key at the end of the run, read it and
+    //  then changed the screen or left its loop.
+    static bool  DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace);
+
+    //  Counts the signs of a crash in the traced instructions into the
+    //  trace's end counts. isLegal is false for an undocumented
+    //  opcode that real code rarely has.
+    static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
+
+    //  Whether the end counts are direct evidence of a crash, with the
+    //  reason as a sentence.
+    static bool  HasCrashed (const Trace & trace, std::string & outReason);
+
+    //  Whether the program ended in a jump or branch to itself, as a
+    //  program that has finished does.
+    static bool  IsHalted (const Trace & trace);
     static void  ReadLoop (MachineHost & host, const Limits & limits, Trace & ioTrace);
 
     //  The loop's instructions, as ReadLoop reads them when the loop is
@@ -153,6 +199,13 @@ public:
     //  Whether the samples so far are a boot: the screen differs from the
     //  one at driveStarted, and the motor was off for settledSlices.
     static bool         IsSettled    (const Trace & trace, const Limits & limits);
+
+    //  Whether the boot so far has ended at the message shown after a failed
+    //  boot, such as a monitor or BASIC prompt or a DOS error, and the drive's
+    //  motor is off. outReason is the message's reason, so a caller can require the
+    //  same one for several slices.
+    static bool         HasEndedAtMessage (MachineHost & host, const Trace & trace, const std::vector<uint32_t> & frame, const Limits & limits, std::string & outReason);
+
     static bool         IsHeadAtRest (const Trace & trace, const Limits & limits);
 
     //  Whether the motor was off for more than half the last settledSlices
@@ -166,7 +219,7 @@ public:
     static bool         IsBlank      (const std::vector<std::string> & rows, bool isTextMode, const std::vector<uint32_t> & frame);
 
     //  The verdict as the manifest has it: booted, did-not-boot,
-    //  not-bootable or unclear.
+    //  not-bootable, not-tested or unclear.
     static const char * GetVerdictName (BootVerdict verdict);
 
     //  The machine's screen as Casso draws it on a color monitor.
@@ -180,9 +233,17 @@ public:
     //  boots to BASIC has DOS 3.3 or BASIC.SYSTEM, which set $3D0.
     static bool         IsBarePrompt (const Trace & trace);
 
+    //  A not-tested verdict's reasons.
+    static constexpr const char *  kpszNoApple3 = "Apple /// not available";
+    static constexpr const char *  kpszNoIIgs   = "Apple IIgs not available";
+    static constexpr const char *  kpszNoZ80    = "Z-80 card not available";
+
 private:
-    static uint64_t     HashFrame (const std::vector<uint32_t> & frame);
-    static bool         HasRow    (const std::vector<std::string> & rows, std::string_view text);
+    static uint64_t     HashFrame       (const std::vector<uint32_t> & frame);
+    static bool         HasRow          (const std::vector<std::string> & rows, std::string_view text);
+    static bool         HasMonitorError (const std::vector<std::string> & rows);
+
+    static constexpr const char *  s_kpszNothingAppeared = "Nothing appeared on the screen after the disk began to load.";
 
     static constexpr Word  s_kDosVector = 0x03D0;
     static constexpr Byte  s_kJmp       = 0x4C;

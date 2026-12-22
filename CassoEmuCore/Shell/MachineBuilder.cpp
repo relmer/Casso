@@ -45,8 +45,10 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/SscSwitches.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
@@ -445,7 +447,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     // Slot devices and slot ROMs. The last machine's Disk II ROMs go with its
     // devices.
-    m_host.SetDisk2Roms ({}, {}, nullptr);
+    m_host.ClearDisk2Roms();
 
     for (const auto & slot : config.slots)
     {
@@ -488,6 +490,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 {
                     WireSuperSerialCard (slot, *static_cast<SuperSerialCard *> (raw));
                 }
+                else if (slot.device == kpszMemoryExpansionDevice)
+                {
+                    WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
+                }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireAppleScsiCard (slot, *static_cast<AppleScsiCard *> (raw));
@@ -511,41 +517,15 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             }
         }
 
-        // The parallel printer card ships embedded firmware (no rom file), so
-        // its slot ROM is installed here from the checked-in byte array rather
-        // than loaded from disk.
+        // These cards' firmware is Casso's, so their slot ROM is installed from
+        // bytes in the program rather than from a ROM file.
         if (slot.device == kpszParallelPrinterDevice)
         {
-            std::vector<Byte>  firmware (s_kParallelFirmwareBytes,
-                                         s_kParallelFirmwareBytes + sizeof (s_kParallelFirmwareBytes));
-
-            if (m_host.GetMmu() != nullptr)
-            {
-                // //e: the MMU's $C100-$CFFF router owns the page (INTCXROM /
-                // SLOTCXROM switching) and pads the short firmware to a full
-                // page with the floating-bus byte.
-                m_host.GetMmu()->AttachSlotRom (slot.slot, std::move (firmware));
-            }
-            else
-            {
-                // ][/][+: no INTCXROM router, so the firmware is bus-resident at
-                // $Cs00 exactly like the disk-ii slot ROM -- WITHOUT this the card
-                // is present but PR#s jumps into an empty page and nothing prints.
-                // Pad the short firmware to a full page with the floating-bus byte
-                // so the RomDevice spans the whole $Cs00-$CsFF page.
-                constexpr Byte   kFloatFill = 0xFF;
-
-                Word   romStart = static_cast<Word> (0xC000 + slot.slot * 0x100);
-                Word   romEnd   = static_cast<Word> (romStart + 0xFF);
-
-                firmware.resize (0x100, kFloatFill);
-
-                auto device = RomDevice::CreateFromData (romStart, romEnd,
-                                                         firmware.data(), firmware.size());
-
-                m_host.GetMemoryBus().AddDevice (device.get());
-                m_host.GetOwnedDevices().push_back (std::move (device));
-            }
+            InstallSlotFirmware (slot.slot, std::vector<Byte> (std::begin (s_kParallelFirmwareBytes), std::end (s_kParallelFirmwareBytes)));
+        }
+        else if (slot.device == kpszThunderClockDevice)
+        {
+            InstallSlotFirmware (slot.slot, ThunderClockCard::GetFirmware());
         }
 
         // Slot ROM at $Cs00-$CsFF
@@ -585,7 +565,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 m_host.GetMemoryBus().AddDevice (device.get());
             }
 
-            if (slot.slot == 6 && slot.device == kpszDiskIiDevice)
+            if (slot.device == kpszDiskIiDevice)
             {
                 WireDisk2Roms (*static_cast<RomDevice *> (device.get()), slot);
             }
@@ -615,14 +595,14 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             StorageCardWiring (*this, m_host, m_services).WireApple2cPlusDrives (*port);
 
             // 5.25-inch drives at the end of the disk port's chain are a
-            // Disk II controller's, in IWM mode at $C0E0, with the port as
-            // its hook.
+            // Disk II controller's, in IWM mode at $C0E0. The port has the
+            // IWM, and the controller's drives are its 5.25-inch drives.
             if (port->GetFloppyCount() > 0)
             {
                 auto floppies = std::make_unique<Disk2Controller> (6);
 
                 floppies->SetIwmMode (true);
-                floppies->SetPortHook (port.get());
+                floppies->SetPort (port.get());
                 m_host.GetMemoryBus().AddDevice (floppies.get());
                 m_host.GetOwnedDevices().push_back (std::move (floppies));
             }
@@ -719,12 +699,28 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
 
         AttachSerialDevices (config);
+
+        // The //c's memory expansion, at slot 4's $C0C0. The internal ROM has
+        // its firmware, so only the registers are added.
+        if (config.memoryExpansionKB > 0)
+        {
+            HRESULT                               hrMemory = S_OK;
+            std::string                           errors;
+            std::unique_ptr<MemoryExpansionCard>  memory   = std::make_unique<MemoryExpansionCard> (
+                MemoryExpansionCard::kApple2cSlot, MemoryExpansionCard::Form::BuiltIn, m_host.GetMemoryBus());
+
+            hrMemory = memory->SetMemory (config.memoryExpansionKB, errors);
+            IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+            m_host.GetMemoryBus().AddDevice (memory.get());
+            m_host.GetOwnedDevices().push_back (std::move (memory));
+        }
     }
 
     // Cache Disk2Controller pointer for the status-bar drive activity
-    // indicator and the disk store: slot 6's, else the first one found. A
-    // second card in slot 5 is built ahead of slot 6, so the first one found
-    // is not always slot 6's.
+    // indicator and the disk store's bay 6: slot 6's, else the first one
+    // found. A second card in slot 5 is built ahead of slot 6, so the first
+    // one found is not always slot 6's.
     m_host.GetRefs().diskController = nullptr;
     for (auto & dev : m_host.GetOwnedDevices())
     {
@@ -824,6 +820,8 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             m_host.GetRefs().diskController->SetAudioSink ((*m_services.diskAudioSources)[0].get());
         }
 
+        WireSecondDiskAudio();
+
         StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
     }
 
@@ -839,13 +837,106 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         StartPrinterDrain (m_host, m_services.printerWorker, m_services.printerAutoOpenActivity);
     }
 
-    // Mockingboard wiring. Cache the card (if the active config installs
-    // one), attach both VIA timer-IRQ sources to the shared controller,
-    // and register the two PSG audio sources (PSG #1 hard-left, PSG #2
-    // hard-right) with the dedicated Mockingboard mixer. The card owns
-    // the sources; the mixer holds borrowed pointers, dropped on the next
-    // teardown.
-    m_host.GetRefs().mockingboard = nullptr;
+    hr = WireMockingboards();
+    CHR (hr);
+
+    hr = WireUthernet (config);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireSecondDiskAudio
+//
+//  A source for each Disk II card after the main one, for both of its drives.
+//  They follow the main card's drive sources in the list, in the order of
+//  MachineRefs::diskControllers. With a source each, one card's motor
+//  stopping doesn't silence the other's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireSecondDiskAudio()
+{
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
+    {
+        std::unique_ptr<Disk2AudioSource>  source;
+
+
+
+        if (controller == m_host.GetRefs().diskController)
+        {
+            continue;
+        }
+
+        source = std::make_unique<Disk2AudioSource>();
+        source->SetPan (DriveAudioMixer::kSpeakerCenter, DriveAudioMixer::kSpeakerCenter);
+        m_services.driveAudioMixer->RegisterSource (source.get());
+
+        if (m_services.driveMotorVolume != nullptr)
+        {
+            source->SetVolumes (*m_services.driveMotorVolume, *m_services.driveHeadVolume, *m_services.driveDoorVolume);
+        }
+
+        controller->SetAudioSink (source.get());
+        m_services.diskAudioSources->push_back (std::move (source));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::IsOtherDiskMotorOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineBuilder::IsOtherDiskMotorOn (const Disk2Controller * controller) const
+{
+    const std::vector<Disk2Controller *> & all = m_host.GetRefs().diskControllers;
+
+
+
+    return std::any_of (all.begin(), all.end(), [controller] (const Disk2Controller * other) { return other != controller && other->IsMotorOn(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireMockingboards
+//
+//  Attaches each Mockingboard's two VIA timer interrupts to the shared
+//  controller, and registers its two PSG audio sources (PSG #1 hard left, PSG
+//  #2 hard right) and its voice source with the Mockingboard mixer. The mixer
+//  has pointers to the cards' sources, which are dropped on the next teardown.
+//
+//  On the //e the Apple2eMmu's CxxxRomRouter owns $C100-$CFFF, so a bus device
+//  at $Cn00 would be shadowed. Each card is registered as its slot's active
+//  I/O device, and the router delegates that page to it (INTCXROM=0). On the
+//  ][ and ][+ there is no MMU and the card is bus-resident.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineBuilder::WireMockingboards()
+{
+    HRESULT       hr   = S_OK;
+    MachineRefs & refs = m_host.GetRefs();
+
+
+
+    refs.mockingboard = nullptr;
+    refs.mockingboards.clear();
 
     if (m_services.mockingboardAudioMixer != nullptr)
     {
@@ -858,51 +949,39 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
         if (mb != nullptr)
         {
-            m_host.GetRefs().mockingboard = mb;
-            break;
+            refs.mockingboards.push_back (mb);
         }
     }
 
-    if (m_host.GetRefs().mockingboard != nullptr)
+    for (MockingboardCard * mb : refs.mockingboards)
     {
-        hr = m_host.GetRefs().mockingboard->AttachInterruptController (&m_host.GetInterruptController());
+        hr = mb->AttachInterruptController (&m_host.GetInterruptController());
         CHR (hr);
 
         if (m_services.mockingboardAudioMixer != nullptr)
         {
-            m_services.mockingboardAudioMixer->RegisterSource (m_host.GetRefs().mockingboard->GetAudioSource (0));
-            m_services.mockingboardAudioMixer->RegisterSource (m_host.GetRefs().mockingboard->GetAudioSource (1));
+            m_services.mockingboardAudioMixer->RegisterSource (mb->GetAudioSource (0));
+            m_services.mockingboardAudioMixer->RegisterSource (mb->GetAudioSource (1));
 
-            // The sound+speech variant adds its center-panned voice source;
-            // the sound-only card has no chip and the source stays silent
-            // anyway.
-            if (m_host.GetRefs().mockingboard->GetSpeech() != nullptr)
+            // Only the sound and speech card has a speech chip.
+            if (mb->GetSpeech() != nullptr)
             {
-                m_services.mockingboardAudioMixer->RegisterSource (
-                    m_host.GetRefs().mockingboard->GetSpeechAudioSource());
+                m_services.mockingboardAudioMixer->RegisterSource (mb->GetSpeechAudioSource());
             }
         }
 
         if (m_services.wasapiAudio != nullptr)
         {
-            m_host.GetRefs().mockingboard->SetSampleRate (m_services.wasapiAudio->GetSampleRate());
+            mb->SetSampleRate (m_services.wasapiAudio->GetSampleRate());
         }
 
-        // On the //e the Apple2eMmu's CxxxRomRouter owns $C100-$CFFF, so a
-        // bus device at $Cn00 would be shadowed. Register the card as the
-        // slot's active I/O device so the router delegates that page to it
-        // (INTCXROM=0). On ][/][+ there is no MMU and the card is
-        // bus-resident.
         if (m_host.GetMmu() != nullptr)
         {
-            m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (
-                m_host.GetRefs().mockingboard->GetSlot(),
-                m_host.GetRefs().mockingboard);
+            m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (mb->GetSlot(), mb);
         }
     }
 
-    hr = WireUthernet (config);
-    CHR (hr);
+    refs.mockingboard = refs.mockingboards.empty() ? nullptr : refs.mockingboards.front();
 
 Error:
     return hr;
@@ -1302,13 +1381,14 @@ void MachineBuilder::WireBankedRom()
         //  13-sector disk swaps in over it.
         if (!m_host.GetConfig().builtInDisk2Rom13Path.empty())
         {
-            std::vector<Byte>  rom16 = m_host.GetApple2cRomBank()->GetMainBankPage (0xC600);
+            constexpr int      kDiskSlot = 6;
+            std::vector<Byte>  rom16     = m_host.GetApple2cRomBank()->GetMainBankPage (0xC600);
             std::vector<Byte>  rom13;
-            HRESULT            hr13  = ReadRomFileBytes (m_host.GetConfig().builtInDisk2Rom13Path, rom13);
+            HRESULT            hr13      = ReadRomFileBytes (m_host.GetConfig().builtInDisk2Rom13Path, rom13);
 
             if (SUCCEEDED (hr13) && rom13.size() == rom16.size())
             {
-                m_host.SetDisk2Roms (std::move (rom16), std::move (rom13), nullptr);
+                m_host.AddDisk2Roms (kDiskSlot, std::move (rom16), std::move (rom13), nullptr);
             }
         }
     }
@@ -1796,17 +1876,24 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         m_host.SetAccelerator (std::make_unique<Apple2cPlusAccelerator> (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed));
     }
 
-    if (m_host.GetRefs().diskController != nullptr)
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
     {
-        m_host.GetRefs().diskController->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr());
+        controller->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
 
         // Motor-idle auto-flush: when the drive spins down (operation done),
         // persist dirty images so writes survive a crash / kill before the
         // next eject or exit. The callback fires on the CPU thread inside
         // Tick, which owns the disk writes, so it races nothing; FlushAll
         // skips clean images and the flush-error reporter surfaces failures.
-        m_host.GetRefs().diskController->SetMotorOffFlushCallback ([this] ()
+        // A second card's motor may be running with a sector half written, so
+        // the flush is done when the last motor stops.
+        controller->SetMotorOffFlushCallback ([this, controller] ()
         {
+            if (IsOtherDiskMotorOn (controller))
+            {
+                return;
+            }
+
             m_host.GetDiskStore().GetFlusher().FlushAll();
 
             // The disk has just stopped, so this is the quietest moment there
@@ -1828,9 +1915,12 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         //  is what has to carry the guarantee on its own.
         if (!m_services.IsImageWatchDisabled())
         {
-            m_host.GetRefs().diskController->SetIdleCallback ([this] ()
+            controller->SetIdleCallback ([this, controller] ()
             {
-                m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+                if (!IsOtherDiskMotorOn (controller))
+                {
+                    m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+                }
             });
         }
 
@@ -2123,6 +2213,45 @@ void MachineBuilder::SelectVideoMode()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InstallSlotFirmware
+//
+//  Puts a card's firmware in its slot's ROM page, padded to a full page with
+//  the floating-bus byte. On a //e, the MMU's $C100-$CFFF router owns the
+//  page (INTCXROM / SLOTCXROM switching) and pads it. A ][ or ][+ has no such
+//  router, so the page is a device on the bus, as the Disk II's ROM is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::InstallSlotFirmware (int slot, std::vector<Byte> firmware)
+{
+    constexpr Byte                 kFloatFill = 0xFF;
+    constexpr size_t               kPageSize  = 0x100;
+    Word                           romStart   = static_cast<Word> (0xC000 + slot * kPageSize);
+    Word                           romEnd     = static_cast<Word> (romStart + kPageSize - 1);
+    std::unique_ptr<MemoryDevice>  device;
+
+
+
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->AttachSlotRom (slot, std::move (firmware));
+        return;
+    }
+
+    firmware.resize (kPageSize, kFloatFill);
+
+    device = RomDevice::CreateFromData (romStart, romEnd, firmware.data(), firmware.size());
+
+    m_host.GetMemoryBus().AddDevice (device.get());
+    m_host.GetOwnedDevices().push_back (std::move (device));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WireParallelPrinter
 //
 //  Attaches the ImageWriter II to a parallel card whose connector lists it,
@@ -2230,6 +2359,37 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WireMemoryExpansion
+//
+//  Sets a memory expansion card's size, which builds its firmware, and adds
+//  its slot page and expansion ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireMemoryExpansion (const SlotConfig & slot, MemoryExpansionCard & card)
+{
+    HRESULT      hr       = S_OK;
+    int          memoryKB = slot.memoryKB > 0 ? slot.memoryKB : MemoryExpansionCard::kDefaultMemoryKB;
+    std::string  errors;
+
+
+
+    hr = card.SetMemory (memoryKB, errors);
+
+    if (FAILED (hr))
+    {
+        DEBUGMSG (L"The memory expansion firmware didn't assemble: %hs\n", errors.c_str());
+    }
+
+    AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AddExpansionRomCard
 //
 //  Puts a card's $Cn00 page and its share of the $C800-$CFFF expansion space
@@ -2324,8 +2484,8 @@ void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialC
 //
 //  WireDisk2Roms
 //
-//  The slot 6 Disk II card's ROM and the other of the 16-sector and 13-sector
-//  ROMs from the same folder, so the host can swap them with the disk.
+//  The Disk II card's ROM and the other of the 16-sector and 13-sector ROMs
+//  from the same folder, so the host can swap them with the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2347,5 +2507,5 @@ void MachineBuilder::WireDisk2Roms (RomDevice & device, const SlotConfig & slot)
         sibling.clear();
     }
 
-    m_host.SetDisk2Roms (is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
+    m_host.AddDisk2Roms (slot.slot, is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
 }

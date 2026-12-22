@@ -262,6 +262,12 @@ public:
     //  as an image renamed in Casso Explorer is renamed in the manifest.
     void  RenameDisks    (const std::vector<FullSendRow> & rows);
 
+    //  An image renamed in Casso Explorer: its name in the disks done, the
+    //  drive headings, and the activity lines is replaced with the new one.
+    //  A boot result that arrives later under the old name is set in the
+    //  renamed disk's row.
+    void  RenameFile     (const std::string & oldName, const std::string & newName);
+
     //  An image's boot result, as BootProbe::GetVerdictName has it, and its
     //  file-system verdict, from the thread that booted it: set in the
     //  image's row of the disks done. TakeBoots returns each result since
@@ -294,6 +300,8 @@ private:
     static bool           HasUnreadable (const FullSendDriveStatus & drive);
     static int            CountRead     (const FullSendDriveStatus & drive);
     void                  AddTimedLine  (const std::string & text, int drive = 0);
+    std::string           GetNameNow    (const std::string & file) const;
+    static bool           ReplaceName   (std::string & ioText, const std::string & oldName, const std::string & newName);
     static bool           IsIdle        (FullSendActivity activity);
     void                  NoteIdle      ();
 
@@ -313,6 +321,7 @@ private:
     std::vector<Sample>                               m_samples;   // the sector images sent
     std::vector<FullSendBoot>                         m_boots;   // each boot result the session hasn't taken
     std::set<std::string>                             m_booted;  // each file with a boot result
+    std::map<std::string, std::string>                m_renames;  // each renamed image's old name and its new one
     std::array<int, FullSendScreen::kDrives>          m_baseCount   = {};   // the tracks each drive's disk began with
     std::array<double, FullSendScreen::kDrives>       m_lastMark    = {};   // when each drive's latest track or read was marked
 };

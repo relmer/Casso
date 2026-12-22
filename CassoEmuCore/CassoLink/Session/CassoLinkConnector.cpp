@@ -243,7 +243,7 @@ HRESULT CassoLinkConnector::RunCassetteBootstrap (std::stop_token stop, LinkOper
     m_bootstrapped = true;
     m_prompted     = true;
 
-    hr = Connect (stop, m_session.m_settings.baud);
+    hr = Connect (stop, m_session.m_settings.baud, (DWORD) cassette->GetPlayingMs());
     CHR (hr);
 
 Error:
@@ -275,7 +275,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
+HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD tapeMs)
 {
     HRESULT             hr       = S_OK;
     std::vector<DWORD>  speeds   = { m_session.m_settings.baud };
@@ -348,8 +348,9 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     //  With two speeds, the line takes them in turn in slices, so a shim that
     //  starts at either, and sends its Ready about once a second, is read
     //  within a slice or two rather than after half the attempt. Once a shim
-    //  is read the line stays at its speed, as the program loads at it.
-    deadline = m_session.m_factory.GetTickMs() + m_connectTimeoutMs;
+    //  is read the line stays at its speed, as the program loads at it. A
+    //  tape queued ahead of the attempt plays out before the wait starts.
+    deadline = m_session.m_factory.GetTickMs() + tapeMs + m_connectTimeoutMs;
 
     while (!ready && !stop.stop_requested() && m_session.m_factory.GetTickMs() < deadline)
     {
@@ -447,7 +448,7 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     //  After a Full Send that ended with CE closed or the line down, the
     //  Apple is on the session's screen; the standard screen is drawn again
     //  either way.
-    left = m_session.m_host->SendSessionScreen (false, 0, {});
+    left = m_session.m_host->ClearSessionScreen();
     IGNORE_RETURN_VALUE (left, S_OK);
 
     logged = LogOnApple ("PC connected");

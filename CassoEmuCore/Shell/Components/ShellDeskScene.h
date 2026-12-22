@@ -7,6 +7,7 @@
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneHitTester.h"
 #include "Ui/Scene/FullscreenStripState.h"
+#include "Ui/Scene/SceneOrbit.h"
 
 
 
@@ -92,11 +93,12 @@ public:
     // disk, so it returns false.
     bool  HasDiskIn   (const DeskDrive & drive) const;
 
-    // A 3.5-inch drive or hard disk on the desk, by its index among the
-    // desk's extra drives: a click opens the file dialog and inserts or
-    // attaches the chosen image, as a dropped image is.
+    // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk,
+    // by its index among the desk's extra drives: a click opens the file
+    // dialog and inserts or attaches the chosen image, as a dropped image is.
     static bool  IsFloppy35         (const DeskDrive & drive);
     static bool  IsHardDisk         (const DeskDrive & drive);
+    static bool  IsSecondDiskII     (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
     void         BrowseDeskDrive    (const DeskDrive & drive);
@@ -147,7 +149,7 @@ public:
     // The press arms it over anything the scene shows; only movement past
     // the slop turns it into a rotation, and a release before that lets the
     // click chain run as though nothing had been armed at all.
-    static constexpr int  s_kSceneOrbitSlopPx = 4;
+    static constexpr int  s_kSceneOrbitSlopPx = SceneOrbit::kDragSlopPx;
 
     // The most drives the desk scene ever composes -- DeskSceneComposition
     // sizes its world matrices to the same number.
@@ -233,6 +235,10 @@ public:
     // drawn over the //c switch strip mid-slide. Always false off the strip.
     bool              IsBelowStripArea             (const RECT & labelPx, bool onStrip) const;
 
+    // Whether the drives are the row in the bottom band, without the monitor.
+    // That row is drawn like the strip, so it is labeled like the strip.
+    bool              IsDriveRowInBand             () const;
+
     // Zoom by `factor` about a client point, so whatever is under the cursor
     // stays under it. Zooming about the viewport CENTER instead would push
     // the thing being inspected off toward an edge exactly as it got big
@@ -285,9 +291,9 @@ public:
     // stored pitch is clamped a shade past the layout's own elevation limit
     // -- the layout clamps the TOTAL, seat included, so this one only stops
     // the value winding up unboundedly while pinned.
-    static constexpr float  s_kOrbitDragSweepRad = 3.6f;
-    static constexpr float  s_kOrbitRadPerNotch  = 0.06f;
-    static constexpr float  s_kOrbitPitchLimit   = 1.6f;
+    static constexpr float  s_kOrbitDragSweepRad = SceneOrbit::kDragSweepRad;
+    static constexpr float  s_kOrbitRadPerNotch  = SceneOrbit::kRadPerNotch;
+    static constexpr float  s_kOrbitPitchLimit   = SceneOrbit::kPitchLimit;
 
     // While the scene owns the drives, the 2D widgets stay hidden (they keep
     // mirroring state for the //c switch strip) and the drag-drop hit rects
@@ -413,8 +419,8 @@ public:
     // A compass arrow click's fixed turn. Yaw takes more than pitch for the
     // same reason the free orbit allows more of it: the interesting sides
     // of the machines are around them, not above.
-    static constexpr float  kCompassStepYawRad   = 0.2618f;   // 15 degrees
-    static constexpr float  kCompassStepPitchRad = 0.1745f;   // 10 degrees
+    static constexpr float  kCompassStepYawRad   = SceneOrbit::kCompassStepYawRad;
+    static constexpr float  kCompassStepPitchRad = SceneOrbit::kCompassStepPitchRad;
 
     void  ApplySavedBezelTilt ();
     void  PersistBezelTilt    ();
@@ -570,6 +576,10 @@ private:
     // re-hang it without a layout pass and an unchanged frame does no
     // filesystem parsing or text measurement.
     std::array<std::string, 2>  m_sceneLabelPath;
+
+    // The same for a second Disk II card's drives, by their index among the
+    // desk's extra drives, with "*" after a write-protected disk's path.
+    std::array<std::string, kMaxDeskExtras>  m_sceneExtraPath;
 
     DxuiShadowedText           m_sceneViewReadout;
 

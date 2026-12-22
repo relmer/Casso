@@ -46,10 +46,10 @@ public:
 
     // Strategy access — for callers that want to talk to the CPU directly
     // through one of the contracts.
-    ICpu *           GetCpu        () { return m_cpu.get (); }
-    const ICpu *     GetCpu        () const { return m_cpu.get (); }
-    Cpu6502 *        GetCpu6502    () { return m_cpu6502; }
-    const Cpu6502 *  GetCpu6502    () const { return m_cpu6502; }
+    ICpu           * GetCpu     () { return m_cpu.get (); }
+    const ICpu     * GetCpu     () const { return m_cpu.get (); }
+    Cpu6502        * GetCpu6502 () { return m_cpu6502; }
+    const Cpu6502  * GetCpu6502 () const { return m_cpu6502; }
 
     // ICpu surface
     HRESULT          Reset            ()                 { return m_cpu->Reset (); }
@@ -97,13 +97,19 @@ public:
     bool             TryStepInterrupt() { return m_cpu6502->TryStepInterrupt(); }
 
     // Execution trace (--trace switch). Forwarded to the underlying 6502.
-    void             EnableTrace     (size_t capacity)  { m_cpu6502->EnableTrace (capacity); }
-    bool             IsTraceEnabled  () const           { return m_cpu6502->IsTraceEnabled (); }
-    uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTraceCount (); }
+    void               EnableTrace       (size_t capacity)  { m_cpu6502->EnableTrace (capacity); }
+    bool               IsTraceEnabled    () const           { return m_cpu6502->IsTraceEnabled (); }
+    void               GetTracePcs       (std::vector<Word> & outPcs) const { m_cpu6502->GetTracePcs (outPcs); }
+    void               GetTraceSteps     (std::vector<CpuTraceStep> & outSteps) const { m_cpu6502->GetTraceSteps (outSteps); }
+    const Microcode  * GetInstructionSet () const        { return m_cpu6502->GetInstructionSet (); }
+    uint64_t           GetTraceCount     () const           { return m_cpu6502->GetTraceCount (); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,
                                       const std::function<void (uint64_t, uint64_t)> & onProgress) const
                                                         { return m_cpu6502->DumpTraceToFile (path, preamble, onProgress); }
+
+    // True once an NMOS JAM opcode has halted the CPU, until a reset.
+    bool             IsJammed   () const  { return m_cpu6502->IsJammed(); }
 
     // 6502 register accessors
     Word             GetPC      () const  { return m_cpu6502->GetPC (); }

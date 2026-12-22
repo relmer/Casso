@@ -3,6 +3,7 @@
 #include "EmulatorCommands.h"
 
 #include "resource.h"
+#include "Core/MachineConfig.h"
 #include "Core/UnicodeSymbols.h"
 
 #include "PrinterStatusLed.h"
@@ -41,8 +42,8 @@ static constexpr EmulatorMenuEntry  s_kMenuEntries[] =
     { IDM_DISK_INSPECT1,            MainMenuId::Disk,    L"Inspect &disk 1...",     nullptr          },
     { IDM_DISK_THUMBNAIL1,          MainMenuId::Disk,    L"Save screenshot as disk 1's thu&mbnail", nullptr },
     { 0,                            MainMenuId::Disk,    nullptr,                   nullptr          },
-    { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Pl&ug in a 3.5-inch drive", nullptr       },
-    { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"Plu&g in a 5.25-inch drive", nullptr      },
+    { IDM_STORAGE_ATTACH_APPLE35,   MainMenuId::Disk,    L"Attac&h a 3.5-inch drive", nullptr        },
+    { IDM_STORAGE_ATTACH_FLOPPY,    MainMenuId::Disk,    L"&Attach a 5.25-inch drive", nullptr       },
     { IDM_STORAGE_DRIVE2,           MainMenuId::Disk,    L"Attac&h drive 2",        nullptr          },
     { IDM_DISK_INSERT2,             MainMenuId::Disk,    L"I&nsert drive 2...",     L"Ctrl+2"        },
     { IDM_DISK_EJECT2,              MainMenuId::Disk,    L"Eje&ct drive 2",         L"Ctrl+Shift+2"  },
@@ -129,6 +130,7 @@ static constexpr const wchar_t * s_kGlyphPrint      = L"\uE749";   // printer (m
 static constexpr const wchar_t * s_kGlyphColor      = L"\uE790";   // artist's palette
 static constexpr const wchar_t * s_kGlyphFullscreen = L"\uE740";   // diagonal arrows, outward
 static constexpr const wchar_t * s_kGlyphRestore    = L"\uE73F";   // diagonal arrows, inward
+static constexpr const wchar_t * s_kGlyphMonitor    = L"\uE7F4";   // screen on a stand
 static constexpr const wchar_t * s_kGlyphMouse      = L"\uE962";   // mouse: the one input device MDL2 draws better than we can
 static constexpr const wchar_t * s_kGlyphPause      = L"\uE769";   // two bars
 static constexpr const wchar_t * s_kGlyphResume     = L"\uE768";   // play triangle
@@ -136,6 +138,10 @@ static constexpr const wchar_t * s_kGlyphPaste      = L"\uE77F";   // clipboard
 static constexpr const wchar_t * s_kGlyphExplorer   = L"\uE8B7";   // folder
 static constexpr const wchar_t * s_kGlyphFloppy     = L"\uE74E";   // floppy disk
 static constexpr const wchar_t * s_kGlyphTape       = L"\uE8D6";   // music notes, since the font has no cassette
+static constexpr const wchar_t * s_kGlyphModem      = L"\uE717";   // telephone, for serial port 2
+static constexpr wchar_t         s_kchSlotCard      = L'\uF8F0';    // drawn from s_kSlotCardIcon; no font has a card
+static constexpr const wchar_t * s_kGlyphSlotCard   = L"\uF8F0";
+static constexpr const wchar_t * s_kGlyphGamepad    = L"\uE7FC";   // game controller
 
 // Casso Explorer's button: its app icon in outline, a folder with the tab at
 // its top left and the spine down its left side in the accent.
@@ -153,6 +159,27 @@ static constexpr DxuiVectorIcon  s_kExplorerIcon =
     18.0f, s_kExplorerIconLayers, std::size (s_kExplorerIconLayers)
 };
 
+// An expansion card: the board, three chips, and the edge connector's fingers
+// toward one end.
+static constexpr DxuiVectorIconLayer  s_kSlotCardIconLayers[] =
+{
+    { 0x1FFu, false, 0.0f, 0.0f },
+};
+
+static constexpr DxuiVectorIcon  s_kSlotCardIcon =
+{
+    L"M1 4H19V14H1Z"
+    L"M2.25 5.25V12.75H17.75V5.25Z"
+    L"M4 7H6.5V11H4Z"
+    L"M8.75 7H11.25V11H8.75Z"
+    L"M13.5 7H16V11H13.5Z"
+    L"M3 14H4.25V16.5H3Z"
+    L"M5.25 14H6.5V16.5H5.25Z"
+    L"M7.5 14H8.75V16.5H7.5Z"
+    L"M9.75 14H11V16.5H9.75Z",
+    20.0f, s_kSlotCardIconLayers, std::size (s_kSlotCardIconLayers)
+};
+
 static constexpr ToolbarRow  s_kToolbarRows[] =
 {
     { IDM_MACHINE_POWERCYCLE,       DxuiToolbar::Kind::Command,  0, s_kGlyphPower,      L"Power",          nullptr, 9, 9, false },
@@ -166,28 +193,28 @@ static constexpr ToolbarRow  s_kToolbarRows[] =
     { IDM_VIEW_SETTINGS,            DxuiToolbar::Kind::Command,  3, s_kGlyphSettings,   L"Settings",       nullptr, 0, 0, true  },
 };
 
-// The machine, speed, monitor color and zoom cells have no glyph, so they are
-// labeled at every width; the toolbar never drops the label of an entry without
-// one.
+// The machine, speed and zoom cells have no glyph, so they are labeled at
+// every width. The monitor color cell has one, and its priority of -1 keeps
+// the color's label beside it.
 static constexpr ToolbarRow  s_kStatusRows[] =
 {
     { EmulatorCommands::kIdMachine, DxuiToolbar::Kind::DropDown, 0, nullptr,        nullptr,      L"Machine",                    -1, 5, false },
     { EmulatorCommands::kIdSpeed,   DxuiToolbar::Kind::DropDown, 1, nullptr,        nullptr,      L"Speed",                      -1, 6, false },
     { EmulatorCommands::kIdPaddle,  DxuiToolbar::Kind::DropDown, 2, nullptr,        L"Controller", L"Joystick and paddle source", -1, 7, false },
     { EmulatorCommands::kIdMouse,   DxuiToolbar::Kind::Toggle,   3, s_kGlyphMouse,  L"Mouse",     L"Mouse",                       1, 1, false },
-    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, nullptr,        L"Monitor",   L"Monitor color",              -1, 4, false },
+    { EmulatorCommands::kIdColor,   DxuiToolbar::Kind::DropDown, 4, s_kGlyphMonitor, nullptr,     L"Monitor color",              -1, 4, false },
     { EmulatorCommands::kIdTheme,   DxuiToolbar::Kind::DropDown, 5, s_kGlyphColor,  nullptr,      L"Theme",                       3, 3, false },
     { EmulatorCommands::kIdVolume,  DxuiToolbar::Kind::Flyout,   6, s_kGlyphVolume, L"Volume",    L"Mute",                        0, 9, true  },
     { EmulatorCommands::kIdZoom,    DxuiToolbar::Kind::DropDown, 7, nullptr,        nullptr,      L"Zoom",                       -1, 8, true  },
 };
 
-// The speed picker's rows: the command each dispatches and its clock in MHz,
-// or 0 for the maximum. The label is also the speed cell's face while it is
-// the checked row.
+// The speed picker's rows: the command each dispatches and its multiple of the
+// machine's CPU clock, or 0 for the maximum. The label is also the speed cell's
+// face while it is the checked row.
 struct SpeedRow
 {
-    WORD  commandId;
-    int   mhz;
+    WORD      commandId;
+    uint32_t  multiple;
 };
 
 static constexpr SpeedRow  s_kSpeedRows[] =
@@ -207,9 +234,9 @@ static constexpr SpeedRow  s_kSpeedRows[] =
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static std::wstring GetSpeedRowLabel (const SpeedRow & speed)
+static std::wstring GetSpeedRowLabel (const SpeedRow & speed, uint32_t cpuClockHz)
 {
-    return (speed.mhz > 0) ? EmulatorCommands::FormatMhz (speed.mhz) : std::wstring (L"Max");
+    return (speed.multiple > 0) ? EmulatorCommands::FormatMhz (cpuClockHz, speed.multiple) : std::wstring (L"Max");
 }
 
 // The zoom picker's preset sizes, in percent of the default window.
@@ -360,7 +387,7 @@ EmulatorCommands::EmulatorCommands()
         WORD                          commandId = speed.commandId;
 
         cmd->id        = commandId;
-        cmd->label     = GetSpeedRowLabel (speed);
+        cmd->labelText = [this, speed] () { return GetSpeedRowLabel (speed, GetSettingClockHz()); };
         cmd->isChecked = [this, commandId] () { return m_isChecked ? m_isChecked (commandId) : false; };
         cmd->dispatch  = [this, commandId] () { Dispatch (commandId); };
 
@@ -378,8 +405,7 @@ EmulatorCommands::EmulatorCommands()
 //
 //  EmulatorCommands::BindStatusFaces
 //
-//  A status cell's label is its current value, except the monitor color cell's,
-//  which is always "Monitor". The tip is the word for what the cell is for. A
+//  A status cell's label is its current value. The tip is the word for what the cell is for. A
 //  labeled slot has only an explicit tip, which is why the tip is set from the
 //  label here.
 //
@@ -404,12 +430,13 @@ void EmulatorCommands::BindStatusFaces()
     if (speed != nullptr)
     {
         speed->tip       = speed->label;
-        speed->labelText = [this, cell = speed.get()] () { cell->glyph = GetSpeedGlyph(); return GetSpeedLabel(); };
+        speed->labelText = [this, cell = speed.get()] () { cell->tip = GetSpeedTip(); return GetSpeedLabel(); };
     }
 
     if (color != nullptr)
     {
-        color->tip = color->label;
+        color->tip       = color->label;
+        color->labelText = [this] () { return GetMonitorColorLabel(); };
     }
 
     if (theme != nullptr)
@@ -431,24 +458,80 @@ void EmulatorCommands::BindStatusFaces()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorCommands::GetSpeedGlyph
+//  EmulatorCommands::GetSpeedLabel
 //
-//  A floppy or tape icon while a load runs at Maximum speed, else none.
+//  The speed cell's face: the checked speed row's label. While the CPU runs at
+//  another speed, the label is followed by that speed, with an icon for the
+//  reason: "4 MHz (disk 1 MHz)" when the accelerator is slowed, and
+//  "1 MHz (disk Max)" during a fast load. A checked Max is the whole label.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const wchar_t * EmulatorCommands::GetSpeedGlyph() const
+std::wstring EmulatorCommands::GetSpeedLabel() const
 {
-    TurboReason  reason = m_turboReason ? m_turboReason() : TurboReason::None;
+    TurboReason       turbo    = m_turboReason ? m_turboReason() : TurboReason::None;
+    SlowdownReason    slowdown = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
+    uint32_t          clockHz  = m_machineClockHz ? m_machineClockHz() : kAppleCpuClock;
+    const SpeedRow  * selected = &s_kSpeedRows[0];
+    const wchar_t   * icon     = nullptr;
+    std::wstring      label;
+    std::wstring      actual;
 
 
 
-    if (reason == TurboReason::Floppy)
+    for (const SpeedRow & speed : s_kSpeedRows)
     {
-        return s_kGlyphFloppy;
+        if (m_isChecked && m_isChecked (speed.commandId))
+        {
+            selected = &speed;
+        }
     }
 
-    return (reason == TurboReason::Tape) ? s_kGlyphTape : nullptr;
+    label = GetSpeedRowLabel (*selected, GetSettingClockHz());
+
+    if (selected->multiple == 0)
+    {
+        return label;
+    }
+
+    if (turbo != TurboReason::None)
+    {
+        actual = L"Max";
+        icon   = (turbo == TurboReason::Floppy) ? s_kGlyphFloppy : (turbo == TurboReason::Tape) ? s_kGlyphTape : nullptr;
+    }
+    else if (IsAcceleratorOff())
+    {
+        //  Any slowdown leaves the CPU at the selected speed. With none,
+        //  software has turned the accelerator on.
+        if (slowdown != SlowdownReason::None)
+        {
+            return label;
+        }
+
+        actual = FormatMhz (GetCpuClockHz(), selected->multiple);
+    }
+    else if (slowdown != SlowdownReason::None)
+    {
+        actual = FormatMhz (clockHz, selected->multiple);
+
+        switch (slowdown)
+        {
+            case SlowdownReason::Disk:         icon = s_kGlyphFloppy;    break;
+            case SlowdownReason::SerialPort1:  icon = s_kGlyphPrint;     break;
+            case SlowdownReason::SerialPort2:  icon = s_kGlyphModem;     break;
+            case SlowdownReason::Speaker:      icon = s_kGlyphVolume;    break;
+            case SlowdownReason::Paddle:       icon = s_kGlyphGamepad;   break;
+            case SlowdownReason::Slot:         icon = s_kGlyphSlotCard;  break;
+            default:                                                     break;
+        }
+    }
+    else
+    {
+        return label;
+    }
+
+    return (icon != nullptr) ? std::format (L"{} ({} {})", label, icon, actual)
+                             : std::format (L"{} ({})",    label, actual);
 }
 
 
@@ -457,33 +540,69 @@ const wchar_t * EmulatorCommands::GetSpeedGlyph() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorCommands::GetSpeedLabel / GetThemeLabel
-//
-//  The status cells' faces. Speed is the checked speed row's label, or Max
-//  while a load runs at Maximum over it.
+//  EmulatorCommands::GetSpeedTip
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorCommands::GetSpeedLabel() const
+std::wstring EmulatorCommands::GetSpeedTip() const
 {
-    TurboReason  reason = m_turboReason ? m_turboReason() : TurboReason::None;
+    SlowdownReason  slowdown = m_slowdownReason ? m_slowdownReason() : SlowdownReason::None;
 
 
 
-    if (reason != TurboReason::None)
+    if (IsAcceleratorOff())
     {
-        return L"Max";
+        return (slowdown == SlowdownReason::None) ? L"Accelerator turned on by software" : L"Speed";
     }
 
-    for (const SpeedRow & speed : s_kSpeedRows)
+    switch (slowdown)
     {
-        if (m_isChecked && m_isChecked (speed.commandId))
-        {
-            return GetSpeedRowLabel (speed);
-        }
+        case SlowdownReason::Disk:         return L"Slowed for disk access";
+        case SlowdownReason::SerialPort1:  return L"Slowed for serial port 1 access";
+        case SlowdownReason::SerialPort2:  return L"Slowed for serial port 2 access";
+        case SlowdownReason::Speaker:      return L"Slowed for speaker sound";
+        case SlowdownReason::Paddle:       return L"Slowed for paddle or joystick reads";
+        case SlowdownReason::Slot:         return L"Slowed for slot access";
+        case SlowdownReason::Off:          return L"Accelerator off";
+        default:                           return L"Speed";
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetSettingClockHz
+//
+//  The clock the speed choices are multiples of.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t EmulatorCommands::GetSettingClockHz() const
+{
+    if (IsAcceleratorOff() && m_machineClockHz)
+    {
+        return m_machineClockHz();
     }
 
-    return GetSpeedRowLabel (s_kSpeedRows[0]);
+    return GetCpuClockHz();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetCpuClockHz
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t EmulatorCommands::GetCpuClockHz() const
+{
+    return m_cpuClockHz ? m_cpuClockHz() : kAppleCpuClock;
 }
 
 
@@ -494,14 +613,20 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
 //
 //  EmulatorCommands::FormatMhz
 //
-//  A clock speed in whole MHz, as the speed picker and the Machine page show
-//  it.
+//  A multiple of a CPU's clock in whole MHz, as the speed picker and the
+//  Machine page show it. The clock is rounded before it is multiplied, so twice
+//  a 1.0205 MHz clock is 2 MHz.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring EmulatorCommands::FormatMhz (int mhz)
+std::wstring EmulatorCommands::FormatMhz (uint32_t clockHz, uint32_t multiple)
 {
-    return std::format (L"{} MHz", mhz);
+    constexpr uint32_t  kHzPerMhz = 1'000'000;
+    uint32_t            mhz       = (clockHz + kHzPerMhz / 2) / kHzPerMhz;
+
+
+
+    return std::format (L"{} MHz", mhz * multiple);
 }
 
 
@@ -521,6 +646,25 @@ std::wstring EmulatorCommands::GetThemeLabel() const
 
 
     return inRange ? m_themeRows[(size_t) m_themeIndex]->label : std::wstring (L"Theme");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorCommands::GetMonitorColorLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring EmulatorCommands::GetMonitorColorLabel() const
+{
+    bool  inRange = m_colorIndex >= 0 && (size_t) m_colorIndex < std::size (s_kMonitorColorRows);
+
+
+
+    return inRange ? std::wstring (s_kMonitorColorRows[m_colorIndex]) : std::wstring (L"Color");
 }
 
 
@@ -1756,6 +1900,7 @@ void EmulatorCommands::BuildStatusBar (DxuiToolbar & bar, VolumeFlyout & volume)
     bar.SetOpensAbove      (true);
     bar.SetEntries         (std::move (entries));
     bar.SetFlyoutControl   (kIdVolume, &volume, VolumeFlyout::kPanelDp);
+    bar.SetInlineIcon      (s_kchSlotCard, &s_kSlotCardIcon);
     bar.SetDropDownItems   (kIdMachine, GetMachineItems());
     bar.SetDropDownItems   (kIdSpeed,   GetSpeedItems());
     bar.SetDropDownItems   (kIdTheme,   GetThemeItems());
