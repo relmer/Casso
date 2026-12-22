@@ -3,6 +3,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellDisks.h"
+#include "Shell/Components/ShellPrinter.h"
 #include "Shell/Components/ShellRenderer.h"
 #include "Shell/Components/ShellSettings.h"
 #include "Shell/Components/ShellWindow.h"
@@ -74,7 +75,7 @@ void EmulatorShell::SetDiskThumbnail (int drive)
 
 
     HRESULT            hr       = S_OK;
-    std::wstring       image    = m_disks->GetMountedImagePath (drive);
+    std::wstring       image    = GetInspectorDrivePath (drive);
     const uint32_t   * pixels   = m_renderer->GetUiFramebufferPixels();
     bool               hasImage = !image.empty();
     bool               hasFrame = pixels != nullptr;
@@ -110,7 +111,7 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
 {
     HRESULT                              hr        = S_OK;
     HINSTANCE                            hInstance = nullptr;
-    std::wstring                         path      = m_disks->GetMountedImagePath (drive);
+    std::wstring                         path      = GetInspectorDrivePath (drive);
     DiskInspectorEntry                 * existing  = FindDiskInspector (drive, path);
     std::unique_ptr<DiskInspectorEntry>  entry;
     DiskInspectorEntry                 * created   = nullptr;
@@ -132,8 +133,7 @@ void EmulatorShell::ShowDiskInspector (int drive, bool activate)
         entry->window = std::make_unique<DiskInspectorWindow>();
         entry->window->SetHostDialogs (&m_hostDialogs);
 
-        m_inspectorHost.SetDriveQueries ([this] (int index) { return index == 0 || m_disks->ShouldShowExternalDrive(); },
-                                         [this] () { return HasOtherDiskController(); });
+        m_inspectorHost.SetDriveQuery ([this] (int index) { return IsInspectorDriveAttached (index); });
 
         hr = entry->window->Create (hInstance, m_hwnd, &m_chrome->GetTheme(), entry->host.get(), activate);
         CHR (hr);
@@ -203,7 +203,7 @@ EmulatorShell::DiskInspectorEntry * EmulatorShell::FindDiskInspector (int drive,
 //
 //  EmulatorShell::FindDiskDrive
 //
-//  The slot 6 drive a file is mounted in, or -1.
+//  The drive a file is mounted in, or -1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -213,9 +213,9 @@ int EmulatorShell::FindDiskDrive (const std::wstring & path) const
 
 
 
-    for (int drive = 0; found < 0 && drive < ShellInspectorHost::kDriveCount; drive++)
+    for (int drive = 0; found < 0 && drive < m_inspectorHost.GetDriveCount(); drive++)
     {
-        const std::wstring &  mounted = m_disks->GetMountedImagePath (drive);
+        std::wstring  mounted = GetInspectorDrivePath (drive);
 
         found = (!mounted.empty() && _wcsicmp (mounted.c_str(), path.c_str()) == 0) ? drive : -1;
     }
@@ -324,6 +324,7 @@ DxuiMessageResult EmulatorShell::OnClose()
     if (isGoingOn)
     {
         SaveInspectorPrefs (nullptr);
+        m_printer->SavePanelPlacement();
     }
 
     return isGoingOn ? DxuiMessageResult::NotHandled : DxuiMessageResult::Handled;
@@ -387,12 +388,12 @@ void EmulatorShell::ReopenDiskInspector()
 {
     const DiskInspectorPrefs &  prefs  = m_settings->GetPrefs().diskInspector;
     int                         drives = (prefs.openDrives >= 0) ? prefs.openDrives
-                                       : prefs.isOpen            ? (1 << std::clamp (prefs.lastDrive, 0, ShellInspectorHost::kDriveCount - 1))
+                                       : prefs.isOpen            ? (1 << std::clamp (prefs.lastDrive, 0, m_inspectorHost.GetDriveCount() - 1))
                                                                  : 0;
 
 
 
-    for (int drive = 0; drive < ShellInspectorHost::kDriveCount; drive++)
+    for (int drive = 0; drive < m_inspectorHost.GetDriveCount(); drive++)
     {
         if ((drives & (1 << drive)) != 0)
         {
@@ -440,21 +441,48 @@ bool EmulatorShell::ConfirmInspectorDiscard (std::function<void()> afterSave)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::HasOtherDiskController
+//  EmulatorShell::GetInspectorDrivePath
 //
-//  Only slot 6's drives are inspected (FR-060).
+//  The main Disk II drives' paths are their widgets'. A second card's drives
+//  don't have widgets.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool EmulatorShell::HasOtherDiskController() const
+std::wstring EmulatorShell::GetInspectorDrivePath (int drive) const
 {
-    for (const SlotConfig & entry : m_machine.GetConfig().slots)
+    int  slot = m_inspectorHost.GetBaySlot (drive);
+
+
+
+    if (slot == ShellInspectorHost::kDiskSlot || slot == 0)
     {
-        if (entry.enabled && entry.device == kpszDiskIiDevice && entry.slot != ShellInspectorHost::kDiskSlot)
-        {
-            return true;
-        }
+        return m_disks->GetMountedImagePath (drive);
     }
 
-    return false;
+    return std::filesystem::path (m_machine.GetDiskStore().GetSourcePath (slot, ShellInspectorHost::GetBayDrive (drive))).wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::IsInspectorDriveAttached
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::IsInspectorDriveAttached (int drive) const
+{
+    int  slot = m_inspectorHost.GetBaySlot  (drive);
+    int  port = ShellInspectorHost::GetBayDrive (drive);
+
+
+
+    if (slot == ShellInspectorHost::kDiskSlot || slot == 0)
+    {
+        return drive == 0 || m_disks->ShouldShowExternalDrive();
+    }
+
+    return m_machine.GetConfig().IsDiskDriveAttached (slot, port);
 }

@@ -72,8 +72,7 @@ public:
                            std::vector<std::string>                  & outMaterialNames,
                            std::vector<std::array<float, 3>>         & outNormals);
 
-    // For callers that light their own geometry and want only the shape. The
-    // printer panel is one: it tints by material and never reads a normal.
+    // For callers that want only the shape and never read a normal.
     static HRESULT  Read  (std::span<const uint8_t>                    bytes,
                            std::vector<ObjTriangle>                  & outTriangles,
                            std::vector<std::string>                  & outMaterialNames);

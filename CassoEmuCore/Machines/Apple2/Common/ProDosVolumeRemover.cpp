@@ -111,9 +111,11 @@ HRESULT ProDosVolumeRemover::Delete (const FilePath & path, BlockBuffer  & outBu
 //  that one block and silently orphan everything beneath. Refusing is honest
 //  until traversal exists.
 //
-//  The tombstone is ProDOS's own: the storage-type nibble goes to zero and the
-//  name length and name stay behind, which is how an undelete tool finds the
-//  file again. Nothing may key off the name to decide whether a record is live.
+//  The entry's first byte, the storage type and the name length, becomes zero,
+//  as in ProDOS's DESTROY. ProDOS 2.4.3 fails to boot from a volume directory
+//  where a deleted entry has a name length. The name's characters stay in the
+//  entry, so an undelete tool can find the file. Nothing may key off the name
+//  to decide whether a record is live.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -152,7 +154,6 @@ HRESULT ProDosVolumeRemover::DeleteEntry (
     uint16_t                        owner       = 0;
     uint16_t                        local       = 0;
     int                             dirKeyBlock = ProDosSkeleton::kDirKeyBlock;
-    Byte                            typeLen     = 0;
     vector<ProDosVolume::RawEntry>  entries;
     vector<ProDosVolume::RawEntry>  all;
     vector<std::string>             damage;
@@ -232,13 +233,10 @@ HRESULT ProDosVolumeRemover::DeleteEntry (
         }
     }
 
-    typeLen = m_volume.ReadByte (entries[local].dirBlock,
-                        entries[local].entryOffset + ProDosSkeleton::kEntOffTypeName);
-
     ProDosVolumeWriter::WriteByteAt (result,
                  entries[local].dirBlock,
                  entries[local].entryOffset + ProDosSkeleton::kEntOffTypeName,
-                 (Byte) (typeLen & 0x0F));
+                 ProDosSkeleton::kStorageInactive);
 
     ProDosVolumeWriter::AdjustFileCount (result, dirKeyBlock, -1);
     AppendDeleteWarnings (outOutcome);
@@ -422,7 +420,6 @@ HRESULT ProDosVolumeRemover::RemoveEmptyDirectory (
     int                             dirKeyBlock = ProDosSkeleton::kDirKeyBlock;
     uint16_t                        owner       = 0;
     uint16_t                        local       = 0;
-    Byte                            typeLen     = 0;
     VolumeListing                   inside;
     vector<ProDosVolume::RawEntry>  entries;
     vector<ProDosVolume::RawEntry>  all;
@@ -471,12 +468,10 @@ HRESULT ProDosVolumeRemover::RemoveEmptyDirectory (
         }
     }
 
-    typeLen = m_volume.ReadByte (all[owner].dirBlock, all[owner].entryOffset + ProDosSkeleton::kEntOffTypeName);
-
     ProDosVolumeWriter::WriteByteAt (result,
                  all[owner].dirBlock,
                  all[owner].entryOffset + ProDosSkeleton::kEntOffTypeName,
-                 (Byte) (typeLen & 0x0F));
+                 ProDosSkeleton::kStorageInactive);
 
     ProDosVolumeWriter::AdjustFileCount (result, dirKeyBlock, -1);
 

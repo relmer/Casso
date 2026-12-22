@@ -302,11 +302,27 @@ bool Disassembler::TryDecodeOne (
 //
 //  Disassembler::IsUndocumented
 //
+//  One of the opcodes in s_kUndocumentedOpcodes, on an NMOS table. The 65C02
+//  has instructions or NOPs in those slots.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool Disassembler::IsUndocumented (const Microcode * instructionSet, Byte opcode)
 {
-    return instructionSet != nullptr && !instructionSet[opcode].isLegal && FindUndocumented (opcode) != nullptr;
+    const Microcode  * entry      = nullptr;
+    bool               isExecuted = false;
+
+
+
+    if (instructionSet == nullptr || FindUndocumented (opcode) == nullptr)
+    {
+        return false;
+    }
+
+    entry      = &instructionSet[opcode];
+    isExecuted = entry->isLegal && entry->assemblerHidden && entry->operation != Microcode::NoOperation;
+
+    return !entry->isLegal || isExecuted;
 }
 
 

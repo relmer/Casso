@@ -14,6 +14,23 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- Support a second Disk II card, for four 5.25-inch drives.
+- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
+- Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
+  ProDOS uses it as a RAM disk.
+- Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
+  on in Settings, on the Machine tab.
+- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
+  ][+ dates files with the PC's date and time.
+- Add a camera control to the printer window. Turn the printer with a drag,
+  Shift+scroll, or the control at the bottom right, and reset the view with
+  its center button.
+- Light the ImageWriter II's print quality lamps to match the quality a
+  program selects.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
 
 #### Casso Explorer
 
@@ -26,6 +43,13 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Start new setups on the Apple //e Enhanced.
+- Replace the printer window's text buttons with an icon toolbar, and add a
+  status bar with the printer state, page number, and zoom.
+- Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
+  cartridge, and key labels.
+- Draw flat fanfold paper in the printer window on flat themes.
+- Reopen the printer window where it was closed.
+- Pan the printer view at any zoom with Ctrl+drag. A plain drag turns the camera.
 - Make color the default monitor color on every machine.
 - Auto-hide the drives by default, and hide them half a second after the
   pointer moves off them.
@@ -43,19 +67,29 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Stop refilling an emptied slot, or moving a card back to its old slot, after
+  a restart.
+- Boot from a Disk II card in a slot other than 6.
+- Disable a second Super Serial Card in the slot choices.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
-- Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
-  hard disk firmware.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
 - Boot a 3.5-inch WOZ image opened from File Explorer.
+- Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
+  hard disk firmware.
+- Print from BASIC and DOS with the parallel printer card in any slot, not just
+  slot 1.
+- Warn when the parallel printer card is in a //e's slot 3, where the 80-column
+  firmware hides the card's ROM.
+- GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
+  support. They used to run as instructions.
 
 #### Casso Explorer
 
@@ -82,6 +116,8 @@ Entries before versioning was introduced use dates only.
   to boot.
 - Open, and copy files to, 3.5-inch WOZ images.
 - Don't change a 2IMG image that is marked as locked.
+- Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
+- List files that ProDOS deleted in the disk inspector's file map.
 
 ## [1.34.2] - 2026-12-18
 

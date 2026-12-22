@@ -125,7 +125,7 @@ void ComparisonPart::OnDiskStarting (const DiskChange & change)
     if (m_session.comparison.IsComparing() && m_session.IsWindowDiskA() && change.lastMediaId != 0 && change.isNewDisk)
     {
         EndComparison (m_session.host->GetDriveCount() == 0 ? std::wstring (L"The comparison ended. The image file changed.")
-                                                            : std::format (L"The comparison ended. The disk in drive {} was ejected or replaced.", m_session.drive + 1));
+                                                            : std::format (L"The comparison ended. The disk in {} was ejected or replaced.", m_session.host->GetDriveName (m_session.drive)));
     }
 }
 
@@ -456,7 +456,7 @@ void ComparisonPart::CheckComparedSources()
 
         if (state != nullptr && (!state->hasDisk || state->mediaId != media))
         {
-            EndComparison (std::format (L"The comparison ended. The disk in drive {} was ejected or replaced.", b.drive + 1));
+            EndComparison (std::format (L"The comparison ended. The disk in {} was ejected or replaced.", m_session.host->GetDriveName (b.drive)));
         }
     }
 
@@ -877,9 +877,16 @@ void ComparisonPart::OpenCompare()
     DxuiWindow::CreateParams  params;
     bool                      isVersioned = m_session.host->GetDriveCount() > 0 || m_session.host->IsChangedSinceOpened();
     ComparisonSource          b           = m_session.comparison.IsComparing() ? m_session.comparison.GetSourceB() : CompareDialog::GetDefaultB (m_session.sourceA, m_lastImagePath, isVersioned);
+    vector<std::wstring>      driveNames;
 
 
 
+    for (int drive = 0; drive < m_session.host->GetDriveCount(); drive++)
+    {
+        driveNames.push_back (m_session.host->GetDriveName (drive));
+    }
+
+    dialog.SetDriveNames  (std::move (driveNames));
     dialog.Configure      (m_session.theme, m_session.host->GetDriveCount(), m_session.sourceA, b, isVersioned);
     dialog.SetHostDialogs (m_session.dialogs);
 

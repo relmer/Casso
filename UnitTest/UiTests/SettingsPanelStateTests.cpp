@@ -517,6 +517,46 @@ public:
         Assert::IsTrue (text.find ("noSlotClock") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
     }
 
+    //  The //c's memory expansion: none by default, saved when there is one.
+    TEST_METHOD (MemoryExpansion_RoundTripsThroughJson)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  e;
+        JsonValue           v    = ParseOrFail (kFixtureJson);
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        AssertSucceeded (e.LoadFromMachine  ("Apple2e", v, v));
+        AssertSucceeded (st.LoadFromMachine ("Apple2c", v, v));
+
+        Assert::IsFalse  (e.IsMemoryExpansionAvailable());
+        Assert::IsTrue   (st.IsMemoryExpansionAvailable());
+        Assert::AreEqual (0, st.GetPrefs().memoryExpansionKB);
+
+        text = WriteCompactOrFail (st.BuildCurrentJson());
+        Assert::IsTrue (text.find ("memoryExpansionKB") == std::string::npos, L"None isn't written");
+
+        st.SetMemoryExpansionKB (512);
+        Assert::IsTrue (st.IsDirty());
+        Assert::IsTrue (st.RequiresReset());
+
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+        Assert::IsTrue (text.find ("\"memoryExpansionKB\":512") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2c", saved, saved));
+        Assert::AreEqual (512, reloaded.GetPrefs().memoryExpansionKB);
+        Assert::IsFalse  (reloaded.IsDirty());
+
+        reloaded.SetMemoryExpansionKB (0);
+        text = WriteCompactOrFail (reloaded.BuildCurrentJson());
+        Assert::IsTrue (text.find ("memoryExpansionKB") == std::string::npos, L"None removes the key");
+    }
+
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;

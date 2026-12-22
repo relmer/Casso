@@ -97,14 +97,20 @@ void ScreenNotes::PaintNoDisk (IDxuiPainter & painter, IDxuiTextRenderer & text,
     float          line    = m_session.scaler.ToPxf (1.5f);
     bool           isNoCtl = m_session.headState != nullptr && !m_session.headState->hasController;
     bool           isOff   = m_session.host != nullptr && !m_session.host->IsDriveAttached (m_session.drive);
-    std::wstring   why     = isNoCtl ? std::wstring (L"This machine has no Disk II controller in slot 6") :
-                             isOff   ? std::format (L"Drive {} is not attached", m_session.drive + 1) : std::format (L"No disk in drive {}", m_session.drive + 1);
+    std::wstring   drive   = (m_session.host != nullptr) ? m_session.host->GetDriveName (m_session.drive) : std::format (L"drive {}", m_session.drive + 1);
+    std::wstring   why     = isNoCtl ? std::wstring (L"This machine has no Disk II controller") :
+                             isOff   ? drive + L" is not attached" : L"No disk in " + drive;
     double         a       = 0.0;
     double         b       = 0.0;
     int            k       = 0;
     int            dashes  = 0;
 
 
+
+    if (isOff && !isNoCtl)
+    {
+        why[0] = static_cast<wchar_t> (towupper (why[0]));
+    }
 
     //  The same dash length on both circles.
     for (float radius : { rim, rim * PlatterRenderer::kInnerFraction })
