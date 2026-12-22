@@ -112,3 +112,37 @@ The failures:
 
 With no reply or split pause, both machines pass every run. In the throughput table, the 800K read on a //c at Maximum speed failed with
 800704D5 in its one run, with no pause added.
+
+## Fast-guest matrix after the change
+
+The same runs with stream rules 129. No operation fails, and no whole-disk read
+lists a sector as unreadable.
+
+| Reply | Split | Gap | //e | //c |
+|---|---|---|---|---|
+| 0 | 0 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 0 | 0 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 0 | 20 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 0 | 20 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 100 | 0 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 100 | 0 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 100 | 20 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 100 | 20 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 200 | 0 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 200 | 0 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 200 | 20 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 200 | 20 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 1000 | 0 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 1000 | 0 | 1000 | passes 3 of 3 | passes 3 of 3 |
+| 1000 | 20 | 150 | passes 3 of 3 | passes 3 of 3 |
+| 1000 | 20 | 1000 | passes 3 of 3 | passes 3 of 3 |
+
+- With a reply 1,000 ms late, a run takes about 145 s on average. Nearly all of
+  it is the pauses the test adds.
+- The first runs found one failure, a file write on both machines with a reply
+  100 ms late: the drive's motor was off when the write began. The table is from
+  the code with the fix, and every cell was run again.
+- After the table, two more changes were made: the PC uses a reply that stops
+  partway and then finishes, and the program reads a byte that arrives while it
+  counts the PC's silence. Each cell was then run once more, and passed on both
+  machines.

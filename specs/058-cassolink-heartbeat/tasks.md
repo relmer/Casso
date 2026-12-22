@@ -103,11 +103,11 @@
 
 ### Scenarios
 
-- [ ] T051 [US1] Add scenarios to `ScenarioTests/CassoLinkFastGuestTests.cpp`: a byte dropped or damaged in a request and in a sector sent for a write, by `CassoEmuCore/Seams/FaultInjectingByteStream.h`; a reply delayed past the PC's timeout; and F, V, and Q pressed on an idle link (US1 scenarios 3 to 5)
-- [ ] T052 [US1] Run the fast-guest matrix of quickstart.md step 4, three runs a cell, each time limited, and check whole-disk reads for sectors marked unreadable (SC-001, SC-002)
-- [ ] T053 [US1] Run the affected scenario classes, each time limited: `CassoLinkSessionScenarioTests`, `CassoLinkSuperSerialScenarioTests`, `CassoLinkBlockScenarioTests`, `CassoLinkCaptureScenarioTests`, `CassoLinkThirteenSectorScenarioTests`, `CassoLinkNetworkScenarioTests`, `CassoLinkUthernetBlockTests`, `CassoLinkOldApplesTests`, and the ProDOS virtual drive classes of `CassoLinkVirtualDriveTests.cpp` and `CassoLinkUthernetVirtualDriveTests.cpp` in `ScenarioTests/`
-- [ ] T054 [P] [US1] Run `CassoLinkCassetteScenarioTests` in `ScenarioTests/CassoLinkCassetteTests.cpp` and confirm that the PC's bursts have no heartbeat, resync, Hello, or escape (FR-023)
-- [ ] T055 [P] [US1] Run `CassoLinkMame35Tests` with MAME unthrottled, and `CassoLinkAppleIIITests` for the SOS interpreter, in `ScenarioTests/`. Commit the phase
+- [x] T051 [US1] Add scenarios to `ScenarioTests/CassoLinkFastGuestTests.cpp`: a byte dropped or damaged in a request and in a sector sent for a write, by `CassoEmuCore/Seams/FaultInjectingByteStream.h`; a reply delayed past the PC's timeout; and F, V, and Q pressed on an idle link (US1 scenarios 3 to 5)
+- [x] T052 [US1] Run the fast-guest matrix of quickstart.md step 4, three runs a cell, each time limited, and check whole-disk reads for sectors marked unreadable (SC-001, SC-002)
+- [x] T053 [US1] Run the affected scenario classes, each time limited: `CassoLinkSessionScenarioTests`, `CassoLinkSuperSerialScenarioTests`, `CassoLinkBlockScenarioTests`, `CassoLinkCaptureScenarioTests`, `CassoLinkThirteenSectorScenarioTests`, `CassoLinkNetworkScenarioTests`, `CassoLinkUthernetBlockTests`, `CassoLinkOldApplesTests`, and the ProDOS virtual drive classes of `CassoLinkVirtualDriveTests.cpp` and `CassoLinkUthernetVirtualDriveTests.cpp` in `ScenarioTests/`
+- [x] T054 [P] [US1] Run `CassoLinkCassetteScenarioTests` in `ScenarioTests/CassoLinkCassetteTests.cpp` and confirm that the PC's bursts have no heartbeat, resync, Hello, or escape (FR-023)
+- [x] T055 [P] [US1] Run `CassoLinkMame35Tests` with MAME unthrottled, and `CassoLinkAppleIIITests` for the SOS interpreter, in `ScenarioTests/`. Commit the phase
 
 **Checkpoint**: SC-001 and SC-002 pass. A IIgs and a //c Plus run at 1 MHz until Phase 6.
 
