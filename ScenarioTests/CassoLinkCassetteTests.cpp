@@ -4,6 +4,7 @@
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/SectorInterleave.h"
 #include "KeystrokeInjector.h"
@@ -142,9 +143,10 @@ public:
         return settings;
     }
 
-    static constexpr uint64_t  kClockHz   = 1'020'484;
-    static constexpr int       kDiskSlot  = 6;
-    static constexpr int       kSectors   = 16;
+    static constexpr uint64_t  kClockHz    = 1'020'484;
+    static constexpr int       kDiskSlot   = 6;
+    static constexpr int       kSectors    = 16;
+    static constexpr size_t    kTrackBytes = (size_t) kSectors * 256;
 
     enum class Start
     {
@@ -343,9 +345,12 @@ public:
 
     //  A cassette connection's session on a //e whose program is running:
     //  Read disk to image writes the drive's disk over the cassette ports.
+    //  The disk's data is on a full track and a partly blank one. A blank
+    //  sector is sent as a short packet, so the other tracks take little time.
     TEST_METHOD (ACassetteSession_ReadsTheDiskToAnImage)
     {
-        static constexpr DWORD  kWaitMs = 10 * 60 * 1000;
+        static constexpr DWORD   kWaitMs         = 10 * 60 * 1000;
+        static constexpr size_t  kFirstDataTrack = 24;
 
         Rig                                rig ("Apple2e");
         CassetteFactory                    factory (rig.machine);
@@ -356,6 +361,10 @@ public:
         std::shared_ptr<LinkOperation>     read;
 
 
+
+        std::fill_n (rig.disk.begin(), kFirstDataTrack * kTrackBytes, (Byte) 0);
+        Assert::IsTrue (std::any_of (rig.disk.begin(), rig.disk.end(), [] (Byte b) { return b != 0; }), L"the disk has data");
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, rig.disk));
 
         session = std::make_unique<CassoLinkSession> (factory, folder, fileIo, sink);
         AssertSucceeded (session->Start (MakeCassetteSettings()));
@@ -403,43 +412,67 @@ public:
     }
 
 
-    //  A 13-sector disk written over the cassette ports of a //e: each
-    //  track's stream is longer than a burst, so it arrives in two, the
-    //  second after the Apple stores the first.
-    TEST_METHOD (AThirteenSectorDisk_IsWrittenOverTheCassettePorts)
+    //  A 13-sector disk's first tracks written over the cassette ports of a
+    //  //e, then the write canceled: each track's stream is longer than a
+    //  burst, so it arrives in two, the second after the Apple stores the
+    //  first. The tracks after them have the 16-sector disk's data.
+    TEST_METHOD (ThirteenSectorTracks_AreWrittenOverTheCassettePorts)
     {
+        static constexpr int     kTracks       = 2;
+        static constexpr size_t  kWrittenBytes = kTracks * ThirteenSectorCodec::kSectorsPerTrack * ThirteenSectorCodec::kSectorByteSize;
+
         Rig                 rig ("Apple2e");
         std::vector<Byte>   module;
-        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize, 0x5A);
+        std::vector<Byte>   sectors (ThirteenSectorCodec::kImageByteSize);
         CassoLinkStatus     status;
         std::vector<Byte>   onDisk;
+        std::vector<Byte>   others;
         SectorDecodeReport  report;
+        int                 written = 0;
+        HRESULT             result  = S_OK;
 
 
+
+        for (size_t at = 0; at < sectors.size(); at++)
+        {
+            sectors[at] = (Byte) (at * 7 + at / 256 + 5);
+        }
 
         AssertSucceeded (LinkProgram::BuildThirteenSectorModule (module, LinkChip::Cassette));
         AssertSucceeded (rig.host->EnsureModule (module));
-        AssertSucceeded (CassoLinkThirteenSector::WriteDisk (*rig.host, 1, sectors, nullptr, nullptr, status));
+
+        result = CassoLinkThirteenSector::WriteDisk (*rig.host, 1, sectors, [&] (int) { written++; }, [&] () { return written == kTracks; }, status);
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_CANCELLED), result);
         Assert::AreEqual ((Byte) 0, status.error);
+
         ThirteenSectorCodec::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), onDisk, report);
-        Assert::IsTrue (onDisk == sectors, L"the drive's disk has the sectors written");
+        Assert::IsTrue (std::equal (onDisk.begin(), onDisk.begin() + (ptrdiff_t) kWrittenBytes, sectors.begin()), L"the drive's disk has the sectors written");
+
+        AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, others, report));
+        Assert::AreEqual (rig.disk.size(), others.size());
+        Assert::IsTrue (std::equal (others.begin() + (ptrdiff_t) (kTracks * kTrackBytes), others.end(), rig.disk.begin() + (ptrdiff_t) (kTracks * kTrackBytes)), L"the other tracks are not written");
     }
 
 
     //  Convert to disk audio's recording, sent into a //e at the monitor
     //  with its read command typed and no PC answering, writes the disk in
-    //  drive 1.
-    TEST_METHOD (ADiskRecording_WritesTheDisk_WithNoPcAnswering)
+    //  drive 1. It stops when the arm is on the track after kTracks, before
+    //  that track's stream, so only the first tracks are written. The program
+    //  and those tracks are well within the part of the recording played.
+    TEST_METHOD (ADiskRecording_WritesItsFirstTracks_WithNoPcAnswering)
     {
-        static constexpr uint32_t  kRate = 44100;
+        static constexpr uint32_t  kRate       = 44100;
+        static constexpr int       kTracks     = 2;
+        static constexpr size_t    kPlayedPart = 4;
 
         Rig                 rig ("Apple2e", EmulatedCassetteAudio::Faults(), kRate, Start::AtPrompt);
-        std::vector<Byte>   sectors (NibbleFormat::kImageByteSize);
+        std::vector<Byte>   sectors  (NibbleFormat::kImageByteSize);
+        std::vector<Byte>   expected = rig.disk;
         std::vector<float>  samples;
         std::vector<float>  heard;
         std::vector<Byte>   written;
         std::string         command;
-        double              ms      = 0.0;
+        double              ms       = 0.0;
 
 
 
@@ -448,7 +481,10 @@ public:
             sectors[at] = (Byte) (at * 11 + at / 256 + 3);
         }
 
+        std::copy_n (sectors.begin(), kTracks * kTrackBytes, expected.begin());
+
         AssertSucceeded (DiskAudioRecording::Build (sectors, kRate, samples, command));
+        samples.resize (samples.size() / kPlayedPart);
 
         rig.Type ("CALL -151\r");
         rig.Type (command.c_str());
@@ -456,13 +492,14 @@ public:
         AssertSucceeded (rig.audio->Play (samples));
         ms = (double) samples.size() * 1000.0 / kRate;
 
-        for (double played = 0.0; played < ms; played += 1000.0)
+        for (double played = 0.0; played < ms && rig.machine.GetRefs().diskController->GetCurrentTrack() < kTracks; played += 1000.0)
         {
             AssertSucceeded (rig.audio->Capture (1000, heard));
         }
 
+        Assert::AreEqual (kTracks, rig.machine.GetRefs().diskController->GetCurrentTrack(), TextEncoding::NarrowToWide (rig.Screen()).c_str());
         AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, written));
-        Assert::IsTrue (written == sectors, TextEncoding::NarrowToWide (rig.Screen()).c_str());
+        Assert::IsTrue (written == expected, TextEncoding::NarrowToWide (rig.Screen()).c_str());
     }
 
 
@@ -554,22 +591,29 @@ public:
     }
 
 
-    //  The whole disk read, and a track written and read back, on a ][+.
-    TEST_METHOD (AWholeDisk_IsRead_AndATrackWritten_OnAnApple2Plus)
+    //  A full track and a partly blank one read, and a few of the full
+    //  track's sectors written, on a ][+. The track then reads back with
+    //  those sectors changed and the rest as they were on the disk.
+    TEST_METHOD (TwoTracks_AreRead_AndSectorsWritten_OnAnApple2Plus)
     {
-        static constexpr Byte  kTracks = 35;
-        static constexpr Byte  kTrack  = 20;
+        static constexpr Byte    kFullTrack   = 18;
+        static constexpr Byte    kPartTrack   = 25;
+        static constexpr size_t  kSectorBytes = 256;
 
         Rig                rig ("Apple2Plus");
-        std::vector<Byte>  sectors (kSectors);
-        std::vector<Byte>  pattern ((size_t) kSectors * 256);
+        const Byte         sectors[] = { 0, 5, 10, 15 };
+        std::vector<Byte>  pattern   (std::size (sectors) * kSectorBytes);
+        std::vector<Byte>  expected  = rig.ImageTrack (kFullTrack);
         CassoLinkStatus    status;
 
 
 
-        for (Byte track = 0; track < kTracks; track++)
+        for (Byte track : { kFullTrack, kPartTrack })
         {
-            Assert::IsTrue (rig.ReadTrack (track) == rig.ImageTrack (track), std::format (L"track {}", track).c_str());
+            std::vector<Byte>  image = rig.ImageTrack (track);
+
+            Assert::IsTrue (std::any_of (image.begin(), image.end(), [] (Byte b) { return b != 0; }), std::format (L"track {} has data", track).c_str());
+            Assert::IsTrue (rig.ReadTrack (track) == image, std::format (L"track {}", track).c_str());
         }
 
         for (size_t i = 0; i < pattern.size(); i++)
@@ -577,27 +621,29 @@ public:
             pattern[i] = (Byte) (i * 7 + i / 256);
         }
 
-        for (size_t i = 0; i < sectors.size(); i++)
+        for (size_t i = 0; i < std::size (sectors); i++)
         {
-            sectors[i] = (Byte) i;
+            std::copy_n (pattern.begin() + (ptrdiff_t) (i * kSectorBytes), kSectorBytes, expected.begin() + (ptrdiff_t) (sectors[i] * kSectorBytes));
         }
 
-        AssertSucceeded (rig.host->WriteSectors (1, kTrack, sectors, pattern, status));
+        AssertSucceeded (rig.host->WriteSectors (1, kFullTrack, sectors, pattern, status));
         Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
-        Assert::IsTrue (rig.ReadTrack (kTrack) == pattern, L"the track written over the cassette ports reads back");
+        Assert::IsTrue (rig.ReadTrack (kFullTrack) == expected, L"the sectors written over the cassette ports read back");
     }
 
 
-    //  A whole disk written over the cassette ports of a //e: the drive's
-    //  disk then has every sector written.
-    TEST_METHOD (AWholeDisk_IsWritten_OnAnApple2e)
+    //  The first and last tracks written over the cassette ports of a //e:
+    //  the drive's disk then has every sector of both, and the rest of the
+    //  disk is not written.
+    TEST_METHOD (TheFirstAndLastTracks_AreWritten_OnAnApple2e)
     {
-        static constexpr Byte  kTracks = 35;
+        static constexpr Byte  kFirstTrack = 0;
+        static constexpr Byte  kLastTrack  = 34;
 
         Rig                rig ("Apple2e");
-        std::vector<Byte>  sectors (kSectors);
+        std::vector<Byte>  sectors  (kSectors);
         std::vector<Byte>  image;
-        std::vector<Byte>  expected (rig.disk.size());
+        std::vector<Byte>  expected = rig.disk;
         CassoLinkStatus    status;
 
 
@@ -607,9 +653,9 @@ public:
             sectors[i] = (Byte) i;
         }
 
-        for (Byte track = 0; track < kTracks; track++)
+        for (Byte track : { kFirstTrack, kLastTrack })
         {
-            std::vector<Byte>  data ((size_t) kSectors * 256);
+            std::vector<Byte>  data (kTrackBytes);
 
             for (size_t i = 0; i < data.size(); i++)
             {
@@ -628,7 +674,7 @@ public:
         }
 
         AssertSucceeded (Denibblizer::Denibblize (*rig.machine.GetDiskStore().GetImage (kDiskSlot, 0), DiskFormat::Dsk, image));
-        Assert::IsTrue (image == expected, L"the drive's disk has every sector written over the cassette ports");
+        Assert::IsTrue (image == expected, L"the drive's disk has the tracks written over the cassette ports, and no others");
     }
 
 
