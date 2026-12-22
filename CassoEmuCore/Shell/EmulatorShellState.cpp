@@ -284,7 +284,7 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
 
     m_debugger->GetHistory().StopRecording();
 
-    hr = MachineStateFile::Apply (m_machine, contents, outError);
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::LoadedByUser, outError);
 
     m_debugger->GetHistory().StartRecording();
 
@@ -545,7 +545,7 @@ void EmulatorShell::ResumeAutoState (bool isStartup)
         m_debugger->GetHistory().StopRecording();
     }
 
-    hr = MachineStateFile::Apply (m_machine, contents, error);
+    hr = MachineStateFile::Apply (m_machine, contents, StateLoadKind::AutomaticResume, error);
     CHR (hr);
 
     speaker = m_machine.GetRefs().speaker;

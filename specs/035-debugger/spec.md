@@ -1918,12 +1918,13 @@ either again.
   not deleted, written or resumed; turning the setting on again resumes them.
 - **Exit prompt closed without a choice**: the existing automatic state is
   not replaced.
-- **Disk image file changed outside Casso since the automatic save**: the
-  resumed machine starts with the disk as the state saved it, as loading a
-  state does. With no unsaved guest writes, the changed file is then mounted
-  without a question or a notice. Unsaved guest writes go to a new file first,
-  and a prompt offers the changed file or the disk in the drive. The changed
-  file is never overwritten by the disk from the state.
+- **Disk image file changed outside Casso since the save**: the machine starts
+  with the disk as the state saved it. After an automatic resume with no
+  unsaved guest writes, the changed file is then mounted without a question or
+  a notice. After the user loads a state file, a prompt offers the changed file
+  or the disk in the drive. Unsaved guest writes go to a new file first, and
+  the same prompt appears for either kind of load. The changed file is never
+  overwritten by the disk from the state.
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.

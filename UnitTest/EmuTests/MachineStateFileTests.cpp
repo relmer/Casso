@@ -216,7 +216,7 @@ public:
 
         before = ReverseSessionRig::Save (target);
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state from other ROM images must not load");
         Assert::AreEqual (std::string ("different ROM images"), error.label);
         Assert::IsTrue (before == ReverseSessionRig::Save (target), L"and the machine is unchanged");
@@ -331,7 +331,7 @@ public:
 
         Assert::IsTrue (diskId != 0 && otherId != 0, L"both drives hold a disk before the load");
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state cut short inside its section must not load");
         Assert::AreEqual (std::string ("state not loaded"), error.label);
 
@@ -395,7 +395,7 @@ public:
         Assert::IsFalse (sounds[ReverseSessionRig::kDiskDrive].IsDiskPresent(), L"drive 1's sound source has no disk present before the load");
         Assert::IsTrue  (sounds[kOtherDrive].IsDiskPresent(),                   L"and drive 2's has one");
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), hr, L"a state cut short inside its section must not load");
 
         for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
@@ -680,6 +680,59 @@ public:
     }
 
 
+    //  The image file changed after the save. A state the user loaded puts up
+    //  a question about it, and the resume of an automatic state doesn't.
+    TEST_METHOD (OnlyAUserLoadAsksAboutAChangedFile)
+    {
+        static constexpr StateLoadKind  kKinds[] = { StateLoadKind::LoadedByUser, StateLoadKind::AutomaticResume };
+
+
+
+        for (StateLoadKind kind : kKinds)
+        {
+            TestMachine            machine   ("Apple2e");
+            DiskImageStore       & store     = machine.GetDiskStore();
+            FileLog                log;
+            ImageIdentity          saved;
+            ImageIdentity          changed;
+            std::vector<Byte>      bytes;
+            MachineStateContents   contents;
+            MachineStateError      error;
+            int64_t                nowMs     = 0;
+            int                    questions = 0;
+            int                    expected  = kind == StateLoadKind::LoadedByUser ? 1 : 0;
+            HRESULT                hr        = S_OK;
+
+
+
+            Prepare (machine, log, false);
+
+            saved.recorded             = true;
+            changed                    = saved;
+            changed.stamp.modifiedUnix = saved.stamp.modifiedUnix + 1;
+
+            store.SetClock   ([&nowMs] () { return nowMs; });
+            store.SetAskSink ([&questions] (int, int, const ChangePrompt &) { questions++; return true; });
+            store.GetSharedState (6, 0)->Mount (saved);
+
+            bytes = Build (machine);
+            hr    = MachineStateFile::Parse (bytes, contents, error);
+            AssertSucceeded (hr, L"Parse");
+
+            log.pattern = s_kChangedPattern;
+            store.SetIdentityReader ([changed] (const std::string &) { return changed; });
+
+            hr = MachineStateFile::Apply (machine, contents, kind, error);
+            AssertSucceeded (hr, L"Apply");
+
+            nowMs += MountedImageState::kQuietPeriodMs;
+            store.GetChangeMonitor().ApplyPendingReload();
+
+            Assert::AreEqual (expected, questions);
+        }
+    }
+
+
     //  A payload section newer than this build reads is a newer format, not a
     //  damaged file.
     TEST_METHOD (ANewerPayloadSectionIsANewerFormat)
@@ -749,7 +802,7 @@ public:
         Prepare (target, targetLog, true);
         before = ReverseSessionRig::Save (target);
 
-        hr = MachineStateFile::Apply (target, contents, error);
+        hr = MachineStateFile::Apply (target, contents, StateLoadKind::LoadedByUser, error);
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH), hr, L"a newer device section must not load");
         Assert::AreEqual (std::string ("newer state format"), error.label);
         Assert::IsTrue   (before == ReverseSessionRig::Save (target), L"the failed load put the machine back as it was");
@@ -1219,7 +1272,7 @@ private:
 
         if (SUCCEEDED (hr))
         {
-            hr = MachineStateFile::Apply (machine, contents, error);
+            hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, error);
         }
 
         return hr;

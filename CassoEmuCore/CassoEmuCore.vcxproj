@@ -3249,6 +3249,7 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreMessages.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSourceFormat.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
+    <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
