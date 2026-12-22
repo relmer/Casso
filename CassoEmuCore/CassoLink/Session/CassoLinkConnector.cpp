@@ -1067,9 +1067,9 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
         waiting = !m_session.m_host->HasClient() && !m_session.m_host->HasAdtProClient()
                && m_session.m_settings.transport != LinkTransport::Cassette;
 
-        //  An Apple that sent its Ready before the line was open is waiting
-        //  for a reply, and is prompted for another, once for each line
-        //  opened. A prompt is an envelope, which ADTPro's client, idle on
+        //  An Apple that sent its Ready before the line was open sends no
+        //  other until a packet arrives, and is prompted for one, once for each
+        //  line opened. A prompt is an envelope, which ADTPro's client, idle on
         //  the same line, would read as the start of its next reply.
         //
         //  The prompt is sent again each second until a Ready arrives or the
@@ -1130,8 +1130,9 @@ Error:
 //  set up, and has been off for kPeerOffMs: the Apple was reset or turned
 //  off. A USB serial adapter can report DSR off for a millisecond at a time
 //  on a line that is up, many times a second, so one reading off does not
-//  count. A cable that does not wire the line has it off throughout, and
-//  only silence counts.
+//  count. A cable that does not wire the line has it off throughout. The
+//  Apple then counts as gone only by CassoLinkHost::CheckIdleLink, or by
+//  its silence when its program is older than the stream rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

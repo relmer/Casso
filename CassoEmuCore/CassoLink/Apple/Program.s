@@ -3,10 +3,14 @@
 ; Loaded at $0800 by the shim. It sends Ready once for each return to its main
 ; loop, with its version, the shim's, its drive map, the ROM's identification
 ; and a CRC of the program as loaded, and then waits as long as it takes for
-; the next operation. Meanwhile the PC sends a heartbeat every 50 ms:
+; the next operation. Ready isn't repeated during that wait, and a damaged
+; packet there is dropped with no reply. Until the PC's next packet starts,
+; there and in a write's wait for its data, the PC sends a heartbeat every
+; 50 ms:
 ;
-;   Hello           a new connection: a Full Send's screen ends, and the label,
-;                   the bars and the error are cleared
+;   Hello           a new connection: a Full Send's screen ends, the label,
+;                   the bars and the error are cleared, and the measure of a
+;                   silent PC is back at its start
 ;   Idle            the operation is over: the label is cleared, and the motor
 ;                   stops after RUNON heartbeats. With a byte, the PC is at
 ;                   work between an operation's requests, and the label and
@@ -58,8 +62,9 @@
 ;
 ; Bytes $DC to $DF from the PC are reserved, and a packet's byte with one of
 ; those values is sent as $DC and the byte EOR $20. $DD is a heartbeat. $DE is
-; a resync: a wait for a packet ends, and Ready follows. $DF is a Cancel: the
-; operation stops, and Ready follows.
+; a resync, for a reply that is late: a wait for a packet ends, in the middle
+; of one as well, and Ready follows. $DF is a Cancel: the operation stops, and
+; Ready follows. In the main loop there is none to stop, so it is dropped.
 ;
 ; F on the standard screen sends Key with its code at once, and the host starts
 ; a Full Send. During a Full Send Q does the same, and the session ends and

@@ -177,12 +177,21 @@ struct CaptureTiming
 //  ServeOne with a failure.
 //
 //  Casso's own client sends Ready instead of ADTPro's commands. ServeOne
-//  sends Idle in reply, or the current program when the client's version
-//  differs. The operations below wait for the client's next Ready
-//  and send it the operation in reply; the program is loaded first in the
-//  same way. Each returns S_OK with the client's Status once the client
-//  finished, and a disk error, such as a write-protected disk, is the
-//  Status's error code. A failure of the link itself is the HRESULT.
+//  sends the current program in reply when the client's version differs. The
+//  operations below wait for the client's next Ready and send it the
+//  operation in reply; the program is loaded first in the same way. Each
+//  returns S_OK with the client's Status once the client finished, and a disk
+//  error, such as a write-protected disk, is the Status's error code. A
+//  failure of the link itself is the HRESULT.
+//
+//  Under the stream rules (HasStreamRules), the program sends one Ready for
+//  each return to its main loop. That Ready is good until the PC's next
+//  packet, however old it is, and the host sends a heartbeat every
+//  kHeartbeatMs until then. An Idle marks the end of an operation, or with a
+//  byte, the PC's work between an operation's requests. A reply that is late
+//  is followed by a resync, and a request is sent again only after a Ready. An
+//  older program sends Ready each second, and ServeOne sends Idle in reply to
+//  each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -294,7 +303,9 @@ public:
     //  small letters.
     Byte             ToAppleChar     (char ch, bool isInverse) const;
 
-    //  How long since the last byte arrived from the Apple.
+    //  How long since the last byte arrived from the Apple. An idle Apple sends
+    //  nothing under the stream rules, so CheckIdleLink, not this, detects one
+    //  that is gone.
     DWORD    GetSilenceMs () const;
 
     //  Whether the Apple runs only while the host reads (IByteStream::IsClockedByReads).
@@ -382,8 +393,9 @@ public:
     //  is cleared, and its drive's motor run-on starts.
     HRESULT  FinishOperation       ();
 
-    //  Between operations: a resync when the Apple has been quiet, and
-    //  outLost when it has not replied to them.
+    //  Between operations: a resync once no packet has arrived for kReplyMs,
+    //  and another each kResyncMs until a Ready. outLost is true after
+    //  kMostResyncs of them with no Ready.
     HRESULT  CheckIdleLink         (bool & outLost);
 
     //  Whether a program just loaded has yet to send its Ready, and a prompt

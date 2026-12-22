@@ -25,7 +25,9 @@
 ;
 ; The reserved bytes from the PC are Program.s's: $DC before a packet's byte
 ; that has one of their values, $DD for a heartbeat, $DE for a resync and $DF
-; for a Cancel. Ready is sent once for each return to main.
+; for a Cancel. Ready is sent once for each return to main. The PC is silent
+; once SILENT heartbeats in a row are missing, by the time measured between
+; two of them, and gone once GONE are, as in Program.s.
 ;
 ; The block requests, as Block.s documents them, with three differences: a
 ; device's slot byte is its SOS device number and its unit SOS's unit
