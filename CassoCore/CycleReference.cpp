@@ -104,10 +104,8 @@ std::string CycleReference::FormatPreamble()
     text += "## Reading the tables\n";
     text += "\n";
     text += "- `Len` is the whole instruction in bytes, opcode included.\n";
-    text += "- `---` means the core does not implement that opcode. Only the NMOS column\n";
-    text += "  ever shows it: the 65C02 defines all 256. Casso executes an unimplemented\n";
-    text += "  opcode as a one-byte, two-cycle NOP and keeps running rather than trapping,\n";
-    text += "  because period software does execute them.\n";
+    text += "- `---` marks a JAM opcode, which stops the CPU until a reset. Only the NMOS\n";
+    text += "  column has them.\n";
     text += "- A trailing `+` on a cycle count marks an instruction that pays one more\n";
     text += "  cycle only when the indexed address crosses a page. Ordinary indexed reads\n";
     text += "  pay that cycle too and are not marked; the marker is for the read-modify-\n";

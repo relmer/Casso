@@ -1250,6 +1250,7 @@
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\ThunderClockCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
@@ -1291,6 +1292,7 @@
     <ClCompile Include="Devices\Printer\MeshBlob.cpp" />
     <ClCompile Include="Devices\Printer\MeshNormals.cpp" />
     <ClCompile Include="Devices\Printer\ObjMeshParser.cpp" />
+    <ClCompile Include="Devices\Printer\PrinterChromeModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterStatusModel.cpp" />
     <ClCompile Include="Devices\Printer\PrinterViewport.cpp" />
     <ClCompile Include="Config\BackgroundFileWriter.cpp" />
@@ -1301,6 +1303,7 @@
     <ClCompile Include="Config\MachineInputPrefs.cpp" />
     <ClCompile Include="Config\CrtResolver.cpp" />
     <ClCompile Include="Config\DiskInspectorPrefs.cpp" />
+    <ClCompile Include="Config\PrinterWindowPrefs.cpp" />
     <ClCompile Include="Ui\ThemeLoader.cpp" />
     <ClCompile Include="Ui\ColorUtil.cpp" />
     <ClCompile Include="Ui\InkWriter.cpp" />
@@ -1507,12 +1510,23 @@
     <ClCompile Include="Ui\DiskInspector\PlatterRenderer.cpp" />
     <ClCompile Include="Ui\DiskInspector\PlatterRingFeed.cpp" />
     <ClCompile Include="Ui\Printer3DScene.cpp" />
+    <ClCompile Include="Ui\PrinterPaperPath.cpp" />
+    <ClCompile Include="Ui\PrinterSceneModel.cpp" />
     <ClCompile Include="Ui\Scene\DeskScene.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneHitTester.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneLayout.cpp" />
     <ClCompile Include="Ui\Scene\DeskSceneModel.cpp" />
+    <ClCompile Include="Ui\Scene\SceneLighting.cpp" />
+    <ClCompile Include="Ui\Scene\SceneOrbit.cpp" />
     <ClCompile Include="Ui\Scene\FullscreenStripState.cpp" />
+    <ClCompile Include="Ui\PrinterChromeFocus.cpp" />
+    <ClCompile Include="Ui\PrinterFanfoldLayout.cpp" />
+    <ClCompile Include="Ui\PrinterFocusOrder.cpp" />
+    <ClCompile Include="Ui\PrinterGestureMap.cpp" />
     <ClCompile Include="Ui\PrinterPanel.cpp" />
+    <ClCompile Include="Ui\PrinterPlacement.cpp" />
+    <ClCompile Include="Ui\PrinterStatusBand.cpp" />
+    <ClCompile Include="Ui\PrinterToolbar.cpp" />
     <ClCompile Include="Ui\PrinterPaperView.cpp" />
     <ClCompile Include="Shell\ClipboardManager.cpp" />
     <ClCompile Include="Shell\ScreenshotCapture.cpp" />
@@ -1598,6 +1612,8 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
     <ClCompile Include="External\StbVorbisWrapper.cpp">
       <EnableCodeAnalysis>false</EnableCodeAnalysis>
@@ -2552,6 +2568,8 @@
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
     <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
     <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockFirmware.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
     <ClInclude Include="Machines\Apple2\Common\SlotRomPage.h" />
@@ -2605,11 +2623,13 @@
     <ClInclude Include="Devices\Printer\MeshBlob.h" />
     <ClInclude Include="Devices\Printer\MeshNormals.h" />
     <ClInclude Include="Devices\Printer\ObjMeshParser.h" />
+    <ClInclude Include="Devices\Printer\PrinterChromeModel.h" />
     <ClInclude Include="Devices\Printer\PrinterStatusModel.h" />
     <ClInclude Include="Devices\Printer\PrinterViewport.h" />
     <ClInclude Include="External\StbVorbisWrapper.h" />
     <ClInclude Include="External\stb_vorbis.c" />
     <ClInclude Include="Config\DiskInspectorPrefs.h" />
+    <ClInclude Include="Config\PrinterWindowPrefs.h" />
     <ClInclude Include="Config\IFileSystem.h" />
     <ClInclude Include="Config\BackgroundFileWriter.h" />
     <ClInclude Include="Config\Win32FileSystem.h" />
@@ -2844,13 +2864,24 @@
     <ClInclude Include="Ui\DiskInspector\PlatterRenderer.h" />
     <ClInclude Include="Ui\DiskInspector\PlatterRingFeed.h" />
     <ClInclude Include="Ui\Printer3DScene.h" />
+    <ClInclude Include="Ui\PrinterPaperPath.h" />
+    <ClInclude Include="Ui\PrinterSceneModel.h" />
     <ClInclude Include="Ui\Scene\DeskScene.h" />
     <ClInclude Include="Ui\Scene\DeskSceneHitTester.h" />
     <ClInclude Include="Ui\Scene\DeskSceneFaceLabels.h" />
     <ClInclude Include="Ui\Scene\DeskSceneLayout.h" />
     <ClInclude Include="Ui\Scene\DeskSceneModel.h" />
+    <ClInclude Include="Ui\Scene\SceneLighting.h" />
+    <ClInclude Include="Ui\Scene\SceneOrbit.h" />
     <ClInclude Include="Ui\Scene\FullscreenStripState.h" />
+    <ClInclude Include="Ui\PrinterChromeFocus.h" />
+    <ClInclude Include="Ui\PrinterFanfoldLayout.h" />
+    <ClInclude Include="Ui\PrinterFocusOrder.h" />
+    <ClInclude Include="Ui\PrinterGestureMap.h" />
     <ClInclude Include="Ui\PrinterPanel.h" />
+    <ClInclude Include="Ui\PrinterPlacement.h" />
+    <ClInclude Include="Ui\PrinterStatusBand.h" />
+    <ClInclude Include="Ui\PrinterToolbar.h" />
     <ClInclude Include="Ui\PrinterPaperView.h" />
     <ClInclude Include="Shell\DiskMenuRule.h" />
     <ClInclude Include="Shell\DiskPortChainRule.h" />
@@ -2949,6 +2980,8 @@
     <ClInclude Include="Devices\Network\VirtualNetwork.h" />
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceCatalog.h" />
     <ClInclude Include="Core\SpscEventRing.h" />
@@ -3020,12 +3053,17 @@
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
     <None Include="Machines\Apple2\Common\CassoNsc.s" />
+    <None Include="Machines\Apple2\Common\MemoryExpansion.s" />
+    <None Include="Machines\Apple2\Common\ThunderClockFirmware.a65" />
   </ItemGroup>
   <ItemGroup>
     <!-- Casso's block firmware, embedded by AppleSources.targets as the
          CassoLink sources are. -->
     <CassoAppleSource Include="Devices\BlockDevice\CassoBlock.s">
       <Symbol>s_kCassoBlockSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="Machines\Apple2\Common\MemoryExpansion.s">
+      <Symbol>s_kMemoryExpansionSource</Symbol>
     </CassoAppleSource>
   </ItemGroup>
   <!--

@@ -24,7 +24,6 @@ namespace CpuJamTests
     static constexpr Word   kStartPc    = 0x8000;
     static constexpr Word   kIrqHandler = 0x9000;
     static constexpr Byte   kJam        = 0x02;
-    static constexpr Byte   kAne        = 0x8B;
     static constexpr Byte   kNop        = 0xEA;
     static constexpr int    kSteps      = 5;
 
@@ -137,21 +136,6 @@ namespace CpuJamTests
 
             Assert::AreEqual (S_OK, hr);
             Assert::IsFalse (cpu.IsJammed());
-        }
-
-
-        TEST_METHOD (UnstableOpcode_RunsAsNop)
-        {
-            TestCpu  cpu;
-
-
-
-            cpu.InitForTest (kStartPc);
-            cpu.Poke (kStartPc, kAne);
-            cpu.StepOne();
-
-            Assert::IsFalse (cpu.IsJammed());
-            Assert::AreEqual ((Word) (kStartPc + 1), cpu.RegPC());
         }
 
 

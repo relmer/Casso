@@ -386,8 +386,9 @@ no drift (the `$C0Ex` access itself, always a slow-path I/O read, refreshes it).
 **65C02.** `Cpu65C02` shares the dispatch and adds the CMOS instructions
 (`BRA`, `PHX/PHY/PLX/PLY`, `STZ`, `TRB`, `TSB`, `BIT #imm`, fixed BCD). Both cores
 pass Klaus Dormann's functional tests and Tom Harte's SingleStepTests (10,000
-vectors/opcode) including the stable undocumented NMOS opcodes; those suites are
-the gate for any change on this path.
+vectors/opcode) including the undocumented NMOS opcodes; those suites are the
+gate for any change on this path. How the unstable undocumented opcodes are
+modeled is in [docs/testing.md](docs/testing.md#the-unstable-opcodes).
 
 ---
 

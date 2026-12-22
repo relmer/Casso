@@ -428,6 +428,42 @@ namespace ImageWriterInterpreterTests
         }
 
 
+        TEST_METHOD (QualityCommandSelectsEachQuality)
+        {
+            static const struct { Byte digit; PrintQuality quality; } s_kQualities[] =
+            {
+                { '0', PrintQuality::Standard   },
+                { '1', PrintQuality::Draft      },
+                { '2', PrintQuality::NearLetter },
+            };
+
+            for (const auto & q : s_kQualities)
+            {
+                ImageWriterInterpreter   interp;
+                PrintRaster              raster;
+                vector<PrinterEvent>     events;
+
+                Feed (interp, raster, events, { 0x1B, 'a', q.digit });
+                Assert::IsTrue (q.quality == interp.GetPrintQuality());
+                Assert::AreEqual (0, CountEvents (events, PrinterEventType::UnknownCommand));
+            }
+        }
+
+
+        TEST_METHOD (QualityIsDraftAtPowerOnAndAfterReset)
+        {
+            ImageWriterInterpreter   interp;
+            PrintRaster              raster;
+            vector<PrinterEvent>     events;
+
+            Assert::IsTrue (PrintQuality::Draft == interp.GetPrintQuality());
+
+            Feed (interp, raster, events, { 0x1B, 'a', '2' });
+            interp.Reset();
+            Assert::IsTrue (PrintQuality::Draft == interp.GetPrintQuality());
+        }
+
+
         TEST_METHOD (TextPitchSelectionChangesCellWidth)
         {
             // ESC Q (ultracondensed, 160/17 = 9 dots/char) then ESC N (pica, 16)

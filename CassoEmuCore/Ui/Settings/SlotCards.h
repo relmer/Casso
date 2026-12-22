@@ -75,8 +75,8 @@ class SlotCards
 {
 public:
     //  "No card", each card the machine ships in its slots (`stock`, from its
-    //  stock config), then every storage card, each marked with whether
-    //  `machineId` hosts it.
+    //  stock config), the add-on cards no machine ships with, then every
+    //  storage card, each marked with whether `machineId` hosts it.
     static std::vector<SlotCardChoice>  GetChoices (const std::string & machineId, const std::vector<HardwareEntry> & stock);
 
     //  What to tell the user about `entry`'s card in its slot.
@@ -111,6 +111,9 @@ public:
 
     //  Connects the first `count` drives of a chain card, in chain order.
     static HRESULT  SetChainCount (std::vector<HardwareEntry> & entries, size_t index, size_t count);
+
+    //  Sets the size of the memory expansion card at `index`.
+    static HRESULT  SetMemoryKB (std::vector<HardwareEntry> & entries, size_t index, int memoryKB);
 
     //  A blank image for the drive device: zeros of the model's size, which
     //  the drive's installer formats. Fails with ERROR_NOT_FOUND for a device

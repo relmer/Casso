@@ -45,8 +45,10 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/SscSwitches.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
@@ -488,6 +490,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 {
                     WireSuperSerialCard (slot, *static_cast<SuperSerialCard *> (raw));
                 }
+                else if (slot.device == kpszMemoryExpansionDevice)
+                {
+                    WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
+                }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireAppleScsiCard (slot, *static_cast<AppleScsiCard *> (raw));
@@ -511,41 +517,15 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             }
         }
 
-        // The parallel printer card ships embedded firmware (no rom file), so
-        // its slot ROM is installed here from the checked-in byte array rather
-        // than loaded from disk.
+        // These cards' firmware is Casso's, so their slot ROM is installed from
+        // bytes in the program rather than from a ROM file.
         if (slot.device == kpszParallelPrinterDevice)
         {
-            std::vector<Byte>  firmware (s_kParallelFirmwareBytes,
-                                         s_kParallelFirmwareBytes + sizeof (s_kParallelFirmwareBytes));
-
-            if (m_host.GetMmu() != nullptr)
-            {
-                // //e: the MMU's $C100-$CFFF router owns the page (INTCXROM /
-                // SLOTCXROM switching) and pads the short firmware to a full
-                // page with the floating-bus byte.
-                m_host.GetMmu()->AttachSlotRom (slot.slot, std::move (firmware));
-            }
-            else
-            {
-                // ][/][+: no INTCXROM router, so the firmware is bus-resident at
-                // $Cs00 exactly like the disk-ii slot ROM -- WITHOUT this the card
-                // is present but PR#s jumps into an empty page and nothing prints.
-                // Pad the short firmware to a full page with the floating-bus byte
-                // so the RomDevice spans the whole $Cs00-$CsFF page.
-                constexpr Byte   kFloatFill = 0xFF;
-
-                Word   romStart = static_cast<Word> (0xC000 + slot.slot * 0x100);
-                Word   romEnd   = static_cast<Word> (romStart + 0xFF);
-
-                firmware.resize (0x100, kFloatFill);
-
-                auto device = RomDevice::CreateFromData (romStart, romEnd,
-                                                         firmware.data(), firmware.size());
-
-                m_host.GetMemoryBus().AddDevice (device.get());
-                m_host.GetOwnedDevices().push_back (std::move (device));
-            }
+            InstallSlotFirmware (slot.slot, std::vector<Byte> (std::begin (s_kParallelFirmwareBytes), std::end (s_kParallelFirmwareBytes)));
+        }
+        else if (slot.device == kpszThunderClockDevice)
+        {
+            InstallSlotFirmware (slot.slot, ThunderClockCard::GetFirmware());
         }
 
         // Slot ROM at $Cs00-$CsFF
@@ -719,6 +699,22 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
 
         AttachSerialDevices (config);
+
+        // The //c's memory expansion, at slot 4's $C0C0. The internal ROM has
+        // its firmware, so only the registers are added.
+        if (config.memoryExpansionKB > 0)
+        {
+            HRESULT                               hrMemory = S_OK;
+            std::string                           errors;
+            std::unique_ptr<MemoryExpansionCard>  memory   = std::make_unique<MemoryExpansionCard> (
+                MemoryExpansionCard::kApple2cSlot, MemoryExpansionCard::Form::BuiltIn, m_host.GetMemoryBus());
+
+            hrMemory = memory->SetMemory (config.memoryExpansionKB, errors);
+            IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+            m_host.GetMemoryBus().AddDevice (memory.get());
+            m_host.GetOwnedDevices().push_back (std::move (memory));
+        }
     }
 
     // Cache Disk2Controller pointer for the status-bar drive activity
@@ -2123,6 +2119,45 @@ void MachineBuilder::SelectVideoMode()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  InstallSlotFirmware
+//
+//  Puts a card's firmware in its slot's ROM page, padded to a full page with
+//  the floating-bus byte. On a //e, the MMU's $C100-$CFFF router owns the
+//  page (INTCXROM / SLOTCXROM switching) and pads it. A ][ or ][+ has no such
+//  router, so the page is a device on the bus, as the Disk II's ROM is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::InstallSlotFirmware (int slot, std::vector<Byte> firmware)
+{
+    constexpr Byte                 kFloatFill = 0xFF;
+    constexpr size_t               kPageSize  = 0x100;
+    Word                           romStart   = static_cast<Word> (0xC000 + slot * kPageSize);
+    Word                           romEnd     = static_cast<Word> (romStart + kPageSize - 1);
+    std::unique_ptr<MemoryDevice>  device;
+
+
+
+    if (m_host.GetMmu() != nullptr)
+    {
+        m_host.GetMmu()->AttachSlotRom (slot, std::move (firmware));
+        return;
+    }
+
+    firmware.resize (kPageSize, kFloatFill);
+
+    device = RomDevice::CreateFromData (romStart, romEnd, firmware.data(), firmware.size());
+
+    m_host.GetMemoryBus().AddDevice (device.get());
+    m_host.GetOwnedDevices().push_back (std::move (device));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WireParallelPrinter
 //
 //  Attaches the ImageWriter II to a parallel card whose connector lists it,
@@ -2222,6 +2257,37 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
 
     m_host.SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireMemoryExpansion
+//
+//  Sets a memory expansion card's size, which builds its firmware, and adds
+//  its slot page and expansion ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireMemoryExpansion (const SlotConfig & slot, MemoryExpansionCard & card)
+{
+    HRESULT      hr       = S_OK;
+    int          memoryKB = slot.memoryKB > 0 ? slot.memoryKB : MemoryExpansionCard::kDefaultMemoryKB;
+    std::string  errors;
+
+
+
+    hr = card.SetMemory (memoryKB, errors);
+
+    if (FAILED (hr))
+    {
+        DEBUGMSG (L"The memory expansion firmware didn't assemble: %hs\n", errors.c_str());
+    }
+
+    AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
 }
 
 

@@ -125,6 +125,7 @@ private:
     bool                 IsDiskIiSelected       () const;
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
+    bool                 IsMemorySelected       () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);

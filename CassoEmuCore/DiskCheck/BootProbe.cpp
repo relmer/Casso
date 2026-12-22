@@ -10,6 +10,7 @@
 #include "DiskCheck/BootImage.h"
 #include "Devices/Disk/MemoryImageFileIo.h"
 #include "Core/EmuCpu.h"
+#include "Disassembler.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Sony35Drive.h"
 #include "Devices/RamDevice.h"
@@ -484,7 +485,7 @@ void BootProbe::ReadLoop (MachineHost & host, const Limits & limits, Trace & ioT
     cpu->GetTraceSteps (steps);
     cpu->EnableTrace (0);
 
-    CountCrashSigns (steps, [cpu] (Byte opcode) { return cpu->IsLegalOpcode (opcode); }, ioTrace);
+    CountCrashSigns (steps, [cpu] (Byte opcode) { return !Disassembler::IsUndocumented (cpu->GetInstructionSet(), opcode); }, ioTrace);
 
     for (Word pc : ioTrace.endPcs)
     {
