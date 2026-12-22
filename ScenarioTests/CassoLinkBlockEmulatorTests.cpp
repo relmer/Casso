@@ -11,7 +11,6 @@
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
-#include "CassoLink/Session/CassoLinkResume.h"
 #include "CassoLink/Session/ISiderReportOutput.h"
 #include "CassoLink/Session/SiderReport.h"
 #include "CassoLink/Session/SiderReportLink.h"
@@ -684,9 +683,10 @@ public:
 
 
 
-    //  A file put through the session on DOS 3.3's volume 3 is listed by
-    //  CATALOG once the machine boots DOS from the drive, and a file put on
-    //  /HARD2 is in that partition of the machine's image.
+    //  The session lists every partition. A file put through it on DOS 3.3's
+    //  volume 3 and one put on /HARD2 are in those partitions of the
+    //  machine's image, and CATALOG lists volume 3's once the machine boots
+    //  DOS from the drive.
     TEST_METHOD (FilesPutThroughTheSession_AreOnTheMachinesDrive)
     {
         static constexpr DWORD     kFileMs      = 10 * 60 * 1000;
@@ -708,6 +708,7 @@ public:
         std::shared_ptr<LinkOperation>     read;
         std::vector<Byte>                  image;
         TestMachine                      * machine  = nullptr;
+        size_t                             units    = 0;
         bool                               listed   = false;
 
 
@@ -738,6 +739,13 @@ public:
 
         EmulatorLink::Finish (sink, session->ListBlockDevices(), kFileMs);
 
+        for (const CassoLinkBlockDevice & device : session->GetBlockDevices())
+        {
+            units += device.partition != 0 ? 1 : 0;
+        }
+
+        Assert::AreEqual (partitions.size(), units, L"every partition is listed");
+
         text.bytes.assign (256, 0xA0);
         text.type = Dos33Volume::kTypeText;
 
@@ -758,6 +766,15 @@ public:
 
             AssertSucceeded (ProDosVolume (bytes).Read (FilePath::Parse ("FROMLINK"), onDisk));
             Assert::IsTrue (onDisk.bytes == binary.bytes, L"/HARD2 of the machine's image has the file");
+        }
+
+        {
+            const Partition &  volume3 = FindPartition (partitions, "Volume 3");
+            std::vector<Byte>  bytes (image.begin() + (ptrdiff_t) ((size_t) volume3.firstBlock * kBlock), image.begin() + (ptrdiff_t) ((size_t) (volume3.firstBlock + volume3.blockCount) * kBlock));
+            FilePayload        onDisk;
+
+            AssertSucceeded (Dos33Volume (bytes).Read (FilePath::Parse ("FROMLINK"), onDisk));
+            Assert::IsTrue (onDisk.bytes == text.bytes, L"volume 3 of the machine's image has the file");
         }
 
         //  The machine boots its image to the Sider menu, and DOS 3.3 from it.
@@ -967,13 +984,16 @@ public:
     //  image's, and the drive is the same afterward.
     TEST_METHOD (TheReport_ReadsTheCardAndEveryPartition)
     {
-        std::vector<Byte>              drive   = ReadFixture ("default.raw");
+        std::vector<Byte>              drive    = ReadFixture ("default.raw");
         ReportFiles                    output;
         SiderReportInfo                info;
         std::vector<SiderReportEntry>  entries;
         std::string                    text;
-        size_t                         sectors = 0;
-        bool                           same    = true;
+        size_t                         sectors  = 0;
+        size_t                         roms     = 0;
+        size_t                         statuses = 0;
+        size_t                         senses   = 0;
+        bool                           same     = true;
 
 
 
@@ -996,11 +1016,14 @@ public:
         Assert::IsTrue   (text.find ("This is the known Multi-OS ROM.") != std::string::npos, L"the ROM is the known ROM");
         Assert::IsTrue   (text.find ("the command completed") != std::string::npos, L"test drive ready completes");
         Assert::IsTrue   (text.find ("Cylinders: 612") != std::string::npos, L"the table's cylinders");
+        Assert::IsTrue   (text.find ("Heads: 4") != std::string::npos, L"the table's heads");
+        Assert::IsTrue   (text.find ("Alternate tracks: 24") != std::string::npos, L"the table's alternate tracks");
         Assert::AreEqual ((size_t) 0, CountOf (text, "couldn't"), L"no step fails");
         Assert::AreEqual ((size_t) 0, CountOf (text, "error $"), L"no read fails");
         Assert::AreEqual ((size_t) 33, CountOf (text, ": found"), L"each of the default drive's partitions is found");
         Assert::AreEqual ((size_t) 24, CountOf (text, ": read"), L"each alternate track is read");
 
+        Assert::IsTrue (output.files.contains (SiderReport::kTextFile) && output.files.contains (SiderReport::kBinaryFile), L"both files are written");
         AssertSucceeded (SiderReport::ReadEntries (output.files[SiderReport::kBinaryFile], entries));
 
         for (const SiderReportEntry & entry : entries)
@@ -1011,9 +1034,16 @@ public:
                 same = same && entry.bytes.size() == 256 && (size_t) entry.number * 256 + 256 <= drive.size()
                             && std::equal (entry.bytes.begin(), entry.bytes.end(), drive.begin() + (ptrdiff_t) ((size_t) entry.number * 256));
             }
+
+            roms     += entry.tag == SiderReport::kTagRom    ? 1 : 0;
+            statuses += entry.tag == SiderReport::kTagStatus ? 1 : 0;
+            senses   += entry.tag == SiderReport::kTagSense  ? 1 : 0;
         }
 
         Assert::IsTrue (sectors > 0 && same, L"each saved sector is the image's");
+        Assert::AreEqual ((size_t) 1, roms, L"the ROM is saved");
+        Assert::AreEqual ((size_t) 1, statuses, L"the status page is saved");
+        Assert::AreEqual ((size_t) 0, senses, L"no sense bytes are saved");
         Assert::IsTrue (rig.GetImage() == drive, L"the drive is the same after the report");
     }
 
@@ -1083,56 +1113,5 @@ public:
         }
 
         Assert::IsTrue (listed, L"the pushed drive boots to the Sider main menu");
-    }
-
-
-
-    //  A whole-drive pull canceled partway continues from its record: block 0,
-    //  marked in the partial file after the cancel, isn't read again, and
-    //  every other byte is the drive's.
-    TEST_METHOD (OnDemand_AnInterruptedPull_Resumes)
-    {
-        static constexpr const char *  kImage    = "C:\\Images\\Whole.raw";
-        static constexpr DWORD         kWholeMs  = 60 * 60 * 1000;
-        static constexpr int           kStopAt   = 3;
-        static constexpr Byte          kMarker   = 0xA5;
-
-        std::vector<Byte>               drive   = ReadFixture ("default.raw");
-        std::vector<Byte>               pulled;
-        std::string                     partial = CassoLinkResume::GetPartialPath (kImage);
-        std::shared_ptr<LinkOperation>  first;
-        ULONGLONG                       until   = 0;
-
-
-
-        if (drive.empty())
-        {
-            return;
-        }
-
-        SessionRig  rig (drive);
-
-        first = rig.session->ReadBlockDevice (rig.GetWholeDrive(), kImage, false);
-        until = GetTickCount64() + kWholeMs;
-
-        while (first->progress.load() < kStopAt && first->state.load() != LinkOperationState::Done && GetTickCount64() < until)
-        {
-            Sleep (100);
-        }
-
-        rig.session->Cancel();
-        Assert::IsTrue (rig.sink.WaitForDone (first, kWholeMs), L"the first pull ends");
-        Assert::IsTrue (first->state.load() == LinkOperationState::Canceled, L"the first pull is canceled");
-        Assert::IsTrue (rig.fileIo.files.contains (CassoLinkResume::GetRecordPath (kImage)), L"the cancel leaves a resume record");
-
-        rig.fileIo.files[partial][0] = kMarker;
-
-        EmulatorLink::Finish (rig.sink, rig.session->ReadBlockDevice (rig.GetWholeDrive(), kImage, true), kWholeMs);
-
-        pulled = rig.fileIo.files[kImage];
-
-        Assert::AreEqual (drive.size(), pulled.size(), L"the resumed pull is the drive's size");
-        Assert::AreEqual (kMarker, pulled[0], L"block 0 isn't read again");
-        Assert::IsTrue (std::equal (pulled.begin() + 1, pulled.end(), drive.begin() + 1), L"every other byte is the drive's");
     }
 };

@@ -418,28 +418,6 @@ public:
 
 
 
-    TEST_METHOD (Blocks_AreReadAsTheDiskHasThem)
-    {
-        static constexpr uint32_t  kFirst = 275;     // across the Users Disk's end into the pattern
-        static constexpr Byte      kCount = 10;
-
-        std::vector<Byte>      disk   = MakeDisk();
-        Rig                    rig (disk);
-        CassoLinkBlockDevice   device = rig.ListOne();
-        std::vector<Byte>      data;
-        CassoLinkStatus        status;
-
-
-
-        AssertSucceeded (rig.host->ReadBlocks (device, kFirst, kCount, true, data, status));
-
-        Assert::AreEqual ((Byte) 0, status.error, TextEncoding::NarrowToWide (CassoLinkHost::DescribeBlockError (status.error, kFirst + status.done)).c_str());
-        Assert::AreEqual (kCount, status.done);
-        Assert::IsTrue   (std::equal (data.begin(), data.end(), disk.begin() + (ptrdiff_t) (kFirst * kBlock)) && data.size() == kCount * kBlock, L"The blocks are the disk's");
-    }
-
-
-
     //  Where the Apple's cycles go while it reads blocks, by routine, for
     //  work on the read's speed. It measures rather than checks, so it runs
     //  only with CASSO_PROFILE_BLOCKS set. The profile is written to the

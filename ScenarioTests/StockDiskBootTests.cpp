@@ -46,27 +46,6 @@ public:
         return S_OK;
     }
 
-    //  The DOS 3.3 System Master boots on an enhanced //e to a BASIC prompt:
-    //  booted, with a frame of the machine's size and the prompt in the rows.
-    TEST_METHOD (Probe_OfTheDosMaster_IsBooted_WithItsFrameAndRows)
-    {
-        TestMachine        machine ("Apple2eEnhanced");
-        BootReport         report;
-        std::vector<Byte>  master = GuestSession::RequireDos33Master();
-
-
-
-        AssertSucceeded (BootProbe::Probe (machine, machine.GetBuilder(), master, DiskFormat::Dsk, BootProbe::Limits(), report));
-
-        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
-        Assert::AreEqual ((size_t) report.width * (size_t) report.height, report.frame.size());
-        Assert::IsTrue (report.width > 0 && report.height > 0);
-        Assert::AreEqual ((size_t) BootProbe::kTextRows, report.rows.size());
-        Assert::IsTrue (report.isTextMode);
-    }
-
-
-
     //  A machine that can't be built is passed over and listed, and the
     //  image is booted on the next; with no machine built there is no
     //  report.
@@ -102,6 +81,10 @@ public:
 
         Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
         Assert::AreEqual (std::string ("Apple2eEnhanced"), machine);
+        Assert::AreEqual ((size_t) report.width * (size_t) report.height, report.frame.size(), L"The frame is the machine's size");
+        Assert::IsTrue (report.width > 0 && report.height > 0);
+        Assert::AreEqual ((size_t) BootProbe::kTextRows, report.rows.size());
+        Assert::IsTrue (report.isTextMode);
         Assert::AreEqual ((size_t) 1, missing.size());
         Assert::AreEqual ((size_t) 3, built.size(), L"Each machine is built, as they boot at once");
 
