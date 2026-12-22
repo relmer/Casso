@@ -271,26 +271,40 @@ public:
     }
 
     //  The values the column's events show, sorted, with any checked that no
-    //  event shows now.
+    //  event has now. A log has far more events than a column has values,
+    //  so the cells are made once for each filter key, without the row's tips.
     std::vector<std::wstring>  GetFilterValues (size_t column) const override
     {
-        std::set<std::wstring>   values;
-        Cells                    cells;
-        const std::vector<Row> & rows   = m_rows.GetRows();
-        auto                     filter = m_valueFilters.find (column);
+        std::set<std::wstring>        values;
+        std::unordered_set<uint64_t>  keys;
+        std::optional<uint64_t>       lastKey;
+        Cells                         cells;
+        auto                          filter = m_valueFilters.find (column);
 
 
 
-        for (size_t i = 0; i < rows.size(); i++)
+        for (const Row & row : m_rows.GetRows())
         {
-            if (rows[i].kind == DebugLogRowKind::Event)
-            {
-                MakeRowCells ((int) i, cells);
+            std::optional<uint64_t>  key;
 
-                if (column < cells.size() && !cells[column].text.empty())
-                {
-                    values.insert (cells[column].text);
-                }
+            if (row.kind != DebugLogRowKind::Event)
+            {
+                continue;
+            }
+
+            key = GetFilterKey (row, column);
+
+            if (key.has_value() && (key == lastKey || !keys.insert (*key).second))
+            {
+                continue;
+            }
+
+            lastKey = key;
+            MakeEventCells (row, cells);
+
+            if (column < cells.size() && !cells[column].text.empty())
+            {
+                values.insert (cells[column].text);
             }
         }
 
@@ -845,14 +859,19 @@ public:
 
         row = &m_rows.GetRows()[(size_t) index];
 
+        if (row->kind == DebugLogRowKind::Event)
+        {
+            MakeEventCells (*row, out);
+            SetRowTips     (index, out);
+            return;
+        }
+
         out[kTimeColumn].text  = EventLogText::FormatTime (row->wallTime);
-        out[kCycleColumn].text = (row->kind == DebugLogRowKind::Event || row->cycle != 0) ? EventLogText::FormatCycle (row->cycle) : std::wstring();
+        out[kCycleColumn].text = (row->cycle != 0) ? EventLogText::FormatCycle (row->cycle) : std::wstring();
 
         switch (row->kind)
         {
             case DebugLogRowKind::Event:
-                MakeCells (*row, out);
-                SetRowTips (index, out);
                 break;
 
             case DebugLogRowKind::Gap:
@@ -871,6 +890,17 @@ public:
                 SetMarkCells (out, EventLogText::GetPowerCycleLabel(), L"");
                 break;
         }
+    }
+
+    //  An event row's cells before the row's tip is added to them.
+    void  MakeEventCells (const Row & row, Cells & out) const
+    {
+        out.assign (GetSpecs().size(), DxuiListView::Cell());
+
+        out[kTimeColumn].text  = EventLogText::FormatTime  (row.wallTime);
+        out[kCycleColumn].text = EventLogText::FormatCycle (row.cycle);
+
+        MakeCells (row, out);
     }
 
     //  Every cell of an event's row has the row's tip: the event and its
@@ -946,6 +976,11 @@ protected:
     virtual void    MakeCells       (const Row & row, Cells & out) const = 0;
     virtual size_t  GetLabelColumn  () const = 0;
     virtual size_t  GetTextColumn   () const = 0;
+
+    //  A number for the event fields a value column's text is made from, so
+    //  events with the same key have the same text. None makes the text of
+    //  every event.
+    virtual std::optional<uint64_t>  GetFilterKey (const Row & row, size_t column) const { (void) row; (void) column; return std::nullopt; }
 
     //  The number a row sorts by in a column of numbers, or none to sort it
     //  by its text: "1,300" does not come before "300".

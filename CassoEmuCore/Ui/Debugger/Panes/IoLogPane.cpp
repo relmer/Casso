@@ -385,3 +385,22 @@ std::optional<uint64_t> IoLogPane::GetSortNumber (const Row & row, size_t index,
     default:          return std::nullopt;
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IoLogPane::GetFilterKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> IoLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    constexpr int  kKindShift = 32;
+
+
+
+    return (column == kSource) ? std::optional<uint64_t> (((uint64_t) row.event.kind << kKindShift) | row.event.chip) : std::nullopt;
+}
