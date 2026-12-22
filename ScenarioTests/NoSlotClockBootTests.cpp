@@ -5,7 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
-#include "MachineIdle.h"
+#include "GuestWait.h"
 #include "TestMachine.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -41,6 +41,7 @@ public:
     static constexpr uint64_t      kBootCycles  = 80'000'000ULL;
     static constexpr const char *  kpszDiskPath = "C:\\disks\\800k.po";
     static constexpr const char *  kpszBanner   = "BITSY";
+    static constexpr const char *  kpszMenu     = "PLEASE SELECT ONE OF THE ABOVE";
     static constexpr Word          kDateTime    = 0xBF90;
     static constexpr Word          kMachId      = 0xBF98;
     static constexpr int           kClockBit    = 0x01;
@@ -124,7 +125,6 @@ public:
     static void BootToMenu (TestMachine & machine)
     {
         std::vector<std::string>  rows;
-        uint64_t                  ran  = 0;
 
 
 
@@ -132,8 +132,7 @@ public:
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
 
         GuestSession::StartFromPowerOn (machine);
-        ran = MachineIdle::RunUntilIdle (machine, kBootCycles);
-        IGNORE_RETURN_VALUE (ran, 0);
+        GuestWait::RunUntilText (machine, kpszBanner, kBootCycles, L"CASSONSC.SYSTEM ran the next system file");
 
         GuestSession::CollectRows (machine, rows);
 
@@ -257,7 +256,6 @@ public:
     {
         TestMachine        machine (machineId);
         std::vector<Byte>  image   = GuestSession::RequireProDosUsersDisk();
-        uint64_t           ran     = 0;
 
 
 
@@ -270,8 +268,7 @@ public:
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (kSlot6, kDrive1, "users.dsk", DiskFormat::Dsk, image));
 
         GuestSession::StartFromPowerOn (machine);
-        ran = MachineIdle::RunUntilIdle (machine, kBootCycles);
-        IGNORE_RETURN_VALUE (ran, 0);
+        GuestWait::RunUntilText (machine, kpszMenu, kBootCycles, L"the User's Disk boots to its menu");
 
         AssertClockDate (machine);
     }
