@@ -1761,11 +1761,17 @@ std::wstring ShellDisks::ComposeDriveInfoTooltip (int drive) const
 //
 //  RemountDisks
 //
+//  A shell that was not initialized, as a test's is, has no disk manager
+//  and no disks to remount.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ShellDisks::RemountDisks()
 {
-    m_diskManager->RemountSlot6Disks();
+    if (m_diskManager != nullptr)
+    {
+        m_diskManager->RemountSlot6Disks();
+    }
 }
 
 
