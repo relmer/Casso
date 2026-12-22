@@ -72,6 +72,7 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Open, and copy files to, 3.5-inch WOZ images.
 
 ## [1.34.2] - 2026-12-18
 

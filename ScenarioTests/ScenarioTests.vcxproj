@@ -291,6 +291,7 @@
     <ClCompile Include="Apple2cPlusTests.cpp" />
     <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="MameComparisonTests.cpp" />
+    <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />
