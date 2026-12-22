@@ -349,6 +349,48 @@ public:
     }
 
 
+    TEST_METHOD (JoystickPorts_AreSavedAndTakeAReset)
+    {
+        SettingsPanelState  state;
+        SettingsPanelState  reloaded;
+        JsonValue           defaults = Parse (EmbeddedMachineJson::Load (IDR_MACHINE_APPLE3));
+
+
+
+        AssertSucceeded (state.LoadFromMachine ("Apple3", defaults, defaults));
+        Assert::IsTrue  (state.HasJoystickPorts());
+        Assert::IsFalse (state.IsDirty());
+
+        state.SetJoystickPortDevice (1, kpszJoystickPlayer1);
+
+        Assert::IsTrue  (state.IsDirty());
+        Assert::IsTrue  (state.RequiresReset());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple3", defaults, state.BuildCurrentJson()));
+        Assert::AreEqual (std::string (kpszJoystickPlayer1), reloaded.GetJoystickPortDevice (1));
+        Assert::AreEqual (std::string(),                     reloaded.GetJoystickPortDevice (0));
+    }
+
+
+    TEST_METHOD (JoystickChoices_DefaultToPlayer1OnPortAAndPlayer2OnPortB)
+    {
+        std::vector<std::wstring>  choices = HardwarePage::MakeJoystickChoices();
+
+
+
+        Assert::AreEqual ((size_t) 3,                  choices.size());
+        Assert::AreEqual (std::wstring (L"None"),      choices[0]);
+        Assert::AreEqual (std::wstring (L"Player 1"),  choices[1]);
+        Assert::AreEqual (std::wstring (L"Player 2"),  choices[2]);
+        Assert::AreEqual (1,                           HardwarePage::GetJoystickChoice ("", 0));
+        Assert::AreEqual (2,                           HardwarePage::GetJoystickChoice ("", 1));
+        Assert::AreEqual (0,                           HardwarePage::GetJoystickChoice (kpszJoystickNone, 0));
+        Assert::AreEqual (std::string(),               HardwarePage::MakeJoystickDevice (2, 1));
+        Assert::AreEqual (std::string (kpszJoystickPlayer1), HardwarePage::MakeJoystickDevice (1, 1));
+        Assert::AreEqual (std::string (kpszJoystickNone),    HardwarePage::MakeJoystickDevice (0, 0));
+    }
+
+
     TEST_METHOD (ProFileCard_MovesBetweenSlots)
     {
         SettingsPanelState  state;

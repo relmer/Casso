@@ -10,6 +10,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
+#include "Controllers/PlayerModeRules.h"
 #include "Ui/Settings/SerialCardPage.h"
 
 
@@ -152,6 +153,12 @@ HardwarePage::HardwarePage(std::wstring title)
     Adopt (m_serialPathValue);
     Adopt (m_serialBrowse);
     m_serialBrowse.SetOnClick ([this] () { OnBrowseSerialFile(); });
+
+    for (i = 0; i < (size_t) kJoystickPortCount; ++i)
+    {
+        Adopt (m_joystickLabels[i]);
+        Adopt (m_joystickDropdowns[i]);
+    }
 
     Adopt (m_memoryDropdown);
     Adopt (m_drivesLabel);
@@ -326,6 +333,7 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
     }
 
     y = PlaceSerialPathRows (x, controlsX, y, labelWidth, (int) rect.right - pad - controlsX, rowHeight, sectionGap);
+    y = PlaceJoystickRows   (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
     y = PlaceBankedRows     (x, controlsX, y, labelWidth, dropWidth, rowHeight, sectionGap);
 
     // Hardware spec block starts below the selectors.
@@ -441,6 +449,11 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     m_speed.SetPopupHost           (host);
 
     for (DxuiComboBox & dropdown : m_serialDropdowns)
+    {
+        dropdown.SetPopupHost (host);
+    }
+
+    for (DxuiComboBox & dropdown : m_joystickDropdowns)
     {
         dropdown.SetPopupHost (host);
     }
@@ -600,6 +613,7 @@ void HardwarePage::Rebuild()
 
         RebuildSerialPorts (*state);
         RebuildSerialPath (*state);
+        RebuildJoysticks (*state);
         RebuildBanked (*state);
         RebuildRunningCards();
 
@@ -1070,6 +1084,41 @@ void HardwarePage::RebuildSerialPath (SettingsPanelState & state)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HardwarePage::RebuildJoysticks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildJoysticks (SettingsPanelState & state)
+{
+    bool  show = state.HasJoystickPorts();
+
+
+
+    for (int port = 0; port < kJoystickPortCount; port++)
+    {
+        DxuiComboBox  & dropdown = m_joystickDropdowns[(size_t) port];
+
+        dropdown.SetItems    (MakeJoystickChoices());
+        dropdown.SetSelected (GetJoystickChoice (state.GetJoystickPortDevice (port), (size_t) port));
+        dropdown.SetSelect   ([statePtr = &state, port] (int choice)
+        {
+            statePtr->SetJoystickPortDevice (port, MakeJoystickDevice (choice, (size_t) port));
+        });
+    }
+
+    if (show != m_showJoysticks)
+    {
+        m_showJoysticks = show;
+        RelayoutRows();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  HardwarePage::OnBrowseSerialFile
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1152,6 +1201,110 @@ int HardwarePage::PlaceSerialPathRows (int x, int controlsX, int y, int labelWid
     m_serialBrowse.Layout    (m_serialBrowse.GetBounds(), m_scaler);
 
     return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::PlaceJoystickRows
+//
+//  The Apple ///'s joystick ports A and B. Returns the top of the next row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::PlaceJoystickRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap)
+{
+    static constexpr const wchar_t *  s_kpszLabels[kJoystickPortCount] = { L"Joystick port A:", L"Joystick port B:" };
+
+
+
+    for (size_t i = 0; i < (size_t) kJoystickPortCount; i++)
+    {
+        m_joystickLabels[i].SetText       (s_kpszLabels[i]);
+        m_joystickLabels[i].SetVisible    (m_showJoysticks);
+        m_joystickDropdowns[i].SetVisible (m_showJoysticks);
+
+        if (m_showJoysticks)
+        {
+            m_joystickLabels[i].SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+            m_joystickDropdowns[i].SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+            y += rowHeight + sectionGap;
+        }
+
+        m_joystickLabels[i].Layout    (m_joystickLabels[i].GetBounds(), m_scaler);
+        m_joystickDropdowns[i].Layout (m_joystickDropdowns[i].GetBounds(), m_scaler);
+    }
+
+    return y;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeJoystickChoices
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::wstring> HardwarePage::MakeJoystickChoices()
+{
+    return { L"None", PlayerModeRules::GetPlayerLabel (0), PlayerModeRules::GetPlayerLabel (1) };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::GetJoystickChoice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HardwarePage::GetJoystickChoice (const std::string & device, size_t port)
+{
+    std::optional<size_t>  player = MachineConfig::GetJoystickPortPlayer (device, port);
+
+
+
+    return player.has_value() ? (int) *player + 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeJoystickDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string HardwarePage::MakeJoystickDevice (int choice, size_t port)
+{
+    std::string  device = kpszJoystickNone;
+
+
+
+    if (choice == (int) port + 1)
+    {
+        device.clear();
+    }
+    else if (choice == 1)
+    {
+        device = kpszJoystickPlayer1;
+    }
+    else if (choice == 2)
+    {
+        device = kpszJoystickPlayer2;
+    }
+
+    return device;
 }
 
 

@@ -171,7 +171,8 @@ bool SettingsPanelState::IsDirty() const
 {
     return !SettingsJson::ArePrefsEqual    (m_original.prefs,    m_current.prefs)
         || !SettingsJson::AreHardwareEqual (m_original.hardware, m_current.hardware)
-        || AreSerialPortsChanged();
+        || AreSerialPortsChanged()
+        || m_connectors.AreJoystickPortsChanged();
 }
 
 
@@ -385,6 +386,9 @@ bool SettingsPanelState::RequiresReset() const
     // The Apple ///'s memory size and external drives.
     changed = changed || m_original.prefs.memory         != m_current.prefs.memory;
     changed = changed || m_original.prefs.externalDrives != m_current.prefs.externalDrives;
+
+    // The joystick plugged into each of the Apple ///'s joystick ports.
+    changed = changed || m_connectors.AreJoystickPortsChanged();
 
     // Drives plugged into or unplugged from the disk port's chain.
     changed = changed || ReadDiskPortChain (m_original.machinePorts) != ReadDiskPortChain (m_current.machinePorts);
@@ -1431,9 +1435,17 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
 
     if (SUCCEEDED (hr))
     {
-        std::array<std::string, std::size (kpszSerialPortNames)>  staged;
-        std::array<bool, std::size (kpszSerialPortNames)>         changed = {};
-        std::array<std::string, std::size (kpszSerialPortNames)>  paths;
+        std::array<std::string, std::size (kpszSerialPortNames)>    staged;
+        std::array<bool, std::size (kpszSerialPortNames)>           changed = {};
+        std::array<std::string, std::size (kpszSerialPortNames)>    paths;
+        std::array<std::string, std::size (kpszJoystickPortNames)>  joysticks;
+        std::array<bool, std::size (kpszJoystickPortNames)>         isJoystickChanged = {};
+
+        for (size_t i = 0; i < std::size (kpszJoystickPortNames); i++)
+        {
+            joysticks[i]         = GetJoystickPortDevice ((int) i);
+            isJoystickChanged[i] = joysticks[i] != SettingsJson::GetPortDevice (m_original.machinePorts, kpszJoystickPortNames[i]);
+        }
 
         for (size_t i = 0; i < std::size (kpszSerialPortNames); i++)
         {
@@ -1456,6 +1468,14 @@ void SettingsPanelState::RefreshMergedJson (const JsonValue & mergedJson)
             {
                 SetSerialPortDevice ((int) i + 1, staged[i]);
                 SetSerialPortPath   ((int) i + 1, paths[i]);
+            }
+        }
+
+        for (size_t i = 0; i < std::size (kpszJoystickPortNames); i++)
+        {
+            if (isJoystickChanged[i])
+            {
+                SetJoystickPortDevice ((int) i, joysticks[i]);
             }
         }
 

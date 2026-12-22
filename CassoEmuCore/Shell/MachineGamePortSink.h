@@ -29,9 +29,10 @@ class HostInputGate;
 //
 //  joyport is the machine's Sirius Joyport, attached or not; null on the //c.
 //
-//  apple3 is the Apple ///'s A/D and joystick switches: paddles 0 and 1 are
-//  port A's X and Y, paddles 2 and 3 port B's, and the three buttons port A
-//  switches 0 and 1 and port B switch 0.
+//  apple3 is the Apple ///'s A/D and joystick switches, and apple3Players the
+//  player whose joystick is plugged into port A and port B. Player 1's is
+//  paddles 0 and 1 and buttons 0 and 1, the port's switches 0 and 1. Player
+//  2's is paddles 2 and 3 and button 2, the port's switch 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -43,6 +44,8 @@ struct GamePortTargets
     SiriusJoyport          * joyport     = nullptr;
     Apple3AnalogInputs     * apple3      = nullptr;
     size_t                   axisCount   = GamePortContribution::kAxisCount;
+
+    std::array<std::optional<size_t>, 2>  apple3Players = { 0, 1 };
 };
 
 

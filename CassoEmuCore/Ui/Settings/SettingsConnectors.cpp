@@ -268,6 +268,99 @@ std::string SettingsConnectors::ReadPortPath (const std::vector<SettingsMachineP
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  HasJoystickPorts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsConnectors::HasJoystickPorts() const
+{
+    for (const SettingsMachinePort & entry : m_owner.m_current.machinePorts)
+    {
+        if (entry.name == kpszJoystickPortNames[0])
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetJoystickPortDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SettingsConnectors::GetJoystickPortDevice (int port) const
+{
+    bool  valid = port >= 0 && port < (int) std::size (kpszJoystickPortNames);
+
+
+
+    return valid ? SettingsJson::GetPortDevice (m_owner.m_current.machinePorts, kpszJoystickPortNames[port]) : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetJoystickPortDevice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsConnectors::SetJoystickPortDevice (int port, const std::string & device)
+{
+    if (port < 0 || port >= (int) std::size (kpszJoystickPortNames))
+    {
+        return;
+    }
+
+    for (SettingsMachinePort & entry : m_owner.m_current.machinePorts)
+    {
+        if (entry.name == kpszJoystickPortNames[port])
+        {
+            entry.device = device;
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AreJoystickPortsChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SettingsConnectors::AreJoystickPortsChanged() const
+{
+    bool  changed = false;
+
+
+
+    for (int port = 0; !changed && port < (int) std::size (kpszJoystickPortNames); ++port)
+    {
+        changed = GetJoystickPortDevice (port) != SettingsJson::GetPortDevice (m_owner.m_original.machinePorts, kpszJoystickPortNames[port]);
+    }
+
+    return changed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetPrinterChoices
 //
 ////////////////////////////////////////////////////////////////////////////////

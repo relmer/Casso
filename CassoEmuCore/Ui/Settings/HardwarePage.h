@@ -117,6 +117,7 @@ public:
     DxuiComboBox                    & GetSerialDropdown     (int port)   { return m_serialDropdowns[(size_t) port]; }
     DxuiButton                      & GetSerialBrowseButton ()           { return m_serialBrowse; }
     const DxuiLabel                 & GetSerialPathValue    () const     { return m_serialPathValue; }
+    DxuiComboBox                    & GetJoystickDropdown   (int port)   { return m_joystickDropdowns[(size_t) port]; }
     DxuiTreeView                    & GetTree               ()       { return m_tree; }
     const DxuiTreeView              & GetTree               () const { return m_tree; }
     const std::vector<std::string>  & GetMachines           () const { return m_machines; }
@@ -165,6 +166,12 @@ public:
                                      std::vector<std::wstring> & outLabels, std::vector<std::string> & outDevices, int & outSelected,
                                      bool takesPlugs = false);
 
+    // The Apple ///'s joystick port choices, "None" then the players, the
+    // choice `device` selects on port `port` (0 for A), and the device a
+    // choice writes, empty for the port's default. Exposed for unit tests.
+    static std::vector<std::wstring>  MakeJoystickChoices ();
+    static int                        GetJoystickChoice   (const std::string & device, size_t port);
+    static std::string                MakeJoystickDevice  (int choice, size_t port);
 
     // A serial device in words, "TCP port 6600 on this PC" for "tcp:6600";
     // one that does not parse is shown as it is. The Serial card page uses
@@ -184,6 +191,7 @@ public:
     // 6502 for port 2.
     static constexpr uint16_t  kSerialTcpBasePort = 6500;
     static constexpr int       kSerialPortCount   = 2;
+    static constexpr int       kJoystickPortCount = 2;
 
 private:
     static RECT                    MakeRect            (int l, int t, int w, int h);
@@ -192,9 +200,11 @@ private:
     void                           RebuildSerialPorts  (SettingsPanelState & state);
     void                           RebuildBanked       (SettingsPanelState & state);
     void                           RebuildSerialPath   (SettingsPanelState & state);
+    void                           RebuildJoysticks    (SettingsPanelState & state);
     void                           OnBrowseSerialFile  ();
     void                           RelayoutRows        ();
     int                            PlaceSerialPathRows (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
+    int                            PlaceJoystickRows   (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     int                            PlaceBankedRows     (int x, int controlsX, int y, int labelWidth, int dropWidth, int rowHeight, int sectionGap);
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
@@ -243,7 +253,7 @@ private:
     std::vector<std::wstring>                                m_comPorts;
     int                                                      m_serialCount = 0;
 
-    // The Apple ///'s serial port file attachment.
+    // The Apple ///'s serial port file attachment, and its joystick ports.
     DxuiLabel                                                m_serialPathLabel;
     DxuiLabel                                                m_serialPathValue;
     DxuiButton                                               m_serialBrowse;
@@ -251,6 +261,9 @@ private:
     bool                                                     m_showSerialPath = false;
     BrowseFn                                                 m_onBrowse;
     std::function<void()>                                    m_onLayoutChanged;
+    std::array<DxuiLabel, kJoystickPortCount>                m_joystickLabels;
+    std::array<DxuiComboBox, kJoystickPortCount>             m_joystickDropdowns;
+    bool                                                     m_showJoysticks  = false;
 
     // The Apple ///'s memory size, on the Memory row, its external drives and
     // where its ProFile is drawn.

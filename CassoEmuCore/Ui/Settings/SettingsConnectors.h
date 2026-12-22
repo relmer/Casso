@@ -45,6 +45,13 @@ public:
     std::string  GetSerialPortPath   (int port) const;
     void         SetSerialPortPath   (int port, const std::string & path);
 
+    // The Apple ///'s joystick ports, 0 for A and 1 for B: what each port's
+    // device specifies (see MachineConfig::GetJoystickPortPlayer). A change
+    // takes a reset.
+    bool         HasJoystickPorts        () const;
+    std::string  GetJoystickPortDevice   (int port) const;
+    void         SetJoystickPortDevice   (int port, const std::string & device);
+    bool         AreJoystickPortsChanged () const;
 
     // Where the ImageWriter II is attached: nothing, or one of the staged
     // machine's connectors that can take it, which are each turned-on

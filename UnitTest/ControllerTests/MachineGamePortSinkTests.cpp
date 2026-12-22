@@ -125,6 +125,56 @@ namespace ControllerTests
             Assert::IsFalse (analog.IsButtonPressed (0xC060), L"port B switch 1 has no game port button");
         }
 
+        //  The players swapped between the ports: player 2's paddles 2 and 3
+        //  and PB2 on port A, player 1's paddles 0 and 1, PB0 and PB1 on
+        //  port B.
+        TEST_METHOD (Apple3_WritesEachPortFromThePlayerPluggedIntoIt)
+        {
+            std::shared_mutex    lifetime;
+            Apple3TimeBase       timeBase;
+            Apple3AnalogInputs   analog (timeBase);
+            GamePortTargets      targets;
+            GamePortState        state = MakeState (10, 20, false, true, true);
+
+            state.paddle[2]       = 30;
+            state.paddle[3]       = 40;
+            targets.apple3        = &analog;
+            targets.apple3Players = { 1, 0 };
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            Assert::IsTrue (sink.TryApply (state, nullptr));
+            Assert::AreEqual<int> (30, analog.GetAxis (0), L"port A X");
+            Assert::AreEqual<int> (10, analog.GetAxis (1), L"port B X");
+            Assert::AreEqual<int> (40, analog.GetAxis (2), L"port A Y");
+            Assert::AreEqual<int> (20, analog.GetAxis (3), L"port B Y");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC061), L"PB2 is port A switch 0");
+            Assert::IsFalse (analog.IsButtonPressed (0xC063), L"player 2 has one button");
+            Assert::IsFalse (analog.IsButtonPressed (0xC062), L"PB0 is port B switch 0");
+            Assert::IsTrue  (analog.IsButtonPressed (0xC060), L"PB1 is port B switch 1");
+        }
+
+
+        TEST_METHOD (Apple3_AnEmptyPortStaysAtRest)
+        {
+            std::shared_mutex    lifetime;
+            Apple3TimeBase       timeBase;
+            Apple3AnalogInputs   analog (timeBase);
+            GamePortTargets      targets;
+
+            targets.apple3        = &analog;
+            targets.apple3Players = { std::nullopt, 0 };
+
+            MachineGamePortSink  sink (lifetime, [&targets] { return targets; });
+
+            Assert::IsTrue (sink.TryApply (MakeState (10, 20, true, false, false), nullptr));
+            Assert::AreEqual<int> (Apple3AnalogInputs::kCentered, analog.GetAxis (0), L"port A X");
+            Assert::AreEqual<int> (10, analog.GetAxis (1), L"port B X");
+            Assert::IsFalse (analog.IsButtonPressed (0xC061));
+            Assert::IsTrue  (analog.IsButtonPressed (0xC062));
+        }
+
+
         TEST_METHOD (Apple2e_WritesPaddlesAndAppleKeysWithPb2AsShift)
         {
             std::shared_mutex      lifetime;

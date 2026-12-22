@@ -901,6 +901,38 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineConfig::GetJoystickPortPlayer
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<size_t> MachineConfig::GetJoystickPortPlayer (const string & device, size_t port)
+{
+    std::optional<size_t>  player = port;
+
+
+
+    if (device == kpszJoystickPlayer1)
+    {
+        player = 0;
+    }
+    else if (device == kpszJoystickPlayer2)
+    {
+        player = 1;
+    }
+    else if (device == kpszJoystickNone)
+    {
+        player = std::nullopt;
+    }
+
+    return player;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineConfig::SetDiskPortAttached
 //
 ////////////////////////////////////////////////////////////////////////////////
