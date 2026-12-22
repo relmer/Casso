@@ -96,8 +96,8 @@ public:
 
     TEST_METHOD (Volume_Delete_LeavesTheNameBehindButStopsResolvingIt)
     {
-        // ProDOS's own tombstone: the storage-type nibble goes to zero and the
-        // name stays, which is how an undelete tool finds the file again. The
+        // ProDOS writes the entry's whole first byte as zero. The name's
+        // characters stay, which is how an undelete tool finds the file. The
         // consequence anything reading this volume must honor is that the name
         // is NOT what says a record is live -- resolving by name alone hands
         // back a file whose blocks have been given to somebody else.
@@ -117,10 +117,9 @@ public:
 
         typeLen = ProDosVolumeFixtures::At (result, 2, ProDosVolumeFixtures::EntryOffset (1) + kEntOffTypeName);
 
-        Assert::AreEqual (Byte (0x00), (Byte) (typeLen & 0xF0), L"the storage type is cleared");
-        Assert::AreEqual (Byte (0x04), (Byte) (typeLen & 0x0F), L"the name length survives");
+        Assert::AreEqual (Byte (0x00), typeLen, L"the storage type and the name length are cleared");
         Assert::AreEqual (Byte ('P'), ProDosVolumeFixtures::At (result, 2, ProDosVolumeFixtures::EntryOffset (1) + ProDosVolumeFixtures::kEntOffName),
-            L"and so does the name itself");
+            L"the name's characters stay");
 
         {
             ProDosVolume  written (result);
@@ -399,6 +398,25 @@ public:
             Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_PATH_NOT_FOUND),
                               volume.EnumerateDirectory (FilePath::Parse ("UTIL"), root));
         }
+    }
+
+
+    TEST_METHOD (Volume_RemoveDirectory_ClearsTheEntrysWholeFirstByte)
+    {
+        vector<Byte>   vol     = ProDosVolumeFixtures::MakeVolume();
+        vector<Byte>   made;
+        vector<Byte>   result;
+        DeleteOutcome  outcome;
+
+
+
+        AssertSucceeded (ProDosVolume (vol).CreateDirectory (FilePath::Parse ("UTIL"), made));
+        Assert::AreEqual (Byte (0xD4), ProDosVolumeFixtures::At (made, 2, ProDosVolumeFixtures::EntryOffset (1) + kEntOffTypeName));
+
+        AssertSucceeded (ProDosVolume (made).RemoveDirectory (FilePath::Parse ("UTIL"), false, result, outcome));
+
+        Assert::AreEqual (Byte (0x00), ProDosVolumeFixtures::At (result, 2, ProDosVolumeFixtures::EntryOffset (1) + kEntOffTypeName),
+            L"the storage type and the name length are cleared");
     }
 
 

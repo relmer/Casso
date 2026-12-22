@@ -156,6 +156,63 @@ public:
 
 
 
+    TEST_METHOD (ProDosDeletedFile_IsListedWithoutANameLength)
+    {
+        vector<Byte>  image = Images::MakeProDos();
+        FileMap       map;
+
+
+
+        //  GONE is entry 5 of the volume directory, a seedling in block 19.
+        Images::GetBlock (image, 2)[4 + 5 * 0x27] = 0;
+        map = MapOf (image, true);
+
+        Assert::IsTrue   (FileOf (map, L"GONE").isDeleted);
+        Assert::AreEqual (19, FileOf (map, L"GONE").sectors[0].cell);
+        Assert::IsTrue   (map.findings.empty());
+        Assert::IsTrue   (std::none_of (map.files.begin(), map.files.end(), [] (const MappedFile & f) { return f.path.empty(); }), L"an entry never used is not a file");
+    }
+
+
+
+    TEST_METHOD (ProDosDeletedSapling_IsFollowedThroughItsExchangedIndexBlock)
+    {
+        for (bool isExchanged : { true, false })
+        {
+            vector<Byte>  image = Images::MakeProDos();
+            Byte *        entry = Images::GetBlock (image, 2) + 4 + 5 * 0x27;
+            Byte *        index = Images::GetBlock (image, 40);
+            FileMap       map;
+
+
+
+            //  Index block 40 over blocks 41 and 257, 600 bytes long.
+            entry[0]    = 0;
+            entry[0x11] = 40;
+            entry[0x13] = 3;
+            entry[0x15] = 0x58;
+            entry[0x16] = 0x02;
+
+            index[0]   = 41;
+            index[1]   = 1;
+            index[257] = 1;
+
+            if (isExchanged)
+            {
+                std::swap_ranges (index, index + 256, index + 256);
+            }
+
+            map = MapOf (image, true);
+
+            Assert::IsTrue   (FileOf (map, L"GONE").chainReason == ChainReason::None);
+            Assert::AreEqual (3,   FileOf (map, L"GONE").GetUsedCount());
+            Assert::AreEqual (41,  FileOf (map, L"GONE").sectors[1].cell);
+            Assert::AreEqual (257, FileOf (map, L"GONE").sectors[2].cell);
+        }
+    }
+
+
+
     TEST_METHOD (PascalRunsSizesAndBadBlocks)
     {
         for (bool isProDosOrder : { true, false })
