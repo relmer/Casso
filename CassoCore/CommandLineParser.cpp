@@ -4612,7 +4612,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
 //
 //  CommandLineParser::IsDiskImagePath
 //
-//  The six extensions Casso mounts, compared without regard to case.
+//  The extensions Casso mounts, compared without regard to case.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

@@ -8,6 +8,7 @@
 #include "Machines/Apple2/Common/Denibblizer.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -1152,6 +1153,10 @@ HRESULT DiskImage::SerializeDisk (const vector<Byte> & source, vector<Byte> & ou
             hr = TrackstarImageCodec::Serialize (*this, source, outBytes);
             break;
 
+        case DiskFormat::D13:
+            hr = ThirteenSectorCodec::Serialize (*this, outBytes);
+            break;
+
         default:
             hr = E_NOTIMPL;
             break;
@@ -1313,6 +1318,10 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
 
         case DiskFormat::App:
             hr = TrackstarImageCodec::Load (*disk, *this);
+            break;
+
+        case DiskFormat::D13:
+            hr = ThirteenSectorCodec::Nibblize (*disk, ThirteenSectorCodec::GetImageVolume (*disk), *this);
             break;
 
         default:

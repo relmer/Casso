@@ -679,8 +679,8 @@ images straight off the wire — protection schemes and all.
 | :---: | :---: | :---: |
 | ![Karateka on the Apple //e desk scene, the hero squaring off with the first guard](Assets/game-karateka.png) | ![Choplifter's title screen on the desk scene, the drive lamp still lit from loading](Assets/game-choplifter.png) | ![Lode Runner's demo running on the desk scene](Assets/game-loderunner.png) |
 
-`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib`, `.nb2`
-and `.2mg` images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
+`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib`, `.nb2`,
+`.2mg` and DOS 3.2 `.d13` images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
 the command line. Casso can **create blank disks in-app** — DOS 3.3, ProDOS, or
 unformatted raw media, across WOZ (with bit or flux tracks), DSK, PO and NIB,
 optionally bootable from the stock masters — and a created disk is usable

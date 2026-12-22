@@ -127,6 +127,8 @@ public:
             { "u.2mg",       MakeTwoImg (TwoImgHeader::kFormatNibbles, ImageClassifier::kNb2Bytes) },
             { "v.dsk",       MakeTwoImg (TwoImgHeader::kFormatDosOrder, ImageClassifier::k525Bytes) },
             { "w.hdv",       MakeTwoImg (TwoImgHeader::kFormatDosOrder, ImageClassifier::k525Bytes) },
+            { "x.d13",       std::vector<Byte> ((size_t) ImageClassifier::kD13Bytes, 0) },
+            { "y.d13",       std::vector<Byte> ((size_t) ImageClassifier::k525Bytes, 0) },
         };
 
         return fixtures;
