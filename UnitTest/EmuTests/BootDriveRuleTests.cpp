@@ -132,6 +132,24 @@ namespace BootDriveRuleTests
         }
 
 
+        //  A Disk II in another slot is found in that slot's turn.
+        TEST_METHOD (DiskIiInSlot5_IsAskedUntilDrive1HasASavedDisk)
+        {
+            MachineConfig  config;
+            BootDrive      drive;
+
+
+
+            config.slots = { MakeSlot (4, kpszLironCardDevice, { MakePort ("", kpszUniDisk35Device) }), MakeSlot (5, kpszDiskIiDevice) };
+
+            Assert::IsTrue  (BootDriveRule::TryFindDriveToFill (config, false, false, drive));
+            Assert::IsTrue  (drive.IsDiskIi());
+            Assert::AreEqual (0, drive.drive.drive);
+
+            Assert::IsFalse (BootDriveRule::TryFindDriveToFill (config, false, true, drive));
+        }
+
+
         //  With slot 6's Disk II turned off, a 3.5-inch card's first drive is
         //  the boot drive, and its image is on the card's port.
         TEST_METHOD (DiskIiOff_Apple35Card_IsAsked)

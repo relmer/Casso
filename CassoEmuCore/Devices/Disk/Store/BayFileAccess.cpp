@@ -358,6 +358,8 @@ HRESULT BayFileAccess::SaveLoadedImage (DiskBay & entry, string & outPath) const
     hr = WritePreserved (outPath, bytes);
     CHR (hr);
 
+    entry.image->SetSavedBytes (bytes);
+
 Error:
     //  outPath IS LEFT AS THE PATH THAT WAS TRIED, even on failure. The notice
     //  raised for a failed copy prints where it tried to write, and clearing it

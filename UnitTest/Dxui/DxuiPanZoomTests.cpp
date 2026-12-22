@@ -137,6 +137,22 @@ public:
 
 
 
+    TEST_METHOD (SetZoomTarget_MovesTargetAndClampsToRange)
+    {
+        DxuiPanZoom  pz;
+
+        pz.SetZoomTarget (2.5f);
+        Assert::AreEqual (2.5f, pz.ZoomTarget(), 0.0001f);
+
+        pz.SetZoomTarget (40.0f);
+        Assert::AreEqual (4.0f, pz.ZoomTarget(), 0.0001f);   // clamped at zoomMax
+
+        pz.SetZoomTarget (0.1f);
+        Assert::AreEqual (1.0f, pz.ZoomTarget(), 0.0001f);   // clamped at zoomMin
+    }
+
+
+
     TEST_METHOD (VerticalWheel_MovesPanYOppositeToDelta)
     {
         DxuiPanZoom::Config  cfg;
@@ -619,5 +635,23 @@ public:
         pz.SnapPanY (0.0f);               // torn / replaced content
         Assert::AreEqual (0.0f, pz.GetOverscrollY(), 0.0001f);
         Assert::AreEqual (0.0f, pz.GetPanY(),        0.0001f);
+    }
+
+
+    TEST_METHOD (ResetPan_CentersPanXAndLeavesPanY)
+    {
+        DxuiPanZoom::Config  cfg;
+        cfg.userPanInstant = true;
+        DxuiPanZoom  pz (cfg);
+        pz.SetPanXBounds (-100.0f, 100.0f);
+        pz.SetPanYBounds (-100.0f, 100.0f);
+        pz.PanByUser (40.0f, 30.0f);
+
+        Assert::AreEqual (40.0f, pz.GetPanX(), 0.0001f);
+
+        pz.ResetPan();
+
+        Assert::AreEqual (0.0f,  pz.GetPanX(), 0.0001f);
+        Assert::AreEqual (30.0f, pz.GetPanY(), 0.0001f);
     }
 };

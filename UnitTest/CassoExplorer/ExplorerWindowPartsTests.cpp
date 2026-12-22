@@ -5,6 +5,7 @@
 #include "DriveTestWalkAsserts.h"
 #include "FakeDriveTestHost.h"
 #include "CassoLink/CassoLinkSession.h"
+#include "../ThreadCpuTime.h"
 #include "Core/TextEncoding.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 
@@ -1507,7 +1508,7 @@ public:
 
 
     //  SC-063: each step of the expanded preview, through a disk's files and a
-    //  64 KB binary, fills the preview within half a second. Under
+    //  64 KB binary, fills the preview within half a second of CPU time. Under
     //  AddressSanitizer a step's time varies with the runner's load, past two
     //  seconds on CI, so that build steps through the files without a limit.
     TEST_METHOD (ExpandedPreview_StepsWithinHalfASecond)
@@ -1518,6 +1519,7 @@ public:
         Rig                rig;
         std::vector<Byte>  big (kBigBytes, 0x5A);
         double             slowest = 0.0;
+        double             longest = 0.0;
         int                steps   = 0;
 
 
@@ -1540,21 +1542,21 @@ public:
 
         while (rig.parts->preview.CanStep (true))
         {
-            auto    start = std::chrono::steady_clock::now();
-            double  ms    = 0.0;
+            auto    start    = std::chrono::steady_clock::now();
+            double  startCpu = ThreadCpuTime::GetMs();
 
             rig.parts->preview.Step (true);
             rig.parts->layout.RecomputeLayout();
 
-            ms      = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count();
-            slowest = std::max (slowest, ms);
+            slowest = std::max (slowest, ThreadCpuTime::GetMs() - startCpu);
+            longest = std::max (longest, std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - start).count());
             steps++;
         }
 
-        Logger::WriteMessage (std::format ("{} steps, the slowest {:.1f} ms\n", steps, slowest).c_str());
+        Logger::WriteMessage (std::format ("{} steps, the slowest {:.1f} ms of CPU time, {:.1f} ms elapsed\n", steps, slowest, longest).c_str());
         Assert::IsTrue (steps >= 6);
 #ifndef __SANITIZE_ADDRESS__
-        Assert::IsTrue (slowest < kLimitMs, std::format (L"A step took {:.1f} ms", slowest).c_str());
+        Assert::IsTrue (slowest < kLimitMs, std::format (L"A step took {:.1f} ms of CPU time; the longest elapsed was {:.1f} ms", slowest, longest).c_str());
 #endif
     }
 

@@ -5,6 +5,8 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
+#include "Machines/Apple2/Common/WozLoader.h"
+#include "../Devices/ImageHeadBuilder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 namespace fs = std::filesystem;
@@ -281,22 +283,38 @@ public:
         Assert::AreEqual (1600u, facts.blocks);
     }
 
-    TEST_METHOD (FromHeader_140KProDosTwoImg_IsFloppyBlocks)
+    //  Every 3.5-inch drive reads a WOZ image of a 3.5-inch disk.
+    TEST_METHOD (FromHeader_35InchWoz_IsFloppyBlocks)
+    {
+        constexpr uint64_t  kFileBytes = 1'200'000;
+
+        DiskImageFacts  twoSides = DiskImageFacts::FromHeader (L".woz", kFileBytes, ImageHeadBuilder::MakeWozHead ("WOZ2", WozLoader::kDiskType35, 2));
+        DiskImageFacts  oneSide  = DiskImageFacts::FromHeader (L".woz", kFileBytes, ImageHeadBuilder::MakeWozHead ("WOZ2", WozLoader::kDiskType35, 1));
+
+
+
+        Assert::IsTrue   (twoSides.kind == LaunchImageKind::FloppyBlocks);
+        Assert::IsTrue   (oneSide.kind  == LaunchImageKind::FloppyBlocks);
+        Assert::AreEqual (1600u, twoSides.blocks);
+        Assert::AreEqual (800u,  oneSide.blocks);
+    }
+
+    TEST_METHOD (FromHeader_140KProDosTwoImg_IsFloppy525)
     {
         std::vector<Byte>  head = MakeTwoImgHeader (BlockImageFile::kTwoImgProDos, (uint32_t) k140K);
 
 
 
-        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::FloppyBlocks);
+        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Floppy525);
     }
 
-    TEST_METHOD (FromHeader_DosOrderTwoImg_IsUnsupported)
+    TEST_METHOD (FromHeader_DosOrderTwoImg_IsFloppy525)
     {
         std::vector<Byte>  head = MakeTwoImgHeader (BlockImageFile::kTwoImgDos, (uint32_t) k140K);
 
 
 
-        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Unsupported);
+        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Floppy525);
     }
 
     TEST_METHOD (FromHeader_32MBHdv_IsHardDisk)

@@ -33,6 +33,27 @@ enum class InkPrimary : Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PrintQuality
+//
+//  The ImageWriter II print quality, selected by ESC a. The front panel has
+//  two print quality lamps: the left lamp alone is draft, the right lamp
+//  alone is standard, and both are near letter quality.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class PrintQuality : Byte
+{
+    Draft,
+    Standard,
+    NearLetter,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DotStyle
 //
 //  Delivery-renderer dot shape. Ink stamps round overlapping pin impressions

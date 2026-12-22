@@ -178,6 +178,7 @@
     <ClCompile Include="ProDosVolumeRealDiskTests.cpp" />
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
+    <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />
@@ -249,6 +250,7 @@
     <ClCompile Include="GuestVisibleDiskAccessTests.cpp" />
     <ClCompile Include="GuestVisibleInspectorEditTests.cpp" />
     <ClCompile Include="GuestVisibleSharedImageTests.cpp" />
+    <ClCompile Include="GuestVisibleTwoImgTests.cpp" />
     <ClCompile Include="GuestVisibleFluxTests.cpp" />
     <ClCompile Include="RealPascalCpmDiskTests.cpp" />
     <ClCompile Include="CassoLinkDosProbeTests.cpp" />
@@ -268,6 +270,7 @@
     <ClCompile Include="GuestVisibleTextScreenTests.cpp" />
     <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
     <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
+    <ClCompile Include="..\UnitTest\ThreadCpuTime.cpp" />
     <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\DiskRunnerFixtures.cpp" />
@@ -288,6 +291,10 @@
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="BlankProDosBootTests.cpp" />
     <ClCompile Include="NoSlotClockBootTests.cpp" />
+    <ClCompile Include="MemoryExpansionBootTests.cpp" />
+    <ClCompile Include="Apple2cSelfTestTests.cpp" />
+    <ClCompile Include="ProDosDeleteBootTests.cpp" />
+    <ClCompile Include="ProDosFileDateTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
     <ClCompile Include="SiderCommandLog.cpp" />
     <ClCompile Include="SiderInstallTests.cpp" />
@@ -298,6 +305,7 @@
     <ClCompile Include="Apple2cPlusTests.cpp" />
     <ClCompile Include="DeskModelAssetTests.cpp" />
     <ClCompile Include="MameComparisonTests.cpp" />
+    <ClCompile Include="Woz35FileTests.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />

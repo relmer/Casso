@@ -289,52 +289,6 @@ public:
     // Lamp tint applied when a lamp is unlit (multiplies the base color).
     static constexpr float  kLampOffDim = 0.22f;
 
-    // Lamp glow: concentric bands seated on the lens, drawn only while lit.
-    // A lens rendered as flat shaded geometry reads as colored plastic no
-    // matter how saturated the tint. Two things sell "lit": a core that
-    // blows out toward WHITE (an emitter overruns its own hue at the middle
-    // -- a uniformly saturated disc always reads as paint), and light
-    // spilling PAST the lens onto the housing around it. Premultiplied
-    // source-over (the renderer's only blend) is indistinguishable from
-    // additive here because everything it covers is dark housing. Drawn
-    // depth-test-free after the scene, so the transparent rim never writes
-    // depth over the device behind it.
-    //
-    // Each band is { radius as a multiple of the lens radius, alpha, how far
-    // the color is pushed toward white }, interpolated across the fan.
-    struct GlowBand
-    {
-        float  radiusScale;
-        float  alpha;
-        float  whiteMix;
-    };
-
-    // Toned down from a near-white core: an indicator LED behind a tinted
-    // lens is a small bright thing, but it is not a highlight, and blowing
-    // its center to 0.80 white cost it the green it is supposed to read as.
-    //
-    // Toned down again, and further out this time. The bands are additive
-    // over whatever they cover, and what they cover on these machines is a
-    // CREAM case -- already near the top of the range before the halo adds
-    // anything. Every one of these numbers was set looking at a lamp on the
-    // Disk II's matte black faceplate, where the same alpha has most of the
-    // range to climb through and reads as a glow instead of a wash.
-    static constexpr GlowBand  kGlowProfile[] =
-    {
-        { 0.00f, 0.58f, 0.50f },   // hot core, still colored
-        { 0.45f, 0.44f, 0.26f },
-        { 1.00f, 0.24f, 0.00f },   // the lens rim: full hue
-        { 1.90f, 0.07f, 0.00f },   // spill onto the housing
-        { 3.40f, 0.00f, 0.00f },
-    };
-
-    static constexpr float  kGlowLiftMm        = 0.35f;
-    static constexpr int    kGlowSegments      = 24;
-
-    // How much of the way to the housing's edge the outermost band may reach.
-    // Short of 1 because the bound is a flat box and the case's corners are
-    // rounded away from it.
-    static constexpr float  kGlowEdgeMargin    = 0.82f;
     // A LAMP'S COLOR BELONGS TO THE PART, not to the class of device. The Disk
     // II's in-use LED is red; the Disk IIc's activity indicator is green, and
     // the same green as the Monitor //c's power lamp -- on that machine they
@@ -416,10 +370,6 @@ public:
     static constexpr float  kShadowMarginDepthMm        = 34.0f;
     static constexpr float  kMonitorShadowMarginSideMm  = 26.0f;
     static constexpr float  kMonitorShadowMarginDepthMm = 90.0f;
-    static constexpr float  kShadowAlpha                = 0.70f;
-    static constexpr float  kShadowMidStop              = 0.30f;   // fraction of the margin
-    static constexpr float  kShadowMidAlpha             = 0.30f;
-    static constexpr int    kShadowCornerSegs           = 4;
 
     // The picture sub-mesh: its own curved grid spanning exactly the band
     // (mesh edge == band edge, UVs a clean 0..1 span), floated off the tube
@@ -536,10 +486,12 @@ private:
     void     RebuildGlassUvs      (const CrtUvRect & displayUv, int displayW, int displayH);
     void     RebuildLampVerts     ();
     void     BuildDerivedGeometry ();
+    void     BuildExtraParts      (size_t kind);
     void     BuildGlassSheen      (const CurvedDisplaySurface & surface, float tiltRad);
     HRESULT  DrawDrives           (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
     HRESULT  DrawRecorder         (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
     HRESULT  DrawExtras           (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
+    bool     IsDiskIiPairDrive    (int index) const;
 
     // Appends `in` turned by `angleRad` about the model's left-right axis
     // through (pivotY, pivotZ), positive turning the front (low Y) down.
@@ -733,6 +685,7 @@ private:
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraShadowVerts;
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraLampVerts;   // [model][lit]
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDiskVerts;   // a disk in the slot
+    std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraDoorVerts;   // a Disk II's door, [model][open]
 
     bool                                  m_powerLampOn     = false;
     bool                                  m_driveActive[2]  = {};
@@ -782,6 +735,7 @@ private:
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraOpaqueMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraShadowMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDiskMesh;
+    std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
 

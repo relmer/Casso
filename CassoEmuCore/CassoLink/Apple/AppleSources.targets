@@ -66,6 +66,9 @@
     <CassoAppleSource Include="$(MSBuildThisFileDirectory)..\..\Machines\Apple2\Common\CassoNsc.s">
       <Symbol>s_kCassoNscSource</Symbol>
     </CassoAppleSource>
+    <CassoAppleSource Include="$(MSBuildThisFileDirectory)..\..\Machines\Apple2\Common\ThunderClockFirmware.a65">
+      <Symbol>s_kThunderClockFirmwareSource</Symbol>
+    </CassoAppleSource>
   </ItemGroup>
 
   <ItemDefinitionGroup>

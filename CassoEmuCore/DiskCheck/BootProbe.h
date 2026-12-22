@@ -178,7 +178,8 @@ public:
     static bool  DoesRespondToKey (MachineHost & host, MachineBuilder & builder, const Trace & trace);
 
     //  Counts the signs of a crash in the traced instructions into the
-    //  trace's end counts. isLegal is whether the CPU documents an opcode.
+    //  trace's end counts. isLegal is false for an undocumented
+    //  opcode that real code rarely has.
     static void  CountCrashSigns (const std::vector<CpuTraceStep> & steps, const std::function<bool (Byte)> & isLegal, Trace & ioTrace);
 
     //  Whether the end counts are direct evidence of a crash, with the

@@ -23,7 +23,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static constexpr const wchar_t * s_kSectorExtensions[] = { L".dsk", L".do", L".po" };
+static constexpr const wchar_t * s_kSectorExtensions[] = { L".dsk", L".do", L".po", L".d13" };
 
 static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2", L".app" };
 
@@ -513,7 +513,9 @@ ImageClass ImageClassifier::ClassifyWoz (std::span<const Byte> head)
 //  ImageClassifier::ClassifyTwoImg
 //
 //  The payload's order and length from the header. A DOS-order or nibble
-//  payload is a 5.25-inch disk; a ProDOS-order payload is blocks.
+//  payload is a 5.25-inch disk; a ProDOS-order payload is blocks. A 5.25-inch
+//  disk's block count has to match its length, as TwoImgContainer::Extract525
+//  checks for a mount.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -522,10 +524,18 @@ ImageClass ImageClassifier::ClassifyTwoImg (uint64_t fileBytes, std::span<const 
     uint32_t  format     = BlockImageFile::ReadLittleLong (head, BlockImageFile::kTwoImgFormat);
     uint64_t  dataOffset = BlockImageFile::ReadLittleLong (head, BlockImageFile::kTwoImgDataOffset);
     uint64_t  dataBytes  = BlockImageFile::GetTwoImgDataBytes (head);
+    uint64_t  blocks     = BlockImageFile::ReadLittleLong (head, BlockImageFile::kTwoImgBlocks);
+    bool      isNibbles  = format == BlockImageFile::kTwoImgNibble && (dataBytes == kNibBytes || dataBytes == kNb2Bytes);
+    bool      isMismatch = dataBytes == k525Bytes && blocks != 0 && blocks != k525Bytes / BlockImageFile::kBlockBytes;
 
 
 
     if (dataBytes == 0 || dataOffset + dataBytes > fileBytes)
+    {
+        return MakeUnclassified();
+    }
+
+    if (format == BlockImageFile::kTwoImgProDos && isMismatch)
     {
         return MakeUnclassified();
     }
@@ -535,7 +545,7 @@ ImageClass ImageClassifier::ClassifyTwoImg (uint64_t fileBytes, std::span<const 
         return ClassifyBlocks (ImageLayout::TwoImg, dataBytes);
     }
 
-    if ((format == BlockImageFile::kTwoImgDos && dataBytes == k525Bytes) || (format == BlockImageFile::kTwoImgNibble && dataBytes == kNibBytes))
+    if ((format == BlockImageFile::kTwoImgDos && dataBytes == k525Bytes) || isNibbles)
     {
         return MakeClassified (ImageFormFactor::Floppy525, ImageLayout::TwoImg, k525Bytes, 0);
     }
@@ -648,7 +658,7 @@ ImageClass ImageClassifier::ClassifyTrackstar (uint64_t fileBytes, std::span<con
 //
 //  A 5.25-inch disk's length under a Disk II's extension is a sector image.
 //  Any other length is blocks, which the 3.5-inch drives and the hard disks
-//  open under any extension.
+//  open under any extension. A .d13 has one length, 35 tracks of 13 sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -657,6 +667,11 @@ ImageClass ImageClassifier::ClassifyRaw (std::wstring_view extension, uint64_t f
     constexpr uint32_t  k525Blocks = (uint32_t) (k525Bytes / BlockImageFile::kBlockBytes);
 
 
+
+    if (_wcsicmp (std::wstring (extension).c_str(), L".d13") == 0)
+    {
+        return (fileBytes == kD13Bytes) ? MakeClassified (ImageFormFactor::Floppy525, ImageLayout::Sector, kD13Bytes, 0) : MakeUnclassified();
+    }
 
     if (fileBytes == k525Bytes && IsExtensionIn (extension, s_kSectorExtensions))
     {

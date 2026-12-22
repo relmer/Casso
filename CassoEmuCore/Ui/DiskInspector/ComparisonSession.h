@@ -104,6 +104,7 @@ private:
     struct Read
     {
         ComparisonSource  source;
+        std::wstring      driveName;
         uint64_t          hostRequest = 0;
         bool              isActive    = false;
     };

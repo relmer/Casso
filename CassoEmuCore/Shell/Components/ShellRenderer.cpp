@@ -821,6 +821,25 @@ bool ShellRenderer::TryPresentUiFrame()
                 }
             }
 
+            // A second Disk II card's drives have their names in the desk's
+            // extra drives' labels.
+            for (int i = 0; i < (int) m_shell.m_scene->m_sceneExtraPath.size() && i < m_shell.m_scene->m_deskScene.GetExtraCount(); i++)
+            {
+                const DeskDrive  & drive  = m_shell.m_scene->m_deskScene.GetExtraDrive (i);
+                std::string        source = ShellDeskScene::IsSecondDiskII (drive) ? m_shell.m_scene->GetDriveImagePath (drive) : std::string();
+
+                if (!source.empty() && m_shell.m_scene->IsDriveWriteProtected (drive))
+                {
+                    source += "*";
+                }
+
+                if (source != m_shell.m_scene->m_sceneExtraPath[(size_t) i])
+                {
+                    m_shell.m_scene->m_sceneExtraPath[(size_t) i] = source;
+                    labelsMoved                                   = true;
+                }
+            }
+
             // The recorder's keys follow the transport, and a clicked key's
             // dip needs frames until it is back up.
             if (m_shell.m_scene->SyncRecorderKeys ((int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (

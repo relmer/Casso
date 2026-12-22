@@ -1,38 +1,435 @@
-# Color definition for Tinkercad Obj File 2015
-
-newmtl color_14541540
+newmtl platen
 Ka 0 0 0 
-Kd 0.8666666666666667 0.8862745098039215 0.8941176470588236
+Kd 0.07 0.07 0.075
 d 1
-illum 0.0
 
-newmtl color_10988977
+newmtl platen_shaft
 Ka 0 0 0 
-Kd 0.6549019607843137 0.6784313725490196 0.6941176470588235
+Kd 0.62 0.62 0.64
 d 1
-illum 0.0
 
-newmtl color_15277357
+newmtl carriage_rail
 Ka 0 0 0 
-Kd 0.9137254901960784 0.11372549019607843 0.17647058823529413
+Kd 0.62 0.62 0.64
 d 1
-illum 0.0
 
-newmtl color_4634441
+newmtl carriage_rail_rear
 Ka 0 0 0 
-Kd 0.27450980392156865 0.7176470588235294 0.28627450980392155
+Kd 0.62 0.62 0.64
 d 1
-illum 0.0
 
-newmtl color_16089887
+newmtl paper_bail
 Ka 0 0 0 
-Kd 0.9607843137254902 0.5137254901960784 0.12156862745098039
+Kd 0.62 0.62 0.64
 d 1
-illum 0.0
 
-newmtl color_2829873
+newmtl paper_bail_roller0
 Ka 0 0 0 
-Kd 0.16862745098039217 0.1803921568627451 0.19215686274509805
+Kd 0.07 0.07 0.075
 d 1
-illum 0.0
+
+newmtl paper_bail_roller1
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl paper_bail_roller2
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl paper_bail_roller3
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl paper_bail_roller4
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl paper_bail_roller5
+Ka 0 0 0 
+Kd 0.07 0.07 0.075
+d 1
+
+newmtl paper_bail_arm0
+Ka 0 0 0 
+Kd 0.62 0.62 0.64
+d 1
+
+newmtl paper_bail_pivot0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl paper_bail_arm1
+Ka 0 0 0 
+Kd 0.62 0.62 0.64
+d 1
+
+newmtl paper_bail_pivot1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl head_sled
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl head_column
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl head_body
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl head_nose
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl head_deck
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl head_band
+Ka 0 0 0 
+Kd 0.56 0.47 0.2
+d 1
+
+newmtl ribbon_cartridge
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl ribbon_knob
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl ribbon_arm0
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl ribbon_arm1
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl ribbon_yellow
+Ka 0 0 0 
+Kd 0.95 0.8 0.08
+d 1
+
+newmtl ribbon_red
+Ka 0 0 0 
+Kd 0.82 0.08 0.3
+d 1
+
+newmtl ribbon_blue
+Ka 0 0 0 
+Kd 0.08 0.38 0.8
+d 1
+
+newmtl ribbon_black
+Ka 0 0 0 
+Kd 0.03 0.03 0.035
+d 1
+
+newmtl tractor0
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl tractor1
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl well_floor
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_front
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_rear
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_side0
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl well_side1
+Ka 0 0 0 
+Kd 0.08 0.08 0.085
+d 1
+
+newmtl button_power
+Ka 0 0 0 
+Kd 0.8 0.785 0.735
+d 1
+
+newmtl lamp_error
+Ka 0 0 0 
+Kd 0.9 0.12 0.1
+d 1
+
+newmtl lamp_power
+Ka 0 0 0 
+Kd 0.29 0.87 0.38
+d 1
+
+newmtl button_select
+Ka 0 0 0 
+Kd 0.8 0.785 0.735
+d 1
+
+newmtl lamp_select
+Ka 0 0 0 
+Kd 0.29 0.87 0.38
+d 1
+
+newmtl button_quality
+Ka 0 0 0 
+Kd 0.8 0.785 0.735
+d 1
+
+newmtl lamp_quality_0
+Ka 0 0 0 
+Kd 0.29 0.87 0.38
+d 1
+
+newmtl lamp_quality_1
+Ka 0 0 0 
+Kd 0.29 0.87 0.38
+d 1
+
+newmtl button_linefeed
+Ka 0 0 0 
+Kd 0.8 0.785 0.735
+d 1
+
+newmtl button_formfeed
+Ka 0 0 0 
+Kd 0.8 0.785 0.735
+d 1
+
+newmtl legend_key_power
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_lamp_error
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_lamp_power
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_key_select
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_key_quality
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_lamp_quality_0
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_lamp_quality_1
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_key_linefeed
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl legend_key_formfeed
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl badge0
+Ka 0 0 0 
+Kd 0.380392 0.733333 0.27451
+d 1
+
+newmtl badge1
+Ka 0 0 0 
+Kd 0.992157 0.721569 0.152941
+d 1
+
+newmtl badge2
+Ka 0 0 0 
+Kd 0.960784 0.509804 0.121569
+d 1
+
+newmtl badge3
+Ka 0 0 0 
+Kd 0.878431 0.227451 0.243137
+d 1
+
+newmtl badge4
+Ka 0 0 0 
+Kd 0.588235 0.239216 0.592157
+d 1
+
+newmtl badge5
+Ka 0 0 0 
+Kd 0 0.615686 0.862745
+d 1
+
+newmtl legend_name
+Ka 0 0 0 
+Kd 0.3 0.3 0.31
+d 1
+
+newmtl iec_body
+Ka 0 0 0 
+Kd 0.09 0.09 0.095
+d 1
+
+newmtl iec_floor
+Ka 0 0 0 
+Kd 0.05 0.05 0.055
+d 1
+
+newmtl iec_pin_line
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_neutral
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl iec_pin_earth
+Ka 0 0 0 
+Kd 0.76 0.765 0.78
+d 1
+
+newmtl din8
+Ka 0 0 0 
+Kd 0.06 0.06 0.06
+d 1
+
+newmtl case_body
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_base
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_frame
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_end_left
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_end_right
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl case_collar_left
+Ka 0 0 0 
+Kd 0.72 0.705 0.66
+d 1
+
+newmtl case_collar_right
+Ka 0 0 0 
+Kd 0.72 0.705 0.66
+d 1
+
+newmtl case_rear
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl platen_knob
+Ka 0 0 0 
+Kd 0.835 0.815 0.76
+d 1
+
+newmtl cover
+Ka 0 0 0 
+Kd 0.52 0.51 0.54
+d 1
+
+newmtl front_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+
+newmtl brand_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.64
+d 1
+
+newmtl paper_anchor
+Ka 0 0 0 
+Kd 0.98 0.64 0.01
+d 1
+
+newmtl head_anchor
+Ka 0 0 0 
+Kd 0.01 0.64 0.98
+d 1
+
+newmtl ground_anchor
+Ka 0 0 0 
+Kd 0.98 0.01 0.24
+d 1
+
+newmtl foot0
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot1
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot2
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
+
+newmtl foot3
+Ka 0 0 0 
+Kd 0.18 0.18 0.19
+d 1
 

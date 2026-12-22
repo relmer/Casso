@@ -835,6 +835,51 @@ public:
     }
 
 
+    TEST_METHOD (RoundTrip_PrinterWindowPlacementSurvives)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        std::string         text;
+
+        saved.printerWindow.x           = 120;
+        saved.printerWindow.y           = -40;
+        saved.printerWindow.w           = 700;
+        saved.printerWindow.h           = 683;
+        saved.printerWindow.isMaximized = true;
+
+        AssertSucceeded (saved.Save  (L"C:\\Casso", fs));
+        AssertSucceeded (loaded.Load (L"C:\\Casso", fs));
+
+        Assert::IsTrue   (loaded.printerWindow.IsSaved());
+        Assert::AreEqual (120, loaded.printerWindow.x);
+        Assert::AreEqual (-40, loaded.printerWindow.y);
+        Assert::AreEqual (700, loaded.printerWindow.w);
+        Assert::AreEqual (683, loaded.printerWindow.h);
+        Assert::IsTrue   (loaded.printerWindow.isMaximized);
+
+        // A second save writes one copy, so the key is in the known set and
+        // the unknown-key sweep does not also capture it.
+        AssertSucceeded (loaded.Save (L"C:\\Casso", fs));
+
+        text = fs.PeekContent (GlobalUserPrefs::GetFilePath (L"C:\\Casso"));
+        Assert::AreEqual ((size_t) 1, CountGlobalMembers (text, "printerWindow"));
+    }
+
+
+    TEST_METHOD (Save_WithoutAPrinterWindowPlacement_OmitsTheKey)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     prefs;
+        std::string         text;
+
+        AssertSucceeded (prefs.Save (L"C:\\Casso", fs));
+
+        text = fs.PeekContent (GlobalUserPrefs::GetFilePath (L"C:\\Casso"));
+        Assert::AreEqual ((size_t) 0, CountGlobalMembers (text, "printerWindow"));
+    }
+
+
     // GlobalUserPrefs::Save is the SECOND writer of the unified prefs file,
     // and Main.cpp runs it on every launch before the shell exists. It used to
     // swallow a failed read-back of that file and write defaults over it,

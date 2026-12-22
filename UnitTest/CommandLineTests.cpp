@@ -3393,6 +3393,16 @@ namespace CommandLineTests
             Assert::IsFalse (without.serialLogRequested);
         }
 
+        TEST_METHOD (Emulator_TakesAThirteenSectorImageAfterTheSerialLogFlag)
+        {
+            ArgVector  args = { "--serial-log", "dos32.d13" };
+
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (args.Count(), args.Data());
+
+            Assert::IsTrue (parsed.serialLogRequested && parsed.serialLog.empty());
+            Assert::AreEqual (std::string ("dos32.d13"), parsed.disk1);
+        }
+
         //  THE RELAUNCH AFTER A SELF-UPDATE. Casso writes these itself, so they
         //  are undocumented; a process id that is not one stops startup rather
         //  than leaving the old files to a guess.
