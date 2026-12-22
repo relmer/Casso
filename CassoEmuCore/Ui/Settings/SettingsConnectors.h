@@ -35,7 +35,7 @@ public:
     // What a //c serial port, 1 or 2, or the Apple ///'s serial port 1,
     // connects to: its back-panel port's device (see SerialPortDevice). A
     // change is applied to the running machine, with no reset.
-    // HasSerialPorts is true on the //c only, which can take the printer.
+    // HasSerialPorts is true on the //c only.
     bool         HasSerialPorts      () const;
     int          GetSerialPortCount  () const;
     std::string  GetSerialPortDevice (int port) const;
@@ -55,7 +55,8 @@ public:
 
     // Where the ImageWriter II is attached: nothing, or one of the staged
     // machine's connectors that can take it, which are each turned-on
-    // parallel card and Super Serial Card, then a //c's ports 1 and 2. It is
+    // parallel card and Super Serial Card, then a //c's ports 1 and 2 or the
+    // Apple ///'s serial port. It is
     // on one connector at a time, so staging it on one, here or as a serial
     // port's or the card's device, empties the connector that had it. A
     // change is applied to the running machine, with no reset.

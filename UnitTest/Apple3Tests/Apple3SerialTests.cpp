@@ -69,6 +69,21 @@ public:
     }
 
 
+    TEST_METHOD (TheImageWriterOnTheBuiltInPortIsTheMachinesPrinter)
+    {
+        MachineConfig  config;
+        PortConfig     port;
+
+
+
+        port.name   = "serial";
+        port.device = kpszImageWriterDevice;
+        config.ports.push_back (port);
+
+        Assert::IsTrue (config.FindPrinterConnection() == PrinterConnection { PrinterConnection::Kind::SerialPort, 1 });
+    }
+
+
     TEST_METHOD (NothingPluggedIn_ASentByteDoesNotComeBack)
     {
         TestMachine  machine ("Apple3");

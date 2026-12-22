@@ -383,7 +383,7 @@ std::vector<PrinterConnection> SettingsConnectors::GetPrinterChoices() const
         }
     }
 
-    for (int port = 1; HasSerialPorts() && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
+    for (int port = 1; port <= GetSerialPortCount(); port++)
     {
         choices.push_back (PrinterConnection { PrinterConnection::Kind::SerialPort, port });
     }
@@ -752,7 +752,7 @@ PrinterConnection SettingsConnectors::FindPrinterConnection (const std::vector<H
 
     for (int port = 1; found.kind == PrinterConnection::Kind::None && port <= (int) std::size (SettingsPanelState::kpszSerialPortNames); port++)
     {
-        if (SettingsJson::GetPortDevice (machinePorts, SettingsPanelState::kpszSerialPortNames[port - 1]) == kpszImageWriterDevice)
+        if (SettingsJson::GetPortDevice (machinePorts, SettingsPanelState::GetSerialPortName (machinePorts, port)) == kpszImageWriterDevice)
         {
             found.kind   = PrinterConnection::Kind::SerialPort;
             found.number = port;

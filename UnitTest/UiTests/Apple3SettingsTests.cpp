@@ -323,6 +323,30 @@ public:
     }
 
 
+    TEST_METHOD (SerialPort_TakesTheImageWriter)
+    {
+        SettingsPanelState              state;
+        std::vector<PrinterConnection>  choices;
+        PrinterConnection               builtIn { PrinterConnection::Kind::SerialPort, 1 };
+
+
+
+        LoadMachine (state, "Apple3", IDR_MACHINE_APPLE3);
+        choices = state.GetPrinterChoices();
+
+        Assert::IsTrue (std::find (choices.begin(), choices.end(), builtIn) != choices.end());
+
+        state.SetPrinterConnection (builtIn);
+
+        Assert::IsTrue   (state.GetPrinterConnection() == builtIn);
+        Assert::AreEqual (std::string (kpszImageWriterDevice), state.GetSerialPortDevice (1));
+
+        state.SetPrinterConnection (PrinterConnection());
+
+        Assert::AreEqual (std::string(), state.GetSerialPortDevice (1));
+    }
+
+
     TEST_METHOD (SerialPort_FileIsSavedAndApplied)
     {
         SettingsPanelState     state;

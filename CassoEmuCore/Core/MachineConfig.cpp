@@ -2029,5 +2029,14 @@ PrinterConnection MachineConfig::FindPrinterConnection() const
         }
     }
 
+    //  The Apple ///'s one port, "serial", is port 1.
+    port = FindPort ("serial");
+
+    if (found.kind == PrinterConnection::Kind::None && port != nullptr && port->device == kpszImageWriterDevice)
+    {
+        found.kind   = PrinterConnection::Kind::SerialPort;
+        found.number = 1;
+    }
+
     return found;
 }
