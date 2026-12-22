@@ -1,0 +1,149 @@
+# Research: cc65 Assembler, Linker, and One-Step Build
+
+The reference is the cc65 tree on the development machine, V2.19, read for
+its formats. Its `od65` prints every table of an object file, which makes it
+the checker for what Casso writes.
+
+## R-001 Object format
+
+- **Decision**: Write and read cc65 object format version `0x0011` only.
+  Magic `0x616E7A55`. A 96-byte header with offset and size pairs for twelve
+  tables: options, files, segments, imports, exports, debug symbols, line
+  infos, string pool, assertions, scopes, spans. Flags bit 0 is "has debug
+  info".
+- **Rationale**: It is the version of the reference tools. A version check
+  with a clear error covers the others.
+- **Alternatives considered**: Reading several versions. No test inputs
+  exist for them on this machine.
+
+## R-002 Encodings inside the object
+
+- **Decision**: Follow the file encodings exactly: variable-length integers,
+  strings as indices into the string pool, fragments of the types literal,
+  expression (1 to 4 bytes, signed or unsigned) and fill, and expressions as
+  prefix trees of leaf, unary and binary nodes. Symbol flags have the
+  condes count, size, constant-or-expression, label-or-equate, export and
+  import bits.
+- **Rationale**: The real linker must read Casso's objects.
+- **Alternatives considered**: None; the format is fixed.
+
+## R-003 What the assembler leaves for the linker
+
+- **Decision**: An expression is written to the object when it has an
+  import, a segment-relative address in a relocatable segment, or a
+  linker-defined symbol. Everything else is folded to a literal, as ca65
+  does. `.assert` conditions that are not constant are written to the
+  assertion table.
+- **Rationale**: ca65 simplifies before writing, and the fragment sequence
+  has to match for the bytes of mixed builds to match.
+- **Alternatives considered**: Writing every expression unfolded. The real
+  linker would accept it, and the listing and debug data would differ.
+
+## R-004 Engine split
+
+- **Decision**: The checks that work without addresses stay in
+  `Ca65Layout`, and its result is a module for `Ca65ObjectWriter`. Address assignment, range checks on
+  finished values and the output image move to `Ld65Linker`. `cl65` and
+  `run --ca65` pass the module in memory.
+- **Rationale**: One path for placement means `cl65` cannot differ from
+  `ca65` followed by `ld65`.
+- **Alternatives considered**: Keeping 023's direct path for single files.
+  Two placement implementations would have to match forever.
+
+## R-005 Library format
+
+- **Decision**: Read library version `0x000D`, magic `0x7A55616E`: a 12-byte
+  header, object modules, and an index with each module's title, flags,
+  time, offset, size and its exports. A module is included when it exports a
+  symbol that is unresolved, repeated until nothing changes, in command
+  line order and within `--start-group` groups.
+- **Rationale**: That is ld65's rule, and the order of inclusion sets the
+  byte layout.
+- **Alternatives considered**: None.
+
+## R-006 Linker configuration
+
+- **Decision**: A scanner and a recursive-descent parser for `MEMORY`,
+  `SEGMENTS`, `FILES`, `FORMATS`, `FEATURES` (`CONDES`, `STARTADDRESS`) and
+  `SYMBOLS` (export, import and weak), with `%O` and `%S`, expressions over
+  symbols, and comments. The `o65` and Atari `xex` formats are errors.
+- **Rationale**: The Apple II configurations use all of the supported
+  sections.
+- **Alternatives considered**: Only the attributes the built-in files use.
+  A file written by the user would then fail without a reason.
+
+## R-007 Built-in configurations
+
+- **Decision**: cc65's `apple2*.cfg`, `apple2enh*.cfg` and `none.cfg`,
+  vendored under `External/cc65-cfg/` with cc65's license and a
+  `README.casso.md`, and embedded as resources. `-t` selects the target's
+  default file. `-C <title>` finds the same files after the search folders.
+- **Rationale**: The owner's choice. It needs the constitution amendment in
+  the plan.
+- **Alternatives considered**: New files for Casso; no built-in files.
+
+## R-008 Search paths
+
+- **Decision**: Command-line folders, then `CA65_INC`, `LD65_LIB`,
+  `LD65_CFG` and `LD65_OBJ`, then `asminc`, `lib`, `cfg` and `lib` under
+  `CC65_HOME`. The environment is read in the mode, outside the core, and
+  passed in as folder lists.
+- **Rationale**: The owner's choice, and the core stays testable.
+
+## R-009 Debug file
+
+- **Decision**: Build a `DebugFile` from the link result (files, modules,
+  segments with their final addresses, spans, lines, scopes and symbols) and
+  format it with `DebugFileWriter::Format`.
+- **Rationale**: 035 has the writer and the debugger's reader. One format
+  implementation.
+- **Alternatives considered**: A second writer in the linker.
+
+## R-010 Map and label files
+
+- **Decision**: The same sections and values as ld65: modules with segment
+  sizes, the segment list, exports by title and by value, imports. Label
+  files in VICE format. Text with the tool's title or version can differ.
+- **Rationale**: Scripts read these files by content.
+
+## R-011 `cl65`
+
+- **Decision**: A driver over the same assembler and linker calls. Assembly
+  sources, objects and libraries are accepted. `-Wa`, `-Wl`, `--asm-args`
+  and `--ld-args` are split on commas and parsed by the `ca65` and `ld65`
+  grammars. The default target is `apple2` with `apple2-asm.cfg`. Object
+  files are written only with `-c`.
+- **Rationale**: The owner's choices. Real `cl65` deletes the objects it
+  made; passing them in memory has the same result.
+
+## R-012 Verification library
+
+- **Decision**: The cc65 tree on the development machine has no `lib`
+  folder. A script builds `apple2.lib` and `apple2enh.lib` from `libsrc`
+  with the real `cc65`, `ca65` and `ar65` in that tree, into the scratch
+  area, for the comparison runs. The libraries are not committed.
+- **Rationale**: Library linking needs a real library to compare against.
+- **Alternatives considered**: A small library made with `ar65` from a few
+  assembly modules. That one is the unit-test fixture, since it is small.
+
+## R-013 Options
+
+- **Decision**: `-g` writes debug info. `-W` filters warnings by ca65's
+  levels. `--relax-checks` turns off the checks ca65 turns off. `-x` and
+  `--list-bytes` change the listing. `-S`, `--pagelength` and
+  `--warn-align-waste` are implemented with the listing work if each is a
+  small change, and are errors otherwise.
+- **Rationale**: Spec FR-005 and FR-006.
+
+## R-014 `6502X`
+
+- **Decision**: Add ca65's `6502X` instruction table to `Ca65Processor`.
+  The table is checked against the real tool, one opcode at a time.
+- **Rationale**: Spec FR-007 and the `disasm --ca65` requirement.
+
+## R-015 Malformed input
+
+- **Decision**: Every offset, size, index and count from a file is checked
+  against the buffer before use, expression depth is limited as in 023, and
+  the hostile-input script gains object, library and configuration cases.
+- **Rationale**: Spec FR-024.

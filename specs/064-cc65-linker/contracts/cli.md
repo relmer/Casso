@@ -1,0 +1,68 @@
+# Command-line contract
+
+Each grammar follows the real tool: one option in each argument, and a value
+attached to a short flag or in the next argument. `/` is accepted as a
+prefix, as elsewhere in CassoCli. An option of the real tool that Casso does
+not honor is an error.
+
+## `CassoCli ca65 <source> [options]`
+
+As in 023's options commit, with these changes:
+
+| Option | Change |
+|---|---|
+| `-o <file>` | The object file. Default `<source>.o` |
+| `-g`, `--debug-info` | Put debug info in the object |
+| `-W <level>` | Warning level |
+| `--relax-checks` | Relax ca65's checks |
+| `-x`, `--expand-macros`, `--list-bytes <n>` | Change the listing |
+| `-S`, `--pagelength`, `--warn-align-waste` | As in ca65, or an error |
+| `--cpu 6502X` | Undocumented NMOS opcodes |
+| `--start-addr`, `--dos-bin`, `--flat`, `--disk` and the disk options | Removed. They are on `ld65` and `cl65` |
+
+## `CassoCli ld65 [options] <objects and libraries>`
+
+| Option | Meaning |
+|---|---|
+| `-o <file>` | Output file |
+| `-C <file>`, `--config` | Configuration file |
+| `-t <target>`, `--target` | `none`, `apple2`, `apple2enh` |
+| `-S <addr>`, `--start-addr` | Default start address |
+| `-m <file>`, `--mapfile` | Map file |
+| `-Ln <file>` | VICE label file |
+| `--dbgfile <file>` | Debug file |
+| `-L <folder>`, `--lib-path` | Library folder |
+| `--cfg-path`, `--obj-path` | Configuration and object folders |
+| `--lib <file>`, `--obj <file>` | An input by kind |
+| `-D <sym>=<value>`, `--define` | Define a symbol |
+| `-u <sym>`, `--force-import` | Force an import |
+| `--start-group`, `--end-group` | Library group |
+| `-v`, `-vm`, `-h`, `--help`, `-V`, `--version` | As in ld65 |
+| `--dos-bin`, `--flat`, `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Casso's output options |
+
+With no `-C` and no `-t`: an error.
+
+## `CassoCli cl65 [options] <sources, objects, libraries>`
+
+| Option | Meaning |
+|---|---|
+| `-o <file>` | The program |
+| `-c` | Assemble only; write objects |
+| `-t`, `-C`, `--start-addr`, `-m`, `-Ln`, `-L`, `-g`, `-l`, `-D`, `-I`, `--cpu`, `-U`, `-v` | Passed to the assembler or the linker, as in cl65 |
+| `-Wa <opts>`, `--asm-args` | Options for the assembler |
+| `-Wl <opts>`, `--ld-args` | Options for the linker, such as `--dbgfile,prog.dbg` |
+| `--dbgfile <file>` | Casso's short form of `-Wl --dbgfile,<file>` |
+| Casso's output options | As on `ld65` |
+
+With no `-t` and no `-C`: `-t apple2 -C apple2-asm.cfg`. A `.c` source or an
+option of the C compiler: an error stating that Casso has no C compiler.
+
+## `CassoCli run <source> --ca65`
+
+Assembles and links as `cl65` does, then runs. `--load` is the start
+address. `-D`, `-t` and `-C` are accepted.
+
+## Exit codes
+
+As the other assemblers: 0 success, 1 bad command line, 2 a file could not
+be opened or written, 3 assembly or link errors, 5 success with warnings.
