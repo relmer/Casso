@@ -76,6 +76,8 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Erase the written stretch from the data a half track to either side of a
+  disk write, as a real drive's head does.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
   changes to them.
