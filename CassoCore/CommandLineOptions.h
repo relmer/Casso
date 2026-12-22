@@ -478,6 +478,7 @@ struct CommandLineOptions
         Word                                origin    = 0;             // --org
         bool                                hasOrigin = false;
         bool                                isCmos    = false;         // -x
+        DialectId                           dialect   = DialectId::As65;  // --as65, --merlin
         std::vector<Word>                   entryPoints;               // --entry <addr>
         std::vector<std::pair<Word, Word>>  dataRanges;                // --data <first>-<last>
         std::map<Word, std::string>         labels;                    // --label <name>=<addr>

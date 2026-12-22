@@ -2,11 +2,13 @@
 
 #include "Pch.h"
 
+#include "Dialect.h"
 #include "FileTypes/CodeWalk6502.h"
 #include "OpcodeTable.h"
 
 
-class ExecutionTrace;
+class  ExecutionTrace;
+struct DisassemblySyntax;
 
 
 
@@ -17,7 +19,8 @@ class ExecutionTrace;
 //  SourceDisassemblyRequest
 //
 //  One program to disassemble. `labels` has the caller's name for an address,
-//  in the program or outside it. `trace` is optional.
+//  in the program or outside it. `trace` is optional. `dialect` is the assembler
+//  the source is for.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +30,7 @@ struct SourceDisassemblyRequest
     Word                                origin         = 0;
     const Microcode                   * instructionSet = nullptr;
     bool                                isCmos         = false;
+    DialectId                           dialect        = DialectId::As65;
     std::vector<Word>                   entryPoints;
     std::vector<std::pair<Word, Word>>  dataRanges;
     std::map<Word, std::string>         labels;
@@ -42,7 +46,7 @@ struct SourceDisassemblyRequest
 //
 //  SourceDisassembly
 //
-//  A program as AS65 source. `matches` is whether the source assembled to the
+//  A program as source. `matches` is whether the source assembled to the
 //  program's bytes; when it is false, `problem` has the reason and the source
 //  must not be used.
 //
@@ -68,9 +72,9 @@ struct SourceDisassembly
 //  SourceDisassembler
 //
 //  Writes a 6502 or 65C02 program as source that assembles to the same bytes.
-//  Every byte on no path is a .byte.
+//  Every byte on no path is data.
 //
-//  An instruction the assembler can't produce is a .byte too, with the
+//  An instruction the assembler can't produce is data too, with the
 //  instruction in a comment: an undocumented opcode, whose mnemonic isn't in
 //  the assembler's table, or an absolute operand in zero page, which the
 //  assembler writes in the shorter form.
@@ -101,6 +105,7 @@ private:
     void         WriteInstruction   (uint32_t & ioAddress);
     void         WriteMliCall       (uint32_t & ioAddress);
     void         WriteData          (uint32_t & ioAddress);
+    void         WriteLabel         (const std::string & label);
     void         WriteLine          (const std::string & text, const std::string & comment = std::string());
     void         Verify             ();
 
@@ -111,11 +116,11 @@ private:
     uint32_t     GetDataLimit       (uint32_t address) const;
     uint32_t     GetEnd             () const { return m_request.origin + (uint32_t) m_request.bytes.size(); }
 
-    static std::string  FormatBytes (std::span<const Byte> bytes);
-    static std::string  FormatText  (std::span<const Byte> bytes);
+    static std::string  FormatStatement (const std::string & operation, const std::string & operand);
+    static std::string  FormatBytes     (std::span<const Byte> bytes);
+    static std::string  FormatText      (std::span<const Byte> bytes);
 
     static constexpr size_t    kBytesPerLine   = 8;
-    static constexpr size_t    kTextColumn     = 8;
     static constexpr size_t    kOperandColumn  = 6;
     static constexpr size_t    kCommentColumn  = 48;
     static constexpr size_t    kMinText        = 4;
@@ -126,7 +131,10 @@ private:
     static constexpr Byte      kLastPrintable  = 0x7E;
     static constexpr Byte      kHighBit        = 0x80;
 
+    static constexpr const char  * kAccumulator = "A";
+
     const SourceDisassemblyRequest    & m_request;
+    const DisassemblySyntax           & m_syntax;
     OpcodeTable                         m_opcodes;
     DisassemblyOptions                  m_options;
     CodeWalkHints                       m_hints;
@@ -134,5 +142,6 @@ private:
     std::map<uint32_t, std::string>     m_labels;                    // where a line starts
     std::map<uint32_t, std::string>     m_equates;                   // everywhere else
     std::map<uint32_t, UnfollowedJump>  m_unfollowed;
+    std::string                         m_nextLabel;                 // for the start of the next line
     SourceDisassembly                   m_result;
 };

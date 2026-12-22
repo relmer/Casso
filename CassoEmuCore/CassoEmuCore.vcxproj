@@ -781,6 +781,7 @@
     <ClCompile Include="FileTypes\CodeWalk6502.cpp" />
     <ClCompile Include="FileTypes\ExecutionTrace.cpp" />
     <ClCompile Include="FileTypes\SourceDisassembler.cpp" />
+    <ClCompile Include="FileTypes\DisassemblySyntax.cpp" />
     <ClCompile Include="FileTypes\Listing6502.cpp" />
     <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
@@ -2239,6 +2240,7 @@
     <ClInclude Include="FileTypes\CodeWalk6502.h" />
     <ClInclude Include="FileTypes\ExecutionTrace.h" />
     <ClInclude Include="FileTypes\SourceDisassembler.h" />
+    <ClInclude Include="FileTypes\DisassemblySyntax.h" />
     <ClInclude Include="FileTypes\Listing6502.h" />
     <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />

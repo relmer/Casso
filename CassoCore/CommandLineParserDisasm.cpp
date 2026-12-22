@@ -16,8 +16,9 @@ static constexpr const char *  s_kpszAddressRule = "       An address is hexadec
 //
 //  CommandLineParser::ParseDisasmOptions
 //
-//      disasm <binary> [--org <addr>] [--out <file>] [-x] [--entry <addr>]
-//             [--data <first>-<last>] [--label <name>=<addr>] [--trace <file>]
+//      disasm <binary> [--org <addr>] [--out <file>] [--as65 | --merlin] [-x]
+//             [--entry <addr>] [--data <first>-<last>] [--label <name>=<addr>]
+//             [--trace <file>]
 //
 //  --entry, --data and --label can be repeated.
 //
@@ -59,6 +60,16 @@ void CommandLineParser::ParseDisasmOptions (
         {
             NoteFlagPrefix (arg[0], options);
             options.disasm.isCmos = true;
+            i++;
+        }
+        else if (IsLongOption (arg, "--as65", options))
+        {
+            options.disasm.dialect = DialectId::As65;
+            i++;
+        }
+        else if (IsLongOption (arg, "--merlin", options))
+        {
+            options.disasm.dialect = DialectId::Merlin;
             i++;
         }
         else if (TryLongOptionValue (arg, "--org", argc, argv, i, value, options))

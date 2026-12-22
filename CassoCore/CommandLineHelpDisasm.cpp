@@ -24,6 +24,8 @@ std::string CommandLineHelp::BuildDisasmHelp (const std::string & banner, char f
     {
         { lp + "org <addr>",                 "The address the file loads at. Not needed for a file with a DOS 3.3 header" },
         { lp + "out <file>",                 "Write the source to a file instead of standard output" },
+        { lp + "as65",                       "Write as65 source. This is the default" },
+        { lp + "merlin",                     "Write Merlin source" },
         { GetShortPrefix (flagPrefix) + "x", "Disassemble 65C02 code" },
         { lp + "entry <addr>",               "Another address where code starts" },
         { lp + "data <first>-<last>",        "Addresses that are data, both ends included" },
@@ -38,8 +40,9 @@ std::string CommandLineHelp::BuildDisasmHelp (const std::string & banner, char f
 
     text += "\n  <binary>   A 6502 program, such as a file written by `disk get`.\n";
 
-    text += "\nCode is followed from the first byte, and every other byte is a .byte.\n";
-    text += "The source assembles to the same bytes with `CassoCli as65`.\n";
+    text += "\nCode is followed from the first byte, and every other byte is data.\n";
+    text += "The source assembles to the same bytes with `CassoCli as65`, or with\n";
+    text += "`CassoCli merlin` for Merlin source.\n";
 
     text += "\nOptions:\n";
 

@@ -149,7 +149,7 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     }
     else if (mode == CommandLineOptions::Subcommand::Disasm)
     {
-        line = "  CassoCli disasm <binary> [options]         Disassemble a program to AS65 source";
+        line = "  CassoCli disasm <binary> [options]         Disassemble a program to source";
     }
     else if (mode == CommandLineOptions::Subcommand::Merlin)
     {

@@ -4,6 +4,8 @@
 #include "CommandLineParser.h"
 #include "Cpu.h"
 #include "Cpu65C02Table.h"
+#include "DialectProfile.h"
+#include "DialectRegistry.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/SourceDisassembler.h"
 #include "OpcodeTable.h"
@@ -78,6 +80,7 @@ DisasmCommandResult DisasmCommandRunner::Run (
 
     request.instructionSet = table;
     request.isCmos         = options.isCmos;
+    request.dialect        = options.dialect;
     request.entryPoints    = options.entryPoints;
     request.dataRanges     = options.dataRanges;
     request.labels         = options.labels;
@@ -135,10 +138,14 @@ std::optional<Word> DisasmCommandRunner::ReadHeaderAddress (std::span<const Byte
 
 std::string DisasmCommandRunner::CheckLabels (const CommandLineOptions::DisasmOptions & options, const OpcodeTable & opcodes)
 {
+    const char  * extraCharacters = DialectRegistry::Get (options.dialect).GetExtraSymbolCharacters();
+
+
+
     for (const auto & [address, label] : options.labels)
     {
         std::string  reason;
-        HRESULT      hr     = Parser::ValidateLabel (label, opcodes, reason);
+        HRESULT      hr     = Parser::ValidateLabel (label, opcodes, reason, extraCharacters);
 
         if (FAILED (hr))
         {

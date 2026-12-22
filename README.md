@@ -50,8 +50,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
-- **Disassembler**: turns a 6502 or 65C02 binary into source that assembles
-  to the same bytes
+- **Disassembler**: turns a 6502 or 65C02 binary into as65 or Merlin source
+  that assembles to the same bytes
 - **Headless execution** — assemble and run 6502 code with no GUI
 - **Launches the emulator** — with a machine and disks already selected
 

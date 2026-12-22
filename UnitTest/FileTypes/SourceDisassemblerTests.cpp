@@ -26,6 +26,9 @@ TEST_CLASS (SourceDisassemblerTests)
 {
 public:
 
+    static constexpr DialectId  kDialects[] = { DialectId::As65, DialectId::Merlin };
+
+
     static const Microcode * GetTable (bool isCmos)
     {
         static TestCpu  s_cpu;
@@ -36,7 +39,7 @@ public:
     }
 
 
-    static SourceDisassemblyRequest MakeRequest (const std::vector<Byte> & bytes, Word origin = 0x6000, bool isCmos = false)
+    static SourceDisassemblyRequest MakeRequest (const std::vector<Byte> & bytes, Word origin = 0x6000, bool isCmos = false, DialectId dialect = DialectId::As65)
     {
         SourceDisassemblyRequest  request;
 
@@ -46,6 +49,7 @@ public:
         request.origin         = origin;
         request.instructionSet = GetTable (isCmos);
         request.isCmos         = isCmos;
+        request.dialect        = dialect;
 
         return request;
     }
@@ -82,16 +86,19 @@ public:
 
 
 
-        for (bool isCmos : { false, true })
+        for (DialectId dialect : kDialects)
         {
-            for (int opcode = 0; opcode < 0x100; opcode++)
+            for (bool isCmos : { false, true })
             {
-                for (const auto & [low, high] : operands)
+                for (int opcode = 0; opcode < 0x100; opcode++)
                 {
-                    std::vector<Byte>  bytes  = { (Byte) opcode, low, high, 0xEA, 0x60 };
-                    std::string        source = GetSource (MakeRequest (bytes, 0x6000, isCmos));
+                    for (const auto & [low, high] : operands)
+                    {
+                        std::vector<Byte>  bytes  = { (Byte) opcode, low, high, 0xEA, 0x60 };
+                        std::string        source = GetSource (MakeRequest (bytes, 0x6000, isCmos, dialect));
 
-                    AssertHasNot (source, "???");
+                        AssertHasNot (source, "???");
+                    }
                 }
             }
         }
@@ -118,7 +125,8 @@ public:
                     continue;
                 }
 
-                AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos)), std::string ("\n        ") + microcode.instructionName);
+                AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos)),                    std::string ("\n        ")  + microcode.instructionName);
+                AssertHas (GetSource (MakeRequest (bytes, 0x6000, isCmos, DialectId::Merlin)), std::string ("\n         ") + microcode.instructionName);
                 checked++;
             }
         }
@@ -149,6 +157,11 @@ public:
             source = GetSource (MakeRequest (bytes));
 
             AssertHas (source, std::format ("\n        .byte ${:02X}", opcode));
+            AssertHas (source, "(undocumented)");
+
+            source = GetSource (MakeRequest (bytes, 0x6000, false, DialectId::Merlin));
+
+            AssertHas (source, std::format ("\n         DFB   ${:02X}", opcode));
             AssertHas (source, "(undocumented)");
             checked++;
         }
@@ -294,8 +307,11 @@ public:
     //  has a label further down.
     TEST_METHOD (ProgramInZeroPage_KeepsShortOperands)
     {
-        GetSource (MakeRequest ({ 0xA5, 0x08, 0xD0, 0x02, 0xAD, 0x08, 0x00, 0x60, 0x55 }, 0x0000));
-        GetSource (MakeRequest ({ 0xAD, 0x05, 0x00, 0xA5, 0x05, 0x60 }, 0x0000));
+        for (DialectId dialect : kDialects)
+        {
+            GetSource (MakeRequest ({ 0xA5, 0x08, 0xD0, 0x02, 0xAD, 0x08, 0x00, 0x60, 0x55 }, 0x0000, false, dialect));
+            GetSource (MakeRequest ({ 0xAD, 0x05, 0x00, 0xA5, 0x05, 0x60 }, 0x0000, false, dialect));
+        }
     }
 
 
@@ -407,6 +423,7 @@ public:
         bytes[0x7FF] = 0x60;
 
         GetSource (MakeRequest (bytes, 0xF800));
+        GetSource (MakeRequest (bytes, 0xF800, false, DialectId::Merlin));
     }
 
 
@@ -419,6 +436,7 @@ public:
         bytes[0xFFFF] = 0x60;
 
         GetSource (MakeRequest (bytes, 0x0000));
+        GetSource (MakeRequest (bytes, 0x0000, false, DialectId::Merlin));
     }
 
 
@@ -450,7 +468,82 @@ public:
             request.entryPoints = { (Word) (request.origin + 100), (Word) (request.origin + 201), (Word) (request.origin + 302) };
             request.labels      = { { (Word) (request.origin + 50), "FIRST" }, { (Word) (request.origin + 151), "SECOND" }, { 0x0044, "POINTER" }, { 0xFDED, "COUT" } };
 
-            GetSource (request);
+            for (DialectId dialect : kDialects)
+            {
+                request.dialect = dialect;
+
+                GetSource (request);
+            }
         }
+    }
+
+
+    //  A label starts the line of its instruction, a line of only a comment
+    //  starts with *, and a shift of the accumulator has no operand.
+    TEST_METHOD (Merlin_WritesMerlinSyntax)
+    {
+        std::vector<Byte>         bytes   = { 0x20, 0xED, 0xFD, 0x0A, 0x4C, 0x00, 0x60, 0x6C, 0x00, 0x60, 0x01 };
+        SourceDisassemblyRequest  request = MakeRequest (bytes, 0x6000, false, DialectId::Merlin);
+
+
+
+        request.title       = "PROG";
+        request.labels      = { { 0x6000, "START" }, { 0xFDED, "COUT" } };
+        request.entryPoints = { 0x6007 };
+
+        Assert::AreEqual (std::string ("* PROG, $6000-$600A\n"
+                                       "* Assemble with: CassoCli merlin <source>\n"
+                                       "*\n"
+                                       "* Jumps not followed:\n"
+                                       "*   $6007  JMP (START)\n"
+                                       "\n"
+                                       "COUT     =     $FDED\n"
+                                       "\n"
+                                       "         ORG   $6000\n"
+                                       "\n"
+                                       "START    JSR   COUT\n"
+                                       "         ASL\n"
+                                       "         JMP   START\n"
+                                       "\n"
+                                       "L6007    JMP   (START)                          ; not followed\n"
+                                       "\n"
+                                       "         DFB   $01\n"), GetSource (request));
+    }
+
+
+    TEST_METHOD (Merlin_SelectsThe65C02InTheSource)
+    {
+        std::string  source = GetSource (MakeRequest ({ 0x80, 0x00, 0x1A, 0x4C, 0x00, 0x60 }, 0x6000, true, DialectId::Merlin));
+
+
+
+        AssertHas    (source, "* Assemble with: CassoCli merlin <source>\n");
+        AssertHas    (source, "\n         XC\n");
+        AssertHas    (source, "\nL6002    INC\n         JMP   L6000\n");
+        AssertHasNot (source, "NOOPT");
+    }
+
+
+    TEST_METHOD (Merlin_LongLabel_HasASpaceBeforeTheInstruction)
+    {
+        std::vector<Byte>         bytes   = { 0x4C, 0x00, 0x60 };
+        SourceDisassemblyRequest  request = MakeRequest (bytes, 0x6000, false, DialectId::Merlin);
+
+
+
+        request.labels = { { 0x6000, "PRINT_MESSAGE?" } };
+
+        AssertHas (GetSource (request), "\nPRINT_MESSAGE? JMP   PRINT_MESSAGE?\n");
+    }
+
+
+    TEST_METHOD (Merlin_MliCall_IsFollowedByItsParameters)
+    {
+        std::string  source = GetSource (MakeRequest ({ 0x20, 0x00, 0xBF, 0xC8, 0x07, 0x60, 0x60, 0x01 }, 0x6000, false, DialectId::Merlin));
+
+
+
+        AssertHas (source, "JSR   $BF00\n         DFB   $C8");
+        AssertHas (source, "\n         DA    L6007");
     }
 };

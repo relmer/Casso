@@ -4,6 +4,7 @@
 #include "Assembler.h"
 #include "FileTypes/ExecutionTrace.h"
 #include "FileTypes/ListingData.h"
+#include "FileTypes/DisassemblySyntax.h"
 #include "Microcode.h"
 
 
@@ -74,6 +75,7 @@ std::string SourceDisassembler::MakeLabel (Word address, const std::map<Word, st
 
 SourceDisassembler::SourceDisassembler (const SourceDisassemblyRequest & request) :
     m_request (request),
+    m_syntax  (DisassemblySyntax::Get (request.dialect)),
     m_opcodes (request.instructionSet),
     m_walk    (request.bytes, request.origin, request.instructionSet, m_options, m_hints)
 {
@@ -278,27 +280,26 @@ std::string SourceDisassembler::DescribeAddress (Word address) const
 //  SourceDisassembler::WriteHeader
 //
 //  The program, how to assemble it, and the jumps the walk couldn't follow.
-//  On the 65C02 the assembler replaces a JMP with the shorter BRA when the
-//  destination is close enough, so .noopt turns that off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SourceDisassembler::WriteHeader()
 {
-    std::string  span = "$" + Disassembler::FormatHexWord (m_request.origin) + "-$" + Disassembler::FormatHexWord ((Word) (GetEnd() - 1));
+    std::string  comment = std::string (m_syntax.commentLine);
+    std::string  span    = "$" + Disassembler::FormatHexWord (m_request.origin) + "-$" + Disassembler::FormatHexWord ((Word) (GetEnd() - 1));
 
 
 
-    m_result.source += "; " + (m_request.title.empty() ? span : m_request.title + ", " + span) + "\n";
-    m_result.source += std::string ("; Assemble with: CassoCli as65 <source>") + (m_request.isCmos ? " -x" : "") + "\n";
+    m_result.source += comment + " " + (m_request.title.empty() ? span : m_request.title + ", " + span) + "\n";
+    m_result.source += comment + " Assemble with: CassoCli " + (m_request.isCmos ? m_syntax.assembleCommandCmos : m_syntax.assembleCommand) + "\n";
 
     if (!m_result.unfollowed.empty())
     {
-        m_result.source += ";\n; Jumps not followed:\n";
+        m_result.source += comment + "\n" + comment + " Jumps not followed:\n";
 
         for (const std::string & jump : m_result.unfollowed)
         {
-            m_result.source += ";   " + jump + "\n";
+            m_result.source += comment + "   " + jump + "\n";
         }
     }
 
@@ -306,7 +307,7 @@ void SourceDisassembler::WriteHeader()
 
     if (m_request.isCmos)
     {
-        WriteLine (".noopt");
+        WriteLine (m_syntax.cmosDirective);
     }
 }
 
@@ -322,7 +323,7 @@ void SourceDisassembler::WriteHeader()
 
 void SourceDisassembler::WriteEquates()
 {
-    size_t  width = kTextColumn;
+    size_t  width = m_syntax.textColumn;
 
 
 
@@ -335,7 +336,7 @@ void SourceDisassembler::WriteEquates()
     {
         std::string  value = (address < kPageSize) ? Disassembler::FormatHexByte ((Byte) address) : Disassembler::FormatHexWord ((Word) address);
 
-        m_result.source += std::format ("{:<{}}equ   ${}\n", label, width, value);
+        m_result.source += std::format ("{:<{}}{:<{}}${}\n", label, width, m_syntax.equateOperator, kOperandColumn, value);
     }
 
     m_result.source += m_equates.empty() ? "" : "\n";
@@ -357,7 +358,7 @@ void SourceDisassembler::WriteBody()
 
 
 
-    WriteLine (".org  $" + Disassembler::FormatHexWord (m_request.origin));
+    WriteLine (FormatStatement (m_syntax.originDirective, "$" + Disassembler::FormatHexWord (m_request.origin)));
     m_result.source += "\n";
 
     while (address < GetEnd())
@@ -366,7 +367,7 @@ void SourceDisassembler::WriteBody()
 
         if (label != m_labels.end())
         {
-            m_result.source += label->second + ":\n";
+            WriteLabel (label->second);
         }
 
         if (m_walk.GetInstructions().contains (address))
@@ -408,7 +409,7 @@ void SourceDisassembler::WriteInstruction (uint32_t & ioAddress)
 
     Disassembler::TryDecodeOne (m_request.bytes, ioAddress - m_request.origin, m_request.origin, m_request.instructionSet, m_options, line);
 
-    text = line.operand.empty() ? line.mnemonic : std::format ("{:<{}}{}", line.mnemonic, kOperandColumn, FormatOperand (line));
+    text = FormatStatement (line.mnemonic, FormatOperand (line));
 
     if (jump != m_unfollowed.end())
     {
@@ -422,7 +423,7 @@ void SourceDisassembler::WriteInstruction (uint32_t & ioAddress)
                              entry.opcode == line.bytes[0];
 
         comment = line.mnemonic + (line.operand.empty() ? "" : " " + FormatOperand (line)) + (isDocumented ? "" : " (undocumented)");
-        text    = std::format ("{:<{}}{}", ".byte", kOperandColumn, FormatBytes (line.bytes));
+        text    = FormatStatement (m_syntax.byteDirective, FormatBytes (line.bytes));
     }
 
     WriteLine (text, comment);
@@ -464,8 +465,8 @@ void SourceDisassembler::WriteMliCall (uint32_t & ioAddress)
 
     list = (Word) (call[1] | (call[2] << 8));
 
-    WriteLine (std::format ("{:<{}}{}", ".byte", kOperandColumn, FormatBytes (call.first (1))), "MLI call number");
-    WriteLine (std::format ("{:<{}}{}", ".word", kOperandColumn, DescribeAddress (list)),       "and its parameter list");
+    WriteLine (FormatStatement (m_syntax.byteDirective, FormatBytes (call.first (1))), "MLI call number");
+    WriteLine (FormatStatement (m_syntax.wordDirective, DescribeAddress (list)),       "and its parameter list");
 
     ioAddress += CodeWalk6502::kMliBytes;
 }
@@ -478,7 +479,7 @@ void SourceDisassembler::WriteMliCall (uint32_t & ioAddress)
 //
 //  SourceDisassembler::WriteData
 //
-//  One .byte line, ending at the next label or instruction.
+//  One line of bytes, ending at the next label or instruction.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -489,9 +490,37 @@ void SourceDisassembler::WriteData (uint32_t & ioAddress)
 
 
 
-    WriteLine (std::format ("{:<{}}{}", ".byte", kOperandColumn, FormatBytes (data)), FormatText (data));
+    WriteLine (FormatStatement (m_syntax.byteDirective, FormatBytes (data)), FormatText (data));
 
     ioAddress = limit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDisassembler::WriteLabel
+//
+//  The label's line, or the start of the next line WriteLine writes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceDisassembler::WriteLabel (const std::string & label)
+{
+    std::string  text = label + m_syntax.labelSuffix;
+
+
+
+    if (m_syntax.isLabelOnOwnLine)
+    {
+        m_result.source += text + "\n";
+    }
+    else
+    {
+        m_nextLabel = text;
+    }
 }
 
 
@@ -506,9 +535,13 @@ void SourceDisassembler::WriteData (uint32_t & ioAddress)
 
 void SourceDisassembler::WriteLine (const std::string & text, const std::string & comment)
 {
-    std::string  line = std::string (kTextColumn, ' ') + text;
+    std::string  line   = std::exchange (m_nextLabel, std::string());
+    size_t       column = line.empty() ? m_syntax.textColumn : (std::max) (line.size() + 1, m_syntax.textColumn);
 
 
+
+    line.resize (column, ' ');
+    line += text;
 
     if (!comment.empty())
     {
@@ -595,6 +628,11 @@ std::string SourceDisassembler::FormatOperand (const DisassembledLine & line) co
 
 
 
+    if (operand == kAccumulator && !m_syntax.hasAccumulatorOperand)
+    {
+        return std::string();
+    }
+
     hasLabel = address.has_value() && (m_equates.contains (*address) || (!isShort && m_labels.contains (*address)));
 
     if (!hasLabel || start == std::string::npos)
@@ -633,6 +671,23 @@ uint32_t SourceDisassembler::GetDataLimit (uint32_t address) const
     limit = (call  != m_walk.GetMliCalls().end())     ? (std::min) (limit, *call)        : limit;
 
     return limit;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceDisassembler::FormatStatement
+//
+//  An instruction or a directive, with its operand in the operand column.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string SourceDisassembler::FormatStatement (const std::string & operation, const std::string & operand)
+{
+    return operand.empty() ? operation : std::format ("{:<{}}{}", operation, kOperandColumn, operand);
 }
 
 
@@ -707,7 +762,8 @@ std::string SourceDisassembler::FormatText (std::span<const Byte> bytes)
 //
 //  SourceDisassembler::Verify
 //
-//  Assembles the source and compares its bytes with the program's.
+//  Assembles the source and compares its bytes with the program's. The program's
+//  instruction set is also the one a source selects with XC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -720,9 +776,9 @@ void SourceDisassembler::Verify()
 
 
     options.warningMode      = WarningMode::NoWarn;
-    options.dialect          = DialectId::As65;
+    options.dialect          = m_request.dialect;
     options.dialectSelection = DialectSelection::Stated;
-    assembled                = Assembler (m_request.instructionSet, options).Assemble (m_result.source);
+    assembled                = Assembler (m_request.instructionSet, m_request.instructionSet, options).Assemble (m_result.source);
     m_result.matches         = assembled.success && std::ranges::equal (assembled.bytes, m_request.bytes);
 
     if (m_result.matches)

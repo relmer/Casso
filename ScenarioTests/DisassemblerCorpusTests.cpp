@@ -21,8 +21,8 @@ namespace fs = std::filesystem;
 //  DisassemblerCorpusTests
 //
 //  Every .a65 file in the repository assembled, disassembled with the `disasm`
-//  subcommand's runner, and assembled again. The two sets of bytes must be the
-//  same.
+//  subcommand's runner to each assembler's source, and assembled again. The two
+//  sets of bytes must be the same.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -85,12 +85,13 @@ public:
 
     //  The source is assembled here and not only by the runner, so the test
     //  doesn't depend on the comparison in the runner.
-    static void AssertRoundTrip (const fs::path & path)
+    static void AssertRoundTrip (const fs::path & path, DialectId dialect)
     {
         Cpu                                cpu;
         bool                               isCmos      = false;
         AssemblyResult                     first       = AssembleFile (path, false);
         AssemblyResult                     second;
+        AssemblerOptions                   assembly;
         CommandLineOptions::DisasmOptions  options;
         DisasmCommandResult                disassembly;
         std::wstring                       name        = path.wstring();
@@ -110,11 +111,16 @@ public:
         options.hasOrigin = true;
         options.origin    = first.startAddress;
         options.isCmos    = isCmos;
+        options.dialect   = dialect;
         disassembly       = DisasmCommandRunner::Run (options, first.bytes, nullptr, '-');
 
         Assert::AreEqual (DisasmCommandResult::kDone, disassembly.exitStatus, (name + L"\n" + TextEncoding::NarrowToWide (disassembly.diagnostics)).c_str());
 
-        second = Assembler (isCmos ? GetCpu65C02InstructionSet() : cpu.GetInstructionSet()).Assemble (disassembly.source);
+        //  as65 has its processor from the command line, and Merlin from XC.
+        assembly.dialect          = dialect;
+        assembly.dialectSelection = DialectSelection::Stated;
+        second                    = Assembler ((isCmos && dialect == DialectId::As65) ? GetCpu65C02InstructionSet() : cpu.GetInstructionSet(),
+                                               GetCpu65C02InstructionSet(), assembly).Assemble (disassembly.source);
 
         Assert::IsTrue   (second.success, name.c_str());
         Assert::AreEqual (first.startAddress, second.startAddress, name.c_str());
@@ -135,7 +141,8 @@ public:
 
             for (const fs::path & source : sources)
             {
-                AssertRoundTrip (source);
+                AssertRoundTrip (source, DialectId::As65);
+                AssertRoundTrip (source, DialectId::Merlin);
             }
         }
     }

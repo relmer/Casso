@@ -92,6 +92,16 @@ public:
     }
 
 
+    TEST_METHOD (Parse_SelectsTheAssembler)
+    {
+        Assert::IsTrue (Parse ({ "prog.bin" }).disasm.dialect                         == DialectId::As65);
+        Assert::IsTrue (Parse ({ "prog.bin", "--as65" }).disasm.dialect               == DialectId::As65);
+        Assert::IsTrue (Parse ({ "prog.bin", "--merlin" }).disasm.dialect             == DialectId::Merlin);
+        Assert::IsTrue (Parse ({ "/merlin", "prog.bin" }).disasm.dialect              == DialectId::Merlin);
+        Assert::IsTrue (Parse ({ "prog.bin", "--merlin", "--as65" }).disasm.dialect   == DialectId::As65, L"The last one applies");
+    }
+
+
     TEST_METHOD (Parse_ReadsSlashesAndAttachedValues)
     {
         CommandLineOptions  options = Parse ({ "/org", "0", "/x", "/label=PTR=6", "--entry=10", "prog.bin" });
@@ -170,6 +180,18 @@ public:
     }
 
 
+    TEST_METHOD (Run_WithMerlin_WritesMerlinSource)
+    {
+        DisasmCommandResult  result = RunCommand ({ "prog.bin", "--org", "6000", "--merlin", "-x", "--label", "DONE?=6002" }, { 0x80, 0x00, 0x60 });
+
+
+
+        Assert::AreEqual (DisasmCommandResult::kDone, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
+        AssertHas (result.source, "\n         XC\n");
+        AssertHas (result.source, "\nDONE?    RTS\n");
+    }
+
+
     TEST_METHOD (Run_ListsTheJumpsItCouldNotFollow)
     {
         DisasmCommandResult  result = RunCommand ({ "prog.bin", "--org", "6000" }, { 0x6C, 0x06, 0x00 });
@@ -201,6 +223,7 @@ public:
         AssertHas (RunCommand ({ "a.bin", "--org", "FFFF" }, { 0xEA, 0x60 }).diagnostics,                      "program too large");
         AssertHas (RunCommand ({ "a.bin", "--org", "6000" }, {}).diagnostics,                                  "a.bin is empty");
         AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--label", "LDA=6000" }, { 0x60 }).diagnostics,     "illegal label");
+        AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--label", "DONE?=6000" }, { 0x60 }).diagnostics,   "illegal label");
         AssertHas (RunCommand ({ "a.bin", "--org", "6000", "--trace", "t.txt" }, { 0x60 }, "text").diagnostics, "no instructions in t.txt");
     }
 
@@ -213,7 +236,7 @@ public:
 
 
 
-        for (const char * option : { "--org", "--out", "-x", "--entry", "--data", "--label", "--trace" })
+        for (const char * option : { "--org", "--out", "--as65", "--merlin", "-x", "--entry", "--data", "--label", "--trace" })
         {
             AssertHas (dashes, option);
         }
