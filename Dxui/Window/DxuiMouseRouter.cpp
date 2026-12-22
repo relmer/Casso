@@ -92,11 +92,16 @@ DxuiMessageResult DxuiMouseRouter::OnWheel (WPARAM wParam, LPARAM lParam, bool h
 //
 //  DxuiMouseRouter::SendMouseLeave
 //
+//  A drag that began in the window and has its capture goes on getting
+//  moves, so WM_MOUSELEAVE is passed over then. A drag out to another
+//  program, as a file dragged from a list is, takes the capture away, and
+//  the hover, tip or preview under the pointer ends here.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void DxuiMouseRouter::SendMouseLeave()
+void DxuiMouseRouter::SendMouseLeave (bool hasCapture)
 {
-    if (DxuiInputState::IsKeyDown (VK_LBUTTON))
+    if (hasCapture && DxuiInputState::IsKeyDown (VK_LBUTTON))
     {
         return;
     }
