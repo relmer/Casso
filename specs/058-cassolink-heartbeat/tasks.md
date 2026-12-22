@@ -117,13 +117,13 @@
 
 **Independent test**: boot a disk from a released Casso, connect, and read a disk.
 
-- [ ] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 129's Ready (FR-013)
-- [ ] T057 [US4] Load the program on a Ready of another version, from the shim or a timed program, and send Hello after Load program, in `CassoEmuCore/CassoLink/CassoLinkHostProgram.cpp` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp` (FR-013)
-- [ ] T058 [US4] Add a scenario to `ScenarioTests/CassoLinkSuperSerialTests.cpp`: boot a CassoLink disk saved by the released Casso, and `UnitTest/Fixtures/CassoLink/link-shim11-19200.dsk`, connect, and read a disk (SC-005)
-- [ ] T059 [US4] Add a scenario to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: a version 126 program running on the Apple is replaced on connect (FR-013)
-- [ ] T060 [US4] Run the typed bootstrap scenarios in `ScenarioTests/CassoLinkSessionScenarioTests.cpp` and the audio bootstrap scenarios in `ScenarioTests/CassoLinkSuperSerialTests.cpp`
-- [ ] T061 [US4] Confirm that a SOS disk with an older version gets the message to make the disk again, in `UnitTest/CassoLink/CassoLinkHostTests.cpp`
-- [ ] T062 [US4] Confirm with `git diff` that `CassoEmuCore/CassoLink/Apple/Shim.s`, `NetStack.s`, `Universal.s`, and the bootstrap sources `CassoEmuCore/CassoLink/LinkBootstrap.cpp` and `LinkAudioBootstrap.cpp` have no change (FR-012). Commit the phase
+- [x] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 129's Ready (FR-013)
+- [x] T057 [US4] Load the program on a Ready of another version, from the shim or a timed program, and send Hello after Load program, in `CassoEmuCore/CassoLink/CassoLinkHostProgram.cpp` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp` (FR-013)
+- [x] T058 [US4] Add a scenario to `ScenarioTests/CassoLinkSuperSerialTests.cpp`: boot a CassoLink disk saved by the released Casso, and `UnitTest/Fixtures/CassoLink/link-shim11-19200.dsk`, connect, and read a disk (SC-005)
+- [x] T059 [US4] Add a scenario to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: a version 126 program running on the Apple is replaced on connect (FR-013)
+- [x] T060 [US4] Run the typed bootstrap scenarios in `ScenarioTests/CassoLinkSessionScenarioTests.cpp` and the audio bootstrap scenarios in `ScenarioTests/CassoLinkSuperSerialTests.cpp`
+- [x] T061 [US4] Confirm that a SOS disk with an older version gets the message to make the disk again, in `UnitTest/CassoLink/CassoLinkHostTests.cpp`
+- [x] T062 [US4] Confirm with `git diff` that `CassoEmuCore/CassoLink/Apple/Shim.s`, `NetStack.s`, `Universal.s`, and the bootstrap sources `CassoEmuCore/CassoLink/LinkBootstrap.cpp` and `LinkAudioBootstrap.cpp` have no change (FR-012). Commit the phase
 
 **Checkpoint**: SC-005 passes.
 
