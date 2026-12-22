@@ -150,7 +150,7 @@ void Ld65Placement::CheckBssSegment (size_t index, const Ld65AreaEntry & entry)
 
         if (hasData && title.empty())
         {
-            title = id.module == Ld65Program::kLinkerModule ? "a table that the linker adds" : m_program.modules[id.module].object->title;
+            title = id.module == Ld65Program::kLinkerModule ? "a table that the linker adds" : m_program.GetModuleTitle (id.module);
         }
     }
 

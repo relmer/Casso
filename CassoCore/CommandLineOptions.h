@@ -614,14 +614,27 @@ struct CommandLineOptions
     std::vector<std::string>                  includeFolders;      // -I
     Ca65Settings                              ca65;
 
+    //  A file of the ld65 command line, or a mark around a group of libraries.
+    //  File is one whose extension selects the folders it is searched in.
+    struct Ld65Input
+    {
+        enum class Kind { File, Object, Library, StartGroup, EndGroup };
+
+        Kind         kind = Kind::File;
+        std::string  path;
+
+        bool operator== (const Ld65Input &) const = default;
+    };
+
     //  Live only when subcommand == Ld65.
     struct Ld65Options
     {
-        std::vector<std::string>                      inputs;            // object files, in order
+        std::vector<Ld65Input>                        inputs;            // in order
         std::string                                   configFile;        // -C
         std::string                                   target;            // -t
         std::vector<std::string>                      configFolders;     // --cfg-path
         std::vector<std::string>                      objectFolders;     // --obj-path
+        std::vector<std::string>                      libraryFolders;    // -L
         std::vector<std::pair<std::string, int32_t>>  definitions;       // -D
         std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
         bool                                          hasStartAddress = false;

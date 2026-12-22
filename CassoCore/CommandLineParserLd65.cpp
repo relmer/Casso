@@ -24,6 +24,10 @@ static constexpr CommandLineParser::Ld65Option  s_kLd65Options[] =
     { "",      "on-change",    "<action>",         CommandLineParser::FlagCategory::AssembledCode, "What to do when a mounted disk file changes: reload inserts the changed disk, and reboot also restarts the machine" },
     { "",      "dos-bin",      "",                 CommandLineParser::FlagCategory::OutputFormat,  "Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to BLOAD" },
     { "",      "flat",         "",                 CommandLineParser::FlagCategory::OutputFormat,  "Write a full 64KB image, with the program at its load address, padded with $FF" },
+    { "L",     "lib-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for libraries" },
+    { "",      "lib",          "<file>",           CommandLineParser::FlagCategory::General,       "Link this library" },
+    { "(",     "start-group",  "",                 CommandLineParser::FlagCategory::General,       "Start a group of libraries that use each other's symbols" },
+    { ")",     "end-group",    "",                 CommandLineParser::FlagCategory::General,       "End the group" },
     { "",      "obj",          "<file>",           CommandLineParser::FlagCategory::General,       "Link this object file" },
     { "",      "obj-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for object files" },
     { "",      "cfg-path",     "<folder>",         CommandLineParser::FlagCategory::General,       "Add a folder to search for linker configurations" },
@@ -45,13 +49,17 @@ struct Ld65MissingOption
 
 static constexpr Ld65MissingOption  s_kLd65MissingOptions[] =
 {
-    { "vm", "",            false },
-    { "(",  "start-group", false },
-    { ")",  "end-group",   false },
-    { "m",  "mapfile",     true  },
-    { "L",  "lib-path",    true  },     // and -Ln
-    { "",   "lib",         true  },
-    { "",   "dbgfile",     true  },
+    { "vm", "",                          false },
+    { "m",  "mapfile",                   true  },
+    { "Ln", "",                          true  },
+    { "",   "dbgfile",                   true  },
+    { "",   "allow-multiple-definition", false },
+    { "",   "color",                     true  },
+    { "",   "large-alignment",           false },
+    { "",   "module-id",                 true  },
+    { "",   "no-utf8",                   false },
+    { "",   "warn-align-waste",          false },
+    { "",   "warnings-as-errors",        false },
 };
 
 static constexpr std::string_view  s_kLd65Targets[] = { "none", "apple2", "apple2enh" };
@@ -88,6 +96,8 @@ std::span<const CommandLineParser::Ld65Option> CommandLineParser::GetLd65Options
 
 void CommandLineParser::ParseLd65Options (int argc, char * argv[], int startIndex, CommandLineOptions & options)
 {
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
     int           argIndex  = startIndex;
     bool          hasConfig = false;
     std::string   value;
@@ -111,7 +121,7 @@ void CommandLineParser::ParseLd65Options (int argc, char * argv[], int startInde
         }
         else if (arg.empty() || (arg[0] != '-' && arg[0] != '/'))
         {
-            options.ld65.inputs.push_back (arg);
+            options.ld65.inputs.push_back ({ Kind::File, arg });
         }
         else
         {
@@ -142,14 +152,19 @@ void CommandLineParser::ParseLd65Options (int argc, char * argv[], int startInde
 
     hasConfig = !options.ld65.configFile.empty() || !options.ld65.target.empty();
 
-    if (!options.ld65.inputs.empty())
+    for (const CommandLineOptions::Ld65Input & input : options.ld65.inputs)
     {
-        options.inputFile = options.ld65.inputs.front();
+        if (options.inputFile.empty())
+        {
+            options.inputFile = input.path;
+        }
     }
 
     if (options.parseVerdict != CommandLineOptions::ParseVerdict::Refused && !options.showHelp && !options.showVersion)
     {
-        if (!hasConfig && !options.ld65.inputs.empty())
+        CheckLd65Groups (options);
+
+        if (!hasConfig && !options.inputFile.empty())
         {
             RefuseLd65 ("no linker configuration", "Use -t <target> for a target's configuration, or -C <file>.", options);
         }
@@ -246,6 +261,8 @@ bool CommandLineParser::IsLd65OptionMissing (const std::string & arg)
 
 void CommandLineParser::ApplyLd65Option (const std::string & name, const std::string & value, CommandLineOptions & options)
 {
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
     CommandLineOptions::Ld65Options & ld65 = options.ld65;
 
 
@@ -272,7 +289,19 @@ void CommandLineParser::ApplyLd65Option (const std::string & name, const std::st
     }
     else if (name == "obj")
     {
-        ld65.inputs.push_back (value);
+        ld65.inputs.push_back ({ Kind::Object, value });
+    }
+    else if (name == "lib")
+    {
+        ld65.inputs.push_back ({ Kind::Library, value });
+    }
+    else if (name == "start-group" || name == "end-group")
+    {
+        ld65.inputs.push_back ({ name == "start-group" ? Kind::StartGroup : Kind::EndGroup, "" });
+    }
+    else if (name == "lib-path")
+    {
+        ld65.libraryFolders.push_back (value);
     }
     else if (name == "obj-path")
     {
@@ -326,6 +355,41 @@ void CommandLineParser::ApplyLd65Option (const std::string & name, const std::st
     {
         options.subcommand  = CommandLineOptions::Subcommand::Version;
         options.showVersion = true;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::CheckLd65Groups
+//
+//  A group can't be inside another.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLineParser::CheckLd65Groups (CommandLineOptions & options)
+{
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
+    std::string  start     = FormatLongOption ("--start-group", options.flagPrefix);
+    std::string  end       = FormatLongOption ("--end-group",   options.flagPrefix);
+    bool         isInGroup = false;
+    bool         isValid   = true;
+
+
+
+    for (const CommandLineOptions::Ld65Input & input : options.ld65.inputs)
+    {
+        isValid   = isValid && !(input.kind == Kind::StartGroup && isInGroup) && !(input.kind == Kind::EndGroup && !isInGroup);
+        isInGroup = input.kind == Kind::StartGroup || (isInGroup && input.kind != Kind::EndGroup);
+    }
+
+    if (!isValid || isInGroup)
+    {
+        RefuseLd65 (std::format ("{} and {} are not in pairs", start, end), "End each group before the next one starts.", options);
     }
 }
 
@@ -540,7 +604,7 @@ void CommandLineParser::RefuseLd65Option (const std::string & arg, CommandLineOp
 {
     if (IsLd65OptionMissing (arg))
     {
-        RefuseLd65 (arg + " is not supported", "Casso does not link libraries, or write map, label or debug files.", options);
+        RefuseLd65 (arg + " is not supported", "This is an option of cc65's ld65 that Casso does not have.", options);
     }
     else
     {

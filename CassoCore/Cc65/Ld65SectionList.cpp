@@ -36,7 +36,7 @@ void Ld65SectionList::Add (size_t module, const Cc65Section & source, const std:
     size_t               index           = m_program.GetSegment (segmentName, source.addressSize);
     Ld65Segment        & segment         = m_program.segments[index];
     Ld65Module         & owner           = m_program.modules[module];
-    std::string          title           = module == Ld65Program::kLinkerModule ? "a table that the linker adds" : owner.object->title;
+    std::string          title           = module == Ld65Program::kLinkerModule ? "a table that the linker adds" : m_program.GetModuleTitle (module);
     uint64_t             size            = MeasureSection (source);
     uint32_t             alignment       = std::max (source.alignment, 1u);
     Ld65Section          section;

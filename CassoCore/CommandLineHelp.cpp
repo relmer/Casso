@@ -165,7 +165,7 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     }
     else if (mode == CommandLineOptions::Subcommand::Ld65)
     {
-        line = "  CassoCli ld65 <objects> [options]          Link cc65 object files";
+        line = "  CassoCli ld65 <files> [options]            Link cc65 object files and libraries";
     }
     else
     {

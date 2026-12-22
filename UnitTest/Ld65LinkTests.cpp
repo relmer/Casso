@@ -8,6 +8,7 @@
 #include "Cc65/Cc65ObjectReader.h"
 #include "Cc65/Cc65SearchPaths.h"
 #include "Cc65/Ld65ConfigParser.h"
+#include "Cc65/Ld65LinkInput.h"
 #include "Cc65/Ld65Linker.h"
 #include "Cc65/Ld65Report.h"
 #include "Core/TextEncoding.h"
@@ -328,7 +329,7 @@ namespace Ld65LinkTests
                 fragment.expr         = object.AddExpr (node);
                 section.fragments.push_back (fragment);
                 object.sections.push_back (section);
-                input.objects.push_back (object);
+                input.AddObject (object);
 
                 std::vector<Ld65OutputFile>  files;
                 Ld65Report                   report;
@@ -363,7 +364,7 @@ namespace Ld65LinkTests
 
                 if (Cc65ObjectReader::TryRead (bytes, object, problem))
                 {
-                    input.objects.push_back (object);
+                    input.AddObject (object);
                     input.definitions.push_back ({ "there", 5 });
                     isLinked = TryLink (kPlain, {}, input, files, report);
                     Assert::AreNotEqual (isLinked, report.HasErrors());
@@ -402,7 +403,7 @@ namespace Ld65LinkTests
                 Assert::IsTrue (Cc65ObjectReader::TryRead (AssembleBytes (source), object, problem), Widen (problem).c_str());
 
                 object.title = std::string (1, (char) ('a' + input.objects.size())) + ".o";
-                input.objects.push_back (std::move (object));
+                input.AddObject (std::move (object));
             }
 
             isParsed = Ld65ConfigParser::TryParse (AddLastSegment (text, sources), settings, config, report);
@@ -608,16 +609,45 @@ namespace Ld65LinkTests
 
 
 
-        TEST_METHOD (ALibraryAndOtherFilesAreErrors)
+        TEST_METHOD (DamagedAndMissingFilesAreErrors)
         {
-            m_files["a.lib"] = std::string ("\x6E\x61\x55\x7A\x0D\x00\x00\x00", 8);
-            m_files["a.txt"] = "text";
+            m_files["a.lib"]     = std::string ("\x6E\x61\x55\x7A\x0D\x00\x00\x00\xFF\x00\x00\x00", 12);
+            m_files["empty.lib"] = std::string ("\x6E\x61\x55\x7A\x0D\x00\x00\x00\x0C\x00\x00\x00\x00", 13);
+            m_files["a.txt"]     = "text";
 
-            Assert::AreEqual (3, Run ({ "-t", "none", "a.lib" }));
-            Assert::IsTrue (m_messages.find ("\"a.lib\" is a library") != std::string::npos, Widen (m_messages).c_str());
+            Assert::AreEqual (3, Run ({ "-t", "none", "a.o", "a.lib" }));
+            Assert::IsTrue (m_messages.find ("The library is damaged") != std::string::npos, Widen (m_messages).c_str());
+
+            Assert::AreEqual (3, Run ({ "-t", "none", "empty.lib" }));
+            Assert::IsTrue (m_messages.find ("There is no object file to link") != std::string::npos, Widen (m_messages).c_str());
+
+            Assert::AreEqual (2, Run ({ "-t", "none", "a.o", "b.lib" }));
+            Assert::IsTrue (m_messages.find ("The library \"b.lib\" is not found") != std::string::npos, Widen (m_messages).c_str());
 
             Assert::AreEqual (3, Run ({ "-t", "none", "a.txt" }));
             Assert::IsTrue (m_messages.find ("\"a.txt\" can't be linked") != std::string::npos, Widen (m_messages).c_str());
+        }
+
+
+
+        //  ld65 searches the folders of libraries for `.lib` and `.a`, and the
+        //  folders of objects for `.o` and `.obj`. An option sets the folders
+        //  for any extension.
+        TEST_METHOD (TheExtensionOrTheOptionSelectsTheFolders)
+        {
+            m_objects["libs/x.o"]   = AssembleBytes ("start: jmp start\n");
+            m_files["libs/e.lib"]   = std::string ("\x6E\x61\x55\x7A\x0D\x00\x00\x00\x0C\x00\x00\x00\x00", 13);
+            m_files["libs/e.data"]  = m_files["libs/e.lib"];
+
+            Assert::AreEqual (0, Run ({ "-t", "none", "a.o", "-L", "libs", "e.lib" }));
+            Assert::AreEqual (0, Run ({ "-t", "none", "a.o", "-L", "libs", "--lib", "e.data" }));
+            Assert::AreEqual (2, Run ({ "-t", "none", "a.o", "-L", "libs", "e.data" }));
+            Assert::AreEqual (2, Run ({ "-t", "none", "a.o", "-L", "libs", "x.o" }));
+            Assert::AreEqual (0, Run ({ "-t", "none", "a.o", "-L", "libs", "--lib", "x.o" }));
+
+            m_environment.library = "libs";
+
+            Assert::AreEqual (0, Run ({ "-t", "none", "a.o", "e.lib" }));
         }
 
 
@@ -671,10 +701,10 @@ namespace Ld65LinkTests
                 { { "-t", "none", "-Ln", "lbl", "a.o" },     "-Ln is not supported" },
                 { { "-t", "none", "-vm", "a.o" },            "-vm is not supported" },
                 { { "-t", "none", "--dbgfile", "d", "a.o" }, "--dbgfile is not supported" },
-                { { "-t", "none", "-L", "lib", "a.o" },      "-L is not supported" },
-                { { "-t", "none", "--lib", "x", "a.o" },     "--lib is not supported" },
-                { { "-t", "none", "-(", "a.o", "-)" },       "-( is not supported" },
-                { { "-t", "none", "--start-group", "a.o" },  "--start-group is not supported" },
+                { { "-t", "none", "--module-id", "1", "a.o" }, "--module-id is not supported" },
+                { { "-t", "none", "a.o", "-(" },             "--start-group and --end-group are not in pairs" },
+                { { "-t", "none", "a.o", "-)" },             "--start-group and --end-group are not in pairs" },
+                { { "-t", "none", "a.o", "-(", "-(", "-)" }, "--start-group and --end-group are not in pairs" },
             };
 
 

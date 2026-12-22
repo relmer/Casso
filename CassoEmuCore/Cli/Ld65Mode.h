@@ -1,10 +1,11 @@
 #pragma once
 
 #include "Cc65/Cc65SearchPaths.h"
-#include "Cc65/Ld65Linker.h"
+#include "CommandLineOptions.h"
+#include "Cc65/Ld65LinkInput.h"
+#include "Cc65/Ld65Outputs.h"
 
 struct AssemblyResult;
-struct CommandLineOptions;
 class  ArtifactSink;
 
 
@@ -15,8 +16,8 @@ class  ArtifactSink;
 //
 //  Ld65Mode
 //
-//  The `ld65` subcommand: link cc65 object files with a linker configuration
-//  and write the program.
+//  The `ld65` subcommand: link cc65 object files and libraries with a linker
+//  configuration and write the program.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,14 +43,17 @@ private:
 
     HRESULT  Link               (int & exitCode);
     HRESULT  ReadConfig         (std::string & text, std::string & title);
-    HRESULT  ReadObjects        (int & exitCode);
-    HRESULT  ReadObject         (const std::string & path, int & exitCode);
+    HRESULT  ReadInputs         (int & exitCode);
+    HRESULT  FindInput          (const CommandLineOptions::Ld65Input & input, std::string & path);
+    HRESULT  ReadInput          (const CommandLineOptions::Ld65Input & input, const std::string & path, int & exitCode);
     HRESULT  CheckOutputs       (const std::vector<Ld65OutputFile> & files);
     HRESULT  WriteOutputs       (const std::vector<Ld65OutputFile> & files);
     void     DescribeOutputs    (const std::vector<Ld65OutputFile> & files);
     void     AddError           (const std::string & text, const std::vector<std::string> & details = {});
 
-    static bool  IsSameFile     (const std::string & left, const std::string & right);
+    static CommandLineOptions::Ld65Input::Kind  GetFileKind  (const CommandLineOptions::Ld65Input & input);
+    static const char *                         DescribeKind (CommandLineOptions::Ld65Input::Kind kind);
+    static bool                                 IsSameFile   (const std::string & left, const std::string & right);
 
     const CommandLineOptions  & m_options;
     const Host                & m_host;

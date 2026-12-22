@@ -655,7 +655,12 @@ void CommandLine::PrintLd65Page (char prefix)
 {
     PrintPageBanner (CommandLineOptions::Subcommand::Ld65);
     CliOutput::PrintLine (s_pUsageStream);
-    PrintUsageLine ("  <objects>  Object files from ca65, in the order they are linked.");
+    PrintUsageLine ("  <files>  Object files from ca65, and cc65 libraries, in the order they are linked.");
+
+    PrintSectionHeading ("Libraries");
+    PrintUsageLine (std::format ("  A module of a library is linked only when a file before the library uses one of its symbols, so libraries are last. Put {0}( and {0}) around libraries that use each other's symbols.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Casso does not include cc65's libraries. They are in the lib folder of a cc65 installation.");
 
     PrintSectionHeading ("Linker configurations");
     PrintUsageLine (std::format ("  A configuration sets the memory areas and the segments in them. {0}t uses the target's configuration. {0}C uses a file, which can be one of cc65's.", prefix));
@@ -678,6 +683,7 @@ void CommandLine::PrintLd65Page (char prefix)
     PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_LIB   The folder of libraries");
     PrintUsageLine ("    LD65_OBJ   The folder of object files");
     PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its cfg and lib folders");
 

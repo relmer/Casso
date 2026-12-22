@@ -322,7 +322,7 @@ void Ld65Outputs::CheckSegments()
 
                 if (section.size != 0 && id.module != Ld65Program::kLinkerModule)
                 {
-                    modules.push_back ("In " + m_program.modules[id.module].object->title);
+                    modules.push_back ("In " + m_program.GetModuleTitle (id.module));
                 }
             }
 

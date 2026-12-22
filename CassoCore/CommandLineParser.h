@@ -725,6 +725,7 @@ private:
     static bool                IsLd65Symbol           (const std::string & text);
     static bool                TryParseLd65Number     (const std::string & text, int32_t & value);
     static void                ApplyLd65Option        (const std::string & name, const std::string & value, CommandLineOptions & options);
+    static void                CheckLd65Groups        (CommandLineOptions & options);
     static void                ApplyLd65Config        (bool isTarget, const std::string & value, CommandLineOptions & options);
     static void                ApplyLd65StartAddress  (const std::string & value, CommandLineOptions & options);
     static void                ApplyLd65Define        (const std::string & text, CommandLineOptions & options);

@@ -3,6 +3,8 @@
 #include "Cc65/Ld65Config.h"
 #include "Cc65/Ld65SymbolTable.h"
 
+struct Cc65Library;
+
 
 
 
@@ -23,9 +25,11 @@ struct Ld65Section
 
 struct Ld65Module
 {
-    const Cc65Object          * object = nullptr;
+    const Cc65Object          * object  = nullptr;
+    const Cc65Library         * library = nullptr;      // the one it is from, or null
     std::vector<Ld65Section>    sections;
-    std::vector<size_t>         symbols;         // for each import, its index in the symbol table
+    std::vector<size_t>         symbols;                // for each import, its index in the symbol table
+    bool                        isValid = true;
 };
 
 
@@ -106,6 +110,7 @@ struct Ld65Program
     Cc65Object                linkerObject;
     std::deque<Cc65Section>   linkerSections;          // sources of the linker's sections
     std::vector<Ld65Module>   modules;
+    std::vector<size_t>       linkOrder;               // the modules, without the linker's, in the order they are linked
     std::vector<Ld65Segment>  segments;
     std::vector<Ld65Area>     areas;
     std::vector<uint64_t>     fileSizes;               // for each of Ld65Config::files
@@ -119,8 +124,11 @@ struct Ld65Program
     void     AddLinkerAddress  (const std::string & name, size_t area, uint32_t offset, const std::vector<uint32_t> & lines);
     int32_t  AddLinkerNode     (Byte op, size_t number);
 
+    //  "main.o", or "apple2.lib(cout.o)" for a module of a library.
+    std::string  GetModuleTitle (size_t module) const;
+
     //  "main.o: main.s(12), main.s(20)", for messages.
-    std::string  DescribePlace (size_t module, const std::vector<uint32_t> & lines) const;
+    std::string  DescribePlace  (size_t module, const std::vector<uint32_t> & lines) const;
 
 private:
     std::unordered_map<std::string, size_t>  m_segmentIndices;

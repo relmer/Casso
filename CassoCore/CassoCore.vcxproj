@@ -153,6 +153,7 @@
     <ClCompile Include="Cc65\Cc65ByteReader.cpp" />
     <ClCompile Include="Cc65\Cc65ByteWriter.cpp" />
     <ClCompile Include="Cc65\Cc65ExprCodec.cpp" />
+    <ClCompile Include="Cc65\Cc65LibraryReader.cpp" />
     <ClCompile Include="Cc65\Cc65Object.cpp" />
     <ClCompile Include="Cc65\Cc65ObjectReader.cpp" />
     <ClCompile Include="Cc65\Cc65ObjectWriter.cpp" />
@@ -163,6 +164,8 @@
     <ClCompile Include="Cc65\Ld65ConfigScanner.cpp" />
     <ClCompile Include="Cc65\Ld65Evaluator.cpp" />
     <ClCompile Include="Cc65\Ld65Linker.cpp" />
+    <ClCompile Include="Cc65\Ld65LinkInput.cpp" />
+    <ClCompile Include="Cc65\Ld65ModuleLoader.cpp" />
     <ClCompile Include="Cc65\Ld65Outputs.cpp" />
     <ClCompile Include="Cc65\Ld65Placement.cpp" />
     <ClCompile Include="Cc65\Ld65Program.cpp" />
@@ -381,6 +384,7 @@
     <ClInclude Include="Cc65\Cc65ByteReader.h" />
     <ClInclude Include="Cc65\Cc65ByteWriter.h" />
     <ClInclude Include="Cc65\Cc65ExprCodec.h" />
+    <ClInclude Include="Cc65\Cc65LibraryReader.h" />
     <ClInclude Include="Cc65\Cc65Object.h" />
     <ClInclude Include="Cc65\Cc65ObjectReader.h" />
     <ClInclude Include="Cc65\Cc65ObjectWriter.h" />
@@ -391,6 +395,8 @@
     <ClInclude Include="Cc65\Ld65ConfigScanner.h" />
     <ClInclude Include="Cc65\Ld65Evaluator.h" />
     <ClInclude Include="Cc65\Ld65Linker.h" />
+    <ClInclude Include="Cc65\Ld65LinkInput.h" />
+    <ClInclude Include="Cc65\Ld65ModuleLoader.h" />
     <ClInclude Include="Cc65\Ld65Outputs.h" />
     <ClInclude Include="Cc65\Ld65Placement.h" />
     <ClInclude Include="Cc65\Ld65Program.h" />

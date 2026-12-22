@@ -4,6 +4,8 @@
 #include "Cc65/Ld65CondesTables.h"
 #include "Cc65/Ld65Config.h"
 #include "Cc65/Ld65Evaluator.h"
+#include "Cc65/Ld65LinkInput.h"
+#include "Cc65/Ld65ModuleLoader.h"
 #include "Cc65/Ld65Placement.h"
 #include "Cc65/Ld65Report.h"
 #include "Cc65/Ld65SectionList.h"
@@ -67,6 +69,7 @@ bool Ld65Linker::TryLink (std::vector<Ld65OutputFile> & files)
 {
     Ld65SectionList   sections  (m_program, m_report);
     Ld65CondesTables  condes    (m_program, m_config, sections);
+    Ld65ModuleLoader  loader    (m_program, sections, condes, m_report);
     Ld65Evaluator     evaluator (m_program);
     Ld65Placement     placement (m_program, m_config, evaluator, m_report);
     Ld65Outputs       outputs   (m_program, m_config, evaluator, m_report);
@@ -74,17 +77,11 @@ bool Ld65Linker::TryLink (std::vector<Ld65OutputFile> & files)
 
 
     m_program.linkerObject = m_config.module;
-    m_program.modules.reserve (m_input.objects.size() + 1);
     m_program.modules.push_back ({ &m_program.linkerObject });
 
     AddCommandLine();
     AddConfigSymbols (false);
-
-    for (const Cc65Object & object : m_input.objects)
-    {
-        AddObject (object, sections, condes);
-    }
-
+    loader.Load (m_input);
     condes.Create();
     AddConfigSymbols (true);
 
@@ -179,120 +176,13 @@ void Ld65Linker::AddConfigSymbols (bool isWeak)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ld65Linker::AddObject
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ld65Linker::AddObject (const Cc65Object & object, Ld65SectionList & sections, Ld65CondesTables & condes)
-{
-    size_t  module = m_program.modules.size();
-
-
-
-    m_program.modules.push_back ({ &object });
-
-    if (!IsObjectValid (object))
-    {
-        m_report.AddError ("The object file is damaged", { "In " + object.title });
-    }
-    else
-    {
-        for (const Cc65Import & import : object.imports)
-        {
-            const std::string      & name  = object.GetString (import.name);
-            std::vector<uint32_t>    lines = !import.referenceLines.empty() ? import.referenceLines : import.definitionLines;
-
-            m_program.symbols.AddReference (name, { module, import.addressSize, std::move (lines) });
-            m_program.modules[module].symbols.push_back (m_program.symbols.GetIndex (name));
-        }
-
-        for (const Cc65Symbol & symbol : object.exports)
-        {
-            AddExport (module, symbol);
-            condes.AddEntries (module, symbol);
-        }
-
-        for (const Cc65Section & section : object.sections)
-        {
-            sections.Add (module, section, object.GetString (section.name));
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ld65Linker::AddExport
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ld65Linker::AddExport (size_t module, const Cc65Symbol & symbol)
-{
-    Ld65Definition  definition;
-
-
-
-    definition.module      = module;
-    definition.addressSize = symbol.addressSize;
-    definition.lines       = symbol.definitionLines;
-
-    if ((symbol.flags & Cc65Format::kSymbolIsExpr) != 0)
-    {
-        definition.expr = symbol.expr;
-    }
-    else
-    {
-        definition.value = (int32_t) symbol.value;
-    }
-
-    m_program.symbols.AddDefinition (m_program.modules[module].object->GetString (symbol.name), std::move (definition));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ld65Linker::IsObjectValid
-//
-//  Each operand is in the object. Segment and memory area operands are only for
-//  the expressions that the linker adds.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool Ld65Linker::IsObjectValid (const Cc65Object & object)
-{
-    return std::ranges::all_of (object.exprs, [&] (const Cc65ExprNode & node)
-    {
-        bool  isSection = node.op == Cc65Format::kExprSection && node.number < object.sections.size();
-        bool  isImport  = node.op == Cc65Format::kExprSymbol  && node.number < object.imports.size();
-        bool  isOther   = node.op == Cc65Format::kExprLiteral || (node.op & Cc65Format::kExprTypeMask) != Cc65Format::kExprLeaf;
-
-        return isSection || isImport || isOther;
-    });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ld65Linker::CheckAssertions
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ld65Linker::CheckAssertions (Ld65Evaluator & evaluator)
 {
-    size_t  module = 0;
-
-
-
-    for (module = 0; module < m_program.modules.size(); module++)
+    for (size_t module : m_program.linkOrder)
     {
         const Cc65Object & object = *m_program.modules[module].object;
 

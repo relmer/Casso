@@ -11,6 +11,7 @@
 #include "Cc65/Cc65ObjectReader.h"
 #include "Cc65/Configs/Ld65BuiltInConfigs.h"
 #include "Cc65/Ld65ConfigParser.h"
+#include "Cc65/Ld65Linker.h"
 #include "Cc65/Ld65Report.h"
 #include "Seams/Win32DiskFileIo.h"
 #include "Seams/Win32IntentChannel.h"
@@ -106,6 +107,11 @@ Ld65Mode::Ld65Mode (const CommandLineOptions & options, const Host & host, std::
         m_paths.AddFolder (Cc65SearchPaths::Kind::Object, folder);
     }
 
+    for (const std::string & folder : options.ld65.libraryFolders)
+    {
+        m_paths.AddFolder (Cc65SearchPaths::Kind::Library, folder);
+    }
+
     for (const auto & [name, value] : options.ld65.definitions)
     {
         m_input.definitions.push_back ({ name, value });
@@ -145,7 +151,7 @@ HRESULT Ld65Mode::Link (int & exitCode)
     hr = ReadConfig (text, settings.title);
     CHR (hr);
 
-    hr = ReadObjects (exitCode);
+    hr = ReadInputs (exitCode);
     CHR (hr);
 
     exitCode                 = As65ExitStatus::kAssemblyErrors;
@@ -240,36 +246,54 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ld65Mode::ReadObjects
+//  Ld65Mode::ReadInputs
 //
 //  Every file is read, so each one with a problem is reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Ld65Mode::ReadObjects (int & exitCode)
+HRESULT Ld65Mode::ReadInputs (int & exitCode)
 {
-    HRESULT  hr     = S_OK;
-    HRESULT  hrRead = S_OK;
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
+    HRESULT      hr         = S_OK;
+    HRESULT      hrRead     = S_OK;
+    bool         hasObjects = false;
+    std::string  path;
 
 
 
-    for (const std::string & file : m_options.ld65.inputs)
+    for (const CommandLineOptions::Ld65Input & input : m_options.ld65.inputs)
     {
-        std::string  path = m_paths.Find (Cc65SearchPaths::Kind::Object, file, m_host.fileExists);
-
-        if (path.empty())
+        if (input.kind == Kind::StartGroup)
         {
-            AddError (std::format ("The object file \"{}\" is not found", file), m_paths.DescribeSearch (Cc65SearchPaths::Kind::Object));
-            hrRead = HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
+            m_input.StartGroup();
+        }
+        else if (input.kind == Kind::EndGroup)
+        {
+            m_input.EndGroup();
         }
         else
         {
-            hrRead = ReadObject (path, exitCode);
+            hrRead = FindInput (input, path);
+            hrRead = SUCCEEDED (hrRead) ? ReadInput (input, path, exitCode) : hrRead;
+            hr     = FAILED (hr) ? hr : hrRead;
         }
-
-        hr = FAILED (hr) ? hr : hrRead;
     }
 
+    CHR (hr);
+
+    hasObjects = !m_input.objects.empty();
+
+    if (!hasObjects)
+    {
+        AddError ("There is no object file to link", { "The modules of a library are linked only when an object file needs them." });
+        exitCode = As65ExitStatus::kAssemblyErrors;
+    }
+
+    CBREx (hasObjects, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+Error:
     return hr;
 }
 
@@ -279,28 +303,69 @@ HRESULT Ld65Mode::ReadObjects (int & exitCode)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ld65Mode::ReadObject
+//  Ld65Mode::FindInput
+//
+//  ld65 searches folders only for the extensions of objects and libraries.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT Ld65Mode::ReadObject (const std::string & path, int & exitCode)
+HRESULT Ld65Mode::FindInput (const CommandLineOptions::Ld65Input & input, std::string & path)
+{
+    using Kind = CommandLineOptions::Ld65Input::Kind;
+
+    HRESULT                   hr       = S_OK;
+    Kind                      kind     = GetFileKind (input);
+    bool                      isFound  = false;
+    std::vector<std::string>  searched;
+
+
+
+    if (kind == Kind::File)
+    {
+        path = m_host.fileExists (input.path) ? input.path : std::string();
+    }
+    else
+    {
+        path     = m_paths.Find           (kind == Kind::Library ? Cc65SearchPaths::Kind::Library : Cc65SearchPaths::Kind::Object, input.path, m_host.fileExists);
+        searched = m_paths.DescribeSearch (kind == Kind::Library ? Cc65SearchPaths::Kind::Library : Cc65SearchPaths::Kind::Object);
+    }
+
+    isFound = !path.empty();
+    CBRFEx (isFound, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND),
+            AddError (std::format ("The {} \"{}\" is not found", DescribeKind (kind), input.path), searched));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::ReadInput
+//
+//  The first bytes select an object or a library, whichever option or
+//  extension the file has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Ld65Mode::ReadInput (const CommandLineOptions::Ld65Input & input, const std::string & path, int & exitCode)
 {
     HRESULT                hr       = S_OK;
     std::string            contents;
     std::string            problem;
     Cc65Object             object;
+    Cc65Library            library;
     bool                   isRead   = m_host.readFile (path, contents);
     std::span<const Byte>  bytes;
     uint32_t               magic    = 0;
 
 
 
-    if (!isRead)
-    {
-        AddError (std::format ("The object file \"{}\" can't be read", path));
-    }
-
-    CBREx (isRead, HRESULT_FROM_WIN32 (ERROR_OPEN_FAILED));
+    CBRFEx (isRead, HRESULT_FROM_WIN32 (ERROR_OPEN_FAILED),
+            AddError (std::format ("The {} \"{}\" can't be read", DescribeKind (GetFileKind (input)), path)));
 
     m_inputPaths.push_back (path);
     bytes = std::span<const Byte> (reinterpret_cast<const Byte *> (contents.data()), contents.size());
@@ -312,26 +377,100 @@ HRESULT Ld65Mode::ReadObject (const std::string & path, int & exitCode)
 
     if (magic == Cc65Format::kLibraryMagic)
     {
-        AddError (std::format ("\"{}\" is a library", path), { "Casso does not link libraries." });
-        isRead = false;
+        isRead = Cc65LibraryReader::TryRead (bytes, library, problem);
+    }
+    else if (magic == Cc65Format::kObjectMagic)
+    {
+        isRead = Cc65ObjectReader::TryRead (bytes, object, problem);
     }
     else
     {
-        isRead = Cc65ObjectReader::TryRead (bytes, object, problem);
+        isRead  = false;
+        problem = "The file is not a cc65 object file or library";
+    }
 
-        if (!isRead)
-        {
-            AddError (std::format ("\"{}\" can't be linked", path), { problem + "." });
-        }
+    if (!isRead)
+    {
+        AddError (std::format ("\"{}\" can't be linked", path), { problem + "." });
     }
 
     CBRFEx (isRead, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), exitCode = As65ExitStatus::kAssemblyErrors);
 
-    object.title = std::filesystem::path (path).filename().string();
-    m_input.objects.push_back (std::move (object));
+    if (magic == Cc65Format::kLibraryMagic)
+    {
+        library.path = path;
+        m_input.AddLibrary (std::move (library));
+    }
+    else
+    {
+        object.title = std::filesystem::path (path).filename().string();
+        m_input.AddObject (std::move (object));
+    }
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::GetFileKind
+//
+//  From the extension when no option sets it. The extensions are ld65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CommandLineOptions::Ld65Input::Kind Ld65Mode::GetFileKind (const CommandLineOptions::Ld65Input & input)
+{
+    CommandLineOptions::Ld65Input::Kind  kind      = input.kind;
+    std::string                          extension = std::filesystem::path (input.path).extension().string();
+
+
+
+    if (kind == CommandLineOptions::Ld65Input::Kind::File)
+    {
+        if (extension == ".o" || extension == ".O" || extension == ".obj" || extension == ".OBJ")
+        {
+            kind = CommandLineOptions::Ld65Input::Kind::Object;
+        }
+        else if (extension == ".lib" || extension == ".LIB" || extension == ".a" || extension == ".A")
+        {
+            kind = CommandLineOptions::Ld65Input::Kind::Library;
+        }
+    }
+
+    return kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode::DescribeKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * Ld65Mode::DescribeKind (CommandLineOptions::Ld65Input::Kind kind)
+{
+    const char * text = "file";
+
+
+
+    if (kind == CommandLineOptions::Ld65Input::Kind::Object)
+    {
+        text = "object file";
+    }
+    else if (kind == CommandLineOptions::Ld65Input::Kind::Library)
+    {
+        text = "library";
+    }
+
+    return text;
 }
 
 

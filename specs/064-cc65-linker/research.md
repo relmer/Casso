@@ -54,11 +54,15 @@ the checker for what Casso writes.
 
 - **Decision**: Read library version `0x000D`, magic `0x7A55616E`: a 12-byte
   header, object modules, and an index with each module's title, flags,
-  time, offset, size and its exports. A module is included when it exports a
-  symbol that is unresolved, repeated until nothing changes, in command
-  line order and within `--start-group` groups.
+  time, offset and size. The exports are only in the modules. A module is
+  included when it exports a symbol that is unresolved. A library outside a
+  group is searched at its place on the command line, repeated until nothing
+  changes, and not again. The libraries of a `--start-group` group are
+  searched together at `--end-group`, repeated in the same way.
 - **Rationale**: That is ld65's rule, and the order of inclusion sets the
   byte layout.
+- **Order of the sections**: the order of the libraries, then of the modules
+  in each library. The order the modules were included in has no effect.
 - **Alternatives considered**: None.
 
 ## R-006 Linker configuration
@@ -207,6 +211,15 @@ Matched:
 - An expression in a `SYMBOLS` entry can use symbols from anywhere. An
   attribute of a memory area or segment that needs a constant can use only
   the symbols whose value is already known.
+- An input file is searched for in the library folders for `.lib` and `.a`,
+  and in the object folders for `.o` and `.obj`. Any other extension is not
+  searched for. `--lib` and `--obj` set the folders for any extension. The
+  first bytes of the file select an object or a library.
+- A link needs an object file. `-u` with only a library is an error.
+- A symbol of the command line, or an `export` of the configuration, is
+  defined before the libraries are searched, so no module is included for
+  it. A `weak` symbol, and the symbols of a memory area, a segment or a
+  condes table, are defined after them.
 
 Different:
 
@@ -217,8 +230,12 @@ Different:
 - A number on the command line with other characters after it is an error.
   ld65 reads the start of it.
 - `-t` for a target without a built-in configuration is an error.
-- An option ld65 has and Casso does not is an error. Libraries, map, label
-  and debug files are added by later tasks.
+- An option ld65 has and Casso does not is an error. Map, label and debug
+  files are added by later tasks.
+- ld65 ends with an internal error when a library in a group is not used and
+  another one is after it. Casso links the program.
+- Casso reads every module of a library, and one damaged module is an error.
+  ld65 does not read all of a module that is not linked.
 
 ## R-015 Malformed input
 

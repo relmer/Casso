@@ -5,7 +5,9 @@
 
 .DESCRIPTION
     A source set is one source file, or a folder whose .s files are linked
-    into one program. Each set is built four ways:
+    into one program. The .s files of each subfolder are put into a library
+    with ar65, and the libraries are linked after the program's files, in the
+    order of the folders. Each set is built four ways:
 
         cc65     ca65 and ld65
         object   CassoCli ca65 and ld65
@@ -23,7 +25,11 @@
 
 .PARAMETER Source
     The source sets, with wildcards. Default: each source in
-    UnitTest/Fixtures/Ca65.
+    UnitTest/Fixtures/Ca65, and each folder in UnitTest/Fixtures/Cc65Library.
+
+.PARAMETER Library
+    Libraries to link after the files of each set, such as an apple2.lib from
+    scripts/BuildCc65TestLibrary.ps1.
 
 .PARAMETER LinkerConfig
     The linker configuration. Default: cc65's cfg/apple2-asm.cfg.
@@ -44,6 +50,8 @@ param (
 
     [string[]]$Source,
 
+    [string[]]$Library = @(),
+
     [string]$LinkerConfig,
 
     [ValidateSet('Debug', 'Release')]
@@ -56,6 +64,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot       = Split-Path -Parent $PSScriptRoot
 $ca65           = Join-Path $Cc65Root 'bin\ca65.exe'
 $ld65           = Join-Path $Cc65Root 'bin\ld65.exe'
+$ar65           = Join-Path $Cc65Root 'bin\ar65.exe'
 $includes       = Join-Path $Cc65Root 'asminc'
 $configurations = $Configuration ? @($Configuration) : @('Debug', 'Release')
 $cassoCli       = $configurations | ForEach-Object { Join-Path $repoRoot "x64\$_\CassoCli.exe" } |
@@ -73,7 +82,7 @@ if (-not $cassoCli) {
     exit 1
 }
 
-foreach ($path in $ca65, $ld65, $LinkerConfig) {
+foreach ($path in @($ca65, $ld65, $ar65, $LinkerConfig) + $Library) {
     if (-not (Test-Path $path)) {
         Write-Host "Not found: $path" -ForegroundColor Red
         exit 1
@@ -81,8 +90,10 @@ foreach ($path in $ca65, $ld65, $LinkerConfig) {
 }
 
 if (-not $Source) {
-    $Source = Join-Path $repoRoot 'UnitTest\Fixtures\Ca65\*.s'
+    $Source = @((Join-Path $repoRoot 'UnitTest\Fixtures\Ca65\*.s'), (Join-Path $repoRoot 'UnitTest\Fixtures\Cc65Library\*'))
 }
+
+$Library = @($Library | ForEach-Object { (Resolve-Path $_).Path })
 
 $sets = @(Get-Item -Path $Source)
 
@@ -95,8 +106,35 @@ if ($sets.Count -eq 0) {
 $hasLinker = $LASTEXITCODE -eq 0
 $builds    = $hasLinker ? @('cc65', 'object', 'linker', 'casso') : @('cc65', 'object')
 
+# Returns the path of a library with the sources of the folder, or nothing when
+# a source does not assemble.
+function Build-Library {
+    param ([System.IO.DirectoryInfo]$Folder)
+
+    $target  = Join-Path $tempDir 'libraries' $Folder.Name
+    $path    = "$target.lib"
+    $objects = @()
+
+    New-Item -ItemType Directory -Path $target -Force | Out-Null
+
+    foreach ($file in Get-ChildItem -Path $Folder.FullName -Filter '*.s' -File | Sort-Object Name) {
+        $objects += Join-Path $target ($file.BaseName + '.o')
+        & $ca65 -I $includes -o $objects[-1] $file.FullName | Out-Host
+
+        if ($LASTEXITCODE -ne 0) {
+            return
+        }
+    }
+
+    & $ar65 a $path @objects | Out-Host
+
+    if ($LASTEXITCODE -eq 0) {
+        return $path
+    }
+}
+
 function Build-Program {
-    param ([string]$Build, [System.IO.FileInfo[]]$Files)
+    param ([string]$Build, [System.IO.FileInfo[]]$Files, [string[]]$Libraries)
 
     $folder      = Join-Path $tempDir $Build
     $program     = Join-Path $folder 'program.bin'
@@ -130,10 +168,10 @@ function Build-Program {
     }
 
     if ($linkCasso) {
-        & $cassoCli ld65 -C $LinkerConfig -o $program @objects *> $null
+        & $cassoCli ld65 -C $LinkerConfig -o $program @objects @Libraries *> $null
     }
     else {
-        & $ld65 -C $LinkerConfig -o $program @objects *> $null
+        & $ld65 -C $LinkerConfig -o $program @objects @Libraries *> $null
     }
 
     # CassoCli ld65 exits with 5 when it links with warnings.
@@ -147,11 +185,27 @@ function Build-Program {
 function Compare-Set {
     param ([System.IO.FileSystemInfo]$Set)
 
-    $files    = @($Set.PSIsContainer ? (Get-ChildItem -Path $Set.FullName -Filter '*.s' -File) : $Set)
-    $expected = (Build-Program 'cc65' $files).Bytes
+    $files     = @($Set.PSIsContainer ? (Get-ChildItem -Path $Set.FullName -Filter '*.s' -File) : $Set)
+    $folders   = @($Set.PSIsContainer ? (Get-ChildItem -Path $Set.FullName -Directory | Sort-Object Name) : @())
+    $libraries = @()
+
+    Remove-Item -Recurse -Force (Join-Path $tempDir 'libraries') -ErrorAction Ignore
+
+    foreach ($folder in $folders) {
+        $path = Build-Library $folder
+
+        if (-not $path) {
+            return @('Failed', "the library $($folder.Name) can't be built")
+        }
+
+        $libraries += $path
+    }
+
+    $libraries += $Library
+    $expected   = (Build-Program 'cc65' $files $libraries).Bytes
 
     foreach ($build in $builds | Select-Object -Skip 1) {
-        $result = Build-Program $build $files
+        $result = Build-Program $build $files $libraries
         $actual = $result.Bytes
 
         if ($null -eq $expected -and $null -eq $actual) {

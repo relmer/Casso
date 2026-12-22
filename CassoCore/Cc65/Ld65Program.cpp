@@ -2,6 +2,7 @@
 
 #include "Cc65/Ld65Program.h"
 #include "Cc65/Cc65ExprOp.h"
+#include "Cc65/Cc65LibraryReader.h"
 
 
 
@@ -133,6 +134,31 @@ int32_t Ld65Program::AddLinkerNode (Byte op, size_t number)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ld65Program::GetModuleTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Ld65Program::GetModuleTitle (size_t module) const
+{
+    const Ld65Module  & owner = modules[module];
+    std::string         title = owner.object->title;
+
+
+
+    if (owner.library != nullptr)
+    {
+        title = owner.library->path.substr (owner.library->path.find_last_of ("/\\") + 1) + "(" + title + ")";
+    }
+
+    return title;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ld65Program::DescribePlace
 //
 //  The linker's module has no title of interest: with no line, the place is
@@ -175,7 +201,7 @@ std::string Ld65Program::DescribePlace (size_t module, const std::vector<uint32_
 
     if (module != kLinkerModule)
     {
-        text = object.title + (text.empty() ? "" : ": ") + text;
+        text = GetModuleTitle (module) + (text.empty() ? "" : ": ") + text;
     }
     else if (text.empty())
     {

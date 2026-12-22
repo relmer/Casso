@@ -60,10 +60,10 @@
 
 **Independent Test**: A program that calls library routines, linked by both linkers against one library.
 
-- [ ] T031 [US3] Implement `CassoCore/Cc65/Cc65LibraryReader.cpp`: magic `0x7A55616E`, version `0x000D`, the index, and module extraction with bounds checks
-- [ ] T032 [US3] Include library modules on demand, in command-line order and inside `--start-group` groups (research R-005)
-- [ ] T033 [P] [US3] Add `UnitTest/Cc65LibraryTests.cpp` with a small library made by the real `ar65`, as a byte array
-- [ ] T034 [US3] Gate: assembly programs linked against the libraries from `BuildCc65TestLibrary.ps1` match the real linker
+- [x] T031 [US3] Implement `CassoCore/Cc65/Cc65LibraryReader.cpp`: magic `0x7A55616E`, version `0x000D`, the index, and module extraction with bounds checks
+- [x] T032 [US3] Include library modules on demand, in command-line order and inside `--start-group` groups (research R-005)
+- [x] T033 [P] [US3] Add `UnitTest/Cc65LibraryTests.cpp` with a small library made by the real `ar65`, as a byte array
+- [x] T034 [US3] Gate: assembly programs linked against the libraries from `BuildCc65TestLibrary.ps1` match the real linker
 
 ## Phase 6: Map, label and debug files (US2 scenarios 6 and 7)
 

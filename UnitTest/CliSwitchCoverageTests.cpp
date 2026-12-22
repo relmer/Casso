@@ -176,12 +176,40 @@ namespace CliSwitchCoverageTests
               "--flat is read" },
 
             { "ld65", "obj", { "CassoCli", "ld65", "p.o", "-t", "none", "--obj", "q.o" },
-              [] (const CommandLineOptions & o) { return o.ld65.inputs == std::vector<std::string> { "p.o", "q.o" }; },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 2 && o.ld65.inputs[1] == CommandLineOptions::Ld65Input { CommandLineOptions::Ld65Input::Kind::Object, "q.o" }; },
               "--obj is read" },
 
             { "ld65", "obj-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--obj-path", "objs" },
               [] (const CommandLineOptions & o) { return o.ld65.objectFolders == std::vector<std::string> { "objs" }; },
               "--obj-path is read" },
+
+            { "ld65", "lib", { "CassoCli", "ld65", "p.o", "-t", "none", "--lib", "q.x" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 2 && o.ld65.inputs[1] == CommandLineOptions::Ld65Input { CommandLineOptions::Ld65Input::Kind::Library, "q.x" }; },
+              "--lib is read" },
+
+            { "ld65", "L", { "CassoCli", "ld65", "p.o", "-t", "none", "-L", "libs" },
+              [] (const CommandLineOptions & o) { return o.ld65.libraryFolders == std::vector<std::string> { "libs" }; },
+              "-L is read" },
+
+            { "ld65", "lib-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--lib-path", "libs" },
+              [] (const CommandLineOptions & o) { return o.ld65.libraryFolders == std::vector<std::string> { "libs" }; },
+              "--lib-path is read" },
+
+            { "ld65", "(", { "CassoCli", "ld65", "p.o", "-t", "none", "-(", "-)" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 3 && o.ld65.inputs[1].kind == CommandLineOptions::Ld65Input::Kind::StartGroup && o.ld65.inputs[2].kind == CommandLineOptions::Ld65Input::Kind::EndGroup; },
+              "-( is read" },
+
+            { "ld65", ")", { "CassoCli", "ld65", "p.o", "-t", "none", "-(", "-)" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 3 && o.ld65.inputs[1].kind == CommandLineOptions::Ld65Input::Kind::StartGroup && o.ld65.inputs[2].kind == CommandLineOptions::Ld65Input::Kind::EndGroup; },
+              "-) is read" },
+
+            { "ld65", "start-group", { "CassoCli", "ld65", "p.o", "-t", "none", "--start-group", "--end-group" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 3 && o.ld65.inputs[1].kind == CommandLineOptions::Ld65Input::Kind::StartGroup && o.ld65.inputs[2].kind == CommandLineOptions::Ld65Input::Kind::EndGroup; },
+              "--start-group is read" },
+
+            { "ld65", "end-group", { "CassoCli", "ld65", "p.o", "-t", "none", "--start-group", "--end-group" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs.size() == 3 && o.ld65.inputs[1].kind == CommandLineOptions::Ld65Input::Kind::StartGroup && o.ld65.inputs[2].kind == CommandLineOptions::Ld65Input::Kind::EndGroup; },
+              "--end-group is read" },
 
             { "ld65", "cfg-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--cfg-path", "cfgs" },
               [] (const CommandLineOptions & o) { return o.ld65.configFolders == std::vector<std::string> { "cfgs" }; },
