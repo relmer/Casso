@@ -3,11 +3,12 @@
 ## Preview button
 
 - Text: "Edit characters..." (access key E), at the top right of the preview text.
-- Shown only for a decoded Wizardry I, II, or III `SCENARIO.DATA`, or a Wizardry V `PLAYER.DATA`.
+- Shown only for a decoded Wizardry I, II, or III `SCENARIO.DATA`, a Wizardry V `PLAYER.DATA`, or a Wizardry IV `WERDNA.DATA`.
+- Tooltip: "Edit the characters on the disk", or "Edit the saved games on the disk" for Wizardry IV.
 - Disabled tooltips:
   - "The disk is write-protected."
   - "Characters can be edited only on a disk image."
-  - "The disk has no characters."
+  - "The disk has no characters.", or "The disk has no saved games." for Wizardry IV
 
 ## Dialog
 
@@ -68,6 +69,32 @@ Join party opens a dialog, "NAME: Join party":
 
 - Instructions at the top, muted: "Drag the slider to set the experience. The level, hit points, attributes, and spells follow the game's rules for each level gained."
 - Beside the Reroll button, muted: "The game rolls dice at each level for attribute changes and new spells. Reroll rolls them again."
+
+## Saved games dialog (Wizardry IV)
+
+Title: "Saved games on <volume>:<file name>". The size, the list, and the buttons are the character dialog's.
+
+Left: a list with two groups, "Saved games" and "Free". Each row has the slot, as "Slot 1", and the level of a saved game.
+
+Right, top to bottom:
+
+| Label           | Control                                                         |
+|-----------------|-----------------------------------------------------------------|
+| (header)        | "Slot 1", and "Level 1" or "Free"; alignment, race, and class   |
+| Attributes      | Six number edits                                                |
+| Condition       | Status drop-down; hit points left and most; age; gold; keys     |
+| Spell points    | Rows Mage and Priest, a number edit for each spell level 1 to 7 |
+| Summoned groups | Rows Group 1 to Group 3, a number edit and the monster, or "None" |
+| Position        | Read-only, as "9 East 10 North 10 Down, facing West"            |
+| Items           | Read-only, as "Item numbers 35, 36 (equipped)", or "None"       |
+| (actions)       | "Restore to health", "Copy to slot...", "Free slot"             |
+| (note)          | Validation messages, and the result of a copy, as "Slot 1 was copied to slot 3." |
+
+- For a free slot the fields and actions are disabled, and the note is "This slot is free. A saved game can be copied to it."
+- Copy to slot... opens "Copy slot 1": "Copy to:" (access key T), a list of the other slots, and under it "Slot 2 is free." or "Slot 3 has a saved game. The copy replaces it." Buttons: Copy and Cancel. The first free slot is selected.
+- Copy to a slot with a saved game opens a message box, "Edit saved games": "Replace slot 3?" and "Its saved game is replaced by a copy of slot 1." Buttons: "Replace" and "Cancel", the default.
+- Free slot opens a message box, "Edit saved games": "Free slot 1?" and "Its saved game is replaced by the start of a new game." Buttons: "Free slot" and "Cancel", the default.
+- Cancel with unsaved changes: "Discard changes to 1 saved game?", or "Discard changes to 3 saved games?" with the count.
 
 ## Keyboard
 

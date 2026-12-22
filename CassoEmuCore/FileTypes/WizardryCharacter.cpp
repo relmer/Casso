@@ -23,6 +23,10 @@
 //  flags and the party's counters are saved at 206. The byte at 192 is the
 //  swimming skill, less the part from Agility.
 //
+//  In Wizardry IV the meaning of the words at 202 and 204 isn't known, and
+//  the place in the maze is after the record, so the in-maze flag and the
+//  location aren't read.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
@@ -32,6 +36,14 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
         .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = 200, .locationWords = kLocationWords, .inParty = kNone, .mazeState = kNone,
+        .swim = kNone,
+        .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
+    };
+    static constexpr Layout  kSaveSlot =
+    {
+        .recordBytes = 208, .inMaze = kNone, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .hpLeft = 134, .hpMost = 136, .location = kNone, .locationWords = 0, .inParty = kNone, .mazeState = kNone,
         .swim = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
     };
@@ -46,7 +58,12 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
 
 
 
-    return (game == Game::Wizardry5) ? kPlayer : kScenario;
+    switch (game)
+    {
+        case Game::Wizardry4: return kSaveSlot;
+        case Game::Wizardry5: return kPlayer;
+        default:              return kScenario;
+    }
 }
 
 

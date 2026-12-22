@@ -1510,15 +1510,11 @@ std::vector<Byte> RosterEditSession::BuildBytes() const
 //
 //  RosterEditSession::Commit
 //
-//  Nothing is written when the file on the disk isn't the file read when
-//  the editor opened.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & target) const
 {
     IRosterWriteTarget::Outcome  outcome;
-    std::vector<Byte>            bytes;
 
 
 
@@ -1528,14 +1524,35 @@ IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & targ
         return outcome;
     }
 
-    if (!target.IsSameFile (m_fileBytes))
+    return WriteFile (target, m_fileBytes, BuildBytes(), m_fileName);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::WriteFile
+//
+//  Nothing is written when the file on the disk isn't the file read when
+//  the editor opened.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IRosterWriteTarget::Outcome RosterEditSession::WriteFile (IRosterWriteTarget & target, std::span<const Byte> before, std::span<const Byte> after, const std::wstring & fileName)
+{
+    IRosterWriteTarget::Outcome  outcome;
+
+
+
+    if (!target.IsSameFile (before))
     {
-        outcome.message = std::format (L"{} changed on the disk since the editor opened. Nothing was written.", m_fileName);
+        outcome.message = std::format (L"{} changed on the disk since the editor opened. Nothing was written.", fileName);
         return outcome;
     }
 
-    bytes   = BuildBytes();
-    outcome = target.Write (bytes);
+    outcome = target.Write (after);
 
     if (!outcome.succeeded)
     {
@@ -1555,7 +1572,7 @@ IRosterWriteTarget::Outcome RosterEditSession::Commit (IRosterWriteTarget & targ
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring RosterEditSession::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount)
+std::wstring RosterEditSession::GetEditBlockReason (bool isImage, bool isWriteProtected, bool isLink, int characterCount, bool isSlots)
 {
     if (!isImage || isLink)
     {
@@ -1569,7 +1586,7 @@ std::wstring RosterEditSession::GetEditBlockReason (bool isImage, bool isWritePr
 
     if (characterCount <= 0)
     {
-        return L"The disk has no characters.";
+        return isSlots ? L"The disk has no saved games." : L"The disk has no characters.";
     }
 
     return std::wstring();

@@ -239,8 +239,9 @@ struct PreviewContent
     SheetForm                  sheetForm    = SheetForm::None;
 
     //  The characters listed in a Wizardry roster, which the character editor
-    //  opens; -1 for any other file.
+    //  opens; -1 for any other file. For Wizardry IV, the saved games.
     int                        rosterCharacters = -1;
+    bool                       rosterIsSlots    = false;
 
     //  A disk image previewed from its folder as its saved game: the image,
     //  the roster file on it and its catalog index, the volume's name, and whether the volume can't

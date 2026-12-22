@@ -60,6 +60,33 @@ Out ──Return to town──▶ In town (location zero, in-maze clear)
 Any non-Lost ──status edit──▶ any non-Lost
 ```
 
+## WizardrySaveSlot (FileTypes)
+
+One 512-byte slot of Wizardry IV's `WERDNA.DATA` (R-015).
+
+| Field          | Type               | Notes |
+|----------------|--------------------|-------|
+| werdna         | WizardryCharacter  | The first 208 bytes, with the keys in `experience`. The in-maze flag and the location aren't read |
+| groups[3]      | members, monster, name | Members 1 to 9 for a group with a monster; the monster and text are read-only |
+| east, north, level, facing | word   | Read-only |
+
+`IsFree()` is true at level 0. `Encode` writes only edited fields. `MakeStartBlock()` returns the embedded starting record.
+
+## SlotEdit and WizardrySlotSession (Model)
+
+- `SlotEdit`: the block the edits apply to, the slot decoded from it, the working copy, and `Validate()`, a list of field, index, and message.
+- `GetUsed()`, `GetFree()`: the slots by their edited level.
+- `Heal(i)`, `CopyTo(i, target)`, `FreeSlot(i)`, `UndoChanges(i)`: the actions in FR-042 to FR-045.
+- `CountChanged()`: the slots whose bytes differ from the disk.
+- `BuildBytes()`, `Commit(target)`: the whole file, written once through `IRosterWriteTarget`.
+
+```
+Used ──Free slot──▶ Free
+Free ──Copy to slot, as the target──▶ Used
+Used ──Copy to slot, as the target──▶ Used, replaced
+Any ──Undo changes──▶ as on the disk
+```
+
 ## IRosterWriteTarget (Model interface)
 
 - `IsSameFile(fileBytes) -> bool`: the file on the disk equals the bytes read at open (FR-021).

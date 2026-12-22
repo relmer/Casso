@@ -490,6 +490,7 @@
     <ClCompile Include="FileTypes\ZMachineStoryTests.cpp" />
     <ClCompile Include="FileTypes\WizardryMazeTests.cpp" />
     <ClCompile Include="FileTypes\WizardryRosterTests.cpp" />
+    <ClCompile Include="FileTypes\WizardrySaveSlotTests.cpp" />
     <ClCompile Include="FileTypes\WizardryScenarioTests.cpp" />
     <ClCompile Include="FileTypes\WizardryCharacterTests.cpp" />
     <ClCompile Include="FileTypes\WizardryCombatFieldsTests.cpp" />
@@ -808,6 +809,7 @@
     <ClCompile Include="CassoExplorer\RosterEditSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryCharacterTextTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryListKeysTests.cpp" />
+    <ClCompile Include="CassoExplorer\WizardrySlotSessionTests.cpp" />
     <ClCompile Include="CassoExplorer\WizardryLevelPlannerTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicConversionTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicListingOutputTests.cpp" />
@@ -1272,6 +1274,7 @@
     <ClInclude Include="TestCpu65C02.h" />
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="ThreadCpuTime.h" />
+    <ClInclude Include="FileTypes\WizardrySaveSlotBuilder.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="FileTypes\WizardryMazeBuilder.h" />
     <ClInclude Include="FileTypes\WizardryVolumeBuilder.h" />

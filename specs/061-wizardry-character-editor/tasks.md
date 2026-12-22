@@ -195,6 +195,11 @@ These tasks block every story.
 - [x] T092 [P] End long status bar text before the zoom slider in `Dxui/Widgets/DxuiStatusBar.cpp`, with a test
 - [x] T093 [P] Accept directory entries for files on another side of the disk in `CassoEmuCore/Machines/Apple2/Common/PascalVolume.cpp`, and report invalid entries once with their count. Add tests
 - [x] T094 [P] Move the large locals in `UnitTest/CassoExplorer/PreviewMapsTests.cpp` to the heap for the code analysis build, and match the toolbar's "Edit characters..." text to FR-001
+- [x] T095 [US9] Decode and encode a Wizardry IV save slot in `CassoEmuCore/FileTypes/WizardrySaveSlot.cpp`, with a test of each field's bytes and of the starting record (R-015)
+- [x] T096 [US9] List the summoned groups, the position, and the count of free slots in `CassoEmuCore/FileTypes/WizardryRoster.cpp`, and enable the button for `WERDNA.DATA`. Add tests (FR-039, FR-040)
+- [x] T097 [US9] Edit, validate, heal, copy, and free slots in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, with tests of the bytes written (FR-041 to FR-045)
+- [x] T098 [US9] Build `WizardrySlotDialog` and `WizardrySlotCopyDialog` in `CassoEmuCore/CassoExplorer/`, and open them from `ExplorerProperties` (FR-040 to FR-044)
+- [ ] T099 [US9] Edit, copy, and free Wizardry IV slots on a copy of a disk, load them in the game, and compare its screens with the editor (R-015)
 - [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
 
 ## Dependencies

@@ -21,7 +21,11 @@ void WizardryJoinPanel::Init (const Parts & parts)
     Adopt (*parts.heading);
     Adopt (*parts.list);
     Adopt (*parts.reason);
-    Adopt (*parts.noMap);
+
+    if (parts.noMap != nullptr)
+    {
+        Adopt (*parts.noMap);
+    }
 }
 
 
@@ -72,7 +76,7 @@ bool WizardryJoinPanel::TickPing (int64_t nowMs)
 void WizardryJoinPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & scaler)
 {
     int  line      = scaler.ToPx (kLineDip);
-    int  listRight = boundsPx.left + scaler.ToPx (kListWidthDip);
+    int  listRight = (m_parts.noMap != nullptr) ? (int) boundsPx.left + scaler.ToPx (kListWidthDip) : (int) boundsPx.right;
     int  listEnd   = boundsPx.bottom - scaler.ToPx (kReasonDip);
 
 
@@ -84,7 +88,11 @@ void WizardryJoinPanel::Layout (const RECT & boundsPx, const DxuiDpiScaler & sca
     m_parts.heading->Layout (RECT { boundsPx.left, boundsPx.top, listRight, boundsPx.top + line }, scaler);
     m_parts.list->Layout    (RECT { boundsPx.left, boundsPx.top + line, listRight, listEnd }, scaler);
     m_parts.reason->Layout  (RECT { boundsPx.left, listEnd, listRight, boundsPx.bottom }, scaler);
-    m_parts.noMap->Layout   (m_mapPlace, scaler);
+
+    if (m_parts.noMap != nullptr)
+    {
+        m_parts.noMap->Layout (m_mapPlace, scaler);
+    }
 }
 
 
@@ -200,13 +208,13 @@ bool WizardryJoinPanel::OnMouse (const DxuiMouseEvent & ev)
 //
 //  WizardryJoinPanel::OnKey
 //
-//  Alt+P focuses the list of parties.
+//  Alt and the list's access key focus the list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool WizardryJoinPanel::OnKey (const DxuiKeyEvent & ev)
 {
-    if (ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && ev.vk == 'P' && m_onPressed)
+    if (ev.kind == DxuiKeyEventKind::Down && ev.alt && !ev.ctrl && ev.vk == m_accessKey && m_onPressed)
     {
         m_onPressed (m_parts.list);
         return true;

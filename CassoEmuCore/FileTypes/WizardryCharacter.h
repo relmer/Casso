@@ -13,7 +13,9 @@
 //  The editable fields of one character record, decoded from the bytes and
 //  encoded back into them. Wizardry I, II and III have 208-byte records in
 //  the character zone of SCENARIO.DATA; Wizardry V has 246-byte records
-//  back to back in PLAYER.DATA, with the fields at other offsets.
+//  back to back in PLAYER.DATA, with the fields at other offsets. Wizardry
+//  IV's save slots begin with Wizardry I's record, for Werdna, where the
+//  experience is the keys.
 //
 //  Encode writes only the fields whose values differ from the record as
 //  decoded, so every other byte of the record stays as it was.
@@ -23,7 +25,7 @@
 class WizardryCharacter
 {
 public:
-    enum class Game { Wizardry1, Wizardry2, Wizardry3, Wizardry5 };
+    enum class Game { Wizardry1, Wizardry2, Wizardry3, Wizardry4, Wizardry5 };
 
     static constexpr int  kAttributeCount = 6;
     static constexpr int  kLocationWords  = 3;

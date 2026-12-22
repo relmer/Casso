@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "WizardrySaveSlotBuilder.h"
 #include "../EhmTestHelper.h"
 #include "FileTypes/FileFormatTable.h"
 #include "FileTypes/WizardryRoster.h"
@@ -172,6 +173,54 @@ public:
         Assert::IsTrue   (HasText (file, L"Status OK   HP 10/10   Gold 879   Keys 999,845   Items 4"));
         Assert::IsTrue   (HasText (file, L"Save slot 3   Level 2"));
         Assert::IsFalse  (HasText (file, L"Save slot 2   Level 0"));
+        Assert::IsTrue   (HasText (file, L"6 slots are free."));
+        Assert::AreEqual (2, file.rosterCharacters);
+        Assert::IsTrue   (file.rosterIsSlots);
+    }
+
+
+    TEST_METHOD (Decode_WerdnaData_ListsGroupsAndPosition)
+    {
+        std::vector<Byte>  bytes = WizardrySaveSlotBuilder::MakeFile();
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardrySaveSlotBuilder::FillSlot (bytes, 0);
+
+        AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), DecodeOptions(), file, error));
+
+        Assert::IsTrue (HasText (file, L"      Summoned groups: BATS (7), RAT (1)"));
+        Assert::IsTrue (HasText (file, L"      Position: 9 East 5 North 10 Down, facing South"));
+    }
+
+
+    TEST_METHOD (Decode_WerdnaData_CountsTheFreeSlots)
+    {
+        std::vector<Byte>  bytes = WizardrySaveSlotBuilder::MakeFile();
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        AssertSucceeded  (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), DecodeOptions(), file, error));
+        Assert::IsTrue   (HasText (file, L"8 slots are free."));
+        Assert::AreEqual (0, file.rosterCharacters);
+
+        for (int slot = 0; slot < WizardrySaveSlot::kSlots; slot++)
+        {
+            bool  isLast = slot == WizardrySaveSlot::kSlots - 1;
+
+            WizardrySaveSlotBuilder::FillSlot (bytes, slot);
+
+            if (slot >= WizardrySaveSlot::kSlots - 2)
+            {
+                file = DecodedFile();
+                AssertSucceeded (WizardryRoster::Decode (bytes, MakeFacts ("WERDNA.DATA"), DecodeOptions(), file, error));
+                Assert::IsTrue  (HasText (file, isLast ? L"No slots are free." : L"1 slot is free."));
+            }
+        }
     }
 
 

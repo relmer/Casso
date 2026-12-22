@@ -6,7 +6,7 @@
 
 ## Summary
 
-Add "Edit characters..." to the preview of a Wizardry I, II, or III `SCENARIO.DATA`, or a Wizardry V `PLAYER.DATA`. It opens a dialog that edits each character's password, status, alignment, level, hit points, age, gold, experience, and attributes. The dialog can also restore Lost characters and move characters into or out of the maze. OK writes the changed records back into the file's existing blocks with a same-size Pascal rewrite. The record rules come from the Wizardry I source and the manuals ([research.md](research.md)).
+Add "Edit characters..." to the preview of a Wizardry I, II, or III `SCENARIO.DATA`, or a Wizardry V `PLAYER.DATA`, and to Wizardry IV's `WERDNA.DATA` for its save slots. It opens a dialog that edits each character's password, status, alignment, level, hit points, age, gold, experience, and attributes. The dialog can also restore Lost characters and move characters into or out of the maze. OK writes the changed records back into the file's existing blocks with a same-size Pascal rewrite. The record rules come from the Wizardry I source and the manuals ([research.md](research.md)).
 
 ## Technical Context
 

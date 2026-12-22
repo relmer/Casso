@@ -33,7 +33,7 @@
 //  age, status and alignment from offset 34, the gold, the item count and
 //  the items, the experience, which the game calls keys, and the level and
 //  hit points. A slot not saved to has Werdna as the game begins, at level
-//  0.
+//  0. WizardrySaveSlot decodes the rest of the block.
 //
 //  A file matches by its name and records whose fields fit.
 //
@@ -94,7 +94,7 @@ private:
     static bool          IsRecord      (std::span<const Byte> bytes, size_t at);
     static bool          IsPlayerData  (const FileFacts & facts, std::span<const Byte> bytes);
     static bool          IsWerdnaData  (const FileFacts & facts, std::span<const Byte> bytes);
-    static void          ListSlots     (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs);
+    static int           ListSlots     (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs);
     static void          ListRoster    (std::span<const Byte> bytes, const std::vector<WizardryText::ItemName> & items, std::vector<Paragraph> & ioParagraphs);
     static void          DrawLevels    (std::span<const Byte> bytes, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs);
     static void          AddHeading    (int level, bool hasParty, bool & ioHasLegend, std::vector<Paragraph> & ioParagraphs);

@@ -155,10 +155,10 @@ std::wstring ExplorerCommandManager::GetEditCharactersBlock() const
         hr = browser.GetFileSystem().GetReadOnlyAttribute (preview.rosterImage, locked);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
-        return RosterEditSession::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count);
+        return RosterEditSession::GetEditBlockReason (true, preview.rosterReadOnly || locked, false, count, preview.rosterIsSlots);
     }
 
-    return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count);
+    return RosterEditSession::GetEditBlockReason (browser.IsImageLocation(), browser.IsImageLocation() && browser.IsWriteProtected(), browser.IsAppleDriveLocation(), count, preview.rosterIsSlots);
 }
 
 

@@ -2,6 +2,7 @@
 
 #include "FileTypes/WizardryRoster.h"
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardrySaveSlot.h"
 #include "FileTypes/WizardryScenario.h"
 #include "Core/NumberFormat.h"
 
@@ -123,14 +124,17 @@ bool WizardryRoster::IsWerdnaData (const FileFacts & facts, std::span<const Byte
 //  WizardryRoster::ListSlots
 //
 //  Each save slot saved to, as a row: its number in bold, then Werdna's
-//  level, status, hit points, age in years, gold, keys and item count.
+//  level, status, hit points, age in years, gold, keys and item count. Under
+//  it are the summoned groups and Werdna's place, and after the table, how
+//  many slots are free. Returns how many are listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void WizardryRoster::ListSlots (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs)
+int WizardryRoster::ListSlots (std::span<const Byte> bytes, std::vector<Paragraph> & ioParagraphs)
 {
     auto  slots  = std::make_shared<RecordTable>();
     int   listed = 0;
+    int   unused = 0;
 
 
 
@@ -146,6 +150,7 @@ void WizardryRoster::ListSlots (std::span<const Byte> bytes, std::vector<Paragra
         RunColor             color  = (status == 0) ? RunColor::Good : RunColor::Bad;
         RunColor             hp     = WizardryScenario::GetHpColor (left, most);
         RecordTable::Record  record;
+        WizardrySaveSlot     saved;
 
         if (level < 1)
         {
@@ -178,6 +183,11 @@ void WizardryRoster::ListSlots (std::span<const Byte> bytes, std::vector<Paragra
                                                                   Run { L"   Items ", false, false, false, RunColor::Muted },
                                                                   Run { items, true, false, false, RunColor::Keyword } }));
 
+        WizardrySaveSlot::Decode (bytes.subspan (at, kSlotBytes), slot, saved);
+
+        record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Summoned groups: ", false, false, false, RunColor::Muted }, Run { saved.GetGroupsText() } }));
+        record.details.push_back (WizardryScenario::MakeParagraph ({ Run { L"      Position: ", false, false, false, RunColor::Muted }, Run { saved.GetPositionText() } }));
+
         slots->records.push_back (std::move (record));
         listed++;
     }
@@ -197,6 +207,15 @@ void WizardryRoster::ListSlots (std::span<const Byte> bytes, std::vector<Paragra
         ioParagraphs.push_back (Paragraph());
         ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { L"No game saved yet." } }));
     }
+
+    unused = kSlots - listed;
+
+    ioParagraphs.push_back (Paragraph());
+    ioParagraphs.push_back (WizardryScenario::MakeParagraph ({ Run { (unused == 0) ? std::wstring (L"No slots are free.")
+                                                                   : (unused == 1) ? std::wstring (L"1 slot is free.")
+                                                                                   : std::format (L"{} slots are free.", unused) } }));
+
+    return listed;
 }
 
 
@@ -538,7 +557,9 @@ HRESULT WizardryRoster::Decode (std::span<const Byte> bytes, const FileFacts & f
     {
         outFile.paragraphs.push_back (WizardryScenario::MakeParagraph ({ Run { L"Wizardry IV: The Return of Werdna", true } }));
         outFile.paragraphs.push_back (Paragraph());
-        ListSlots (bytes, outFile.paragraphs);
+
+        outFile.rosterCharacters = ListSlots (bytes, outFile.paragraphs);
+        outFile.rosterIsSlots    = true;
     }
     else
     {

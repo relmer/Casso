@@ -13,7 +13,7 @@
 - Q: Should the in-maze flag be editable? → A: Yes, through two actions: "Return to town" clears it, and "Join party" sets it and copies the maze location of a chosen party member who is out in the maze. Check in the game what else needs resetting for each.
 - Q: Which fields beyond the original list are editable? → A: Alignment (limited to the alignments valid for the class), experience, and the six attributes. Race and class are read-only in the first release, since equipment and spells depend on them. Items and spells are out of scope for the first release.
 - Q: Is Wizardry V included? → A: Yes. A test save made in Casso confirms that `PLAYER.DATA` stores passwords as plain text, in upper case, and that a deleted character keeps its record.
-- Q: Is Wizardry IV included? → A: Deferred until a real saved `WERDNA.DATA` with a saved Werdna is available. Wizardry IV has no roster, only Werdna in each save slot, and every slot on the master disk is the starting Werdna.
+- Q: Is Wizardry IV included? → A: Yes, as an editor for saved games. Wizardry IV has no roster, only Werdna in each of eight save slots. Four saves made in the game confirm the slot's layout (research.md R-015). A slot at level 0 is the starting Werdna and is free.
 
 ### Session 2026-12-20
 
@@ -164,6 +164,22 @@ A player has changed several characters and wants to discard the changes to one 
 
 ---
 
+### User Story 9 - Edit a Wizardry IV saved game (Priority: P3)
+
+A Wizardry IV player refills a saved Werdna's hit points, keys, or summoned groups, or makes a copy of a saved game before a risky move.
+
+**Independent Test**: On a copy of a disk with a saved game, change the gold and a group's count, choose OK, and confirm that only those bytes of `WERDNA.DATA` differ.
+
+**Acceptance Scenarios**:
+
+1. **Given** a disk with two saved games, **When** `WERDNA.DATA` is selected, **Then** the preview lists each with the slot number, level, hit points, gold, keys, summoned groups, and position, and states that six slots are free.
+2. **Given** the editor is open, **When** a saved game's fields are changed and OK is chosen, **Then** only the bytes of those fields change.
+3. **Given** a saved game with a status other than OK, **When** Restore to health is chosen, **Then** the status is OK and the hit points left equal the most.
+4. **Given** a saved game, **When** Copy to slot is chosen with a target slot, **Then** the target has every byte of the saved game with its edits. For a target with a saved game, the dialog states that the copy replaces it, and a message box confirms it first.
+5. **Given** a saved game, **When** Free slot is chosen and confirmed, **Then** the slot is the starting Werdna at level 0.
+
+---
+
 ### Edge Cases
 
 - A roster with no character records with a name, active or Lost: the button is disabled, with a tooltip stating that the disk has no characters.
@@ -175,7 +191,8 @@ A player has changed several characters and wants to discard the changes to one 
 - A slot not in use: the game fills it with the name `UNSET` and status Lost. It isn't listed, in either group.
 - Wizardry V saves the maze location in one word: Return to town clears it, and Join party copies it with the saved party counters (R-013). The location is displayed as the game prints it, the level and the distance east or west and north or south of the castle stairs.
 - A Wizardry V level's map and distances are on that level's disk side. When its image isn't in the saved game's folder, the location has the level only, the preview omits that level, and the Join party dialog has a line of text in place of the map.
-- Wizardry IV `WERDNA.DATA`: no button in the first release.
+- A Wizardry IV disk with no saved game: the button is disabled, with a tooltip stating that the disk has no saved games.
+- A Wizardry IV game saved before Werdna has a level looks like a free slot, since the game has no mark for a used one. It is listed as free. Free slot copies only a level 0 slot that has at least the starting count of keys, so it doesn't copy such a game.
 - A character whose experience already exceeds its level, such as one that hasn't visited the inn: the Level dialog opens at the current level, and the slider shows the level the experience allows.
 - A class with no spells: the spell point lines show zeros or are hidden, the spell list is empty, and the Spell book shows every spell with none checked.
 - A game whose experience table or spell offsets are not yet confirmed: the Level dialog and the spell displays are disabled for that game, with a tooltip stating why.
@@ -184,7 +201,7 @@ A player has changed several characters and wants to discard the changes to one 
 
 ### Functional Requirements
 
-- **FR-001**: The preview of a Wizardry I, II, or III `SCENARIO.DATA` file, or a Wizardry V `PLAYER.DATA` file, MUST show an "Edit characters..." button at the top right of the preview.
+- **FR-001**: The preview of a Wizardry I, II, or III `SCENARIO.DATA` file, a Wizardry V `PLAYER.DATA` file, or a Wizardry IV `WERDNA.DATA` file MUST show an "Edit characters..." button at the top right of the preview.
 - **FR-002**: The button MUST be disabled, with a tooltip stating the reason, when the image is write-protected, the file can't be written, the drive is reached through CassoLink, or no character record has a name.
 - **FR-003**: The dialog MUST list every character in use, in disk order, by name, level, and class. Lost records with a name MUST appear in a separate Lost characters group. `UNSET` slots MUST NOT be listed.
 - **FR-004**: For the selected character, the dialog MUST edit the password, status, alignment, gold, hit points left, hit points most, age in years, and the six attributes. Race, class, level, and experience MUST be shown read-only; level and experience change through the Level dialog (FR-025).
@@ -224,12 +241,20 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-036**: The preview of a Wizardry V disk image MUST appear in under half a second in a Debug build once its folder's images are decoded. Those images MUST be decoded on a background thread, once each until a file's size or modification time changes. The roster, the party's line, the legend and the level headings MUST appear before any map is drawn, without waiting for those images. The maps MUST be drawn on a background thread and added level by level under their headings, for Wizardry I to III as well. Once a map's size is known, its space MUST be the size of the map, so the text below doesn't move when the map is added. Selecting another file MUST discard maps not drawn yet, and a map MUST NOT be added to another file's preview. The finished preview MUST have the text, the maps and the tooltips of one made in a single pass.
 - **FR-037**: After an edit of the level, Strength, or Luck, OK MUST also write the combat fields the game computes from them: the saving throws, the to-hit bonus, the damage bonus, the swings, and a bare-handed Ninja's armor class (research.md R-014). For a Wizardry V character with an equipped item, only the saving throws are written.
 - **FR-038**: The preview of a Wizardry I, II, or III roster MUST show each character's age in years, as Wizardry V's does.
+- **FR-039**: The preview of Wizardry IV's `WERDNA.DATA` MUST list each slot with a saved game: the slot number, level, status, hit points, age, gold, keys, item count, the three summoned groups with their counts, and the position in the game's wording. It MUST state how many slots are free.
+- **FR-040**: "Edit characters..." MUST be enabled for a `WERDNA.DATA` with a saved game, by the conditions in FR-001. The editor MUST list saved games and free slots in separate groups.
+- **FR-041**: For a saved game, the editor MUST edit the gold, keys, hit points left and most, mage and priest spell points of each spell level, age, status, six attributes, and the count of each summoned group. The level, position, items, and the monster of each group are read-only. The fields and actions for passwords, race, class, alignment, levels, parties, and the maze don't apply to Wizardry IV.
+- **FR-042**: Restore to health MUST set the status to OK and the hit points left to the most. The spell points don't change, since the record has no most for them.
+- **FR-043**: Copy to slot MUST copy every byte of the saved game, with its unsaved edits, to a slot chosen in a dialog. The dialog MUST state when the chosen slot has a saved game that the copy replaces, and MUST confirm before replacing it.
+- **FR-044**: Free slot MUST replace the slot with the starting Werdna, after a confirmation. The bytes are from a free slot on the same disk, or from an embedded starting record on a disk without one.
+- **FR-045**: A Wizardry IV value MUST be valid when it is in the ranges of R-015 or equal to the value on the disk. The write, the backup copy, and Undo changes follow FR-018, FR-034, and FR-035, and the discard question counts saved games.
 
 ### Key Entities
 
 - **Character record**: one 208-byte record in the character zone of `SCENARIO.DATA`, or one 246-byte record of Wizardry V's `PLAYER.DATA`, with different offsets (research.md R-010). It contains the name and password (each a Pascal string of up to 15 characters), the in-maze flag, race, class, alignment, status, age in weeks, the six attributes, gold, items, experience, level, hit points left and most, and the maze location (x, y, and level).
 - **Character edit**: the editable fields of one record, its index in the zone, whether it is Lost, and whether any field differs from the disk.
 - **Roster edit session**: the file's bytes as read when the dialog opened, the edits, and their validity.
+- **Save slot**: one 512-byte block of Wizardry IV's `WERDNA.DATA`: Werdna in the Wizardry I record's layout with the keys in place of the experience, three summoned groups, and the position (research.md R-015).
 - **Spell**: one entry of a game's spell table: index in the known-spells bits, name, meaning, kind (mage or priest), spell level, roll, effect, target, and where it can be cast.
 - **Level plan**: the experience, level, most hit points, spell points, and spells the Level dialog would set, with the hit point range for the level.
 
@@ -253,6 +278,6 @@ A player has changed several characters and wants to discard the changes to one 
 - The class and alignment rules in FR-008 are from the Wizardry I source (research.md R-003). Wizardry II and III are checked in the game during testing.
 - Writing goes through the existing Apple Pascal file writer as a same-size rewrite. Copy-protected WOZ images accept the write, since only the file's data sectors change; this is checked on a copy before release.
 - CassoLink drives are excluded until writes through them are proven for this file.
-- Out of scope for the first release: editing race, class, and items, and Wizardry IV save slots. Spells are edited through the Level dialog and the Spell book.
+- Out of scope for the first release: editing race, class, and items. Spells are edited through the Level dialog and the Spell book.
 - Wizardry I's rules come from its source (R-011). Wizardry II and III are assumed to match, and are checked in the game. Wizardry V's spell table and experience rules differ and are confirmed before its Level dialog is enabled.
 - Wizardry V's maze location offsets are from the game's code (R-013), and are checked in the game on a level below the first.

@@ -167,3 +167,37 @@ The game computes these fields from the rest of the record when a party enters t
   - The word at 162 is a count of kills, displayed as marks. It isn't computed from the other fields.
   - The bytes at 206 to 229, which include 206 to 209 and 214, are the maze state saved with the party (R-013). They aren't computed from the character's fields.
 - **When written**: only after an edit of the level, Strength, or Luck. An edit of the alignment alone doesn't write them.
+
+## R-015: Wizardry IV save slots
+
+`WERDNA.DATA` is 24 blocks, first at block 44 of side A. The first eight blocks are the save slots, one block each. The use of the other sixteen isn't known, and the editor doesn't change them.
+
+Four saves made in the game on two disks were compared with the game's screens. A slot no game was saved to is the starting Werdna at level 0. The free slots of one disk aren't all identical: slot 3 has 999,994 keys instead of 999,996, and leftover text and bytes differ.
+
+- **Verified**, on the saves and the screens:
+
+| Offset | Field |
+|--------|-------|
+| 0 to 207 | Werdna in the Wizardry I record (R-001): name, race 34, class 36, age in weeks 38, status 40, alignment 42, attributes 44, gold 52, items 58 to 123, level 132, hit points 134 and 136, mage points 146, priest points 160 |
+| 124 | Keys, as three base 10,000 digits, down from 999,999 with each keypress |
+| 208, 210, 212 | The count of each summoned group |
+| 214, 216, 218 | The monster number of each group, or -1 for none |
+| 220, 236, 252 | Each group's text, a Pascal string of up to 15 characters. With no monster it is left over from another use |
+| 270, 272 | Position, East and North |
+
+- **Inferred**:
+  - The level is at 274, stored one higher than displayed: 11 for "10 Down". All four saves are on that level, so the rule wasn't checked on another. Position text is read-only.
+  - The facing is at 276, 0 to 3 for North, East, South, and West. Only 2 and 3 were seen.
+  - A slot is free when the level is 0. The game has no mark for a used slot that was found, so a game saved before the first pentagram looks free.
+  - The spell points are the ones left. The saves have no table of the most, so Restore to health doesn't change the points.
+- **Unknown, and written back as read**: the words at 200, 202, 204, 268, 278, 280, 290, and 294, and the bytes from 296. The three words at 200 are a maze location in Wizardry I, but the position isn't there, so they aren't decoded. The words at 282, 284, and 286 repeat the position in the starting record.
+- **Limits**:
+  - Group members: 1 to 9. The game's limit isn't known. The largest group seen has 7.
+  - A group's text is stored in the singular or plural for its count, as "Lvl 1 Mage" with 1. An edit of the count doesn't change the text.
+  - Spell points: 0 to 9 for each spell level, since the game displays one digit for each.
+  - Keys: 0 to 999,999.
+  - Age: 14 to 629 years, the most that fits the word of weeks. Werdna starts at 100, past the limit for the other games.
+  - Gold, attributes, and hit points: as in R-006 and R-007.
+- **Combat fields**: not written after an edit of Strength or Luck. The saving throws of the four saves match R-014's formula, but those of the starting record don't, and Wizardry IV's code hasn't been read.
+- **Embedded starting record**: made from a free slot, with zeros in place of the leftover text and the bytes from 302. It is used only when the disk has no free slot with at least 999,996 keys.
+- **Not checked in the game**: no edited save has been loaded in Wizardry IV.

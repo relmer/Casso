@@ -11,7 +11,9 @@
 #include "CassoExplorer/CassoExplorerProperties.h"
 #include "CassoExplorer/WozPropertiesDialog.h"
 #include "CassoExplorer/WizardryCharacterDialog.h"
+#include "CassoExplorer/WizardrySlotDialog.h"
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
+#include "CassoExplorer/Model/WizardrySlotSession.h"
 #include "CassoExplorer/Model/DiskOperations.h"
 #include "CassoExplorer/Model/HostAppleFile.h"
 #include "CassoExplorer/Model/WozProperties.h"
@@ -262,8 +264,8 @@ private:
 //
 //  ExplorerProperties::ShowWizardryCharacters
 //
-//  The character editor for the selected roster, which opens only when the
-//  disk can be written.
+//  The character editor for the selected roster, or the saved game editor for
+//  Wizardry IV's save slots. Each opens only when the disk can be written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -279,10 +281,13 @@ void ExplorerProperties::ShowWizardryCharacters()
     std::wstring                      reason;
     FilePayload                       payload;
     RosterEditSession                 session;
+    WizardrySlotSession               slots;
     DiskOperations::Result            result;
     DiskOperations::Result            disk;
     std::vector<Byte>                 sectors;
     std::vector<std::vector<Byte>>    mazeSides;
+    bool                              isSlots    = false;
+    bool                              isWritten  = false;
     HRESULT                           hr         = S_OK;
 
 
@@ -321,7 +326,13 @@ void ExplorerProperties::ShowWizardryCharacters()
         IGNORE_RETURN_VALUE (disk.hr, S_OK);
     }
 
-    hr = SUCCEEDED (result.hr) ? session.Open (payload.bytes, fileName, sectors) : result.hr;
+    isSlots = _wcsicmp (fileName.c_str(), L"WERDNA.DATA") == 0;
+    hr      = result.hr;
+
+    if (SUCCEEDED (hr))
+    {
+        hr = isSlots ? slots.Open (payload.bytes, fileName) : session.Open (payload.bytes, fileName, sectors);
+    }
 
     if (FAILED (hr))
     {
@@ -331,7 +342,7 @@ void ExplorerProperties::ShowWizardryCharacters()
 
     //  Wizardry V's maps are on the other disk sides, which are read only for
     //  a roster with a party in the maze.
-    if (session.GetGame() == WizardryCharacter::Game::Wizardry5 && !session.GetOutMembers().empty())
+    if (!isSlots && session.GetGame() == WizardryCharacter::Game::Wizardry5 && !session.GetOutMembers().empty())
     {
         WizardryMaze::FindSides (browser.GetOperations().GetFileIo(), image, mazeSides);
         session.SetMazeSides (mazeSides);
@@ -339,9 +350,12 @@ void ExplorerProperties::ShowWizardryCharacters()
 
     {
         ImageRosterTarget  target (browser.GetOperations(), image, entryPath, entries[0].catalogIndex);
-        std::wstring       title = std::format (L"Characters on {}:{}", TextEncoding::NarrowToWide (volume), fileName);
+        std::wstring       title = std::format (L"{} on {}:{}", isSlots ? L"Saved games" : L"Characters", TextEncoding::NarrowToWide (volume), fileName);
 
-        if (WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target))
+        isWritten = isSlots ? WizardrySlotDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, slots, target)
+                            : WizardryCharacterDialog::Show (m_context.window.GetHwnd(), m_context.theme, title, session, target);
+
+        if (isWritten)
         {
             browser.RefreshKeepingSelection();
             m_context.listPane.FillList();

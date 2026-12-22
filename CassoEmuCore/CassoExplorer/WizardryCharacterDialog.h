@@ -37,7 +37,7 @@ public:
         AppleFilePropertiesPanel  * spells     = nullptr;
         AppleFilePropertiesPanel  * abilities  = nullptr;
         AppleFilePropertiesPanel  * location   = nullptr;
-        IDxuiControl              * grid       = nullptr;
+        IDxuiControl              * grid       = nullptr;   // the spell grid, or none
     };
 
     void     Init               (const Parts & parts);

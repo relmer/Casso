@@ -230,7 +230,7 @@ bool WizardryCharacterPanel::OnMouse (const DxuiMouseEvent & ev)
         m_onMouse (ev);
     }
 
-    if (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave)
+    if (m_parts.grid != nullptr && (ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Leave))
     {
         taken = m_parts.grid->OnMouse (ev);
         IGNORE_RETURN_VALUE (taken, false);

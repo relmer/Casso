@@ -561,8 +561,9 @@ void ExplorerPreviewManager::FillContent()
     if (roster)
     {
         std::wstring  block = m_context.commandManager.GetEditCharactersBlock();
+        std::wstring  tip   = preview.rosterIsSlots ? L"Edit the saved games on the disk" : L"Edit the characters on the disk";
 
-        m_context.commands.SetTip (CassoExplorerCommands::kEditCharacters, block.empty() ? std::wstring (L"Edit the characters on the disk") : block);
+        m_context.commands.SetTip (CassoExplorerCommands::kEditCharacters, block.empty() ? tip : block);
     }
 
     if (mode != m_barMode || !m_isBarBuilt || m_isBarExpanded != IsExpanded())

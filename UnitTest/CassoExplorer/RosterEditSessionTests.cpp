@@ -917,6 +917,7 @@ public:
         Assert::AreEqual (std::wstring (L"Characters can be edited only on a disk image."), RosterEditSession::GetEditBlockReason (true,  false, true,  3));
         Assert::AreEqual (std::wstring (L"The disk is write-protected."),                    RosterEditSession::GetEditBlockReason (true,  true,  false, 3));
         Assert::AreEqual (std::wstring (L"The disk has no characters."),                     RosterEditSession::GetEditBlockReason (true,  false, false, 0));
+        Assert::AreEqual (std::wstring (L"The disk has no saved games."),                    RosterEditSession::GetEditBlockReason (true,  false, false, 0, true));
         Assert::IsTrue   (RosterEditSession::GetEditBlockReason (true, false, false, 3).empty());
     }
 

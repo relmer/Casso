@@ -16,7 +16,8 @@ class IDxuiTheme;
 //
 //  The Join party dialog's content: the list of parties at the left with a
 //  line under it, and the map of the selected party's level at the right,
-//  or a line of text with no map.
+//  or a line of text with no map. Without the text's label, the list has
+//  the whole width, as in the dialog that copies a saved game.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +36,7 @@ public:
     void     SetOnChildPressed (std::function<void (IDxuiControl *)> fn) { m_onPressed = std::move (fn); }
     void     SetOnListKey      (std::function<bool (WPARAM)> fn) { m_onListKey = std::move (fn); }
     void     SetOnMouse        (std::function<void (const DxuiMouseEvent &)> fn) { m_onMouse = std::move (fn); }
+    void     SetAccessKey      (WPARAM vk) { m_accessKey = vk; }
 
     //  The map, or none for a paragraph with no picture.
     void     SetMap            (Paragraph && map);
@@ -57,11 +59,12 @@ public:
 private:
     void  PaintMap (IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
 
-    Parts                                           m_parts;
-    DxuiTextPicture                                 m_picture;
-    DxuiPictureMap                                  m_ping;
-    RECT                                            m_mapPlace = {};
-    DxuiDpiScaler                                   m_scaler;
+    Parts            m_parts;
+    DxuiTextPicture  m_picture;
+    DxuiPictureMap   m_ping;
+    RECT             m_mapPlace  = {};
+    DxuiDpiScaler    m_scaler;
+    WPARAM           m_accessKey = 'P';
     std::function<void (IDxuiControl *)>            m_onPressed;
     std::function<bool (WPARAM)>                    m_onListKey;
     std::function<void (const DxuiMouseEvent &)>    m_onMouse;
