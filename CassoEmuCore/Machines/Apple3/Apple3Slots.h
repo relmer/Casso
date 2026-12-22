@@ -6,6 +6,7 @@
 #include "Debugger/IDiagnosticsProvider.h"
 
 class Apple3SystemVias;
+class IPseudoDmaCard;
 class MemoryBus;
 class MemoryDevice;
 
@@ -52,6 +53,10 @@ public:
     void   Write              (Word address, Byte value);
     bool   IsSlotAddress      (Word address) const;
 
+    //  The card of the selected slot, when it takes part in the ROM's block
+    //  transfer; null otherwise.
+    IPseudoDmaCard  * GetSelectedDmaCard () const;
+
     HRESULT  SaveState (StateWriter & writer) const override;
     HRESULT  LoadState (StateReader & reader) override;
 
@@ -64,9 +69,10 @@ private:
     int             GetSlotOf          (Word address) const;
     MemoryDevice  * GetCardFor         (Word address);
 
-    MemoryBus                              & m_bus;
-    Apple3SystemVias                       & m_vias;
-    std::array<MemoryDevice *, kSlotCount>   m_cards    = {};
-    std::array<bool, kSlotCount>             m_requests = {};
-    int                                      m_selected = 0;      // 0 for none
+    MemoryBus                                & m_bus;
+    Apple3SystemVias                         & m_vias;
+    std::array<MemoryDevice *, kSlotCount>     m_cards    = {};
+    std::array<IPseudoDmaCard *, kSlotCount>   m_dmaCards = {};
+    std::array<bool, kSlotCount>               m_requests = {};
+    int                                        m_selected = 0;      // 0 for none
 };

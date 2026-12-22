@@ -170,4 +170,70 @@ public:
             Assert::AreEqual ((int) Apple3ProFileCard::kStatusIdle, (int) (rig.card.Read (kStatus) & 0x80));
         }
     }
+
+
+    //  CRW is the direction of the ROM's block transfer: high writes RAM.
+    TEST_METHOD (CrwLine_SetsTheTransferDirection)
+    {
+        Rig  rig (k5Mb);
+
+
+
+        Assert::IsFalse (rig.card.IsDmaToMemory());
+
+        (void) rig.card.Read (kPage + Apple3ProFileCard::kCrwHigh);
+        Assert::IsTrue  (rig.card.IsDmaToMemory());
+
+        (void) rig.card.Read (kPage + Apple3ProFileCard::kCrwLow);
+        Assert::IsFalse (rig.card.IsDmaToMemory());
+    }
+
+
+    //  The transfer's bytes and the data registers' bytes are one stream, and
+    //  a block can be split between them at any point.
+    TEST_METHOD (TransferredBytes_AreTheDataRegistersStream)
+    {
+        constexpr size_t    kSingle = 100;
+        constexpr uint32_t  kTarget = 9;
+        Rig                 rig (k5Mb);
+
+
+
+        Assert::AreEqual (ProFileDrive::kStateCommand, rig.Handshake());
+        rig.SendCommand (2, kTarget);
+        Assert::AreEqual (ProFileDrive::kStateWrite, rig.Handshake());
+
+        for (size_t i = 0; i < kBlock; i++)
+        {
+            if (i < kSingle)
+            {
+                rig.card.Write (kDataOut, (Byte) i);
+            }
+            else
+            {
+                rig.card.WriteDmaByte ((Byte) i);
+            }
+        }
+
+        Assert::AreEqual (ProFileDrive::kStateWritten, rig.Handshake());
+
+        for (size_t i = 0; i < kBlock; i++)
+        {
+            Assert::AreEqual ((Byte) i, rig.io.files["p.po"][kTarget * kBlock + i]);
+        }
+
+        Assert::AreEqual (ProFileDrive::kStateCommand, rig.Handshake());
+        rig.SendCommand (0, kTarget);
+        Assert::AreEqual (ProFileDrive::kStateRead, rig.Handshake());
+
+        for (int i = 0; i < 4; i++)
+        {
+            Assert::AreEqual ((Byte) 0, rig.card.Read (kDataIn));
+        }
+
+        for (size_t i = 0; i < kBlock; i++)
+        {
+            Assert::AreEqual ((Byte) i, (i < kSingle) ? rig.card.Read (kDataIn) : rig.card.ReadDmaByte());
+        }
+    }
 };

@@ -8,6 +8,7 @@
 #include "Apple3IoSpace.h"
 #include "Apple3Keyboard.h"
 #include "Apple3Mmu.h"
+#include "Apple3PseudoDma.h"
 #include "Apple3Slots.h"
 #include "Apple3Sound.h"
 #include "Apple3SystemVias.h"
@@ -112,6 +113,7 @@ private:
     Apple3Mmu               m_mmu;
     Apple3SystemVias        m_vias;
     Apple3Slots             m_slots;
+    Apple3PseudoDma         m_pseudoDma;
     Apple3TimeBase          m_timeBase;
     Apple3CharacterSet      m_characterSet;
     Apple3Video             m_video;
