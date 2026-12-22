@@ -2,7 +2,7 @@
 
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
-#include "Config/DebuggerSettings.h"
+#include "Config/HistorySettings.h"
 #include "Debugger/Reverse/ReverseHost.h"
 #include "Shell/DebugEventLogs.h"
 #include "Shell/LiveCallRecord.h"
@@ -92,8 +92,8 @@ namespace DebuggerClosedCostTests
         explicit Rig (Config config) :
             machine ("Apple2e", TestMachine::Slots::Empty)
         {
-            DebuggerSettings  settings;
-            HRESULT           hr = S_OK;
+            HistorySettings  settings;
+            HRESULT          hr = S_OK;
 
 
 
@@ -102,7 +102,7 @@ namespace DebuggerClosedCostTests
             if (config == Config::HistoryOn)
             {
                 history = std::make_unique<ReverseHost> (machine);
-                hr      = history->StartRecording (ReverseHost::MakeSettings (settings.reverseBudgetMb, settings.reverseIntervalFrames));
+                hr      = history->StartRecording (ReverseHost::MakeSettings (settings.budgetMb, static_cast<int> (KeyframeSettings::kDefaultFrames)));
                 AssertSucceeded (hr, L"StartRecording");
 
                 calls = std::make_unique<LiveCallRecord> (machine);
