@@ -118,7 +118,11 @@ change, so its real figures are from the "before" column.
 - The //c Plus's guest-time block write is 11% below the real one. The cause
   isn't known.
 
-## The targets of SC-004
+## The first targets of SC-004
+
+The first draft of SC-004 had 50% targets. The owner restated it on 2026-12-22 as
+no machine slower, and a //c Plus and a IIgs faster. The table has the results
+against the first targets.
 
 | Target | Result |
 |---|---|

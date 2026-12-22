@@ -83,8 +83,7 @@ not open.
   the header and EOR checks are retained. The Apple's stream to the PC is not
   escaped, since the PC times it in real time. Escaping applies only to the
   program, not to the shim.
-- Q: What does the Apple do once the PC is silent? → A: The status row reads "PC not
-  answering", the wait continues, and Escape is accepted. A heartbeat
+- Q: What does the Apple do once the PC is silent? → A: The status row reads "CassoLink: No reply", the wait continues, and Escape is accepted. A heartbeat
   or any packet clears the state. Silence never ends an operation by itself;
   the PC chooses when to resend or report a fault.
 - Q: How are "20 missed heartbeats" measured without a clock? → A: The
@@ -183,8 +182,7 @@ an operation or a Full Send.
 **Acceptance Scenarios**:
 
 1. **Given** the Apple waiting for the PC, **When** heartbeats stop, **Then**
-   about a second later (PC time on a 1 MHz Apple) the status row reads "PC
-   not answering", and Escape ends the wait.
+   about a second later (PC time on a 1 MHz Apple) the status row reads "CassoLink: No reply", and Escape ends the wait.
 2. **Given** a Full Send in progress, **When** the PC closes, **Then** after
    about five seconds of silence the drive motor stops and the session screen
    reads that the send ended incomplete. Escape returns to the standard screen,
@@ -350,13 +348,14 @@ read a disk. Repeat with the typed and audio bootstraps.
   at 230,400 in the "after" column if the trial in research R13 succeeds,
   Uthernet II, MAME unthrottled, and the owner's
   real //c.
-- **SC-004**: On a //c Plus or Casso at Maximum, whole-disk reads are at least
-  50% faster than before. On a IIgs, block transfers with no 5.25 drive motor on
-  are at least 50% faster, and whole-disk reads of a 5.25 disk are no slower. On
-  a 1 MHz Apple, reads are no slower.
+- **SC-004**: No machine is slower than before, and a //c Plus and a IIgs are
+  faster. Measured on 2026-12-22 (`throughput.md`): //c Plus reads 14 to 15%
+  faster and writes 10 to 25% faster, and a IIgs 800K read 35% faster in MAME.
+  The first draft's 50% figure was a guess. The line rate and the disk's
+  rotation set a floor that the CPU's speed doesn't move: a 5.25 read at
+  115,200 baud takes about 20 s of rotations and line time.
 - **SC-005**: A CassoLink disk saved before this change connects and works.
-- **SC-006**: With the PC closed mid-operation, the Apple status row reads "PC not
-  answering" within 2 s on a 1 MHz Apple, and Escape returns to the standard
+- **SC-006**: With the PC closed mid-operation, the Apple status row reads "CassoLink: No reply" within 2 s on a 1 MHz Apple, and Escape returns to the standard
   screen. On the standard screen, with no operation, Escape ends CassoLink.
 
 ## Assumptions
