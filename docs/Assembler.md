@@ -766,11 +766,22 @@ Casso writes the finished program.
 | `--flat` | Write a full 64KB image with the bytes at their load address, padded with `$FF`. |
 | `--disk`, `--as`, `--type`, `--startup`, `--on-change` | Write the output into a disk image, as for the other dialects. |
 
+These options change the listing, the warnings and the checks, as in `ca65`:
+
+| Option | Long form | Meaning |
+|---|---|---|
+| `-S` | `--segment-list` | Add segments and offsets to the listing. |
+| `-x` | `--expand-macros` | List the macro lines that produce bytes. Use it twice to list every line. |
+| | `--list-bytes <count>` | List at most this many bytes for a line: 4 to 255, or 0 for all. Default: 12. |
+| | `--pagelength <lines>` | Start a new page in the listing after this many lines: 32 to 127, or -1 for one page. |
+| `-W <level>` | | Set the warning level: 0 for the important ones only, 1 (the default), or 2 for all. |
+| | `--warn-align-waste` | Warn about the bytes `.align` adds. |
+| | `--relax-checks` | Allow an address that may not fit its operand, a branch to another file or segment, and a `JMP` pointer that crosses a page. |
+
 These `ca65` options are accepted and have no effect, so a build script that
-has them works: `-g` (`--debug-info`), `-d` (`--debug`), `-s` (`--smart`),
-`-S` (`--segment-list`), `-x` (`--expand-macros`), `-W <level>`, `-mm near`
-(`--memory-model`), `--color`, `--large-alignment`, `--list-bytes`,
-`--no-utf8`, `--pagelength`, `--relax-checks`, and `--warn-align-waste`.
+has them works: `-s` (`--smart`), `-mm near` (`--memory-model`),
+`--color auto`, `--color off`, `--large-alignment`, and `--no-utf8`. `-d`
+(`--debug`) and `--color on` are errors.
 
 `--create-dep` and `--create-full-dep` are errors, because Casso doesn't write
 dependency files. So is a target other than the three in the table.
@@ -785,8 +796,8 @@ dependency files. So is a target other than the three in the table.
 - Every `.if` form, `.assert`, `.error`, `.warning`, and `.out`.
 - `.byte`, `.word`, `.addr`, `.dbyt`, `.dword`, `.faraddr`, `.asciiz`, `.res`,
   `.align`, `.incbin`, and `.charmap`.
-- `.feature`, and the `generic`, `longbranch`, `apple2`, and `cpu` packages of
-  `.macpack`.
+- `.feature`, and the `generic`, `longbranch`, `apple2`, `module`, and `cpu`
+  packages of `.macpack`.
 - `.export`, `.global`, and `.globalzp`. Every symbol is in one source, so
   `.export` changes nothing in the output.
 - `.import`, when nothing uses the imported symbol.
@@ -808,7 +819,7 @@ Each of these gets an error, and one run reports all of them.
 |---|---|---|
 | `.setcpu "65816"` | A processor other than the 6502, 65SC02, and 65C02 | |
 | `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | |
-| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, and `cpu` | Include a file that defines the macros |
+| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, `module`, and `cpu` | Include a file that defines the macros |
 
 The errors come from the table in `CassoCore/Ca65SubsetBoundary.cpp`. A row
 added there needs a row here.

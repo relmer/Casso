@@ -68,5 +68,4 @@ private:
     Ca65DataDirectives  m_data;
     Ca65Structs         m_structs;
     Ca65Directives      m_directives;
-    int                 m_listingLine = -1;
 };

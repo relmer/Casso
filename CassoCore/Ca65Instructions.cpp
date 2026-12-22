@@ -622,7 +622,7 @@ void Ca65Instructions::CheckLowByte (const std::string & mnemonic, const Operand
         operand.expr->left->symbol->Resolve().addressSize != Ca65AddressSize::ZeroPage)
     {
         m_context.diagnostics.AddWarning (m_context.tokens.Current().position,
-                                          "This reads zero page at one byte of an address. For the byte itself, write # before it");
+                                          "This reads zero page at one byte of an address. For the byte itself, write # before it", 1);
     }
 }
 
@@ -635,6 +635,7 @@ void Ca65Instructions::CheckLowByte (const std::string & mnemonic, const Operand
 //  Ca65Instructions::CheckIndirectJump
 //
 //  The 6502 reads the wrong high byte when the pointer is at the end of a page.
+//  --relax-checks turns the check off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -645,6 +646,11 @@ void Ca65Instructions::CheckIndirectJump (const Ca65Expr::Ptr & target)
 
 
 
+    if (m_context.options.ca65.relaxChecks)
+    {
+        return;
+    }
+
     assertion.expr     = Ca65Expr::MakeBinary (Ca65ExprOp::NotEqual,
                                                Ca65Expr::MakeUnary (Ca65ExprOp::Byte0, target),
                                                Ca65Expr::MakeLiteral (kLastInPage));
@@ -653,5 +659,5 @@ void Ca65Instructions::CheckIndirectJump (const Ca65Expr::Ptr & target)
     assertion.isError       = true;
     assertion.position      = m_context.tokens.Current().position;
 
-    m_context.assertions.push_back (assertion);
+    m_context.AddAssertion (std::move (assertion));
 }

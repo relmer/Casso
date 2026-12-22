@@ -32,6 +32,7 @@ FileReadResult DefaultFileReader::ReadFile (const std::string & filename, const 
         ss << file.rdbuf();
         result.success  = true;
         result.contents = ss.str();
+        ReadFileFacts (fullPath, result.size, result.modified);
     }
     else
     {
@@ -67,6 +68,7 @@ FileReadResult DefaultFileReader::ReadBinaryFile (const std::string & filename, 
     {
         contents << file.rdbuf();
         result.contents = contents.str();
+        ReadFileFacts (fullPath, result.size, result.modified);
     }
     else
     {
@@ -74,6 +76,35 @@ FileReadResult DefaultFileReader::ReadBinaryFile (const std::string & filename, 
     }
 
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DefaultFileReader::ReadFileFacts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DefaultFileReader::ReadFileFacts (const std::string & path, uint32_t & size, uint32_t & modified)
+{
+    using namespace std::chrono;
+
+    std::error_code                  error;
+    std::filesystem::file_time_type  written = std::filesystem::last_write_time (path, error);
+
+
+
+    size     = 0;
+    modified = 0;
+
+    if (!error)
+    {
+        modified = (uint32_t) duration_cast<seconds> (clock_cast<system_clock> (written).time_since_epoch()).count();
+        size     = (uint32_t) std::filesystem::file_size (path, error);
+    }
 }
 
 

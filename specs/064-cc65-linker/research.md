@@ -191,12 +191,32 @@ Different:
 
 ## R-013 Options
 
-- **Decision**: `-g` writes debug info. `-W` filters warnings by ca65's
-  levels. `--relax-checks` turns off the checks ca65 turns off. `-x` and
-  `--list-bytes` change the listing. `-S`, `--pagelength` and
-  `--warn-align-waste` are implemented with the listing work if each is a
-  small change, and are errors otherwise.
+- **Decision**: `-g` writes debug info. `-W`, `--relax-checks`, `-x`,
+  `--list-bytes`, `-S`, `--pagelength` and `--warn-align-waste` do what
+  ca65's do. So do `.list`, `.listbytes`, `.pagelength` and `.debuginfo`.
 - **Rationale**: Spec FR-005 and FR-006.
+- **Warning levels**, compared with the real tool at each level:
+  - Level 0: `.warning`, a failed `.assert` with a warning action, a zero
+    page symbol defined after its use, and `--warn-align-waste`.
+  - Level 1: an export smaller than its symbol, a `#` operand that looks like
+    an address, a `.proc` without a name, the `addrsize` feature, a stack
+    left with entries, an unnamed label nothing refers to, and `.addrsize` of
+    a symbol whose size is not known.
+  - Level 2: a symbol that is defined or imported and not used.
+- **`--relax-checks`** turns off the check that an address fits its operand,
+  the same check for a branch to an import or another segment, and the check
+  of a `JMP` pointer at the end of a page. The range of a constant is
+  checked in both cases.
+- **A level that is not a number** is an error. ca65 reads it as 0.
+- **Accepted with no effect**: `-s` (65816 only), `--large-alignment` (the
+  condition for ca65's warning is never true), `--no-utf8`
+  (Casso's messages are ASCII), `--color auto` and `--color off` (Casso's
+  messages have no color).
+- **Errors**: `-d`, which prints ca65's internal expressions, and `--color on`.
+- **cl65**: `--warn-align-waste` and `--warnings-as-errors` are errors, as in
+  phase 7, because cl65 passes them to the linker too and Casso's `ld65` does
+  not have them. `-Wa,--warn-align-waste` works.
+- **`.dbg`** is accepted with no effect. It is for the C compiler's output.
 
 ## R-014 `6502X`
 
@@ -211,30 +231,34 @@ Found by comparing against the real assembler over the fixtures, cc65's
 
 - **Literal fragments**: Casso merges the literal bytes of one source line
   into one fragment. ca65 splits some of them.
-- **`.repeat` under `-g`**: the line of a statement in a `.repeat` body is
-  the `.repeat` line. ca65 uses the `.endrepeat` line, and it has fewer
-  expansion lines.
-- **`.define` under `-g`**: a reference through a `.define` has one more
-  expansion line than ca65's.
-- **Macro body lines that start with a parameter**: no macro line entry.
-- **The built-in macro packages**: the text is Casso's, so line numbers and
-  nesting depth of its lines differ under `-g`, and so do the rows of a
-  listing.
+- **The built-in macro packages**: the text is Casso's, so the rows of a
+  listing differ. The macros of `generic` and `longbranch` are at the lines
+  and columns of ca65's, so their debug info is the same. `apple2` has a
+  shorter macro, so the line numbers under `-g` differ.
 - **`.local` symbols under `-g`**: the label is `Start.0`. ca65 has
   `LOCAL-MACRO_SYMBOL-0000`, so the labels in `ld65 -Ln` output differ at the
-  same addresses.
-- **File scope under `-g`**: when nothing is in `CODE`, the size of the file
-  scope is the size of `DATA`. ca65 has the size of `BSS`.
-- **Address size under `-g`**: a symbol equal to one that is defined later is
-  absolute. ca65 has the size of the later symbol.
+  same addresses. Casso's name has the label in it, which is better in a
+  debugger.
 - **Assertions**: the expression is written folded. ca65 writes it as it is
-  in the source.
-- **Listing**: the row after the last line of a file has the program
-  counter of the last statement. ca65 has the program counter at the time
-  it reads the end of the file, which can be before the last value of the
-  last line. A file included inside `.repeat` or a macro is listed at a
-  deeper level than ca65's.
+  in the source. The linker calculates the same value.
+- **A line after a macro that includes a file**: ca65 has read the line after
+  the macro call by then, and its listing has a blank row in place of that
+  line. Casso lists the line.
+- **Order of the spans under `-g`**: ca65 numbers a span when its line ends.
+  Casso numbers the spans of one line after another, so the ids in a debug
+  file can differ. The lines, segments and offsets are the same.
 - **Listing header**: the first line is `CassoCli ca65`, not ca65's version.
+- **`-W 2`**: ca65 also reports each of its CPU constants that the source
+  does not use. Casso does not report those.
+- **Warnings in a macro**: the line is the one in the macro body, and a
+  warning is printed once. ca65 prints it for each use, with the line of the
+  use.
+
+These were different and are now the same: the lines of `.repeat` and
+`.define` expansions, macro lines that start with a parameter, the size of
+the file scope, the size of a symbol equal to one defined later, the program
+counter of the last row of a file, and the depth of a file included in a
+macro or `.repeat`.
 
 ## R-017 Linker behavior matched to ld65, and differences
 
@@ -285,8 +309,8 @@ Different:
   ld65 ends with an internal error when it writes one of those files.
 - In the map, a line of a built-in configuration has the configuration's
   title in place of a path, and the line numbers are those of Casso's text.
-- In an object file from Casso, an included file has the size and time 0, so
-  its `file` line in the debug file has them too.
+- In an object file from Casso, a macro package has the size of Casso's text
+  and the time 0.
 - With an overflow, ld65 writes the map before the error only when there is
   no failed assertion with an `error` action. Casso writes it in both cases.
 - ld65 ends with an internal error when a library in a group is not used and

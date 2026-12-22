@@ -7,6 +7,7 @@
 
 
 class Ca65Diagnostics;
+class Ca65LineInfos;
 
 
 
@@ -28,6 +29,10 @@ public:
 
     //  False when there are no more tokens.
     virtual bool  TryNext (Ca65Token & token) = 0;
+
+    //  True when the token that TryNext returned is the last one and the source
+    //  has ended.
+    virtual bool  IsDone  () const { return false; }
 };
 
 
@@ -66,15 +71,14 @@ public:
 //  Ca65TokenStream
 //
 //  One token at a time from the files being read and the expansions in
-//  progress. Expansions come before files, so a file included by a macro is
-//  read after the macro ends, as in ca65.
+//  progress. A file that a macro includes is read before the rest of the macro.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class Ca65TokenStream
 {
 public:
-    explicit Ca65TokenStream (Ca65Diagnostics & diagnostics);
+    Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos);
 
     void                 SetHooks       (ICa65TokenHooks * hooks) { m_hooks = hooks; }
 
@@ -83,11 +87,18 @@ public:
     void               Advance                 ();
     void               AdvanceWithoutFunctions ();
 
-    void         PushFile     (std::unique_ptr<Ca65Lexer> lexer);
-    void         PushTokens   (std::unique_ptr<ICa65TokenSource> source);
-    bool         IsExpanding  () const { return !m_expansions.empty(); }
-    size_t       GetFileDepth () const { return m_files.size(); }
-    std::string  GetDirectory () const;
+    void         PushFile          (std::unique_ptr<Ca65Lexer> lexer);
+    void         PushTokens        (std::unique_ptr<ICa65TokenSource> source);
+    size_t       GetFileDepth      () const { return m_files.size(); }
+    std::string  GetDirectory      () const;
+
+    //  True when the next token is from an expansion that the current file
+    //  started.
+    bool         IsExpanding       () const { return !m_expansions.empty(); }
+
+    //  The expansions in progress, with the ones that wait for the end of an
+    //  included file.
+    int          GetExpansionDepth () const { return m_expansionDepth; }
 
     //  Stops at the end of the current line, whatever follows in the source.
     void                 EndSource() { m_isEnded = true; }
@@ -121,14 +132,24 @@ private:
     //  with no end is an error before the memory is full.
     static constexpr size_t  kMaxExpanded = 2'000'000;
 
+    //  A file, and the expansions that go on after it.
+    struct OpenFile
+    {
+        std::unique_ptr<Ca65Lexer>                      lexer;
+        std::vector<std::unique_ptr<ICa65TokenSource>>  suspended;
+    };
+
     bool  TryNextExpanded ();
-    void  AdvanceInFile   ();
+    bool  TryNextInFile   ();
+    void  PopExpansion    ();
 
     Ca65Diagnostics                                 & m_diagnostics;
+    Ca65LineInfos                                   & m_lineInfos;
     ICa65TokenHooks                                 * m_hooks             = nullptr;
     Ca65Token                                         m_current;
-    std::vector<std::unique_ptr<Ca65Lexer>>           m_files;
+    std::vector<OpenFile>                             m_files;
     std::vector<std::unique_ptr<ICa65TokenSource>>    m_expansions;
+    int                                               m_expansionDepth    = 0;
     int                                               m_rawDepth          = 0;
     int                                               m_defineSuspensions = 0;
     bool                                              m_isEnded           = false;

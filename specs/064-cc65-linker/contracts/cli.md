@@ -16,7 +16,7 @@ As in 023's options commit, with these changes:
 | `-W <level>` | Warning level |
 | `--relax-checks` | Relax ca65's checks |
 | `-x`, `--expand-macros`, `--list-bytes <n>` | Change the listing |
-| `-S`, `--pagelength`, `--warn-align-waste` | As in ca65, or an error |
+| `-S`, `--pagelength`, `--warn-align-waste` | As in ca65 |
 | `--cpu 6502X` | Undocumented NMOS opcodes |
 | `--start-addr`, `--dos-bin`, `--flat`, `--disk` and the disk options | Removed. They are on `ld65` and `cl65` |
 

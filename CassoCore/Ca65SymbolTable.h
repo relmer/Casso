@@ -7,6 +7,8 @@
 
 
 class Ca65Diagnostics;
+class Ca65LineInfos;
+class Ca65Segments;
 
 
 
@@ -25,7 +27,7 @@ class Ca65Diagnostics;
 class Ca65SymbolTable
 {
 public:
-    explicit Ca65SymbolTable (Ca65Diagnostics & diagnostics);
+    Ca65SymbolTable (Ca65Diagnostics & diagnostics, const Ca65Segments & segments, Ca65LineInfos & lineInfos);
 
     Ca65Scope        & GetRoot    ()    { return *m_root; }
     Ca65Scope        & GetCurrent () { return *m_current; }
@@ -64,31 +66,36 @@ public:
     bool          TryDefine       (Ca65Symbol & symbol, const Definition & definition);
     void          AddReference    (Ca65Symbol & symbol, const Ca65Position & position);
 
-    void          Import          (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position);
-    void          Export          (Ca65Symbol & symbol, const Ca65Position & position);
+    //  A size is Unknown when the directive does not have one.
+    void          Import          (Ca65Symbol & symbol, Ca65AddressSize size, bool isForced, const Ca65Position & position);
+    void          Export          (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position);
+    bool          ExportCondes    (Ca65Symbol & symbol, const Ca65Position & position);
     void          MakeGlobal      (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position);
 
-    void  SetAutoImport     (bool isOn) { m_isAutoImport = isOn; }
+    //  Warns when an export is smaller than the symbol. An export without a
+    //  size gets the one of the symbol.
+    void          CheckExportSize (Ca65Symbol & symbol, const Ca65Position & position);
 
-    //  The line of the statement being assembled. Inside a macro it is the
-    //  line the macro was used on.
-    void  SetStatementLine  (int line) { m_statementLine = line; }
+    void  SetAutoImport     (bool isOn) { m_isAutoImport = isOn; }
     void  ResolveReferences ();
 
+    std::deque<Ca65Symbol>        & GetSymbols()       { return m_symbols; }
     const std::deque<Ca65Symbol>  & GetSymbols() const { return m_symbols; }
     const std::deque<Ca65Scope>   & GetScopes () const { return m_scopes; }
 
 private:
     Ca65Symbol  & AddSymbol        (const std::string & name, Ca65Scope * scope);
     void          ResolveReference (Ca65Symbol & symbol);
-    Ca65Position  AddStatement     (const Ca65Position & position) const;
+    void          ReportSize       (const Ca65Symbol & symbol, const Ca65Position & position);
+    bool          CanExport        (const Ca65Symbol & symbol, const Ca65Position & position);
 
     Ca65Diagnostics         & m_diagnostics;
+    const Ca65Segments      & m_segments;
+    Ca65LineInfos           & m_lineInfos;
     std::deque<Ca65Symbol>    m_symbols;
     std::deque<Ca65Scope>     m_scopes;
-    Ca65Scope               * m_root          = nullptr;
-    Ca65Scope               * m_current       = nullptr;
-    Ca65Symbol              * m_lastDefined   = nullptr;
-    bool                      m_isAutoImport  = false;
-    int                       m_statementLine = -1;
+    Ca65Scope               * m_root         = nullptr;
+    Ca65Scope               * m_current      = nullptr;
+    Ca65Symbol              * m_lastDefined  = nullptr;
+    bool                      m_isAutoImport = false;
 };

@@ -1,7 +1,8 @@
 #include "Pch.h"
 
 #include "Ca65MacroExpansion.h"
-#include "Ca65ConditionStack.h"
+#include "Ca65Context.h"
+#include "Cc65/Cc65Object.h"
 
 
 
@@ -13,21 +14,17 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65MacroExpansion::Ca65MacroExpansion (
-    Ca65MacroTable           & table,
-    Ca65ConditionStack       & conditions,
-    Ca65MacroTable::MacroPtr   macro,
-    Arguments                  arguments) :
-    m_table          (table),
-    m_conditions     (conditions),
+Ca65MacroExpansion::Ca65MacroExpansion (Ca65Context & context, Ca65MacroTable::MacroPtr macro, Arguments arguments) :
+    m_context        (context),
     m_macro          (std::move (macro)),
     m_arguments      (std::move (arguments)),
-    m_conditionDepth (conditions.GetDepth()),
+    m_conditionDepth (context.conditions.GetDepth()),
     m_givenCount     ((int32_t) m_arguments.size()),
-    m_firstLocal     (table.ReserveLocals (m_macro->locals.size()))
+    m_firstLocal     (context.macros.ReserveLocals (m_macro->locals.size()))
 {
     m_arguments.resize (std::max (m_arguments.size(), m_macro->parameters.size()));
-    m_table.Enter (*m_macro);
+    m_context.macros.Enter (*m_macro);
+    m_depth = m_context.macros.GetActiveCount();
 }
 
 
@@ -42,7 +39,28 @@ Ca65MacroExpansion::Ca65MacroExpansion (
 
 Ca65MacroExpansion::~Ca65MacroExpansion()
 {
-    m_table.Leave (*m_macro);
+    Finish();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65MacroExpansion::Finish
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65MacroExpansion::Finish()
+{
+    if (!m_isDone)
+    {
+        m_context.lineInfos.End (m_argumentLine);
+        m_context.lineInfos.End (m_line);
+        m_context.macros.Leave (*m_macro);
+        m_isDone = true;
+    }
 }
 
 
@@ -64,9 +82,9 @@ bool Ca65MacroExpansion::TryNext (Ca65Token & token)
 
 
 
-    if (m_table.TryTakeExit())
+    if (m_context.macros.TryTakeExit())
     {
-        m_conditions.CloseAbove (m_conditionDepth);
+        m_context.conditions.CloseAbove (m_conditionDepth);
         m_next     = m_macro->tokens.size();
         m_argument = nullptr;
         m_finalToken.reset();
@@ -74,52 +92,102 @@ bool Ca65MacroExpansion::TryNext (Ca65Token & token)
 
     while (!hasToken && (m_argument != nullptr || m_next < m_macro->tokens.size()))
     {
-        if (m_argument != nullptr)
-        {
-            hasToken = m_nextInArgument < m_argument->size();
-
-            if (hasToken)
-            {
-                token = (*m_argument)[m_nextInArgument];
-                m_nextInArgument++;
-            }
-            else
-            {
-                m_argument = nullptr;
-            }
-        }
-        else
-        {
-            token = m_macro->tokens[m_next];
-            m_next++;
-            hasToken = !token.Is (Ca65TokenKind::MacroParameter);
-
-            if (!hasToken)
-            {
-                m_argument       = &m_arguments[(size_t) token.value];
-                m_nextInArgument = 0;
-            }
-            else if (token.Is (Ca65Keyword::ParamCount))
-            {
-                token.kind    = Ca65TokenKind::Integer;
-                token.keyword = Ca65Keyword::None;
-                token.value   = m_givenCount;
-            }
-            else
-            {
-                RenameLocal (token);
-            }
-        }
+        hasToken = m_argument != nullptr ? TryNextInArgument (token) : TryNextInBody (token);
     }
 
     if (!hasToken && m_finalToken.has_value())
     {
-        token = *m_finalToken;
-        m_finalToken.reset();
+        token    = *m_finalToken;
         hasToken = true;
+        m_finalToken.reset();
+        Finish();
+    }
+    else if (!hasToken)
+    {
+        m_context.listing.EndMacro();
     }
 
     return hasToken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65MacroExpansion::TryNextInArgument
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65MacroExpansion::TryNextInArgument (Ca65Token & token)
+{
+    bool  hasToken = m_nextInArgument < m_argument->size();
+
+
+
+    m_context.lineInfos.End (m_argumentLine);
+    m_argumentLine = kNoLine;
+
+    if (hasToken)
+    {
+        token          = (*m_argument)[m_nextInArgument];
+        m_argumentLine = m_context.lineInfos.Start (token.position, Cc65Format::kLineMacroArgument, m_depth);
+        m_nextInArgument++;
+    }
+    else
+    {
+        m_argument = nullptr;
+    }
+
+    return hasToken;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65MacroExpansion::TryNextInBody
+//
+//  False for a parameter, whose argument is next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65MacroExpansion::TryNextInBody (Ca65Token & token)
+{
+    bool  isParameter = false;
+    bool  isLineStart = m_context.listing.AddExpandedLine (std::span (m_macro->tokens).subspan (m_next), m_context.tokens.GetExpansionDepth(),
+                                                           Ca65Listing::Expansion::Macro, m_isFirstLine);
+
+
+
+    token         = m_macro->tokens[m_next];
+    isParameter   = token.Is (Ca65TokenKind::MacroParameter);
+    m_isFirstLine = m_isFirstLine && !isLineStart;
+    m_next++;
+
+    m_context.lineInfos.End (m_line);
+    m_line = m_context.lineInfos.Start (token.position, Cc65Format::kLineMacro, m_depth);
+
+    if (isParameter)
+    {
+        m_argument       = &m_arguments[(size_t) token.value];
+        m_nextInArgument = 0;
+    }
+    else if (token.Is (Ca65Keyword::ParamCount))
+    {
+        token.kind    = Ca65TokenKind::Integer;
+        token.keyword = Ca65Keyword::None;
+        token.value   = m_givenCount;
+    }
+    else
+    {
+        RenameLocal (token);
+    }
+
+    return !isParameter;
 }
 
 

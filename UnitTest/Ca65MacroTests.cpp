@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ca65Fixture.h"
+#include "Cc65/Cc65ObjectReader.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -271,6 +273,106 @@ namespace Ca65MacroTests
                 "p later\n"
                 "later: .byte .def(q), .defined(zz), .blank(), .blank({x})\n",
                 "010201000100");
+        }
+
+
+
+        TEST_METHOD (ModuleMacpackStartsADriver)
+        {
+            Assert::AreEqual (std::string ("HEADER"), FindSegmentWithBytes (".macpack module\n module_header _drv\n .byte 1\n"));
+            Assert::AreEqual (std::string ("DATA"),   FindSegmentWithBytes ("DYN_DRV = 0\n.macpack module\n module_header _drv\n .byte 1\n"));
+
+            Assert::IsFalse (Ca65Fixture::AssembleObject (".macpack module\n module_header _drv\n .word _drv\n").success);
+            Assert::IsTrue  (Ca65Fixture::AssembleObject ("DYN_DRV = 0\n.macpack module\n module_header _drv\n .word _drv\n").success);
+        }
+
+
+
+        TEST_METHOD (CpuMacpackIsAWarning)
+        {
+            AssemblyResult  result = Ca65Fixture::AssembleObject (".macpack cpu\n .byte CPU_6502\n");
+
+
+
+            Assert::IsTrue (result.success);
+            Assert::AreEqual ((size_t) 1, result.warnings.size());
+        }
+
+
+
+        TEST_METHOD (AFileIsReadBeforeTheRestOfTheMacro)
+        {
+            AssemblerOptions  options = {};
+            MockFileReader    reader;
+
+
+
+            reader.files["one.inc"] = "foo: .byte 2\n";
+            options.fileReader      = &reader;
+
+            Ca65Fixture::AssertBytes (
+                ".macro add file\n"
+                ".proc bar\n"
+                " .byte 1\n"
+                " .include file\n"
+                " .byte 3\n"
+                ".endproc\n"
+                ".endmacro\n"
+                " add \"one.inc\"\n"
+                " .byte 4\n"
+                " .word bar::foo - bar\n",
+                "010203040100",
+                options);
+        }
+
+
+
+        TEST_METHOD (AFileIsReadInEachPassOfARepeat)
+        {
+            AssemblerOptions  options = {};
+            MockFileReader    reader;
+
+
+
+            reader.files["one.inc"] = " .byte 2\n";
+            options.fileReader      = &reader;
+
+            Ca65Fixture::AssertBytes (" .repeat 2, i\n .byte i\n .include \"one.inc\"\n .byte 3\n .endrepeat\n .byte 4\n", "00020301020304", options);
+        }
+
+
+
+        TEST_METHOD (AProcWithoutANameIsAScope)
+        {
+            AssemblyResult  result = Ca65Fixture::AssembleObject (" .proc\n nop\n .endscope\n");
+
+
+
+            Assert::IsTrue (result.success);
+            Assert::AreEqual ((size_t) 1, result.warnings.size());
+            Assert::IsFalse (Ca65Fixture::AssembleObject (" .proc\n nop\n .endproc\n").success);
+        }
+
+    private:
+
+        static std::string FindSegmentWithBytes (const std::string & source)
+        {
+            AssemblyResult  result = Ca65Fixture::AssembleObject (source);
+            Cc65Object      object;
+            std::string     error;
+            std::string     name;
+
+
+
+            Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
+            Assert::IsTrue (Cc65ObjectReader::TryRead (result.bytes, object, error));
+
+            for (const Cc65Section & section : object.sections)
+            {
+                name += section.size != 0 ? object.GetString (section.name) : std::string();
+            }
+
+            return name;
         }
     };
 }

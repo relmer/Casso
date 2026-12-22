@@ -19,7 +19,9 @@ public:
     static const std::string  * Find (const std::string & name);
 
 private:
+    static std::string  MakeCpu        ();
     static std::string  MakeGeneric    ();
     static std::string  MakeLongBranch ();
     static std::string  MakeApple2     ();
+    static std::string  MakeModule     ();
 };

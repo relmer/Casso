@@ -7,12 +7,19 @@
 
 
 
+class Ca65LineInfos;
+class Ca65Listing;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Ca65DataKind
 //
-//  The data directive a fragment came from, for the debug info. None for an
-//  instruction and for a directive that has no data type in ca65.
+//  The type of the bytes from a data directive, for the debug info. None for a
+//  directive that has no data type in ca65.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,8 +55,9 @@ struct Ca65Fragment
     uint32_t                  offset        = 0;    // in the segment
     std::optional<uint32_t>   originAddress;        // set under .org
     Ca65Position              position;
-    int                       listingLine   = -1;
-    Ca65DataKind              dataKind      = Ca65DataKind::None;
+    int                       lineSet       = -1;   // the lines it came from, in Ca65LineInfos
+    int                       listingRow    = -1;
+    uint32_t                  order         = 0;    // counts the fragments of all segments
 };
 
 
@@ -66,8 +74,8 @@ struct Ca65Fragment
 //  .org changes the program counter and nothing else. The bytes go on being
 //  added to the end of the segment.
 //
-//  The five standard segments always exist. A source that is assembled to an
-//  object file can add others.
+//  The five standard segments always exist, in the order ca65 writes them. A
+//  source can add others.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -76,8 +84,8 @@ class Ca65Segments
 public:
     static constexpr int  kCode          = 0;
     static constexpr int  kRoData        = 1;
-    static constexpr int  kData          = 2;
-    static constexpr int  kBss           = 3;
+    static constexpr int  kBss           = 2;
+    static constexpr int  kData          = 3;
     static constexpr int  kZeroPage      = 4;
     static constexpr int  kStandardCount = 5;
 
@@ -101,6 +109,10 @@ public:
     const Segment  & GetActive      () const { return Get (m_active); }
     int              GetActiveIndex () const { return m_active; }
 
+    //  The number of a segment in the object file, where the NULL segment is
+    //  after the standard ones.
+    static uint32_t  GetSection     (int index) { return (uint32_t) (index < kStandardCount ? index : index + 1); }
+
     //  Where a source line starts: the program counter, and whether it is an
     //  offset in a segment or an address set with .org.
     struct LineStart
@@ -109,11 +121,12 @@ public:
         bool      isRelocatable = true;
     };
 
-    const std::map<int, LineStart>  & GetLineStarts() const { return m_lineStarts; }
-    LineStart                         GetLineStart () const { return { GetProgramCounter(), IsRelocatable() }; }
+    LineStart  GetLineStart() const { return { GetProgramCounter(), IsRelocatable() }; }
 
-    //  The size of each segment, by index.
-    std::vector<uint32_t>  GetSizes() const;
+    //  The size of each segment, by index. The sizes only change when the count
+    //  of fragments does.
+    std::vector<uint32_t>  GetSizes         () const;
+    uint32_t               GetFragmentCount () const { return m_fragmentCount; }
 
     void  Use    (int index) { m_active = index; }
     void  Push   () { m_stack.push_back (m_active); }
@@ -126,15 +139,19 @@ public:
     Ca65Expr::Ptr  MakeProgramCounter () const;
 
     //  Where the next fragments come from in the source.
-    void              SetSource       (const Ca65Position & position, int listingLine);
-    void              SetDataKind     (Ca65DataKind kind) { m_dataKind = kind; }
+    void      SetSource    (const Ca65Position & position) { m_position = position; }
 
-    void              EmitBytes       (std::span<const Byte> bytes);
-    void              EmitByte        (Byte value) { EmitBytes ({ &value, 1 }); }
+    //  Connects the segments to the lines and the listing, which each fragment
+    //  is added to.
+    void      SetRecorders (Ca65LineInfos * lineInfos, Ca65Listing * listing);
+
+    void      EmitBytes    (std::span<const Byte> bytes);
+    void      EmitByte     (Byte value) { EmitBytes ({ &value, 1 }); }
     //  Without a value, the linker's configuration selects the fill byte.
-    void              EmitFill        (uint32_t count, std::optional<Byte> value);
-    void              EmitExpr        (const Ca65Expr::Ptr & expr, uint32_t size, bool isSigned);
-    void              Align           (uint32_t alignment, std::optional<Byte> fill);
+    void      EmitFill     (uint32_t count, std::optional<Byte> value);
+    void      EmitExpr     (const Ca65Expr::Ptr & expr, uint32_t size, bool isSigned);
+    //  Returns the number of bytes it added.
+    uint32_t  Align        (uint32_t alignment, std::optional<Byte> fill);
 
 private:
     const std::optional<uint32_t>  & GetOrigin    () const;
@@ -143,10 +160,10 @@ private:
 
     std::vector<Segment>     m_segments;
     std::vector<int>         m_stack;
-    int                      m_active      = kCode;
+    int                      m_active        = kCode;
     std::optional<uint32_t>  m_origin;
     Ca65Position             m_position;
-    int                      m_listingLine = -1;
-    Ca65DataKind             m_dataKind    = Ca65DataKind::None;
-    std::map<int, LineStart> m_lineStarts;      // by listing line
+    Ca65LineInfos          * m_lineInfos     = nullptr;
+    Ca65Listing            * m_listing       = nullptr;
+    uint32_t                 m_fragmentCount = 0;
 };

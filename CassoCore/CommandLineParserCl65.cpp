@@ -36,7 +36,7 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "",    "dos-bin",             "",                 Category::OutputFormat,  "Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to BLOAD" }, Cl65Use::Linker, "dos-bin" },
     { { "",    "flat",                "",                 Category::OutputFormat,  "Write a full 64KB image, with the program at its load address, padded with $FF" }, Cl65Use::Linker, "flat" },
     { { "l",   "listing",             "<file>",           Category::Listing,       "Write a listing to <file>" },                                              Cl65Use::Assembler, "l"               },
-    { { "",    "list-bytes",          "<count>",          Category::Listing,       "Accepted, with no effect" },                                               Cl65Use::Assembler, "list-bytes"      },
+    { { "",    "list-bytes",          "<count>",          Category::Listing,       "List at most this many bytes for a line: 4 to 255, or 0 for all (default: 12)" }, Cl65Use::Assembler, "list-bytes" },
     { { "g",   "debug-info",          "",                 Category::Debug,         "Add debug info to the object files" },                                     Cl65Use::Assembler, "g"               },
     { { "m",   "mapfile",             "<file>",           Category::Debug,         "Write a map of the modules, segments, and symbols" },                      Cl65Use::Linker,    "mapfile"         },
     { { "vm",  "",                    "",                 Category::Debug,         "Include empty segments and unused symbols in the map" },                   Cl65Use::Linker,    "vm"              },

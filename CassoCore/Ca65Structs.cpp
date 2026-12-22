@@ -122,11 +122,6 @@ int32_t Ca65Structs::ReadStruct (int32_t offset, bool isUnion)
 
     while (!tokens.Is (Ca65Keyword::EndStruct) && !tokens.Is (Ca65Keyword::EndUnion) && !tokens.Is (Ca65TokenKind::EndOfFile))
     {
-        if (!tokens.IsExpanding())
-        {
-            m_context.symbols.SetStatementLine (tokens.Current().position.line);
-        }
-
         if (tokens.TryAccept (Ca65TokenKind::EndOfLine) || (tokens.Is (Ca65TokenKind::Identifier) && TryExpandMacro()))
         {
             continue;
@@ -347,11 +342,6 @@ void Ca65Structs::ReadEnum()
 
     while (!tokens.Is (Ca65Keyword::EndEnum) && !tokens.Is (Ca65TokenKind::EndOfFile))
     {
-        if (!tokens.IsExpanding())
-        {
-            m_context.symbols.SetStatementLine (tokens.Current().position.line);
-        }
-
         if (tokens.TryAccept (Ca65TokenKind::EndOfLine) || m_conditionals.TryRun())
         {
             continue;

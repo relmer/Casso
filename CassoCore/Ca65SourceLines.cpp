@@ -41,3 +41,22 @@ const Ca65SourceLines::Line & Ca65SourceLines::Get (int index) const
 
     return isValid ? m_lines[(size_t) index] : s_kNoLine;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SourceLines::GetFileName
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Ca65SourceLines::GetFileName (const std::string & file)
+{
+    static constexpr const char  * kPackageExtension = ".mac";
+
+
+
+    return file.starts_with (kPackagePrefix) ? file.substr (kPackagePrefix.size()) + kPackageExtension : file;
+}

@@ -26,7 +26,9 @@ Ca65Checks::Ca65Checks (Ca65Context & context) :
 //
 //  Ca65Checks::CheckValue
 //
-//  An address does not fit in one byte, whatever its value turns out to be.
+//  An address does not fit in one byte, whatever its value turns out to be, and
+//  neither does the distance to one the linker sets. --relax-checks turns both
+//  off.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -36,8 +38,9 @@ void Ca65Checks::CheckValue (const Ca65Fragment & fragment, const Ca65ExprSummar
     int                 bits       = (int) fragment.size * kBitsPerByte;
     int64_t             low        = fragment.isSigned ? -(1LL << (bits - 1)) : 0;
     int64_t             high       = fragment.isSigned ? (1LL << (bits - 1)) - 1 : (1LL << bits) - 1;
+    bool                isChecked  = !m_context.options.ca65.relaxChecks;
     int                 needed     = (int) summary.addressSize - (int) Ca65AddressSize::Unknown;
-    bool                isTooWide  = !summary.IsConstant() && !fragment.isSigned && needed > (int) fragment.size;
+    bool                isTooWide  = isChecked && !summary.IsConstant() && needed > (int) fragment.size;
 
 
 
@@ -46,7 +49,12 @@ void Ca65Checks::CheckValue (const Ca65Fragment & fragment, const Ca65ExprSummar
         return;
     }
 
-    if (isTooWide)
+    if (isTooWide && fragment.isSigned)
+    {
+        m_context.diagnostics.AddError (fragment.position,
+            "The branch target is in another file or segment, so the distance is not known here. With --relax-checks, the linker checks it");
+    }
+    else if (isTooWide)
     {
         m_context.diagnostics.AddError (fragment.position, std::format (
             "This is a {}-byte address, and only {} {} here. Use < or > to take one byte of it",
@@ -82,7 +90,7 @@ void Ca65Checks::CheckGuesses()
         for (const Ca65Position & position : symbol.absoluteGuesses)
         {
             m_context.diagnostics.AddWarning (position, symbol.name +
-                " is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page");
+                " is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page", 0);
         }
     }
 }
@@ -104,6 +112,66 @@ void Ca65Checks::CheckSymbols()
         if (m_context.analyzer.IsCircular (symbol))
         {
             m_context.diagnostics.AddError (symbol.definedAt, "Symbol is defined in terms of itself: " + symbol.name);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Checks::ResolveSizes
+//
+//  A symbol that is equal to one defined later has no size until the end.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Checks::ResolveSizes()
+{
+    for (Ca65Symbol & symbol : m_context.symbols.GetSymbols())
+    {
+        if (symbol.definition == nullptr && symbol.isDefined && symbol.value != nullptr && symbol.addressSize == Ca65AddressSize::Unknown)
+        {
+            symbol.addressSize = m_context.analyzer.Analyze (*symbol.value).addressSize;
+            m_context.symbols.CheckExportSize (symbol, symbol.definedAt);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Checks::CheckUses
+//
+//  The constants Casso defines before the source are not reported.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Checks::CheckUses()
+{
+    constexpr int  kLevel = 2;
+
+
+
+    for (const Ca65Symbol & symbol : m_context.symbols.GetSymbols())
+    {
+        if (symbol.isReferenced || symbol.isBuiltIn || symbol.definition != nullptr)
+        {
+            continue;
+        }
+
+        if (symbol.isDefined)
+        {
+            m_context.diagnostics.AddWarning (symbol.definedAt, "Symbol is defined but never used: " + symbol.name, kLevel);
+        }
+        else if (symbol.isImported && !symbol.isForced)
+        {
+            m_context.diagnostics.AddWarning (symbol.definedAt, "Symbol is imported but never used: " + symbol.name, kLevel);
         }
     }
 }

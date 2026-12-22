@@ -319,20 +319,20 @@ namespace CliSwitchCoverageTests
               "--auto-import imports unresolved symbols" },
 
             { "ca65", "x", { "CassoCli", "ca65", "p.s", "-x" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "-x is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.expandMacros == 1; },
+              "-x lists the lines of macros" },
 
             { "ca65", "expand-macros", { "CassoCli", "ca65", "p.s", "--expand-macros" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--expand-macros is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.expandMacros == 1; },
+              "--expand-macros lists the lines of macros" },
 
             { "ca65", "S", { "CassoCli", "ca65", "p.s", "-S" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean && !o.hasLoadAddress; },
-              "-S is accepted, and is not an address" },
+              [] (const CommandLineOptions & o) { return o.ca65.listsSegments && !o.hasLoadAddress; },
+              "-S adds segments to the listing, and is not an address" },
 
             { "ca65", "segment-list", { "CassoCli", "ca65", "p.s", "--segment-list" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean && !o.hasLoadAddress; },
-              "--segment-list is accepted, and is not an address" },
+              [] (const CommandLineOptions & o) { return o.ca65.listsSegments && !o.hasLoadAddress; },
+              "--segment-list adds segments to the listing, and is not an address" },
 
             { "ca65", "g", { "CassoCli", "ca65", "p.s", "-g" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
@@ -359,8 +359,8 @@ namespace CliSwitchCoverageTests
               "--version prints the version" },
 
             { "ca65", "W", { "CassoCli", "ca65", "p.s", "-W", "2" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "-W is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.warningLevel == 2; },
+              "-W sets the warning level" },
 
             { "ca65", "mm", { "CassoCli", "ca65", "p.s", "-mm", "near" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
@@ -377,14 +377,6 @@ namespace CliSwitchCoverageTests
             { "ca65", "smart", { "CassoCli", "ca65", "p.s", "--smart" },
               [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
               "--smart is accepted" },
-
-            { "ca65", "d", { "CassoCli", "ca65", "p.s", "-d" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean && o.predefinedSymbols.empty(); },
-              "-d is debug mode, not a symbol definition" },
-
-            { "ca65", "debug", { "CassoCli", "ca65", "p.s", "--debug" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean && o.predefinedSymbols.empty(); },
-              "--debug is debug mode, not a symbol definition" },
 
             { "ca65", "verbose", { "CassoCli", "ca65", "p.s", "--verbose" },
               [] (const CommandLineOptions & o) { return o.verbose; },
@@ -419,8 +411,8 @@ namespace CliSwitchCoverageTests
               "--large-alignment is accepted" },
 
             { "ca65", "list-bytes", { "CassoCli", "ca65", "p.s", "--list-bytes", "8" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--list-bytes is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.listBytes == 8; },
+              "--list-bytes sets the bytes listed for a line" },
 
             { "ca65", "merge-scopes", { "CassoCli", "ca65", "p.s", "--merge-scopes" },
               [] (const CommandLineOptions & o) { return o.ca65.features == std::vector<std::string> { "merge_scopes" }; },
@@ -431,16 +423,16 @@ namespace CliSwitchCoverageTests
               "--no-utf8 is accepted" },
 
             { "ca65", "pagelength", { "CassoCli", "ca65", "p.s", "--pagelength", "60" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--pagelength is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.pageLength == 60; },
+              "--pagelength sets the lines on a page" },
 
             { "ca65", "relax-checks", { "CassoCli", "ca65", "p.s", "--relax-checks" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--relax-checks is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.relaxChecks; },
+              "--relax-checks turns off the checks" },
 
             { "ca65", "warn-align-waste", { "CassoCli", "ca65", "p.s", "--warn-align-waste" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict == CommandLineOptions::ParseVerdict::Clean; },
-              "--warn-align-waste is accepted" },
+              [] (const CommandLineOptions & o) { return o.ca65.warnAlignWaste; },
+              "--warn-align-waste turns on the warning" },
 
             { "ca65", "warnings-as-errors", { "CassoCli", "ca65", "p.s", "--warnings-as-errors" },
               [] (const CommandLineOptions & o) { return o.ca65.warningsAsErrors; },
@@ -1039,7 +1031,7 @@ namespace CliSwitchCoverageTests
               "--listing is read" },
 
             { "cl65", "list-bytes", { "CassoCli", "cl65", "p.s", "--list-bytes", "8" },
-              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused; },
+              [] (const CommandLineOptions & o) { return o.ca65.listBytes == 8; },
               "--list-bytes is read" },
 
             { "cl65", "g", { "CassoCli", "cl65", "p.s", "-g" },

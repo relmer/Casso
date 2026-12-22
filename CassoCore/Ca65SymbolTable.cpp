@@ -2,6 +2,7 @@
 
 #include "Ca65SymbolTable.h"
 #include "Ca65Diagnostics.h"
+#include "Ca65LineInfos.h"
 
 
 
@@ -13,8 +14,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65SymbolTable::Ca65SymbolTable (Ca65Diagnostics & diagnostics) :
-    m_diagnostics (diagnostics)
+Ca65SymbolTable::Ca65SymbolTable (Ca65Diagnostics & diagnostics, const Ca65Segments & segments, Ca65LineInfos & lineInfos) :
+    m_diagnostics (diagnostics),
+    m_segments    (segments),
+    m_lineInfos   (lineInfos)
 {
     m_scopes.emplace_back();
 
@@ -353,14 +356,22 @@ bool Ca65SymbolTable::TryDefine (Ca65Symbol & symbol, const Definition & definit
         symbol.value = definition.value;
     }
 
+    if (symbol.isGlobal)
+    {
+        symbol.definitionLines.clear();
+    }
+
     symbol.variableValue = definition.isVariable ? definition.value : nullptr;
-    symbol.addressSize = definition.addressSize;
-    symbol.isDefined   = true;
-    symbol.isLabel     = definition.isLabel;
-    symbol.isVariable  = definition.isVariable;
-    symbol.isExported  = symbol.isExported || symbol.isGlobal;
-    symbol.isGlobal    = false;
-    symbol.definedAt   = AddStatement (definition.position);
+    symbol.addressSize   = definition.addressSize;
+    symbol.isDefined     = true;
+    symbol.isLabel       = definition.isLabel;
+    symbol.isVariable    = definition.isVariable;
+    symbol.isExported    = symbol.isExported || symbol.isGlobal;
+    symbol.isGlobal      = false;
+    symbol.definedAt     = definition.position;
+    symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
+
+    CheckExportSize (symbol, definition.position);
 
     if (symbol.scope != nullptr && !isRedefinition)
     {
@@ -383,28 +394,8 @@ bool Ca65SymbolTable::TryDefine (Ca65Symbol & symbol, const Definition & definit
 void Ca65SymbolTable::AddReference (Ca65Symbol & symbol, const Ca65Position & position)
 {
     symbol.isReferenced = true;
-    symbol.references.push_back (AddStatement (position));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65SymbolTable::AddStatement
-//
-////////////////////////////////////////////////////////////////////////////////
-
-Ca65Position Ca65SymbolTable::AddStatement (const Ca65Position & position) const
-{
-    Ca65Position  result = position;
-
-
-
-    result.statement = m_statementLine;
-
-    return result;
+    symbol.references.push_back (position);
+    symbol.references.back().lineSet = m_lineInfos.GetFileLineSet();
 }
 
 
@@ -415,25 +406,54 @@ Ca65Position Ca65SymbolTable::AddStatement (const Ca65Position & position) const
 //
 //  Ca65SymbolTable::Import
 //
+//  Without a size, an import has the address size of the current segment. The
+//  lines of more than one .import or .global add up, as in ca65.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65SymbolTable::Import (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position)
+void Ca65SymbolTable::Import (Ca65Symbol & symbol, Ca65AddressSize size, bool isForced, const Ca65Position & position)
 {
+    Ca65AddressSize  used = size != Ca65AddressSize::Unknown ? size : m_segments.GetActive().addressSize;
+
+
+
     if (symbol.isDefined || symbol.isExported)
     {
         m_diagnostics.AddError (position, "Symbol is defined or exported here and cannot be imported: " + symbol.name);
         return;
     }
 
-    if ((symbol.isImported || symbol.isGlobal) && symbol.addressSize != size)
+    if (symbol.isImported && symbol.isForced != isForced)
     {
-        m_diagnostics.AddError (position, "Symbol was declared with another address size: " + symbol.name);
+        m_diagnostics.AddError (position, std::format ("Symbol was imported {} .forceimport: {}", symbol.isForced ? "with" : "without", symbol.name));
+    }
+
+    if ((symbol.isImported || symbol.isGlobal) && symbol.addressSize != used)
+    {
+        ReportSize (symbol, position);
     }
 
     symbol.isImported  = true;
+    symbol.isForced    = symbol.isForced || isForced;
     symbol.isGlobal    = false;
-    symbol.addressSize = size;
-    symbol.definedAt   = AddStatement (position);
+    symbol.addressSize = used;
+    symbol.definedAt   = position;
+    symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SymbolTable::ReportSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65SymbolTable::ReportSize (const Ca65Symbol & symbol, const Ca65Position & position)
+{
+    m_diagnostics.AddError (position, "Symbol was declared with another address size: " + symbol.name);
 }
 
 
@@ -444,9 +464,88 @@ void Ca65SymbolTable::Import (Ca65Symbol & symbol, Ca65AddressSize size, const C
 //
 //  Ca65SymbolTable::Export
 //
+//  A second .export before the definition needs the same size, and no size is
+//  not the same as the size of the symbol. After the definition, the last
+//  .export sets the size.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65SymbolTable::Export (Ca65Symbol & symbol, const Ca65Position & position)
+void Ca65SymbolTable::Export (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position)
+{
+    bool  isDeclared = symbol.isGlobal || (symbol.isExported && !symbol.isDefined);
+
+
+
+    if (!CanExport (symbol, position))
+    {
+        return;
+    }
+
+    if (isDeclared && symbol.exportSize != size)
+    {
+        ReportSize (symbol, position);
+    }
+
+    if (symbol.isGlobal)
+    {
+        symbol.definitionLines.clear();
+    }
+
+    symbol.exportSize = size;
+    symbol.isExported = true;
+    symbol.isGlobal   = false;
+
+    CheckExportSize (symbol, position);
+    AddReference    (symbol, position);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SymbolTable::ExportCondes
+//
+//  The export .condes adds. It has the size of the symbol, and an .export of
+//  the same symbol cannot have another size.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65SymbolTable::ExportCondes (Ca65Symbol & symbol, const Ca65Position & position)
+{
+    Ca65AddressSize  size       = symbol.isDefined ? symbol.addressSize : Ca65AddressSize::Unknown;
+    bool             canExport  = CanExport (symbol, position);
+
+
+
+    if (canExport)
+    {
+        if ((symbol.isExported || symbol.isGlobal) && symbol.exportSize != size)
+        {
+            ReportSize (symbol, position);
+        }
+
+        symbol.exportSize = size;
+        symbol.isExported = true;
+        symbol.isGlobal   = false;
+        AddReference (symbol, position);
+    }
+
+    return canExport;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SymbolTable::CanExport
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65SymbolTable::CanExport (const Ca65Symbol & symbol, const Ca65Position & position)
 {
     if (symbol.isImported)
     {
@@ -456,11 +555,39 @@ void Ca65SymbolTable::Export (Ca65Symbol & symbol, const Ca65Position & position
     {
         m_diagnostics.AddError (position, "A symbol set with .set cannot be exported: " + symbol.name);
     }
-    else
+
+    return !symbol.isImported && !symbol.isVariable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SymbolTable::CheckExportSize
+//
+//  Without a size, an export has the size of the symbol. A symbol whose size is
+//  not known yet is checked at the end of the assembly.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65SymbolTable::CheckExportSize (Ca65Symbol & symbol, const Ca65Position & position)
+{
+    if (!symbol.isExported || !symbol.isDefined)
     {
-        symbol.isExported = true;
-        symbol.isGlobal   = false;
-        AddReference (symbol, position);
+        return;
+    }
+
+    if (symbol.exportSize == Ca65AddressSize::Unknown)
+    {
+        symbol.exportSize = symbol.addressSize;
+    }
+    else if (symbol.addressSize > symbol.exportSize)
+    {
+        m_diagnostics.AddWarning (position, std::format ("Symbol is {} but is exported as {}: {}",
+                                                         Ca65Expr::DescribeSize (symbol.addressSize),
+                                                         Ca65Expr::DescribeSize (symbol.exportSize), symbol.name), 1);
     }
 }
 
@@ -473,25 +600,48 @@ void Ca65SymbolTable::Export (Ca65Symbol & symbol, const Ca65Position & position
 //  Ca65SymbolTable::MakeGlobal
 //
 //  .global is an export when the source defines the symbol and an import when it
-//  does not.
+//  does not. An import has the size of the current segment when none is given.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65SymbolTable::MakeGlobal (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position)
 {
+    Ca65AddressSize  importSize = size != Ca65AddressSize::Unknown ? size : m_segments.GetActive().addressSize;
+    bool             isGiven    = size != Ca65AddressSize::Unknown;
+
+
+
     if (symbol.isVariable)
     {
         m_diagnostics.AddError (position, "A symbol set with .set cannot be exported: " + symbol.name);
     }
+    else if (symbol.isImported)
+    {
+        if (symbol.addressSize != importSize)
+        {
+            ReportSize (symbol, position);
+        }
+    }
+    else if (symbol.isExported || symbol.isGlobal)
+    {
+        if ((isGiven || !symbol.isDefined) && symbol.exportSize != size)
+        {
+            ReportSize (symbol, position);
+        }
+    }
     else if (symbol.isDefined)
     {
+        symbol.exportSize = size;
         symbol.isExported = true;
+        CheckExportSize (symbol, position);
     }
-    else if (!symbol.isImported && !symbol.isExported && !symbol.isGlobal)
+    else
     {
         symbol.isGlobal    = true;
-        symbol.addressSize = size;
-        symbol.definedAt   = AddStatement (position);
+        symbol.addressSize = importSize;
+        symbol.exportSize  = size;
+        symbol.definedAt   = position;
+        symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
     }
 }
 
@@ -560,10 +710,20 @@ void Ca65SymbolTable::ResolveReference (Ca65Symbol & symbol)
 
     if (found != nullptr)
     {
-        symbol.definition   = found;
-        found->isExported   = found->isExported || symbol.isExported;
+        symbol.definition = found;
         found->isReferenced = true;
         found->references.insert (found->references.end(), symbol.references.begin(), symbol.references.end());
+
+        if (symbol.isExported && found->isImported)
+        {
+            m_diagnostics.AddError (symbol.references.front(), "Symbol is imported and cannot be exported: " + symbol.name);
+        }
+        else if (symbol.isExported && !found->isExported)
+        {
+            found->isExported = true;
+            found->exportSize = symbol.exportSize;
+            CheckExportSize (*found, found->definedAt);
+        }
     }
     else if (symbol.isExported)
     {
@@ -573,6 +733,7 @@ void Ca65SymbolTable::ResolveReference (Ca65Symbol & symbol)
     {
         symbol.isImported  = true;
         symbol.addressSize = Ca65AddressSize::Absolute;
+        symbol.definitionLines.push_back (m_lineInfos.GetActiveSet());
     }
     else
     {

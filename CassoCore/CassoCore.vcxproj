@@ -226,6 +226,7 @@
     <ClCompile Include="Ca65MacroPackages.cpp" />
     <ClCompile Include="Ca65MacroTable.cpp" />
     <ClCompile Include="Ca65Macros.cpp" />
+    <ClCompile Include="Ca65LineInfos.cpp" />
     <ClCompile Include="Ca65Listing.cpp" />
     <ClCompile Include="Ca65ObjectBuilder.cpp" />
     <ClCompile Include="Ca65ObjectDebugTables.cpp" />
@@ -377,6 +378,7 @@
     <ClInclude Include="Ca65MacroPackages.h" />
     <ClInclude Include="Ca65MacroTable.h" />
     <ClInclude Include="Ca65Macros.h" />
+    <ClInclude Include="Ca65LineInfos.h" />
     <ClInclude Include="Ca65Listing.h" />
     <ClInclude Include="Ca65ObjectBuilder.h" />
     <ClInclude Include="Ca65Processor.h" />

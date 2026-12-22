@@ -675,9 +675,11 @@ struct FileReadResult
 {
     //  False until a read says otherwise: a caller that checks this before
     //  the reader has run must see failure, not whatever was on the stack.
-    bool        success = false;
+    bool        success  = false;
     std::string contents;
     std::string error;
+    uint32_t    size     = 0;    // of the file, before any line endings are translated
+    uint32_t    modified = 0;    // seconds since the start of 1970
 };
 
 class FileReader
@@ -696,4 +698,7 @@ class DefaultFileReader : public FileReader
 public:
     FileReadResult ReadFile       (const std::string & filename, const std::string & baseDir) override;
     FileReadResult ReadBinaryFile (const std::string & filename, const std::string & baseDir) override;
+
+    //  Sets the size and the time. Both are zero for a file that is not there.
+    static void    ReadFileFacts  (const std::string & path, uint32_t & size, uint32_t & modified);
 };

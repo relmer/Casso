@@ -7,7 +7,7 @@
 
 
 
-class Ca65ConditionStack;
+struct Ca65Context;
 
 
 
@@ -26,23 +26,25 @@ class Ca65MacroExpansion : public ICa65TokenSource
 public:
     using Arguments = std::vector<std::vector<Ca65Token>>;
 
-    Ca65MacroExpansion (Ca65MacroTable           & table,
-                        Ca65ConditionStack       & conditions,
-                        Ca65MacroTable::MacroPtr   macro,
-                        Arguments                  arguments);
+    Ca65MacroExpansion (Ca65Context & context, Ca65MacroTable::MacroPtr macro, Arguments arguments);
     ~Ca65MacroExpansion() override;
 
     //  The token after the last argument of a .define macro has been read
-    //  already. It is returned after the body.
+    //  already. It is returned after the body, when the expansion has ended.
     void  SetFinalToken (const Ca65Token & token) { m_finalToken = token; }
 
     bool  TryNext       (Ca65Token & token) override;
+    bool  IsDone        () const override { return m_isDone; }
 
 private:
-    void  RenameLocal   (Ca65Token & token) const;
+    static constexpr int  kNoLine = -1;
 
-    Ca65MacroTable                & m_table;
-    Ca65ConditionStack            & m_conditions;
+    bool  TryNextInArgument (Ca65Token & token);
+    bool  TryNextInBody     (Ca65Token & token);
+    void  RenameLocal       (Ca65Token & token) const;
+    void  Finish            ();
+
+    Ca65Context                   & m_context;
     Ca65MacroTable::MacroPtr        m_macro;
     Arguments                       m_arguments;
     size_t                          m_conditionDepth = 0;
@@ -52,4 +54,9 @@ private:
     const std::vector<Ca65Token>  * m_argument       = nullptr;   // being replayed
     size_t                          m_nextInArgument = 0;
     std::optional<Ca65Token>        m_finalToken;
+    int                             m_depth          = 0;         // macros in progress, with this one
+    int                             m_line           = kNoLine;   // the active line of the body, in Ca65LineInfos
+    int                             m_argumentLine   = kNoLine;
+    bool                            m_isFirstLine    = true;
+    bool                            m_isDone         = false;
 };

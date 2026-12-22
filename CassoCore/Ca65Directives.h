@@ -41,6 +41,8 @@ public:
     void  SetOrigin();
 
 private:
+    static constexpr std::string_view  kAddressSizeFeature = "addrsize";
+
     enum class Linkage
     {
         Export,
@@ -62,7 +64,7 @@ private:
     void  AddScopeSpans     (Ca65Scope & scope);
     void  UseSegment        ();
     void  LinkSymbols       (Linkage linkage, bool isZeroPage);
-    void  ExportSymbol      (Ca65Symbol & symbol, const Ca65Position & position);
+    void  ExportSymbol      (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position);
     void  ForceImport       ();
     void  AddFileOption     ();
     void  AddCondes         (Ca65Keyword directive);
@@ -74,6 +76,9 @@ private:
     void  SetFeatures       ();
     void  SetLocalPrefix    ();
     bool  ReadSwitch        ();
+    void  SwitchListing     ();
+
+    uint32_t  ReadLimit     (int32_t low, int32_t high);
 
     Ca65Context     & m_context;
     Ca65ExprParser  & m_exprs;

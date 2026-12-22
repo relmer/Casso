@@ -17,7 +17,7 @@ struct Ca65Position
 {
     int  line      = -1;
     int  column    = 0;
-    int  statement = -1;    // the line of the statement, set where a symbol is defined or used
+    int  lineSet   = -1;    // a set of lines in Ca65LineInfos, where a symbol is defined or used
 };
 
 
@@ -48,6 +48,12 @@ public:
     int           Add      (const Line & line);
     const Line  & Get      (int index) const;
     int           GetCount () const { return (int) m_lines.size(); }
+
+    //  A macro package inside Casso has the file name ca65 has for it.
+    static std::string  GetFileName (const std::string & file);
+
+    //  What the `file` of a line in a macro package starts with.
+    static constexpr std::string_view  kPackagePrefix = ".macpack ";
 
 private:
     std::vector<Line>  m_lines;

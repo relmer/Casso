@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ca65Fixture.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -254,6 +255,279 @@ namespace Ca65OutputTests
 
             Assert::AreEqual ((size_t) 1, result.messages.size());
             Assert::AreEqual (std::string ("hello"), result.messages[0]);
+        }
+
+
+
+        TEST_METHOD (TheWarningLevelSelectsWarnings)
+        {
+            AssemblerOptions  options;
+            std::string       source = " .import unused\n .export big: zp\nbig = $1234\n:\n lda later\nlater = 5\n .warning \"look\"\n";
+
+
+
+            options.ca65.warningLevel = 0;
+            AssertWarnings (source, options, { 5, 7 });
+
+            options.ca65.warningLevel = 1;
+            AssertWarnings (source, options, { 3, 4, 5, 7 });
+            AssertWarnings (source, {},      { 3, 4, 5, 7 });
+
+            options.ca65.warningLevel = 2;
+            AssertWarnings (source, options, { 1, 3, 4, 5, 7 });
+        }
+
+
+
+        TEST_METHOD (AHiddenWarningIsNotAnError)
+        {
+            AssemblerOptions  options;
+            std::string       source = ":\n nop\n";
+
+
+
+            options.ca65.warningsAsErrors = true;
+            Assert::IsFalse (Ca65Fixture::AssembleObject (source, options).success);
+
+            options.ca65.warningLevel = 0;
+            Assert::IsTrue (Ca65Fixture::AssembleObject (source, options).success);
+        }
+
+
+
+        TEST_METHOD (UnusedSymbolsAreLevelTwoWarnings)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.warningLevel = 2;
+            AssertWarnings ("one = 1\ntwo = 2\n .export three = 3\n .byte one\n", options, { 2 });
+        }
+
+
+
+        TEST_METHOD (RelaxChecksAllowsAnAddressInOneByte)
+        {
+            AssertRelaxed (" .import there\n .byte there\n");
+            AssertRelaxed (" .import there\n lda #there\n");
+        }
+
+
+
+        TEST_METHOD (RelaxChecksAllowsABranchToAnotherFile)
+        {
+            AssertRelaxed (" .import there\n bne there\n");
+        }
+
+
+
+        TEST_METHOD (RelaxChecksAllowsAJmpPointerThatCrossesAPage)
+        {
+            AssertRelaxed (" jmp ($12FF)\n");
+        }
+
+
+
+        TEST_METHOD (RelaxChecksKeepsTheRangeOfAConstant)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.relaxChecks = true;
+            Assert::IsFalse (Ca65Fixture::AssembleObject (" .byte 300\n", options).success);
+        }
+
+
+
+        TEST_METHOD (AlignmentsCanBeWarnings)
+        {
+            AssemblerOptions  options;
+            std::string       source = " nop\n .align 4\n .align 4\n";
+            AssemblyResult    result;
+
+
+
+            AssertWarnings (source, options, {});
+
+            options.ca65.warnAlignWaste = true;
+            result                      = Ca65Fixture::AssembleObject (source, options);
+
+            Assert::AreEqual ((size_t) 1, result.warnings.size());
+            Assert::AreEqual (2, result.warnings[0].lineNumber);
+            Assert::AreEqual (std::string ("The alignment adds 3 bytes"), result.warnings[0].message);
+        }
+
+
+
+        TEST_METHOD (ExpandMacrosListsTheLinesOfAMacro)
+        {
+            AssemblerOptions  options;
+            std::string       source = ".macro two p1\n lda #p1\n.if 1\n.endif\n.endmacro\n two 7\n";
+
+
+
+            AssertRows (source, options, { "000000r 1  A9 07         two 7" });
+
+            options.ca65.expandMacros = 1;
+            AssertRows (source, options, { "000000r 1                two 7", "000000r 0  A9 07        >  lda #p1" });
+            Assert::AreEqual ((size_t) 0, CountRows (source, options, "> .IF 1"));
+
+            options.ca65.expandMacros = 2;
+            AssertRows (source, options, { "000000r 0  A9 07        >  lda #p1", "000002r 0               > .IF 1" });
+        }
+
+
+
+        TEST_METHOD (TheListingCanHaveMoreOrFewerBytes)
+        {
+            AssemblerOptions  options;
+            std::string       source = " .byte 1,2,3,4,5,6,7,8,9,10,11,12,13\n";
+
+
+
+            options.ca65.listBytes = 5;
+            AssertRows (source, options, { "000004r 1  05           " });
+
+            options.ca65.listBytes = 0;
+            AssertRows (source, options, { "000008r 1  09 0A 0B 0C  ", "00000Cr 1  0D           " });
+        }
+
+
+
+        TEST_METHOD (ListbytesChangesTheLinesAfterIt)
+        {
+            AssertRows (" .listbytes 4\n .byte 1,2,3,4,5\n .listbytes unlimited\n .res 13\n", {}, { "000005r 1                .listbytes unlimited", "000011r 1  xx           " });
+            Ca65Fixture::AssertError (" .listbytes 3\n", 1, "from 4 to 255");
+        }
+
+
+
+        TEST_METHOD (ListOffRemovesLines)
+        {
+            std::string  source = " .list off\n nop\n .list on\n rts\n";
+
+
+
+            AssertRows (source, {}, { "000000r 1                .list off", "000001r 1                .list on", "000001r 1  60            rts" });
+            Assert::AreEqual ((size_t) 0, CountRows (source, {}, "nop"));
+        }
+
+
+
+        TEST_METHOD (AnExtraListOffIsAnErrorInAListing)
+        {
+            AssemblerOptions  options;
+            std::string       source = " .list off\n .list off\n nop\n";
+
+
+
+            Assert::IsTrue (Ca65Fixture::AssembleObject (source, options).success);
+
+            options.generateListing = true;
+            Assert::IsFalse (Ca65Fixture::AssembleObject (source, options).success);
+        }
+
+
+
+        TEST_METHOD (TheListingCanHaveSegments)
+        {
+            AssemblerOptions  options;
+
+
+
+            options.ca65.listsSegments = true;
+            AssertRows (" nop\n .bss\n .res 1\n", options, { "00.000000r 1  EA            nop", "02.000000r 1  xx            .res 1", "Segment: 00 = CODE", "Segment: 02 = BSS" });
+        }
+
+
+
+        TEST_METHOD (TheListingCanHavePages)
+        {
+            AssemblerOptions  options;
+            AssemblyResult    result;
+            std::string       source;
+
+
+
+            for (int line = 0; line < 40; line++)
+            {
+                source += " nop\n";
+            }
+
+            options.generateListing = true;
+            result                  = Ca65Fixture::AssembleObject (source, options);
+            Assert::AreEqual ((size_t) 45, result.listingRows.size());
+
+            options.ca65.pageLength = 32;
+            result                  = Ca65Fixture::AssembleObject (source, options);
+            Assert::AreEqual ((size_t) 49, result.listingRows.size());
+            Assert::AreEqual (std::string ("\fCassoCli ca65"), result.listingRows[32]);
+
+            Assert::AreEqual ((size_t) 1, CountRows (" .pagelength 32\n" + source, {}, "\f"));
+            Ca65Fixture::AssertError (" .pagelength 128\n", 1, "from 32 to 127");
+        }
+
+    private:
+
+        //  The lines the warnings are on, in order.
+        static void AssertWarnings (const std::string & source, const AssemblerOptions & options, const std::vector<int> & lines)
+        {
+            AssemblyResult    result = Ca65Fixture::AssembleObject (source, options);
+            std::vector<int>  found;
+
+
+
+            Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
+
+            for (const AssemblyError & warning : result.warnings)
+            {
+                found.push_back (warning.lineNumber);
+            }
+
+            Assert::IsTrue (lines == found, TextEncoding::NarrowToWide (source).c_str());
+        }
+
+
+
+        //  An error that --relax-checks turns off.
+        static void AssertRelaxed (const std::string & source)
+        {
+            AssemblerOptions  options;
+
+
+
+            Assert::IsFalse (Ca65Fixture::AssembleObject (source, options).success);
+
+            options.ca65.relaxChecks = true;
+            Assert::IsTrue (Ca65Fixture::AssembleObject (source, options).success);
+        }
+
+
+
+        static size_t CountRows (const std::string & source, AssemblerOptions options, const std::string & text)
+        {
+            AssemblyResult  result;
+
+
+
+            options.generateListing = true;
+            result                  = Ca65Fixture::AssembleObject (source, options);
+
+            Assert::IsTrue (result.success, TextEncoding::NarrowToWide (Ca65Fixture::FormatErrors (result)).c_str());
+
+            return (size_t) std::ranges::count_if (result.listingRows, [&] (const std::string & row) { return row.find (text) != std::string::npos; });
+        }
+
+
+
+        static void AssertRows (const std::string & source, const AssemblerOptions & options, const std::vector<std::string> & rows)
+        {
+            for (const std::string & row : rows)
+            {
+                Assert::AreEqual ((size_t) 1, CountRows (source, options, row), TextEncoding::NarrowToWide (row).c_str());
+            }
         }
     };
 }

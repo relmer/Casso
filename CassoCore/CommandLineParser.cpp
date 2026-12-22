@@ -176,11 +176,11 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
     { "x",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::Listing, "",
-           "Accepted, with no effect: expand macros in the listing" },
+           "List the macro lines that produce bytes. Use it twice to list every line" },
     { "S",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::Listing, "",
-           "Accepted, with no effect: segment offsets in the listing" },
+           "Add segments and offsets to the listing" },
     { "g",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::Debug, "",
@@ -200,7 +200,7 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
     { "W",  CommandLineParser::ValueKind::Number,           CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::General, "<level>",
-           "Accepted, with no effect: set the warning level" },
+           "Set the warning level: 0 for the important ones only, 1 (the default), or 2 for all" },
     { "mm", CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::General, "<model>",
@@ -209,10 +209,6 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
            nullptr,
            CommandLineParser::FlagCategory::General, "",
            "Accepted, with no effect: smart mode is for the 65816" },
-    { "d",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
-           nullptr,
-           CommandLineParser::FlagCategory::General, "",
-           "Accepted, with no effect: debug mode" },
 };
 
 

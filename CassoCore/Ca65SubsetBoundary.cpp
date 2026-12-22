@@ -26,7 +26,7 @@ static constexpr Ca65BoundaryRow  s_kCa65Boundary[] =
     {
         Ca65Construct::MacroPackage,
         ".macpack",
-        "a macro package other than generic, longbranch, apple2, and cpu",
+        "a macro package other than generic, longbranch, apple2, module, and cpu",
         nullptr,
         "Include a file that defines the macros instead.",
     },

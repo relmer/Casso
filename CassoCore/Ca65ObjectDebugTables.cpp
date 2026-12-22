@@ -11,80 +11,30 @@
 //
 //  Ca65ObjectBuilder::AddLineSpans
 //
-//  Adds the bytes of each line in one segment to the line's info. With
-//  isExpansion, the lines are the ones inside a macro or a repeated block.
+//  Adds the bytes of each line to the line's info. The bytes of a data
+//  directive are a span with a type.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65ObjectBuilder::AddLineSpans (int segment, bool isExpansion)
+void Ca65ObjectBuilder::AddLineSpans()
 {
-    constexpr uint32_t  kExpansion = Cc65Format::kLineMacro | (1 << Cc65Format::kLineDepthShift);
-    uint32_t            lineType   = isExpansion ? kExpansion : Cc65Format::kLineAssembler;
-    uint32_t            section    = GetSection (segment);
-    LineRun             run;
-    int                 statement  = 0;
-    int                 line       = 0;
+    const std::vector<Ca65LineInfos::Info>  & infos = m_context.lineInfos.GetInfos();
+    size_t                                    index = 0;
 
 
 
-    for (const Ca65Fragment & fragment : m_context.segments.Get (segment).fragments)
+    for (index = 0; index < infos.size(); index++)
     {
-        statement = fragment.listingLine >= 0 ? fragment.listingLine : fragment.position.line;
-        line      = statement;
-
-        if (isExpansion)
+        for (const Ca65LineInfos::Span & span : infos[index].spans)
         {
-            line = fragment.position.line != statement ? fragment.position.line : LineRun::kNoLine;
+            m_object.lineInfos[GetLineInfo ((int) index)].spans.push_back (GetSpan (Ca65Segments::GetSection (span.segment), span.offset, span.size, 0));
         }
-
-        if (line != run.line || statement != run.statement || fragment.offset != run.offset + run.size)
-        {
-            AddLineSpan (run, lineType, section);
-
-            run.line      = line;
-            run.statement = statement;
-            run.offset    = fragment.offset;
-            run.size      = 0;
-            run.kind      = fragment.dataKind;
-        }
-
-        if (fragment.dataKind != run.kind)
-        {
-            run.kind = Ca65DataKind::None;
-        }
-
-        run.size += fragment.size;
     }
 
-    AddLineSpan (run, lineType, section);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65ObjectBuilder::AddLineSpan
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ca65ObjectBuilder::AddLineSpan (const LineRun & run, uint32_t lineType, uint32_t section)
-{
-    uint32_t  lineInfo = 0;
-    uint32_t  span     = 0;
-
-
-
-    if (run.line == LineRun::kNoLine || run.size == 0)
+    for (const Ca65LineInfos::TypedSpan & typed : m_context.lineInfos.GetTypedSpans())
     {
-        return;
+        GetSpan (Ca65Segments::GetSection (typed.span.segment), typed.span.offset, typed.span.size, GetSpanType (typed.kind, typed.span.size));
     }
-
-    lineInfo = GetLineInfo (run.line, lineType);
-    span     = GetSpan (section, run.offset, run.size, GetSpanType (run.kind, run.size));
-
-    m_object.lineInfos[lineInfo].spans.push_back (span);
 }
 
 
@@ -337,15 +287,15 @@ void Ca65ObjectBuilder::AddDebugSymbols()
 //
 //  Ca65ObjectBuilder::AddScopes
 //
-//  In the order the scopes were made, so a scope comes after its parent. A
-//  .scope with no name has the same name as in ca65's object.
+//  In the order the scopes were made, so a scope comes after its parent. One
+//  with no name has the same name as in ca65's object.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65ObjectBuilder::AddScopes()
 {
-    static constexpr std::string_view  kUnnamedPrefix = ".scope ";
-    uint32_t                           unnamed        = 0;
+    static constexpr std::string_view  kScopePrefix = ".scope ";
+    static constexpr std::string_view  kProcPrefix  = ".proc ";
 
 
 
@@ -365,9 +315,13 @@ void Ca65ObjectBuilder::AddScopes()
             added.lexicalLevel = m_object.scopes[added.parent].lexicalLevel + 1;
         }
 
-        if (name.starts_with (kUnnamedPrefix))
+        if (name.starts_with (kScopePrefix))
         {
-            name = std::format ("$anon-SCOPE-{:04}", ++unnamed);
+            name = std::format ("$anon-SCOPE-{:0>4}", name.substr (kScopePrefix.size()));
+        }
+        else if (name.starts_with (kProcPrefix))
+        {
+            name = std::format ("$anon-PROC-{:0>4}", name.substr (kProcPrefix.size()));
         }
 
         added.name = m_object.AddString (name);
@@ -444,7 +398,7 @@ void Ca65ObjectBuilder::AddScopeSpans (const Ca65Scope & scope, Cc65Scope & adde
 
     for (const Ca65ScopeSpan & span : spans)
     {
-        added.spans.push_back (GetSpan (GetSection (span.segment), span.offset, span.size, 0));
+        added.spans.push_back (GetSpan (Ca65Segments::GetSection (span.segment), span.offset, span.size, 0));
 
         if (span.segment == scope.startSegment || size == 0)
         {

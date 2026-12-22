@@ -2,6 +2,7 @@
 
 #include "Ca65TokenStream.h"
 #include "Ca65Diagnostics.h"
+#include "Ca65LineInfos.h"
 
 
 
@@ -13,8 +14,9 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics) :
-    m_diagnostics (diagnostics)
+Ca65TokenStream::Ca65TokenStream (Ca65Diagnostics & diagnostics, Ca65LineInfos & lineInfos) :
+    m_diagnostics (diagnostics),
+    m_lineInfos   (lineInfos)
 {
 }
 
@@ -60,6 +62,7 @@ void Ca65TokenStream::Advance()
 void Ca65TokenStream::AdvanceWithoutFunctions()
 {
     bool  isExpanded = false;
+    bool  isRead     = false;
 
 
 
@@ -72,9 +75,12 @@ void Ca65TokenStream::AdvanceWithoutFunctions()
         }
         else
         {
-            if (!TryNextExpanded())
+            isRead         = m_files.empty();
+            m_current.kind = isRead ? Ca65TokenKind::EndOfFile : m_current.kind;
+
+            while (!isRead)
             {
-                AdvanceInFile();
+                isRead = TryNextExpanded() || TryNextInFile();
             }
 
             isExpanded = m_current.Is (Ca65TokenKind::Identifier) && m_defineSuspensions == 0 &&
@@ -104,9 +110,9 @@ bool Ca65TokenStream::TryNextExpanded()
     {
         hasToken = m_expansions.back()->TryNext (m_current);
 
-        if (!hasToken)
+        if (!hasToken || m_expansions.back()->IsDone())
         {
-            m_expansions.pop_back();
+            PopExpansion();
         }
     }
 
@@ -115,7 +121,12 @@ bool Ca65TokenStream::TryNextExpanded()
     if (m_expandedCount > kMaxExpanded && !m_isEnded)
     {
         ReportHere ("The macros and .repeat blocks expand to too much source");
-        m_expansions.clear();
+
+        while (!m_expansions.empty())
+        {
+            PopExpansion();
+        }
+
         m_isEnded = true;
     }
 
@@ -128,39 +139,56 @@ bool Ca65TokenStream::TryNextExpanded()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65TokenStream::AdvanceInFile
-//
-//  At the end of an included file, reading goes on in the file that included
-//  it.
+//  Ca65TokenStream::PopExpansion
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65TokenStream::AdvanceInFile()
+void Ca65TokenStream::PopExpansion()
 {
-    bool  isDone = false;
+    m_expansions.pop_back();
+    m_expansionDepth--;
+}
 
 
 
-    m_current      = {};
-    m_current.kind = Ca65TokenKind::EndOfFile;
 
-    while (!isDone && !m_files.empty())
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65TokenStream::TryNextInFile
+//
+//  At the end of an included file, reading goes on where the file was
+//  included. False when that may be in an expansion.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65TokenStream::TryNextInFile()
+{
+    bool  isEnd = false;
+
+
+
+    m_current = m_files.back().lexer->Next();
+    isEnd     = m_current.Is (Ca65TokenKind::EndOfFile);
+
+    if (isEnd && m_hooks != nullptr)
     {
-        m_current = m_files.back()->Next();
-        isDone    = !m_current.Is (Ca65TokenKind::EndOfFile);
-
-        if (!isDone && m_hooks != nullptr)
-        {
-            m_hooks->OnEndOfFile (m_files.size());
-        }
-
-        isDone = isDone || m_files.size() == 1;
-
-        if (!isDone)
-        {
-            m_files.pop_back();
-        }
+        m_hooks->OnEndOfFile (m_files.size());
     }
+
+    if (isEnd && m_files.size() > 1)
+    {
+        m_expansions = std::move (m_files.back().suspended);
+        m_files.pop_back();
+        return false;
+    }
+
+    if (!isEnd)
+    {
+        m_lineInfos.SetFileLine (m_current.position);
+    }
+
+    return true;
 }
 
 
@@ -178,7 +206,8 @@ void Ca65TokenStream::AdvanceInFile()
 
 void Ca65TokenStream::PushFile (std::unique_ptr<Ca65Lexer> lexer)
 {
-    m_files.push_back (std::move (lexer));
+    m_files.push_back ({ std::move (lexer), std::move (m_expansions) });
+    m_expansions.clear();
     m_current.kind = Ca65TokenKind::EndOfLine;
 }
 
@@ -195,6 +224,7 @@ void Ca65TokenStream::PushFile (std::unique_ptr<Ca65Lexer> lexer)
 void Ca65TokenStream::PushTokens (std::unique_ptr<ICa65TokenSource> source)
 {
     m_expansions.push_back (std::move (source));
+    m_expansionDepth++;
 }
 
 
@@ -209,7 +239,7 @@ void Ca65TokenStream::PushTokens (std::unique_ptr<ICa65TokenSource> source)
 
 std::string Ca65TokenStream::GetDirectory() const
 {
-    return m_files.empty() ? std::string() : m_files.back()->GetDirectory();
+    return m_files.empty() ? std::string() : m_files.back().lexer->GetDirectory();
 }
 
 

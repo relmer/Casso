@@ -13,9 +13,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65Diagnostics::Ca65Diagnostics (const Ca65SourceLines & lines, WarningMode warningMode) :
-    m_lines       (lines),
-    m_warningMode (warningMode)
+Ca65Diagnostics::Ca65Diagnostics (const Ca65SourceLines & lines, WarningMode warningMode, int warningLevel) :
+    m_lines        (lines),
+    m_warningMode  (warningMode),
+    m_warningLevel (warningLevel)
 {
 }
 
@@ -49,8 +50,13 @@ void Ca65Diagnostics::AddError (const Ca65Position & position, const std::string
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Diagnostics::AddWarning (const Ca65Position & position, const std::string & message)
+void Ca65Diagnostics::AddWarning (const Ca65Position & position, const std::string & message, int level)
 {
+    if (level > m_warningLevel)
+    {
+        return;
+    }
+
     if (m_warningMode == WarningMode::FatalWarnings)
     {
         AddError (position, message);
@@ -94,24 +100,15 @@ void Ca65Diagnostics::AddRefusal (const Ca65Position & position, const Ca65Bound
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Diagnostics::Append (std::vector<Entry> & entries, const Entry & entry)
+void Ca65Diagnostics::Append (EntryList & list, const Entry & entry)
 {
-    bool  isRepeat = false;
+    bool  isNew = list.reported.insert ({ entry.position.line, entry.message }).second;
 
 
 
-    for (const Entry & existing : entries)
+    if (isNew)
     {
-        if (existing.position.line == entry.position.line && existing.message == entry.message)
-        {
-            isRepeat = true;
-            break;
-        }
-    }
-
-    if (!isRepeat)
-    {
-        entries.push_back (entry);
+        list.entries.push_back (entry);
     }
 }
 
@@ -178,7 +175,7 @@ std::vector<AssemblyError> Ca65Diagnostics::Convert (std::vector<Entry> entries)
 
 void Ca65Diagnostics::CopyTo (AssemblyResult & result) const
 {
-    result.errors   = Convert (m_errors);
-    result.warnings = Convert (m_warnings);
-    result.success  = m_errors.empty();
+    result.errors   = Convert (m_errors.entries);
+    result.warnings = Convert (m_warnings.entries);
+    result.success  = m_errors.entries.empty();
 }

@@ -489,7 +489,7 @@ void Ca65Macros::Expand (const Ca65MacroTable::MacroPtr & macro)
         tokens.SkipToEndOfLine();
     }
 
-    tokens.PushTokens (std::make_unique<Ca65MacroExpansion> (m_context.macros, m_context.conditions, macro, std::move (arguments)));
+    tokens.PushTokens (std::make_unique<Ca65MacroExpansion> (m_context, macro, std::move (arguments)));
 }
 
 
@@ -544,7 +544,7 @@ bool Ca65Macros::TryExpandText()
         }
     }
 
-    expansion = std::make_unique<Ca65MacroExpansion> (m_context.macros, m_context.conditions, macro, std::move (arguments));
+    expansion = std::make_unique<Ca65MacroExpansion> (m_context, macro, std::move (arguments));
     expansion->SetFinalToken (tokens.Current());
     tokens.PushTokens (std::move (expansion));
 
@@ -617,7 +617,7 @@ void Ca65Macros::Repeat()
 
         if (count > 0 && !body.empty())
         {
-            tokens.PushTokens (std::make_unique<Ca65TokenList> (std::move (body), count, counter));
+            tokens.PushTokens (std::make_unique<Ca65TokenList> (m_context, std::move (body), count, counter));
         }
     }
 

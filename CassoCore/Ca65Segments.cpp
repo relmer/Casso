@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ca65Segments.h"
+#include "Ca65LineInfos.h"
+#include "Ca65Listing.h"
 
 
 
@@ -17,8 +19,8 @@ Ca65Segments::Ca65Segments() :
 {
     m_segments[kCode].name            = "CODE";
     m_segments[kRoData].name          = "RODATA";
-    m_segments[kData].name            = "DATA";
     m_segments[kBss].name             = "BSS";
+    m_segments[kData].name            = "DATA";
     m_segments[kZeroPage].name        = "ZEROPAGE";
     m_segments[kZeroPage].addressSize = Ca65AddressSize::ZeroPage;
 }
@@ -194,20 +196,14 @@ Ca65Expr::Ptr Ca65Segments::MakeProgramCounter() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65Segments::SetSource
+//  Ca65Segments::SetRecorders
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Segments::SetSource (const Ca65Position & position, int listingLine)
+void Ca65Segments::SetRecorders (Ca65LineInfos * lineInfos, Ca65Listing * listing)
 {
-    m_position    = position;
-    m_listingLine = listingLine;
-    m_dataKind    = Ca65DataKind::None;
-
-    if (listingLine >= 0)
-    {
-        m_lineStarts.try_emplace (listingLine, GetLineStart());
-    }
+    m_lineInfos = lineInfos;
+    m_listing   = listing;
 }
 
 
@@ -254,8 +250,6 @@ Ca65Fragment Ca65Segments::MakeFragment (uint32_t size) const
     fragment.offset        = GetActive().size;
     fragment.originAddress = GetOrigin();
     fragment.position      = m_position;
-    fragment.listingLine   = m_listingLine;
-    fragment.dataKind      = m_dataKind;
 
     return fragment;
 }
@@ -276,6 +270,10 @@ void Ca65Segments::Append (Ca65Fragment fragment)
     std::optional<uint32_t>  & origin  = segment.origin.has_value() ? segment.origin : m_origin;
 
 
+
+    fragment.lineSet    = m_lineInfos != nullptr ? m_lineInfos->GetActiveSet() : fragment.lineSet;
+    fragment.listingRow = m_listing   != nullptr ? m_listing->AddFragment()    : fragment.listingRow;
+    fragment.order      = m_fragmentCount++;
 
     segment.size += fragment.size;
 
@@ -376,10 +374,11 @@ void Ca65Segments::EmitExpr (const Ca65Expr::Ptr & expr, uint32_t size, bool isS
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Segments::Align (uint32_t alignment, std::optional<Byte> fill)
+uint32_t Ca65Segments::Align (uint32_t alignment, std::optional<Byte> fill)
 {
     Segment   & segment   = m_segments[(size_t) m_active];
     uint32_t    remainder = segment.size % alignment;
+    uint32_t    count     = remainder != 0 ? alignment - remainder : 0;
 
 
 
@@ -390,8 +389,10 @@ void Ca65Segments::Align (uint32_t alignment, std::optional<Byte> fill)
         segment.relocatableAlignment = std::lcm (segment.relocatableAlignment, alignment);
     }
 
-    if (remainder != 0)
+    if (count != 0)
     {
-        EmitFill (alignment - remainder, fill);
+        EmitFill (count, fill);
     }
+
+    return count;
 }

@@ -120,6 +120,9 @@ struct Ca65Expr
 
     static Ca65AddressSize  GetConstantSize (int32_t value);
 
+    //  The words for an address size in a message.
+    static const char     * DescribeSize    (Ca65AddressSize size);
+
     static bool     IsUnary      (Ca65ExprOp op) { return op >= Ca65ExprOp::Negate && op <= Ca65ExprOp::Bank; }
     static bool     IsLeaf       (Ca65ExprOp op) { return op <= Ca65ExprOp::UnnamedLabel; }
     static int32_t  ApplyUnary   (Ca65ExprOp op, int32_t operand);

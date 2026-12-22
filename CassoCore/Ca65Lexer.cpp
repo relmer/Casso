@@ -3,6 +3,7 @@
 #include "Ca65Lexer.h"
 #include "Ca65Diagnostics.h"
 #include "Ca65Features.h"
+#include "Ca65Listing.h"
 
 
 
@@ -18,10 +19,12 @@ Ca65Lexer::Ca65Lexer (
     Source                 source,
     const Ca65Features   & features,
     Ca65SourceLines      & lines,
+    Ca65Listing          & listing,
     Ca65Diagnostics      & diagnostics) :
     m_source      (std::move (source)),
     m_features    (features),
     m_lines       (lines),
+    m_listing     (listing),
     m_diagnostics (diagnostics)
 {
 }
@@ -47,6 +50,7 @@ Ca65Token Ca65Lexer::Next()
 
     if (!isLine)
     {
+        CheckEndOfFile();
         token.kind          = Ca65TokenKind::EndOfFile;
         token.position.line = m_lineIndex;
         return token;
@@ -65,6 +69,7 @@ Ca65Token Ca65Lexer::Next()
     {
         token.kind = Ca65TokenKind::EndOfLine;
         m_isInLine = false;
+        CheckEndOfFile();
     }
     else if (c == '$' || c == '%')
     {
@@ -136,9 +141,32 @@ bool Ca65Lexer::TryReadLine()
         m_lineIndex = m_lines.Add ({ m_source.file, m_lineNumber, m_line, m_source.isBuiltIn, m_source.depth });
         m_at        = 0;
         m_isInLine  = true;
+        m_listing.AddLine (m_lineIndex);
     }
 
     return hasLine;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Lexer::CheckEndOfFile
+//
+//  ca65 reads the next line at the end of each one, so the listing has the row
+//  for the end of the file before the last statement writes its last value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Lexer::CheckEndOfFile()
+{
+    if (!m_isListed && m_nextLineAt >= m_source.text.size())
+    {
+        m_isListed = true;
+        m_listing.AddEndOfFile (m_source.file, m_source.depth);
+    }
 }
 
 

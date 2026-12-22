@@ -13,14 +13,15 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65UnnamedLabels::Define (const Ca65Expr::Ptr & address)
+void Ca65UnnamedLabels::Define (const Ca65Expr::Ptr & address, const Ca65Position & position)
 {
     if (m_definedCount == m_labels.size())
     {
         m_labels.emplace_back();
     }
 
-    m_labels[m_definedCount].address = address;
+    m_labels[m_definedCount].address  = address;
+    m_labels[m_definedCount].position = position;
     m_definedCount++;
 }
 
@@ -46,10 +47,11 @@ Ca65Expr::Ptr Ca65UnnamedLabels::Reference (int distance, const Ca65Position & p
         while ((size_t) index >= m_labels.size())
         {
             m_labels.emplace_back();
-            m_labels.back().firstReference = position;
+            m_labels.back().position = position;
         }
 
-        expr = m_labels[(size_t) index].address;
+        m_labels[(size_t) index].isReferenced = true;
+        expr                                  = m_labels[(size_t) index].address;
 
         if (expr == nullptr)
         {
@@ -72,9 +74,20 @@ Ca65Expr::Ptr Ca65UnnamedLabels::Reference (int distance, const Ca65Position & p
 
 void Ca65UnnamedLabels::Finish (Ca65Diagnostics & diagnostics)
 {
-    for (size_t i = m_definedCount; i < m_labels.size(); i++)
+    size_t  index = 0;
+
+
+
+    for (index = 0; index < m_labels.size(); index++)
     {
-        diagnostics.AddError (m_labels[i].firstReference, "There is no unnamed label that far ahead");
+        if (index >= m_definedCount)
+        {
+            diagnostics.AddError (m_labels[index].position, "There is no unnamed label that far ahead");
+        }
+        else if (!m_labels[index].isReferenced)
+        {
+            diagnostics.AddWarning (m_labels[index].position, "Nothing refers to this unnamed label", 1);
+        }
     }
 
     m_isFinished = true;

@@ -8,6 +8,7 @@
 
 struct Ca65Features;
 class  Ca65Diagnostics;
+class  Ca65Listing;
 
 
 
@@ -37,6 +38,7 @@ public:
     Ca65Lexer (Source                 source,
                const Ca65Features   & features,
                Ca65SourceLines      & lines,
+               Ca65Listing          & listing,
                Ca65Diagnostics      & diagnostics);
 
     Ca65Token            Next         ();
@@ -47,6 +49,7 @@ private:
     static constexpr uint32_t  kHexBase     = 16;
 
     bool  TryReadLine           ();
+    void  CheckEndOfFile        ();
     char  Peek                  (size_t ahead = 0) const;
     char  Take                  ();
     bool  TryTake               (char wanted);
@@ -75,6 +78,7 @@ private:
     Source                 m_source;
     const Ca65Features   & m_features;
     Ca65SourceLines      & m_lines;
+    Ca65Listing          & m_listing;
     Ca65Diagnostics      & m_diagnostics;
 
     size_t                 m_nextLineAt = 0;
@@ -83,4 +87,5 @@ private:
     std::string            m_line;
     size_t                 m_at         = 0;
     bool                   m_isInLine   = false;
+    bool                   m_isListed   = false;    // the listing has the row for the end of the file
 };

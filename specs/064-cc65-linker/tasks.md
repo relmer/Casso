@@ -86,10 +86,10 @@
 
 ## Phase 8: User Story 5 - Options that do what ca65's do (P2)
 
-- [ ] T044 [US5] Implement `-W <level>` and `--relax-checks` in the ca65 engine, each checked against the real tool
-- [ ] T045 [US5] Implement `-x` and `--list-bytes` in the listing; implement or make errors of `-S`, `--pagelength` and `--warn-align-waste` (FR-006)
-- [ ] T046 [P] [US5] Add tests for each option in `UnitTest/Ca65OutputTests.cpp` and update the option tables in `CassoCore/CommandLineParserCa65.cpp`
-- [ ] T047 [US5] Check `.macpack` and the macro packages built into ca65 (`generic`, `longbranch`, `cbm`, `cpu`, `apple2`) against the real tool, and write Casso's versions for the ones in scope (FR-008a)
+- [x] T044 [US5] Implement `-W <level>` and `--relax-checks` in the ca65 engine, each checked against the real tool
+- [x] T045 [US5] Implement `-x` and `--list-bytes` in the listing; implement or make errors of `-S`, `--pagelength` and `--warn-align-waste` (FR-006)
+- [x] T046 [P] [US5] Add tests for each option in `UnitTest/Ca65OutputTests.cpp` and update the option tables in `CassoCore/CommandLineParserCa65.cpp`
+- [x] T047 [US5] Check `.macpack` and the macro packages built into ca65 (`generic`, `longbranch`, `cbm`, `cpu`, `apple2`) against the real tool, and write Casso's versions for the ones in scope (FR-008a)
 
 ## Phase 9: User Story 6 - Undocumented opcodes and ca65 disassembly (P3)
 
@@ -104,9 +104,9 @@
 - [ ] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
 - [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build; time the `libsrc` link and compare it with the real linker's
 - [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
-- [ ] T056 Read a file that a macro includes before the rest of the macro body, as ca65 does (`test/asm/listing/070-include-macro.s`), in `CassoCore/Ca65Files.cpp`
-- [ ] T057 Close the debug table differences in research R-016, or record why each one stays
-- [ ] T058 Report an error when directives give one symbol different address sizes, and match ca65's size after `.export name: abs` then `.export name`, in `CassoCore/Ca65Directives.cpp`
+- [x] T056 Read a file that a macro includes before the rest of the macro body, as ca65 does (`test/asm/listing/070-include-macro.s`), in `CassoCore/Ca65Files.cpp`
+- [x] T057 Close the debug table differences in research R-016, or record why each one stays
+- [x] T058 Report an error when directives give one symbol different address sizes, and match ca65's size after `.export name: abs` then `.export name`, in `CassoCore/Ca65Directives.cpp`
 
 ## Dependencies
 

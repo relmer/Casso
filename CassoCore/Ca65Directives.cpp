@@ -402,18 +402,13 @@ void Ca65Directives::LinkSymbols (Linkage linkage, bool isZeroPage)
             size = Ca65AddressSize::ZeroPage;
         }
 
-        if (linkage != Linkage::Import && size != Ca65AddressSize::Unknown)
-        {
-            symbol->exportSize = size;
-        }
-
         if (linkage == Linkage::Export)
         {
-            ExportSymbol (*symbol, position);
+            ExportSymbol (*symbol, size, position);
         }
         else if (linkage == Linkage::Import)
         {
-            m_context.symbols.Import (*symbol, size != Ca65AddressSize::Unknown ? size : Ca65AddressSize::Absolute, position);
+            m_context.symbols.Import (*symbol, size, false, position);
         }
         else
         {
@@ -534,13 +529,7 @@ void Ca65Directives::ForceImport()
         tokens.Advance();
         size     = m_exprs.ParseOptionalSize();
 
-        if (symbol->isImported && !symbol->isForced)
-        {
-            m_context.diagnostics.AddError (position, "Symbol was imported without .forceimport: " + symbol->name);
-        }
-
-        m_context.symbols.Import (*symbol, size != Ca65AddressSize::Unknown ? size : Ca65AddressSize::Absolute, position);
-        symbol->isForced = symbol->isImported;
+        m_context.symbols.Import (*symbol, size, true, position);
     }
     while (tokens.TryAccept (Ca65TokenKind::Comma));
 }
@@ -607,14 +596,9 @@ void Ca65Directives::AddCondes (Ca65Keyword directive)
     {
         m_context.diagnostics.AddError (position, "Symbol is in this table with another priority: " + symbol->name);
     }
-    else
+    else if (m_context.symbols.ExportCondes (*symbol, position))
     {
-        m_context.symbols.Export (*symbol, position);
-
-        if (symbol->isExported)
-        {
-            symbol->condes[(size_t) type] = (Byte) priority;
-        }
+        symbol->condes[(size_t) type] = (Byte) priority;
     }
 }
 
@@ -686,7 +670,7 @@ bool Ca65Directives::TryReadCondesType (int & type)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, const Ca65Position & position)
+void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position)
 {
     bool  isLabel = m_context.tokens.Is (Ca65TokenKind::Assign);
 
@@ -698,7 +682,7 @@ void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, const Ca65Position & pos
         m_context.Define (symbol, m_exprs.Parse(), Ca65AddressSize::Unknown, isLabel, false, position);
     }
 
-    m_context.symbols.Export (symbol, position);
+    m_context.symbols.Export (symbol, size, position);
 }
 
 
@@ -708,6 +692,9 @@ void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, const Ca65Position & pos
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Ca65Directives::OpenProc
+//
+//  Without a name, a .proc is a .scope: it has no label and ends with
+//  .endscope, as in ca65.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -722,19 +709,19 @@ void Ca65Directives::OpenProc()
 
 
 
-    if (!tokens.TryExpect (Ca65TokenKind::Identifier, "a procedure name"))
+    if (tokens.Is (Ca65TokenKind::Identifier))
     {
-        tokens.SkipToEndOfLine();
-        name = std::format (".proc {}", ++m_unnamedScopes);
+        symbol = &m_context.symbols.GetOrAdd (m_context.symbols.GetCurrent(), name);
+        tokens.Advance();
+        size = m_exprs.ParseOptionalSize();
+
+        m_context.Define (*symbol, m_context.segments.MakeProgramCounter(), size, true, false, position);
     }
     else
     {
-        tokens.Advance();
-        size = m_exprs.ParseOptionalSize();
+        name = std::format (".proc {}", ++m_unnamedScopes);
+        m_context.diagnostics.AddWarning (position, "A .proc without a name is deprecated. Use .scope and .endscope", 1);
     }
-
-    symbol = &m_context.symbols.GetOrAdd (m_context.symbols.GetCurrent(), name);
-    m_context.Define (*symbol, m_context.segments.MakeProgramCounter(), size, true, false, position);
 
     scope               = &m_context.symbols.EnterScope (name, Ca65ScopeKind::Scope, symbol, false, position);
     scope->startSegment = m_context.segments.GetActiveIndex();
@@ -1047,7 +1034,7 @@ void Ca65Directives::AddAssertion()
         tokens.Advance();
     }
 
-    m_context.assertions.push_back (assertion);
+    m_context.AddAssertion (std::move (assertion));
 }
 
 
@@ -1079,7 +1066,7 @@ void Ca65Directives::AddMessage (Ca65Keyword directive)
     }
     else if (directive == Ca65Keyword::Warning)
     {
-        m_context.diagnostics.AddWarning (tokens.Current().position, text);
+        m_context.diagnostics.AddWarning (tokens.Current().position, text, 0);
     }
     else
     {
@@ -1140,7 +1127,8 @@ bool Ca65Directives::TryRunFile (Ca65Keyword directive)
 //
 //  Ca65Directives::TryRunOption
 //
-//  The options for ca65's listing and object files have no effect here.
+//  .smart is for the 65816, and .dbg is for the output of cc65's C compiler.
+//  Both have no effect here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1172,11 +1160,23 @@ bool Ca65Directives::TryRunOption (Ca65Keyword directive)
             AddFileOption();
             break;
 
-        case Ca65Keyword::Dbg:
         case Ca65Keyword::DebugInfo:
+            m_context.hasDebugInfo = ReadSwitch();
+            break;
+
         case Ca65Keyword::List:
+            SwitchListing();
+            break;
+
         case Ca65Keyword::ListBytes:
+            m_context.listing.SetByteLimit (ReadLimit (Ca65Listing::kMinBytes, Ca65Listing::kMaxBytes));
+            break;
+
         case Ca65Keyword::PageLength:
+            m_context.listing.SetPageLength (ReadLimit (Ca65Listing::kMinPageLength, Ca65Listing::kMaxPageLength));
+            break;
+
+        case Ca65Keyword::Dbg:
         case Ca65Keyword::Smart:
             m_context.tokens.SkipToEndOfLine();
             break;
@@ -1187,6 +1187,74 @@ bool Ca65Directives::TryRunOption (Ca65Keyword directive)
     }
 
     return isOurs;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::SwitchListing
+//
+//  ca65 counts the .list on and .list off directives only when it writes a
+//  listing, so an extra .list off is an error only then.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Directives::SwitchListing()
+{
+    Ca65Position  position = m_context.tokens.Current().position;
+    bool          isOn     = ReadSwitch();
+
+
+
+    if (isOn)
+    {
+        m_context.listing.Enable();
+    }
+    else if (!m_context.listing.TryDisable() && m_context.options.generateListing)
+    {
+        m_context.diagnostics.AddError (position, "The listing is off already");
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::ReadLimit
+//
+//  A number, or `unlimited`, which is zero.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Ca65Directives::ReadLimit (int32_t low, int32_t high)
+{
+    Ca65TokenStream  & tokens   = m_context.tokens;
+    Ca65Position       position = tokens.Current().position;
+    int32_t            value    = 0;
+
+
+
+    if (tokens.Is (Ca65TokenKind::Identifier) && Utils::ToUpperCase (tokens.Current().text) == "UNLIMITED")
+    {
+        tokens.Advance();
+    }
+    else
+    {
+        value = m_exprs.ParseConstant();
+
+        if (value < low || value > high)
+        {
+            m_context.diagnostics.AddError (position, std::format ("The value must be from {} to {} or unlimited, not {}", low, high, value));
+            value = low;
+        }
+    }
+
+    return (uint32_t) value;
 }
 
 
@@ -1263,6 +1331,10 @@ void Ca65Directives::SetFeatures()
         if (!m_context.features.TrySet (name, isOn))
         {
             m_context.diagnostics.AddError (position, "Unknown feature: " + name);
+        }
+        else if (name == kAddressSizeFeature)
+        {
+            m_context.diagnostics.AddWarning (position, "The addrsize feature is deprecated. .addrsize works without it", 1);
         }
     }
     while (tokens.TryAccept (Ca65TokenKind::Comma));

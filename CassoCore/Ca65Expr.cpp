@@ -409,3 +409,31 @@ bool Ca65Expr::TryApplyBinary (Ca65ExprOp op, int32_t left, int32_t right, int32
 
     return true;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Expr::DescribeSize
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const char * Ca65Expr::DescribeSize (Ca65AddressSize size)
+{
+    const char  * text = "of unknown size";
+
+
+
+    switch (size)
+    {
+        case Ca65AddressSize::ZeroPage:  text = "zero page";  break;
+        case Ca65AddressSize::Absolute:  text = "absolute";   break;
+        case Ca65AddressSize::Far:       text = "far";        break;
+        case Ca65AddressSize::Long:      text = "long";       break;
+        default:                                              break;
+    }
+
+    return text;
+}

@@ -17,8 +17,7 @@
 
 Ca65ObjectBuilder::Ca65ObjectBuilder (Ca65Context & context) :
     m_context (context),
-    m_checks  (context),
-    m_listing (context)
+    m_checks  (context)
 {
 }
 
@@ -37,15 +36,15 @@ Ca65ObjectBuilder::Ca65ObjectBuilder (Ca65Context & context) :
 
 void Ca65ObjectBuilder::Build (AssemblyResult & result)
 {
-    int  segment = 0;
-
-
-
     //  ca65 has the empty string first in every object file.
     m_object.AddString ("");
 
+    m_context.lineInfos.EndAll();
+
     m_checks.CheckSymbols();
+    m_checks.ResolveSizes();
     m_checks.CheckGuesses();
+    m_checks.CheckUses();
 
     AddOptions();
     AddFiles();
@@ -54,16 +53,11 @@ void Ca65ObjectBuilder::Build (AssemblyResult & result)
     AddExports();
     AddAssertions();
 
-    if (m_context.options.debugInfo)
+    if (m_context.hasDebugInfo)
     {
         m_object.flags |= Cc65Format::kFlagDebugInfo;
 
-        for (segment = 0; segment < m_context.segments.GetCount(); segment++)
-        {
-            AddLineSpans (segment, false);
-            AddLineSpans (segment, true);
-        }
-
+        AddLineSpans();
         IndexDebugSymbols();
         AddScopes();
         AddDebugSymbols();
@@ -71,7 +65,7 @@ void Ca65ObjectBuilder::Build (AssemblyResult & result)
 
     if (m_context.options.generateListing)
     {
-        result.listingRows = m_listing.Format();
+        result.listingRows = m_context.listing.Format();
     }
 
     result.bytes          = Cc65ObjectWriter::Write (m_object);
@@ -121,17 +115,27 @@ void Ca65ObjectBuilder::AddOptions()
 //
 //  Ca65ObjectBuilder::AddFiles
 //
-//  The main source is the first file. An included file is added when a line of
-//  it is used.
+//  The main source is the first file. The others are in the order they were
+//  included.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65ObjectBuilder::AddFiles()
 {
-    GetFile ({});
+    uint32_t  index = GetFile ({});
 
-    m_object.files[0].modified = m_context.options.ca65.sourceTime;
-    m_object.files[0].size     = m_context.options.ca65.sourceSize;
+
+
+    m_object.files[index].modified = m_context.options.ca65.sourceTime;
+    m_object.files[index].size     = m_context.options.ca65.sourceSize;
+
+    for (const Ca65Context::IncludedFile & file : m_context.files)
+    {
+        index = GetFile (file.name);
+
+        m_object.files[index].modified = file.modified;
+        m_object.files[index].size     = file.size;
+    }
 }
 
 
@@ -162,18 +166,7 @@ uint32_t Ca65ObjectBuilder::GetFile (const std::string & name)
     {
         index = (uint32_t) m_object.files.size();
 
-        if (name.empty())
-        {
-            file.name = m_object.AddString (m_context.options.ca65.sourceName);
-        }
-        else if (name.starts_with (kPackagePrefix))
-        {
-            file.name = m_object.AddString (name.substr (kPackagePrefix.size()) + kPackageExtension);
-        }
-        else
-        {
-            file.name = m_object.AddString (name);
-        }
+        file.name = m_object.AddString (name.empty() ? m_context.options.ca65.sourceName : Ca65SourceLines::GetFileName (name));
 
         m_object.files.push_back (file);
         m_files[name] = index;
@@ -190,37 +183,19 @@ uint32_t Ca65ObjectBuilder::GetFile (const std::string & name)
 //
 //  Ca65ObjectBuilder::GetLineInfo
 //
-//  One entry for each source line that an object table refers to. The column
-//  is where the first statement of the line starts, counted from zero. A
-//  position with no line, as a built-in symbol has, gets line zero of the
-//  main source.
+//  One entry for each line that an object table refers to. `info` is an index
+//  in Ca65LineInfos. A line that is not in a file is line zero of the main
+//  source.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-uint32_t Ca65ObjectBuilder::GetLineInfo (const Ca65Position & position)
+uint32_t Ca65ObjectBuilder::GetLineInfo (int info)
 {
-    return GetLineInfo (position.line, Cc65Format::kLineAssembler);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65ObjectBuilder::GetLineInfo
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint32_t Ca65ObjectBuilder::GetLineInfo (int line, uint32_t type)
-{
-    static constexpr int                                          kNoLine = -1;
-    bool                                                          hasLine = line >= 0 && line < m_context.lines.GetCount();
-    std::pair<int, uint32_t>                                      key     = { hasLine ? line : kNoLine, type };
-    std::map<std::pair<int, uint32_t>, uint32_t>::const_iterator  found   = m_lineInfos.find (key);
-    Cc65LineInfo                                                  info;
-    uint32_t                                                      index   = 0;
-    size_t                                                        start   = 0;
+    const Ca65LineInfos::Info                & source  = m_context.lineInfos.GetInfos()[(size_t) info];
+    bool                                       hasLine = source.line >= 0;
+    std::map<int, uint32_t>::const_iterator    found   = m_lineInfos.find (info);
+    Cc65LineInfo                               added;
+    uint32_t                                   index   = 0;
 
 
 
@@ -229,19 +204,18 @@ uint32_t Ca65ObjectBuilder::GetLineInfo (int line, uint32_t type)
         return found->second;
     }
 
-    index     = (uint32_t) m_object.lineInfos.size();
-    info.type = type;
-    info.file = GetFile (hasLine ? m_context.lines.Get (line).file : std::string());
+    index      = (uint32_t) m_object.lineInfos.size();
+    added.type = source.type;
+    added.file = GetFile (hasLine ? m_context.lines.Get (source.line).file : std::string());
 
     if (hasLine)
     {
-        start       = m_context.lines.Get (line).text.find_first_not_of (" \t");
-        info.line   = (uint32_t) m_context.lines.Get (line).number;
-        info.column = start == std::string::npos ? 0 : (uint32_t) start;
+        added.line   = (uint32_t) m_context.lines.Get (source.line).number;
+        added.column = source.column;
     }
 
-    m_object.lineInfos.push_back (info);
-    m_lineInfos[key] = index;
+    m_object.lineInfos.push_back (added);
+    m_lineInfos[info] = index;
 
     return index;
 }
@@ -252,74 +226,23 @@ uint32_t Ca65ObjectBuilder::GetLineInfo (int line, uint32_t type)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65ObjectBuilder::GetLines
-//
-//  The line the statement is on. For a place inside a macro or a repeated
-//  block, the line inside it comes first.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-std::vector<uint32_t> Ca65ObjectBuilder::GetLines (int line, int statement)
-{
-    constexpr uint32_t     kExpansion = Cc65Format::kLineMacro | (1 << Cc65Format::kLineDepthShift);
-    std::vector<uint32_t>  lines;
-
-
-
-    if (statement < 0)
-    {
-        statement = line;
-    }
-
-    if (line != statement)
-    {
-        lines.push_back (GetLineInfo (line, kExpansion));
-    }
-
-    lines.push_back (GetLineInfo (statement, Cc65Format::kLineAssembler));
-
-    return lines;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ca65ObjectBuilder::AddLines
 //
+//  `set` is one from Ca65LineInfos, or -1.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65ObjectBuilder::AddLines (std::vector<uint32_t> & lines, const Ca65Position & position)
+void Ca65ObjectBuilder::AddLines (std::vector<uint32_t> & lines, int set)
 {
-    std::vector<uint32_t>  added = GetLines (position.line, position.statement);
+    if (set < 0)
+    {
+        return;
+    }
 
-
-
-    lines.insert (lines.end(), added.begin(), added.end());
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65ObjectBuilder::GetSection
-//
-//  ca65 writes BSS before DATA and the NULL segment after ZEROPAGE, so the
-//  sections have that order here too.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint32_t Ca65ObjectBuilder::GetSection (int segment) const
-{
-    static const std::array<uint32_t, Ca65Segments::kStandardCount>  s_kOrder = { 0, 1, 3, 2, 4 };
-
-
-
-    return segment < Ca65Segments::kStandardCount ? s_kOrder[(size_t) segment] : (uint32_t) segment + 1;
+    for (int info : m_context.lineInfos.GetSet (set))
+    {
+        lines.push_back (GetLineInfo (info));
+    }
 }
 
 
@@ -371,7 +294,7 @@ void Ca65ObjectBuilder::AddSections (AssemblyResult & result)
     for (index = 0; index < count; index++)
     {
         const Ca65Segments::Segment  & segment = m_context.segments.Get (index);
-        Cc65Section                  & section = m_object.sections[GetSection (index)];
+        Cc65Section                  & section = m_object.sections[Ca65Segments::GetSection (index)];
 
         section.name        = m_object.AddString (segment.name);
         section.size        = segment.size;
@@ -405,7 +328,6 @@ void Ca65ObjectBuilder::AddSections (AssemblyResult & result)
 void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment & fragment)
 {
     constexpr uint32_t  kBitsPerByte = 8;
-    int                 listed       = fragment.listingLine >= 0 ? fragment.listingLine : fragment.position.line;
     Cc65Fragment        added;
     Ca65ExprSummary     summary;
     std::vector<Byte>   bytes;
@@ -413,7 +335,7 @@ void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment &
 
 
 
-    added.lineInfos = GetLines (fragment.position.line, fragment.listingLine);
+    AddLines (added.lineInfos, fragment.lineSet);
 
     if (fragment.isFill)
     {
@@ -421,12 +343,12 @@ void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment &
         added.fillCount = fragment.size;
 
         section.fragments.push_back (std::move (added));
-        m_listing.AddUnknown (listed, fragment.size, true);
+        ListUnknown (fragment, 'x');
     }
     else if (fragment.expr == nullptr)
     {
         AddLiteral (section, fragment.bytes, added.lineInfos);
-        m_listing.AddBytes (listed, fragment.bytes);
+        ListBytes (fragment, fragment.bytes);
     }
     else
     {
@@ -443,7 +365,7 @@ void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment &
             }
 
             AddLiteral (section, bytes, added.lineInfos);
-            m_listing.AddBytes (listed, bytes);
+            ListBytes (fragment, bytes);
         }
         else
         {
@@ -452,8 +374,61 @@ void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment &
             added.expr      = AddExpr (*fragment.expr, 0);
 
             section.fragments.push_back (std::move (added));
-            m_listing.AddUnknown (listed, fragment.size, false);
+            ListUnknown (fragment, 'r');
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65ObjectBuilder::ListBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65ObjectBuilder::ListBytes (const Ca65Fragment & fragment, std::span<const Byte> bytes)
+{
+    std::string  cells;
+
+
+
+    if (fragment.listingRow < 0)
+    {
+        return;
+    }
+
+    for (Byte value : bytes)
+    {
+        cells += std::format ("{:02X}", value);
+    }
+
+    m_context.listing.AddCells (fragment.listingRow, fragment.order, cells);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65ObjectBuilder::ListUnknown
+//
+//  ca65 lists `xx` for a filled byte and `rr` for one the linker sets.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65ObjectBuilder::ListUnknown (const Ca65Fragment & fragment, char mark)
+{
+    constexpr size_t  kCellSize = 2;
+
+
+
+    if (fragment.listingRow >= 0)
+    {
+        m_context.listing.AddCells (fragment.listingRow, fragment.order, std::string (fragment.size * kCellSize, mark));
     }
 }
 
@@ -465,7 +440,7 @@ void Ca65ObjectBuilder::AddFragment (Cc65Section & section, const Ca65Fragment &
 //
 //  Ca65ObjectBuilder::AddLiteral
 //
-//  Bytes from one source line are one fragment.
+//  Bytes from the same lines are one fragment.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -535,12 +510,8 @@ void Ca65ObjectBuilder::AddImports()
 
         import.addressSize = GetAddressSize (symbol.addressSize);
         import.name        = m_object.AddString (symbol.name);
-        AddLines (import.definitionLines, symbol.definedAt);
 
-        for (const Ca65Position & reference : symbol.references)
-        {
-            AddLines (import.referenceLines, reference);
-        }
+        AddSymbolLines (symbol, import.definitionLines, import.referenceLines);
 
         m_imports[&symbol] = (uint32_t) m_object.imports.size();
         m_object.imports.push_back (std::move (import));
@@ -583,11 +554,6 @@ void Ca65ObjectBuilder::AddExports()
         if (symbol.exportSize != Ca65AddressSize::Unknown)
         {
             added.addressSize = GetAddressSize (symbol.exportSize);
-        }
-
-        if (symbol.exportSize == Ca65AddressSize::ZeroPage && symbol.addressSize == Ca65AddressSize::Absolute)
-        {
-            m_context.diagnostics.AddWarning (symbol.definedAt, "Symbol is absolute but is exported as zero page: " + symbol.name);
         }
 
         for (type = 0; type < Ca65Symbol::kCondesTypes; type++)
@@ -655,11 +621,29 @@ void Ca65ObjectBuilder::FillSymbol (const Ca65Symbol & symbol, Cc65Symbol & adde
         added.size   = (uint32_t) *symbol.byteSize;
     }
 
-    AddLines (added.definitionLines, symbol.definedAt);
+    AddSymbolLines (symbol, added.definitionLines, added.referenceLines);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65ObjectBuilder::AddSymbolLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65ObjectBuilder::AddSymbolLines (const Ca65Symbol & symbol, std::vector<uint32_t> & definitions, std::vector<uint32_t> & references)
+{
+    for (int set : symbol.definitionLines)
+    {
+        AddLines (definitions, set);
+    }
 
     for (const Ca65Position & reference : symbol.references)
     {
-        AddLines (added.referenceLines, reference);
+        AddLines (references, reference.lineSet);
     }
 }
 
@@ -695,7 +679,7 @@ void Ca65ObjectBuilder::AddAssertions()
         added.expr    = AddExpr (*assertion.expr, 0);
         added.action  = (assertion.isError ? kError : kWarning) + (assertion.isLinkerOnly ? kLinkerOnly : 0);
         added.message = m_object.AddString (assertion.linkerMessage);
-        added.lineInfos.push_back (GetLineInfo (assertion.position));
+        AddLines (added.lineInfos, assertion.position.lineSet);
 
         m_object.assertions.push_back (std::move (added));
 
@@ -710,7 +694,7 @@ void Ca65ObjectBuilder::AddAssertions()
         }
         else
         {
-            m_context.diagnostics.AddWarning (assertion.position, assertion.message);
+            m_context.diagnostics.AddWarning (assertion.position, assertion.message, 0);
         }
     }
 }
@@ -760,7 +744,7 @@ int32_t Ca65ObjectBuilder::AddLinearExpr (const Ca65ExprSummary & summary)
         Cc65ExprNode  leaf;
 
         leaf.op     = Cc65Format::kExprSection;
-        leaf.number = GetSection (segment.first);
+        leaf.number = Ca65Segments::GetSection (segment.first);
         sum         = AddNode (GetExprOp (Ca65ExprOp::Add), sum, AddNode (GetExprOp (Ca65ExprOp::Multiply), m_object.AddExpr (leaf), AddLiteralExpr (segment.second)));
     }
 
@@ -886,7 +870,7 @@ int32_t Ca65ObjectBuilder::AddExpr (const Ca65Expr & expr, int depth)
     else if (expr.op == Ca65ExprOp::Segment)
     {
         leaf.op     = Cc65Format::kExprSection;
-        leaf.number = GetSection (expr.value);
+        leaf.number = Ca65Segments::GetSection (expr.value);
         index       = m_object.AddExpr (leaf);
     }
     else if (expr.op == Ca65ExprOp::UnnamedLabel)

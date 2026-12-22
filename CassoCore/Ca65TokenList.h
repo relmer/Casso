@@ -6,6 +6,12 @@
 
 
 
+struct Ca65Context;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  Ca65TokenList
@@ -18,14 +24,19 @@
 class Ca65TokenList : public ICa65TokenSource
 {
 public:
-    explicit Ca65TokenList (std::vector<Ca65Token> tokens, int32_t passes = 1, std::string counter = {});
+    Ca65TokenList (Ca65Context & context, std::vector<Ca65Token> tokens, int32_t passes = 1, std::string counter = {});
+    ~Ca65TokenList() override;
 
     bool  TryNext (Ca65Token & token) override;
 
 private:
+    static constexpr int  kNoLine = -1;
+
+    Ca65Context           & m_context;
     std::vector<Ca65Token>  m_tokens;
     int32_t                 m_passes = 1;
     std::string             m_counter;
     int32_t                 m_pass   = 0;
     size_t                  m_next   = 0;
+    int                     m_line   = kNoLine;     // the active line of this list, in Ca65LineInfos
 };

@@ -14,13 +14,18 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 Ca65Context::Ca65Context (const InstructionSetProvider & instructionSets, const AssemblerOptions & assemblerOptions) :
-    options     (assemblerOptions),
-    diagnostics (lines, assemblerOptions.warningMode),
-    processor   (instructionSets),
-    symbols     (diagnostics),
-    analyzer    (segments, symbols, labels),
-    tokens      (diagnostics)
+    options      (assemblerOptions),
+    diagnostics  (lines, assemblerOptions.warningMode, assemblerOptions.ca65.warningLevel),
+    processor    (instructionSets),
+    lineInfos    (lines, segments),
+    listing      (assemblerOptions, lines, segments),
+    symbols      (diagnostics, segments, lineInfos),
+    analyzer     (segments, symbols, labels),
+    hasDebugInfo (assemblerOptions.debugInfo),
+    tokens       (diagnostics, lineInfos)
 {
+    segments.SetRecorders (&lineInfos, &listing);
+
     for (size_t i = 0; i < characters.size(); i++)
     {
         characters[i] = (Byte) i;
@@ -71,4 +76,21 @@ void Ca65Context::Define (
 void Ca65Context::Refuse (Ca65Construct construct, const std::string & subject)
 {
     diagnostics.AddRefusal (tokens.Current().position, Ca65SubsetBoundary::GetRow (construct), subject);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context::AddAssertion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Context::AddAssertion (Assertion assertion)
+{
+    assertion.position.lineSet = lineInfos.GetActiveSet();
+
+    assertions.push_back (std::move (assertion));
 }

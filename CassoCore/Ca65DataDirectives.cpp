@@ -123,13 +123,16 @@ Ca65DataKind Ca65DataDirectives::GetDataKind (Ca65Keyword directive)
 
 void Ca65DataDirectives::Run (Ca65Keyword directive)
 {
-    constexpr uint32_t  kWordSize  = 2;
-    constexpr uint32_t  kFarSize   = 3;
-    constexpr uint32_t  kDwordSize = 4;
+    constexpr uint32_t        kWordSize  = 2;
+    constexpr uint32_t        kFarSize   = 3;
+    constexpr uint32_t        kDwordSize = 4;
+    Ca65LineInfos::TypedSpan  typed;
 
 
 
-    m_context.segments.SetDataKind (GetDataKind (directive));
+    typed.kind         = GetDataKind (directive);
+    typed.span.segment = m_context.segments.GetActiveIndex();
+    typed.span.offset  = m_context.segments.GetActive().size;
 
     switch (directive)
     {
@@ -200,6 +203,13 @@ void Ca65DataDirectives::Run (Ca65Keyword directive)
 
         default:
             break;
+    }
+
+    typed.span.size = m_context.segments.GetActive().size - typed.span.offset;
+
+    if (typed.kind != Ca65DataKind::None && typed.span.size != 0)
+    {
+        m_context.lineInfos.AddTypedSpan (typed);
     }
 }
 
@@ -419,7 +429,10 @@ void Ca65DataDirectives::Reserve()
 void Ca65DataDirectives::Align()
 {
     constexpr int32_t  kMaxAlignment = 0x10000;
+    Ca65Position       position      = m_context.tokens.Current().position;
     int32_t            alignment     = m_exprs.ParseConstant();
+    int64_t            combined      = 0;
+    uint32_t           added         = 0;
     Byte               fill          = 0;
     bool               hasFill       = false;
 
@@ -436,7 +449,21 @@ void Ca65DataDirectives::Align()
 
     if (!hasFill || TryParseByte (fill))
     {
-        m_context.segments.Align ((uint32_t) alignment, hasFill ? std::optional<Byte> (fill) : std::nullopt);
+        combined = std::lcm ((int64_t) m_context.segments.GetActive().alignment, (int64_t) alignment);
+
+        if (combined > kMaxAlignment)
+        {
+            m_context.diagnostics.AddError (position, std::format ("The alignments in this segment combine to {}, and the limit is {}", combined, kMaxAlignment));
+        }
+        else
+        {
+            added = m_context.segments.Align ((uint32_t) alignment, hasFill ? std::optional<Byte> (fill) : std::nullopt);
+        }
+    }
+
+    if (added != 0 && m_context.options.ca65.warnAlignWaste)
+    {
+        m_context.diagnostics.AddWarning (position, std::format ("The alignment adds {} {}", added, added == 1 ? "byte" : "bytes"), 0);
     }
 }
 

@@ -63,9 +63,10 @@ struct Cc65Format
 
     //  A line info's type. The bits above the type are the depth of a macro
     //  expansion.
-    static constexpr uint32_t  kLineAssembler  = 0;
-    static constexpr uint32_t  kLineMacro      = 2;
-    static constexpr uint32_t  kLineDepthShift = 2;
+    static constexpr uint32_t  kLineAssembler     = 0;
+    static constexpr uint32_t  kLineMacro         = 2;
+    static constexpr uint32_t  kLineMacroArgument = 3;
+    static constexpr uint32_t  kLineDepthShift    = 2;
 
     static constexpr uint32_t  kHllStorageMask = 0x0078;
     static constexpr uint32_t  kHllAuto        = 0x0000;

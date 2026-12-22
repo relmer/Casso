@@ -1034,6 +1034,10 @@ int32_t Ca65ExprParser::GetAddressSize()
     {
         m_context.diagnostics.AddError (where, "Symbol is not defined: " + text);
     }
+    else if (symbol->addressSize == Ca65AddressSize::Unknown)
+    {
+        m_context.diagnostics.AddWarning (where, "The address size is not known here: " + text, 1);
+    }
 
     return symbol != nullptr ? (int32_t) symbol->addressSize : 0;
 }

@@ -2,6 +2,7 @@
 
 #include "CommandLineParser.h"
 #include "Ca65Features.h"
+#include "Ca65Listing.h"
 #include "Ca65Processor.h"
 #include "Utils.h"
 
@@ -14,34 +15,33 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
 {
     { "auto-import",        "U",     "",          "" },
     { "bin-include-dir",    nullptr, "<folder>",  "Add a folder to search for .incbin files" },
-    { "color",              nullptr, "<mode>",    "Accepted, with no effect: on, auto or off" },
+    { "color",              nullptr, "<mode>",    "Accepted, with no effect: auto or off. Messages have no color" },
     { "cpu",                nullptr, "<cpu>",     "Set the processor: 6502, 65SC02 or 65C02" },
-    { "debug",              "d",     "",          "" },
     { "debug-info",         "g",     "",          "" },
     { "expand-macros",      "x",     "",          "" },
     { "feature",            nullptr, "<name>",    "Turn on a feature, as .feature does" },
     { "help",               "h",     "",          "" },
     { "ignore-case",        "i",     "",          "" },
     { "include-dir",        "I",     "<folder>",  "" },
-    { "large-alignment",    nullptr, "",          "Accepted, with no effect" },
+    { "large-alignment",    nullptr, "",          "Accepted, with no effect: there is no warning about a large alignment" },
     { "listing",            "l",     "<file>",    "" },
-    { "list-bytes",         nullptr, "<count>",   "Accepted, with no effect" },
+    { "list-bytes",         nullptr, "<count>",   "List at most this many bytes for a line: 4 to 255, or 0 for all (default: 12)" },
     { "memory-model",       "mm",    "<model>",   "" },
     { "merge-scopes",       nullptr, "",          "Allow a .scope to be opened again" },
-    { "no-utf8",            nullptr, "",          "Accepted, with no effect" },
-    { "pagelength",         nullptr, "<lines>",   "Accepted, with no effect" },
-    { "relax-checks",       nullptr, "",          "Accepted, with no effect" },
+    { "no-utf8",            nullptr, "",          "Accepted, with no effect: messages are plain text" },
+    { "pagelength",         nullptr, "<lines>",   "Start a new page in the listing after this many lines: 32 to 127, or -1 for one page" },
+    { "relax-checks",       nullptr, "",          "Allow an address that may not fit its operand, a branch to another file or segment, and a JMP pointer that crosses a page" },
     { "segment-list",       "S",     "",          "" },
     { "smart",              "s",     "",          "" },
     { "target",             "t",     "<target>",  "" },
     { "verbose",            "v",     "",          "" },
     { "version",            "V",     "",          "" },
-    { "warn-align-waste",   nullptr, "",          "Accepted, with no effect" },
+    { "warn-align-waste",   nullptr, "",          "Warn about the bytes .align adds" },
     { "warnings-as-errors", nullptr, "",          "Treat warnings as errors" },
 };
 
 static constexpr std::string_view  s_kCa65Targets[]    = { "none", "apple2", "apple2enh" };
-static constexpr std::string_view  s_kCa65ColorModes[] = { "on", "auto", "off" };
+static constexpr std::string_view  s_kCa65ColorModes[] = { "auto", "off" };
 
 
 
@@ -216,6 +216,7 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
     Ca65Processor::Model  model    = Ca65Processor::Model::Mos6502;
     Ca65Features          features;
     bool                  stop     = false;
+    int                   number   = 0;
 
 
 
@@ -310,12 +311,90 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
     }
     else if (name == "color" && std::ranges::find (s_kCa65ColorModes, std::string_view (value)) == std::end (s_kCa65ColorModes))
     {
-        RefuseCa65Value ("--color", value, "use on, auto or off", options);
+        RefuseCa65Value ("--color", value, "messages have no color, so use auto or off", options);
     }
     else if (name == "g")
     {
         options.debugInfo = true;
     }
+    else if (name == "x")
+    {
+        options.ca65.expandMacros++;
+    }
+    else if (name == "S")
+    {
+        options.ca65.listsSegments = true;
+    }
+    else if (name == "relax-checks")
+    {
+        options.ca65.relaxChecks = true;
+    }
+    else if (name == "warn-align-waste")
+    {
+        options.ca65.warnAlignWaste = true;
+    }
+    else if (name == "W")
+    {
+        if (TryReadCa65Number (value, 0, std::numeric_limits<int>::max(), number))
+        {
+            options.ca65.warningLevel = number;
+        }
+        else
+        {
+            RefuseCa65Value ("-W", value, "the levels are 0, 1 and 2", options);
+        }
+    }
+    else if (name == "list-bytes")
+    {
+        if (value == "0" || TryReadCa65Number (value, Ca65Listing::kMinBytes, Ca65Listing::kMaxBytes, number))
+        {
+            options.ca65.listBytes = (uint32_t) number;
+        }
+        else
+        {
+            RefuseCa65Value ("--list-bytes", value, "use 4 to 255, or 0 for all", options);
+        }
+    }
+    else if (name == "pagelength")
+    {
+        if (value == "-1" || TryReadCa65Number (value, Ca65Listing::kMinPageLength, Ca65Listing::kMaxPageLength, number))
+        {
+            options.ca65.pageLength = (uint32_t) number;
+        }
+        else
+        {
+            RefuseCa65Value ("--pagelength", value, "use 32 to 127, or -1 for one page", options);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineParser::TryReadCa65Number
+//
+//  `number` is not changed when the text is not a number in the range.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CommandLineParser::TryReadCa65Number (const std::string & text, int low, int high, int & number)
+{
+    const char              * end    = text.data() + text.size();
+    int                       value  = 0;
+    std::from_chars_result    result = std::from_chars (text.data(), end, value);
+    bool                      isRead = result.ec == std::errc() && result.ptr == end && value >= low && value <= high;
+
+
+
+    if (isRead)
+    {
+        number = value;
+    }
+
+    return isRead;
 }
 
 

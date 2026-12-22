@@ -203,6 +203,14 @@ namespace Ca65ObjectTests
 
 
 
+        TEST_METHOD (AlignmentsInOneSegmentCombine)
+        {
+            Assert::AreEqual ((uint32_t) 24, AssembleObject (" .align 3\n .align 8\n nop\n").sections[0].alignment);
+            Ca65Fixture::AssertError (" .align 3\n nop\n .align $8000\n", 3, "combine to 98304");
+        }
+
+
+
         TEST_METHOD (AConstructorIsAnExportWithItsTable)
         {
             Cc65Object  object = AssembleObject ("init: rts\n .constructor init, 5\n");
@@ -491,7 +499,129 @@ namespace Ca65ObjectTests
             Assert::AreEqual ((size_t) 8, result.listingRows.size());
             Assert::AreEqual (std::string ("000004r 1  05 06 07 08  "), result.listingRows[5]);
             Assert::AreEqual (std::string ("000008r 1  09 0A 0B 0C  "), result.listingRows[6]);
-            Assert::AreEqual (std::string ("000000r 1               "), result.listingRows[7]);
+            Assert::AreEqual (std::string ("00000Dr 1               "), result.listingRows[7]);
+        }
+
+
+
+        TEST_METHOD (TheLastExportSetsTheSize)
+        {
+            Cc65Object  object = AssembleObject (" .export one\none = $45\n .export one: abs\n .export two: abs\ntwo = $45\n .export two\n");
+
+
+
+            Assert::AreEqual ((size_t) 2, object.exports.size());
+            Assert::AreEqual (Cc65Format::kAddressAbsolute, object.exports[0].addressSize);
+            Assert::AreEqual (Cc65Format::kAddressZeroPage, object.exports[1].addressSize);
+        }
+
+
+
+        TEST_METHOD (OneSymbolHasOneAddressSize)
+        {
+            static constexpr const char  * kSources[] =
+            {
+                " .import one: zp\n .import one: abs\n",
+                " .export one: abs\n .export one\none = 1\n",
+                " .global one\n .export one: zp\none = 1\n",
+                " .global one: zp\n .global one: abs\n",
+                " .import one\n .global one: zp\n",
+                " .segment \"ZEROPAGE\"\n .import one\n .code\n .import one\n",
+                " .export one: abs\n .constructor one\none: nop\n",
+            };
+
+
+
+            for (const char * source : kSources)
+            {
+                AssemblyResult  result = Ca65Fixture::AssembleObject (source);
+
+                Assert::IsFalse (result.success, TextEncoding::NarrowToWide (source).c_str());
+                Assert::AreEqual (std::string ("Symbol was declared with another address size: one"), result.errors.at (0).message);
+            }
+        }
+
+
+
+        TEST_METHOD (AnImportHasTheAddressSizeOfItsSegment)
+        {
+            Cc65Object  object = AssembleObject (" .zeropage\n .import one\n .code\n lda one\n");
+
+
+
+            Assert::AreEqual ((size_t) 1, object.imports.size());
+            Assert::AreEqual (Cc65Format::kAddressZeroPage, object.imports[0].addressSize);
+        }
+
+
+
+        TEST_METHOD (AnExportHasTheSizeOfASymbolDefinedLater)
+        {
+            Cc65Object  object = AssembleObject (" .export one\none = two\ntwo = 5\n");
+
+
+
+            Assert::AreEqual ((size_t) 1, object.exports.size());
+            Assert::AreEqual (Cc65Format::kAddressZeroPage, object.exports[0].addressSize);
+        }
+
+
+
+        TEST_METHOD (AnIncludedFileHasItsSizeAndTime)
+        {
+            AssemblerOptions  options = {};
+            MockFileReader    reader;
+            Cc65Object        object;
+
+
+
+            reader.files["one.inc"]  = " nop\n";
+            reader.files["two.bin"]  = "12345";
+            reader.modified          = 1000;
+            options.fileReader       = &reader;
+            object                   = AssembleObject (" .include \"one.inc\"\n .incbin \"two.bin\"\n", false, options);
+
+            Assert::AreEqual ((size_t) 3, object.files.size());
+            Assert::AreEqual (std::string ("one.inc"), object.GetString (object.files[1].name));
+            Assert::AreEqual ((uint32_t) 5,            object.files[1].size);
+            Assert::AreEqual ((uint32_t) 1000,         object.files[1].modified);
+            Assert::AreEqual (std::string ("two.bin"), object.GetString (object.files[2].name));
+            Assert::AreEqual ((uint32_t) 5,            object.files[2].size);
+            Assert::AreEqual ((uint32_t) 1000,         object.files[2].modified);
+        }
+
+
+
+        TEST_METHOD (DebuginfoTurnsDebugInfoOnAndOff)
+        {
+            Assert::IsTrue ((AssembleObject (" .debuginfo on\n nop\n").flags & Cc65Format::kFlagDebugInfo) != 0);
+            Assert::IsTrue ((AssembleObject (" .debuginfo off\n nop\n", true).flags & Cc65Format::kFlagDebugInfo) == 0);
+        }
+
+
+
+        TEST_METHOD (ALineOfARepeatHasItsBytes)
+        {
+            Cc65Object            object = AssembleObject (" .repeat 2\n nop\n .endrepeat\n rts\n", true);
+            const Cc65LineInfo  & body   = FindLine (object, 2, 1u << Cc65Format::kLineDepthShift);
+            const Cc65LineInfo  & end    = FindLine (object, 3, Cc65Format::kLineAssembler);
+
+
+
+            Assert::AreEqual ((size_t) 2, body.spans.size());
+            Assert::AreEqual ((uint32_t) 2, object.spans.at (end.spans.at (0)).size);
+        }
+
+
+
+        TEST_METHOD (AMacroLineCanStartWithAParameter)
+        {
+            Cc65Object            object = AssembleObject (".macro run code\n code\n.endmacro\n run nop\n", true);
+            const Cc65LineInfo  & body   = FindLine (object, 2, Cc65Format::kLineMacro | (1u << Cc65Format::kLineDepthShift));
+
+
+
+            Assert::AreEqual ((uint32_t) 1, object.spans.at (body.spans.at (0)).size);
         }
 
     private:
@@ -551,12 +681,11 @@ namespace Ca65ObjectTests
 
 
 
-        static Cc65Object AssembleObject (const std::string & source, bool hasDebugInfo = false)
+        static Cc65Object AssembleObject (const std::string & source, bool hasDebugInfo = false, AssemblerOptions options = {})
         {
-            AssemblerOptions  options = {};
-            AssemblyResult    result;
-            Cc65Object        object;
-            std::string       error;
+            AssemblyResult  result;
+            Cc65Object      object;
+            std::string     error;
 
 
 

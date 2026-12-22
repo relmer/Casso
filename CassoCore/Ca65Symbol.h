@@ -46,6 +46,7 @@ struct Ca65Symbol
     //  the symbol is not in the table.
     std::array<Byte, kCondesTypes>      condes       = {};
     Ca65Position                        definedAt;
+    std::vector<int>                    definitionLines;        // sets of lines in Ca65LineInfos
     std::vector<Ca65Position>           references;
     std::vector<Ca65Position>           absoluteGuesses;        // operands assembled as absolute before the definition
 

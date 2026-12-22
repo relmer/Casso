@@ -291,7 +291,7 @@ void Ca65TokenFunctions::RunSlice (Ca65Keyword function)
     list  = std::vector<Ca65Token> (list.begin() + (ptrdiff_t) start, list.begin() + (ptrdiff_t) (start + count));
 
     list.push_back (tokens.Current());
-    tokens.PushTokens (std::make_unique<Ca65TokenList> (std::move (list)));
+    tokens.PushTokens (std::make_unique<Ca65TokenList> (m_context, std::move (list)));
     tokens.Advance();
 }
 

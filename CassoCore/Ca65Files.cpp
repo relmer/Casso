@@ -58,7 +58,7 @@ void Ca65Files::Open (const std::string & path, const std::string & text, bool i
     source.isBuiltIn = isBuiltIn;
     source.depth     = (int) m_context.tokens.GetFileDepth() + 1;
 
-    m_context.tokens.PushFile (std::make_unique<Ca65Lexer> (std::move (source), m_context.features, m_context.lines, m_context.diagnostics));
+    m_context.tokens.PushFile (std::make_unique<Ca65Lexer> (std::move (source), m_context.features, m_context.lines, m_context.listing, m_context.diagnostics));
 }
 
 
@@ -194,8 +194,6 @@ std::string Ca65Files::DescribeSearch (const std::string & name) const
 //
 //  Ca65Files::Include
 //
-//  The included file is read after the macro that includes it ends, as in ca65.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Ca65Files::Include()
@@ -223,6 +221,7 @@ void Ca65Files::Include()
 
     if (file.success)
     {
+        m_context.files.push_back ({ path, file.size, file.modified });
         Open (path, file.contents, false);
     }
     else
@@ -279,6 +278,11 @@ void Ca65Files::IncludeBinary()
     file = Read (name, true, path);
     size = (int64_t) file.contents.size();
 
+    if (file.success)
+    {
+        m_context.files.push_back ({ path, file.size, file.modified });
+    }
+
     if (!count.has_value() || *count < 0)
     {
         count = (int32_t) (size - start);
@@ -318,6 +322,7 @@ void Ca65Files::AddMacroPackage()
     Ca65TokenStream    & tokens = m_context.tokens;
     std::string          name   = tokens.Current().text;
     const std::string  * text   = Ca65MacroPackages::Find (name);
+    std::string          path;
 
 
 
@@ -332,6 +337,8 @@ void Ca65Files::AddMacroPackage()
     }
     else
     {
-        Open (".macpack " + name, *text, true);
+        path = std::string (Ca65SourceLines::kPackagePrefix) + name;
+        m_context.files.push_back ({ path, (uint32_t) text->size(), 0 });
+        Open (path, *text, true);
     }
 }

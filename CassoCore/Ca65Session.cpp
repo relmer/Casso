@@ -237,11 +237,10 @@ void Ca65Session::RunStatement()
 
     if (!tokens.IsExpanding())
     {
-        m_listingLine = tokens.Current().position.line;
+        m_context.listing.BeginStatement();
     }
 
-    m_context.segments.SetSource (tokens.Current().position, m_listingLine);
-    m_context.symbols.SetStatementLine (m_listingLine);
+    m_context.segments.SetSource (tokens.Current().position);
     RunUnnamedLabels();
 
     if (IsOperation() || TryRunSymbol (label))
@@ -275,7 +274,7 @@ void Ca65Session::RunUnnamedLabels()
 
     if (tokens.TryAccept (Ca65TokenKind::Colon))
     {
-        m_context.labels.Define (m_context.segments.MakeProgramCounter());
+        m_context.labels.Define (m_context.segments.MakeProgramCounter(), tokens.Current().position);
     }
 
     if (tokens.Is (Ca65TokenKind::UnnamedReference))
@@ -285,7 +284,7 @@ void Ca65Session::RunUnnamedLabels()
             tokens.ReportHere ("An unnamed label is a colon alone");
         }
 
-        m_context.labels.Define (m_context.segments.MakeProgramCounter());
+        m_context.labels.Define (m_context.segments.MakeProgramCounter(), tokens.Current().position);
         tokens.Advance();
 
         if (!m_context.features.labelsWithoutColons || tokens.Is (Ca65TokenKind::Colon))
@@ -492,16 +491,16 @@ void Ca65Session::CheckLeftovers()
 
     if (m_context.segments.TryPop())
     {
-        m_context.diagnostics.AddWarning (end, ".pushseg has no .popseg");
+        m_context.diagnostics.AddWarning (end, ".pushseg has no .popseg", 1);
     }
 
     if (m_context.processor.TryPop())
     {
-        m_context.diagnostics.AddWarning (end, ".pushcpu has no .popcpu");
+        m_context.diagnostics.AddWarning (end, ".pushcpu has no .popcpu", 1);
     }
 
     if (m_data.HasSavedCharMap())
     {
-        m_context.diagnostics.AddWarning (end, ".pushcharmap has no .popcharmap");
+        m_context.diagnostics.AddWarning (end, ".pushcharmap has no .popcharmap", 1);
     }
 }

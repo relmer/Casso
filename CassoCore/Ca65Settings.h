@@ -22,6 +22,13 @@ struct Ca65Settings
     bool                      ignoreCase       = false;   // -i
     bool                      autoImport       = false;   // -U
     bool                      warningsAsErrors = false;   // --warnings-as-errors
+    int                       warningLevel     = 1;       // -W
+    bool                      relaxChecks      = false;   // --relax-checks
+    bool                      warnAlignWaste   = false;   // --warn-align-waste
+    int                       expandMacros     = 0;       // -x: 1 lists the lines with bytes, and 2 lists all
+    bool                      listsSegments    = false;   // -S
+    uint32_t                  listBytes        = 12;      // --list-bytes; 0 for all
+    uint32_t                  pageLength       = 0;       // --pagelength; 0 for one page
     std::string               sourceName;                 // the main source's file name, for the object file
     uint32_t                  sourceTime       = 0;       // its modification time, in seconds since 1970
     uint32_t                  sourceSize       = 0;       // its size in bytes

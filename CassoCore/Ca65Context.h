@@ -4,6 +4,8 @@
 #include "Ca65Diagnostics.h"
 #include "Ca65ExprAnalyzer.h"
 #include "Ca65Features.h"
+#include "Ca65LineInfos.h"
+#include "Ca65Listing.h"
 #include "Ca65MacroTable.h"
 #include "Ca65Processor.h"
 #include "Ca65Segments.h"
@@ -52,10 +54,11 @@ struct Ca65Context
     Ca65Diagnostics           diagnostics;
     Ca65Processor             processor;
     Ca65Segments              segments;
+    Ca65LineInfos             lineInfos;
+    Ca65Listing               listing;
     Ca65SymbolTable           symbols;
     Ca65UnnamedLabels         labels;
     Ca65ExprAnalyzer          analyzer;
-    Ca65TokenStream           tokens;
     //  A string for the object file, such as its author. `type` is cc65's
     //  number for the option.
     struct FileOption
@@ -64,12 +67,26 @@ struct Ca65Context
         std::string  text;
     };
 
+    //  A file the source includes, as text or as bytes.
+    struct IncludedFile
+    {
+        std::string  name;
+        uint32_t     size     = 0;
+        uint32_t     modified = 0;      // seconds since the start of 1970
+    };
+
     Ca65ConditionStack        conditions;
     Ca65MacroTable            macros;
-    std::array<Byte, 256>     characters = {};      // .charmap
+    std::array<Byte, 256>     characters     = {};      // .charmap
     std::vector<Assertion>    assertions;
-    std::vector<FileOption>   fileOptions;          // .fileopt
-    std::vector<std::string>  messages;             // .out
+    std::vector<FileOption>   fileOptions;              // .fileopt
+    std::vector<IncludedFile> files;
+    std::vector<std::string>  messages;                 // .out
+    bool                      hasDebugInfo   = false;   // -g or .debuginfo
+    int                       openTokenLists = 0;       // the Ca65TokenList expansions in progress
+
+    //  The expansions in the stream access the members above when they end.
+    Ca65TokenStream           tokens;
 
     //  Defines a symbol. When `size` is Unknown, the address size is the one the
     //  expression has at this point in the source.
@@ -79,6 +96,8 @@ struct Ca65Context
                   bool                    isLabel,
                   bool                    isVariable,
                   const Ca65Position    & position);
+
+    void  AddAssertion (Assertion assertion);
 
     Byte  Translate (char c) const { return characters[(Byte) c]; }
 
