@@ -4,6 +4,7 @@
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -80,6 +81,10 @@ HRESULT DiskSourceFormat::GetSourceFormatByExtension (const string & path, DiskF
     else if (ext == "app")
     {
         outFmt = DiskFormat::App;
+    }
+    else if (ext == "d13")
+    {
+        outFmt = DiskFormat::D13;
     }
     else
     {
@@ -261,11 +266,12 @@ MountDiagnosis DiskSourceFormat::ClassifyLoadFailure (DiskFormat fmt, const vect
     MountDiagnosis  diagnosis;
     HRESULT         hrGeometry  = S_OK;
     size_t          size        = bytes.size();
+    size_t          sectorSize  = fmt == DiskFormat::D13 ? ThirteenSectorCodec::kImageByteSize : (size_t) NibbleFormat::kImageByteSize;
     size_t          trackSize   = 0;
     int             trackCount  = 0;
     bool            hasNibble   = false;
     bool            isTrackstar = false;
-    bool            isSized     = size == (size_t) NibbleFormat::kImageByteSize;
+    bool            isSized     = size == sectorSize;
 
 
 

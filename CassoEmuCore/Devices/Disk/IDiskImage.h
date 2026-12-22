@@ -30,6 +30,10 @@ enum class DiskFormat
     //  tracks or 80 whole and half tracks.
     App,
 
+    //  13-sector images (.d13): 35 tracks of 13 sectors of 256 bytes, in
+    //  physical sector order.
+    D13,
+
     //  Not a format. It bounds a sweep over the enumerators, which is how the
     //  totality test can walk THE ENUM rather than a list of formats somebody
     //  maintains by hand -- a list only ever contains the arms its author

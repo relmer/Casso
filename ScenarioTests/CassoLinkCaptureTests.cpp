@@ -126,8 +126,8 @@ public:
     }
 
     //  Captures the fixture and compares each quarter track; returns the
-    //  positions that differ.
-    static std::vector<int>  CaptureAndCompare (const char * fixture)
+    //  positions that differ, and the capture in outResult.
+    static std::vector<int>  CaptureAndCompare (const char * fixture, CassoLinkCapture::Result & outResult)
     {
         FixtureProvider            fixtures;
         std::vector<Byte>          source;
@@ -176,10 +176,98 @@ public:
             Assert::AreEqual (sourceReport.GetUnrecoveredCount(), captureReport.GetUnrecoveredCount(), L"and has every sector the source has");
         }
 
-        log += std::format ("{} streams, {} weak, {} unstable, {} positions differ in bits\n", result.streams.size(), result.weak.size(), result.unstable.size(), differ.size());
+        log += std::format ("{} reads, {} streams, {} weak, {} unstable, {} positions differ in bits\n", result.reads, result.streams.size(), result.weak.size(), result.unstable.size(), differ.size());
         Logger::WriteMessage (log.c_str());
 
+        outResult = std::move (result);
+
         return differ;
+    }
+
+
+    //  The saved reads of a DOS 3.2.1 master a real //c captured, in
+    //  Downloads. They have Apple's software, so they aren't committed; the
+    //  test fails on a machine without them.
+    static std::vector<Byte>  LoadDos321Reads()
+    {
+        char                 * profile = nullptr;
+        size_t                 length  = 0;
+        std::filesystem::path  path;
+        std::vector<Byte>      file;
+
+
+
+        if (_dupenv_s (&profile, &length, "USERPROFILE") == 0 && profile != nullptr)
+        {
+            path = std::filesystem::path (profile) / L"Downloads" / L"Casso Full Send" / L"DOS 3.2.1 Master (13-sector).reads";
+        }
+
+        free (profile);
+
+        {
+            std::ifstream  in (path, std::ios::binary);
+
+            file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        Assert::IsFalse (file.empty(), (L"The saved reads are at " + path.wstring()).c_str());
+
+        return file;
+    }
+
+
+    //  A DOS 3.2.1 master's saved reads, with each plain track's cut to its
+    //  whole reads, as in a new capture, make an image with every sector of
+    //  the disk from about a fifth of the reads. The track that isn't
+    //  plain, 20, has an address field of an earlier format before sector 0.
+    TEST_METHOD (Dos321SavedReads_PlainTracksFromThreeReads_HaveEverySector)
+    {
+        static constexpr int     kTracks     = 35;
+        static constexpr size_t  kSavedReads = 625;
+        static constexpr size_t  kMostReads  = 121;
+
+        FixtureProvider                          fixtures;
+        std::vector<Byte>                        disk;
+        std::vector<Byte>                        sectors;
+        std::vector<CassoLinkCapture::Position>  positions;
+        CassoLinkCapture::Result                 result;
+        SectorDecodeReport                       report;
+        std::string                              log;
+        size_t                                   saved = 0;
+        size_t                                   reads = 0;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture ("CiderPress/dos32/3.2.1-master.d13", disk));
+        AssertSucceeded (CassoLinkCapture::ParseReads (LoadDos321Reads(), positions));
+        Assert::AreEqual ((size_t) kTracks, positions.size(), L"A position a track");
+
+        for (CassoLinkCapture::Position & position : positions)
+        {
+            saved += position.reads.size();
+
+            if (CassoLinkCapture::IsPlainTrack (position))
+            {
+                position.reads.resize  (CassoLinkCapture::kWholeReads);
+                position.delays.resize (CassoLinkCapture::kWholeReads);
+            }
+            else
+            {
+                log += std::format ("track {} isn't plain: {} reads\n", position.position / 4, position.reads.size());
+            }
+
+            reads += position.reads.size();
+        }
+
+        Logger::WriteMessage ((log + std::format ("{} saved reads, {} with plain tracks cut\n", saved, reads)).c_str());
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, (kTracks - 1) * 4, "2026-12-21T00:00:00Z", 2, result));
+        AssertSucceeded (VolumeImage::Load (result.woz, "capture.woz", sectors, report));
+
+        Assert::AreEqual (kSavedReads, saved, L"The capture's reads");
+        Assert::AreEqual (0, report.GetUnrecoveredCount(), L"Every sector decodes");
+        Assert::IsTrue   (sectors == disk, L"To the disk's bytes");
+        Assert::IsTrue   (reads <= kMostReads, std::format (L"{} reads", reads).c_str());
     }
 
 
@@ -187,19 +275,68 @@ public:
     //  hour, and the capture code is the same in both builds.
 #ifdef NDEBUG
 
+    //  A ][+ with the 13-sector boot ROM on its Disk II card.
+    static HRESULT  BuildThirteenFromFixtures (const std::string & machineId, BootCheck::Built & outBuilt, std::string & outError)
+    {
+        std::string                   suffix  = BootCheck::kThirteen;
+        std::shared_ptr<TestMachine>  machine;
+
+
+
+        if (!machineId.ends_with (suffix))
+        {
+            return E_FAIL;
+        }
+
+        machine = std::make_shared<TestMachine> (machineId.substr (0, machineId.size() - suffix.size()), [] (MachineConfig & config)
+        {
+            FixtureProvider  fixtures;
+
+            for (SlotConfig & slot : config.slots)
+            {
+                if (slot.slot == BootProbe::kDiskSlot)
+                {
+                    slot.rom             = BootCheck::kRom13;
+                    slot.resolvedRomPath = (fs::path (fixtures.GetRoot()) / BootCheck::kRom13).string();
+                }
+            }
+        });
+
+        outError.clear();
+
+        outBuilt.builder = &machine->GetBuilder();
+        outBuilt.host    = machine;
+
+        return S_OK;
+    }
+
+
+    //  A 13-sector disk's tracks are plain, so each is read kWholeReads times
+    //  and no more, and the capture boots.
     TEST_METHOD (Dos32Master_IsCapturedTrackForTrack)
     {
-        std::vector<int>  differ = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz");
+        static constexpr int  kTracks = 35;
+
+        CassoLinkCapture::Result   result;
+        BootReport                 report;
+        std::string                machine;
+        std::vector<std::string>   missing;
+        std::vector<int>           differ = CaptureAndCompare ("CiderPress/woz/dos32master_2.woz", result);
 
 
 
-        Assert::IsTrue (differ.size() <= 35, L"At most each whole track differs, by a sync bit");
+        Assert::IsTrue   (differ.size() <= (size_t) kTracks, L"At most each whole track differs, by a sync bit");
+        Assert::AreEqual (kTracks * CassoLinkCapture::kWholeReads, (int) result.reads, L"Each track is read as a plain one");
+
+        AssertSucceeded (BootCheck::Run (result.woz, DiskFormat::Woz, "Apple ][+", {}, BuildThirteenFromFixtures, report, machine, missing));
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, TextEncoding::NarrowToWide (report.reason).c_str());
     }
 
 
     TEST_METHOD (RdosGame_IsCapturedTrackForTrack)
     {
-        std::vector<int>  differ = CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz");
+        CassoLinkCapture::Result  result;
+        std::vector<int>          differ = CaptureAndCompare ("CiderPress/rdos/rdos3-rss-save.woz", result);
 
 
 
@@ -427,6 +564,78 @@ public:
         Assert::IsTrue (reads >= (size_t) CassoLinkCapture::kWholeReads,                               L"The half track is read as often as a whole track");
         Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) >= 0,                                L"and has a stream");
         Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) != captured.ResolveQuarterTrack (0), L"apart from track 0's");
+    }
+
+
+    //  The reads of a track of `count` bytes with no zero bits between them,
+    //  the second begun s_kSelfSyncCycles after the marker passed, as a read
+    //  that waited on the track's marker is: a turn of 32 cycles a byte.
+    static CassoLinkCapture::Position  MakeTimedTrack (size_t count)
+    {
+        static constexpr size_t  kMarkerAt     = 100;
+        static constexpr size_t  kMarkerBytes  = 3;
+        static constexpr size_t  kDelayBytes   = 802;      // s_kSelfSyncCycles at 32 cycles a byte
+        static constexpr size_t  kReadBytes    = 14000;
+        static constexpr size_t  kThirdAt      = 3000;
+        static constexpr Byte    kValues[]     = { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 };
+
+        CassoLinkCapture::Position  position;
+        std::vector<Byte>           track;
+        uint32_t                    seed     = 12345;
+        size_t                      starts[] = { 0, kMarkerAt + kMarkerBytes + kDelayBytes, kThirdAt };
+
+
+
+        for (size_t each = 0; each < count; each++)
+        {
+            track.push_back (kValues[(seed = seed * 1664525u + 1013904223u) >> 28]);
+        }
+
+        track[kMarkerAt]     = 0xD5;
+        track[kMarkerAt + 1] = 0xAA;
+        track[kMarkerAt + 2] = 0xB5;
+
+        for (size_t start : starts)
+        {
+            std::vector<Byte>  read;
+
+            for (size_t each = 0; each < kReadBytes; each++)
+            {
+                read.push_back (track[(start + each) % count]);
+            }
+
+            position.reads.push_back (read);
+        }
+
+        position.position   = 0;
+        position.delays     = { 0, 1, 0 };
+        position.syncFrom   = 0;
+        position.syncMarker = { 0xD5, 0xAA, 0xB5 };
+
+        return position;
+    }
+
+
+    //  The capture's revolution is the timing of a track read at a 300 rpm
+    //  drive's turn. A timing 8% longer, more than a drive's speed is off
+    //  by, isn't used: the stream's length is wrong, not the drive.
+    TEST_METHOD (ARevolution_FarFromADrivesTurn_IsNotTheDrivesTiming)
+    {
+        static constexpr size_t  kTurnBytes = 6375;     // 204,000 cycles
+        static constexpr size_t  kLongBytes = 6875;     // 220,000 cycles
+
+        CassoLinkCapture::Result  usual;
+        CassoLinkCapture::Result  longer;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeTimedTrack (kTurnBytes) }, 0, "2026-12-21T00:00:00Z", 1, usual));
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeTimedTrack (kLongBytes) }, 0, "2026-12-21T00:00:00Z", 1, longer));
+
+        Logger::WriteMessage (std::format ("revolution {:.0f} and {:.0f} cycles\n", usual.revolutionCycles, longer.revolutionCycles).c_str());
+
+        Assert::IsTrue (usual.revolutionCycles > 0.0,   L"A turn of a drive's length is the revolution");
+        Assert::IsTrue (longer.revolutionCycles == 0.0, L"A turn 8% longer isn't");
     }
 
 
@@ -824,10 +1033,11 @@ public:
         GetEnvironmentVariableA ("CASSO_TRACE_MACHINE", model, sizeof (model));
 
         TestMachine        machine (model);
-        Disk2Controller  & disk = *machine.GetRefs().diskController;
-        EmuCpu           & cpu  = *machine.GetCpu();
-        MemoryBus        & bus  = machine.GetMemoryBus();
-        std::ofstream      log  (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
+        Disk2Controller  & disk  = *machine.GetRefs().diskController;
+        Disk2Lines       & lines = disk.GetLines();
+        EmuCpu           & cpu   = *machine.GetCpu();
+        MemoryBus        & bus   = machine.GetMemoryBus();
+        std::ofstream      log   (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
 
         machine.PowerCycle();
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, std::filesystem::path (image).string(), DiskFormat::Woz, bytes));
@@ -852,19 +1062,19 @@ public:
                 stop.bits, stop.phasesRead, text);
         };
 
-        stop.qt = disk.GetQuarterTrack();
+        stop.qt = lines.GetQuarterTrack();
 
         while (cpu.GetTotalCycles() < kBudget)
         {
             Word      pc     = cpu.GetPC();
             Byte      op     = bus.ReadByte (pc);
             Word      addr   = GetOperandAddress (bus, cpu, pc);
-            int       before = disk.GetQuarterTrack();
+            int       before = lines.GetQuarterTrack();
             bool      isIo   = (addr & 0xFFF0) == 0xC0E0;
             int       sw     = addr & 0x0F;
             uint64_t  now    = 0;
 
-            machine.StepOne();
+            machine.GetRunner().StepOne();
 
             now = cpu.GetTotalCycles();
 
@@ -900,8 +1110,8 @@ public:
                 if (stop.reads == 0)
                 {
                     stop.firstRead  = now;
-                    stop.angleRead  = disk.GetEngine (0).GetAngle();
-                    stop.bits       = disk.GetEngine (0).GetCurrentTrackBits();
+                    stop.angleRead  = disk.GetDrive (0).GetEngine().GetAngle();
+                    stop.bits       = disk.GetDrive (0).GetEngine().GetCurrentTrackBits();
                     stop.phasesRead = phases;
                 }
 
@@ -914,27 +1124,27 @@ public:
                 }
             }
 
-            if (disk.GetQuarterTrack() != before)
+            if (lines.GetQuarterTrack() != before)
             {
                 closeStop (now);
-                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, disk.GetQuarterTrack(), now, phases, pc,
+                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, lines.GetQuarterTrack(), now, phases, pc,
                                     op, bus.ReadByte ((Word) (pc + 1)), bus.ReadByte ((Word) (pc + 2)), cpu.GetX(), cpu.GetY());
-                recalibrations += disk.GetQuarterTrack() == 0 ? 1 : 0;
+                recalibrations += lines.GetQuarterTrack() == 0 ? 1 : 0;
                 stop            = Stop {};
-                stop.qt         = disk.GetQuarterTrack();
+                stop.qt         = lines.GetQuarterTrack();
                 stop.arrived    = now;
             }
         }
 
         closeStop (cpu.GetTotalCycles());
-        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), disk.GetQuarterTrack(), disk.IsMotorOn());
+        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), lines.GetQuarterTrack(), lines.IsMotorOn());
         log << std::format ("SUMMARY machine={} arrivalsAtTrack0={} text0400={:02X}\n", model, recalibrations, bus.ReadByte (0x0400));
 
-        for (int qt = 0; qt <= Disk2Controller::kMaxQuarterTrack; qt++)
+        for (int qt = 0; qt <= Disk2Drive::kMaxQuarterTrack; qt++)
         {
-            if (disk.GetVisitCount (0, qt) != 0)
+            if (disk.GetDrive (0).GetVisitCount (qt) != 0)
             {
-                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetVisitCount (0, qt));
+                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetDrive (0).GetVisitCount (qt));
             }
         }
     }

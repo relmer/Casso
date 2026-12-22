@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "MountDiagnosis.h"
 #include "Machines/Apple2/Common/NibbleImageCodec.h"
+#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "Machines/Apple2/Common/TrackstarImageCodec.h"
 #include "DiskCommandRunner.h"
 #include "Core/TextEncoding.h"
@@ -48,8 +49,10 @@ string MountDiagnosis::Describe() const
     {
         case MountFailure::UnknownExtension:
             //  The list is read off the container table rather than typed out:
-            //  typed out, it named four kinds for a release that read five.
-            text = "is not a disk image Casso can read. Casso reads "
+            //  typed out, the list had four kinds for a release that read five.
+            //  A .d13 isn't in that table, since the blank disk builder doesn't
+            //  make one.
+            text = "is not a disk image Casso can read. Casso reads .d13, "
                  + BlankDiskSpecResolver::FormatContainerWordList (".", "and") + " images";
             break;
 
@@ -64,7 +67,7 @@ string MountDiagnosis::Describe() const
 
         case MountFailure::WrongSizeForFormat:
             observed = FormatByteCount (fileByteSize);
-            required = FormatByteCount ((size_t) NibbleFormat::kImageByteSize);
+            required = FormatByteCount (format == DiskFormat::D13 ? ThirteenSectorCodec::kImageByteSize : (size_t) NibbleFormat::kImageByteSize);
 
             //  A 400K or 800K image is a 3.5-inch disk, a real format rather than
             //  a damaged 140K one, so the message is about the drive.
@@ -282,6 +285,7 @@ const char * MountDiagnosis::GetPrimaryExtension (DiskFormat fmt)
         case DiskFormat::Po:  return ".po";
         case DiskFormat::Nib: return ".nib";
         case DiskFormat::App: return ".app";
+        case DiskFormat::D13: return ".d13";
         default:              break;
     }
 

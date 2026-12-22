@@ -66,6 +66,15 @@ public:
     //  ERROR_BAD_LENGTH.
     static HRESULT  Nibblize   (const vector<Byte> & sectors, Byte volume, DiskImage & out);
 
+    //  A mounted disk back to the sectors of its .d13 file. Fails for a disk
+    //  with anything on tracks 0 to 34 that a .d13 can't store: a damaged or
+    //  duplicated sector, a 16-sector track, or data under other marks.
+    static HRESULT  Serialize  (const DiskImage & image, vector<Byte> & outSectors);
+
+    //  The volume for the address fields of a sector buffer: the VTOC's on a
+    //  DOS 3.2 disk, 254 on any other.
+    static Byte     GetImageVolume (const vector<Byte> & sectors);
+
     //  The tracks, and the sectors, that differ between two sector buffers.
     //  Both are empty unless each buffer is kImageByteSize bytes.
     static void     CollectChangedTracks (const vector<Byte> & priorSectors, const vector<Byte> & editedSectors, vector<int> & outTracks);
@@ -85,6 +94,8 @@ private:
                                           vector<Byte>                &  outSectors);
     static bool        IsGoodSector      (const vector<LocatedField> & fields, const LocatedField & address);
     static bool        IsUnwrittenSector (const LocatedField & address);
+    static bool        HasOtherData      (const DiskImage & image, int track, const FieldMarks & marks);
+    static bool        HasDataInGap      (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address);
     static void        AppendNibble      (vector<Byte> & bits, size_t & bitOffset, Byte nibble);
     static void        AppendSync        (vector<Byte> & bits, size_t & bitOffset, int count);
     static void        AppendMark        (vector<Byte> & bits, size_t & bitOffset, const DiskMarkPattern & mark);

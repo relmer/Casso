@@ -640,7 +640,7 @@ void EditingPart::UpdateEditBar()
     EditBarState           state;
     EditController::Counts counts;
     const DiskCopy *       copyB    = m_session.comparison.GetB().copy.get();
-    bool                   isDskB   = copyB != nullptr && (copyB->format == DiskFormat::Dsk || copyB->format == DiskFormat::Do || copyB->format == DiskFormat::Po);
+    bool                   isDskB   = copyB != nullptr && (copyB->format == DiskFormat::Dsk || copyB->format == DiskFormat::Do || copyB->format == DiskFormat::Po || copyB->format == DiskFormat::D13);
     int                    width    = 0;
     int                    height   = 0;
 

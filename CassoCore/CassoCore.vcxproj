@@ -151,6 +151,8 @@
     <ClCompile Include="BasicRenumber.cpp" />
     <ClCompile Include="BasicCommandRunner.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
+    <ClCompile Include="CommandLineParserDisasm.cpp" />
+    <ClCompile Include="CommandLineHelpDisasm.cpp" />
     <ClCompile Include="Disassembler.cpp" />
     <ClCompile Include="Md5.cpp" />
     <ClCompile Include="Sha1.cpp" />

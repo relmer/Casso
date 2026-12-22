@@ -155,6 +155,10 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     {
         line = "  CassoCli basic <command> <file> [...]         Tokenize, list and renumber BASIC programs";
     }
+    else if (mode == CommandLineOptions::Subcommand::Disasm)
+    {
+        line = "  CassoCli disasm <binary> [options]         Disassemble a program to source";
+    }
     else if (mode == CommandLineOptions::Subcommand::Merlin)
     {
         line = "  CassoCli merlin <source> [options]         Assemble Merlin source";
@@ -206,7 +210,6 @@ std::string CommandLineHelp::BuildExampleCommands (char flagPrefix)
     return std::string (kExampleHeading) + "\n"
         + std::string (strlen (kExampleHeading), '-') + "\n"
         + kExampleLeadIn + "\n"
-          "\n"
         "  CassoCli disk create mydisk.dsk " + lp + "bootable\n"
         "  CassoCli as65 prog.a65 " + sp + "oprog.bin\n"
         "  CassoCli disk put mydisk.dsk prog.bin " + lp + "as PROG "
@@ -269,6 +272,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },
         { "basic "  + lp + "help", "BASIC commands and their options" },
+        { "disasm " + lp + "help", "Disassembler options and examples" },
         { lp + "version",          "Version information" },
     };
 
@@ -284,6 +288,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     text += GetUsageLine (CommandLineOptions::Subcommand::Debug) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Mcp)   + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Basic) + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Disasm) + "\n";
 
     text += "\nHelp:\n";
 

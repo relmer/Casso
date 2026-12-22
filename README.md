@@ -50,6 +50,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
+- **Disassembler**: turns a 6502 or 65C02 binary into as65 or Merlin source
+  that assembles to the same bytes
 - **Headless execution** — assemble and run 6502 code with no GUI
 - **Launches the emulator** — with a machine and disks already selected
 
@@ -698,8 +700,8 @@ images straight off the wire — protection schemes and all.
 | :---: | :---: | :---: |
 | ![Karateka on the Apple //e desk scene, the hero squaring off with the first guard](Assets/game-karateka.png) | ![Choplifter's title screen on the desk scene, the drive lamp still lit from loading](Assets/game-choplifter.png) | ![Lode Runner's demo running on the desk scene](Assets/game-loderunner.png) |
 
-`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib`, `.nb2`
-and `.2mg` images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
+`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib`, `.nb2`,
+`.2mg` and DOS 3.2 `.d13` images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
 the command line. Casso can **create blank disks in-app** — DOS 3.3, ProDOS, or
 unformatted raw media, across WOZ (with bit or flux tracks), DSK, PO and NIB,
 optionally bootable from the stock masters — and a created disk is usable
@@ -872,8 +874,8 @@ What to run:
 - **Casso**: the Apple II emulator.
 - **CassoExplorer**: browse, open, and convert disk images, and move files on
   and off them.
-- **CassoCLI**: assemble 6502 code and work with disk images from the command
-  line.
+- **CassoCLI**: assemble and disassemble 6502 code and work with disk images
+  from the command line.
 
 Casso checks for new releases and updates itself in place.
 
@@ -970,6 +972,9 @@ CassoCli merlin SOURCE.S
 # Assemble and run in one step
 CassoCli run input.a65 --as65
 
+# Disassemble a binary to source that assembles to the same bytes
+CassoCli disasm prog.bin --org 6000 --out prog.a65
+
 # Assemble straight onto a bootable disk, then BRUN PROG at the prompt
 CassoCli disk create mydisk.dsk --bootable
 CassoCli as65 prog.a65 --disk mydisk.dsk --as PROG
@@ -988,7 +993,7 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run`, `disasm` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest
 ├── DebuggerUnitTest/ Test DLL — the debugger tests from `UnitTest/DebuggerTests/`
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)

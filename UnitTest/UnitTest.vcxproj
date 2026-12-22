@@ -401,6 +401,7 @@
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />
     <ClCompile Include="EmuTests\ThirteenSectorCodecTests.cpp" />
+    <ClCompile Include="EmuTests\ThirteenSectorMountTests.cpp" />
     <ClCompile Include="EmuTests\CrossVolumeCopyTests.cpp" />
     <ClCompile Include="EmuTests\NewPascalCpmDiskTests.cpp" />
     <ClCompile Include="EmuTests\NativeListingTests.cpp" />
@@ -497,6 +498,9 @@
     <ClCompile Include="FileTypes\IigsFormatTests.cpp" />
     <ClCompile Include="FileTypes\OmfFileTests.cpp" />
     <ClCompile Include="FileTypes\Listing6502Tests.cpp" />
+    <ClCompile Include="FileTypes\CodeWalk6502Tests.cpp" />
+    <ClCompile Include="FileTypes\ExecutionTraceTests.cpp" />
+    <ClCompile Include="FileTypes\SourceDisassemblerTests.cpp" />
     <ClCompile Include="FileTypes\OmfListingTests.cpp" />
     <ClCompile Include="FileTypes\AddressNamesTests.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
@@ -663,6 +667,7 @@
     <ClCompile Include="CassoLink\FullSendProtectionTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteArcsTests.cpp" />
     <ClCompile Include="CassoLink\RawWritePassTests.cpp" />
+    <ClCompile Include="CassoLink\FatTrackWriteTests.cpp" />
     <ClCompile Include="CassoLink\RawWriteStreamTests.cpp" />
     <ClCompile Include="CassoLink\FullSendStatusTests.cpp" />
     <ClCompile Include="CassoLink\TrackMeasuresTests.cpp" />
@@ -747,6 +752,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerNamedControlTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicProgramTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicCommandTests.cpp" />
+    <ClCompile Include="DisasmCommandTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicDetokenizerTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicTokenizerTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicOracleRows.cpp" />

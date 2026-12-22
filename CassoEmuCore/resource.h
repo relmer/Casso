@@ -291,6 +291,7 @@
 #define IDI_PARTITION_LIGHT                113
 // A tape recording's icon in the trees and lists: a compact cassette.
 #define IDI_TAPE_IMAGE                     114
+#define IDI_DISK_READS                     115
 #define IDR_CASSO_EXPLORER_CASSOWARY_PNG   603
 
 // Embedded default machine configs (RCDATA) — extracted to disk on

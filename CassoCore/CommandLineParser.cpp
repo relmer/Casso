@@ -25,6 +25,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "debug",  CommandLineOptions::Subcommand::Debug  },
     { "mcp",    CommandLineOptions::Subcommand::Mcp    },
     { "basic",  CommandLineOptions::Subcommand::Basic  },
+    { "disasm", CommandLineOptions::Subcommand::Disasm },
 };
 
 
@@ -696,7 +697,8 @@ int CommandLineParser::GetExitCodeForRefusal (CommandLineOptions::Subcommand mod
     bool  startedNothing = mode == CommandLineOptions::Subcommand::Run  ||
                            mode == CommandLineOptions::Subcommand::Disk ||
                            mode == CommandLineOptions::Subcommand::Debug ||
-                           mode == CommandLineOptions::Subcommand::Basic;
+                           mode == CommandLineOptions::Subcommand::Basic ||
+                           mode == CommandLineOptions::Subcommand::Disasm;
 
 
 
@@ -4868,6 +4870,10 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     {
         ParseBasicOptions (argc, argv, 2, options);
     }
+    else if (named == CommandLineOptions::Subcommand::Disasm)
+    {
+        ParseDisasmOptions (argc, argv, 2, options);
+    }
 
 Error:
     return options;
@@ -5129,7 +5135,7 @@ CommandLineOptions::EmulatorOptions CommandLineParser::ParseEmulator (int argc, 
 //
 //  CommandLineParser::IsDiskImagePath
 //
-//  The six extensions Casso mounts, compared without regard to case.
+//  The extensions Casso mounts, compared without regard to case.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

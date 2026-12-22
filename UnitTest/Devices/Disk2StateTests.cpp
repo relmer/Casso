@@ -156,6 +156,10 @@ namespace Disk2State
             m_burstSlot            = seed % kTrackBase;
             m_burstStartTick       = kCountBase + seed + 13;
             m_burstBits.assign (seed % kTrackBase + 1, static_cast<uint8_t> (seed & 0x01));
+
+            // A write under way, for the trim as it ends.
+            m_trimCells = kBitBase + seed + 14;
+            m_trimStart = 1.0 / (seed + 1);
         }
 
         void SetBitPosition (size_t bitPos)
@@ -190,6 +194,8 @@ namespace Disk2State
             Assert::AreEqual (m_burstSlot,            other.m_burstSlot,            L"held write slot");
             Assert::AreEqual (m_burstStartTick,       other.m_burstStartTick,       L"held write start");
             Assert::IsTrue   (m_burstBits ==          other.m_burstBits,            L"held write cells");
+            Assert::AreEqual (m_trimCells,            other.m_trimCells,            L"cells written since the write began");
+            Assert::AreEqual (m_trimStart,            other.m_trimStart,            L"angle the write began at");
         }
     };
 
@@ -424,6 +430,20 @@ namespace Disk2State
         {
             controller.Write (kQ7High, static_cast<Byte> (0x96 + i));
             controller.Tick (kByteCycles);
+        }
+    }
+
+
+    // Writes `count` cells of ones at the head.
+    static void WriteCells (Disk2NibbleEngine & engine, int count)
+    {
+        int  i = 0;
+
+
+
+        for (i = 0; i < count; i++)
+        {
+            engine.StepCell (true, 1);
         }
     }
 
@@ -825,6 +845,133 @@ namespace Disk2State
             Assert::IsFalse (firstMedia == savedDisk,   L"the write after the save reached the disk");
             Assert::IsTrue  (firstRun   == secondRun,   L"latch values after load");
             Assert::IsTrue  (firstMedia == secondMedia, L"disk flux after load");
+        }
+
+
+        //  Saved in the middle of a write between two tracks, the drive trims
+        //  the same stretch from the tracks beside it as the write ends.
+        TEST_METHOD (HalfTrackWriteTrimsTheSameAfterLoadMidWrite)
+        {
+            constexpr int       kHalfTrack        = 10;
+            constexpr int       kTrackBeside      = 2;
+            constexpr int       kCellsBeforeSave  = 4000;
+            constexpr int       kCellsAfterSave   = 1000;
+            auto                disk              = std::make_unique<DiskImage>();
+            Disk2NibbleEngine   engine;
+            std::vector<Byte>   savedDisk;
+            std::vector<Byte>   savedEngine;
+            std::vector<Byte>   besideAtSave;
+            std::vector<Byte>   firstMedia;
+            HRESULT             hr                = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+
+            engine.SetDiskImage    (disk.get());
+            engine.SetMotorOn      (true);
+            engine.SetCurrentTrack (kHalfTrack);
+            engine.SetWriteMode    (true);
+
+            WriteCells (engine, kCellsBeforeSave);
+
+            savedDisk    = SavePart (*disk);
+            savedEngine  = SavePart (engine);
+            besideAtSave = disk->GetTrackBits (kTrackBeside);
+
+            WriteCells (engine, kCellsAfterSave);
+            engine.SetWriteMode (false);
+            firstMedia = SavePart (*disk);
+
+            Assert::IsFalse (disk->GetTrackBits (kTrackBeside) == besideAtSave, L"the write trimmed the track beside it");
+
+            hr = LoadFrom (*disk, savedDisk);
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (engine, savedEngine);
+            Assert::AreEqual (S_OK, hr);
+
+            WriteCells (engine, kCellsAfterSave);
+            engine.SetWriteMode (false);
+
+            Assert::IsTrue (firstMedia == SavePart (*disk), L"the same bits are trimmed after a load");
+        }
+
+
+        //  The end of a write splices a flux track, which moves flux time to a
+        //  whole tick. A state saved right after it already has that time.
+        TEST_METHOD (FluxDriveRunsTheSameAfterLoadAsAWriteEnds)
+        {
+            constexpr int       kWrites         = 100;
+            constexpr int       kReads          = 3000;
+            constexpr uint32_t  kReadCycles     = 7;
+            auto                controller      = std::make_unique<Disk2Controller> (kSlot);
+            DiskImage         * disk            = controller->GetDrive (0).GetDisk();
+            std::vector<Byte>   savedDisk;
+            std::vector<Byte>   savedController;
+            std::vector<Byte>   firstRun;
+            HRESULT             hr              = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            MakeFluxTrack (*disk, 0);
+
+            controller->Read (kMotorOn);
+            RunScript  (*controller);
+            WriteBytes (*controller, kWrites);
+            controller->Read (kQ7Low);
+
+            savedDisk       = SavePart (*disk);
+            savedController = SavePart (*controller);
+
+            controller->Tick (kReads * kReadCycles);
+            firstRun = SavePart (*controller);
+
+            hr = LoadFrom (*disk, savedDisk);
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (*controller, savedController);
+            Assert::AreEqual (S_OK, hr);
+
+            controller->Tick (kReads * kReadCycles);
+
+            Assert::IsTrue (firstRun == SavePart (*controller), L"the drive's state after the same run");
+        }
+
+
+        //  A sharing save copies a track again only when its generation moved,
+        //  so a trim has to move it.
+        TEST_METHOD (SharedSaveAfterATrimMatchesThePlainOne)
+        {
+            constexpr int       kHalfTrack = 10;
+            constexpr double    kStart     = 0.5;
+            constexpr double    kShare     = 0.25;
+            auto                disk       = std::make_unique<DiskImage>();
+            StateWriter         before;
+            StateWriter         after;
+            std::vector<Byte>   flat;
+            HRESULT             hr         = S_OK;
+
+
+
+            LoadTestDisk (*disk);
+            (void) disk->PrepareQuarterTrackWrite (kHalfTrack, Disk2NibbleEngine::kUnformattedTrackBits);
+
+            before.SetSharing (true);
+            after.SetSharing  (true);
+
+            hr = disk->SaveState (before);
+            Assert::AreEqual (S_OK, hr);
+
+            disk->TrimNeighborBands (kHalfTrack, kStart, kShare);
+
+            hr = disk->SaveState (after);
+            Assert::AreEqual (S_OK, hr);
+
+            StateWriter::Flatten (after.GetBytes(), after.TakeSegments(), flat);
+
+            Assert::IsTrue (flat == SavePart (*disk), L"the shared save has the trimmed tracks");
         }
 
 
