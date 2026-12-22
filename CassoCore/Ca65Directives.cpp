@@ -205,8 +205,8 @@ bool Ca65Directives::TryRunSegment (Ca65Keyword directive)
 //  Ca65Directives::UseSegment
 //
 //  A segment outside the standard ones has an address only in a linker
-//  configuration. After the error its code goes to CODE, so the rest of the
-//  source is checked too.
+//  configuration, so it needs an object file. Without one it is an error, and
+//  its code goes to CODE so the rest of the source is checked too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -214,7 +214,8 @@ void Ca65Directives::UseSegment()
 {
     Ca65TokenStream  & tokens = m_context.tokens;
     std::string        name   = tokens.Current().text;
-    int                index  = Ca65Segments::Find (name);
+    int                index  = m_context.segments.Find (name);
+    Ca65AddressSize    size   = Ca65AddressSize::Unknown;
 
 
 
@@ -224,15 +225,25 @@ void Ca65Directives::UseSegment()
         return;
     }
 
-    if (index < 0)
+    if (index < 0 && !m_context.IsObjectMode())
     {
         m_context.Refuse (Ca65Construct::LinkerSegment, ".segment \"" + name + "\"");
         index = Ca65Segments::kCode;
     }
 
-    m_context.segments.Use (index);
     tokens.Advance();
-    m_exprs.ParseOptionalSize();
+    size = m_exprs.ParseOptionalSize();
+
+    if (index < 0)
+    {
+        index = m_context.segments.GetOrAdd (name, size != Ca65AddressSize::Unknown ? size : Ca65AddressSize::Absolute);
+    }
+    else if (size != Ca65AddressSize::Unknown && size != m_context.segments.Get (index).addressSize && m_context.IsObjectMode())
+    {
+        tokens.ReportHere ("The segment was declared with another address size: " + name);
+    }
+
+    m_context.segments.Use (index);
 }
 
 
@@ -302,23 +313,14 @@ bool Ca65Directives::TryRunSymbol (Ca65Keyword directive)
             break;
 
         case Ca65Keyword::ForceImport:
-            Refuse (Ca65Construct::ForcedImport, ".forceimport");
+            ForceImport();
             break;
 
         case Ca65Keyword::Condes:
-            Refuse (Ca65Construct::LinkerTable, ".condes");
-            break;
-
         case Ca65Keyword::Constructor:
-            Refuse (Ca65Construct::LinkerTable, ".constructor");
-            break;
-
         case Ca65Keyword::Destructor:
-            Refuse (Ca65Construct::LinkerTable, ".destructor");
-            break;
-
         case Ca65Keyword::Interruptor:
-            Refuse (Ca65Construct::LinkerTable, ".interruptor");
+            AddCondes (directive);
             break;
 
         case Ca65Keyword::ReferTo:
@@ -408,9 +410,14 @@ void Ca65Directives::LinkSymbols (Linkage linkage, bool isZeroPage)
             size = Ca65AddressSize::ZeroPage;
         }
 
+        if (linkage != Linkage::Import && size != Ca65AddressSize::Unknown)
+        {
+            symbol->exportSize = size;
+        }
+
         if (linkage == Linkage::Export)
         {
-            ExportSymbol (*symbol, size, position);
+            ExportSymbol (*symbol, position);
         }
         else if (linkage == Linkage::Import)
         {
@@ -430,13 +437,276 @@ void Ca65Directives::LinkSymbols (Linkage linkage, bool isZeroPage)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65Directives::ExportSymbol
+//  Ca65Directives::AddFileOption
 //
-//  .export name = value defines the symbol too.
+//      .fileopt author|comment|compiler, "text"
+//      .fileopt <number>, "text"
+//
+//  The text is for the object file. The numbers are cc65's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position)
+void Ca65Directives::AddFileOption()
+{
+    static const std::map<std::string, Byte>  s_kKeywords =
+    {
+        { "COMMENT",  (Byte) 0 },
+        { "AUTHOR",   (Byte) 1 },
+        { "COMPILER", (Byte) 3 },
+    };
+    constexpr int32_t                             kMaxType = 0xFF;
+    Ca65TokenStream                             & tokens   = m_context.tokens;
+    std::map<std::string, Byte>::const_iterator   found    = s_kKeywords.end();
+    Ca65Context::FileOption                       option;
+    int32_t                                       type     = 0;
+    bool                                          isRead   = true;
+    bool                                          hasText  = false;
+
+
+
+    if (tokens.Is (Ca65TokenKind::Identifier))
+    {
+        found  = s_kKeywords.find (Utils::ToUpperCase (tokens.Current().text));
+        isRead = found != s_kKeywords.end();
+
+        if (isRead)
+        {
+            option.type = found->second;
+            tokens.Advance();
+        }
+        else
+        {
+            tokens.ReportExpected ("AUTHOR, COMMENT, COMPILER, or a number");
+        }
+    }
+    else
+    {
+        type        = m_exprs.ParseConstant();
+        isRead      = type >= 0 && type <= kMaxType;
+        option.type = (Byte) type;
+
+        if (!isRead)
+        {
+            tokens.ReportHere (std::format ("The option number must be from 0 to {}, not {}", kMaxType, type));
+        }
+    }
+
+    if (isRead && tokens.TryExpect (Ca65TokenKind::Comma, "a comma"))
+    {
+        tokens.Advance();
+        hasText = tokens.TryExpect (Ca65TokenKind::String, "the option's text in quotes");
+    }
+
+    if (!hasText)
+    {
+        tokens.SkipToEndOfLine();
+        return;
+    }
+
+    option.text = tokens.Current().text;
+    m_context.fileOptions.push_back (option);
+    tokens.Advance();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::ForceImport
+//
+//  An import the linker resolves even when nothing in the source refers to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Directives::ForceImport()
+{
+    Ca65TokenStream  & tokens   = m_context.tokens;
+    Ca65Symbol       * symbol   = nullptr;
+    Ca65AddressSize    size     = Ca65AddressSize::Unknown;
+    Ca65Position       position;
+
+
+
+    if (!m_context.IsObjectMode())
+    {
+        Refuse (Ca65Construct::ForcedImport, ".forceimport");
+        return;
+    }
+
+    do
+    {
+        if (!tokens.TryExpect (Ca65TokenKind::Identifier, "an identifier"))
+        {
+            tokens.SkipToEndOfLine();
+            return;
+        }
+
+        position = tokens.Current().position;
+        symbol   = &m_context.symbols.GetOrAdd (m_context.symbols.GetCurrent(), tokens.Current().text);
+        tokens.Advance();
+        size     = m_exprs.ParseOptionalSize();
+
+        if (symbol->isImported && !symbol->isForced)
+        {
+            m_context.diagnostics.AddError (position, "Symbol was imported without .forceimport: " + symbol->name);
+        }
+
+        m_context.symbols.Import (*symbol, size != Ca65AddressSize::Unknown ? size : Ca65AddressSize::Absolute, position);
+        symbol->isForced = symbol->isImported;
+    }
+    while (tokens.TryAccept (Ca65TokenKind::Comma));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::AddCondes
+//
+//  .condes name, type [, priority], and .constructor, .destructor and
+//  .interruptor, which are .condes with the type given. The symbol is exported
+//  and the linker adds it to the table of that type.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Directives::AddCondes (Ca65Keyword directive)
+{
+    static const std::map<Ca65Keyword, std::pair<int, const char *>>  s_kTypes =
+    {
+        { Ca65Keyword::Constructor, { 0,  ".constructor" } },
+        { Ca65Keyword::Destructor,  { 1,  ".destructor"  } },
+        { Ca65Keyword::Interruptor, { 2,  ".interruptor" } },
+        { Ca65Keyword::Condes,      { -1, ".condes"      } },
+    };
+    constexpr int32_t    kMinPriority     = 1;
+    constexpr int32_t    kMaxPriority     = 32;
+    constexpr int32_t    kDefaultPriority = 7;
+    Ca65TokenStream    & tokens           = m_context.tokens;
+    Ca65Position         position         = tokens.Current().position;
+    Ca65Symbol         * symbol           = nullptr;
+    int                  type             = s_kTypes.at (directive).first;
+    int32_t              priority         = kDefaultPriority;
+
+
+
+    if (!m_context.IsObjectMode())
+    {
+        Refuse (Ca65Construct::LinkerTable, s_kTypes.at (directive).second);
+        return;
+    }
+
+    if (!tokens.TryExpect (Ca65TokenKind::Identifier, "an identifier"))
+    {
+        tokens.SkipToEndOfLine();
+        return;
+    }
+
+    symbol = &m_context.symbols.GetOrAdd (m_context.symbols.GetCurrent(), tokens.Current().text);
+    tokens.Advance();
+
+    if (type < 0 && (!tokens.TryConsume (Ca65TokenKind::Comma, "a comma") || !TryReadCondesType (type)))
+    {
+        tokens.SkipToEndOfLine();
+        return;
+    }
+
+    if (tokens.TryAccept (Ca65TokenKind::Comma))
+    {
+        priority = m_exprs.ParseConstant();
+    }
+
+    if (priority < kMinPriority || priority > kMaxPriority)
+    {
+        m_context.diagnostics.AddError (position, std::format ("The priority must be from {} to {}, not {}", kMinPriority, kMaxPriority, priority));
+    }
+    else if (symbol->condes[(size_t) type] != 0 && symbol->condes[(size_t) type] != priority)
+    {
+        m_context.diagnostics.AddError (position, "Symbol is in this table with another priority: " + symbol->name);
+    }
+    else
+    {
+        m_context.symbols.Export (*symbol, position);
+
+        if (symbol->isExported)
+        {
+            symbol->condes[(size_t) type] = (Byte) priority;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::TryReadCondesType
+//
+//  A table's type is one of three keywords or a number.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65Directives::TryReadCondesType (int & type)
+{
+    static const std::map<std::string, int>  s_kKeywords =
+    {
+        { "CONSTRUCTOR", 0 },
+        { "DESTRUCTOR",  1 },
+        { "INTERRUPTOR", 2 },
+    };
+    Ca65TokenStream                             & tokens = m_context.tokens;
+    std::map<std::string, int>::const_iterator    found  = s_kKeywords.end();
+    bool                                          isRead = true;
+
+
+
+    if (tokens.Is (Ca65TokenKind::Identifier))
+    {
+        found  = s_kKeywords.find (Utils::ToUpperCase (tokens.Current().text));
+        isRead = found != s_kKeywords.end();
+
+        if (isRead)
+        {
+            type = found->second;
+            tokens.Advance();
+        }
+        else
+        {
+            tokens.ReportExpected ("CONSTRUCTOR, DESTRUCTOR, INTERRUPTOR, or a number");
+        }
+    }
+    else
+    {
+        type   = m_exprs.ParseConstant();
+        isRead = type >= 0 && type < (int) Ca65Symbol::kCondesTypes;
+
+        if (!isRead)
+        {
+            tokens.ReportHere (std::format ("The table type must be from 0 to {}, not {}", Ca65Symbol::kCondesTypes - 1, type));
+        }
+    }
+
+    return isRead;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::ExportSymbol
+//
+//  .export name = value defines the symbol too. A size after the name is the
+//  size in the export only. The symbol has the size of its value.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, const Ca65Position & position)
 {
     bool  isLabel = m_context.tokens.Is (Ca65TokenKind::Assign);
 
@@ -445,7 +715,7 @@ void Ca65Directives::ExportSymbol (Ca65Symbol & symbol, Ca65AddressSize size, co
     if (isLabel || m_context.tokens.Is (Ca65TokenKind::Equal))
     {
         m_context.tokens.Advance();
-        m_context.Define (symbol, m_exprs.Parse(), size, isLabel, false, position);
+        m_context.Define (symbol, m_exprs.Parse(), Ca65AddressSize::Unknown, isLabel, false, position);
     }
 
     m_context.symbols.Export (symbol, position);
@@ -489,6 +759,7 @@ void Ca65Directives::OpenProc()
     scope               = &m_context.symbols.EnterScope (name, Ca65ScopeKind::Scope, symbol, false, position);
     scope->startSegment = m_context.segments.GetActiveIndex();
     scope->startOffset  = m_context.segments.GetActive().size;
+    scope->openSizes    = m_context.segments.GetSizes();
 }
 
 
@@ -524,6 +795,7 @@ void Ca65Directives::OpenScope()
     scope               = &m_context.symbols.EnterScope (name, Ca65ScopeKind::Scope, nullptr, m_context.features.mergeScopes, position);
     scope->startSegment = m_context.segments.GetActiveIndex();
     scope->startOffset  = m_context.segments.GetActive().size;
+    scope->openSizes    = m_context.segments.GetSizes();
 }
 
 
@@ -534,7 +806,8 @@ void Ca65Directives::OpenScope()
 //
 //  Ca65Directives::CloseScope
 //
-//  The size of a scope is what it added to the segment it started in.
+//  The size of a scope is what it added to the segment it started in, or to
+//  the first segment it has bytes in. The label of a .proc gets the same size.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -552,12 +825,56 @@ void Ca65Directives::CloseScope (bool isProc)
         return;
     }
 
+    AddScopeSpans (scope);
+
+    if (size == 0 && !scope.spans.empty())
+    {
+        size = scope.spans.front().size;
+    }
+
     if (size > 0)
     {
         scope.byteSize = (int32_t) size;
     }
 
+    if (size > 0 && scope.label != nullptr)
+    {
+        scope.label->byteSize = (int32_t) size;
+    }
+
     m_context.symbols.LeaveScope();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Directives::AddScopeSpans
+//
+//  One span for each segment that grew while the scope was open. A segment
+//  that was added after the scope opened started empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Directives::AddScopeSpans (Ca65Scope & scope)
+{
+    std::vector<uint32_t>  sizes = m_context.segments.GetSizes();
+    size_t                 index = 0;
+    uint32_t               start = 0;
+
+
+
+    for (index = 0; index < sizes.size(); index++)
+    {
+        start = index < scope.openSizes.size() ? scope.openSizes[index] : 0;
+
+        if (sizes[index] > start)
+        {
+            scope.spans.push_back ({ (int) index, start, sizes[index] - start });
+        }
+    }
 }
 
 
@@ -720,7 +1037,8 @@ void Ca65Directives::AddAssertion()
 
     assertion.position = tokens.Current().position;
     assertion.expr     = m_exprs.Parse();
-    assertion.message  = "Assertion failed";
+    assertion.message       = "Assertion failed";
+    assertion.linkerMessage = assertion.message;
 
     if (!tokens.TryConsume (Ca65TokenKind::Comma, "a comma") || !tokens.TryExpect (Ca65TokenKind::Identifier, "error or warning"))
     {
@@ -728,8 +1046,9 @@ void Ca65Directives::AddAssertion()
         return;
     }
 
-    action            = Utils::ToUpperCase (tokens.Current().text);
-    assertion.isError = action == "ERROR" || action == "LDERROR";
+    action                 = Utils::ToUpperCase (tokens.Current().text);
+    assertion.isError      = action == "ERROR" || action == "LDERROR";
+    assertion.isLinkerOnly = action.starts_with ("LD");
     isWarning         = action == "WARN" || action == "WARNING" || action == "LDWARN" || action == "LDWARNING";
 
     if (!assertion.isError && !isWarning)
@@ -743,7 +1062,8 @@ void Ca65Directives::AddAssertion()
 
     if (tokens.TryAccept (Ca65TokenKind::Comma) && tokens.TryExpect (Ca65TokenKind::String, "a message in quotes"))
     {
-        assertion.message += ": " + tokens.Current().text;
+        assertion.message       += ": " + tokens.Current().text;
+        assertion.linkerMessage  = tokens.Current().text;
         tokens.Advance();
     }
 
@@ -868,9 +1188,12 @@ bool Ca65Directives::TryRunOption (Ca65Keyword directive)
             SetLocalPrefix();
             break;
 
+        case Ca65Keyword::FileOpt:
+            AddFileOption();
+            break;
+
         case Ca65Keyword::Dbg:
         case Ca65Keyword::DebugInfo:
-        case Ca65Keyword::FileOpt:
         case Ca65Keyword::List:
         case Ca65Keyword::ListBytes:
         case Ca65Keyword::PageLength:

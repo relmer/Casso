@@ -188,6 +188,7 @@
     <ClCompile Include="MerlinSubsetBoundary.cpp" />
     <ClCompile Include="Ca65ConditionStack.cpp" />
     <ClCompile Include="Ca65Conditionals.cpp" />
+    <ClCompile Include="Ca65Checks.cpp" />
     <ClCompile Include="Ca65Context.cpp" />
     <ClCompile Include="Ca65DataDirectives.cpp" />
     <ClCompile Include="Ca65Diagnostics.cpp" />
@@ -205,6 +206,9 @@
     <ClCompile Include="Ca65MacroPackages.cpp" />
     <ClCompile Include="Ca65MacroTable.cpp" />
     <ClCompile Include="Ca65Macros.cpp" />
+    <ClCompile Include="Ca65Listing.cpp" />
+    <ClCompile Include="Ca65ObjectBuilder.cpp" />
+    <ClCompile Include="Ca65ObjectDebugTables.cpp" />
     <ClCompile Include="Ca65Processor.cpp" />
     <ClCompile Include="Ca65Segments.cpp" />
     <ClCompile Include="Ca65Session.cpp" />
@@ -336,6 +340,7 @@
     <ClInclude Include="MerlinSubsetBoundary.h" />
     <ClInclude Include="Ca65ConditionStack.h" />
     <ClInclude Include="Ca65Conditionals.h" />
+    <ClInclude Include="Ca65Checks.h" />
     <ClInclude Include="Ca65Context.h" />
     <ClInclude Include="Ca65DataDirectives.h" />
     <ClInclude Include="Ca65Diagnostics.h" />
@@ -353,6 +358,8 @@
     <ClInclude Include="Ca65MacroPackages.h" />
     <ClInclude Include="Ca65MacroTable.h" />
     <ClInclude Include="Ca65Macros.h" />
+    <ClInclude Include="Ca65Listing.h" />
+    <ClInclude Include="Ca65ObjectBuilder.h" />
     <ClInclude Include="Ca65Processor.h" />
     <ClInclude Include="Ca65Scope.h" />
     <ClInclude Include="Ca65Segments.h" />

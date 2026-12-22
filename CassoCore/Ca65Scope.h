@@ -31,6 +31,18 @@ enum class Ca65ScopeKind
 //
 ////////////////////////////////////////////////////////////////////////////////
 
+//  What a scope added to one segment.
+struct Ca65ScopeSpan
+{
+    int       segment = 0;
+    uint32_t  offset  = 0;
+    uint32_t  size    = 0;
+};
+
+
+
+
+
 struct Ca65Scope
 {
     std::string                          name;
@@ -42,6 +54,8 @@ struct Ca65Scope
     int                                  startSegment = 0;
     uint32_t                             startOffset  = 0;
     std::optional<int32_t>               byteSize;
+    std::vector<uint32_t>                openSizes;                 // the size of each segment when the scope opened
+    std::vector<Ca65ScopeSpan>           spans;                     // filled when the scope closes
 
     std::map<std::string, Ca65Symbol *>  symbols;
     std::map<std::string, Ca65Scope *>   children;

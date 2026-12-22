@@ -127,42 +127,6 @@ namespace CliSwitchCoverageTests
               },
               "-D defines a symbol" },
 
-            { "ca65", "flat", { "CassoCli", "ca65", "p.s", "--flat" },
-              [] (const CommandLineOptions & o)
-              { return o.outputFormat == CommandLineOptions::OutputFormat::Binary; },
-              "--flat writes the padded 64 KB image" },
-
-            { "ca65", "dos-bin", { "CassoCli", "ca65", "p.s", "--dos-bin" },
-              [] (const CommandLineOptions & o)
-              { return o.outputFormat == CommandLineOptions::OutputFormat::DosBinary; },
-              "--dos-bin writes the DOS 3.3 header and the span" },
-
-            { "ca65", "disk", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk" },
-              [] (const CommandLineOptions & o) { return o.imagePath == "work.dsk"; },
-              "--disk writes the object into that image" },
-
-            { "ca65", "as", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--as", "PROG" },
-              [] (const CommandLineOptions & o) { return o.onDiskName == "PROG"; },
-              "--as names the file on the volume" },
-
-            { "ca65", "type", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--type", "BIN" },
-              [] (const CommandLineOptions & o) { return o.imageTypeName == "BIN"; },
-              "--type beats the type the source gave" },
-
-            { "ca65", "startup", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--startup" },
-              [] (const CommandLineOptions & o) { return o.setStartupProgram; },
-              "--startup makes the object the volume's startup program" },
-
-            { "ca65", "on-change", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk",
-                                       "--on-change", "reload" },
-              [] (const CommandLineOptions & o)
-              { return o.changeIntent == ExternalChangeIntent::ReloadInPlace; },
-              "--on-change specifies what a running Casso does with the modified disk" },
-
-            { "ca65", "start-addr", { "CassoCli", "ca65", "p.s", "--start-addr", "$6000" },
-              [] (const CommandLineOptions & o) { return o.hasLoadAddress && o.loadAddress == 0x6000; },
-              "--start-addr sets the load address" },
-
             { "ca65", "t", { "CassoCli", "ca65", "p.s", "-t", "apple2enh" },
               [] (const CommandLineOptions & o) { return o.ca65.target == "apple2enh"; },
               "-t sets the target" },
@@ -853,9 +817,13 @@ namespace CliSwitchCoverageTests
             //  Both dialects, because sending the object onto a disk is the
             //  assembler's capability rather than one dialect's: a dialect is
             //  not required to have directives for a developer to reach it.
-            for (const CommandLineParser::ImageTargetFlag & target : CommandLineParser::GetImageTargetFlags())
+            //  The ca65 command writes an object file, which is linked first.
+            if (mode != "ca65")
             {
-                names.insert (Bare (target.option));
+                for (const CommandLineParser::ImageTargetFlag & target : CommandLineParser::GetImageTargetFlags())
+                {
+                    names.insert (Bare (target.option));
+                }
             }
         }
         else if (mode == "run")
@@ -985,8 +953,8 @@ namespace CliSwitchCoverageTests
         //  because the options belong to the assembler rather than a dialect.
         TEST_METHOD (ImageOptionsWithoutAnImage_AreRefused)
         {
-            const char *  kModes[]   = { "as65", "merlin", "ca65" };
-            const char *  kSources[] = { "p.a65", "p.s", "p.s" };
+            const char *  kModes[]   = { "as65", "merlin" };
+            const char *  kSources[] = { "p.a65", "p.s" };
             const char *  kOptions[] = { "--as", "--type", "--startup", "--on-change" };
 
             //  A VALUE EACH OPTION ACCEPTS, so what every row refuses is the
@@ -1020,6 +988,26 @@ namespace CliSwitchCoverageTests
                     Assert::IsTrue (options.refusalMessage.find ("is only valid when") != std::string::npos,
                                     L"and the refusal should say why");
                 }
+            }
+        }
+
+
+
+        //  The ca65 command writes an object file, which has no load address
+        //  and is not a program for a disk.
+        TEST_METHOD (Ca65ProgramOptions_AreRefused)
+        {
+            const char *  kOptions[] = { "--start-addr", "--flat", "--dos-bin", "--disk", "--as", "--type", "--startup", "--on-change" };
+
+
+
+            for (const char * option : kOptions)
+            {
+                ArgVector           args ({ "CassoCli", "ca65", "p.s", option });
+                CommandLineOptions  options = CommandLineParser::Parse (args.Count(), args.Data(), NoProbe());
+
+                Assert::IsTrue (options.parseVerdict == CommandLineOptions::ParseVerdict::Refused, Widen (option).c_str());
+                Assert::AreEqual (std::string (option), options.unrecognizedFlag);
             }
         }
 

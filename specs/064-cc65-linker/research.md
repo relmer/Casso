@@ -148,6 +148,38 @@ the checker for what Casso writes.
   The table is checked against the real tool, one opcode at a time.
 - **Rationale**: Spec FR-007 and the `disasm --ca65` requirement.
 
+## R-016 Known differences from ca65's object and listing
+
+Found by comparing against the real assembler over the fixtures, cc65's
+`test/asm` and `libsrc`. The linked bytes are equal in every case.
+
+- **Literal fragments**: Casso merges the literal bytes of one source line
+  into one fragment. ca65 splits some of them.
+- **`.repeat` under `-g`**: the line of a statement in a `.repeat` body is
+  the `.repeat` line. ca65 uses the `.endrepeat` line, and it has fewer
+  expansion lines.
+- **`.define` under `-g`**: a reference through a `.define` has one more
+  expansion line than ca65's.
+- **Macro body lines that start with a parameter**: no macro line entry.
+- **The built-in macro packages**: the text is Casso's, so line numbers and
+  nesting depth of its lines differ under `-g`, and so do the rows of a
+  listing.
+- **`.local` symbols under `-g`**: the label is `Start.0`. ca65 has
+  `LOCAL-MACRO_SYMBOL-0000`, so the labels in `ld65 -Ln` output differ at the
+  same addresses.
+- **File scope under `-g`**: when nothing is in `CODE`, the size of the file
+  scope is the size of `DATA`. ca65 has the size of `BSS`.
+- **Address size under `-g`**: a symbol equal to one that is defined later is
+  absolute. ca65 has the size of the later symbol.
+- **Assertions**: the expression is written folded. ca65 writes it as it is
+  in the source.
+- **Listing**: the row after the last line of a file has the program
+  counter of the last statement. ca65 has the program counter at the time
+  it reads the end of the file, which can be before the last value of the
+  last line. A file included inside `.repeat` or a macro is listed at a
+  deeper level than ca65's.
+- **Listing header**: the first line is `CassoCli ca65`, not ca65's version.
+
 ## R-015 Malformed input
 
 - **Decision**: Every offset, size, index and count from a file is checked

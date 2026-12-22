@@ -693,7 +693,6 @@ private:
     static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyMerlinDefaults  (CommandLineOptions & options, const FileExistsFn & fileExists);
     static void         ParseCa65Flags       (int argc, char * argv[], int startIndex, CommandLineOptions & options);
-    static bool         TryApplyCa65Extra    (const std::string & arg, int argc, char * argv[], int & argIndex, CommandLineOptions & options);
     static bool         TryReadCa65Option    (const std::string & arg, std::string & name, std::string & attached, bool & hasValue);
     static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
     static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);

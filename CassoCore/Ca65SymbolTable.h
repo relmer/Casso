@@ -69,19 +69,26 @@ public:
     void          MakeGlobal      (Ca65Symbol & symbol, Ca65AddressSize size, const Ca65Position & position);
 
     void  SetAutoImport     (bool isOn) { m_isAutoImport = isOn; }
+
+    //  The line of the statement being assembled. Inside a macro it is the
+    //  line the macro was used on.
+    void  SetStatementLine  (int line) { m_statementLine = line; }
     void  ResolveReferences ();
 
     const std::deque<Ca65Symbol>  & GetSymbols() const { return m_symbols; }
+    const std::deque<Ca65Scope>   & GetScopes () const { return m_scopes; }
 
 private:
     Ca65Symbol  & AddSymbol        (const std::string & name, Ca65Scope * scope);
     void          ResolveReference (Ca65Symbol & symbol);
+    Ca65Position  AddStatement     (const Ca65Position & position) const;
 
-    Ca65Diagnostics        & m_diagnostics;
-    std::deque<Ca65Symbol>   m_symbols;
-    std::deque<Ca65Scope>    m_scopes;
-    Ca65Scope              * m_root         = nullptr;
-    Ca65Scope              * m_current      = nullptr;
-    Ca65Symbol             * m_lastDefined  = nullptr;
-    bool                     m_isAutoImport = false;
+    Ca65Diagnostics         & m_diagnostics;
+    std::deque<Ca65Symbol>    m_symbols;
+    std::deque<Ca65Scope>     m_scopes;
+    Ca65Scope               * m_root          = nullptr;
+    Ca65Scope               * m_current       = nullptr;
+    Ca65Symbol              * m_lastDefined   = nullptr;
+    bool                      m_isAutoImport  = false;
+    int                       m_statementLine = -1;
 };

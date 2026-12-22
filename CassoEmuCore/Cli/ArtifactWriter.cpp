@@ -518,6 +518,13 @@ HRESULT ArtifactWriter::WriteListing (const AssemblyResult & result,
         listOut = &listFile;
     }
 
+    for (const std::string & row : result.listingRows)
+    {
+        *listOut << row << "\n";
+    }
+
+    BAIL_OUT_IF (!result.listingRows.empty(), S_OK);
+
     // The dialect and CPU in effect belong INSIDE the listing rather than on a
     // line beside it, so a reader of the listing finds them where a header
     // belongs -- which is also what keeps them off stdout when the listing is

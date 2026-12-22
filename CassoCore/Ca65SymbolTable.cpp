@@ -360,7 +360,7 @@ bool Ca65SymbolTable::TryDefine (Ca65Symbol & symbol, const Definition & definit
     symbol.isVariable  = definition.isVariable;
     symbol.isExported  = symbol.isExported || symbol.isGlobal;
     symbol.isGlobal    = false;
-    symbol.definedAt   = definition.position;
+    symbol.definedAt   = AddStatement (definition.position);
 
     if (symbol.scope != nullptr && !isRedefinition)
     {
@@ -383,7 +383,28 @@ bool Ca65SymbolTable::TryDefine (Ca65Symbol & symbol, const Definition & definit
 void Ca65SymbolTable::AddReference (Ca65Symbol & symbol, const Ca65Position & position)
 {
     symbol.isReferenced = true;
-    symbol.references.push_back (position);
+    symbol.references.push_back (AddStatement (position));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65SymbolTable::AddStatement
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ca65Position Ca65SymbolTable::AddStatement (const Ca65Position & position) const
+{
+    Ca65Position  result = position;
+
+
+
+    result.statement = m_statementLine;
+
+    return result;
 }
 
 
@@ -412,7 +433,7 @@ void Ca65SymbolTable::Import (Ca65Symbol & symbol, Ca65AddressSize size, const C
     symbol.isImported  = true;
     symbol.isGlobal    = false;
     symbol.addressSize = size;
-    symbol.definedAt   = position;
+    symbol.definedAt   = AddStatement (position);
 }
 
 
@@ -470,7 +491,7 @@ void Ca65SymbolTable::MakeGlobal (Ca65Symbol & symbol, Ca65AddressSize size, con
     {
         symbol.isGlobal    = true;
         symbol.addressSize = size;
-        symbol.definedAt   = position;
+        symbol.definedAt   = AddStatement (position);
     }
 }
 

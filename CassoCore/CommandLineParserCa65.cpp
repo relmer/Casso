@@ -8,8 +8,7 @@
 
 
 //
-//  ca65's long options. A row with a flag does what that short flag does. The
-//  last row is ld65's option, because Casso also does the linker's work.
+//  ca65's long options. A row with a flag does what that short flag does.
 //
 static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
 {
@@ -39,7 +38,6 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
     { "version",            "V",     "",          "" },
     { "warn-align-waste",   nullptr, "",          "Accepted, with no effect" },
     { "warnings-as-errors", nullptr, "",          "Treat warnings as errors" },
-    { "start-addr",         nullptr, "<address>", "Set the load address for source with no .org (default: $0803). From ld65" },
 };
 
 static constexpr std::string_view  s_kCa65Targets[]    = { "none", "apple2", "apple2enh" };
@@ -71,8 +69,7 @@ std::span<const CommandLineParser::Ca65LongOption> CommandLineParser::GetCa65Lon
 //      ca65 <source> [-o <file>] [-D <name>[=<value>]] [-I <folder>] ...
 //
 //  ca65's rules: one option in each argument, and a value either attached to a
-//  short flag or in the next argument. Casso's output formats and disk options
-//  are accepted too.
+//  short flag or in the next argument.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -86,6 +83,7 @@ void CommandLineParser::ParseCa65Flags (int argc, char * argv[], int startIndex,
 
 
     options.subcommand       = CommandLineOptions::Subcommand::Ca65;
+    options.ca65.writeObject = true;
     options.dialect          = DialectId::Ca65;
     options.dialectSelection = DialectSelection::Stated;
     options.outputFormat     = CommandLineOptions::OutputFormat::Raw;
@@ -98,11 +96,6 @@ void CommandLineParser::ParseCa65Flags (int argc, char * argv[], int startIndex,
         {
             NoteFlagPrefix (arg[0] == '/' ? '/' : '-', options);
             ApplyCa65Option ("h", "", options);
-            continue;
-        }
-
-        if (TryApplyCa65Extra (arg, argc, argv, argIndex, options))
-        {
             continue;
         }
 
@@ -152,73 +145,6 @@ void CommandLineParser::ParseCa65Flags (int argc, char * argv[], int startIndex,
 
         argIndex++;
     }
-
-    RefuseImageOptionsWithoutAnImage (options);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  CommandLineParser::TryApplyCa65Extra
-//
-//  The options every Casso assembler has: an output format, and where the
-//  output goes on a disk image.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool CommandLineParser::TryApplyCa65Extra (
-    const std::string  & arg,
-    int                  argc,
-    char               * argv[],
-    int                & argIndex,
-    CommandLineOptions & options)
-{
-    std::string  value;
-    bool         isOurs = true;
-
-
-
-    if (ApplyOutputFormat (arg, DialectId::Ca65, options))
-    {
-        argIndex++;
-    }
-    else if (TryLongOptionValue (arg, "--disk", argc, argv, argIndex, value, options))
-    {
-        options.imagePath = value;
-    }
-    else if (TryLongOptionValue (arg, "--as", argc, argv, argIndex, value, options))
-    {
-        options.onDiskName = value;
-    }
-    else if (TryLongOptionValue (arg, "--type", argc, argv, argIndex, value, options))
-    {
-        options.imageTypeName = value;
-    }
-    else if (IsLongOption (arg, "--startup", options))
-    {
-        options.setStartupProgram = true;
-        argIndex++;
-    }
-    else if (TryLongOptionValue (arg, "--on-change", argc, argv, argIndex, value, options))
-    {
-        if (!TryReadExternalChangeIntent (value, options.changeIntent))
-        {
-            Refusal (options) << "Error: unknown value for "
-                              << FormatLongOption ("--on-change", options.flagPrefix) << "\n"
-                              << "       expected: reload or reboot\n";
-
-            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
-        }
-    }
-    else
-    {
-        isOurs = false;
-    }
-
-    return isOurs;
 }
 
 
@@ -290,7 +216,6 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
 {
     Ca65Processor::Model  model    = Ca65Processor::Model::Mos6502;
     Ca65Features          features;
-    HRESULT               hr       = S_OK;
     bool                  stop     = false;
 
 
@@ -388,15 +313,9 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
     {
         RefuseCa65Value ("--color", value, "use on, auto or off", options);
     }
-    else if (name == "start-addr")
+    else if (name == "g")
     {
-        hr                     = ParseAddress (value.c_str(), options.loadAddress);
-        options.hasLoadAddress = SUCCEEDED (hr);
-
-        if (!options.hasLoadAddress)
-        {
-            RefuseCa65Value ("--start-addr", value, "use an address from $0000 to $FFFF", options);
-        }
+        options.debugInfo = true;
     }
 }
 

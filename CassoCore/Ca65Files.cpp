@@ -56,6 +56,7 @@ void Ca65Files::Open (const std::string & path, const std::string & text, bool i
     source.directory = isBuiltIn ? m_context.tokens.GetDirectory() : GetDirectory (path);
     source.text      = text;
     source.isBuiltIn = isBuiltIn;
+    source.depth     = (int) m_context.tokens.GetFileDepth() + 1;
 
     m_context.tokens.PushFile (std::make_unique<Ca65Lexer> (std::move (source), m_context.features, m_context.lines, m_context.diagnostics));
 }

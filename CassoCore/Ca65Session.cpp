@@ -2,6 +2,7 @@
 
 #include "Ca65Session.h"
 #include "Ca65Layout.h"
+#include "Ca65ObjectBuilder.h"
 #include "Utils.h"
 
 
@@ -41,8 +42,9 @@ Ca65Session::Ca65Session (const InstructionSetProvider & instructionSets, const 
 
 AssemblyResult Ca65Session::Run (const std::string & source)
 {
-    AssemblyResult  result = {};
-    Ca65Layout      layout (m_context);
+    AssemblyResult     result = {};
+    Ca65Layout         layout (m_context);
+    Ca65ObjectBuilder  object (m_context);
 
 
 
@@ -59,7 +61,14 @@ AssemblyResult Ca65Session::Run (const std::string & source)
     CheckLeftovers();
     m_context.symbols.ResolveReferences();
     m_context.labels.Finish (m_context.diagnostics);
-    layout.Build (result);
+    if (m_context.IsObjectMode())
+    {
+        object.Build (result);
+    }
+    else
+    {
+        layout.Build (result);
+    }
 
     if (m_context.options.ca65.warningsAsErrors && m_context.diagnostics.HasWarnings() && !m_context.diagnostics.HasErrors())
     {
@@ -241,6 +250,7 @@ void Ca65Session::RunStatement()
     }
 
     m_context.segments.SetSource (tokens.Current().position, m_listingLine);
+    m_context.symbols.SetStatementLine (m_listingLine);
     RunUnnamedLabels();
 
     if (IsOperation() || TryRunSymbol (label))

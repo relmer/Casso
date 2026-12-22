@@ -9,6 +9,7 @@
 struct Ca65Context;
 class  Ca65ExprParser;
 enum class Ca65Keyword;
+enum class Ca65DataKind;
 
 
 
@@ -27,7 +28,8 @@ class Ca65DataDirectives
 public:
     Ca65DataDirectives (Ca65Context & context, Ca65ExprParser & exprs);
 
-    static bool  IsData       (Ca65Keyword directive);
+    static bool          IsData      (Ca65Keyword directive);
+    static Ca65DataKind  GetDataKind (Ca65Keyword directive);
 
     //  Starts after the directive.
     void  Run                 (Ca65Keyword directive);

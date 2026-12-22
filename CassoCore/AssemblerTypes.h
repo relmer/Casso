@@ -378,6 +378,7 @@ struct AssemblyResult
     std::vector<AssemblyError>                  errors;
     std::vector<AssemblyError>                  warnings;
     std::vector<AssemblyLine>                   listing;
+    std::vector<std::string>                    listingRows;        // a listing that is already laid out; written as it is
     std::string                                 listingTitle;
 
     //  How many source lines pass 2 processed. Counted separately from

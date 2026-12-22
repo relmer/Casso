@@ -12,7 +12,8 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Ca65Segments::Ca65Segments()
+Ca65Segments::Ca65Segments() :
+    m_segments (kStandardCount)
 {
     m_segments[kCode].name            = "CODE";
     m_segments[kRoData].name          = "RODATA";
@@ -32,21 +33,43 @@ Ca65Segments::Ca65Segments()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int Ca65Segments::Find (const std::string & name)
+int Ca65Segments::Find (const std::string & name) const
 {
-    static const std::map<std::string, int>  s_kNames =
+    std::vector<Segment>::const_iterator  found = std::ranges::find (m_segments, name, &Segment::name);
+
+
+
+    return found != m_segments.end() ? (int) (found - m_segments.begin()) : -1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Segments::GetOrAdd
+//
+//  The address size applies only to a new segment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int Ca65Segments::GetOrAdd (const std::string & name, Ca65AddressSize addressSize)
+{
+    int  index = Find (name);
+
+
+
+    if (index < 0)
     {
-        { "CODE",     kCode     },
-        { "RODATA",   kRoData   },
-        { "DATA",     kData     },
-        { "BSS",      kBss      },
-        { "ZEROPAGE", kZeroPage },
-    };
-    std::map<std::string, int>::const_iterator  found = s_kNames.find (name);
+        index = (int) m_segments.size();
 
+        m_segments.emplace_back();
+        m_segments.back().name        = name;
+        m_segments.back().addressSize = addressSize;
+    }
 
-
-    return found != s_kNames.end() ? found->second : -1;
+    return index;
 }
 
 
@@ -179,6 +202,36 @@ void Ca65Segments::SetSource (const Ca65Position & position, int listingLine)
 {
     m_position    = position;
     m_listingLine = listingLine;
+    m_dataKind    = Ca65DataKind::None;
+
+    if (listingLine >= 0)
+    {
+        m_lineStarts.try_emplace (listingLine, GetLineStart());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Segments::GetSizes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<uint32_t> Ca65Segments::GetSizes() const
+{
+    std::vector<uint32_t>  sizes;
+
+
+
+    for (const Segment & segment : m_segments)
+    {
+        sizes.push_back (segment.size);
+    }
+
+    return sizes;
 }
 
 
@@ -202,6 +255,7 @@ Ca65Fragment Ca65Segments::MakeFragment (uint32_t size) const
     fragment.originAddress = GetOrigin();
     fragment.position      = m_position;
     fragment.listingLine   = m_listingLine;
+    fragment.dataKind      = m_dataKind;
 
     return fragment;
 }
@@ -266,13 +320,24 @@ void Ca65Segments::EmitBytes (std::span<const Byte> bytes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Segments::EmitFill (uint32_t count, Byte value)
+void Ca65Segments::EmitFill (uint32_t count, std::optional<Byte> value)
 {
-    std::vector<Byte>  bytes (count, value);
+    std::vector<Byte>  bytes (count, value.value_or (0));
+    Ca65Fragment       fragment = MakeFragment (count);
 
 
 
-    EmitBytes (bytes);
+    if (value.has_value())
+    {
+        EmitBytes (bytes);
+    }
+    else if (count != 0)
+    {
+        fragment.bytes  = std::move (bytes);
+        fragment.isFill = true;
+
+        Append (std::move (fragment));
+    }
 }
 
 
@@ -306,21 +371,23 @@ void Ca65Segments::EmitExpr (const Ca65Expr::Ptr & expr, uint32_t size, bool isS
 //  Ca65Segments::Align
 //
 //  Counts from the start of the segment, whatever .org has set. The
-//  largest alignment is saved in the segment so the layout can check where it
-//  starts.
+//  alignment is saved in the segment, for the linker and so the layout can
+//  check where the segment starts.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Ca65Segments::Align (uint32_t alignment, Byte fill)
+void Ca65Segments::Align (uint32_t alignment, std::optional<Byte> fill)
 {
     Segment   & segment   = m_segments[(size_t) m_active];
     uint32_t    remainder = segment.size % alignment;
 
 
 
+    segment.alignment = std::lcm (segment.alignment, alignment);
+
     if (IsRelocatable())
     {
-        segment.alignment = std::lcm (segment.alignment, alignment);
+        segment.relocatableAlignment = std::lcm (segment.relocatableAlignment, alignment);
     }
 
     if (remainder != 0)

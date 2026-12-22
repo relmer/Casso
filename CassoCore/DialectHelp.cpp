@@ -187,8 +187,9 @@ std::string DialectHelp::ComposeFlagLines (DialectId dialect, char flagPrefix)
         //  shape the bytes take inside it.
         //
         //  Both dialects get them, because sending the object onto a disk is
-        //  the assembler's capability rather than one dialect's.
-        if (category == CommandLineParser::FlagCategory::AssembledCode)
+        //  the assembler's capability rather than one dialect's. The ca65
+        //  command is the exception: an object file has to be linked first.
+        if (category == CommandLineParser::FlagCategory::AssembledCode && dialect != DialectId::Ca65)
         {
             for (const CommandLineParser::ImageTargetFlag & target : CommandLineParser::GetImageTargetFlags())
             {

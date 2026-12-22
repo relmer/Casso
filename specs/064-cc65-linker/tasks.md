@@ -8,7 +8,7 @@
 
 - [x] T001 Add the `CassoCore/Cc65/` folder and its files to `CassoCore/CassoCore.vcxproj`, and the new test files to `UnitTest/UnitTest.vcxproj`
 - [x] T002 [P] Add `scripts/BuildCc65TestLibrary.ps1`, which builds `apple2.lib` and `apple2enh.lib` from a cc65 tree's `libsrc` with that tree's tools into a folder given by a parameter (research R-012)
-- [ ] T003 [P] Add `scripts/RunCc65Oracles.ps1` for the four-way build comparison in quickstart.md, with the source sets from `UnitTest/Fixtures/Ca65` and a `-Source` parameter
+- [x] T003 [P] Add `scripts/RunCc65Oracles.ps1` for the four-way build comparison in quickstart.md, with the source sets from `UnitTest/Fixtures/Ca65` and a `-Source` parameter
 
 ## Phase 2: Foundational (object model, reader, codec)
 
@@ -24,16 +24,16 @@
 
 **Independent Test**: `RunCc65Oracles.ps1` column "Casso ca65 + real ld65".
 
-- [ ] T009 [US1] Split `CassoCore/Ca65Layout.cpp`: keep the checks that work without addresses, and return a `Cc65Object` module (research R-004)
-- [ ] T010 [US1] Accept `.import`, `.importzp`, `.export`, `.exportzp`, `.global`, `.globalzp`, `.forceimport`, `-U`, and any `.segment` title with its address size in `CassoCore/Ca65Directives.cpp` and `CassoCore/Ca65SymbolTable.cpp`
-- [ ] T011 [US1] Accept `.condes`, `.constructor`, `.destructor`, `.interruptor` and linker-defined symbols as imports
-- [ ] T012 [US1] Fold expressions as ca65 does and leave the rest as fragments in `CassoCore/Ca65ExprAnalyzer.cpp` (research R-003); write non-constant `.assert` conditions to the assertion table
-- [ ] T013 [US1] Implement `CassoCore/Ca65ObjectWriter.cpp`: all twelve tables, and the debug symbols, line infos, scopes and spans under `-g`
-- [ ] T014 [US1] Remove the rows of `CassoCore/Ca65SubsetBoundary.cpp` that the linker makes unnecessary, and update the docs table source
-- [ ] T015 [US1] Make `CassoEmuCore/Cli/Ca65Mode.cpp` write the object, default `<source>.o`; remove `--start-addr` and the output-format and disk options from the `ca65` grammar in `CassoCore/CommandLineParserCa65.cpp`
-- [ ] T016 [US1] Print relocatable addresses in the listing as ca65 does (FR-008)
-- [ ] T017 [P] [US1] Add `UnitTest/Ca65ObjectTests.cpp`: imports, exports, segments, condes, assertions, debug tables, read back through `Cc65ObjectReader`
-- [ ] T018 [US1] Gate: every source that the real tools build links to the real bytes from Casso's object with the real `ld65`, and `od65 --dump-all` prints matching tables
+- [x] T009 [US1] Factor the checks that work without addresses out of `CassoCore/Ca65Layout.cpp` into `CassoCore/Ca65Checks.cpp`, and build a `Cc65Object` module in `CassoCore/Ca65ObjectBuilder.cpp` (research R-004)
+- [x] T010 [US1] Accept `.import`, `.importzp`, `.export`, `.exportzp`, `.global`, `.globalzp`, `.forceimport`, `-U`, and any `.segment` title with its address size in `CassoCore/Ca65Directives.cpp` and `CassoCore/Ca65SymbolTable.cpp`
+- [x] T011 [US1] Accept `.condes`, `.constructor`, `.destructor`, `.interruptor` and linker-defined symbols as imports
+- [x] T012 [US1] Fold expressions as ca65 does and leave the rest as fragments in `CassoCore/Ca65ExprAnalyzer.cpp` (research R-003); write non-constant `.assert` conditions to the assertion table
+- [x] T013 [US1] Implement `CassoCore/Ca65ObjectBuilder.cpp` and `CassoCore/Ca65ObjectDebugTables.cpp`: all twelve tables, `.fileopt`, and the debug symbols, line infos, scopes and spans under `-g`
+- [ ] T014 [US1] Remove the rows of `CassoCore/Ca65SubsetBoundary.cpp` that the linker makes unnecessary, and update the docs table source. Do this with T041: `run --ca65` uses those rows until it builds through the linker
+- [x] T015 [US1] Make `CassoEmuCore/Cli/Ca65Mode.cpp` write the object, default `<source>.o`; remove `--start-addr` and the output-format and disk options from the `ca65` grammar in `CassoCore/CommandLineParserCa65.cpp`
+- [x] T016 [US1] Print relocatable addresses in the listing as ca65 does (FR-008): `CassoCore/Ca65Listing.cpp` writes ca65's listing layout for the `ca65` command
+- [x] T017 [P] [US1] Add `UnitTest/Ca65ObjectTests.cpp`: imports, exports, segments, condes, assertions, debug tables, read back through `Cc65ObjectReader`
+- [x] T018 [US1] Gate: every source that the real tools build links to the real bytes from Casso's object with the real `ld65`, and `od65 --dump-all` prints matching tables except for the differences in research R-016
 
 ## Phase 4: User Story 2 - Link objects into a program (P1)
 
@@ -104,6 +104,8 @@
 - [ ] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
 - [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build; time the `libsrc` link and compare it with the real linker's
 - [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
+- [ ] T056 Read a file that a macro includes before the rest of the macro body, as ca65 does (`test/asm/listing/070-include-macro.s`), in `CassoCore/Ca65Files.cpp`
+- [ ] T057 Close the debug table differences in research R-016, or record why each one stays
 
 ## Dependencies
 

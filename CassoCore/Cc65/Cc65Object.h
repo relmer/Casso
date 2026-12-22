@@ -55,6 +55,17 @@ struct Cc65Format
     static constexpr uint32_t  kScopeHasSize  = 0x01;
     static constexpr uint32_t  kScopeHasLabel = 0x02;
 
+    static constexpr uint32_t  kScopeFile   = 1;
+    static constexpr uint32_t  kScopeScope  = 2;    // .scope and .proc
+    static constexpr uint32_t  kScopeStruct = 3;
+    static constexpr uint32_t  kScopeEnum   = 4;
+
+    //  A line info's type. The bits above the type are the depth of a macro
+    //  expansion.
+    static constexpr uint32_t  kLineAssembler  = 0;
+    static constexpr uint32_t  kLineMacro      = 2;
+    static constexpr uint32_t  kLineDepthShift = 2;
+
     static constexpr uint32_t  kHllStorageMask = 0x0078;
     static constexpr uint32_t  kHllAuto        = 0x0000;
     static constexpr uint32_t  kHllRegister    = 0x0008;

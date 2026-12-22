@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ca65Checks.h"
 #include "Ca65Segments.h"
 #include "AssemblerTypes.h"
 
@@ -42,13 +43,10 @@ private:
     void  CheckSegments      ();
     void  CheckUninitialized (int segment);
     void  CheckAssertions    ();
-    void  CheckGuesses       ();
     void  RefuseImports      ();
-    void  CheckSymbols       ();
     void  WriteSegment       (int segment);
     void  WriteFragment      (const Ca65Fragment & fragment, uint32_t address);
     bool  TryGetValue        (const Ca65Fragment & fragment, int32_t & value);
-    void  CheckValue         (const Ca65Fragment & fragment, const Ca65ExprSummary & summary, int32_t value);
     void  ListFragment       (const Ca65Fragment & fragment, uint32_t address, std::span<const Byte> bytes);
     void  AddSymbols         (AssemblyResult & result) const;
     void  AddListing         (AssemblyResult & result) const;
@@ -62,9 +60,10 @@ private:
         std::vector<Byte>        bytes;
     };
 
-    Ca65Context                                      & m_context;
-    std::array<uint32_t, Ca65Segments::kSegmentCount>  m_addresses = {};
-    std::vector<Byte>                                  m_image;
-    std::optional<uint32_t>                            m_loadAddress;
-    std::map<int, ListedLine>                          m_listing;
+    Ca65Context                                         & m_context;
+    Ca65Checks                                            m_checks;
+    std::array<uint32_t, Ca65Segments::kStandardCount>    m_addresses   = {};
+    std::vector<Byte>                                     m_image;
+    std::optional<uint32_t>                               m_loadAddress;
+    std::map<int, ListedLine>                             m_listing;
 };

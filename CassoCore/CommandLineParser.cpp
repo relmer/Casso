@@ -146,7 +146,7 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
     { "o",  CommandLineParser::ValueKind::Filename,         CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::AssembledCode, "<file>",
-           "Set the output file (default: <source>.bin)" },
+           "Set the output file (default: <source>.o)" },
     { "D",  CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::AssembledCode, "<name>[=<value>]",
@@ -182,7 +182,7 @@ static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
     { "g",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::Debug, "",
-           "Accepted, with no effect: debug info goes into object files" },
+           "Add debug info to the object file" },
     { "h",  CommandLineParser::ValueKind::None,             CommandLineParser::Attachment::AttachedOnly,
            nullptr,
            CommandLineParser::FlagCategory::General, "",
@@ -665,7 +665,6 @@ static constexpr CommandLineParser::OutputFormatTable  s_kOutputFormatTables[] =
 {
     { DialectId::As65,   s_kAs65OutputFormats,   std::size (s_kAs65OutputFormats)   },
     { DialectId::Merlin, s_kMerlinOutputFormats, std::size (s_kMerlinOutputFormats) },
-    { DialectId::Ca65,   s_kMerlinOutputFormats, std::size (s_kMerlinOutputFormats) },
 };
 
 

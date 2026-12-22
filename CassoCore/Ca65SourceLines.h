@@ -15,8 +15,9 @@
 
 struct Ca65Position
 {
-    int  line   = -1;
-    int  column = 0;
+    int  line      = -1;
+    int  column    = 0;
+    int  statement = -1;    // the line of the statement, set where a symbol is defined or used
 };
 
 
@@ -41,6 +42,7 @@ public:
         int          number    = 0;
         std::string  text;
         bool         isBuiltIn = false;   // from a macro package inside Casso
+        int          depth     = 1;       // 1 for the main source, 2 for a file it includes
     };
 
     int           Add      (const Line & line);

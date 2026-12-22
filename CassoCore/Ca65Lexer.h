@@ -31,6 +31,7 @@ public:
         std::string  directory;         // where the file's includes are looked up first
         std::string  text;
         bool         isBuiltIn = false;
+        int          depth     = 1;     // 1 for the main source
     };
 
     Ca65Lexer (Source                 source,

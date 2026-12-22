@@ -72,3 +72,18 @@ void Ca65Context::Refuse (Ca65Construct construct, const std::string & subject)
 {
     diagnostics.AddRefusal (tokens.Current().position, Ca65SubsetBoundary::GetRow (construct), subject);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context::IsObjectMode
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Ca65Context::IsObjectMode() const
+{
+    return options.ca65.writeObject;
+}

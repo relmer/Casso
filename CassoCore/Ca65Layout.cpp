@@ -14,7 +14,8 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 Ca65Layout::Ca65Layout (Ca65Context & context) :
-    m_context (context)
+    m_context (context),
+    m_checks  (context)
 {
 }
 
@@ -38,10 +39,10 @@ void Ca65Layout::Build (AssemblyResult & result)
 
     PlaceSegments();
     RefuseImports();
-    CheckSymbols();
-    CheckGuesses();
+    m_checks.CheckSymbols();
+    m_checks.CheckGuesses();
 
-    for (int segment = 0; segment < Ca65Segments::kSegmentCount; segment++)
+    for (int segment = 0; segment < Ca65Segments::kStandardCount; segment++)
     {
         WriteSegment (segment);
     }
@@ -117,7 +118,7 @@ void Ca65Layout::CheckSegments()
 
 
 
-    for (int index = 0; index < Ca65Segments::kSegmentCount; index++)
+    for (int index = 0; index < Ca65Segments::kStandardCount; index++)
     {
         const Ca65Segments::Segment  & segment = m_context.segments.Get (index);
 
@@ -128,11 +129,11 @@ void Ca65Layout::CheckSegments()
 
         position = segment.fragments.front().position;
 
-        if (m_addresses[(size_t) index] % segment.alignment != 0)
+        if (m_addresses[(size_t) index] % segment.relocatableAlignment != 0)
         {
             m_context.diagnostics.AddWarning (position, std::format (
                 "The {} segment starts at ${:04X}, so .align {} does not align its addresses",
-                segment.name, m_addresses[(size_t) index], segment.alignment));
+                segment.name, m_addresses[(size_t) index], segment.relocatableAlignment));
         }
     }
 
@@ -282,7 +283,7 @@ bool Ca65Layout::TryGetValue (const Ca65Fragment & fragment, int32_t & value)
     }
     else if (isKnown && summary.symbols.empty())
     {
-        CheckValue (fragment, summary, value);
+        m_checks.CheckValue (fragment, summary, value);
     }
     else if (!isKnown && !m_context.diagnostics.HasErrors())
     {
@@ -295,48 +296,6 @@ bool Ca65Layout::TryGetValue (const Ca65Fragment & fragment, int32_t & value)
     }
 
     return isKnown;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65Layout::CheckValue
-//
-//  An address does not fit in one byte, whatever its value turns out to be.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ca65Layout::CheckValue (const Ca65Fragment & fragment, const Ca65ExprSummary & summary, int32_t value)
-{
-    constexpr uint32_t  kValueSize = 4;
-    int                 bits       = (int) fragment.size * kBitsPerByte;
-    int64_t             low        = fragment.isSigned ? -(1LL << (bits - 1)) : 0;
-    int64_t             high       = fragment.isSigned ? (1LL << (bits - 1)) - 1 : (1LL << bits) - 1;
-    int                 needed     = (int) summary.addressSize - (int) Ca65AddressSize::Unknown;
-    bool                isTooWide  = !summary.IsConstant() && !fragment.isSigned && needed > (int) fragment.size;
-
-
-
-    if (fragment.size >= kValueSize)
-    {
-        return;
-    }
-
-    if (isTooWide)
-    {
-        m_context.diagnostics.AddError (fragment.position, std::format (
-            "This is a {}-byte address, and only {} {} here. Use < or > to take one byte of it",
-            needed, fragment.size, fragment.size == 1 ? "byte fits" : "bytes fit"));
-    }
-    else if (value < low || value > high)
-    {
-        m_context.diagnostics.AddError (fragment.position, fragment.isSigned
-            ? std::format ("The branch target is out of range: {} bytes away, and the limits are {} and {}", value, low, high)
-            : std::format ("The value is out of range: {} is not from {} to {}", value, low, high));
-    }
 }
 
 
@@ -381,33 +340,6 @@ void Ca65Layout::CheckAssertions()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  Ca65Layout::CheckGuesses
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ca65Layout::CheckGuesses()
-{
-    for (const Ca65Symbol & symbol : m_context.symbols.GetSymbols())
-    {
-        if (symbol.Resolve().addressSize != Ca65AddressSize::ZeroPage)
-        {
-            continue;
-        }
-
-        for (const Ca65Position & position : symbol.absoluteGuesses)
-        {
-            m_context.diagnostics.AddWarning (position, symbol.name +
-                " is in zero page but is defined later, so this uses absolute addressing. Define it earlier to use zero page");
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
 //  Ca65Layout::RefuseImports
 //
 //  Declaring an import is harmless. Using one needs its address.
@@ -430,27 +362,6 @@ void Ca65Layout::RefuseImports()
         for (const Ca65Position & position : symbol.references)
         {
             m_context.diagnostics.AddRefusal (position, row, symbol.name);
-        }
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  Ca65Layout::CheckSymbols
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void Ca65Layout::CheckSymbols()
-{
-    for (const Ca65Symbol & symbol : m_context.symbols.GetSymbols())
-    {
-        if (m_context.analyzer.IsCircular (symbol))
-        {
-            m_context.diagnostics.AddError (symbol.definedAt, "Symbol is defined in terms of itself: " + symbol.name);
         }
     }
 }

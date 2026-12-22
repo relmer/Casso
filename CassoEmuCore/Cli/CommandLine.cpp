@@ -611,8 +611,7 @@ void CommandLine::PrintMerlinPage (char prefix)
 //
 //  CommandLine::PrintCa65Page
 //
-//  The options match ca65's. The output formats, the disk options and
-//  the start address are Casso's.
+//  The options match ca65's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -626,7 +625,7 @@ void CommandLine::PrintCa65Page (char prefix)
     PrintUsageLine ("  The source sets the processor and the origin:");
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("    .setcpu  Select \"6502\", \"65SC02\" or \"65C02\". .p02, .psc02 and .pc02 do the same.");
-    PrintUsageLine (std::format ("    .org     Set the origin. Without it, code starts at $0803 or at the {} address.", CommandLineParser::FormatLongOption ("--start-addr", prefix)));
+    PrintUsageLine ("    .org     Set an absolute origin. Without it, the linker sets the addresses.");
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
 
@@ -634,8 +633,8 @@ void CommandLine::PrintCa65Page (char prefix)
     PrintDialectFlags (DialectId::Ca65, prefix);
     PrintUsageBlock   (DialectHelp::ComposeCa65LongOptionLines (prefix));
 
-    PrintSectionHeading ("Supported subset");
-    PrintUsageLine ("  Casso assembles one ca65 source file, with its includes, into a finished binary. There is no linker, so a program built from several object files or a linker configuration gets an error. See docs\\Assembler.md.");
+    PrintSectionHeading ("Object files");
+    PrintUsageLine ("  The output is an object file in cc65's format, as ca65 writes it. Link it with ld65. See docs\\Assembler.md.");
 
     PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
 }

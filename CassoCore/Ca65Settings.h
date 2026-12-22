@@ -22,4 +22,8 @@ struct Ca65Settings
     bool                      ignoreCase       = false;   // -i
     bool                      autoImport       = false;   // -U
     bool                      warningsAsErrors = false;   // --warnings-as-errors
+    bool                      writeObject      = false;   // the output is an object file for the linker
+    std::string               sourceName;                 // the main source's file name, for the object file
+    uint32_t                  sourceTime       = 0;       // its modification time, in seconds since 1970
+    uint32_t                  assemblyTime     = 0;       // when the object is written; 0 for no time
 };

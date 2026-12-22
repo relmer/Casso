@@ -1,0 +1,210 @@
+<#
+.SYNOPSIS
+    Builds ca65 source sets with cc65's tools and with CassoCli's, and compares
+    the programs.
+
+.DESCRIPTION
+    A source set is one source file, or a folder whose .s files are linked
+    into one program. Each set is built four ways:
+
+        cc65     ca65 and ld65
+        object   CassoCli ca65 and ld65
+        linker   ca65 and CassoCli ld65
+        casso    CassoCli ca65 and CassoCli ld65
+
+    The four programs must be equal, or all four builds must fail. A build
+    that uses CassoCli ld65 is skipped when CassoCli has no ld65 command.
+
+    A source with a construct CassoCli does not support is counted apart from
+    the failures.
+
+.PARAMETER Cc65Root
+    The folder of an installed cc65. It has the bin, cfg, and asminc folders.
+
+.PARAMETER Source
+    The source sets, with wildcards. Default: each source in
+    UnitTest/Fixtures/Ca65.
+
+.PARAMETER LinkerConfig
+    The linker configuration. Default: cc65's cfg/apple2-asm.cfg.
+
+.PARAMETER Configuration
+    Which CassoCli build to use. Default: whichever is found, Debug first.
+
+.EXAMPLE
+    scripts/RunCc65Oracles.ps1 -Cc65Root C:\cc65
+
+.NOTES
+    Exit codes: 0 = no differences, 1 = a difference or a failure
+#>
+[CmdletBinding()]
+param (
+    [Parameter(Mandatory)]
+    [string]$Cc65Root,
+
+    [string[]]$Source,
+
+    [string]$LinkerConfig,
+
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot       = Split-Path -Parent $PSScriptRoot
+$ca65           = Join-Path $Cc65Root 'bin\ca65.exe'
+$ld65           = Join-Path $Cc65Root 'bin\ld65.exe'
+$includes       = Join-Path $Cc65Root 'asminc'
+$configurations = $Configuration ? @($Configuration) : @('Debug', 'Release')
+$cassoCli       = $configurations | ForEach-Object { Join-Path $repoRoot "x64\$_\CassoCli.exe" } |
+                                    Where-Object { Test-Path $_ } | Select-Object -First 1
+$tempDir        = Join-Path ([System.IO.Path]::GetTempPath()) "cc65-oracles-$PID"
+$counts         = @{ Same = 0; Unsupported = 0; Failed = 0 }
+$colors         = @{ Same = 'Green'; Unsupported = 'Yellow'; Failed = 'Red' }
+
+if (-not $LinkerConfig) {
+    $LinkerConfig = Join-Path $Cc65Root 'cfg\apple2-asm.cfg'
+}
+
+if (-not $cassoCli) {
+    Write-Host "CassoCli.exe not found. Run scripts/Build.ps1 first." -ForegroundColor Red
+    exit 1
+}
+
+foreach ($path in $ca65, $ld65, $LinkerConfig) {
+    if (-not (Test-Path $path)) {
+        Write-Host "Not found: $path" -ForegroundColor Red
+        exit 1
+    }
+}
+
+if (-not $Source) {
+    $Source = Join-Path $repoRoot 'UnitTest\Fixtures\Ca65\*.s'
+}
+
+$sets = @(Get-Item -Path $Source)
+
+if ($sets.Count -eq 0) {
+    Write-Host "No sources found: $Source" -ForegroundColor Red
+    exit 1
+}
+
+& $cassoCli ld65 --help *> $null
+$hasLinker = $LASTEXITCODE -eq 0
+$builds    = $hasLinker ? @('cc65', 'object', 'linker', 'casso') : @('cc65', 'object')
+
+function Build-Program {
+    param ([string]$Build, [System.IO.FileInfo[]]$Files)
+
+    $folder      = Join-Path $tempDir $Build
+    $program     = Join-Path $folder 'program.bin'
+    $useCasso    = $Build -in 'object', 'casso'
+    $linkCasso   = $Build -in 'linker', 'casso'
+    $objects     = @()
+    $unsupported = $null
+
+    New-Item -ItemType Directory -Path $folder -Force | Out-Null
+    Get-ChildItem $folder -File | Remove-Item
+
+    foreach ($file in $Files) {
+        $object   = Join-Path $folder ($file.BaseName + '.o')
+        $objects += $object
+
+        if ($useCasso) {
+            $messages = @(& $cassoCli ca65 $file.FullName -I $includes -o $object 2>&1 | ForEach-Object { "$_" })
+            $errors   = @($messages | Where-Object { $_ -match ': error: ' })
+
+            if ($errors.Count -gt 0 -and @($errors | Where-Object { $_ -notmatch ' is not supported' }).Count -eq 0) {
+                $unsupported = $errors[0]
+            }
+        }
+        else {
+            & $ca65 -I $includes -o $object $file.FullName *> $null
+        }
+
+        if (-not (Test-Path $object)) {
+            return @{ Bytes = $null; Unsupported = $unsupported }
+        }
+    }
+
+    if ($linkCasso) {
+        & $cassoCli ld65 -C $LinkerConfig -o $program @objects *> $null
+    }
+    else {
+        & $ld65 -C $LinkerConfig -o $program @objects *> $null
+    }
+
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $program)) {
+        return @{ Bytes = $null; Unsupported = $null }
+    }
+
+    return @{ Bytes = [System.IO.File]::ReadAllBytes($program); Unsupported = $null }
+}
+
+function Compare-Set {
+    param ([System.IO.FileSystemInfo]$Set)
+
+    $files    = @($Set.PSIsContainer ? (Get-ChildItem -Path $Set.FullName -Filter '*.s' -File) : $Set)
+    $expected = (Build-Program 'cc65' $files).Bytes
+
+    foreach ($build in $builds | Select-Object -Skip 1) {
+        $result = Build-Program $build $files
+        $actual = $result.Bytes
+
+        if ($null -eq $expected -and $null -eq $actual) {
+            continue
+        }
+
+        if ($null -ne $expected -and $result.Unsupported) {
+            return @('Unsupported', $result.Unsupported)
+        }
+
+        if ($null -eq $expected) {
+            return @('Failed', "the $build build has a program and the cc65 build has an error")
+        }
+
+        if ($null -eq $actual) {
+            return @('Failed', "the $build build has an error and the cc65 build has a program")
+        }
+
+        $length = [Math]::Min($expected.Length, $actual.Length)
+        $offset = 0
+
+        while ($offset -lt $length -and $expected[$offset] -eq $actual[$offset]) {
+            $offset++
+        }
+
+        if ($offset -lt $length -or $expected.Length -ne $actual.Length) {
+            return @('Failed', ("the {0} build differs at offset {1}. It has {2} bytes and the cc65 build has {3}" -f
+                                $build, $offset, $actual.Length, $expected.Length))
+        }
+    }
+
+    return @('Same', ($null -eq $expected ? 'an error in every build' : "$($expected.Length) bytes"))
+}
+
+try {
+    New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+
+    if (-not $hasLinker) {
+        Write-Host "CassoCli has no ld65 command. Skipping the linker and casso builds." -ForegroundColor Yellow
+    }
+
+    foreach ($set in $sets) {
+        $result, $detail = Compare-Set $set
+        $counts[$result]++
+        Write-Host ("  {0,-11} {1} - {2}" -f $result, $set.Name, $detail) -ForegroundColor $colors[$result]
+    }
+}
+finally {
+    if (Test-Path $tempDir) {
+        Remove-Item -Recurse -Force $tempDir
+    }
+}
+
+Write-Host ""
+Write-Host ("Same: {0}  Unsupported: {1}  Failed: {2}" -f $counts.Same, $counts.Unsupported, $counts.Failed)
+
+exit ($counts.Failed -eq 0 ? 0 : 1)

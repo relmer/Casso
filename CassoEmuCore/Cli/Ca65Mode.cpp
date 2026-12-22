@@ -38,5 +38,5 @@ std::string Ca65Mode::ResolveOutputName (const CommandLineOptions & options, con
     (void) result;
 
     return !options.outputFile.empty() ? options.outputFile
-                                       : CommandLineParser::StripExtension (options.inputFile) + ".bin";
+                                       : CommandLineParser::StripExtension (options.inputFile) + ".o";
 }

@@ -16,6 +16,38 @@
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourceAssembler::AddObjectFileFacts
+//
+//  The linker compares a file's size and time between modules to find which
+//  modules have the same file. A file that cannot be read has zeros, and the
+//  assembler reports it when it opens it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SourceAssembler::AddObjectFileFacts (const std::string & inputFile, Ca65Settings & settings)
+{
+    using namespace std::chrono;
+
+    std::error_code                  error;
+    std::filesystem::file_time_type  written = std::filesystem::last_write_time (inputFile, error);
+
+
+
+    settings.sourceName   = inputFile;
+    settings.assemblyTime = (uint32_t) duration_cast<seconds> (system_clock::now().time_since_epoch()).count();
+
+    if (!error)
+    {
+        settings.sourceTime = (uint32_t) duration_cast<seconds> (clock_cast<system_clock> (written).time_since_epoch()).count();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourceAssembler::BuildOptions
 //
 //  The dialect is carried across WITH its provenance. Both, because a dialect
@@ -65,6 +97,11 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
     for (std::string & folder : asmOptions.ca65.binaryIncludeFolders)
     {
         folder = std::filesystem::absolute (folder).generic_string();
+    }
+
+    if (asmOptions.ca65.writeObject)
+    {
+        AddObjectFileFacts (options.inputFile, asmOptions.ca65);
     }
 
     if (options.hasLoadAddress)

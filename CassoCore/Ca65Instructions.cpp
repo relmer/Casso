@@ -649,8 +649,9 @@ void Ca65Instructions::CheckIndirectJump (const Ca65Expr::Ptr & target)
                                                Ca65Expr::MakeUnary (Ca65ExprOp::Byte0, target),
                                                Ca65Expr::MakeLiteral (kLastInPage));
     assertion.message  = "The JMP pointer crosses a page, and the 6502 reads its high byte from the wrong address";
-    assertion.isError  = true;
-    assertion.position = m_context.tokens.Current().position;
+    assertion.linkerMessage = assertion.message;
+    assertion.isError       = true;
+    assertion.position      = m_context.tokens.Current().position;
 
     m_context.assertions.push_back (assertion);
 }

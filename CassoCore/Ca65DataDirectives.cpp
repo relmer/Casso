@@ -71,6 +71,52 @@ bool Ca65DataDirectives::IsData (Ca65Keyword directive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65DataDirectives::GetDataKind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ca65DataKind Ca65DataDirectives::GetDataKind (Ca65Keyword directive)
+{
+    Ca65DataKind  kind = Ca65DataKind::None;
+
+
+
+    switch (directive)
+    {
+        case Ca65Keyword::Byte:
+        case Ca65Keyword::Literal:
+            kind = Ca65DataKind::Byte;
+            break;
+
+        case Ca65Keyword::Word:
+            kind = Ca65DataKind::Word;
+            break;
+
+        case Ca65Keyword::Addr:
+            kind = Ca65DataKind::Address;
+            break;
+
+        case Ca65Keyword::Dbyt:
+            kind = Ca65DataKind::SwappedWord;
+            break;
+
+        case Ca65Keyword::FarAddr:
+            kind = Ca65DataKind::FarAddress;
+            break;
+
+        default:
+            break;
+    }
+
+    return kind;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65DataDirectives::Run
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -82,6 +128,8 @@ void Ca65DataDirectives::Run (Ca65Keyword directive)
     constexpr uint32_t  kDwordSize = 4;
 
 
+
+    m_context.segments.SetDataKind (GetDataKind (directive));
 
     switch (directive)
     {
@@ -339,6 +387,7 @@ void Ca65DataDirectives::Reserve()
     constexpr int32_t  kMaxCount = 0xFFFF;
     int32_t            count     = m_exprs.ParseConstant();
     Byte               fill      = 0;
+    bool               hasFill   = false;
 
 
 
@@ -349,9 +398,11 @@ void Ca65DataDirectives::Reserve()
         return;
     }
 
-    if (!m_context.tokens.TryAccept (Ca65TokenKind::Comma) || TryParseByte (fill))
+    hasFill = m_context.tokens.TryAccept (Ca65TokenKind::Comma);
+
+    if (!hasFill || TryParseByte (fill))
     {
-        m_context.segments.EmitFill ((uint32_t) count, fill);
+        m_context.segments.EmitFill ((uint32_t) count, hasFill ? std::optional<Byte> (fill) : std::nullopt);
     }
 }
 
@@ -370,6 +421,7 @@ void Ca65DataDirectives::Align()
     constexpr int32_t  kMaxAlignment = 0x10000;
     int32_t            alignment     = m_exprs.ParseConstant();
     Byte               fill          = 0;
+    bool               hasFill       = false;
 
 
 
@@ -380,9 +432,11 @@ void Ca65DataDirectives::Align()
         return;
     }
 
-    if (!m_context.tokens.TryAccept (Ca65TokenKind::Comma) || TryParseByte (fill))
+    hasFill = m_context.tokens.TryAccept (Ca65TokenKind::Comma);
+
+    if (!hasFill || TryParseByte (fill))
     {
-        m_context.segments.Align ((uint32_t) alignment, fill);
+        m_context.segments.Align ((uint32_t) alignment, hasFill ? std::optional<Byte> (fill) : std::nullopt);
     }
 }
 
@@ -427,7 +481,7 @@ void Ca65DataDirectives::EmitTag()
         size = 0;
     }
 
-    m_context.segments.EmitFill ((uint32_t) size, 0);
+    m_context.segments.EmitFill ((uint32_t) size, std::nullopt);
 }
 
 

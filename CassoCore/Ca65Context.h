@@ -37,8 +37,10 @@ struct Ca65Context
     struct Assertion
     {
         Ca65Expr::Ptr  expr;
-        std::string    message;
-        bool           isError = false;
+        std::string    message;                 // what Casso prints
+        std::string    linkerMessage;           // what the object file has; the linker adds its prefix
+        bool           isError      = false;
+        bool           isLinkerOnly = false;    // ldwarning and lderror: the linker checks it, even a constant one
         Ca65Position   position;
     };
 
@@ -54,10 +56,19 @@ struct Ca65Context
     Ca65UnnamedLabels         labels;
     Ca65ExprAnalyzer          analyzer;
     Ca65TokenStream           tokens;
+    //  A string for the object file, such as its author. `type` is cc65's
+    //  number for the option.
+    struct FileOption
+    {
+        Byte         type = 0;
+        std::string  text;
+    };
+
     Ca65ConditionStack        conditions;
     Ca65MacroTable            macros;
     std::array<Byte, 256>     characters = {};      // .charmap
     std::vector<Assertion>    assertions;
+    std::vector<FileOption>   fileOptions;          // .fileopt
     std::vector<std::string>  messages;             // .out
 
     //  Defines a symbol. When `size` is Unknown, the address size is the one the
@@ -70,6 +81,10 @@ struct Ca65Context
                   const Ca65Position    & position);
 
     Byte  Translate (char c) const { return characters[(Byte) c]; }
+
+    //  True when the output is an object file, so the linker supplies imports,
+    //  segment addresses and tables.
+    bool  IsObjectMode () const;
 
     //  Reports the construct at the current token as unsupported.
     void  Refuse    (Ca65Construct construct, const std::string & subject);
