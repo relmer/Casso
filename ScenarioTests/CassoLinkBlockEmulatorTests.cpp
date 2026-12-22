@@ -5,6 +5,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "TestMachine.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -643,6 +644,8 @@ public:
 
 
 
+            MachineLoan::ClaimForThisThread (*machine);
+
             shared->inner   = stream;
             shared->machine = machine;
             outStream       = std::move (shared);
@@ -700,6 +703,7 @@ public:
         FakeDiskFileIo                     fileIo;
         InMemoryCassoLinkFolder            folder;
         EmulatorLink::Sink                 sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
         CassoLinkSettings                  settings;
         FilePayload                        text;
@@ -731,6 +735,7 @@ public:
         settings.transport = LinkTransport::Serial;
         settings.port      = "COM9";
 
+        loan.emplace (*machine);
         session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
         AssertSucceeded (session->Start (settings));
         Assert::IsTrue (sink.WaitForState (LinkState::Ready, kFileMs), L"the link is ready");
@@ -747,6 +752,7 @@ public:
         Assert::IsTrue (read->file.bytes == binary.bytes, L"/HARD2's file is read back through the link");
 
         session.reset();
+        loan.reset();
 
         image = rig->GetImage();
 
@@ -819,6 +825,7 @@ public:
         FakeDiskFileIo                     fileIo;
         InMemoryCassoLinkFolder            folder;
         EmulatorLink::Sink                 sink;
+        std::optional<MachineLoan>         loan;
         std::unique_ptr<CassoLinkSession>  session;
 
         explicit SessionRig (const std::vector<Byte> & drive)
@@ -834,6 +841,7 @@ public:
             settings.transport = LinkTransport::Serial;
             settings.port      = "COM9";
 
+            loan.emplace (*rig.machine);
             session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
             AssertSucceeded (session->Start (settings));
             Assert::IsTrue (sink.WaitForState (LinkState::Ready, kListMs), L"the link is ready");

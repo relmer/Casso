@@ -6,6 +6,7 @@
 #include "FixtureProvider.h"
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
+#include "MachineLoan.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/CassoLinkCodec.h"
@@ -164,6 +165,8 @@ public:
         HRESULT  OpenComPort (const std::wstring &, const ComSettings &, std::unique_ptr<IByteStream> & outStream) override
         {
             auto  shared = std::make_unique<Shared>();
+
+            MachineLoan::ClaimForThisThread (*machine);
 
             shared->inner   = stream;
             shared->machine = machine;
@@ -399,6 +402,7 @@ public:
         InMemoryCassoLinkFolder               folder;
         FakeDiskFileIo                        fileIo;
         EmulatorLink::Sink                    sink;
+        std::optional<MachineLoan>            loan;
         std::unique_ptr<CassoLinkSession>     session;
         int                                   drive2  = 2;
 
@@ -459,6 +463,7 @@ public:
             settings.transport = LinkTransport::Serial;
             settings.port      = kComPort;
 
+            loan.emplace (machine);
             session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
             AssertSucceeded (session->StartWithBootstrap (settings, bootstrap));
 

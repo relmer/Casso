@@ -23,6 +23,7 @@
 #include "CassoLink/ProgramRig.h"
 #include "TextScreenScraper.h"
 #include "EmulatorLink.h"
+#include "MachineLoan.h"
 #include "Seams/IByteStreamFactory.h"
 #include "FakeDiskFileIo.h"
 #include "CassoLink/CassoLinkSession.h"
@@ -1426,6 +1427,7 @@ public:
     struct RigStreams : IByteStreamFactory
     {
         std::shared_ptr<IByteStream>  stream;
+        TestMachine                 * machine = nullptr;
 
         struct Shared : IByteStream
         {
@@ -1447,6 +1449,8 @@ public:
         {
             auto  shared = std::make_unique<Shared>();
 
+            MachineLoan::ClaimForThisThread (*machine);
+
             shared->inner = stream;
             outStream     = std::move (shared);
             return S_OK;
@@ -1467,6 +1471,7 @@ public:
         InMemoryCassoLinkFolder                  folder;
         FakeDiskFileIo                           fileIo;
         EmulatorLink::Sink                       sink;
+        std::optional<MachineLoan>               loan;
         std::unique_ptr<CassoLinkSession>        session;
         CassoLinkSettings                        settings;
         FullSendSnapshot                         snapshot;
@@ -1483,11 +1488,13 @@ public:
         }
 
         streams.stream     = rig.stream;
+        streams.machine    = &rig.machine;
         settings.name      = "Rig";
         settings.transport = LinkTransport::Serial;
         settings.port      = "COM9";
         sink.savingReads   = true;
 
+        loan.emplace (rig.machine);
         session = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
         AssertSucceeded (session->Start (settings));
         Assert::IsTrue (sink.WaitForState (LinkState::Ready, kTimeoutMs), L"the Apple connects");
