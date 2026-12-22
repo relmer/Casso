@@ -173,10 +173,10 @@ public:
         static constexpr Word      kPageBytes = 0x0400;
         static constexpr uint64_t  kSeed      = 3;
 
-        std::array<Byte, 0x2000>  ram = {};
+        std::array<Byte, 0x2000>  ram          = {};
         Apple3CharacterSet        characterSet;
         Apple3Video               video;
-        Prng                      prng { kSeed };
+        Prng                      prng         { kSeed };
 
         VideoRig()
             : video (characterSet)

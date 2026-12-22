@@ -180,7 +180,7 @@ namespace BreakpointVsLayoutTests
         TEST_METHOD (TheColumnsAreInThePanesOrder)
         {
             std::vector<std::wstring>  expected = { L"Name", L"Condition", L"Hit count", L"Kind", L"Trigger", L"Symbol",
-                                                    L"When hit", L"Function", L"File", L"Address", L"Data" };
+                                                    L"When hit", L"Function", L"File", L"Address", L"Data", L"Bank" };
             std::vector<std::wstring>  headings;
 
 

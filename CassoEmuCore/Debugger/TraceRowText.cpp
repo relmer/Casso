@@ -110,8 +110,8 @@ void TraceRowText::Describe (TraceRecord & record)
 
 void TraceRowText::Disassemble (const TraceRecord & record, Described & outDescribed) const
 {
-    HRESULT                  hr           = S_OK;
-    Byte                     bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
+    HRESULT  hr                                        = S_OK;
+    Byte     bytes[Disassembler::kMaxInstructionBytes] = { record.opcode, record.op1, record.op2 };
     Disassembler             disassembler (m_instructionSet);
     TraceDisassemblyMachine  machine      (m_machine);
     DisassemblyLine          line;
