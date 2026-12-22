@@ -84,6 +84,9 @@ public:
     int    GetMinBottomRow () const;
     int    GetMaxBottomRow () const { return m_liveRow; }
 
+    // Back to Following at once, keeping the live row: the view's reset.
+    void   ResumeFollowing () { m_following = true; }
+
     // Forget history (machine switch / discard): back to Following at row 0.
     void   Reset           ();
 

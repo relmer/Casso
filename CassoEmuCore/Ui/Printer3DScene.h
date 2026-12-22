@@ -2,6 +2,10 @@
 
 #include "Pch.h"
 
+#include "Devices/Printer/PrinterTypes.h"
+#include "Ui/PrinterPaperPath.h"
+#include "Ui/PrinterSceneModel.h"
+
 
 
 
@@ -10,18 +14,17 @@
 //
 //  Printer3DScene
 //
-//  The printer panel's 3D presentation (FR-032, research R-017): a procedural
-//  ImageWriter-class printer body anchored at the bottom of the view, with
-//  the fanfold content texture mapped onto a paper strip that rises from the
-//  platen slot, leans gently back, and curls away out of view -- earlier
-//  pages rolling off behind the printer. The paced head carriage (FR-034)
-//  slides along the body's smoked front window as ink is laid down.
+//  The printer window's 3D presentation: the ImageWriter II model, lit by
+//  the same room as the desk scene, with the fanfold content texture on a
+//  sheet that comes up the platen's front under the print head, over the
+//  platen, out behind the clear cover, and curls away above the rear
+//  housing. The head rides along the print line as ink is laid down, and
+//  the front-panel lamps light by their meaning on the real machine.
 //
-//  Everything is geometry built here at render time (no image assets): quads
-//  with baked per-vertex lighting, drawn back-to-front through the scoped
-//  Dxui3DRenderer from the panel window's before-present hook, so the scene
-//  composites under the Dxui panel chrome. The printed CONTENT stays the flat
-//  2D canvas the testable pipeline produced; this class only presents it.
+//  Drawn through the scoped Dxui3DRenderer from the panel window's
+//  before-present hook, so the scene composites under the Dxui panel chrome.
+//  The printed CONTENT stays the flat 2D canvas the testable pipeline
+//  produced; this class only presents it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -31,35 +34,33 @@ public:
     Printer3DScene  () = default;
     ~Printer3DScene () = default;
 
-    // Non-owning device/context -- pass the panel window's own (its swap chain
+    // Non-owning device/context -- pass the panel window's (its swap chain
     // lives on that device, not the emulator renderer's).
     HRESULT  Initialize (ID3D11Device * device, ID3D11DeviceContext * context);
 
-    bool     IsInitialized () const { return m_renderer.IsInitialized (); }
+    bool     IsInitialized () const { return m_renderer.IsInitialized(); }
 
-    // Install the user-authored CAD model of the printer (Wavefront OBJ+MTL
-    // text, e.g. the embedded Tinkercad export). Replaces the procedural body
-    // -- the paper, paced head, and Casso badge stay procedural and anchor
-    // themselves to the loaded platen. On failure the scene keeps the
-    // procedural body, so a bad model never blanks the panel.
+    // Install the printer's baked model. Fails when the model is missing a
+    // part the scene is placed against; the scene then has no model and
+    // draws nothing, and the caller displays the flat paper view instead.
     HRESULT  SetModel (std::span<const uint8_t> meshBlob);
 
-    bool     HasModel () const { return !m_mesh.empty (); }
+    bool     HasModel () const { return m_hasModel; }
 
     // Upload the composed fanfold canvas (premultiplied BGRA). Call when the
     // content changes; the paper mesh samples it every frame.
     HRESULT  SetContent (const uint32_t * bgra, int width, int height);
 
-    // Paced head position across the printable width, 0..1 (FR-034).
+    // Paced head position across the printable width, 0..1.
     void     SetHeadColumn01 (float x01);
 
-    // Front-panel status lamps. Each lamp carries a FIXED meaning (Power,
-    // Select, Print Quality, Error -- see LampRole); this only sets the live
-    // inputs those meanings read: `online` lights the SELECT lamp (printer
-    // ready) and `error` lights the red fault lamp. Power stays lit (powered)
-    // and Print Quality follows the selected quality. Unlit lamps show a dim
-    // base-color lens; lit lamps brighten and gain a soft halo.
+    // Front-panel lamp inputs: `online` lights Select and `error` lights the
+    // red Error lamp. Power is lit while the printer is drawn, and the
+    // two print quality lamps follow the selected quality.
     void     SetLeds (bool online, bool error);
+
+    // The quality shown by the two print quality lamps.
+    void     SetPrintQuality (PrintQuality quality) { m_quality = quality; }
 
     // Preview magnification, 1 = fit (default). The camera narrows its field
     // of view by this factor, so 2 shows the paper at twice the size without
@@ -67,150 +68,129 @@ public:
     void     SetZoom (float zoom);
 
     // Horizontal pan, normalized: 0 = centered, +/-1 = a paper edge centered in
-    // the view. Slides the camera sideways (only meaningful once zoomed in, when
-    // the paper is wider than the field of view) without moving the eye in.
+    // the view. Slides the camera sideways without moving the eye in. The
+    // caller bounds it.
     void     SetPanX (float panXNorm);
 
-    // Whole-world vertical pan, normalized: 0 = resting frame, +/-1 = the hard
-    // stop up / down. Translates the ENTIRE printer + paper (not the backdrop)
-    // in world Y, so panning past the paper's scroll limit nudges the machine
-    // itself rather than hitting a wall. Clamped, so it can never leave view.
+    // Whole-world vertical pan, normalized: 0 = resting frame, -1 = the hard
+    // stop. Moves the ENTIRE printer + paper (not the backdrop) down, so
+    // panning past the paper's scroll limit nudges the machine itself rather
+    // than hitting a wall. Clamped, so it can never leave view.
     void     SetWorldPanY (float panYNorm);
 
-    // Camera vertical framing, normalized: 0 = default eye, +1 = look up toward
-    // the paper top, -1 = look down onto the deck (bringing the lower-front
-    // controls / LEDs into view when zoomed). Slides the eye + look-at together
-    // in world Y (the vertical partner of SetPanX), so a magnified view can be
-    // panned to any part of the machine.
+    // Camera vertical framing, in units of GetCamPanYSpanMm: 0 = default eye,
+    // positive = up. Slides the eye and look-at together, the vertical
+    // partner of SetPanX. The caller bounds it.
     void     SetCameraPanY (float panYNorm);
 
-    // How much paper has physically fed PAST the head, as a fraction of the
-    // content canvas (0 = fresh sheet, its leading edge aligned at the
-    // strike line; 1 = a full page risen above the platen). The paper mesh
-    // above the head is built only to this length, so a fresh sheet shows
-    // no phantom blank page and the sheet visibly grows as printing feeds.
+    // What a full pan covers, in mm, and the view's height in mm at the
+    // camera's target, so a drag can move the printer by the pointer's
+    // travel.
+    float         GetPanXSpanMm    () const;
+    static float  GetCamPanYSpanMm ();
+    float         GetViewHeightMm  (float aspect) const;
+
+    // The printer's span about the camera's resting target, in mm on
+    // screen at the current orbit: across it, and up it. The camera looks
+    // down, so a vertical pan of 1 mm moves the view yPerPan mm up the
+    // screen.
+    void          GetPanExtentsMm  (float & xLo, float & xHi, float & yLo, float & yHi, float & yPerPan) const;
+
+    // The camera's orbit about the printer: yaw swings the eye around it and
+    // pitch raises or lowers it, both in radians, 0 = the authored view. The
+    // eye's elevation is clamped between just above the desk and nearly
+    // overhead.
+    void     SetOrbit (float yawRad, float pitchRad);
+
+    // The orbit pitch range within the eye's elevation bounds, so a pitch
+    // pinned at a limit turns back at once.
+    static void  GetPitchRange (float & loRad, float & hiRad);
+
+    // The flat color the scene fills behind the printer, packed ARGB.
+    void     SetBackdropColor (uint32_t argb) { m_backdropArgb = argb; }
+
+    // How much paper has fed PAST the head, as a fraction of the content
+    // canvas (0 = fresh sheet, its leading edge at the print line; 1 = the
+    // whole canvas has risen out of the printer).
     void     SetPaperFeed01 (float feed01);
 
     // Draw the scene into the currently bound render target, restricted to
     // `targetPx` (window pixel coordinates). Call from the window's
-    // before-present hook: the panel chrome paints over it afterwards.
+    // before-present hook.
     void     Render (const RECT & targetPx);
 
 private:
     using Vertex = Dxui3DRenderer::Vertex;
 
-    // Fixed real-panel meaning of each front-panel lamp, so they light for
-    // their own reason instead of all together (see BuildLedBatches /
-    // GetRoleIntensity). SetModel assigns a role to each clustered lamp.
-    enum class LampRole { Power, Select, Quality, Error };
+    struct Frame
+    {
+        D3D11_VIEWPORT  viewport     = {};
+        float           world[16]    = {};
+        float           proj[16]     = {};
+        float           viewProj[16] = {};
+        float           mvp[16]      = {};
+        int             targetW      = 0;
+        int             targetH      = 0;
+        float           eyeYawRad    = 0.0f;   // the eye's direction around the printer
+        float           eyeElevShift = 0.0f;   // the eye's elevation above the authored one
+    };
 
-    static void  AppendQuad (std::vector<Vertex> & out,
-                             const float p00[3], const float p10[3],
-                             const float p01[3], const float p11[3],
-                             float u0, float v0, float u1, float v1,
-                             uint32_t argb, float shade);
+    bool   TryGetTargetSize (int & outWidth, int & outHeight) const;
+    void   BuildFrame       (const RECT & targetPx, int targetW, int targetH, Frame & frame) const;
+    void   BuildEye         (float eye[3], float at[3], Frame & frame) const;
+    float  GetFovY          (float aspect) const;
+    void   BuildWorld       (float out[16]) const;
+    void   BuildPaper       ();
+    void   BuildHead        ();
+    void   BuildLamps       ();
+    void   BuildBackdrop    ();
+    float  GetLampIntensity (PrinterLampRole role) const;
 
-    // Axis-aligned front-face quad helper (z constant), plus rounded pieces:
-    // an x-axis lathe (the platen end housings' rounded tops and the knob
-    // barrel) and a y/z-plane fan at constant x (the housings' side caps).
-    static void  AppendFaceQuad (std::vector<Vertex> & out,
-                                 float x0, float x1, float y0, float y1, float z,
-                                 uint32_t argb, float shade);
-    static void  AppendLatheX   (std::vector<Vertex> & out,
-                                 float x0, float x1, float cy, float cz, float radius,
-                                 float a0, float a1, int segments, uint32_t argb);
-    static void  AppendDiscX    (std::vector<Vertex> & out,
-                                 float x, float cy, float cz, float radius,
-                                 float a0, float a1, int segments,
-                                 uint32_t argb, float shade);
+    Dxui3DRenderer::Lighting  MakeLighting (const Frame & frame) const;
 
-    // A soft radial halo in the x/y plane at constant z: a triangle fan whose
-    // center carries the (premultiplied) color and whose rim is transparent, so
-    // it composites as a glow. Used behind a lit LED lens.
-    static void  AppendGlowZ    (std::vector<Vertex> & out,
-                                 float cx, float cy, float z, float rx, float ry,
-                                 uint32_t argb, float coreAlpha, int segments);
+    HRESULT  RenderShadowMaps (const Frame & frame);
+    HRESULT  RenderOcclusion  (const Frame & frame);
+    HRESULT  DrawCasters      (const float mvp[16], const D3D11_VIEWPORT & viewport, bool paperTextured);
+    HRESULT  DrawScene        (const Frame & frame);
 
-    // One front-panel LED at (cx,cy): a dim base lens when intensity ~0, a
-    // bright lens plus halo as intensity -> 1. halfW sets the lens half-width
-    // (the on/off pair uses narrower half-lamps).
-    static void  AppendLed      (std::vector<Vertex> & out,
-                                 float cx, float cy, float z,
-                                 uint32_t argb, float intensity, float halfW);
+    Dxui3DRenderer           m_renderer;
+    ID3D11DeviceContext    * m_context       = nullptr;   // non-owning
+    PrinterSceneModel        m_model;
+    bool                     m_hasModel      = false;
+    PrinterPaperPath::Layout m_paperLayout;
 
-    // Row-vector 4x4 matrix helpers (clip = v * view * proj), matching the
-    // renderer's row_major cbuffer. Hand-rolled to keep the 3D path free of a
-    // math-library header dependency.
-    static void  IdentityMvp          (float out[16]);
-    static void  TiltAboutFrontBottom (float tiltRad, float pivotZ, float out[16]);
+    static constexpr uint32_t  kDefaultBackdropArgb = 0xFF4A505A;
 
-    // Rebuild the per-frame LED batches (round surface-level lenses + glow
-    // halos) from the loaded lamps, each at its role's live brightness.
-    void  BuildLedBatches ();
-
-    // The live brightness (0..1) of a lamp given its fixed role and the current
-    // online / quality / error inputs. Drives each lamp INDIVIDUALLY so the
-    // front panel no longer pulses every lamp together.
-    float GetRoleIntensity (LampRole role) const;
-
-    void  BuildBackdrop   (std::vector<Vertex> & out) const;
-    void  BuildBodyBack   (std::vector<Vertex> & out) const;
-    void  BuildPaper      (std::vector<Vertex> & out) const;
-    void  BuildBodyFront  (std::vector<Vertex> & out) const;
-    void  BuildControls   (std::vector<Vertex> & out) const;
-    void  BuildCassoLogo  (std::vector<Vertex> & out, float faceZ) const;
-    void  BuildHeadOverlay (std::vector<Vertex> & out) const;
-
-    Dxui3DRenderer  m_renderer;
+    uint32_t        m_backdropArgb  = kDefaultBackdropArgb;
     float           m_head01        = 0.0f;
     float           m_paperFeed01   = 1.0f;
     float           m_zoom          = 1.0f;
-    float           m_panX          = 0.0f;   // world-space horizontal camera offset
-    float           m_worldPanY     = 0.0f;   // world-space vertical shift of the whole scene
-    float           m_camPanY       = 0.0f;   // world-space vertical camera framing offset
-    bool            m_ledOnline     = true;   // SELECT lamp: printer online / ready
-    float           m_ledQuality01  = 0.0f;   // PRINT QUALITY lamp: selected quality (draft = off)
-    bool            m_ledError      = false;   // ERROR lamp: paper out / fault
+    float           m_panX          = 0.0f;   // world-space horizontal camera offset, mm
+    float           m_worldPanY     = 0.0f;   // world-space vertical shift of the printer, mm
+    float           m_camPanY       = 0.0f;   // world-space vertical camera offset, mm
+    float           m_orbitYaw      = 0.0f;   // camera orbit about the printer, radians
+    float           m_orbitPitch    = 0.0f;
+    bool            m_ledOnline     = true;   // Select: printer online / ready
+    PrintQuality    m_quality       = PrintQuality::Draft;
+    bool            m_ledError      = false;  // Error: paper out / fault
     int             m_contentWidth  = 0;
     int             m_contentHeight = 0;
+    bool            m_shadowsReady  = false;
+    float           m_lightVp[2][16] = {};
 
-    // The loaded CAD body (already remapped/scaled/re-grounded, lighting
-    // baked); empty = procedural fallback. The platen and front-face anchors
-    // are measured off the loaded geometry so the paper, paced head, and
-    // badge land on the printer exactly where the user built its features.
-    // Black-colored model parts become the translucent smoked window
-    // (m_meshGlass), drawn last so the platen shows through it.
-    std::vector<Vertex>   m_mesh;
-    std::vector<Vertex>   m_meshGlass;
+    // The model's batches parked on the GPU, re-uploaded when the revision
+    // moves (once per SetModel).
+    Dxui3DRenderer::StaticMesh  m_opaqueMesh;
+    Dxui3DRenderer::StaticMesh  m_clearMesh;
+    uint32_t                    m_geometryRev = 0;
 
-    // Front-panel status lamps, each with a fixed real-panel meaning so they no
-    // longer light in unison: Power (steady, powered), Select (online/ready),
-    // Print Quality (selected quality), Error (red paper/fault). SetModel
-    // clusters the model's LED boxes into lamps, assigns roles by left-to-right
-    // position, and keeps ONLY each box's flat top rectangle (m_ledFaces) as a
-    // surface-flush lens -- the blocky side walls are dropped. BuildLedBatches
-    // recolors those flat faces per role each frame.
-    struct LedFace   { float  p[3][3]; float shade; LampRole role; };
-    struct LedLamp   { float  cx, cy, cz, halfW, halfH; bool red; LampRole role; };
-    std::vector<LedFace>  m_ledFaces;
-    std::vector<LedLamp>  m_ledLamps;
-    std::vector<Vertex>   m_ledBatch;   // scratch: recolored lens faces
-    std::vector<Vertex>   m_glowBatch;   // scratch: halo fans
-    float                 m_meshFrontZ  = 0.0f;   // front face plane (badge sits on it)
-    float                 m_platenY     = 0.0f;   // roller axis
-    float                 m_platenZ     = 0.0f;
-    float                 m_platenR     = 0.0f;   // roller radius
-    float                 m_paperStartY = 0.0f;   // paper emergence (from the platen)
-    float                 m_paperZ      = 0.0f;
-    float                 m_logoLeft    = 0.0f;   // badge placement on the front face
-    float                 m_logoTopY    = 0.0f;
-
-    // Scratch vertex lists, reused across frames to avoid per-frame churn.
-    // Draw order is the painter's algorithm: backdrop, body behind the paper,
-    // the paper itself, then the body front over its lower edge. (The loaded
-    // mesh path instead uses the renderer's real depth buffer.)
+    // The clear parts with their translucency applied, and the per-frame
+    // batches, reused across frames to avoid churn.
+    std::vector<Vertex>   m_clear;
+    std::vector<Vertex>   m_contactShadow;
     std::vector<Vertex>   m_backdrop;
-    std::vector<Vertex>   m_solidBack;
     std::vector<Vertex>   m_paper;
-    std::vector<Vertex>   m_solidFront;
+    std::vector<Vertex>   m_head;
+    std::vector<Vertex>   m_lamps;
+    std::vector<Vertex>   m_glow;
 };
