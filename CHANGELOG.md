@@ -51,6 +51,11 @@ Entries before versioning was introduced use dates only.
 - List each connector the ImageWriter II is attached to on the Printing tab.
   Each line is a link to that connector's tab.
 - Remove the Disk port tab. Its drives are on the Ports tab.
+- Pick a machine on the Machine tab in Settings to see and change that
+  machine's settings on every tab before you switch to it. OK saves the
+  changes to every machine you edited. Cancel discards them all.
+- Mark each machine that has unsaved changes in the machine list.
+- Show the picked machine in the Settings title, and whether it is running.
 
 ### Fixed
 
