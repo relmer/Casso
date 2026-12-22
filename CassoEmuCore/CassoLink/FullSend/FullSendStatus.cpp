@@ -717,6 +717,117 @@ void FullSendStatus::RenameDisks (const std::vector<FullSendRow> & rows)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FullSendStatus::RenameFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FullSendStatus::RenameFile (const std::string & oldName, const std::string & newName)
+{
+    std::lock_guard  lock (m_lock);
+    bool             changed = false;
+
+
+
+    if (oldName.empty() || newName.empty() || oldName == newName)
+    {
+        return;
+    }
+
+    for (FullSendDoneDisk & disk : m_snapshot.disks)
+    {
+        if (_stricmp (disk.row.file.c_str(), oldName.c_str()) == 0)
+        {
+            disk.row.file = newName;
+            changed       = true;
+        }
+    }
+
+    for (FullSendDriveStatus & drive : m_snapshot.drives)
+    {
+        changed |= ReplaceName (drive.title, oldName, newName);
+    }
+
+    for (FullSendLine & line : m_snapshot.lines)
+    {
+        changed |= ReplaceName (line.text, oldName, newName);
+    }
+
+    for (auto & [old, renamed] : m_renames)
+    {
+        renamed = (renamed == oldName) ? newName : renamed;
+    }
+
+    m_renames[oldName]   = newName;
+    m_snapshot.revision += changed ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::GetNameNow
+//
+//  The file's name after any rename. Called with the lock taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string FullSendStatus::GetNameNow (const std::string & file) const
+{
+    auto  found = m_renames.find (file);
+
+
+
+    return found != m_renames.end() ? found->second : file;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FullSendStatus::ReplaceName
+//
+//  Each whole occurrence of oldName in the text: one not followed by a
+//  character that could continue a file name, so 0001.woz in 0001.woz.bak
+//  is left alone. Whether any was replaced.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FullSendStatus::ReplaceName (std::string & ioText, const std::string & oldName, const std::string & newName)
+{
+    bool    replaced = false;
+    size_t  at       = ioText.find (oldName);
+
+
+
+    while (at != std::string::npos)
+    {
+        size_t  end     = at + oldName.size();
+        bool    goesOn  = end < ioText.size() && (std::isalnum ((unsigned char) ioText[end]) || (ioText[end] == '.' && end + 1 < ioText.size() && std::isalnum ((unsigned char) ioText[end + 1])));
+        bool    isWhole = !goesOn;
+
+        if (isWhole)
+        {
+            ioText.replace (at, oldName.size(), newName);
+            replaced = true;
+            end      = at + newName.size();
+        }
+
+        at = ioText.find (oldName, end);
+    }
+
+    return replaced;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FullSendStatus::SetBoot
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -727,13 +838,17 @@ void FullSendStatus::SetBoot (const std::string & file, const std::string & boot
 
 
 
+    std::string      now = GetNameNow (file);
+
+
+
     for (FullSendDoneDisk & disk : m_snapshot.disks)
     {
-        if (disk.row.file == file)
+        if (disk.row.file == now)
         {
             disk.row.boot    = boot;
             disk.row.fsCheck = fsCheck;
-            disk.row.file    = renamedTo.empty() ? file : renamedTo;
+            disk.row.file    = renamedTo.empty() ? now : renamedTo;
         }
     }
 

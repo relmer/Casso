@@ -233,13 +233,16 @@ void SettingsMachineStages::BuildSaves (const RefreshFn & refresh, std::vector<M
 {
     std::unique_ptr<SettingsPanelState>  scratch = std::make_unique<SettingsPanelState>();
     JsonValue                            freshJson;
-    MachineSave                          save;
     HRESULT                              hr      = S_OK;
 
 
 
     for (const auto & [id, stored] : m_stored)
     {
+        MachineSave  save;
+
+
+
         if (!stored.isEdited)
         {
             continue;

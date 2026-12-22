@@ -1144,6 +1144,51 @@ namespace DisassemblyOptionsTests
             Assert::IsTrue   (window.HasTopLayer());
         }
 
+        //  The PC's line scrolled above the view's lines, its target among
+        //  them: the layer the arrow is drawn on is painted.
+        TEST_METHOD (ThePcsArrowLayerIsPaintedWithThePcScrolledAboveTheView)
+        {
+            CassoTheme                      theme    = CassoTheme::MakeSkeuomorphic();
+            OptionsHost                     host;
+            DxuiDpiScaler                   scaler;
+            OptionsWindow                   window (theme, host);
+            auto                            snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::CodeLine  nop;
+            DebuggerViewSnapshot::CodeLine  lda;
+            MockDxuiPainter                 painter;
+            MockDxuiTextRenderer            text;
+            BranchArrow::Input              input;
+            Word                            goesTo   = 0;
+            bool                            isTaken  = false;
+
+
+
+            nop.address     = 0x22DA;
+            nop.bytes       = "EA";
+            nop.instruction = "NOP";
+
+            lda.address     = 0x22DD;
+            lda.bytes       = "A9 00";
+            lda.instruction = "LDA #$00";
+
+            snapshot->pc           = 0x22D0;
+            snapshot->pcTarget     = Word (0x22DD);
+            snapshot->isPaused     = true;
+            snapshot->codeViews[0] = { nop, lda };
+            snapshot->code         = snapshot->codeViews[0];
+            snapshot->codeOpen[0]  = true;
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ApplyCodeSnapshot (snapshot, 0);
+            window.GetCodeList (0)->Paint (painter, text, theme);
+
+            Assert::IsTrue (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"the arrow runs in from the top edge");
+            Assert::IsTrue (window.HasTopLayer(),                                                         L"so the layer it is drawn on is painted");
+        }
+
         //  The PC's arrow, with its line scrolled above the view's lines and its
         //  target below them, runs across the view from edge to edge; with
         //  both ends above the lines, none of it crosses them.
@@ -1200,6 +1245,178 @@ namespace DisassemblyOptionsTests
 
             input = BranchArrow::Input();
             Assert::IsFalse  (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"from above the lines to above them");
+        }
+
+        //  The PC's arrow is drawn from the edge its row went off, to the target,
+        //  when the lines are scrolled so its row is above or below the rows in
+        //  view and the target's row is in view.
+        TEST_METHOD (ThePcsArrowStaysWhenOnlyItsSourceRowScrollsOut)
+        {
+            CassoTheme                      theme    = CassoTheme::MakeSkeuomorphic();
+            OptionsHost                     host;
+            DxuiDpiScaler                   scaler;
+            OptionsWindow                   window (theme, host);
+            auto                            snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::CodeLine  line;
+            MockDxuiPainter                 painter;
+            MockDxuiTextRenderer            text;
+            BranchArrow::Input              input;
+            DxuiListView                  * list     = nullptr;
+            Word                            goesTo   = 0;
+            bool                            isTaken  = false;
+            constexpr int                   kLines   = 200;
+            constexpr int                   kBranch  = 20;
+            constexpr int                   kTarget  = 30;
+
+
+
+            for (int i = 0; i < kLines; i++)
+            {
+                line             = DebuggerViewSnapshot::CodeLine();
+                line.address     = (Word) (0x0400 + i);
+                line.bytes       = "EA";
+                line.instruction = "NOP";
+                snapshot->codeViews[0].push_back (line);
+            }
+
+            snapshot->pc                      = (Word) (0x0400 + kBranch);
+            snapshot->pcTarget                = (Word) (0x0400 + kTarget);
+            snapshot->isPcTargetTaken         = true;
+            snapshot->isPaused                = true;
+            snapshot->codeViews[0][kBranch].isCurrent = true;
+            snapshot->code                    = snapshot->codeViews[0];
+            snapshot->codeOpen[0]             = true;
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ApplyCodeSnapshot (snapshot, 0);
+
+            list = window.GetCodeList (0);
+
+            //  The branch row is two rows above the top, the target in view.
+            list->SetTopRow (kBranch + 2);
+            list->Paint (painter, text, theme);
+
+            Assert::IsTrue   (list->GetVisibleRowCapacity() > kTarget - kBranch, L"the target is still shown");
+            Assert::IsTrue   (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"drawn with its source scrolled above");
+            Assert::IsFalse  (input.sourceY.has_value(), L"the source row is out of view");
+            Assert::IsTrue   (input.targetY.has_value(), L"the target row is in view");
+        }
+
+        //  The same with the branch below the rows in view and its target above it.
+        TEST_METHOD (ThePcsArrowStaysWhenOnlyItsSourceRowScrollsBelow)
+        {
+            CassoTheme                      theme    = CassoTheme::MakeSkeuomorphic();
+            OptionsHost                     host;
+            DxuiDpiScaler                   scaler;
+            OptionsWindow                   window (theme, host);
+            auto                            snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::CodeLine  line;
+            MockDxuiPainter                 painter;
+            MockDxuiTextRenderer            text;
+            BranchArrow::Input              input;
+            DxuiListView                  * list     = nullptr;
+            Word                            goesTo   = 0;
+            bool                            isTaken  = false;
+            constexpr int                   kLines   = 200;
+            constexpr int                   kTop     = 10;
+            int                             branch   = 0;
+            int                             target   = kTop + 3;
+
+
+
+            for (int i = 0; i < kLines; i++)
+            {
+                line             = DebuggerViewSnapshot::CodeLine();
+                line.address     = (Word) (0x0400 + i);
+                line.bytes       = "EA";
+                line.instruction = "NOP";
+                snapshot->codeViews[0].push_back (line);
+            }
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.ApplyCodeSnapshot (snapshot, 0);
+
+            list   = window.GetCodeList (0);
+            branch = kTop + list->GetVisibleRowCapacity() + 2;
+
+            snapshot->pc                              = (Word) (0x0400 + branch);
+            snapshot->pcTarget                        = (Word) (0x0400 + target);
+            snapshot->isPcTargetTaken                 = true;
+            snapshot->isPaused                        = true;
+            snapshot->codeViews[0][branch].isCurrent  = true;
+            snapshot->code                            = snapshot->codeViews[0];
+            snapshot->codeOpen[0]                     = true;
+
+            window.ApplyCodeSnapshot (snapshot, 0);
+
+            list = window.GetCodeList (0);
+            list->SetTopRow (kTop);
+            list->Paint (painter, text, theme);
+
+            Assert::IsTrue  (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"drawn with its source scrolled below");
+            Assert::IsFalse (input.sourceY.has_value(), L"the source row is out of view");
+            Assert::IsTrue  (input.targetY.has_value(), L"the target row is in view");
+        }
+
+        //  A view's rows are only the lines in view, so the PC's line scrolled
+        //  out is no row of the list: its arrow runs to a target in view,
+        //  and so does one from a PC that lies inside a line.
+        TEST_METHOD (ThePcsArrowReachesATargetInViewFromAPcWithNoRow)
+        {
+            CassoTheme                      theme    = CassoTheme::MakeSkeuomorphic();
+            OptionsHost                     host;
+            DxuiDpiScaler                   scaler;
+            OptionsWindow                   window (theme, host);
+            auto                            snapshot = std::make_shared<DebuggerViewSnapshot>();
+            DebuggerViewSnapshot::CodeLine  line;
+            MockDxuiPainter                 painter;
+            MockDxuiTextRenderer            text;
+            BranchArrow::Input              input;
+            Word                            goesTo   = 0;
+            bool                            isTaken  = false;
+
+
+
+            for (int i = 0; i < 20; i++)
+            {
+                line             = DebuggerViewSnapshot::CodeLine();
+                line.address     = (Word) (0x0400 + i * 2);
+                line.bytes       = "A9 00";
+                line.instruction = "LDA #$00";
+                snapshot->codeViews[0].push_back (line);
+            }
+
+            snapshot->pcTarget        = Word (0x0410);
+            snapshot->isPcTargetTaken = true;
+            snapshot->isPaused        = true;
+            snapshot->code            = snapshot->codeViews[0];
+            snapshot->codeOpen[0]     = true;
+
+            scaler.SetDpi (96);
+
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+
+            snapshot->pc = 0x03FE;
+            window.ApplyCodeSnapshot (snapshot, 0);
+            window.GetCodeList (0)->Paint (painter, text, theme);
+            Assert::IsTrue  (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"the PC before the first line");
+            Assert::IsFalse (input.sourceY.has_value());
+            Assert::IsTrue  (input.targetY.has_value());
+
+            input        = BranchArrow::Input();
+            snapshot->pc = 0x0405;
+            window.ApplyCodeSnapshot (snapshot, 0);
+            window.GetCodeList (0)->Paint (painter, text, theme);
+            Assert::IsTrue  (window.GetCodeGroup().GetArrows().GetBranchArrow (0, input, goesTo, isTaken), L"the PC inside a line");
+            Assert::IsTrue  (input.sourceY.has_value());
+            Assert::IsTrue  (input.targetY.has_value());
         }
 
 

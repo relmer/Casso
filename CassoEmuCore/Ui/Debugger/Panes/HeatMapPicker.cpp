@@ -106,13 +106,27 @@ std::optional<HeatMapBands::Place> HeatMapPicker::GetPickPlaceAt (POINT point) c
 
 bool HeatMapPicker::IsMergeZoom() const
 {
+    return m_model.CanMerge() && m_grid.GetCellPx() >= GetMergeCellPx();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapPicker::GetMergeCellPx
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int HeatMapPicker::GetMergeCellPx() const
+{
     float  minFont = m_grid.GetScaler().ToPxf (HeatMapCellText::kMinDetailFontDip);
     float  pad     = m_grid.GetScaler().ToPxf ((float) HeatMapCellText::kDetailPadDip);
 
 
 
-    return m_model.CanMerge() &&
-           ((float) m_grid.GetCellPx() - pad * 2.0f) / (HeatMapCellText::kLinePerEm * 2.0f) >= minFont;
+    return (int) std::ceil (minFont * HeatMapCellText::kLinePerEm * 2.0f + pad * 2.0f);
 }
 
 

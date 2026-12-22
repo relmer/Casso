@@ -106,10 +106,10 @@ void DiskCallVector::AddVectorBytes (const DiskBreakSpec & spec, int slot, std::
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool DiskCallVector::IsRequestMatch (const DiskBreakSpec & spec, const IDebugExpressionContext & context)
+bool DiskCallVector::IsRequestMatch (const DiskBreakSpec & spec, int mainSlot, const IDebugExpressionContext & context)
 {
     DiskCallRequest  request = ReadRequest (spec, context);
-    bool             isDrive = spec.drive == DiskDriveFilter::Either || request.drive == ((spec.drive == DiskDriveFilter::Drive1) ? 1 : 2);
+    bool             isDrive = spec.drive == DiskDriveFilter::Either || (request.slot == mainSlot && request.drive == ((spec.drive == DiskDriveFilter::Drive1) ? 1 : 2));
 
 
 

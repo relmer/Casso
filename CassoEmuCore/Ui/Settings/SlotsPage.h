@@ -137,6 +137,7 @@ private:
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
     bool                 IsParallelSelected     () const;
+    bool                 IsMemorySelected       () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);
@@ -146,6 +147,7 @@ private:
     void                 ApplyRunningCard       (int slot, std::vector<SlotCardChoice> & choices, int & index) const;
     int                  GetRunningChange       (int slot) const;
     void                 LayoutRunningNotice    ();
+    void                 DisableSecondCards     (int slot, std::vector<SlotCardChoice> & choices) const;
     void                 PlaceAdviceTips        (IDxuiTextRenderer & text);
     void                 MeasureColumns         ();
     int                  GetDetailLabelColumnPx () const;

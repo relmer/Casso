@@ -35,6 +35,7 @@ class IIoEventSource;
 class IMachineControl;
 class ITapeControl;
 class TraceFindProgress;
+class TraceSaveProgress;
 struct DebugSessionView;
 enum class HostAccess;
 
@@ -290,16 +291,31 @@ public:
     //  Why the machine last stopped, and at which breakpoint, if one.
     StopReason          GetLastStopReason     () const { return m_lastStopReason; }
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
+    const std::string & GetLastStopText       () const { return m_lastStopText; }
 
-    //  The cycle on history's clock the run up to now began at: the stop
-    //  before this one while paused, the last stop while running, and 0
-    //  before any.
-    uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
+    //  The cycle on history's clock the last run, or the one under way,
+    //  began at; 0 before any.
+    uint64_t            GetLastRunStart       () const { return m_runStartCycle; }
+
+    //  The local time the last run began at.
+    const SYSTEMTIME  & GetLastRunStartTime   () const { return m_runStartTime; }
+
+    //  The cycles HISTORY MARK START and END set, which HISTORY SAVE MARKS
+    //  spans; either is absent until set.
+    struct TraceMarks
+    {
+        std::optional<uint64_t>  start;
+        std::optional<uint64_t>  end;
+    };
+
+    TraceMarks        & GetTraceMarks       ()       { return m_traceMarks; }
+    const TraceMarks  & GetTraceMarks       () const { return m_traceMarks; }
 
     //  A line about how the last run was made, such as a step out with no
     //  call on record to return from, empty when there is nothing to report.
     //  The next run clears it.
     const std::string &  GetRunNotice         () const { return m_runNotice; }
+    void                 ClearRunNotice       ()       { m_runNotice.clear(); }
 
 
     void   SetInstructionObserver (IInstructionObserver * observer) { m_instructionObserver = observer; }
@@ -319,19 +335,42 @@ public:
     // its time limit.
     void                       SetFindProgress     (TraceFindProgress * progress)      { m_findProgress = progress; }
     TraceFindProgress        * GetFindProgress     () const                            { return m_findProgress; }
+    void                       SetSaveProgress     (TraceSaveProgress * progress)      { m_saveProgress = progress; }
+    TraceSaveProgress        * GetSaveProgress     () const                            { return m_saveProgress; }
 
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
     // machine stops. TakePendingScript returns false with no script waiting.
+    //
+    // `owner` is the script owner in force when the script was set aside: 0
+    // for a script the window ran, else the number of the channel client's
+    // line, and the rest runs under that client's file access policy.
     struct PendingScript
     {
         std::string                 content;
         std::optional<CommandMode>  mode;
+        uint64_t                    owner = 0;
     };
 
-    void                       SetPendingScript    (PendingScript script)          { m_pendingScript = std::move (script); }
-    bool                       TakePendingScript   (PendingScript & outScript);
-    bool                       HasPendingScript    () const                        { return m_pendingScript.has_value(); }
+    //
+    // More than one can wait: a script run by another script sets its rest
+    // aside first, and the outer script's rest runs after it.
+    void      SetPendingScript      (PendingScript script);
+    void      SetScriptOwner        (uint64_t owner)                { m_scriptOwner = owner; }
+    bool      IsClientLine          () const                        { return m_scriptOwner != 0; }
+    uint64_t  GetPendingScriptOwner () const                        { return m_pendingScripts.empty() ? 0 : m_pendingScripts.front().owner; }
+    bool      IsScriptPendingFor    (uint64_t owner) const;
+    bool      TakePendingScript     (PendingScript & outScript);
+    bool      HasPendingScript      () const                        { return !m_pendingScripts.empty(); }
+
+    // A state file load the host took has not run yet. A script waits on it
+    // as it waits on a run, so its next lines run in the loaded machine.
+    void      SetStateLoadPending   (bool isPending)                { m_isStateLoadPending = isPending; }
+    bool      IsStateLoadPending    () const                        { return m_isStateLoadPending; }
+
+    // Whether a script's next line waits: for a run to stop, a move through
+    // history to land, or a state file to load.
+    bool      IsScriptHeld          () const                        { return GetRunState() != RunState::Paused || m_isReversePending || m_isStateLoadPending; }
 
     // Reverse execution, where the host records the machine's history: the
     // requester carries a reverse command to the machine and returns whether
@@ -386,6 +425,9 @@ public:
     // reported as a watchpoint hit is, with the address and the instruction.
     void   SetUnwrittenBreak     (bool isOn) { m_parts->stops.SetUnwrittenBreak (isOn); UpdateHookInstalled(); }
 
+    // BRKUNSTABLE: stop before an unstable undocumented opcode of the 6502.
+    void   SetUnstableBreak      (bool isOn) { m_parts->stops.SetUnstableBreak (isOn); UpdateHookInstalled(); }
+
     // DebugHook: the stop conditions consulted before each instruction.
     // None is pending while the debugger is detached, which a run's stop
     // conditions must not pause the machine for.
@@ -401,13 +443,14 @@ public:
     void  OnFreeRunSlice () override;
 
     // IDebugExpressionContext
-    bool      TryGetRegister     (const std::string & name, Word & value) const override;
-    bool      TryPeek            (Word address, Byte & value) const override;
-    bool      TryPeekIo          (Word address, Byte & value) const override;
-    bool      TryResolveSymbol   (const std::string & name, Word & address) const override;
-    uint64_t  GetSymbolRevision  (const std::string & name) const override;
-    bool      IsCExpression      (const std::string & text) const override;
-    HRESULT   EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
+    bool          TryGetRegister    (const std::string & name, Word & value) const override;
+    bool          TryPeek           (Word address, Byte & value) const override;
+    bool          TryPeekIo         (Word address, Byte & value) const override;
+    bool          TryResolveSymbol  (const std::string & name, Word & address) const override;
+    NumberSyntax  GetNumberSyntax   () const override;
+    uint64_t      GetSymbolRevision (const std::string & name) const override;
+    bool          IsCExpression     (const std::string & text) const override;
+    HRESULT       EvaluateC         (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
@@ -424,7 +467,6 @@ private:
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
     void     UpdateHookInstalled     ();
-    void     NoteStopCycle           ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
     void     PauseForNextStep        () override;
@@ -496,14 +538,26 @@ private:
     //  Why the machine last stopped.
     StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
-    uint64_t                              m_lastStopCycle     = 0;
-    uint64_t                              m_previousStopCycle = 0;
+    std::string                           m_lastStopText;      // the last stop's reason, as the console reports it
+    uint64_t                              m_runStartCycle     = 0;
+    SYSTEMTIME                            m_runStartTime      = {};
+    TraceMarks                            m_traceMarks;
 
-    std::optional<PendingScript>  m_pendingScript;
-    bool                          m_isReversePending   = false;
-    std::vector<Word>             m_branchTargets;
+    std::vector<PendingScript>  m_pendingScripts;
+    size_t                      m_pendingInsertAt    = 0;
+    bool                        m_isStateLoadPending = false;
+    uint64_t                    m_scriptOwner        = 0;
+    bool                        m_isReversePending   = false;
+    std::vector<Word>           m_branchTargets;
+
+    //  IsCExpression's answer for each text so far, for the debug files at
+    //  m_cExpressionsRevision.
+    static constexpr size_t                        kCExpressionLimit      = 256;
+    mutable std::unordered_map<std::string, bool>  m_cExpressions;
+    mutable uint64_t                               m_cExpressionsRevision = 0;
 
     TraceFindProgress   * m_findProgress = nullptr;
+    TraceSaveProgress   * m_saveProgress = nullptr;
 
     //  A counted step over, step out or source step runs as that many single
     //  steps: the one to start after each step completes, how many are left,

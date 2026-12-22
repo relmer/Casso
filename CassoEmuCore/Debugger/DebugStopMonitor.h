@@ -8,6 +8,7 @@ class BreakpointTable;
 class DiskBreakpointMonitor;
 class IDebugExpressionContext;
 class IDebugTarget;
+class Microcode;
 class WatchpointTable;
 struct DebugHookFilter;
 
@@ -21,8 +22,8 @@ struct DebugHookFilter;
 //
 //  A debug session's stop conditions, tested at each instruction boundary:
 //  the breakpoints, the disk and Applesoft monitors, the beam breaks, the
-//  return a Monitor `G` pushed, the before-mode watchpoints and read before
-//  written. A stop's cause is stored where it is found and added to the
+//  return a Monitor `G` pushed, the before-mode watchpoints, read before
+//  written and the unstable opcodes. A stop's cause is stored where it is found and added to the
 //  stop event when the run reports the stop.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -49,6 +50,13 @@ public:
 
     void   SetUnwrittenBreak        (bool isOn);
     bool   HasUnwrittenBreak        () const { return m_isUnwrittenBreak; }
+
+    //  The stop before an unstable opcode, and whether the target's CPU has
+    //  any: an NMOS 6502 does and a 65C02 doesn't.
+    void   SetUnstableBreak         (bool isOn) { m_isUnstableBreak = isOn; }
+    bool   HasUnstableBreak         () const    { return m_isUnstableBreak; }
+    bool   HasUnstableOpcodes       () const;
+    bool   TryGetUnstableStop       (Word pc, std::string & mnemonic) const;
 
     //  The stop at the return a Monitor `G` pushed.
     void                 ArmMonitorReturn     (Word address) { m_monitorReturn = address; }
@@ -80,7 +88,10 @@ private:
     //  breakpoint or watchpoint has.
     static constexpr int  kUnwrittenHitId = -1;
 
+    static constexpr int  kOpcodeCount = 256;
+
     std::optional<WatchHit>  GetUnwrittenHit          () const;
+    static bool              IsUnstable               (const Microcode & entry);
     bool                     TryMatchBeforeWatchpoint (Word pc);
     void                     AttachHit                (StopEvent & event);
     void                     AttachDiskReport         (StopEvent & event);
@@ -102,4 +113,6 @@ private:
     bool                          m_isDiskStop       = false;     // ShouldStopBefore stopped for a disk breakpoint
     bool                          m_isBasicStop      = false;     // and for an Applesoft breakpoint, step or error
     bool                          m_isUnwrittenBreak = false;     // BRKUNINIT is on
+    bool                          m_isUnstableBreak  = false;     // BRKUNSTABLE is on
+    std::string                   m_unstableMnemonic;             // ShouldStopBefore stopped for this opcode
 };

@@ -2,6 +2,7 @@
 
 #include "TestMachine.h"
 #include "HResultAssert.h"
+#include "Core/MachineConfig.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Reverse/KeyframeCodec.h"
@@ -12,6 +13,7 @@
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "FakeDiskFileIo.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Shell/MachineStateStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -25,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  MachineStateGoldenTests
 //
 //  The saved-state bytes of every shipped machine, and of an enhanced //e
-//  with every storage card, at fixed points of a fixed run: a power-on with a
+//  with every storage card, a memory expansion card and a ThunderClock, at
+//  fixed points of a fixed run: a power-on with a
 //  pattern disk spinning, a reset and a power cycle. Each state's checksum is
 //  compared with a constant, so a change to the layout of any part's state
 //  fails here. A change that is meant to alter the layout updates the
@@ -52,15 +55,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0x8CAB78BE8EBED0D4, 0x86EDE2CBED8DA31B, 0xFCDA0F6B7063FBD9 } },
-        { "Apple2Plus",      { 0xCDFDAD7FBF1529C1, 0xD7F9B96944B9BE6E, 0xAC9243B3E48CC70C } },
-        { "Apple2e",         { 0x8EFA6F2F9E6451CB, 0x350F7FF6F57358EE, 0xAD2358D16BC8556B } },
-        { "Apple2eEnhanced", { 0xED95699E294F96F3, 0xABF148A4D2364C8B, 0x5D124EA9C72A789A } },
-        { "Apple2c",         { 0xA6F8AE94AD77E3E6, 0xCFCABAA55B69EA3B, 0x5F66336F81421F11 } },
-        { "Apple2cPlus",     { 0x5DC83065843AF819, 0xEF14A24A4330E709, 0x5E39332AAD12852B } },
+        { "Apple2",          { 0xC51D949E5714CE03, 0x3939F31E37396EC5, 0xFD11DA1D72B8FEB0 } },
+        { "Apple2Plus",      { 0x9B1C85E8B41A5F4D, 0x6D94CD937667DE89, 0x64EEC99133791F40 } },
+        { "Apple2e",         { 0xF5D03A509C94B769, 0x5341C86AF17786AC, 0xA94318ABAFCB533E } },
+        { "Apple2eEnhanced", { 0x8A593F03D56320D4, 0x920CA0A6030E889D, 0xCA301F8C261C95E2 } },
+        { "Apple2c",         { 0xD33E60CE31F39817, 0x4BB79A0316C1F119, 0xDB7975EA6079BC7E } },
+        { "Apple2cPlus",     { 0xA96F5425892FF1E5, 0x3A2986389E4B1F64, 0x1D0E2B156BB8A127 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x79D12E67E8057010, 0xDBA4CED9D2CC039D, 0x35E610977F64C316 };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0xFEB32438D3C4F4EC, 0x53EE55077F7D8772, 0x8E858358BCF31038 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -83,6 +86,7 @@ public:
     }
 
 
+    //  The ThunderClock's text is a fixed time, copied after the power on.
     TEST_METHOD (AMachineWithEveryStorageCardSavesTheSameBytes)
     {
         FakeDiskFileIo                       io;
@@ -113,14 +117,36 @@ public:
         cards[2].ports[0].device = kpszApple35DriveDevice;
         cards[3].ports[0].device = kpszProFile5Device;
 
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io);
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io, AddMemoryAndClock);
 
         machine.PowerCycle();
+
+        Assert::AreEqual<size_t> (1, machine.GetRefs().thunderClocks.size());
+        machine.GetRefs().thunderClocks[0]->SetTimeSource ([] { return HostTime(); });
+        machine.GetMemoryBus().WriteByte (machine.GetRefs().thunderClocks[0]->GetStart(), 0);
 
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "unidisk.po", diagnosis, error), L"the UniDisk 3.5's disk");
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "apple35.po", diagnosis, error), L"the 3.5 drive's disk");
 
         Assert::AreEqual (std::wstring(), CheckRun (machine, kEveryCard, L"every storage card"));
+    }
+
+
+    static void AddMemoryAndClock (MachineConfig & config, MachineBuildServices &)
+    {
+        SlotConfig  memory;
+        SlotConfig  clock;
+
+
+
+        memory.slot     = 6;
+        memory.device   = kpszMemoryExpansionDevice;
+        memory.memoryKB = 256;
+        clock.slot      = 1;
+        clock.device    = kpszThunderClockDevice;
+
+        config.slots.push_back (memory);
+        config.slots.push_back (clock);
     }
 
 

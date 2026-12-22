@@ -49,6 +49,10 @@ public:
     //  FORMAT; null for a command neither has.
     static const char *  GetCommandWord  (DiskEvent event, Byte command);
 
+    //  A number in hex that begins with a digit ("0A", "11"), so a command
+    //  parser reads it as a number and never as a register or a symbol.
+    static std::string   FormatHex       (uint32_t value);
+
 private:
     static void          AddMarks    (const DiskBreakSpec & spec, std::string & text);
     static void          AddRange    (const DiskBreakSpec & spec, std::string & text);

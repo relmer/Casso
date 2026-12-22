@@ -224,6 +224,29 @@ namespace DebuggerTests
 
 
 
+        //  An array longer than the list has a last row for the rest, so the
+        //  list does not look like the whole array.
+        TEST_METHOD (ALongArrayEndsWithARowForTheRest)
+        {
+            Rig  rig;
+            int  u8    = rig.AddType ({ .kind = CType::Kind::Base, .name = "unsigned char", .byteSize = 1, .encoding = CBaseEncoding::UnsignedChar });
+            int  array = rig.AddType ({ .kind = CType::Kind::Array, .byteSize = 256, .target = u8, .dimensions = { 256 } });
+            int  four  = rig.AddType ({ .kind = CType::Kind::Array, .byteSize = 4, .target = u8, .dimensions = { 4 } });
+
+            rig.info->units[0].globals.push_back (rig.AddVariable ("buf",  array, CVariableScope::Global, 0, { { .kind = CPieceKind::Address, .address = 0x4000 } }));
+            rig.info->units[0].globals.push_back (rig.AddVariable ("four", four, CVariableScope::Global, 0, { { .kind = CPieceKind::Address, .address = 0x4200 } }));
+
+            std::vector<CWatchRow>  rows = Evaluate (rig, "buf");
+
+            Assert::AreEqual (std::string ("buf[63]"),      rows[64].path);
+            Assert::AreEqual (std::string ("[64..255]"),    rows.back().name);
+            Assert::IsTrue   (rows.back().value.starts_with ("192 more elements"));
+            Assert::IsFalse  (rows.back().isExpandable);
+            Assert::AreEqual ((size_t) 5, Evaluate (rig, "four").size(), L"a short array has its elements only");
+        }
+
+
+
         TEST_METHOD (GlobalsAndFileStaticsByName)
         {
             Rig  rig;
@@ -279,12 +302,13 @@ namespace DebuggerTests
 
             Assert::AreEqual (std::string ("'pos' isn't in scope here"), evaluator.Evaluate ("pos.x + 1")[0].value);
             Assert::IsTrue   (evaluator.Evaluate ("pos.x + 1")[0].isError);
-            Assert::AreEqual (E_FAIL, evaluator.EvaluateNumber ("b->y == 3", number, error));
+            Assert::AreEqual (IDebugExpressionContext::kNotInScope, evaluator.EvaluateNumber ("b->y == 3", number, error));
             Assert::AreEqual (std::string ("'b' isn't in scope here"), error);
             Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("bounces == 7", number, error));
             Assert::AreEqual ((int64_t) 1, number);
             Assert::AreEqual (S_OK,   evaluator.EvaluateNumber ("COUT + bounces", number, error));
             Assert::AreEqual ((int64_t) 0x123B, number);
+            Assert::AreEqual (E_FAIL, evaluator.EvaluateNumber ("bounces / 0", number, error), L"any other failure");
         }
 
 

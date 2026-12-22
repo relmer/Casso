@@ -38,6 +38,10 @@ struct DxuiVectorIconLayer
     //  that differs from its foreground; a grayed icon draws the layer in
     //  its usual ink.
     uint32_t  color      = 0;
+
+    //  The ink that replaces color on a light background, where a dark
+    //  foreground indicates one, or 0 to use color there too.
+    uint32_t  colorOnLight = 0;
 };
 
 

@@ -138,6 +138,8 @@ int DxuiListTextSelect::HitTestCharInCell (int row, size_t col, int lx) const
     RECT                             cell     = {};
     float                            into     = 0.0f;
     float                            prev     = 0.0f;
+    bool                             wasGdi   = false;
+    int                              hit      = (int) text.size();
 
 
 
@@ -147,6 +149,12 @@ int DxuiListTextSelect::HitTestCharInCell (int row, size_t col, int lx) const
     }
 
     into = (float) (lx - cell.left);
+
+    //  In the text mode the cell is drawn in.
+    if (m_list.m_measureText != nullptr)
+    {
+        wasGdi = m_list.m_measureText->SetGdiClassicText (m_list.m_gdiTextMetrics);
+    }
 
     for (int k = 1; k <= (int) text.size(); k++)
     {
@@ -166,13 +174,19 @@ int DxuiListTextSelect::HitTestCharInCell (int row, size_t col, int lx) const
 
         if (into < (prev + width) * 0.5f)
         {
-            return k - 1;
+            hit = k - 1;
+            break;
         }
 
         prev = width;
     }
 
-    return (int) text.size();
+    if (m_list.m_measureText != nullptr)
+    {
+        m_list.m_measureText->SetGdiClassicText (wasGdi);
+    }
+
+    return hit;
 }
 
 

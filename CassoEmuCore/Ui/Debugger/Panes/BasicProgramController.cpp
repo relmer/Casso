@@ -307,6 +307,7 @@ bool BasicProgramController::IsMachineStop (const DebuggerViewSnapshot & snapsho
         case StopReason::RunTo:
         case StopReason::Brk:
         case StopReason::InvalidOpcode:
+        case StopReason::UnstableOpcode:
         case StopReason::Disk:
             return true;
 

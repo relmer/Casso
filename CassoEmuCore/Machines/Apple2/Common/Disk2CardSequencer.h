@@ -9,7 +9,6 @@ class Disk2Clock;
 class Disk2Lines;
 class Disk2Recorder;
 class Disk2Signals;
-class IDiskPortHook;
 
 
 
@@ -53,8 +52,8 @@ public:
     Disk2CardSequencer (const Disk2CardSequencer &)             = delete;
     Disk2CardSequencer & operator= (const Disk2CardSequencer &) = delete;
 
-    Byte  Read    (int offset, IDiskPortHook * hook);
-    void  Write   (int offset, Byte value, IDiskPortHook * hook);
+    Byte  Read    (int offset);
+    void  Write   (int offset, Byte value);
     bool  TryPeek (int offset, Byte & value);
     void  Tick    (uint32_t cpuCycles);
     void  Reset   ();
@@ -73,7 +72,6 @@ public:
     void      Restore (uint32_t spindownCycles, uint32_t spinupRemaining);
 
 private:
-    bool         PollFloppyEnable      (IDiskPortHook * hook);
     void         CatchUpToCpu          ();
     void         HandleSwitch          (int offset);
     void         CommandMotorOff       ();

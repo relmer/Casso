@@ -740,7 +740,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 32;
+            const size_t  kScreenful  = 34;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)
@@ -3445,6 +3445,16 @@ namespace CommandLineTests
             Assert::AreEqual (std::string ("game.dsk"), beforeDisk.disk1, L"a disk image after the flag is mounted, not logged to");
 
             Assert::IsFalse (without.serialLogRequested);
+        }
+
+        TEST_METHOD (Emulator_TakesAThirteenSectorImageAfterTheSerialLogFlag)
+        {
+            ArgVector  args = { "--serial-log", "dos32.d13" };
+
+            CommandLineOptions::EmulatorOptions  parsed = CommandLineParser::ParseEmulator (args.Count(), args.Data());
+
+            Assert::IsTrue (parsed.serialLogRequested && parsed.serialLog.empty());
+            Assert::AreEqual (std::string ("dos32.d13"), parsed.disk1);
         }
 
         //  THE RELAUNCH AFTER A SELF-UPDATE. Casso writes these itself, so they

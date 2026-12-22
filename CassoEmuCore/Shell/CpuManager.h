@@ -77,6 +77,11 @@ public:
                    ThreadExitFn   onThreadExit);
     void    Stop  ();
 
+    //  Called first in Stop, on its caller's thread, to end work the CPU
+    //  thread is in the middle of and would otherwise finish before it
+    //  exits: a search through history.
+    void    SetStoppingHook (std::function<void()> hook) { m_onStopping = std::move (hook); }
+
     void    PostCommand    (WORD id, const std::string & payload = {});
     void    PostCommand    (WORD id, DebugCall call);
 
@@ -171,6 +176,7 @@ private:
 
     std::thread                   m_thread;
 
+    std::function<void()>        m_onStopping;
     std::atomic<bool>            m_running          { true };
     std::atomic<bool>            m_paused           { false };
     std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex
@@ -198,5 +204,6 @@ private:
     CommandFn      m_onCommand;
     FrameFn        m_onFrame;
     ServiceFn      m_onService;
+    bool           m_isServiceDue = false;   // CPU thread: a frame stopped, so the next wait is skipped
     ThreadExitFn   m_onThreadExit;
 };

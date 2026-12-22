@@ -2,8 +2,7 @@
 
 #include "Pch.h"
 
-struct WriteProtectInfo;
-class IDiskImage;
+#include "Devices/Disk/IDiskImage.h"
 
 
 
@@ -16,10 +15,10 @@ class IDiskImage;
 //  What the Disk menu's write-protect command changes on a mounted image, and
 //  the words the user is shown about it.
 //
-//  TWO MECHANISMS, ONE COMMAND. A WOZ stores its own write-protect flag; every
-//  other format has none, so the host file's read-only attribute stands in.
-//  A WOZ can carry both at once, and write-enabling it clears both, since
-//  leaving either one set leaves the disk protected.
+//  TWO MECHANISMS, ONE COMMAND. A WOZ and a 2IMG file each have a
+//  write-protect flag; no other format does, so the host file's read-only
+//  attribute is used instead. An image can have both set at once, and
+//  write-enabling it clears both, since either one protects the disk.
 //
 //  The decision and the text live here rather than in the shell so every
 //  branch is reachable by a test. The shell carries out the plan it is handed
@@ -34,8 +33,13 @@ struct WriteProtectChange
     bool     changesAttribute  = false;
     wstring  fileName;
 
+    WriteProtectFlagKind  flagKind = WriteProtectFlagKind::None;
+
     //  Protecting when neither mechanism is set, write-enabling otherwise.
-    static WriteProtectChange  MakePlan         (bool isWoz, bool imageFlag, bool readOnlyAttribute, const wstring & fileName);
+    static WriteProtectChange  MakePlan         (WriteProtectFlagKind flagKind, bool imageFlag, bool readOnlyAttribute, const wstring & fileName);
+
+    //  "WOZ" or "2IMG", for a sentence about the flag.
+    static const wchar_t *     GetFlagOwner     (WriteProtectFlagKind flagKind);
 
     //  Whether the command would write-enable rather than write-protect.
     static bool                IsImageProtected (const WriteProtectInfo & wp);

@@ -126,6 +126,12 @@ struct DebuggerSettings
     std::vector<std::string>  cc65NoticeShownPaths;
     bool                      isCc65NoticeHidden   = false;
 
+    // Whether the debugger's topic walkthroughs open by themselves the first
+    // time the user reaches each feature, and the keys of the walkthroughs
+    // seen. A key not listed, such as a new topic's, is not seen.
+    bool                      autoWalkthroughs     = true;
+    std::vector<std::string>  walkthroughsSeen;
+
     // Which of the debugger's optional views were open, so a restart brings
     // them back where they were: disassembly views 2 to 4 and the one
     // following the PC, memory windows 2 to 4, and device panels. The layout

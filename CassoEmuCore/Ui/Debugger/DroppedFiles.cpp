@@ -281,7 +281,7 @@ std::string DroppedFiles::FormatHexDump (const std::string & content)
 
 
 
-    for (size_t line = 0; line < content.size(); line += kHexBytesPerLine)
+    for (size_t line = 0; line < content.size() && line < kMaxHexDumpBytes; line += kHexBytesPerLine)
     {
         chars.clear();
         text += std::format ("{:04X} ", line);
@@ -300,6 +300,11 @@ std::string DroppedFiles::FormatHexDump (const std::string & content)
         }
 
         text += "  " + chars + "\n";
+    }
+
+    if (content.size() > kMaxHexDumpBytes)
+    {
+        text += std::format ("\nThe first {} of the file's {} bytes are listed.\n", kMaxHexDumpBytes, content.size());
     }
 
     return text;

@@ -194,7 +194,7 @@ namespace DebuggerMenuBarTests
 
         //  Help held only Colors, which each pane's info button replaced, so
         //  there is no Help menu.
-        TEST_METHOD (MenuBarHoldsFileEditMachineViewDebugAndTools)
+        TEST_METHOD (MenuBarHoldsFileEditMachineViewDebugToolsAndHelp)
         {
             CassoTheme     theme  = CassoTheme::MakeSkeuomorphic();
             MenuBarHost    host;
@@ -210,13 +210,14 @@ namespace DebuggerMenuBarTests
                 titles.push_back (item.label);
             }
 
-            Assert::AreEqual (6, (int) titles.size());
+            Assert::AreEqual (7, (int) titles.size());
             Assert::AreEqual (std::wstring (L"&File"),    titles[0]);
             Assert::AreEqual (std::wstring (L"&Edit"),    titles[1]);
             Assert::AreEqual (std::wstring (L"&Machine"), titles[2]);
             Assert::AreEqual (std::wstring (L"&View"),    titles[3]);
             Assert::AreEqual (std::wstring (L"&Debug"),   titles[4]);
             Assert::AreEqual (std::wstring (L"&Tools"),   titles[5]);
+            Assert::AreEqual (std::wstring (L"&Help"),    titles[6]);
         }
 
 
@@ -668,6 +669,43 @@ namespace DebuggerMenuBarTests
             Assert::AreEqual ((Word) 0x00B8, address);
             Assert::IsFalse  (GoToAddressText::TryParseGoTo (L"NOSUCH", &snapshot, address));
             Assert::IsFalse  (GoToAddressText::TryParseGoTo (L"12345", &snapshot, address), L"more than four digits");
+        }
+
+
+
+        //  FADD, FAC and ACC are ROM symbols and hex numbers. The symbol comes
+        //  first while its table is on, and with a $ the text is the number.
+        TEST_METHOD (AGoToTakesASymbolBeforeAHexNumber)
+        {
+            struct Case
+            {
+                const wchar_t  * name;
+                Word             symbol;
+                Word             number;
+            };
+
+            DebuggerViewSnapshot  snapshot;
+            auto                  symbols = std::make_shared<DebuggerViewSnapshot::SymbolsState>();
+            Word                  address = 0;
+
+
+
+            symbols->symbols = { { "FADD", 0xE7BE, SymbolTableId::Basic }, { "FAC", 0x009D, SymbolTableId::Basic }, { "ACC", 0x0045, SymbolTableId::Basic } };
+            symbols->tables  = { { .name = "basic", .enabled = true, .id = SymbolTableId::Basic } };
+            snapshot.symbols = symbols;
+
+            for (const Case & each : { Case { L"FADD", 0xE7BE, 0xFADD }, Case { L"fac", 0x009D, 0x0FAC }, Case { L"ACC", 0x0045, 0x0ACC } })
+            {
+                symbols->tables[0].enabled = true;
+                Assert::IsTrue   (GoToAddressText::TryParseGoTo (each.name, &snapshot, address));
+                Assert::AreEqual (each.symbol, address, each.name);
+                Assert::IsTrue   (GoToAddressText::TryParseGoTo (std::wstring (L"$") + each.name, &snapshot, address));
+                Assert::AreEqual (each.number, address, each.name);
+
+                symbols->tables[0].enabled = false;
+                Assert::IsTrue   (GoToAddressText::TryParseGoTo (each.name, &snapshot, address));
+                Assert::AreEqual (each.number, address, L"the table is off");
+            }
         }
     };
 }

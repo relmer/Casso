@@ -6,6 +6,9 @@
 #include "Debugger/Handlers/ConfigHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/ITapeControl.h"
+#include "Debugger/MachineDebugTarget.h"
+#include "EmuTests/TestMachine.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
 #include "HandlerTestRig.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -564,7 +567,7 @@ namespace DebuggerTests
 
 
                 (void) rig.session.ExecuteLine ("MODE WINDBG", CommandMode::AppleWin);
-                Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on a read, write or execution of addr"), rig.RunOk (".help ba").text.at (0));
+                Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on r (read or write), w or e (execute)"), rig.RunOk (".help ba").text.at (0));
                 Assert::IsTrue   (rig.RunOk (".help bpm").text.at (0).starts_with ("!BPM"), L"a Casso command answers as WinDbg types it");
             }
         }
@@ -743,7 +746,7 @@ namespace DebuggerTests
             Assert::IsTrue   (rig.session.GetMode() == CommandMode::AppleWin);
             Assert::IsTrue   (list.status == CommandStatus::Ok);
             Assert::AreEqual (std::string ("WinDbg help sections:"), std::get<MessageData> (list.data).lines.at (0));
-            Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on a read, write or execution of addr"), std::get<MessageData> (entry.data).lines.at (0));
+            Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on r (read or write), w or e (execute)"), std::get<MessageData> (entry.data).lines.at (0));
         }
 
 
@@ -779,6 +782,37 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Disk slot: 6"), rig.RunOk ("DISK SLOT").text.at (0));
             Assert::AreEqual ((int) CommandStatus::NotAvailable, (int) rig.Run ("DISK EJECT 1").status);
             rig.RunFails ("DISK FROB", "invalid arguments");
+        }
+
+
+
+
+        TEST_METHOD (DISK_ASecondCardsDrivesAreListedAfterTheMainCards)
+        {
+            TestMachine               machine ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  second = config.slots.front();
+
+                second.slot = 5;
+                config.slots.push_back (second);
+            });
+            MachineDebugTarget        target (machine);
+            Rig                       rig;
+            std::vector<Byte>         blank  (NibbleFormat::kImageByteSize, 0);
+            std::vector<std::string>  lines;
+            HRESULT                   hr     = machine.GetDiskStore().MountFromBytes (5, 1, "second.dsk", DiskFormat::Dsk, blank);
+
+
+
+            Assert::AreEqual (S_OK, hr);
+
+            rig.target.machineInfo = target.GetMachineInfo();
+            lines                  = rig.RunOk ("DISK").text;
+
+            Assert::AreEqual ((size_t) 4, lines.size());
+            Assert::AreEqual (std::string ("Slot 6, drive 1: empty"),      lines[0]);
+            Assert::AreEqual (std::string ("Slot 5, drive 1: empty"),      lines[2]);
+            Assert::AreEqual (std::string ("Slot 5, drive 2: second.dsk"), lines[3]);
         }
 
 

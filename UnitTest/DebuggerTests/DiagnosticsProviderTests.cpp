@@ -13,6 +13,10 @@
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
+#include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Machines/Apple2/Common/AppleGamePort.h"
+#include "Shell/StorageDiagnostics.h"
+#include "Ui/Debugger/DebuggerLayout.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -1170,6 +1174,144 @@ namespace DebuggerTests
             Assert::IsFalse (Contains (plusIds, "mockingboard"), L"nor a card in an empty slot");
             Assert::IsTrue  (Contains (iieIds,  "cassette"),     L"the //e has cassette jacks");
             Assert::IsTrue  (Contains (plusIds, "cassette"),     L"and the ][+");
+        }
+
+
+        //  Each panel a machine's devices publish has a pane the window can
+        //  show, so each is listed in View > Device panels. The //c's serial
+        //  ports, the Super Serial Card, and the Uthernet II lacked one.
+        TEST_METHOD (EveryPublishedPanelHasAPane)
+        {
+            auto  cards = [] (MachineConfig & config)
+            {
+                EnableSlotDevice (config, kpszSuperSerialCardDevice);
+                EnableSlotDevice (config, "uthernet2");
+            };
+
+
+
+            for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c", "Apple2cPlus" })
+            {
+                TestMachine  machine (id, TestMachine::Slots::AsShipped);
+
+                AssertEachHasAPane (machine, id);
+            }
+
+            {
+                TestMachine  machine ("Apple2e", cards);
+
+                AssertEachHasAPane (machine, "Apple2e with cards");
+                Assert::IsTrue (Contains (GetIds (machine), "serial-card"));
+                Assert::IsTrue (Contains (GetIds (machine), "uthernet"));
+            }
+        }
+
+
+        //  A second Disk II and a second Mockingboard each have a panel, with
+        //  their slot in its id and title and in its pane's title.
+        TEST_METHOD (ASecondCardHasItsPanelWithItsSlot)
+        {
+            TestMachine  machine ("Apple2e", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  disk;
+                SlotConfig  sound;
+
+
+
+                disk.slot    = 5;
+                disk.device  = kpszDiskIiDevice;
+                sound.slot   = 2;
+                sound.device = "mockingboard";
+
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 5 || slot.slot == 2; });
+                config.slots.push_back (disk);
+                config.slots.push_back (sound);
+            });
+
+
+
+            for (const auto & [id, title] : { std::pair { "disk", "Disk II" },               std::pair { "disk-5", "Disk II, slot 5" },
+                                              std::pair { "mockingboard", "Mockingboard" },  std::pair { "mockingboard-2", "Mockingboard, slot 2" } })
+            {
+                const IDiagnosticsProvider  * provider = FindProvider (machine, id);
+                std::wstring                  wide     = TextEncoding::NarrowToWide (id);
+
+
+
+                Assert::IsNotNull (provider, wide.c_str());
+                Assert::AreEqual  (std::string (title), provider->GetDiagnosticsTitle());
+
+                for (const DebuggerLayout::DiagnosticsPanel & panel : DebuggerLayout::GetDiagnosticsPanels())
+                {
+                    if (std::string (panel.id) == id)
+                    {
+                        Assert::AreEqual (TextEncoding::NarrowToWide (title), std::wstring (panel.title));
+                    }
+                }
+            }
+
+            AssertEachHasAPane (machine, "Apple2e with second cards");
+        }
+
+
+        static void AssertEachHasAPane (const MachineHost & machine, const char * name)
+        {
+            for (const std::string & panel : GetIds (machine))
+            {
+                bool  hasPane = std::ranges::any_of (DebuggerLayout::GetDiagnosticsPanels(),
+                                                     [&panel] (const DebuggerLayout::DiagnosticsPanel & each) { return panel == each.id; });
+
+                Assert::IsTrue (hasPane, TextEncoding::NarrowToWide (std::format ("{}: {}", name, panel)).c_str());
+            }
+        }
+
+
+        //  The speaker on a //e; the //c's built-in mouse; and on a ][+, the
+        //  game port, which the //e's keyboard handles, and the language
+        //  card, which the //e's MMU panel covers.
+        TEST_METHOD (TheBuiltInDevicesHavePanels)
+        {
+            TestMachine               iie  ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
+            TestMachine               iic  ("Apple2c",         TestMachine::Slots::AsShipped);
+            TestMachine               plus ("Apple2Plus",      [] (MachineConfig & config) { config.internalDevices.push_back (InternalDevice { .type = kpszLanguageCardDevice }); });
+            std::vector<std::string>  iieIds = GetIds (iie);
+
+
+
+            Assert::IsTrue  (Contains (iieIds,        "speaker"),       L"the //e's speaker");
+            Assert::IsTrue  (Contains (GetIds (plus), "game"),          L"the ][+'s game port");
+            Assert::IsTrue  (Contains (GetIds (iic),  "mouse"),         L"the //c's mouse");
+            Assert::IsTrue  (Contains (GetIds (plus), "language-card"), L"a ][+ shows its language card");
+            Assert::IsFalse (Contains (iieIds,        "language-card"), L"the //e's MMU panel covers it");
+            Assert::IsFalse (Contains (iieIds,        "hard-disks"),    L"no hard disk card, no panel");
+        }
+
+
+        //  The game port's paddles and buttons as the host sets them.
+        TEST_METHOD (TheGamePortPanelShowsPaddlesAndButtons)
+        {
+            TestMachine                   machine ("Apple2Plus", TestMachine::Slots::Empty);
+            const IDiagnosticsProvider  * port    = FindProvider (machine, "game");
+
+
+
+            Assert::IsNotNull (port);
+
+            machine.GetRefs().gamePort->SetPaddle (2, 200);
+
+            Assert::AreEqual (std::string ("200"), FindRow (Snapshot (*port), "Paddle 2").value);
+            Assert::AreEqual (std::string ("off"), FindRow (Snapshot (*port), "Button 0").value);
+        }
+
+
+        //  A hard disk image's name and size, or Empty.
+        TEST_METHOD (AnEmptyDriveIsEmpty)
+        {
+            BlockDeviceMedia  media;
+
+
+
+            Assert::AreEqual (std::string ("Empty"), StorageDiagnostics::FormatMedia (media));
         }
 
 

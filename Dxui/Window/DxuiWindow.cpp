@@ -5,11 +5,13 @@
 #include "Core/DxuiClipboard.h"
 #include "Core/DxuiEvents.h"
 #include "Core/DxuiIconImage.h"
+#include "Core/DxuiInputState.h"
 #include "Core/DxuiWindowFrame.h"
 #include "Widgets/DxuiInfoTip.h"
 #include "Widgets/DxuiPopupMenu.h"
 #include "Widgets/DxuiContextMenu.h"
 #include "Widgets/DxuiTextInput.h"
+#include "Widgets/DxuiWalkthrough.h"
 
 
 static constexpr UINT_PTR  s_kMenuTimerId     = 2;      // advances a dialog's context menu
@@ -142,12 +144,19 @@ Error:
 void DxuiWindow::AttachSource()
 {
     // Paint a subclass modal overlay (e.g. the Settings color picker) as a top
-    // layer while it is up. The predicate keeps idle dialogs off the extra flush.
+    // layer while it is up, and an open walkthrough over that. With neither
+    // up, the predicate returns false and the extra flush is skipped.
     m_source->SetOverlayHooks (
-        [this] () { return HasModalOverlay(); },
+        [this] () { return HasModalOverlay() || IsWalkthroughOpen(); },
         [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
         {
-            PaintModalOverlay (painter, text, theme);
+            if (HasModalOverlay())
+            {
+                PaintModalOverlay (painter, text, theme);
+                painter.FlushLayer();
+            }
+
+            PaintWalkthrough (painter, text, theme);
         });
 
     // Children painted above the page, a slid-out pane for one, get a flush
@@ -156,7 +165,8 @@ void DxuiWindow::AttachSource()
         [this] () { return HasTopLayer(); },
         [this] (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
         {
-            DxuiPanel::PaintTopLayer (painter, text, theme);
+            //  Through the panel, so a window's override of it runs.
+            static_cast<DxuiPanel *> (this)->PaintTopLayer (painter, text, theme);
         });
 
     // What a drag shows gets a flush above both, so it covers their pictures.
@@ -771,7 +781,7 @@ DxuiMessageResult DxuiWindow::OnMouseMove (WPARAM wParam, LPARAM lParam)
 
 DxuiMessageResult DxuiWindow::OnMouseLeave()
 {
-    m_mouse.SendMouseLeave();
+    m_mouse.SendMouseLeave (GetHwnd() != nullptr && ::GetCapture() == GetHwnd());
     return DxuiMessageResult::NotHandled;
 }
 
@@ -798,11 +808,20 @@ DxuiMessageResult DxuiWindow::OnMouseWheel (WPARAM wParam, LPARAM lParam, bool h
 //
 //  OnKeyDown
 //
+//  Alt+F4 over an open walkthrough or a modal overlay goes to no control
+//  and is left to DefWindowProc, which closes the window, as it does in any
+//  other.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiMessageResult DxuiWindow::OnKeyDown (WPARAM vk, LPARAM lParam)
 {
     UNREFERENCED_PARAMETER (lParam);
+
+    if (IsAltF4 (vk) && (IsWalkthroughOpen() || HasModalOverlay()))
+    {
+        return DxuiMessageResult::NotHandled;
+    }
 
     return m_keys.OnKeyDown (vk);
 }
@@ -881,6 +900,7 @@ DxuiMessageResult DxuiWindow::OnKillFocus()
 
 DxuiMessageResult DxuiWindow::OnCancelMode()
 {
+    m_isControlPress = false;
     m_inputFilters.RunMouseLost (WM_CANCELMODE);
     return DxuiMessageResult::NotHandled;
 }
@@ -901,6 +921,7 @@ DxuiMessageResult DxuiWindow::OnCaptureChanged (HWND newCapture)
 {
     if (newCapture != GetHwnd())
     {
+        m_isControlPress = false;
         m_inputFilters.RunMouseLost (WM_CAPTURECHANGED);
     }
 
@@ -943,6 +964,7 @@ void DxuiWindow::SetTextInputsWindowActive (IDxuiControl * node, bool active)
 //  Delegates to the panel tree's CursorForPoint so a content control
 //  (e.g. a DxuiListView column-resize handle) can request a non-default
 //  cursor. Returns NotHandled for the plain arrow so DefWindowProc runs.
+//  Over an open walkthrough the pointer is the arrow.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -955,7 +977,12 @@ DxuiMessageResult DxuiWindow::OnSetCursor (WORD hitTest)
 
 
 
-    if (hitTest == HTCLIENT && hwnd != nullptr && DxuiInputState::GetCursorPos (&cursor) != FALSE)
+    if (hitTest == HTCLIENT && IsWalkthroughOpen())
+    {
+        SetCursor (LoadCursorW (nullptr, IDC_ARROW));
+        result = DxuiMessageResult::Handled;
+    }
+    else if (hitTest == HTCLIENT && hwnd != nullptr && DxuiInputState::GetCursorPos (&cursor) != FALSE)
     {
         ScreenToClient (hwnd, &cursor);
         cursorName = GetCursorForPoint (cursor);
@@ -1285,12 +1312,48 @@ void DxuiWindow::RefreshFocusOrder (IDxuiControl * fallback)
 //
 //  RouteOverlayMouse
 //
-//  A modal overlay has all mouse input, so the page beneath it stays inert.
+//  An open walkthrough, or else a modal overlay, has all mouse input, so the
+//  page beneath it stays inert. The walkthrough's buttons change as the
+//  pointer moves over them, so every event repaints. A press the controls
+//  took before a walkthrough opened goes on to them until it is released,
+//  so a drag under way, such as a scrub that opens a walkthrough, ends.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::RouteOverlayMouse (const DxuiMouseEvent & ev)
 {
+    bool  isControlDrag = m_isControlPress;
+
+
+
+    if (ev.kind == DxuiMouseEventKind::Down)
+    {
+        m_isControlPress = !IsWalkthroughOpen() && !HasModalOverlay();
+        isControlDrag    = false;
+    }
+    else if (ev.kind == DxuiMouseEventKind::Up)
+    {
+        m_isControlPress = false;
+    }
+
+    if (isControlDrag)
+    {
+        return false;
+    }
+
+    if (IsWalkthroughOpen())
+    {
+        ClearStaleHover();
+
+        if (!PreviewWalkthroughMouse (ev))
+        {
+            (void) m_walkthrough->OnMouse (ev);
+        }
+
+        Invalidate();
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -1355,13 +1418,36 @@ void DxuiWindow::TickDialogMenu()
 //
 //  RouteOverlayKey
 //
-//  The overlay's own result is discarded: handled or not, the key stops at
-//  the overlay.
+//  An open walkthrough, or else a modal overlay, has every key. The
+//  overlay's result is discarded: handled or not, the key stops at the overlay. The character
+//  of a key the walkthrough took is discarded too, as the key may have
+//  closed it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWindow::RouteOverlayKey (WPARAM vk)
 {
+    DxuiKeyEvent  ev = {};
+
+
+
+    m_isCharTaken = false;
+
+    if (IsWalkthroughOpen())
+    {
+        m_isCharTaken = true;
+
+        ev = DxuiInputState::MakeKeyEvent (DxuiKeyEventKind::Down, vk);
+
+        if (!PreviewWalkthroughKey (ev))
+        {
+            (void) m_walkthrough->OnKey (ev);
+        }
+
+        Invalidate();
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -1383,6 +1469,17 @@ bool DxuiWindow::RouteOverlayKey (WPARAM vk)
 
 bool DxuiWindow::RouteOverlayChar (wchar_t ch)
 {
+    bool  isTaken = m_isCharTaken;
+
+
+
+    m_isCharTaken = false;
+
+    if (IsWalkthroughOpen() || isTaken)
+    {
+        return true;
+    }
+
     if (!HasModalOverlay())
     {
         return false;
@@ -1390,6 +1487,211 @@ bool DxuiWindow::RouteOverlayChar (wchar_t ch)
 
     (void) OnOverlayChar (ch);
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetWalkthrough
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::SetWalkthrough (DxuiWalkthrough * walkthrough)
+{
+    if (m_walkthrough != nullptr)
+    {
+        m_walkthrough->SetOnChange (nullptr);
+    }
+
+    m_walkthrough = walkthrough;
+
+    m_wasWalkthroughOpen = false;
+
+    if (m_walkthrough != nullptr)
+    {
+        m_walkthrough->SetOnChange ([this] () { OnWalkthroughChange(); });
+    }
+
+    OnWalkthroughChange();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnWalkthroughChange
+//
+//  Repaints. A walkthrough that has just opened ends the hover of the
+//  controls under the pointer, which would otherwise stay lit behind the
+//  dimming, once no press of theirs is under way.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::OnWalkthroughChange()
+{
+    bool  isOpen = IsWalkthroughOpen();
+
+
+
+    if (isOpen && !m_wasWalkthroughOpen)
+    {
+        m_isHoverStale = true;
+    }
+
+    m_wasWalkthroughOpen = isOpen;
+    m_isHoverStale       = m_isHoverStale && isOpen;
+
+    ClearStaleHover();
+    Invalidate();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClearStaleHover
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::ClearStaleHover()
+{
+    if (m_isHoverStale && !m_isControlPress)
+    {
+        m_isHoverStale = false;
+        m_mouse.ClearPointerPath();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RouteFilteredKey
+//
+//  The input filters, unless a walkthrough is open, which has every key.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::RouteFilteredKey (WPARAM vk)
+{
+    m_isCharTaken = false;
+
+    return !IsWalkthroughOpen() && m_inputFilters.RunKey (vk);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsAltF4
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::IsAltF4 (WPARAM vk) const
+{
+    return vk == VK_F4 && DxuiInputState::IsKeyDown (VK_MENU) && !DxuiInputState::IsKeyDown (VK_CONTROL) && !DxuiInputState::IsKeyDown (VK_SHIFT);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsWalkthroughOpen
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWindow::IsWalkthroughOpen() const
+{
+    return m_walkthrough != nullptr && m_walkthrough->IsOpen();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetWalkthroughBoundsPx
+//
+//  The client area, or the panel's bounds for a window with no HWND.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiWindow::GetWalkthroughBoundsPx() const
+{
+    RECT  bounds = GetBounds();
+
+
+
+    if (GetHwnd() != nullptr)
+    {
+        GetClientRect (GetHwnd(), &bounds);
+    }
+
+    return bounds;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PaintWalkthrough
+//
+//  The card in the window's top layer, then, in a separate flush so it
+//  covers the card, what the window paints over it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWindow::PaintWalkthrough (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
+{
+    const DxuiDpiScaler  * scaler   = GetScaler();
+    DxuiDpiScaler          fallback;
+
+
+
+    if (!IsWalkthroughOpen())
+    {
+        return;
+    }
+
+    m_walkthrough->Paint (painter, text, theme, (scaler != nullptr) ? *scaler : fallback, GetWalkthroughBoundsPx());
+
+    painter.FlushLayer();
+
+    PaintOverWalkthrough (painter, text, theme);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnKeyUp
+//
+//  A release while a walkthrough is open stops here, so a tap of Alt doesn't
+//  focus a menu bar behind it or open the window menu.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiMessageResult DxuiWindow::OnKeyUp (WPARAM vk, LPARAM lParam)
+{
+    return IsWalkthroughOpen() ? DxuiMessageResult::Handled : OnWindowKeyUp (vk, lParam);
 }
 
 

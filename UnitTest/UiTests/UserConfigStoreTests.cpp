@@ -983,6 +983,149 @@ public:
         Assert::IsTrue (enabled);
     }
 
+
+    //  The card in `slot` of a machine's document. Empty when the slot has no
+    //  entry, or its card is turned off.
+    static std::string GetEnabledCard (const JsonValue & machine, int slot)
+    {
+        const JsonValue  * slots       = nullptr;
+        std::string        device;
+        int                number      = 0;
+        bool               isTurnedOff = false;
+        bool               enabled     = true;
+
+
+
+        AssertSucceeded (machine.GetArray ("slots", slots));
+
+        for (size_t i = 0; i < slots->GetArraySize(); i++)
+        {
+            const JsonValue &  entry = slots->GetArrayElement (i);
+
+            if (entry.HasInt ("slot", number) && number == slot)
+            {
+                Assert::IsTrue (device.empty(), L"a slot has one entry");
+                Assert::IsTrue (entry.HasString ("device", device));
+
+                isTurnedOff = entry.HasBool ("enabled", enabled) && !enabled;
+            }
+        }
+
+        return isTurnedOff ? std::string() : device;
+    }
+
+
+    //  Saves `current` as changes to `shipped`, and loads them.
+    static JsonValue SaveAndLoad (const JsonValue & shipped, const char * current)
+    {
+        return UserConfigStore::MergeJson (shipped, UserConfigStore::DiffJson (ParseOrFail (current), shipped));
+    }
+
+
+    static constexpr const char *  kTwoCards = R"JSON({
+        "$cassoMachineVersion": 3,
+        "slots": [
+            { "slot": 4, "device": "mockingboard-c" },
+            { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom" }
+        ]
+    })JSON";
+
+
+    TEST_METHOD (EmptiedSlot_IsEmptyAfterSaveAndLoad)
+    {
+        JsonValue  merged = SaveAndLoad (ParseOrFail (kTwoCards), R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [ { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom" } ]
+        })JSON");
+
+
+
+        Assert::AreEqual (std::string(),           GetEnabledCard (merged, 4));
+        Assert::AreEqual (std::string ("disk-ii"), GetEnabledCard (merged, 6));
+    }
+
+
+    TEST_METHOD (EverySlotEmptied_IsEmptyAfterSaveAndLoad)
+    {
+        JsonValue  merged = SaveAndLoad (ParseOrFail (kTwoCards), R"JSON({ "$cassoMachineVersion": 3, "slots": [] })JSON");
+
+
+
+        Assert::AreEqual (std::string(), GetEnabledCard (merged, 4));
+        Assert::AreEqual (std::string(), GetEnabledCard (merged, 6));
+    }
+
+
+    //  The Disk II goes in the Mockingboard's slot, so slot 6 is empty.
+    TEST_METHOD (CardMovedOverAShippedCard_IsInItsNewSlotOnly)
+    {
+        JsonValue  merged = SaveAndLoad (ParseOrFail (kTwoCards), R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [ { "slot": 4, "device": "disk-ii", "rom": "Disk2.rom" } ]
+        })JSON");
+
+
+
+        Assert::AreEqual (std::string ("disk-ii"), GetEnabledCard (merged, 4));
+        Assert::AreEqual (std::string(),           GetEnabledCard (merged, 6));
+    }
+
+
+    //  A second card of a shipped card's kind is not the shipped card moved.
+    TEST_METHOD (SecondCardOfAShippedKind_IsBesideTheShippedOne)
+    {
+        JsonValue  merged = SaveAndLoad (ParseOrFail (kTwoCards), R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [
+                { "slot": 4, "device": "mockingboard-c" },
+                { "slot": 5, "device": "mockingboard-c" },
+                { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom" }
+            ]
+        })JSON");
+
+
+
+        Assert::AreEqual (std::string ("mockingboard-c"), GetEnabledCard (merged, 4));
+        Assert::AreEqual (std::string ("mockingboard-c"), GetEnabledCard (merged, 5));
+    }
+
+
+    //  An emptied slot is saved in the form a turned-off card has, which
+    //  every version loads.
+    TEST_METHOD (EmptiedSlot_IsSavedAsTurnedOff)
+    {
+        JsonValue  diff = UserConfigStore::DiffJson (ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [ { "slot": 6, "device": "disk-ii", "rom": "Disk2.rom" } ]
+        })JSON"), ParseOrFail (kTwoCards));
+
+        JsonValue  expected = ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [ { "slot": 4, "enabled": false } ]
+        })JSON");
+
+
+
+        Assert::IsTrue (UserConfigStore::AreJsonEqual (expected, diff));
+    }
+
+
+    //  Settings saved before emptied slots were written load the shipped card.
+    TEST_METHOD (SettingsWithoutARecordOfAnEmptiedSlot_LoadTheShippedCard)
+    {
+        JsonValue  merged = UserConfigStore::MergeJson (ParseOrFail (kTwoCards), ParseOrFail (R"JSON({
+            "$cassoMachineVersion": 3,
+            "slots": [ { "slot": 5, "device": "liron-card", "enabled": true } ]
+        })JSON"));
+
+
+
+        Assert::AreEqual (std::string ("mockingboard-c"), GetEnabledCard (merged, 4));
+        Assert::AreEqual (std::string ("liron-card"),     GetEnabledCard (merged, 5));
+        Assert::AreEqual (std::string ("disk-ii"),        GetEnabledCard (merged, 6));
+    }
+
+
     // A user file that says nothing about connectors leaves the card
     // describing the two drives it shipped with.
     TEST_METHOD (Merge_SilentUserEntry_KeepsDefaultPorts)

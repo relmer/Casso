@@ -34,6 +34,7 @@
 #include "Devices/Disk/Archives/GzipFile.h"
 #include "Devices/Disk/Chd/ChdDiskFile.h"
 #include "Devices/Disk/Partitions/HybridVolume.h"
+#include "Devices/Floppy35/Woz35Codec.h"
 
 
 
@@ -207,7 +208,8 @@ HRESULT VolumeImage::Load (
     //  A .d13 file is the 13-sector buffer itself.
     if (thirteen)
     {
-        sized = size == ThirteenSectorCodec::kImageByteSize;
+        sized               = size == ThirteenSectorCodec::kImageByteSize;
+        outDiagnosis.format = DiskFormat::D13;
 
         CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
                 outDiagnosis.failure = MountFailure::EmptyFile);
@@ -230,6 +232,16 @@ HRESULT VolumeImage::Load (
     //  The same bytes decode the same way, so a decode already made is reused.
     if (IsBitStreamFormat (format) && SectorDecodeCache::Find (fileBytes, hr, outSectors, outReport))
     {
+        CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    //  A 3.5-inch disk's tracks are in a different format, and it is blocks.
+    if (format == DiskFormat::Woz && Woz35Codec::IsWoz35 (fileBytes))
+    {
+        hr = Woz35Codec::Load (fileBytes, outSectors);
+        SectorDecodeCache::Store (fileBytes, hr, outSectors, outReport);
         CHRF (hr, outDiagnosis.failure = MountFailure::Unrecognized);
 
         BAIL_OUT_IF (true, S_OK);
@@ -418,6 +430,7 @@ HRESULT VolumeImage::Save (
 {
     HRESULT             hr       = S_OK;
     DiskFormat          format   = DiskFormat::Dsk;
+    HRESULT             hrFormat = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     bool                thirteen = editedSectors.size() == ThirteenSectorCodec::kImageByteSize;
     bool                sized    = thirteen || editedSectors.size() == (size_t) NibbleFormat::kImageByteSize;
     ImageContainerKind  kind     = ImageContainer::GetKind (path, originalFileBytes.size());
@@ -430,6 +443,14 @@ HRESULT VolumeImage::Save (
     if (kind != ImageContainerKind::None)
     {
         hr = SaveContainer (kind, originalFileBytes, std::filesystem::path (path).replace_extension().string(), editedSectors, outFileBytes, outRefusalReason);
+        CHR (hr);
+
+        BAIL_OUT_IF (true, S_OK);
+    }
+
+    if (SUCCEEDED (hrFormat) && format == DiskFormat::Woz && Woz35Codec::IsWoz35 (originalFileBytes))
+    {
+        hr = Woz35Codec::Save (originalFileBytes, editedSectors, outFileBytes, outRefusalReason);
         CHR (hr);
 
         BAIL_OUT_IF (true, S_OK);
@@ -582,6 +603,34 @@ HRESULT VolumeImage::SerializeBitStream (DiskFormat format, const DiskImage & im
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  VolumeImage::GetWriteProtectFlag
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string VolumeImage::GetWriteProtectFlag (const vector<Byte> & fileBytes)
+{
+    std::string  flag;
+
+
+
+    if (WozLoader::IsWriteProtectFlagSet (fileBytes))
+    {
+        flag = "the flag in its WOZ file";
+    }
+    else if (TwoImgContainer::IsLocked (fileBytes))
+    {
+        flag = "the flag in its 2IMG header";
+    }
+
+    return flag;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VolumeImage::SetAddressVolume
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -612,7 +661,8 @@ HRESULT VolumeImage::SetAddressVolume (
     hr = DiskSourceFormat::GetSourceFormatByExtension (path, format);
     BAIL_OUT_IF (FAILED (hr), S_OK);
 
-    bitStream = IsBitStreamFormat (format);
+    //  A 3.5-inch disk's address fields have no volume number.
+    bitStream = IsBitStreamFormat (format) && !Woz35Codec::IsWoz35 (fileBytes);
     BAIL_OUT_IF (!bitStream, S_OK);
 
     hr = LoadBitStream (format, fileBytes, image);

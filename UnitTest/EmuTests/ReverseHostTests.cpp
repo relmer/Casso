@@ -111,7 +111,7 @@ public:
             hr = host.OnFrame();
             AssertSucceeded (hr, L"OnFrame at Maximum");
 
-            Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"Maximum keeps recording");
+            Assert::IsTrue (host.GetController().IsRecordingLive(), L"Maximum keeps recording");
 
             count = host.GetController().GetKeyframes().GetArena().GetCount();
             machine.GetRunner().RunCycles (s_kHostGapCycles);

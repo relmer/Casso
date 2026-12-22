@@ -2,6 +2,7 @@
 
 #include "EmuTests/TestMachine.h"
 #include "Debugger/DebugHook.h"
+#include "Debugger/Reverse/HistoryRecorder.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -57,6 +58,32 @@ namespace DebuggerTests
             }
 
             bool HasPendingStop() const override { return pending; }
+        };
+
+        ////////////////////////////////////////////////////////////////////////
+        //
+        //  JumpingRecorder
+        //
+        //  Moves the program counter once from inside OnInstructionStart, as
+        //  history behind live does where its recording has a gap.
+        //
+        ////////////////////////////////////////////////////////////////////////
+
+        class JumpingRecorder : public HistoryRecorder
+        {
+        public:
+            EmuCpu  * cpu    = nullptr;
+            Word      jumpTo = 0;
+
+            void  OnMediaChanged  (MachineHost &) override {}
+            void  OnMachineEdited (MachineHost &) override {}
+
+        protected:
+            void  OnCaptureDue (uint64_t) override
+            {
+                m_nextDueCycle = UINT64_MAX;
+                cpu->SetPC (jumpTo);
+            }
         };
 
         static constexpr Word      kProgramStart = 0x0300;
@@ -148,6 +175,30 @@ namespace DebuggerTests
             Assert::AreEqual ((Byte) 0,                    machine.GetRunner().StepOne());
             Assert::AreEqual ((uint16_t) (kProgramStart + 1), GetRegisters (machine).pc);
             Assert::AreEqual ((uint8_t) 1,                 GetRegisters (machine).x);
+        }
+
+
+
+        TEST_METHOD (StepOne_StopsBeforeAnAddressHistoryMovedTo)
+        {
+            TestMachine      machine ("Apple2e", TestMachine::Slots::Empty);
+            ScriptedHook     hook;
+            JumpingRecorder  recorder;
+
+
+
+            LoadLoop (machine);
+            recorder.cpu    = machine.GetCpu();
+            recorder.jumpTo = kProgramStart + 2;
+            hook.stopAddresses.insert (kProgramStart + 2);
+            machine.GetRunner().SetDebugHook (&hook);
+            machine.GetRunner().SetHistoryRecorder (&recorder);
+
+            Assert::AreEqual ((Byte) 0,                       machine.GetRunner().StepOne());
+            Assert::AreEqual ((uint16_t) (kProgramStart + 2), GetRegisters (machine).pc);
+            Assert::AreEqual ((uint8_t) 0,                    GetRegisters (machine).x, L"the instruction there has not run");
+
+            machine.GetRunner().SetHistoryRecorder (nullptr);
         }
 
 

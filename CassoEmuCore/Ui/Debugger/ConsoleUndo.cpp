@@ -119,6 +119,15 @@ void ConsoleUndo::End (const IDebugTarget & target, bool isPaused, const std::st
     after = std::make_unique<DebugMemoryImage>();
     target.TakeMemoryImage (*after);
 
+    //  A line that switched a bank, as IN and OUT can, left other memory at
+    //  the same addresses. The bytes differ without having been written, and
+    //  an earlier step's bytes would be put back in the wrong bank.
+    if (m_image->regions != after->regions)
+    {
+        Clear();
+        return;
+    }
+
     for (size_t address = 0; address < DebugMemoryImage::kBytes; address++)
     {
         //  I/O reads are not the memory a command wrote.

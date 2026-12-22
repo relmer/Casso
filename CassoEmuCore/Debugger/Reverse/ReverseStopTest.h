@@ -55,7 +55,7 @@ public:
     bool              ShouldStopBefore (MachineHost & machine, Word pc) override;
     bool              TakePendingStop  () override;
     IWatchSink      * GetWatchSink     () override { return this; }
-    IDisk2EventSink * GetDiskSink      () override;
+    IDisk2EventSink * GetDiskSink      (int bay) override;
     bool              CanStopIn        (const StretchSummary & summary) override;
 
     // IWatchSink

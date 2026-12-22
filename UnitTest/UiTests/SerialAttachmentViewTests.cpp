@@ -424,10 +424,12 @@ namespace SerialAttachmentViewTestNs
         //  and on a built-in port, and a card's note is its mode.
         TEST_METHOD (ThePrinterIsSecondInTheList)
         {
-            constexpr int  kPrinterChoice = 1;
-            ViewRig        rig;
-            ViewRig        port (SerialAttachmentView::Kind::BuiltInPort);
-            size_t         count = rig.view.GetDevices().size();
+            constexpr int             kPrinterChoice = 1;
+            std::unique_ptr<ViewRig>  rigOwner       = std::make_unique<ViewRig>();   // heap: two rigs overflow the frame (C6262)
+            std::unique_ptr<ViewRig>  portOwner      = std::make_unique<ViewRig> (SerialAttachmentView::Kind::BuiltInPort);
+            ViewRig                 & rig            = *rigOwner;
+            ViewRig                 & port           = *portOwner;
+            size_t                    count          = rig.view.GetDevices().size();
 
 
 
@@ -452,8 +454,10 @@ namespace SerialAttachmentViewTestNs
         //  follows the printer's note, and a card's note doesn't have it.
         TEST_METHOD (APortsPrinterSentenceFollowsThePrintersNote)
         {
-            ViewRig  card;
-            ViewRig  port (SerialAttachmentView::Kind::BuiltInPort);
+            std::unique_ptr<ViewRig>  cardOwner = std::make_unique<ViewRig>();   // heap: two rigs overflow the frame (C6262)
+            std::unique_ptr<ViewRig>  portOwner = std::make_unique<ViewRig> (SerialAttachmentView::Kind::BuiltInPort);
+            ViewRig                 & card      = *cardOwner;
+            ViewRig                 & port      = *portOwner;
 
 
 

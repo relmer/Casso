@@ -92,6 +92,10 @@ public:
 
     ScsiHardDisk  & GetTarget   (int id);
 
+    //  The targets on the bus, in the order they were added.
+    size_t                GetTargetCount () const             { return m_targets.size(); }
+    const ScsiHardDisk  & GetTargetAt    (size_t index) const { return *m_targets[index]; }
+
     //  True while any target ran a command in the last `windowCycles`.
     bool            IsBusy      (uint64_t now, uint64_t windowCycles) const;
 
@@ -115,8 +119,9 @@ public:
     HRESULT  LoadState      (StateReader & reader) override;
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'C', 'S', 'I');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag       = IMachineState::MakeTag ('S', 'C', 'S', 'I');
+    static constexpr uint16_t  kStateVersion   = 2;
+    static constexpr uint16_t  kFirstWithHeads = 2;   // each drive's head position and the block firmware's ports
     Byte            GetBankLatch  () const { return m_bankLatch; }
 
 private:

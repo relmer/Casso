@@ -427,5 +427,82 @@ namespace DebuggerTests
             Assert::IsTrue   (isAvailable);
             Assert::AreEqual (0x8f00u, base);
         }
+
+
+
+        //  Counts the bytes of memory a read touches.
+        class CountingContext : public MockLocationContext
+        {
+        public:
+            mutable uint32_t  reads = 0;
+
+            bool TryReadMemory (uint32_t address, Byte & value) const override
+            {
+                reads++;
+                return MockLocationContext::TryReadMemory (address, value);
+            }
+        };
+
+
+
+        TEST_METHOD (PieceSizeIsCappedAtTheAddressSpace)
+        {
+            CLocationExpression  e = Reduce ({ DW_OP_lit0, DW_OP_stack_value, DW_OP_piece, 0xff, 0xff, 0xff, 0xff, 0x0f });
+
+
+
+            Assert::AreEqual ((size_t) 1, e.pieces.size());
+            Assert::AreEqual (CValueBytes::kMaxSize, e.pieces[0].size);
+        }
+
+
+
+        TEST_METHOD (PieceLargerThanTheValueReadsOnlyTheValue)
+        {
+            CLocationExpression  e = Reduce ({ DW_OP_addr, 0x00, 0x20, 0x00, 0x00, DW_OP_piece, 0x80, 0x20 });     // 4096 bytes
+            CountingContext      context;
+            CValueBytes          value;
+
+
+
+            context.SetWord (0x2000, 0x1234);
+
+            Assert::AreEqual (S_OK, DwarfLocation::Read (e, 2, context, value));
+            Assert::AreEqual ((size_t) 2,  value.bytes.size());
+            Assert::AreEqual ((Byte) 0x34, value.bytes[0]);
+            Assert::AreEqual ((Byte) 0x12, value.bytes[1]);
+            Assert::AreEqual (2u,          context.reads);
+        }
+
+
+
+        TEST_METHOD (ValueLargerThanTheAddressSpaceFails)
+        {
+            HRESULT              hr      = S_OK;
+            CLocationExpression  e       = Reduce ({ DW_OP_reg0 });
+            MockLocationContext  context;
+            CValueBytes          value;
+
+
+
+            hr = DwarfLocation::Read (e, CValueBytes::kMaxSize + 1, context, value);
+            Assert::IsTrue (FAILED (hr));
+            Assert::IsTrue (value.bytes.empty());
+        }
+
+
+
+        TEST_METHOD (DerefSizeWiderThanEightBytesFails)
+        {
+            HRESULT              hr      = S_OK;
+            CLocationExpression  e       = Reduce ({ DW_OP_lit0, DW_OP_deref_size, 9 });
+            MockLocationContext  context;
+            CValueBytes          value;
+
+
+
+            hr = DwarfLocation::Read (e, 1, context, value);
+            Assert::IsTrue (FAILED (hr));
+        }
     };
 }

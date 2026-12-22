@@ -25,7 +25,13 @@
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/CassoLinkDiskTransfer.h"
+#include "CassoLink/Session/FatTrackWrite.h"
+#include "CassoLink/Session/RawWriteArcs.h"
+#include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteStream.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/IDisk2EventSink.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/TrackLayoutWriter.h"
 #include "CassoLink/Session/TrackMeasures.h"
@@ -148,6 +154,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         std::ofstream  trace (folder / "trace.log");
         int            last  = std::stoi (GetSetting ("CASSO_LINK_LAST", "34"));
@@ -178,6 +185,309 @@ public:
         log << std::format ("revolution {:.0f} cycles\n", result.revolutionCycles);
     }
 
+    //  The WOZ in CASSO_RAW_WRITE_IMAGE written raw to the real Apple's drive,
+    //  with the calls CassoLinkDiskTransfer::WriteRawDisk makes for Casso
+    //  Explorer: the drive timed on track 0, which is formatted first when it
+    //  has no sector 0, then each track or plan of arcs written in order. The
+    //  turn, each plan and track, and every packet go to write.log and
+    //  write-trace.log in CASSO_LINK_OUT. Run only when CASSO_LINK_PORT and
+    //  CASSO_RAW_WRITE_IMAGE are set: it erases the disk in the drive.
+    TEST_METHOD (OnDemand_RealApple_WritesARawImage)
+    {
+        std::string                    port    = GetSetting ("CASSO_LINK_PORT", "");
+        std::string                    image   = GetSetting ("CASSO_RAW_WRITE_IMAGE", "");
+        int                            drive   = std::stoi (GetSetting ("CASSO_LINK_DRIVE", "2"));
+        std::filesystem::path          folder  = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory         factory;
+        ComSettings                    settings;
+        std::unique_ptr<IByteStream>   opened;
+        InMemoryCassoLinkFolder        files;
+        std::vector<Byte>              module;
+        std::vector<Byte>              file;
+        std::vector<RawWriteTrack>     tracks;
+        std::vector<RawWriteSkip>      skipped;
+        RawWriteFit                    fit;
+        RawWriteFit                    fitBefore;
+        RawWriteStream                 before;
+        RawWriteStream                 whole;
+        RawWriteFit                    fitWhole;
+        const RawWriteArcPlan        * piece      = nullptr;
+        RawWritePass                   alignedPass;
+        CassoLinkStatus                status;
+        std::vector<Byte>              capture;
+        double                         revolution = 0.0;
+        double                         cycles     = 0.0;
+        int                            tooLong    = -1;
+        int                            beforeAt   = -1;
+        int                            wholeAt    = -1;
+        bool                           aligned    = false;
+        size_t                         turn       = 0;
+        std::ofstream                  log;
+
+
+
+        if (port.empty() || image.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT or CASSO_RAW_WRITE_IMAGE isn't set; nothing to write.");
+        }
+
+        {
+            std::ifstream  in (image, std::ios::binary);
+
+            file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        AssertSucceeded (RawWriteStream::GetImageTracks (file, tracks, skipped, tooLong));
+
+        log.open (folder / "write.log");
+        log << RawWriteStream::DescribeSkipped (skipped) << "\n" << RawWriteStream::DescribeVariedBitRate (tracks) << "\n";
+
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
+        std::ofstream  trace (folder / "write-trace.log");
+        ULONGLONG      began = GetTickCount64();
+
+        host.SetTraceSink ([&trace, began] (bool sent, const std::string & text)
+        {
+            trace << std::format ("{:8} ", GetTickCount64() - began) << (sent ? "> " : "< ") << text << "\n";
+            trace.flush();
+        });
+
+        //  The drive is timed in the Apple's cycles, as a write from Casso
+        //  Explorer times it (CassoLinkDiskTransfer::TimeDriveForFormat).
+        //  The timing counts the bits on track 0, so track 0 is formatted
+        //  first: a track another drive wrote, or this drive at another
+        //  speed, has another drive's turn of bits.
+        log << "Track 0 is formatted to time the drive.\n";
+        AssertSucceeded (host.FormatTrack ((Byte) drive, 0, 254, status));
+        Assert::AreEqual ((int) CassoLinkHost::kErrorNone, (int) status.error, L"Track 0 is formatted");
+        AssertSucceeded (host.BuildCaptureModule (capture));
+        AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
+
+        Assert::IsTrue (cycles > 0.0, L"The drive is timed");
+
+        revolution = cycles / TrackMeasures::kCyclesPerMs;
+        turn       = (size_t) TrackMeasures::GetBitsPerTurn (revolution);
+        log << std::format ("Revolution {:.0f} cycles, {:.3f} ms, a turn of {} bits\n", cycles, revolution, turn);
+        log << RawWriteStream::DescribeOverruns (tracks, turn) << "\n";
+        log.flush();
+
+        //  The drive is timed again, and the write stops before the disk is
+        //  changed when the two counts are more than 200 cycles apart, about
+        //  0.1%, or the turn is far from 300 rpm. Four timings of a //c's
+        //  drive were within 80 cycles of each other.
+        {
+            double  again = 0.0;
+
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, again));
+            log << std::format ("Timed again at {:.0f} cycles\n", again);
+            log.flush();
+
+            Assert::IsTrue (std::abs (cycles - again) <= 200.0, std::format (L"The drive timed at {} and {} cycles", cycles, again).c_str());
+            Assert::IsTrue (std::abs (revolution - TrackMeasures::kNominalMs) <= TrackMeasures::kNominalMs * TrackMeasures::kMaxDeviation, L"The turn is near 300 rpm");
+        }
+
+        AssertSucceeded (host.BuildRawWriteModule (module));
+        AssertSucceeded (host.EnsureModule (module));
+
+        for (size_t i = 0; i < tracks.size(); i++)
+        {
+            RawWriteTrack  & track = tracks[i];
+
+            if (track.plan != nullptr)
+            {
+                RawWritePass  pass;
+                bool          fits = false;
+
+                //  A spiral's pieces are lined up each with the one before.
+                aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, turn);
+                fits    = aligned || pass.Build (*track.plan, turn);
+                piece   = fits && track.plan->pieces > 1 ? track.plan.get() : nullptr;
+
+                log << RawWriteArcs::DescribePlan (*track.plan) << pass.DescribePiece (*track.plan, aligned) << "\n";
+                log << std::format ("Tracks {} to {}: {}, {} lost\n", track.plan->positions.front() / 4.0, track.plan->positions.back() / 4.0, fits ? "fits" : "DOESN'T FIT, not written", track.plan->lost.size());
+                log.flush();
+
+                if (fits)
+                {
+                    AssertSucceeded (host.WriteRawPass ((Byte) drive, pass, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+                    Assert::AreEqual ((Byte) 0, status.error);
+
+                    if (aligned && status.done == RawWritePass::kMarkerMissed)
+                    {
+                        log << RawWritePass::DescribeMarkerMissed (pass.markerPosition) << "\n";
+                    }
+                }
+
+                if (std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end())
+                {
+                    beforeAt = -1;
+                }
+
+                if (std::ranges::find (track.plan->positions, wholeAt) != track.plan->positions.end())
+                {
+                    wholeAt = -1;
+                }
+
+                continue;
+            }
+
+            if (!track.stream.FitToTurn (turn, fit))
+            {
+                log << std::format ("Track {} doesn't fit the turn, so it wraps\n", track.position / 4.0);
+            }
+
+            //  Lined up with the track before, as a write from Casso Explorer is.
+            aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && beforeAt >= 0
+                      && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
+                      && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
+
+            log << RawWriteStream::DescribeTrack (track, fit) << (aligned ? RawWritePass::DescribeLinedUp (beforeAt) : std::string()) << "\n";
+            log.flush();
+
+            if (aligned)
+            {
+                AssertSucceeded (host.WriteRawPass ((Byte) drive, alignedPass, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+
+                if (status.done == RawWritePass::kMarkerMissed)
+                {
+                    log << RawWritePass::DescribeMarkerMissed (beforeAt) << "\n";
+                }
+            }
+            else
+            {
+                AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) track.position, track.stream, CassoLinkHost::GetStepPercents (i, tracks.size()), status));
+            }
+
+            Assert::AreEqual ((Byte) 0, status.error);
+
+            if (track.position % RawWritePass::kEvenPositions == 0)
+            {
+                before    = track.stream;
+                fitBefore = fit;
+                beforeAt  = track.position;
+            }
+
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            {
+                whole    = track.stream;
+                fitWhole = fit;
+                wholeAt  = track.position;
+            }
+
+            piece = nullptr;
+        }
+
+        log << std::format ("Written in {:.1f} s\n", (GetTickCount64() - began) / 1000.0);
+    }
+
+    //  The drive in CASSO_LINK_DRIVE timed in the Apple's cycles three times,
+    //  as a raw write times it, into timing.log in CASSO_LINK_OUT. Nothing
+    //  is written. Run only when CASSO_LINK_PORT is set.
+    TEST_METHOD (OnDemand_RealApple_TimesTheDrive)
+    {
+        std::string                    port     = GetSetting ("CASSO_LINK_PORT", "");
+        int                            drive    = std::stoi (GetSetting ("CASSO_LINK_DRIVE", "1"));
+        std::filesystem::path          folder   = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory         factory;
+        ComSettings                    settings;
+        std::unique_ptr<IByteStream>   opened;
+        InMemoryCassoLinkFolder        files;
+        std::vector<Byte>              capture;
+        std::ofstream                  log;
+
+
+
+        if (port.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to time.");
+        }
+
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
+
+        log.open (folder / "timing.log");
+        AssertSucceeded (host.BuildCaptureModule (capture));
+
+        for (int pass = 0; pass < 3; pass++)
+        {
+            double  cycles = 0.0;
+
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, capture, cycles));
+            log << std::format ("Revolution {:.0f} cycles, {:.3f} ms\n", cycles, cycles / TrackMeasures::kCyclesPerMs);
+            log.flush();
+        }
+    }
+
+
+    //  Every sector of tracks 0 to 34 of CASSO_LINK_DRIVE read by its address
+    //  field's number, into sectors.bin (256 bytes each, track by track, in
+    //  sector order) and the sectors not found into sectors.log in
+    //  CASSO_LINK_OUT. Run only when CASSO_LINK_PORT is set.
+    TEST_METHOD (OnDemand_RealApple_ReadsTheSectors)
+    {
+        static constexpr Byte  kTracks  = 35;
+        static constexpr Byte  kSectors = 16;
+
+        std::string                    port   = GetSetting ("CASSO_LINK_PORT", "");
+        Byte                           drive  = (Byte) std::stoi (GetSetting ("CASSO_LINK_DRIVE", "1"));
+        std::filesystem::path          folder = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory         factory;
+        ComSettings                    settings;
+        std::unique_ptr<IByteStream>   opened;
+        InMemoryCassoLinkFolder        files;
+        std::ofstream                  log;
+        std::ofstream                  image;
+        std::vector<Byte>              numbers;
+
+
+
+        if (port.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT isn't set; no Apple to read.");
+        }
+
+        log.open   (folder / "sectors.log");
+        image.open (folder / "sectors.bin", std::ios::binary);
+
+        for (Byte sector = 0; sector < kSectors; sector++)
+        {
+            numbers.push_back (sector);
+        }
+
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
+
+        for (Byte track = 0; track < kTracks; track++)
+        {
+            std::vector<Byte>  data;
+            std::vector<bool>  read;
+            CassoLinkStatus    status;
+            HRESULT            hr = host.ReadSectors (drive, track, numbers, data, read, status);
+
+            data.resize (kSectors * 256);
+            read.resize (kSectors, false);
+            image.write ((const char *) data.data(), (std::streamsize) data.size());
+
+            for (Byte sector = 0; sector < kSectors; sector++)
+            {
+                if (!read[sector])
+                {
+                    log << std::format ("track {} sector {} not found (hr {:08X}, error {})\n", track, sector, (uint32_t) hr, status.error);
+                }
+            }
+
+            log.flush();
+        }
+    }
+
     //  Track 0 of each drive probed raw twice, the second against the first
     //  (CassoLinkCapture::ProbeRevolution), into probe.log in CASSO_LINK_OUT:
     //  a disk has a revolution both times and the second is the same; an
@@ -205,6 +515,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         AssertSucceeded (host.BuildCaptureModule (module));
 
@@ -253,6 +564,7 @@ public:
         OpenPort (factory, port, settings, opened);
 
         CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
 
         AssertSucceeded (host.BuildCaptureModule (module));
 
@@ -286,6 +598,187 @@ public:
 
         AssertSucceeded (CassoLinkCapture::BuildWoz (positions, last, FormatImageDate (std::chrono::system_clock::now()), (Byte) drive, result));
         WriteFile (folder / "positions.woz", result.woz);
+    }
+
+    //  The fat track of the WOZ in CASSO_FAT_IMAGE written to the floppy in
+    //  drive CASSO_LINK_DRIVE (FatTrackWrite): 4.75 to 6.25 erased with no
+    //  flux, the image's track 5 written at each quarter-track position of
+    //  CASSO_FAT_RINGS, 22 when unset, in order, then the other tracks. Then
+    //  4.5 to 6.75 are read in quarter steps, each CassoLinkCapture::
+    //  kWholeReads times, with the sectors that verify in each read logged
+    //  to fat.log in CASSO_LINK_OUT and the reads saved as fat.reads. With
+    //  CASSO_FAT_READ_ONLY set, nothing is written. CASSO_FAT_ERASES, as
+    //  18,20,22,24,26, sets the erases' positions. Run only when
+    //  CASSO_LINK_PORT, CASSO_LINK_DRIVE and CASSO_FAT_IMAGE are set.
+    TEST_METHOD (OnDemand_RealApple_WritesAFatTrack)
+    {
+        std::string                              port     = GetSetting ("CASSO_LINK_PORT", "");
+        std::string                              driveSet = GetSetting ("CASSO_LINK_DRIVE", "");
+        std::string                              image    = GetSetting ("CASSO_FAT_IMAGE", "");
+        bool                                     readOnly = !GetSetting ("CASSO_FAT_READ_ONLY", "").empty();
+        std::filesystem::path                    folder   = GetSetting ("CASSO_LINK_OUT", ".");
+        Win32ByteStreamFactory                   factory;
+        ComSettings                              settings;
+        std::unique_ptr<IByteStream>             opened;
+        InMemoryCassoLinkFolder                  files;
+        std::vector<Byte>                        module;
+        std::vector<Byte>                        file;
+        std::vector<int>                         rings;
+        std::vector<int>                         erases;
+        std::vector<FatTrackStep>                steps;
+        std::vector<CassoLinkCapture::Position>  positions;
+        std::vector<Byte>                        reads;
+        CassoLinkStatus                          status;
+        std::ofstream                            log;
+        RawWriteStream                           before;
+        RawWriteFit                              fitBefore;
+        RawWritePass                             alignedPass;
+        double                                   revolution = 0.0;
+        double                                   cycles     = 0.0;
+        int                                      drive      = 0;
+        int                                      beforeAt   = -1;
+
+
+
+        if (port.empty() || driveSet.empty() || image.empty())
+        {
+            Assert::Fail (L"CASSO_LINK_PORT, CASSO_LINK_DRIVE or CASSO_FAT_IMAGE isn't set; nothing to write.");
+        }
+
+        drive = std::stoi (driveSet);
+        Assert::IsTrue (drive == 1 || drive == 2, L"CASSO_LINK_DRIVE must be 1 or 2.");
+        Assert::IsTrue (FatTrackWrite::TryParsePositions (GetSetting ("CASSO_FAT_RINGS", "22"), rings), L"CASSO_FAT_RINGS isn't a list of quarter-track positions.");
+
+        if (!GetSetting ("CASSO_FAT_ERASES", "").empty())
+        {
+            Assert::IsTrue (FatTrackWrite::TryParsePositions (GetSetting ("CASSO_FAT_ERASES", ""), erases), L"CASSO_FAT_ERASES isn't a list of quarter-track positions.");
+        }
+
+        {
+            std::ifstream  in (image, std::ios::binary);
+
+            file.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        log.open (folder / "fat.log");
+        OpenPort (factory, port, settings, opened);
+
+        CassoLinkHost  host (std::shared_ptr<IByteStream> (std::move (opened)), files, [] () { return std::array<Byte, 4> {}; });
+        AssertSucceeded (host.SetColumns (true));
+
+        if (!readOnly)
+        {
+            std::vector<Byte>  timer;
+
+            //  The drive is timed in the Apple's cycles on a track 0 that
+            //  it formats first, the same way that
+            //  OnDemand_RealApple_WritesARawImage times it. The image's
+            //  track 0 is written over it later.
+            AssertSucceeded (host.FormatTrack ((Byte) drive, 0, NibbleFormat::kDefaultVolume, status));
+            Assert::AreEqual ((int) CassoLinkHost::kErrorNone, (int) status.error, L"Track 0 is formatted");
+            AssertSucceeded (host.BuildCaptureModule (timer));
+            AssertSucceeded (CassoLinkCapture::TimeDrive (host, (Byte) drive, timer, cycles));
+
+            revolution = cycles / TrackMeasures::kCyclesPerMs;
+
+            Assert::IsTrue (cycles > 0.0, L"The drive couldn't be timed.");
+            Assert::IsTrue (std::abs (revolution - TrackMeasures::kNominalMs) <= TrackMeasures::kNominalMs * TrackMeasures::kMaxDeviation, L"The turn is near 300 rpm");
+            log << std::format ("drive {}: revolution {:.3f} ms, rings at {}\n", drive, revolution, GetSetting ("CASSO_FAT_RINGS", "22"));
+
+            AssertSucceeded (FatTrackWrite::BuildSteps (file, rings, (size_t) TrackMeasures::GetBitsPerTurn (revolution), steps, erases));
+            AssertSucceeded (host.BuildRawWriteModule (module));
+            AssertSucceeded (host.EnsureModule (module));
+
+            for (size_t i = 0; i < steps.size(); i++)
+            {
+                bool  isTrack = steps[i].kind == FatTrackStep::Kind::Track && steps[i].position % RawWritePass::kEvenPositions == 0;
+                bool  aligned = false;
+
+                //  An ordinary track is lined up with the track before it,
+                //  the same way that Casso Explorer writes one.
+                aligned = isTrack
+                          && beforeAt >= 0
+                          && std::abs (steps[i].position - beforeAt) <= RawWritePass::kMarkerReach
+                          && alignedPass.TryBuildAligned (before, fitBefore, beforeAt, steps[i].stream, steps[i].fit, steps[i].position, (size_t) TrackMeasures::GetBitsPerTurn (revolution));
+
+                log << FatTrackWrite::DescribeStep (steps[i]) << (aligned ? RawWritePass::DescribeLinedUp (beforeAt) : std::string()) << (steps[i].fit.fits ? "" : " DOESN'T FIT") << std::format (", {} cut", steps[i].fit.cutBytes) << "\n";
+                log.flush();
+
+                if (aligned)
+                {
+                    AssertSucceeded (host.WriteRawPass ((Byte) drive, alignedPass, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+
+                    if (status.done == RawWritePass::kMarkerMissed)
+                    {
+                        log << RawWritePass::DescribeMarkerMissed (beforeAt) << "\n";
+                    }
+                }
+                else
+                {
+                    AssertSucceeded (host.WriteRawTrack ((Byte) drive, (Byte) steps[i].position, steps[i].stream, CassoLinkHost::GetStepPercents (i, steps.size()), status));
+                }
+
+                Assert::AreEqual ((Byte) 0, status.error, L"The write failed; a write-protected disk ends it here.");
+
+                if (isTrack)
+                {
+                    before    = steps[i].stream;
+                    fitBefore = steps[i].fit;
+                    beforeAt  = steps[i].position;
+                }
+
+                //  The arm is left between two phases after a quarter-track
+                //  write, and the emulated arm steps from there a half track
+                //  off. A read of track 0 that recalibrates first moves it to
+                //  a known place before the next write.
+                if (steps[i].position % 2 != 0)
+                {
+                    std::vector<Byte>  capture;
+                    std::vector<Byte>  bytes;
+                    CaptureTiming      timing;
+
+                    AssertSucceeded (host.BuildCaptureModule (capture));
+                    AssertSucceeded (host.EnsureModule (capture));
+                    AssertSucceeded (host.CaptureQuarterTrack ((Byte) drive, 0, CassoLinkHost::kRecalibrate, 0, 0, CassoLinkHost::kNoSync, {}, bytes, status, timing));
+                    AssertSucceeded (host.EnsureModule (module));
+                }
+            }
+        }
+
+        AssertSucceeded (host.BuildCaptureModule (module));
+
+        for (int at = FatTrackWrite::kFirstRead; at <= FatTrackWrite::kLastRead; at++)
+        {
+            CassoLinkCapture::Position  position;
+            std::string                 counts;
+            int                         best = 0;
+
+            position.position = at;
+
+            for (Byte delay : CassoLinkCapture::kWholeDelays)
+            {
+                std::vector<Byte>  bytes;
+                CaptureTiming      timing;
+                int                count = 0;
+
+                AssertSucceeded (host.EnsureModule (module));
+                AssertSucceeded (host.CaptureQuarterTrack ((Byte) drive, (Byte) at, (Byte) (delay | (positions.empty() && position.reads.empty() ? CassoLinkHost::kRecalibrate : 0)), 0, 0, CassoLinkHost::kNoSync, {}, bytes, status, timing));
+
+                count   = FatTrackWrite::CountSectors (bytes);
+                best    = std::max (best, count);
+                counts += std::format ("{}{}", counts.empty() ? "" : " ", count);
+
+                position.reads.push_back (std::move (bytes));
+                position.delays.push_back (delay);
+            }
+
+            log << std::format ("read {:<5} best {:2} of 16 (reads: {})\n", at / 4.0, best, counts);
+            log.flush();
+            positions.push_back (std::move (position));
+        }
+
+        CassoLinkCapture::SerializeReads (positions, reads);
+        WriteFile (folder / "fat.reads", reads);
     }
 
     //  A real capture's reads, from CASSO_CAPTURE_READS, built into a WOZ
@@ -1471,6 +1964,98 @@ public:
 
         Logger::WriteMessage (log.c_str());
     }
+
+    //  The head's steps and the sectors read, each with the time in cycles.
+    class DiskEventLog : public IDisk2EventSink
+    {
+    public:
+        void OnMotorCommandOn()  override {}
+        void OnMotorEngaged()    override { Add ("motor on"); }
+        void OnMotorCommandOff() override {}
+        void OnMotorDisengaged() override { Add ("motor off"); }
+
+        void OnHeadStep      (int, int newQt)                override { position = newQt; Add (std::format ("step {}", newQt / 4.0)); }
+        void OnHeadBump      (int atQt)                      override { position = atQt;  Add (std::format ("bump {}", atQt / 4.0)); }
+        void OnAddressMark   (int track, int sector, int)    override { Add (std::format ("addr {} t{} s{}", position / 4.0, track, sector)); }
+        void OnDataMarkRead  (int track, int sector, int, std::span<const Byte>) override { Add (std::format ("data {} t{} s{}", position / 4.0, track, sector)); }
+        void OnDataMarkWrite (int track, int sector, int, std::span<const Byte>) override { Add (std::format ("WRITE {} t{} s{}", position / 4.0, track, sector)); }
+
+        void OnDriveSelect  (int drive) override { Add (std::format ("drive {}", drive + 1)); }
+        void OnDiskInserted (int) override {}
+        void OnDiskEjected  (int) override {}
+
+        void Add (const std::string & text) { lines += std::format ("{:>12} {}\n", cycles, text); }
+
+        uint64_t     cycles   = 0;
+        int          position = 0;
+        std::string  lines;
+    };
+
+
+    //  Boots CASSO_TRACE_IMAGE in a //c with no window, and writes its disk
+    //  events and its hi-res pages to CASSO_LINK_OUT. CASSO_TRACE_KEYS has
+    //  the keys, each as its time in millions of cycles and its character
+    //  code in hex: "60:41,70:1B".
+    TEST_METHOD (OnDemand_ImageFile_LogsTheDiskEventsOfABoot)
+    {
+        std::string                     path    = GetSetting ("CASSO_TRACE_IMAGE",  "");
+        std::string                     folder  = GetSetting ("CASSO_LINK_OUT",     "");
+        std::string                     keys    = GetSetting ("CASSO_TRACE_KEYS",   "");
+        uint64_t                        total   = std::stoull (GetSetting ("CASSO_TRACE_CYCLES", "100")) * s_kMillion;
+        std::ifstream                   file (path, std::ios::binary);
+        std::vector<Byte>               bytes ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char>());
+        TestMachine                     machine ("Apple2c", TestMachine::Video::Timed);
+        DiskEventLog                    log;
+        std::multimap<uint64_t, Byte>   presses;
+        std::stringstream               entries (keys);
+        std::string                     entry;
+
+
+
+        while (std::getline (entries, entry, ','))
+        {
+            size_t  colon = entry.find (':');
+
+            presses.emplace (std::stoull (entry.substr (0, colon)) * s_kMillion, (Byte) std::stoul (entry.substr (colon + 1), nullptr, 16));
+        }
+
+        Assert::IsFalse (bytes.empty(), L"CASSO_TRACE_IMAGE has no bytes");
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, path, DiskFormat::Woz, bytes));
+        machine.GetRefs().diskController->SetEventSink (&log);
+
+        while (log.cycles < total)
+        {
+            while (!presses.empty() && presses.begin()->first <= log.cycles)
+            {
+                log.Add (std::format ("key {:02X}", presses.begin()->second));
+                machine.GetRefs().keyboard->PressKey (presses.begin()->second);
+                presses.erase (presses.begin());
+            }
+
+            machine.GetRunner().RunCycles (s_kTraceSlice);
+            log.cycles += s_kTraceSlice;
+
+            if (log.cycles % s_kTraceScreen == 0)
+            {
+                std::ofstream  screen (std::format ("{}\\screen-{:04}.bin", folder, log.cycles / s_kMillion), std::ios::binary);
+
+                log.Add (std::format ("pc {:04X}", machine.GetCpu()->GetPC()));
+
+                for (int at = s_kHiResFirst; at < s_kHiResEnd; at++)
+                {
+                    screen.put ((char) machine.GetMemoryBus().ReadByte ((Word) at));
+                }
+            }
+        }
+
+        machine.GetRefs().diskController->SetEventSink (nullptr);
+        std::ofstream (folder + "\\events.log") << log.lines;
+    }
+
+    static constexpr uint64_t  s_kMillion       = 1'000'000ULL;
+    static constexpr uint64_t  s_kTraceSlice    = 2'000ULL;
+    static constexpr uint64_t  s_kTraceScreen   = 5'000'000ULL;
 
     static constexpr uint64_t  s_kRunBootCycles = 60'000'000ULL;
     static constexpr uint64_t  s_kRunKeyCycles  = 30'000'000ULL;

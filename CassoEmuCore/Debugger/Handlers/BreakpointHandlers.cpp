@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/Handlers/BreakpointGroupHandlers.h"
 #include "Debugger/Handlers/BrkHandlers.h"
 
@@ -44,6 +45,7 @@ bool BreakpointHandlers::TryExecute (DebugSession & session, const DebugCommand 
     case DebugVerb::BreakOnOpcode:              BrkHandlers::SetOpcode         (session, command, reply);                         return true;
     case DebugVerb::BreakOnInterrupt:           BrkHandlers::SetInterrupt      (session, command, reply);                         return true;
     case DebugVerb::BreakOnUnwrittenRead:       BrkHandlers::SetUnwritten      (session, command, reply);                         return true;
+    case DebugVerb::BreakOnUnstableOpcode:      BrkHandlers::SetUnstable       (session, command, reply);                         return true;
     case DebugVerb::SetDiskBreakpoint:          SetDisk                        (session, command, reply);                         return true;
     case DebugVerb::ClearBreakpoint:            Clear                          (session, command, reply);                         return true;
     case DebugVerb::DisableBreakpoint:          Enable                         (session, command, false, reply);                  return true;
@@ -187,8 +189,8 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 {
     static constexpr const char * kAccessNames[] = { "BPMR", "BPMW", "BPM" };
     std::string                   range          = (info.last > info.address)
-                                                 ? std::format ("{:04X}:{:04X}", info.address, info.last)
-                                                 : std::format ("{:04X}", info.address);
+                                                 ? AppleWinText::FormatAddress (info.address) + ":" + AppleWinText::FormatAddress (info.last)
+                                                 : AppleWinText::FormatAddress (info.address);
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
     std::string                   places         = range;
@@ -197,7 +199,7 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
 
     for (Word address : info.moreAddresses)
     {
-        places += std::format (" {:04X}", address);
+        places += " " + AppleWinText::FormatAddress (address);
     }
 
     switch (info.kind)
@@ -1278,16 +1280,29 @@ void BreakpointHandlers::SetLog (DebugSession & session, const DebugCommand & co
         text.clear();
     }
 
-    isFound = session.GetBreakpoints().TrySetLog (id, text);
-
-    if (isFound)
+    //  The message sets whether a hit stops and nothing else: an entry is
+    //  as temporary as it was, and CLEAR with no message to take off changes
+    //  nothing.
+    for (const Breakpoint & entry : session.GetBreakpoints().GetAll())
     {
-        session.GetBreakpoints().TrySetFlags (id, false, !isGo);
+        if (entry.id == id)
+        {
+            isFound = true;
+            session.GetBreakpoints().TrySetFlags (id, entry.temporary, (isClear && entry.log.empty()) ? entry.stops : !isGo);
+            session.GetBreakpoints().TrySetLog (id, text);
+            break;
+        }
     }
-    else if (session.GetWatchpoints().TrySetLog (id, text))
+
+    for (const Watchpoint & entry : session.GetWatchpoints().GetAll())
     {
-        session.GetWatchpoints().TrySetFlags (id, false, !isGo);
-        isFound = true;
+        if (!isFound && entry.id == id)
+        {
+            isFound = true;
+            session.GetWatchpoints().TrySetFlags (id, entry.temporary, (isClear && entry.log.empty()) ? entry.stops : !isGo);
+            session.GetWatchpoints().TrySetLog (id, text);
+            break;
+        }
     }
 
     if (!isFound)
@@ -1449,9 +1464,9 @@ void BreakpointHandlers::Save (DebugSession & session, const DebugCommand & comm
 //
 //  BreakpointHandlers::MakeScript
 //
-//  A clear line, one definition per entry in id order, then disable and
-//  flag lines by the sequential ids the replay produces, and BRKUNINIT when
-//  it is on.
+//  A clear line, one definition per entry in id order, then name, message,
+//  group, disable and flag lines by the sequential ids the replay produces,
+//  and BRKUNINIT and BRKUNSTABLE when they are on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1475,6 +1490,21 @@ std::string BreakpointHandlers::MakeScript (DebugSession & session)
         flags  = list.breakpoints[i].temporary ? "T" : "";
         flags += list.breakpoints[i].stops     ? ""  : "s";
 
+        if (!list.breakpoints[i].name.empty())
+        {
+            script += std::format ("BPNAME {} \"{}\"\n", i, list.breakpoints[i].name);
+        }
+
+        if (!list.breakpoints[i].log.empty())
+        {
+            script += std::format ("BPLOG {} {}\"{}\"\n", i, list.breakpoints[i].stops ? "" : "GO ", list.breakpoints[i].log);
+        }
+
+        if (!list.breakpoints[i].group.empty())
+        {
+            script += std::format ("BPGROUP {} {}\n", list.breakpoints[i].group, i);
+        }
+
         if (!list.breakpoints[i].enabled)
         {
             script += std::format ("BPD {}\n", i);
@@ -1489,6 +1519,11 @@ std::string BreakpointHandlers::MakeScript (DebugSession & session)
     if (session.GetStops().HasUnwrittenBreak())
     {
         script += "BRKUNINIT ON\n";
+    }
+
+    if (session.GetStops().HasUnstableBreak())
+    {
+        script += "BRKUNSTABLE ON\n";
     }
 
     return script;

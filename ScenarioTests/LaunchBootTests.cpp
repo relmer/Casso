@@ -4,6 +4,7 @@
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
 #include "TestMachine.h"
+#include "Woz35Builder.h"
 #include "Config/LaunchPlacement.h"
 #include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
@@ -219,6 +220,22 @@ public:
 
         Assert::AreEqual (std::string ("Apple2 refused\nApple2Plus boots\nApple2e boots\nApple2eEnhanced boots\nApple2c boots\nApple2cPlus boots\n"),
                           Join (OpenOnEachModel (io, "C:\\disks\\a.po", {}, "PRODOS")));
+    }
+
+
+
+    TEST_METHOD (A35InchWoz_BootsWhereAn800KImageDoes)
+    {
+        FakeDiskFileIo     io;
+        std::vector<Byte>  disk = Woz35Builder::Build (ToProDosOrder (GuestSession::RequireProDosUsersDisk(), kBlocks800K));
+
+
+
+        io.files["C:\\disks\\a.woz"]  = disk;
+        io.stamps["C:\\disks\\a.woz"] = FileStamp { disk.size(), 1 };
+
+        Assert::AreEqual (std::string ("Apple2 refused\nApple2Plus boots\nApple2e boots\nApple2eEnhanced boots\nApple2c boots\nApple2cPlus boots\n"),
+                          Join (OpenOnEachModel (io, "C:\\disks\\a.woz", {}, "PRODOS")));
     }
 
 

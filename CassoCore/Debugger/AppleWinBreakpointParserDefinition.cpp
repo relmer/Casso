@@ -68,9 +68,10 @@ bool AppleWinBreakpointParser::TryMakeBreakpoint (const BreakpointDefinition & d
     static constexpr Word  kMaxByte = 0xFF;
     NumberSyntax           syntax   = context.GetNumberSyntax();
     bool                   takesIf  = definition.type != Type::Condition && definition.type != Type::UnwrittenRead &&
-                                      definition.type != Type::VideoLine && definition.type != Type::Beam;
+                                      definition.type != Type::UnstableOpcode && definition.type != Type::VideoLine && definition.type != Type::Beam;
     bool                   isSwitch = definition.type == Type::Brk || definition.type == Type::Interrupt ||
-                                      definition.type == Type::BasicError || definition.type == Type::UnwrittenRead;
+                                      definition.type == Type::BasicError || definition.type == Type::UnwrittenRead ||
+                                      definition.type == Type::UnstableOpcode;
     Word                   value    = 0;
     HRESULT                hr       = S_OK;
 
@@ -93,10 +94,11 @@ bool AppleWinBreakpointParser::TryMakeBreakpoint (const BreakpointDefinition & d
 
     if (isSwitch)
     {
-        command.verb = (definition.type == Type::Brk)        ? DebugVerb::BreakOnBrk
-                     : (definition.type == Type::Interrupt)  ? DebugVerb::BreakOnInterrupt
-                     : (definition.type == Type::BasicError) ? DebugVerb::BreakOnBasicError
-                     :                                         DebugVerb::BreakOnUnwrittenRead;
+        command.verb = (definition.type == Type::Brk)            ? DebugVerb::BreakOnBrk
+                     : (definition.type == Type::Interrupt)      ? DebugVerb::BreakOnInterrupt
+                     : (definition.type == Type::BasicError)     ? DebugVerb::BreakOnBasicError
+                     : (definition.type == Type::UnstableOpcode) ? DebugVerb::BreakOnUnstableOpcode
+                     :                                             DebugVerb::BreakOnUnwrittenRead;
         command.text = "ON";
         return true;
     }
@@ -268,12 +270,13 @@ bool AppleWinBreakpointParser::TryMakeSwitchOff (const BreakpointDefinition & de
 
     switch (definition.type)
     {
-    case Type::Brk:           command.verb = DebugVerb::BreakOnBrk;           break;
-    case Type::Interrupt:     command.verb = DebugVerb::BreakOnInterrupt;     break;
-    case Type::BasicError:    command.verb = DebugVerb::BreakOnBasicError;    break;
-    case Type::UnwrittenRead: command.verb = DebugVerb::BreakOnUnwrittenRead; break;
-    case Type::VideoLine:     command.verb = DebugVerb::BreakOnVideoLine;     break;
-    case Type::Beam:          command.verb = DebugVerb::BreakOnBeam;          break;
+    case Type::Brk:            command.verb = DebugVerb::BreakOnBrk;            break;
+    case Type::Interrupt:      command.verb = DebugVerb::BreakOnInterrupt;      break;
+    case Type::BasicError:     command.verb = DebugVerb::BreakOnBasicError;     break;
+    case Type::UnwrittenRead:  command.verb = DebugVerb::BreakOnUnwrittenRead;  break;
+    case Type::UnstableOpcode: command.verb = DebugVerb::BreakOnUnstableOpcode; break;
+    case Type::VideoLine:      command.verb = DebugVerb::BreakOnVideoLine;      break;
+    case Type::Beam:           command.verb = DebugVerb::BreakOnBeam;           break;
     default:
         error = "This type of breakpoint is cleared by its id.";
         return false;

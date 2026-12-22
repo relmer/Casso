@@ -359,6 +359,27 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (TraceLine_CycleColumnOffOrFromTheFirstLine)
+        {
+            TraceRecord  entry;
+
+
+
+            entry.cycles      = 5682;
+            entry.pc          = 0x0305;
+            entry.opcode      = 0xE8;
+            entry.length      = 1;
+            entry.instruction = "INX";
+
+            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry));
+            Assert::AreEqual (std::string ("0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::Off, 5000));
+            Assert::AreEqual (std::string ("         682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::FromFirstLine, 5000));
+        }
+
+
         TEST_METHOD (TraceBytes_AnEntryNotYetDisassembledShowsAllThree)
         {
             TraceRecord  record;

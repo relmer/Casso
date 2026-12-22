@@ -114,6 +114,10 @@ public:
     virtual std::optional<int>           GetViewMenuRank  (const DebuggerViewSnapshot * snapshot) const { (void) snapshot; return DebuggerLayout::GetViewMenuRank (GetId()); }
     virtual std::wstring                 GetViewMenuGroup () const { return DebuggerLayout::GetViewMenuGroup (GetId()); }
 
+    //  The section of its cascade the row is in. A separator divides rows of
+    //  different sections; none divides rows with no section.
+    virtual std::optional<int>           GetViewMenuSection () const { return std::nullopt; }
+
     //  The boxes the pane lays over its cells, which stay the window's last
     //  children so they paint over the dock.
     virtual std::vector<IDxuiControl *>  GetOverlays    () const { return {}; }
@@ -192,7 +196,12 @@ public:
     //  in place of the debug project's; and whether its lists are in the
     //  proportional face, as every list but a disassembly's is.
     virtual bool  HasOwnColumnWidths () const { return false; }
-    virtual bool  HasTextLists       () const { return true; }
+
+    //  The set of columns the pane's lists have now, for a pane with more
+    //  than one set; empty for the pane's usual columns. Column widths are
+    //  saved for each set apart.
+    virtual std::wstring  GetColumnSet () const { return {}; }
+    virtual bool          HasTextLists () const { return true; }
 
     //  The pane's info button, none for a pane without one.
     virtual std::optional<PaneColorKeySpec>  GetColorKey () const { return std::nullopt; }

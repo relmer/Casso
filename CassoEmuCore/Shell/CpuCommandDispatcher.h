@@ -11,6 +11,7 @@
 
 struct EmulatorCommand;
 class CpuManager;
+class MachineStorage;
 struct InputRecord;
 class InputJournal;
 
@@ -112,6 +113,10 @@ public:
     virtual void     GoToDebugMemory          (int window, const std::string & text)           = 0;
     virtual void     SelectDebugCode          (int view, Word address)                         = 0;
 
+    //  A code view's find requested every line's text, which the next build
+    //  of a paused machine's views makes.
+    virtual void     RequestDebugFindText     ()                                                { }
+
     //  Scrolls a code view by instructions: down when positive.
     virtual void     ScrollDebugCode          (int lines, int view)                             = 0;
 
@@ -154,8 +159,10 @@ public:
     static void  Dispatch (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
 
     //  Whether the command is a host input the input journal records, and
-    //  the kind, drive or flags, and path to record for it.
-    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input);
+    //  the kind, drive or flags, and path to record for it. The insert and
+    //  eject commands for a slot are inputs where `storage` has a second Disk
+    //  II card in it.
+    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
 
     //  The reverse commands with an argument.
     static bool  IsSeek (ReverseCommand command);
@@ -170,6 +177,7 @@ public:
 
 private:
 
+    static bool  TryGetSecondCardDisk       (const EmulatorCommand & cmd, const MachineStorage * storage, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);

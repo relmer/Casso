@@ -82,6 +82,7 @@ protected:
     size_t                   GetLabelColumn () const override { return kSource; }
     size_t                   GetTextColumn  () const override { return kEvent; }
     std::optional<uint64_t>  GetSortNumber  (const Row & row, size_t index, size_t column) const override;
+    std::optional<uint64_t>  GetFilterKey   (const Row & row, size_t column) const override;
 
 private:
     //  The version of the headings the saved options were written with: 2

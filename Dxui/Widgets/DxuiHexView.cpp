@@ -924,6 +924,8 @@ void DxuiHexView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
         m_painter.PaintRow (text, theme, index, count);
     }
 
+    m_painter.DrawOutlines (text, (LONG) y, (LONG) (y + height));
+
     hr = text.PopClipRect();
     IGNORE_RETURN_VALUE (hr, S_OK);
 

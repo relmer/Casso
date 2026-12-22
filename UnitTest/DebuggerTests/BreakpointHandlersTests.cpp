@@ -66,6 +66,33 @@ namespace DebuggerTests
 
 
 
+        //  WinDbg's r access is a read or a write, and w is a write alone.
+        TEST_METHOD (WinDbg_BaR_StopsOnAReadAndOnAWrite)
+        {
+            for (BusAccess access : { BusAccess::Read, BusAccess::Write })
+            {
+                Rig  readOrWrite;
+                Rig  writeOnly;
+
+
+
+                (void) readOrWrite.session.ExecuteLine ("MODE WINDBG", CommandMode::AppleWin);
+                (void) writeOnly.session.ExecuteLine   ("MODE WINDBG", CommandMode::AppleWin);
+
+                (void) readOrWrite.RunOk ("ba r1 400");
+                (void) writeOnly.RunOk   ("ba w1 400");
+                Assert::IsTrue (readOrWrite.RunOk ("bl").text.at (0).find ("rw1") != std::string::npos);
+
+                readOrWrite.session.GetWatchpoints().OnWatchedAccess (0x0400, 0x12, access, std::nullopt);
+                writeOnly.session.GetWatchpoints().OnWatchedAccess   (0x0400, 0x12, access, std::nullopt);
+
+                Assert::IsTrue (readOrWrite.session.HasPendingStop());
+                Assert::IsTrue (writeOnly.session.HasPendingStop() == (access == BusAccess::Write));
+            }
+        }
+
+
+
         //  BPLOG sets a breakpoint's message, GO makes its hits run on, and
         //  CLEAR takes the message off and makes hits stop again.
         TEST_METHOD (BplogSetsAMessageAndWhetherAHitStops)
@@ -165,9 +192,9 @@ namespace DebuggerTests
         }
 
 
-        //  After BPEDIT a breakpoint is in the same group. BPSAVE writes
-        //  AppleWin's script, which has no groups; the debug project saves them.
-        TEST_METHOD (TheGroupIsTheSameAfterBpeditAndNotInTheAppleWinScript)
+        //  After BPEDIT a breakpoint is in the same group, and BPSAVE's
+        //  script has a line for it.
+        TEST_METHOD (TheGroupIsTheSameAfterBpeditAndInTheScript)
         {
             Rig          rig;
             int          id     = 0;
@@ -184,7 +211,39 @@ namespace DebuggerTests
 
             script = BreakpointHandlers::MakeScript (rig.session);
 
-            Assert::IsTrue (script.find ("BPGROUP") == std::string::npos, TextEncoding::NarrowToWide (script).c_str());
+            Assert::IsTrue (script.find ("BPGROUP Loop 0\n") != std::string::npos, TextEncoding::NarrowToWide (script).c_str());
+        }
+
+
+        //  A breakpoint's name, message and flags are the same after BPSAVE
+        //  and BPLOAD. A temporary breakpoint is temporary after BPLOG.
+        TEST_METHOD (BploadBringsBackTheNameTheMessageAndTheFlags)
+        {
+            Rig             rig;
+            ConfigHandlers  config;
+            int             id = 0;
+
+
+
+            rig.session.AddHandler (&config);
+
+            rig.RunOk ("BP 0300");
+            id = rig.session.GetBreakpoints().GetAll().at (0).id;
+            rig.RunOk (std::format ("BPCHANGE {} T", id));
+            rig.RunOk (std::format ("BPLOG {} GO \"A={{A}}\"", id));
+            rig.RunOk (std::format ("BPNAME {} \"loop\"", id));
+
+            Assert::IsTrue (rig.session.GetBreakpoints().GetAll().at (0).temporary, L"BPLOG left it temporary");
+
+            rig.RunOk ("BPSAVE bps.txt");
+            rig.RunOk ("BPC *");
+            rig.RunOk ("BPLOAD bps.txt");
+
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
+            Assert::AreEqual (std::string ("loop"),    rig.session.GetBreakpoints().GetAll().at (0).name);
+            Assert::AreEqual (std::string ("A={A}"),   rig.session.GetBreakpoints().GetAll().at (0).log);
+            Assert::IsFalse  (rig.session.GetBreakpoints().GetAll().at (0).stops);
+            Assert::IsTrue   (rig.session.GetBreakpoints().GetAll().at (0).temporary);
         }
 
 

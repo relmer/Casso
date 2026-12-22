@@ -1,6 +1,11 @@
 #include "Pch.h"
 
+#include "Core/JsonParser.h"
 #include "Ui/Settings/HardwarePage.h"
+#include "Ui/Settings/SettingsPanelState.h"
+
+// The settings state and the page are large on the stack. Suppress C6262 for this file only.
+#pragma warning (disable: 6262)
 
 #include "Core/JsonParser.h"
 #include "HResultAssert.h"
@@ -332,6 +337,52 @@ public:
 
         Assert::IsTrue (checkedRows > 0, L"the rows were looked at");
     }
+
+    //  The //c's Memory expansion list has each size after None, and Tab moves
+    //  to it. No other machine's page has the row.
+    TEST_METHOD (MemoryExpansion_IsReachedByTabOnTheApple2cOnly)
+    {
+        for (const char * id : { "Apple2c", "Apple2cPlus", "Apple2eEnhanced" })
+        {
+            SettingsPanelState  state;
+            HardwarePage        page     (L"Machine");
+            DxuiFocusManager    focus;
+            DxuiDpiScaler       scaler;
+            JsonValue           machine;
+            JsonParseError      error;
+            bool                has2c    = std::string (id) != "Apple2eEnhanced";
+            bool                isFound  = false;
+
+
+
+            Assert::AreEqual (S_OK, JsonParser::Parse (R"({ "$cassoMachineVersion": 1, "name": "Test", "internalDevices": [], "slots": [] })", machine, error));
+            Assert::AreEqual (S_OK, state.LoadFromMachine (id, machine, machine));
+
+            page.SetState (&state);
+            page.SetRect  (RECT { 0, 0, 700, 900 }, scaler);
+            page.Rebuild();
+
+            Assert::AreEqual (has2c, page.GetMemoryDropdown().IsVisible());
+
+            focus.Attach (&page);
+
+            for (int i = 0; i < 20 && !isFound; i++)
+            {
+                focus.HandleKey (DxuiFocusKey::Tab);
+                isFound = focus.GetFocusedControl() == &page.GetMemoryDropdown();
+            }
+
+            Assert::AreEqual (has2c, isFound);
+
+            if (has2c)
+            {
+                Assert::AreEqual ((size_t) 5, page.GetMemoryDropdown().GetItems().size());
+                Assert::AreEqual (std::wstring (L"None"), page.GetMemoryDropdown().GetItems().front());
+                Assert::AreEqual (0, page.GetMemoryDropdown().GetSelectedIndex());
+            }
+        }
+    }
+
 
     TEST_METHOD (RunningCards_ShowTheRunningCard)
     {

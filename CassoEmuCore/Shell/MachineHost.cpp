@@ -352,7 +352,12 @@ void MachineHost::DetachSerialPorts()
 void MachineHost::SoftReset()
 {
     m_diskStore->SoftReset();
-    m_tape.Stop();
+
+    //  A reset replayed from history is not a reset of the recorder.
+    if (!m_hostInput.GetGate().IsHeld())
+    {
+        m_tape.Stop();
+    }
 
     m_parts.memoryBus->SoftResetAll();
 
@@ -745,19 +750,4 @@ void MachineHost::ApplyPowerOnOverrides()
 
     bus.WriteByte (kRandomSeedLo, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
     bus.WriteByte (kRandomSeedHi, static_cast<Byte> (kNonzeroBit | prng.NextByte()));
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  MachineHost::SetDisk2Roms
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void MachineHost::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
-{
-    m_storage.SetDisk2Roms (std::move (rom16), std::move (rom13), device);
 }

@@ -33,7 +33,7 @@ MachineOutputMute::MachineOutputMute (MachineParts & parts, MachineConnectors & 
 //
 //  MachineOutputMute::SetMuted
 //
-//  The speaker and the printer cards have a flag each. The Disk II's drive
+//  The speaker and the printer cards have a flag each. Each Disk II's drive
 //  sounds go out through its audio sink, which is stored here and detached
 //  while muted. The serial chips are muted with the printer, since what they
 //  send goes to a file or another machine. Muting twice, or unmuting twice,
@@ -43,8 +43,7 @@ MachineOutputMute::MachineOutputMute (MachineParts & parts, MachineConnectors & 
 
 void MachineOutputMute::SetMuted (bool isSoundMuted, bool isPrinterMuted)
 {
-    MachineRefs      & refs       = m_parts.refs;
-    Disk2Controller  * controller = refs.diskController;
+    MachineRefs  & refs = m_parts.refs;
 
 
 
@@ -75,34 +74,83 @@ void MachineOutputMute::SetMuted (bool isSoundMuted, bool isPrinterMuted)
         refs.speaker->SetMuted (isSoundMuted);
     }
 
-    if (controller == nullptr)
-    {
-        return;
-    }
-
     if (isSoundMuted)
     {
-        m_mutedDiskAudio   = controller->GetSignals().GetAudioSink();
-        m_wasMotorOnAtMute = controller->GetLines().IsMotorOn();
-        controller->GetSignals().SetAudioSink (nullptr);
-        return;
+        MuteDisks();
     }
-
-    controller->GetSignals().SetAudioSink (m_mutedDiskAudio);
-
-    // The motor's hum follows the drive, so a motor that started or stopped
-    // while muted goes to the sink now.
-    if (m_mutedDiskAudio != nullptr && controller->GetLines().IsMotorOn() != m_wasMotorOnAtMute)
+    else
     {
-        if (m_wasMotorOnAtMute)
+        UnmuteDisks();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineOutputMute::MuteDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineOutputMute::MuteDisks()
+{
+    m_mutedDisks.clear();
+
+    for (Disk2Controller * controller : m_parts.refs.diskControllers)
+    {
+        m_mutedDisks.push_back ({ controller, controller->GetSignals().GetAudioSink(), controller->GetLines().IsMotorOn() });
+        controller->GetSignals().SetAudioSink (nullptr);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineOutputMute::UnmuteDisks
+//
+//  The motor's hum follows the drive, so a motor that started or stopped
+//  while muted goes to the sink now. A controller a machine switch replaced
+//  is skipped, since the build gave the new one its sink.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineOutputMute::UnmuteDisks()
+{
+    const std::vector<Disk2Controller *>  & controllers = m_parts.refs.diskControllers;
+    bool                                    isMotorOn   = false;
+
+
+
+    for (const MutedDisk & muted : m_mutedDisks)
+    {
+        if (std::find (controllers.begin(), controllers.end(), muted.controller) == controllers.end())
         {
-            m_mutedDiskAudio->OnMotorDisengaged();
+            continue;
+        }
+
+        muted.controller->GetSignals().SetAudioSink (muted.audio);
+
+        isMotorOn = muted.controller->GetLines().IsMotorOn();
+
+        if (muted.audio == nullptr || isMotorOn == muted.wasMotorOn)
+        {
+            continue;
+        }
+
+        if (muted.wasMotorOn)
+        {
+            muted.audio->OnMotorDisengaged();
         }
         else
         {
-            m_mutedDiskAudio->OnMotorEngaged();
+            muted.audio->OnMotorEngaged();
         }
     }
 
-    m_mutedDiskAudio = nullptr;
+    m_mutedDisks.clear();
 }

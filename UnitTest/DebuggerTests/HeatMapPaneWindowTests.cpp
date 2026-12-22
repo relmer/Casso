@@ -212,7 +212,7 @@ namespace HeatMapPaneWindowTests
 
 
 
-        TEST_METHOD (TheDefaultLayoutHasTheHeatMapAlone)
+        TEST_METHOD (TheDefaultLayoutHasTheHeatMapWithItsRanges)
         {
             DxuiPaneLayout             layout = DebuggerLayout::Restore (L"");
             std::vector<std::wstring>  group;
@@ -220,7 +220,9 @@ namespace HeatMapPaneWindowTests
 
 
             Assert::IsTrue   (layout.Contains (DebuggerLayout::kHeatMap));
-            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kHeatMap).size(), L"a group of its own");
+            group = layout.GetGroup (DebuggerLayout::kHeatMap);
+            Assert::AreEqual ((size_t) 2, group.size(), L"the heat map and its ranges");
+            Assert::IsTrue   (std::ranges::find (group, std::wstring (DebuggerLayout::kHeatRanges)) != group.end());
 
             group = layout.GetGroup (DebuggerLayout::kConsole);
             Assert::IsTrue (std::ranges::find (group, std::wstring (DebuggerLayout::kHeatMap)) == group.end(), L"no longer beside the console");

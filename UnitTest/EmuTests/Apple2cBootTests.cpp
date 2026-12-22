@@ -221,7 +221,7 @@ public:
 
         // Pump the engine via Tick(N) rather than CPU cycles (the read path's
         // catch-up needs a live, advancing CPU counter we are not providing).
-        machine.GetRefs().diskController->GetClock().SetSource (nullptr);
+        machine.GetRefs().diskController->SetCpuCycleSource (nullptr);
 
         machine.GetMemoryBus().ReadByte (0xC0EB);   // select drive 2 (external)
         machine.GetMemoryBus().ReadByte (0xC0E9);   // motor on -> drive 2's engine spins

@@ -90,6 +90,7 @@ private:
 
     Byte  StepOneWithHook ();
     Byte  StepOneAsked    (const DebugHookFilter & filter, Word pc);
+    Byte  StepOneMoved    ();
     Byte  FinishStep      ();
     void  CatchUpCards    ();
     void  StartBootSlot   (EmuCpu & cpu);

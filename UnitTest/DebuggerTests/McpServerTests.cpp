@@ -2,6 +2,7 @@
 
 #include "Cli/CommandLineQuoting.h"
 #include "Cli/ICassoLauncher.h"
+#include "FakeHostPathResolver.h"
 #include "Cli/McpMode.h"
 #include "Cli/McpServer.h"
 #include "Cli/McpTools.h"
@@ -465,6 +466,29 @@ namespace DebuggerTests
         }
 
 
+        //  A count of 10 is 0A, which a parser cannot read as the A register,
+        //  and a breakpoint's id is decimal, as BPC reads it.
+        TEST_METHOD (ACountOrAnIdIsNeverABareLetter)
+        {
+            Rig                          rig;
+            std::vector<std::string>   & lines = rig.directory.instances[100].lines;
+
+
+
+            (void) rig.Call ("step",             R"({"count":10})");
+            (void) rig.Call ("read_memory",      R"({"address":"300","length":10})");
+            (void) rig.Call ("disassemble",      R"({"address":"300","length":175})");
+            (void) rig.Call ("clear_breakpoint", R"({"id":16})");
+            (void) rig.Call ("write_memory",     R"({"address":"300","bytes":[1,"2",300]})");
+
+            Assert::AreEqual (std::string ("T 0A"),      lines.at (0));
+            Assert::AreEqual (std::string ("D 300,0A"),  lines.at (1));
+            Assert::AreEqual (std::string ("U 300,0AF"), lines.at (2));
+            Assert::AreEqual (std::string ("BPC 16"),    lines.at (3));
+            Assert::AreEqual ((size_t) 4, lines.size(), L"bytes that are not 0 to 255 run no line");
+        }
+
+
 
         //  A bare U continues from the last listing, so disassemble with no
         //  address lists from the PC.
@@ -545,6 +569,30 @@ namespace DebuggerTests
             }
         }
 
+
+
+        //  A disk image launch mounts must be in an allowed folder, as one
+        //  insert_disk mounts must: Casso is not started for one outside.
+        TEST_METHOD (LaunchChecksADiskImageAgainstTheAllowedFolders)
+        {
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Downloads\\game.dsk"})");
+            Assert::IsTrue (IsError (result));
+            Assert::IsTrue (GetText (result).find ("is outside the allowed folders") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            Assert::IsTrue (rig.launcher.launched.empty(), L"Casso was started");
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Documents\\Casso\\game.dsk"})");
+            Assert::IsTrue (rig.launcher.launched.find (L"--disk1") != std::wstring::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
 
 
         //  While a dialog such as the ROM downloads is open, launch waits on

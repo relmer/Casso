@@ -1,12 +1,12 @@
 ; ============================================================================
-;  mockingboard-music.a65 -- an original tune for the Mockingboard's two
+;  mockingboard-music-demo.a65 -- an original tune for the Mockingboard's two
 ;  AY-3-8910 chips, about 46 seconds long, looping
 ;
 ;  Direct-boot disk (scripts/BuildDirectBootDisk.ps1): this code loads at $6000
 ;  and is entered at its first byte. The slot 4 card is driven through its two
-;  6522 VIAs as in mockingboard-test.a65. Port A is the AY data bus. Port B has
-;  BC1, BDIR and /RESET. VIA #1 at $C400 drives AY #1, VIA #2 at $C480 drives
-;  AY #2.
+;  6522 VIAs as in mockingboard-steady-tone.a65. Port A is the AY data bus.
+;  Port B has BC1, BDIR and /RESET. VIA #1 at $C400 drives AY #1, VIA #2 at
+;  $C480 drives AY #2.
 ;
 ;  Voices
 ;    AY #1  A melody (with vibrato), B arpeggiated chord, C bass. Each note

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Debugger/TraceRowText.h"
 #include "Ui/Debugger/DebuggerTextColors.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/KeyHintLine.h"
@@ -64,15 +65,34 @@ public:
     void  ToggleBytes    ();
     void  SetColors      (const DebuggerTextColors::Set & colors) { m_colors = colors; }
     void  SetPcStyle     (std::shared_ptr<const DxuiIconImage> marker, uint32_t rowArgb);
-    void  ProvideRow     (int row, std::vector<DxuiListView::Cell> & out) const;
+
+    //  The row color of the trace marks' rows, whose Cycles cell also reads
+    //  "Start" or "End".
+    void  SetMarkRowArgb  (uint32_t argb, uint32_t wordArgb) { m_markRowArgb = argb; m_markWord = wordArgb; }
+    void  SetStopIcon     (const std::shared_ptr<const DxuiIconImage> & icon);
+    void  SetAtBreakpoint (bool isAtBreakpoint) { m_isAtBreakpoint = isAtBreakpoint; }
+
+    //  The row of the stop line between the history and the next rows, or
+    //  -1 for none.
+    void      ProvideRow  (int row, std::vector<DxuiListView::Cell> & out) const;
 
     //  The address of a row's instruction, none for a row not read yet.
     std::optional<Word>  GetRowPc (int row) const;
 
+    //  The cycle of a row's instruction, none for a row not read yet or one
+    //  of the instructions after the trace's newest.
+    std::optional<uint64_t>  GetRowCycle (int row) const;
+
     //  A row's address, bytes, label and instruction in the disassembly's
     //  colors; the cycles in the muted one.
-    static void  AddColors      (std::vector<DxuiListView::Cell> & row, const DebuggerTextColors::Set & colors);
-    bool         IsShowingBytes () const { return m_showBytes; }
+    static void  AddColors      (std::vector<DxuiListView::Cell> & row, TraceLayout layout, const DebuggerTextColors::Set & colors);
+    bool         IsShowingBytes () const { return m_layout == TraceLayout::GSSquared ? m_showGsBytes : m_showBytes; }
+
+    //  Casso's columns, or GSSquared's for its command mode. A change
+    //  redraws every row in the new columns. Each layout has a separate Bytes
+    //  setting: on at first for Casso's, off for GSSquared's, as in GSSquared.
+    void         SetLayout (TraceLayout layout);
+    TraceLayout  GetLayout () const { return m_layout; }
 
     void  Configure    ();
     void  Apply        (const DebuggerViewSnapshot::TraceState & trace);
@@ -91,16 +111,26 @@ private:
     //  short scroll back does not ask again.
     static constexpr uint64_t  kLeadRows = 16;
 
-    DxuiListView                          * m_list      = nullptr;
+    void  SetColumns ();
+
+    DxuiListView                          * m_list           = nullptr;
     MoveFn                                  m_move;
-    uint64_t                                m_first     = 0;
-    uint64_t                                m_total     = 0;
+    uint64_t                                m_first          = 0;
+    uint64_t                                m_total          = 0;
     std::vector<TraceRecord>                m_entries;
     std::vector<TraceRecord>                m_next;
-    bool                                    m_showBytes = true;
-    std::optional<uint64_t>                 m_requested = kFollowEnd;
+    bool                                    m_showBytes      = true;
+    bool                                    m_showGsBytes    = false;
+    TraceLayout                             m_layout         = TraceLayout::Casso;
+    std::optional<uint64_t>                 m_requested      = kFollowEnd;
     DebuggerTextColors::Set                 m_colors;
     std::shared_ptr<const DxuiIconImage>    m_pcMarker;
     std::shared_ptr<const DxuiIconImage>    m_blankMarker;   // the marker's size, clear: every other row's, so every row's text starts where the PC's does
-    uint32_t                                m_pcRowArgb = 0;
+    uint32_t                                m_pcRowArgb      = 0;
+    uint32_t                                m_markRowArgb    = 0;
+    uint32_t                                m_markWord       = 0;   // the Start and End words' color
+    std::shared_ptr<const DxuiIconImage>    m_stopIcon;   // the PC's row at a breakpoint
+    bool                                    m_isAtBreakpoint = false;
+    std::optional<uint64_t>                 m_markStart;
+    std::optional<uint64_t>                 m_markEnd;
 };

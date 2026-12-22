@@ -29,6 +29,10 @@ static constexpr Word  s_kFirstScreenHoleByte = 0x78;
 // The soft switch page, the only one the I/O observer watches.
 static constexpr Word  s_kIoPage              = 0xC0;
 
+// The soft switches and the slots' space, where a write is I/O.
+static constexpr Word  s_kIoStart             = 0xC000;
+static constexpr Word  s_kIoEnd               = 0xD000;
+
 
 
 
@@ -134,27 +138,32 @@ Byte MemoryBus::ReadByte (Word address)
     {
         value = ReadWatchedPage (address);
     }
-    else if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
-    {
-        m_floatingBusValue = value;
-    }
     else
     {
-        device = FindDevice (address);
+        m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
 
-        if (device != nullptr)
+        if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
         {
-            value              = device->Read (address);
             m_floatingBusValue = value;
-
-            if (IsIoReported (address, false))
-            {
-                ReportIoAccess (address, value, false);
-            }
         }
-        else if (address >= 0xC000 && address <= 0xCFFF)
+        else
         {
-            value = ReadFloatingBus();
+            device = FindDevice (address);
+
+            if (device != nullptr)
+            {
+                value              = device->Read (address);
+                m_floatingBusValue = value;
+
+                if (IsIoReported (address, false))
+                {
+                    ReportIoAccess (address, value, false);
+                }
+            }
+            else if (address >= 0xC000 && address <= 0xCFFF)
+            {
+                value = ReadFloatingBus();
+            }
         }
     }
 
@@ -179,6 +188,8 @@ Byte MemoryBus::ReadFromDevice (Word address)
     Byte            value  = 0;
 
 
+
+    m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
 
     if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
     {
@@ -330,6 +341,7 @@ void MemoryBus::WriteByte (Word address, Byte value)
                 *cell != value)
             {
                 m_videoDirty = true;
+                m_videoWrites++;
             }
 
             *cell = value;
@@ -350,6 +362,8 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
         // No page mapping -- fall through to device-based write (e.g., for ROM areas)
     }
+
+    m_ioAccesses += (address >= s_kIoStart && address < s_kIoEnd) ? 1 : 0;
 
     if (m_pathWatched[address >> 8])
     {
@@ -430,6 +444,7 @@ void MemoryBus::StoreToPage (Byte * page, Word address, Byte value)
         *cell != value)
     {
         m_videoDirty = true;
+        m_videoWrites++;
     }
 
     *cell = value;

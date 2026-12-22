@@ -78,7 +78,7 @@ public:
     void    LoadRegisters (StateReader & reader, uint16_t version);
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('C', 'P', 'U', ' ');
-    static constexpr uint16_t  kStateVersion = 3;
+    static constexpr uint16_t  kStateVersion = 4;
     static constexpr size_t    kStateRamSize = 0xC000;
 
 private:

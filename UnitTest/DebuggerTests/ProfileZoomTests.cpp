@@ -78,7 +78,7 @@ namespace DebuggerTests
 
 
 
-            Assert::IsTrue (zoom.Route (std::nullopt, 0) == Target::Whole, L"a profile counted as the machine ran");
+            Assert::IsTrue (zoom.RouteLive (true, 1, 1) == Target::Whole, L"a profile counted as the machine ran");
             Assert::IsTrue (zoom.Route (CycleRange (0, 1000), 1) == Target::Whole, L"the period's profile");
             Assert::IsTrue (zoom.Route (CycleRange (0, 1000), 1) == Target::None,  L"the same build in the next snapshot");
 
@@ -104,6 +104,99 @@ namespace DebuggerTests
 
             Assert::IsTrue  (zoom.Route (CycleRange (500, 2000), 7) == Target::Whole, L"a build the pane didn't request");
             Assert::IsFalse (zoom.CanGoBack(), L"a whole new profile empties the stack");
+        }
+
+
+        //  A PROFILE COUNTED AS THE MACHINE RAN IS TAKEN ONCE WHILE ITS TOTALS
+        //  ARE THE SAME, so a stopped machine's snapshots don't rebuild the
+        //  lists. New totals, or a profile from history in between, take it
+        //  again.
+        TEST_METHOD (ALiveProfileIsTakenOncePerTotals)
+        {
+            using Target = ProfileZoom::Target;
+
+            ProfileZoom  zoom;
+
+
+
+            Assert::IsTrue (zoom.RouteLive (true, 100, 400) == Target::Whole);
+            Assert::IsTrue (zoom.RouteLive (true, 100, 400) == Target::None,  L"the same profile in the next snapshot");
+            Assert::IsTrue (zoom.RouteLive (true, 101, 404) == Target::Whole, L"the machine ran");
+            Assert::IsTrue (zoom.RouteLive (true, 0, 0)     == Target::Whole, L"PROFILE RESET");
+
+            Assert::IsTrue (zoom.Route (CycleRange (0, 1000), 1) == Target::Whole);
+            Assert::IsTrue (zoom.RouteLive (true, 0, 0) == Target::Whole, L"after a profile from history");
+        }
+
+
+        //  A SELECTION'S ROUTINES HAVE THE TIMELINE'S COLORS. The selection's
+        //  profile orders its routines by the selection's cycles, and each
+        //  gets the color index of the same routine in the timeline's.
+        TEST_METHOD (MatchColorsUsesTheTimelinesOrder)
+        {
+            std::vector<ProfileRoutineEntry>  timeline (3);
+            std::optional<ProfileData>        lists = ProfileData();
+
+
+
+            timeline[0].address = 0x0800;
+            timeline[1].address = 0x0900;
+            timeline[2].address = 0x0900;
+            timeline[2].kind    = RoutineKind::Interrupt;
+
+            lists->routines.resize (3);
+            lists->routines[0].address = 0x0900;
+            lists->routines[0].kind    = RoutineKind::Interrupt;
+            lists->routines[1].address = 0x0800;
+            lists->routines[2].address = 0x0A00;
+
+            Assert::AreEqual ((size_t) 1, lists->routines[1].GetColorIndex (1), L"its own place until matched");
+
+            ProfileZoom::MatchColors (lists, timeline);
+
+            Assert::AreEqual ((size_t) 2, lists->routines[0].GetColorIndex (0));
+            Assert::AreEqual ((size_t) 0, lists->routines[1].GetColorIndex (1));
+            Assert::AreEqual (SIZE_MAX,   lists->routines[2].GetColorIndex (2), L"not in the timeline's profile");
+        }
+
+
+        //  The ranges requested are capped, the oldest going first, and the
+        //  latest request is routed as it was for.
+        TEST_METHOD (RequestedRangesAreCapped)
+        {
+            using Target = ProfileZoom::Target;
+
+            ProfileZoom  zoom;
+            int64_t      count = (int64_t) ProfileZoom::kMaxRequested * 2;
+
+
+
+            Assert::IsTrue (zoom.Route (CycleRange (0, 100000), 1) == Target::Whole);
+
+            for (int64_t i = 0; i < count; i++)
+            {
+                zoom.SetRequest ({ Range { i, i + 500 }, false });
+            }
+
+            Assert::IsTrue (zoom.Route (CycleRange ((uint64_t) (count - 1), (uint64_t) (count + 499)), 2) == Target::Both);
+        }
+
+
+        //  The default view of a short history is wider than the history. A
+        //  notch in narrows it from the history's width, and a history no
+        //  wider than the narrowest view has no zoom.
+        TEST_METHOD (AViewWiderThanTheProfileZoomsIn)
+        {
+            Range                 limit = { 0, 300 * kFrame };
+            Range                 wide  = { 0, 600 * kFrame };
+            Range                 brief = { 0, ProfileZoom::kMinFrames * kFrame / 2 };
+            std::optional<Range>  in    = ProfileZoom::ZoomAround (wide, 0, 0.8, limit);
+
+
+
+            Assert::IsTrue  (in.has_value());
+            Assert::AreEqual (240 * kFrame, in->second - in->first);
+            Assert::IsFalse (ProfileZoom::ZoomAround (brief, 0, 0.8, brief).has_value());
         }
 
 

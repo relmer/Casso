@@ -21,6 +21,7 @@ LiveCallRecord::LiveCallRecord (MachineHost & machine) :
 {
     m_recorder.SetPeek  ([this] (Word address) { return PeekByte (address); });
     m_recorder.SetClock ([this] { return m_machine.GetCpu()->GetHistoryCycles(); });
+    m_recorder.SetSourceLocator ([this] (Word address) { return m_view.GetSourceKey (address); });
     m_recorder.SetRegisterReader ([this] { return m_machine.GetCpu()->GetCpu6502()->GetRegisters(); });
 
     m_recorder.SetWriterLocator ([this]
@@ -82,7 +83,12 @@ void LiveCallRecord::Start (ReverseController & history)
     m_history->GetCapturer().SetKeyframeListener (this, [this] (uint64_t position) { OnKeyframeTaken (position); });
     m_history->GetKeyframes().SetDropListener (this, [this] (KeyframeDrop drop) { OnKeyframeDrop (drop); });
 
-    Arm();
+    //  A record begun partway through a run is never taken, so the machine
+    //  runs unwatched until a power cycle makes the record whole.
+    if (m_isWhole)
+    {
+        Arm();
+    }
 }
 
 
@@ -166,6 +172,8 @@ void LiveCallRecord::OnReset (bool isPowerCycle)
     {
         m_isWhole      = true;
         m_restoresSeen = GetRestoreCount();
+
+        Arm();
     }
 }
 

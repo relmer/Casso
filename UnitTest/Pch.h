@@ -26,6 +26,30 @@
 
 #include <CppUnitTest.h>
 
+//  A DLL has at most 65,535 exports. The framework's TEST_METHOD exports a
+//  function for each test and, because the function is exported, both of its
+//  static locals. This is the same macro with s_Info in a function that isn't
+//  exported, so each test takes two exports rather than three. The framework
+//  finds a test by its s_Metadata, through the testdata$ section, and its
+//  function, which are the same as in the framework's macro.
+#undef TEST_METHOD
+#define TEST_METHOD(methodName)\
+    static const ::Microsoft::VisualStudio::CppUnitTestFramework::MemberMethodInfo * CALLING_CONVENTION CATNAME (MakeTestMethodInfo_, methodName) (const ::Microsoft::VisualStudio::CppUnitTestFramework::MethodMetadata * metadata)\
+    {\
+        static ::Microsoft::VisualStudio::CppUnitTestFramework::MemberMethodInfo  s_Info = { ::Microsoft::VisualStudio::CppUnitTestFramework::MemberMethodInfo::TestMethod, { NULL }, metadata };\
+        s_Info.method.pVoidMethod = static_cast<::Microsoft::VisualStudio::CppUnitTestFramework::TestClassImpl::__voidFunc> (&ThisClass::methodName);\
+        return &s_Info;\
+    }\
+    static const EXPORT_METHOD ::Microsoft::VisualStudio::CppUnitTestFramework::MemberMethodInfo * CALLING_CONVENTION CATNAME (__GetTestMethodInfo_, methodName)()\
+    {\
+        __GetTestClassInfo();\
+        __GetTestVersion();\
+        ALLOCATE_TESTDATA_SECTION_METHOD\
+        static const ::Microsoft::VisualStudio::CppUnitTestFramework::MethodMetadata s_Metadata = { L"TestMethodInfo", L## #methodName, reinterpret_cast<const unsigned char *> (__FUNCTION__), reinterpret_cast<const unsigned char *> (__FUNCDNAME__), __WFILE__, __LINE__ };\
+        return CATNAME (MakeTestMethodInfo_, methodName) (&s_Metadata);\
+    }\
+    void methodName()
+
 // The AddressSanitizer flavor (CassoSanitize=Address) checks for a report
 // and for poisoned memory through the sanitizer's own interface.
 #ifdef __SANITIZE_ADDRESS__

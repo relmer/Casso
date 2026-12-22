@@ -216,8 +216,10 @@ public:
         ConfigureList (list, 5);
         list.SetOnCheckToggled ([&] (int row, size_t column, bool checked) { toggles.push_back ({ row, column, checked }); });
 
-        //  Row 1 is checked and row 2 clear; the keyboard ends on row 1.
+        //  Rows 1 and 3 are checked and row 2 clear; the keyboard ends on
+        //  row 1. Row 2 is clear already, so it is not reported.
         list.ClickRow (2, false, false);
+        list.ClickRow (3, true,  false);
         list.ClickRow (1, true,  false);
 
         Assert::IsTrue (list.OnKey (MakeKey (DxuiKeyEventKind::Down, VK_SPACE)));
@@ -225,6 +227,7 @@ public:
 
         Assert::AreEqual ((size_t) 2, toggles.size());
         Assert::AreEqual (1, toggles[0].row, L"the keyboard row first");
+        Assert::AreEqual (3, toggles[1].row);
 
         for (const Toggle & toggle : toggles)
         {

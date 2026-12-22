@@ -5,6 +5,7 @@
 #include "Ui/Debugger/DisassemblyCells.h"
 #include "Ui/Debugger/DisassemblyOptionsPage.h"
 #include "Ui/Debugger/HistoryOptionsPage.h"
+#include "Ui/Debugger/WalkthroughOptionsPage.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -69,6 +70,41 @@ public:
         sheet.GetCDebuggingPage()->GetNoticeCheckbox().SetChecked (true);
 
         Assert::IsTrue (sheet.GetOptions().isCc65NoticeShown);
+    }
+
+
+    TEST_METHOD (TheGeneralPageReturnsTheWalkthroughSettings)
+    {
+        DebuggerOptionsSheet  sheet;
+        DebuggerOptions       current;
+        ReverseBudgetRange    range   = { 1, 1000, 99 };
+        DxuiKeyEvent          down;
+        DxuiKeyEvent          up;
+
+
+
+        current.autoWalkthroughs = false;
+        sheet.BuildForTest (current, range);
+
+        Assert::IsNotNull (sheet.GetGeneralPage());
+        Assert::AreEqual  (std::wstring (L"General"), sheet.GetGeneralPage()->GetTitle());
+        Assert::IsFalse   (sheet.GetGeneralPage()->GetAutoCheckbox().IsChecked());
+        Assert::IsFalse   (sheet.GetOptions().autoWalkthroughs);
+        Assert::IsFalse   (sheet.GetOptions().resetWalkthroughs);
+
+        sheet.GetGeneralPage()->GetAutoCheckbox().SetChecked (true);
+
+        down.kind = DxuiKeyEventKind::Down;
+        down.vk   = VK_SPACE;
+        up.kind   = DxuiKeyEventKind::Up;
+        up.vk     = VK_SPACE;
+        sheet.GetGeneralPage()->GetResetButton().SetFocused (true);
+        (void) static_cast<IDxuiControl &> (sheet.GetGeneralPage()->GetResetButton()).OnKey (down);
+        (void) static_cast<IDxuiControl &> (sheet.GetGeneralPage()->GetResetButton()).OnKey (up);
+
+        Assert::IsTrue  (sheet.GetOptions().autoWalkthroughs);
+        Assert::IsTrue  (sheet.GetOptions().resetWalkthroughs);
+        Assert::IsFalse (sheet.GetGeneralPage()->GetResetButton().IsEnabled());
     }
 
 

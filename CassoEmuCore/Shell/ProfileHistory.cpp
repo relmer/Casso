@@ -267,7 +267,7 @@ void ProfileHistory::GetBounds (uint64_t fromCycle, std::vector<DebugEventBounds
 
     newest = keyframes->GetArena().GetInfo (count - 1).position;
 
-    if (newest < position && newest >= start && !(m_controller->IsRecordingLive() && !IsStopped()) && !m_controller->GetSpan().IsPaused())
+    if (newest < position && newest >= start && !(m_controller->IsRecordingLive() && !IsStopped()))
     {
         if (!outBounds.empty() && !outBounds.back().hasGapAfter && outBounds.back().endPosition == newest && !isBoundary (newest))
         {

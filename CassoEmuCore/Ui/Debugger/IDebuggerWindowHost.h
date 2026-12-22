@@ -15,6 +15,7 @@
 #include "Ui/UiCommandTypes.h"
 
 class ICc65NoticePrefs;
+class IDebuggerWalkthroughPrefs;
 
 
 
@@ -109,6 +110,10 @@ public:
     //  A find's match in a code view, brought into view and selected there.
     virtual void  SelectDebuggerCode      (int view, Word address)               { (void) view; (void) address; }
 
+    //  A code view's find is about to search: every line's text is made on
+    //  the CPU thread and arrives with a later snapshot.
+    virtual void  RequestDebuggerFindText ()                                     { }
+
     //  Scrolls the code pane by instructions, through the whole address space.
     virtual void  ScrollDebuggerCode      (int lines, int view) = 0;
 
@@ -123,6 +128,9 @@ public:
     //  Opens a console link's file for the user. A host with no shell, as a
     //  test's is, opens nothing.
     virtual void  OpenDebuggerFile        (const std::wstring & path)      { (void) path; }
+
+    //  Opens a file in the app Windows opens its type with.
+    virtual void  OpenDebuggerFileInApp   (const std::wstring & path)      { (void) path; }
 
     virtual void  OnDebuggerWindowClosed  ()                               = 0;
 
@@ -171,6 +179,10 @@ public:
     //  The preferences behind the cc65 notice infobar. A host that keeps no
     //  preferences, as a test's is, has none, and no infobar is shown.
     virtual ICc65NoticePrefs  * GetCc65NoticePrefs ()                       { return nullptr; }
+
+    //  The preferences behind the walkthroughs. A host with none, as a
+    //  test's is, has no walkthrough open by itself.
+    virtual IDebuggerWalkthroughPrefs * GetWalkthroughPrefs ()              { return nullptr; }
 
     //  Whether the CPU thread is replaying history to reach a point in it
     //  right now, which no snapshot can report since none is built until it

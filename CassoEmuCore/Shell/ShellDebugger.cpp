@@ -42,6 +42,9 @@ ShellDebugger::ShellDebugger (IDebuggerHost & host, MachineHost & machine, CpuMa
     m_cpuManager (cpuManager),
     m_settings   (settings)
 {
+    //  A search through history is one CPU thread command, and the thread
+    //  is joined at exit.
+    m_cpuManager.SetStoppingHook ([this] { m_history.StopForExit(); });
 }
 
 
@@ -54,7 +57,10 @@ ShellDebugger::ShellDebugger (IDebuggerHost & host, MachineHost & machine, CpuMa
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ShellDebugger::~ShellDebugger() = default;
+ShellDebugger::~ShellDebugger()
+{
+    m_cpuManager.SetStoppingHook (nullptr);
+}
 
 
 
@@ -232,6 +238,10 @@ void ShellDebugger::OnDebuggerWindowClosed()
 
 
     m_view.SetWindowShown (false);
+
+    //  The close is queued behind a search through history, which has no
+    //  window to report to now.
+    m_history.StopReplay();
     m_cpuManager.PostCommand (IDM_DEBUG_CLOSE, [isDetach] (IDebugCommandTarget & target) { target.CloseDebugChannel (isDetach); });
 }
 
@@ -800,6 +810,36 @@ void ShellDebugger::SelectDebuggerCode (int view, Word address)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WakeUiThread
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::WakeUiThread()
+{
+    PostMessageW (m_host.GetMainWindow(), WM_NULL, 0, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RequestDebuggerFindText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::RequestDebuggerFindText()
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [] (IDebugCommandTarget & target) { target.RequestDebugFindText(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  OpenDebuggerFile
 //
 //  UI thread. A console link opens its file's folder with the file selected:
@@ -814,6 +854,23 @@ void ShellDebugger::OpenDebuggerFile (const std::wstring & path)
     {
         m_host.ShowFileInFolder (path);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OpenDebuggerFileInApp
+//
+//  UI thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::OpenDebuggerFileInApp (const std::wstring & path)
+{
+    m_host.OpenFileInApp (path);
 }
 
 
@@ -1011,12 +1068,11 @@ void ShellDebugger::GoToDebugMemory (int window, const std::string & text)
 
 void ShellDebugger::SetDebugSoundMuted (int channel, bool isMuted)
 {
-    MockingboardCard             * card = m_machine.GetRefs().mockingboard;
-    std::lock_guard<std::mutex>    viewHeld (m_viewModel.GetLock());
+    std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
 
 
-    if (card != nullptr)
+    for (MockingboardCard * card : m_machine.GetRefs().mockingboards)
     {
         card->SetSoundMuted (channel, isMuted);
     }
@@ -1455,9 +1511,15 @@ void ShellDebugger::ServicePendingScript()
 
 
 
-    if (m_debugController->GetSession().GetRunState() != RunState::Paused || m_debugController->GetSession().IsReversePending() ||
-        !m_debugController->GetSession().HasPendingScript())
+    if (m_debugController->GetSession().IsScriptHeld() || !m_debugController->GetSession().HasPendingScript())
     {
+        return;
+    }
+
+    //  A channel client's script goes on under that client's file policy.
+    if (m_debugController->TryRunPendingClientScript())
+    {
+        m_viewModel.MarkDirty();
         return;
     }
 
@@ -1516,13 +1578,6 @@ void ShellDebugger::ServiceDebugger()
         m_history.ServiceCalls();
         ServiceEventLogs();
 
-        //  A code view's find text is made once a pause has gone without a
-        //  step for a moment; the views are built again then to make it.
-        if (!m_viewModel.IsDirty() && m_viewModel.GetState().GetCodeViews().IsFindTextDue (GetTickCount64()))
-        {
-            m_viewModel.MarkDirty();
-        }
-
         m_view.Publish();
     }
 
@@ -1579,6 +1634,10 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     //  A HISTORY FIND from the console has no time limit and runs on the CPU
     //  thread, so closing the window or stopping the CPU thread ends it.
     m_viewModel.GetState().GetCommands().GetFindProgress().SetStopTest ([this] { return !m_view.IsWindowShown() || !m_cpuManager.IsRunning(); });
+
+    //  A HISTORY SAVE from any source, the console, the dialog or a client,
+    //  reports its progress to the window.
+    m_debugController->GetSession().SetSaveProgress (&m_viewModel.GetState().GetCommands().GetSaveProgress());
     m_debugController->GetHandlers().GetExecution().SetHistoryProfiler ([this] (uint64_t fromCycle, std::optional<uint64_t> toCycle, std::string & error)
     {
         return m_eventLogs.GetProfileHistory().Build (fromCycle, error, toCycle);
@@ -1602,6 +1661,15 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path)
     {
         m_host.PostCommand ((request == StateFileRequest::Load) ? IDM_FILE_LOAD_STATE : IDM_FILE_SAVE_STATE, CpuCommandDispatcher::PathToPayload (path));
+
+        //  A script's lines after a load wait for it: the call below runs
+        //  after the load, whether or not the load went through.
+        if (request == StateFileRequest::Load)
+        {
+            m_debugController->GetSession().SetStateLoadPending (true);
+            m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [this] (IDebugCommandTarget &) { if (m_debugController != nullptr) { m_debugController->GetSession().SetStateLoadPending (false); } });
+        }
+
         return true;
     });
 

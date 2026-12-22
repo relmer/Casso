@@ -5,12 +5,23 @@
 #include "Ui/Debugger/SessionActions.h"
 
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/BreakpointDefinitionCheck.h"
+#include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/DebuggerCommands.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/KeyHintLine.h"
 #include "Ui/Debugger/Panes/DebuggerPaneFrame.h"
 #include "Ui/Debugger/Panes/TraceFindView.h"
 #include "Ui/Debugger/Panes/TracePane.h"
+#include "Ui/Debugger/TraceSaveDialog.h"
+#include "Debugger/AccessHeatMap.h"
+#include "Debugger/Source/SourcePathList.h"
+#include "Debugger/Channel/Win32HostPathResolver.h"
+
+
+
+//  How far the trace marks' row color is from the background toward the accent.
+static constexpr float  s_kMarkRowMix = 0.3f;
 
 
 
@@ -31,7 +42,8 @@ TracePaneController::TracePaneController (const DebuggerPaneParts & parts) :
     m_paneFocus (parts.focus),
     m_paneCommands (parts.commands),
     m_latest (parts.latest),
-    m_look (parts.look)
+    m_look (parts.look),
+    m_modeBar (parts, DebuggerLayout::kTrace, L"Trace commands", L"Choose the command mode, which sets the trace's columns")
 {
 }
 
@@ -87,6 +99,7 @@ void TracePaneController::CreateControls()
 
     m_list = parent.CreateChild<DxuiListView>();
     m_hint = parent.CreateChild<KeyHintLine>();
+    m_modeBar.Create();
 
     m_model = std::make_unique<TracePane> (m_list, [this] (std::optional<uint64_t> first)
     {
@@ -141,6 +154,21 @@ IDxuiFindTarget * TracePaneController::GetFindView() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePaneController::GetColumnSet
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring TracePaneController::GetColumnSet() const
+{
+    return (m_model != nullptr && m_model->GetLayout() == TraceLayout::GSSquared) ? L"gssquared" : L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePaneController::Configure
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -148,6 +176,7 @@ IDxuiFindTarget * TracePaneController::GetFindView() const
 void TracePaneController::Configure()
 {
     m_model->Configure();
+    m_modeBar.Configure();
     m_hint->SetPairs  (TracePane::GetKeyPairs());
     m_hint->SetOnPick ([this] (int id) { (void) RunTraceAction (id); });
 }
@@ -178,13 +207,15 @@ void TracePaneController::ConfigureLists()
 //
 //  TracePaneController::AddToDock
 //
-//  The keys over the rows, their text where the pane's title starts.
+//  The mode bar over the keys over the rows. The keys' text starts where
+//  the pane's title does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePaneController::AddToDock (DxuiDockSite & dock)
 {
     m_frame = std::make_unique<DebuggerPaneFrame> (L"Trace");
+    m_frame->AddPart (m_modeBar.GetSlot().GetSlot(), PaneBarSlot::GetHeightPx);
     m_frame->AddPart (m_hint, [] (int, const DxuiDpiScaler & scaler) { return scaler.ToPx (kHintDip); });
     m_frame->AddPart (m_list);
     m_frame->SetPartTextAligned (m_hint);
@@ -219,7 +250,7 @@ IDxuiControl * TracePaneController::GetContent() const
 
 std::vector<IDxuiControl *> TracePaneController::GetControls() const
 {
-    return { m_hint, m_list };
+    return { m_modeBar.GetSlot().GetSlot(), m_modeBar.GetSlot().GetBar(), m_hint, m_list };
 }
 
 
@@ -234,13 +265,47 @@ std::vector<IDxuiControl *> TracePaneController::GetControls() const
 
 void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
 {
+    TraceLayout  layout         = (snapshot.mode == CommandMode::GSSquared) ? TraceLayout::GSSquared : TraceLayout::Casso;
+    bool         isTraceChanged = false;
+    bool         isSaveChanged  = false;
+
+
+
     m_model->SetColors  (m_look.GetTextColors());
     m_model->SetPcStyle (m_look.GetPcIcon (nullptr), m_look.GetTextColors().pcRow);
+
+    if (m_look.GetTheme() != nullptr)
+    {
+        m_model->SetMarkRowArgb (DxuiColor::Mix (m_look.GetTheme()->Background() | 0xFF000000u, m_look.GetTheme()->Accent() | 0xFF000000u, s_kMarkRowMix), m_look.GetTheme()->Accent() | 0xFF000000u);
+        m_model->SetStopIcon    (m_look.GetBreakpointIcon (true));
+    }
+
+    //  The GSSquared command mode selects GSSquared's columns.
+    m_model->SetLayout  (layout);
     m_model->Apply      (snapshot.trace);
+
+    //  The PC's row has the dot of an enabled breakpoint at the PC, however
+    //  the machine got there, a reverse run included.
+    m_model->SetAtBreakpoint (!snapshot.trace.next.empty() &&
+                              std::ranges::any_of (snapshot.breakpoints, [&] (const DebuggerViewSnapshot::BreakpointLine & bp)
+                              {
+                                  return bp.enabled && DebuggerCommandLines::IsCodeBreakpointAt (bp, snapshot.trace.next.front().pc);
+                              }));
+
+    //  The trace is rebuilt from history while history recording is on,
+    //  and saved only at a stop.
+    isTraceChanged = m_hint->SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, !snapshot.history.isRecording);
+    isSaveChanged  = m_hint->SetPairEnabled ((int) TracePane::KeyAction::Save,        snapshot.isPaused);
+
+    if (isTraceChanged || isSaveChanged)
+    {
+        m_paneLayout.Repaint();
+    }
 
     if (m_findView != nullptr)
     {
-        m_findView->Apply (snapshot.traceFind);
+        m_findView->SetLayout (layout);
+        m_findView->Apply     (snapshot.traceFind);
     }
 }
 
@@ -377,34 +442,127 @@ bool TracePaneController::RunTraceAction (int action)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePaneController::IsSaveEnabled
+//
+//  The trace is saved only at a stop.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool TracePaneController::IsSaveEnabled() const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+    return snapshot != nullptr && snapshot->isPaused;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePaneController::Save
 //
-//  Backing out of the picker saves nothing.
+//  Backing out of the picker or the dialog saves nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TracePaneController::Save()
 {
-    HRESULT                hr      = S_OK;
-    IHostDialogs         * dialogs = m_paneDialogs.GetHostDialogs();
-    FileDialogSpec         spec;
-    std::filesystem::path  chosen;
-    bool                   picked  = false;
+    HRESULT                                 hr        = S_OK;
+    IHostDialogs                          * dialogs   = m_paneDialogs.GetHostDialogs();
+    const DebuggerViewSnapshot            * snapshot  = m_latest.Get();
+    HWND                                    owner     = m_paneRouting.GetOwnerHwnd();
+    std::optional<TraceSaveDialog::Fields>  fields;
+    TraceSaveDialog::Fields                 initial   = TraceSaveDialog::GetInitialFields (true, false);
+    TraceSaveDialog::Marks                  marks;
+    DebuggerAction                          action;
+    std::wstring                            error;
+    std::wstring                            documents;
+    Win32HostPathResolver                   resolver;
+    SYSTEMTIME                              now       = {};
+    std::error_code                         ec;
 
 
 
-    BAIL_OUT_IF (dialogs == nullptr, S_OK);
+    BAIL_OUT_IF (snapshot == nullptr || !snapshot->isPaused, S_OK);
 
-    spec.filters          = { { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
-    spec.defaultExtension = L"txt";
-    spec.defaultFileName  = L"trace.txt";
+    //  The folder of the last save, else Documents, and a name with the time
+    //  so a save doesn't replace the last one.
+    if (m_traceFolder.empty() && resolver.TryGetKnownFolder (HostKnownFolder::Documents, documents))
+    {
+        m_traceFolder = std::filesystem::path (documents) / L"Casso";
+    }
 
-    hr = dialogs->PickFileToSave (m_paneRouting.GetOwnerHwnd(), spec, chosen, picked);
-    CHR (hr);
+    //  The folder is made here so Browse opens in it and the save finds it.
+    std::filesystem::create_directories (m_traceFolder, ec);
 
-    BAIL_OUT_IF (!picked, S_OK);
+    GetLocalTime (&now);
+    initial.path = TraceSaveDialog::GetDefaultPath (m_traceFolder, now);
 
-    m_paneCommands.RunAction (SessionActions::GetSaveHistory (TextEncoding::WideToNarrow (chosen.wstring()), m_latest.GetMode()));
+    marks.start         = snapshot->trace.markStart;
+    marks.end           = snapshot->trace.markEnd;
+    marks.startWallTime = snapshot->trace.markStartWallTime;
+    marks.endWallTime   = snapshot->trace.markEndWallTime;
+    marks.runStart      = snapshot->trace.runStart;
+    marks.runStartTime  = snapshot->trace.runStartTime;
+    marks.historyBegin  = snapshot->history.hasHistory ? snapshot->history.beginCycle : 0;
+    marks.stopCycle     = snapshot->history.cycle;
+
+    //  A filter's names are checked against the symbols of this snapshot.
+    marks.checkFilter = [kept = m_latest.GetShared()] (const std::string & text)
+    {
+        return BreakpointDefinitionCheck::GetConditionError (text, *kept);
+    };
+
+    if (TraceSaveDialog::HasMarkedSpan (marks))
+    {
+        initial.range = TraceSaveDialog::Range::Marks;
+    }
+
+    //  The most entries, and the most frames, there are to save.
+    marks.entryCount = snapshot->trace.total;
+    marks.frameCount = snapshot->history.hasHistory ? (snapshot->history.cycle - snapshot->history.beginCycle) / AccessHeatMap::kCyclesPerFrame + 1
+                                                   : TraceSaveDialog::kMaxNumber;
+
+    //  HITS takes an address breakpoint.
+    for (const DebuggerViewSnapshot::BreakpointLine & line : snapshot->breakpoints)
+    {
+        if (line.info.kind == BreakpointKind::Address)
+        {
+            marks.breakpoints.push_back ({ line.id, std::format (L"#{}  ${:04X}  {}", line.id, line.address, TextEncoding::NarrowToWide (line.label)) });
+        }
+    }
+
+    fields = m_paneDialogs.RunTraceSaveDialog (initial, marks, [dialogs, owner] (const std::wstring & path) -> std::optional<std::wstring>
+    {
+        FileDialogSpec          spec;
+        std::filesystem::path   chosen;
+        bool                    picked = false;
+        HRESULT                 hrPick = S_OK;
+
+
+
+        spec.filters          = { { L"Text files", L"*.txt" }, { L"All files", L"*.*" } };
+        spec.defaultExtension = L"txt";
+        spec.defaultFileName  = std::filesystem::path (path).filename().wstring();
+        spec.initialFolder    = std::filesystem::path (path).parent_path();
+        spec.askToReplace     = false;
+
+        hrPick = (dialogs != nullptr) ? dialogs->PickFileToSave (owner, spec, chosen, picked) : S_OK;
+        return (SUCCEEDED (hrPick) && picked) ? std::optional<std::wstring> (chosen.wstring()) : std::nullopt;
+    });
+
+    BAIL_OUT_IF (!fields.has_value(), S_OK);
+
+    m_traceFolder = std::filesystem::path (fields->path).parent_path();
+    hr            = TraceSaveDialog::TryMakeSave (SourcePathList::WideToUtf8 (fields->path), *fields, m_latest.GetMode(), action, error) ? S_OK : E_FAIL;
+    BAIL_OUT_IF (FAILED (hr), S_OK);
+
+    action.isSavedFileOffered = true;
+    m_paneCommands.RunAction (action);
 
 Error:
     return;
@@ -422,7 +580,10 @@ Error:
 
 bool TracePaneController::AddMenuItems (DxuiListView * list, int row, PaneMenuItems & items)
 {
-    std::optional<Word>  pc;
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    bool                          isPaused = snapshot != nullptr && snapshot->isPaused;
+    std::optional<Word>           pc;
+    std::optional<uint64_t>       cycle;
 
 
 
@@ -436,6 +597,15 @@ bool TracePaneController::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
     if (pc.has_value())
     {
         PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *pc, items);
+    }
+
+    //  The marks HISTORY SAVE ... MARKS saves between.
+    cycle = m_model->GetRowCycle (row);
+
+    if (cycle.has_value() && isPaused)
+    {
+        items.push_back ({ L"Trace start here", [this, at = *cycle] { m_paneCommands.RunAction (SessionActions::GetHistoryMark (HistoryMark::Start, at, m_latest.GetMode())); } });
+        items.push_back ({ L"Trace end here",   [this, at = *cycle] { m_paneCommands.RunAction (SessionActions::GetHistoryMark (HistoryMark::End,   at, m_latest.GetMode())); } });
     }
 
     items.push_back ({ L"Copy", [this] { DxuiClipboard::SetText (m_paneRouting.GetOwnerHwnd(), m_list->GetSelectionText()); } });

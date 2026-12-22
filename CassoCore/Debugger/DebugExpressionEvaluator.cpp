@@ -18,22 +18,27 @@
 //  read as `<` followed by `=`. Higher precedence binds tighter; every unary
 //  operator binds tighter than any binary one.
 //
+//  `<<` and `>>` are the shifts, as in C. A comparison with a low or high
+//  byte takes a space: `A < <ADDR`.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBinaryOperators[18] =
+const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBinaryOperators[20] =
 {
-    { "//", ExpressionOperator::Divide,         9 },
+    { "<<", ExpressionOperator::ShiftLeft,      8 },
+    { ">>", ExpressionOperator::ShiftRight,     8 },
+    { "//", ExpressionOperator::Divide,         10 },
     { "<=", ExpressionOperator::LessOrEqual,    7 },
     { ">=", ExpressionOperator::GreaterOrEqual, 7 },
     { "==", ExpressionOperator::Equal,          6 },
     { "!=", ExpressionOperator::NotEqual,       6 },
     { "&&", ExpressionOperator::LogicalAnd,     2 },
     { "||", ExpressionOperator::LogicalOr,      1 },
-    { "*",  ExpressionOperator::Multiply,       9 },
-    { "/",  ExpressionOperator::Divide,         9 },
-    { "%",  ExpressionOperator::Modulo,         9 },
-    { "+",  ExpressionOperator::Add,            8 },
-    { "-",  ExpressionOperator::Subtract,       8 },
+    { "*",  ExpressionOperator::Multiply,       10 },
+    { "/",  ExpressionOperator::Divide,         10 },
+    { "%",  ExpressionOperator::Modulo,         10 },
+    { "+",  ExpressionOperator::Add,            9 },
+    { "-",  ExpressionOperator::Subtract,       9 },
     { "<",  ExpressionOperator::Less,           7 },
     { ">",  ExpressionOperator::Greater,        7 },
     { "=",  ExpressionOperator::Equal,          6 },
@@ -46,14 +51,14 @@ const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kBi
 //  value.
 const DebugExpressionEvaluator::OperatorSpelling DebugExpressionEvaluator::s_kUnaryOperators[8] =
 {
-    { "-",  ExpressionOperator::Negate,         10 },
-    { "+",  ExpressionOperator::Identity,       10 },
-    { "&",  ExpressionOperator::Identity,       10 },
-    { "!",  ExpressionOperator::LogicalNot,     10 },
-    { "~",  ExpressionOperator::Complement,     10 },
-    { "<",  ExpressionOperator::LowByte,        10 },
-    { ">",  ExpressionOperator::HighByte,       10 },
-    { "*",  ExpressionOperator::Dereference,    10 },
+    { "-",  ExpressionOperator::Negate,         11 },
+    { "+",  ExpressionOperator::Identity,       11 },
+    { "&",  ExpressionOperator::Identity,       11 },
+    { "!",  ExpressionOperator::LogicalNot,     11 },
+    { "~",  ExpressionOperator::Complement,     11 },
+    { "<",  ExpressionOperator::LowByte,        11 },
+    { ">",  ExpressionOperator::HighByte,       11 },
+    { "*",  ExpressionOperator::Dereference,    11 },
 };
 
 
@@ -441,6 +446,9 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return true;
     }
 
+    //  # marks hex only in AppleWin's syntax.
+    lead = (lead == '#' && syntax != NumberSyntax::AppleWin) ? '\0' : lead;
+
     if (lead == '$' || lead == '#')
     {
         ++pos;
@@ -471,7 +479,7 @@ bool DebugExpressionEvaluator::TryReadOperand (
         return isNumber;
     }
 
-    if (upper.size() > 2 && (upper.starts_with ("0N") || (syntax == NumberSyntax::WinDbg && upper.starts_with ("0X"))))
+    if (upper.size() > 2 && (upper.starts_with ("0N") || upper.starts_with ("0X")))
     {
         isNumber = TryParseNumber (word.substr (2), upper[1] == 'N' ? 10 : 16, token.value);
 
@@ -540,6 +548,12 @@ size_t DebugExpressionEvaluator::FindWidthSuffix (const std::string & text, size
     }
 
     last = (char) tolower ((unsigned char) text[end - 1]);
+
+    //  P.B is the Break flag, not the byte at P.
+    if (last == 'b' && end - start == kSuffixLength + 1 && tolower ((unsigned char) text[start]) == 'p')
+    {
+        return std::string::npos;
+    }
 
     return (last == 'b' || last == 'w' || last == 's') ? end - kSuffixLength : std::string::npos;
 }
@@ -668,15 +682,32 @@ bool DebugExpressionEvaluator::TryParseNumber (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugExpressionEvaluator::IsRegisterLetter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugExpressionEvaluator::IsRegisterLetter (const std::string & name)
+{
+    static constexpr const char  * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+
+
+
+    return std::ranges::any_of (kRegisters, [&name] (const char * each) { return _stricmp (each, name.c_str()) == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugExpressionEvaluator::IsRegisterName
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 {
-    return upperName == "A" || upperName == "X" || upperName == "Y" ||
-           upperName == "P" || upperName == "S" || upperName == "PC" ||
-           IsSoftRegisterName (upperName);
+    return IsRegisterLetter (upperName) || IsSoftRegisterName (upperName);
 }
 
 
@@ -1147,6 +1178,8 @@ bool DebugExpressionEvaluator::TryApplyBinary (
     case ExpressionOperator::NotEqual:       wide = lhs != rhs;           break;
     case ExpressionOperator::LogicalAnd:     wide = lhs && rhs;           break;
     case ExpressionOperator::LogicalOr:      wide = lhs || rhs;           break;
+    case ExpressionOperator::ShiftLeft:      wide = (rhs >= 0 && rhs < kShiftBits) ? (int64_t) lhs * ((int64_t) 1 << rhs) : (lhs == 0 ? 0 : INT64_MAX);  break;
+    case ExpressionOperator::ShiftRight:     wide = (rhs >= 0) ? (int64_t) (lhs >> (std::min) (rhs, kShiftBits - 1)) : INT64_MAX;                    break;
     default:                                 wide = 0;                    break;
     }
 

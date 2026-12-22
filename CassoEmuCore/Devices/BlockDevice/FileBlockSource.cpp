@@ -54,6 +54,35 @@ HRESULT FileBlockSource::ReadBlock (uint32_t block, std::span<Byte> outBytes)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FileBlockSource::ReadAttachedBlock
+//
+//  A written block's content from before its first write; any other block
+//  from the file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT FileBlockSource::ReadAttachedBlock (uint32_t block, std::span<Byte> outBytes)
+{
+    auto  original = m_original.find (block);
+
+
+
+    if (original == m_original.end())
+    {
+        return m_file->GetStore().ReadBlocks (block, 1, outBytes);
+    }
+
+    std::copy (original->second.begin(), original->second.end(), outBytes.begin());
+
+    return S_OK;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FileBlockSource::WriteBlock
 //
 //  The block's content before its first write is read first, for a state

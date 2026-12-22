@@ -1,5 +1,9 @@
 #include "Pch.h"
 
+#include "MockDxuiPainter.h"
+#include "MockDxuiTextRenderer.h"
+#include "MockDxuiTheme.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -159,6 +163,40 @@ public:
         Assert::IsTrue   (list.HasTextSelection());
         Assert::IsFalse  (list.IsCellTextSelected (1, 0), L"the first column is not selected");
         Assert::IsTrue   (list.GetSelectionText().starts_with (L"0400\r\n"), list.GetSelectionText().c_str());
+    }
+
+
+    //  A point is matched to a character by the widths the text is drawn at.
+    TEST_METHOD (APointFindsItsCharacterInTheMetricsTheTextIsDrawnIn)
+    {
+        for (bool isGdi : { false, true })
+        {
+            constexpr float       kGdiGlyphPx = 14.0f;
+            constexpr float       kGlyphPx    = 7.0f;
+            DxuiListView          list;
+            MockDxuiPainter       painter;
+            MockDxuiTextRenderer  text;
+            MockDxuiTheme         theme;
+            RECT                  cell        = {};
+            float                 advance     = isGdi ? kGdiGlyphPx : kGlyphPx;
+            POINT                 end         = {};
+
+
+
+            text.SetGdiGlyphWidth  (kGdiGlyphPx);
+            list.SetGdiTextMetrics (isGdi);
+            ConfigureList (list);
+            static_cast<IDxuiControl &> (list).Paint (painter, text, theme);
+
+            Assert::IsTrue (list.GetCellTextRectPx (0, 1, cell));
+            end = POINT { cell.left + (int) (advance * 3.25f), (cell.top + cell.bottom) / 2 };
+
+            Send (list, DxuiMouseEventKind::Down, POINT { cell.left + 1, end.y });
+            Send (list, DxuiMouseEventKind::Move, end);
+            Send (list, DxuiMouseEventKind::Up,   end);
+
+            Assert::AreEqual (std::wstring (L"$04"), list.GetSelectionText(), isGdi ? L"GDI" : L"DirectWrite");
+        }
     }
 
 

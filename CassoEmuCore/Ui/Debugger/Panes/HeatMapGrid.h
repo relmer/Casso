@@ -30,6 +30,7 @@ public:
     static constexpr float  kLabelLine      = 1.4f;    // a row label's line, in its font's sizes
     static constexpr int    kScrollbarDip   = 10;
     static constexpr int    kMaxCellPx      = 64;
+    static constexpr float  kZoomPerNotch   = 1.5f;    // a wheel notch or a zoom key's step
     static constexpr int    kHeaderDip      = 20;
     static constexpr int    kSectionPadDip  = 7;
 
@@ -75,7 +76,7 @@ public:
     void   ZoomTo              (int cellPx);
     void   ApplyCellPx         (int cellPx, POINT point);
     void   ResetZoom           ();
-    void   ShowAddress         (Word address);
+    bool   ShowAddress         (Word address);
     void   ScrollBy            (int dy);
     void   ScrollToPlace       (const HeatMapBands::Place & place);
 
@@ -90,12 +91,23 @@ public:
     void                                        SetHoverPlace (const std::optional<HeatMapBands::Place> & hover) { m_hover = hover; }
     std::optional<Word>                         GetHover      () const;
 
+    //  At another zoom, in the pane the map is laid out in now: the widest
+    //  cell in the range or section that contains an address, and the cells
+    //  in a view of the map's area.
+    long                                GetCellWidthAt   (int cellPx, Word address) const;
+    long                                GetCellsInViewAt (int cellPx) const;
+
     std::optional<HeatMapBands::Place>  GetPlaceAt     (POINT point) const;
     RECT                                GetPlaceRect   (const HeatMapBands::Place & place) const;
     RECT                                GetCellRect    (Word address) const;
-    std::optional<Word>                 GetAddressAt   (POINT point) const;
-    bool                                IsOverMap      (POINT point) const;
-    void                                ForEachVisible (const std::function<void (const HeatMapBands::Place &, Word)> & visit) const;
+
+    //  The outline of the first labeled section whole in the map's area, its
+    //  label's room above the cells included; else the first in part; empty
+    //  where no section is in view.
+    RECT                                GetSectionRectInView () const;
+    std::optional<Word>                 GetAddressAt         (POINT point) const;
+    bool                                IsOverMap            (POINT point) const;
+    void                                ForEachVisible       (const std::function<void (const HeatMapBands::Place &, Word)> & visit) const;
 
     //  Where a column starts within a band's row, and the column a distance
     //  into the row falls in.
@@ -103,9 +115,25 @@ public:
     long                   GetColumnAt         (const HeatMapBands::Placed & placed, long x) const;
 
 private:
-    static constexpr int    kGutterDip      = 44;      // the row labels' column, until a paint measures them
-    static constexpr int    kDefaultCellDip = 3;
+    static constexpr int    kGutterDip        = 44;      // the row labels' column, until a paint measures them
+    static constexpr int    kDefaultCellDip   = 3;
+    static constexpr int    kSectionAfterDip  = 10;      // the room after a section's rows
+    static constexpr int    kSectionHeaderDip = 16;      // a section's header
 
+    //  The map's area and a row at a pitch, and each band placed in it.
+    struct RowFit
+    {
+        long                               left     = 0;
+        long                               top      = 0;
+        long                               width    = 0;
+        long                               height   = 0;
+        long                               contentH = 0;
+        int                                columns  = 1;
+        bool                               hasVert  = false;
+        std::vector<HeatMapBands::Placed>  placed;
+    };
+
+    RowFit                 FitRow              (long pitch) const;
     void                   FitRanges           ();
     int                    ComputeFitCellPx    ();
     void                   RescaleForDpi       (const RECT & boundsPx, const DxuiDpiScaler & scaler);

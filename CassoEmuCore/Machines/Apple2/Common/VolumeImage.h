@@ -147,6 +147,10 @@ public:
                                       vector<Byte>        & outFileBytes,
                                       std::string         & outRefusalReason);
 
+    //  Where a write-protected image file has its flag, such as "the flag in
+    //  its WOZ file", for a message. Empty for a file that isn't protected.
+    static std::string  GetWriteProtectFlag (const vector<Byte> & fileBytes);
+
     //  Tracks whose sectors differ between two buffers of the same volume.
     //  Ascending, and empty when the two agree.
     static void     CollectChangedTracks (const vector<Byte> & priorSectors,

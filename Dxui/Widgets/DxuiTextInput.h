@@ -57,7 +57,8 @@ public:
 
     //  The clipboard's text is pasted through this. Line breaks and tabs
     //  become spaces, unless SetPasteKeepsBreaks (true) was called; then they
-    //  are inserted as pasted, for the owner to report.
+    //  are inserted as pasted, for the owner to report, and a paste with a
+    //  line break is inserted whole, whatever the maximum length.
     void  PasteText           (std::wstring ins);
     void  SetPasteKeepsBreaks (bool keeps)            { m_pasteKeepsBreaks = keeps; }
 
@@ -78,6 +79,11 @@ public:
     void  SetTheme              (const IDxuiTheme * theme)    { m_theme = theme; }
     void  SetOnChange           (ChangeFn fn)                 { m_change = std::move (fn); }
     void  SetHwnd               (HWND hwnd)                   { m_hwnd = hwnd; }
+
+    //  Draws the field's edge in the theme's error color, for text the
+    //  host can't use.
+    void  SetError (bool error)                        { m_hasError = error; }
+    bool  HasError () const                            { return m_hasError; }
 
     //  Called when the focus moves off the field.
     void  SetOnFocusLost (std::function<void()> fn)   { m_focusLost = std::move (fn); }
@@ -168,7 +174,7 @@ public:
     const wchar_t      * GetFace           () const;
     bool                 IsFocused         () const { return m_focused; }
     bool                 IsEnabled         () const { return m_enabled; }
-    void                 ClearSelection    () { m_anchor = m_caret; }
+    void                 ClearSelection    () { m_anchor = m_caret; ResetBlink(); }
     size_t               GetCaret          () const { return m_caret; }
     size_t               GetSelectionStart () const { return std::min (m_caret, m_anchor); }
     size_t               GetSelectionEnd   () const { return std::max (m_caret, m_anchor); }
@@ -279,6 +285,7 @@ private:
     size_t                    m_anchor            = 0;
     bool                      m_focused           = false;
     bool                      m_enabled           = true;
+    bool                      m_hasError          = false;
     bool                      m_hover             = false;
     bool                      m_dragging          = false;
     bool                      m_chromeless        = false;

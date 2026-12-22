@@ -107,6 +107,8 @@ static constexpr LPCWSTR s_kpszMdl2Code            = L"\xE943";       // U+E943 
 static constexpr LPCWSTR s_kpszMdl2Tag             = L"\xE8EC";       // U+E8EC Tag (a label tag)
 static constexpr LPCWSTR s_kpszMdl2Contrast        = L"\xE7A1";       // U+E7A1 Contrast (a half-filled circle)
 static constexpr LPCWSTR s_kpszMdl2Preview   = L"\xE8A1";       // U+E8A1 Segoe MDL2 PreviewLink
+static constexpr LPCWSTR s_kpszMdl2Print     = L"\xE749";       // U+E749 Segoe MDL2 Print (a printer)
+static constexpr LPCWSTR s_kpszMdl2Page      = L"\xE7C3";       // U+E7C3 Segoe MDL2 Page (a sheet of paper)
 static constexpr LPCWSTR s_kpszMdl2Search = L"\xE721";       // U+E721 Segoe MDL2 Search (magnifying glass)
 
 // Xbox controller inputs, as Segoe MDL2 Assets draws them.
@@ -129,7 +131,6 @@ static constexpr LPCWSTR s_kpszMdl2CheckboxComposite = L"\xE73A";  // U+E73A Seg
 static constexpr LPCWSTR s_kpszMdl2Checkbox    = L"\xE739";   // U+E739 Segoe MDL2 Checkbox (an empty box)
 static constexpr LPCWSTR s_kpszMdl2Undo        = L"\xE7A7";   // U+E7A7 Segoe MDL2 Undo
 static constexpr LPCWSTR s_kpszMdl2Redo        = L"\xE7A6";   // U+E7A6 Segoe MDL2 Redo
-static constexpr LPCWSTR s_kpszMdl2Page        = L"\xE8A5";   // U+E8A5 Segoe MDL2 Document (a page)
 static constexpr LPCWSTR s_kpszMdl2ViewAll     = L"\xE80A";   // U+E80A Segoe MDL2 ViewAll (a grid)
 static constexpr LPCWSTR s_kpszMdl2Export      = L"\xEDE1";   // U+EDE1 Segoe MDL2 Export (arrow out of a bar)
 static constexpr LPCWSTR s_kpszMdl2Import      = L"\xE8B5";   // U+E8B5 Segoe MDL2 Import (arrow into a bar)

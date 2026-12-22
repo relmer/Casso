@@ -80,6 +80,11 @@ public:
     void                      SetSharing      (bool isSharing) { m_isSharing = isSharing; }
     bool                      IsSharing       () const { return m_isSharing; }
 
+    //  Whether the save is a keyframe's: a sharing save, or one compared with
+    //  a keyframe, whose bytes must match it with nothing shared.
+    void                      SetKeyframe     (bool isKeyframe) { m_isKeyframe = isKeyframe; }
+    bool                      IsKeyframe      () const { return m_isKeyframe || m_isSharing; }
+
     void                      FlattenInto     (std::vector<Byte> & outBytes) const;
     static void               Flatten         (const std::vector<Byte> & own, const std::vector<StateSegment> & segments, std::vector<Byte> & outBytes);
 
@@ -135,4 +140,5 @@ private:
     size_t                     m_size        = 0;       // bytes of m_bytes the stream holds
     size_t                     m_sharedBytes = 0;
     bool                       m_isSharing   = false;
+    bool                       m_isKeyframe  = false;
 };

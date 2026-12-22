@@ -3,6 +3,7 @@
 #include "Widgets/DxuiWalkthrough.h"
 #include "Core/DxuiDpiScaler.h"
 #include "Core/DxuiEvents.h"
+#include "Core/DxuiPointerPath.h"
 #include "Render/IDxuiPainter.h"
 #include "Render/IDxuiTextRenderer.h"
 #include "Theme/DxuiTheme.h"
@@ -66,6 +67,7 @@ void DxuiWalkthrough::Open (std::vector<DxuiWalkthroughStep> steps)
         m_steps  = std::move (steps);
         m_isOpen = true;
         m_step   = 0;
+        m_focus  = DxuiWalkthroughButton::None;
 
         NotifyStep();
     }
@@ -193,15 +195,41 @@ void DxuiWalkthrough::Finish (bool atLastStep)
 //  DxuiWalkthrough::NotifyStep
 //
 //  Calls the step handler with the current step's area, or with kNoArea
-//  once the walkthrough is closed.
+//  once the walkthrough is closed. A focused button the new step doesn't
+//  have, such as Back on the first, loses the focus, so Enter steps on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DxuiWalkthrough::NotifyStep()
 {
+    if (!IsKeyButton (m_focus))
+    {
+        m_focus = DxuiWalkthroughButton::None;
+    }
+
     if (m_onStep)
     {
         m_onStep (m_isOpen ? GetArea() : DxuiWalkthroughStep::kNoArea);
+    }
+
+    NotifyChange();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::NotifyChange
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWalkthrough::NotifyChange()
+{
+    if (m_onChange)
+    {
+        m_onChange();
     }
 }
 
@@ -269,7 +297,7 @@ void DxuiWalkthrough::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         PaintCard (text, theme, scaler, windowPx);
 
         m_next.SetLabel   (!step.nextLabel.empty() ? step.nextLabel : IsLastStep() ? std::wstring (L"Done") : std::wstring (L"Next"));
-        m_close.SetLabel  (!step.closeLabel.empty() ? step.closeLabel : std::wstring (L"Close"));
+        m_close.SetLabel  (GetCloseLabel (step));
         m_back.SetEnabled (m_step > 0);
         m_next.SetVariant (m_isBusy ? DxuiButton::Variant::Default : DxuiButton::Variant::Primary);
 
@@ -277,6 +305,14 @@ void DxuiWalkthrough::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
         m_back.Layout  (m_backPx,  scaler);
         m_next.Layout  (m_nextPx,  scaler);
         m_later.Layout (m_laterPx, scaler);
+
+        for (DxuiWalkthroughButton kind : { DxuiWalkthroughButton::Close, DxuiWalkthroughButton::Later, DxuiWalkthroughButton::Back, DxuiWalkthroughButton::Next })
+        {
+            DxuiButton  * button = GetButton (kind);
+
+            button->SetFocusCueVisible (true);
+            button->SetFocused         (kind == m_focus && IsKeyButton (kind));
+        }
 
         painter.FlushLayer();
 
@@ -309,7 +345,8 @@ void DxuiWalkthrough::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 //  DxuiWalkthrough::PaintCard
 //
 //  The window dimmed in four bands around the area, an outline around it,
-//  then the card: the title, the step count, and the text. Close, Remind me
+//  then the card: the title, the step count, the text, and the step's
+//  picture under the text if it has one. Close, Remind me
 //  later, Back, and Next go along the bottom, in the rectangles GetButtonRect returns. Drawn
 //  with the text renderer's FillRect and DrawString, which draw in order
 //  with the window's text, so the dimming covers that text too.
@@ -331,6 +368,7 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
     float                        iconW   = step.icon && !step.icon->bgraPremul.empty() ? scaler.ToPxf (s_kIconDip) + pad : 0.0f;
     float                        bodyW   = 0.0f;
     float                        bodyH   = 0.0f;
+    float                        picture = step.paintPicture ? scaler.ToPxf (step.pictureHeightDip) : 0.0f;
     float                        line    = scaler.ToPxf (s_kOutlineDip);
     int                          first   = (!m_steps.empty() && m_steps[0].isIntro) ? 1 : 0;
     std::wstring                 count   = step.isIntro ? std::wstring() : std::format (L"{} of {}", m_step + 1 - first, m_steps.size() - first);
@@ -386,7 +424,7 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
         target = m_tipFn (GetArea());
     }
 
-    card = PlaceCard (windowPx, hasArea ? areaPx : RECT {}, static_cast<int> (width + iconW), static_cast<int> (pad * 3 + std::max (titleH + bodyH, iconW - pad) + scaler.ToPxf (s_kSpaceDip) + buttonH), static_cast<int> (scaler.ToPxf (s_kGapDip)),
+    card = PlaceCard (windowPx, hasArea ? areaPx : RECT {}, static_cast<int> (width + iconW), static_cast<int> (pad * 3 + std::max (titleH + bodyH + (picture > 0.0f ? pad + picture : 0.0f), iconW - pad) + scaler.ToPxf (s_kSpaceDip) + buttonH), static_cast<int> (scaler.ToPxf (s_kGapDip)),
                       IsRectEmpty (&target) ? &areaPx : &target);
 
     text.FillRect (static_cast<float> (card.left), static_cast<float> (card.top), static_cast<float> (card.right - card.left), static_cast<float> (card.bottom - card.top),
@@ -423,9 +461,15 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
     text.DrawString (step.body.c_str(), x, y + titleH, width - 2 * pad, bodyH + pad, theme.Foreground(), scaler.ToPxf (s_kBodyDip), DxuiTheme::kBodyFace,
                      DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, true);
 
+    if (picture > 0.0f)
+    {
+        step.paintPicture (text, theme, scaler, RECT { static_cast<LONG> (x), static_cast<LONG> (y + titleH + bodyH + pad),
+                                                       static_cast<LONG> (x + width - 2 * pad), static_cast<LONG> (y + titleH + bodyH + pad + picture) });
+    }
+
     x         = card.left + pad;
     y         = card.bottom - pad - buttonH;
-    m_closePx = { static_cast<LONG> (x), static_cast<LONG> (y), static_cast<LONG> (x + buttonW), static_cast<LONG> (y + buttonH) };
+    m_closePx = { static_cast<LONG> (x), static_cast<LONG> (y), static_cast<LONG> (x + (step.closeLabel.empty() && HasLater() ? laterW : buttonW)), static_cast<LONG> (y + buttonH) };
     m_nextPx  = { static_cast<LONG> (card.right - pad - (step.nextLabel.empty() ? buttonW : laterW)), static_cast<LONG> (y), static_cast<LONG> (card.right - pad), static_cast<LONG> (y + buttonH) };
     m_backPx  = { static_cast<LONG> (m_nextPx.left - pad / 2 - buttonW), static_cast<LONG> (y), static_cast<LONG> (m_nextPx.left - pad / 2), static_cast<LONG> (y + buttonH) };
     m_laterPx = {};
@@ -434,6 +478,26 @@ void DxuiWalkthrough::PaintCard (IDxuiTextRenderer & text, const IDxuiTheme & th
     {
         m_laterPx = { static_cast<LONG> (m_closePx.right + pad / 2), static_cast<LONG> (y), static_cast<LONG> (m_closePx.right + pad / 2 + laterW), static_cast<LONG> (y + buttonH) };
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::GetCloseLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiWalkthrough::GetCloseLabel (const DxuiWalkthroughStep & step) const
+{
+    if (!step.closeLabel.empty())
+    {
+        return step.closeLabel;
+    }
+
+    return HasLater() ? std::wstring (L"Don't show again") : std::wstring (L"Close");
 }
 
 
@@ -582,26 +646,36 @@ DxuiWalkthroughButton DxuiWalkthrough::HitTest (POINT pointPx) const
 //  DxuiWalkthrough::OnMouse
 //
 //  While the walkthrough is open, mouse events go to its buttons and to no
-//  other control.
+//  other control. A busy walkthrough takes them and does nothing with them.
+//  The pointer leaving the window is a move outside every button, which
+//  ends their hover.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWalkthrough::OnMouse (const DxuiMouseEvent & ev)
 {
-    bool  isHandled = m_isOpen;
+    bool            isHandled = m_isOpen;
+    DxuiMouseEvent  buttonEv  = ev;
 
 
 
-    if (isHandled)
+    if (ev.kind == DxuiMouseEventKind::Leave)
+    {
+        buttonEv.kind        = DxuiMouseEventKind::Move;
+        buttonEv.button      = DxuiMouseButton::None;
+        buttonEv.positionDip = { DxuiPointerPath::kNowherePx, DxuiPointerPath::kNowherePx };
+    }
+
+    if (isHandled && !m_isBusy)
     {
         for (DxuiButton * button : { &m_close, &m_back, &m_next })
         {
-            button->OnMouse (ev);
+            button->OnMouse (buttonEv);
         }
 
         if (HasLater())
         {
-            m_later.OnMouse (ev);
+            m_later.OnMouse (buttonEv);
         }
     }
 
@@ -617,29 +691,190 @@ bool DxuiWalkthrough::OnMouse (const DxuiMouseEvent & ev)
 //  DxuiWalkthrough::OnKey
 //
 //  While the walkthrough is open: Escape closes it, Left steps back, and
-//  Right or Enter steps on. It takes every key.
+//  Right steps on. Tab and Shift+Tab move the focus between the buttons,
+//  Space presses the focused one, and Enter presses the focused one or,
+//  with none focused, steps on. It takes every key.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DxuiWalkthrough::OnKey (const DxuiKeyEvent & ev)
 {
     bool  isHandled = m_isOpen;
+    bool  isDown    = ev.kind == DxuiKeyEventKind::Down;
 
 
 
-    if (isHandled && ev.kind == DxuiKeyEventKind::Down)
+    if (isHandled && m_isBusy)
+    {
+        isHandled = OnBusyKey (ev);
+    }
+    else if (isHandled && isDown && (ev.vk == VK_SPACE || ev.vk == VK_RETURN) && IsKeyButton (m_focus))
+    {
+        Press (m_focus);
+    }
+    else if (isHandled && isDown)
     {
         switch (ev.vk)
         {
-            case VK_ESCAPE: Close(); break;
-            case VK_LEFT:   Back();  break;
+            case VK_ESCAPE: Close();               break;
+            case VK_LEFT:   Back();                break;
+            case VK_TAB:    MoveFocus (!ev.shift); break;
             case VK_RIGHT:
-            case VK_RETURN: Next();  break;
-            default:                 break;
+            case VK_RETURN: Next();                break;
+            default:                               break;
         }
     }
 
     return isHandled;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::OnBusyKey
+//
+//  While the host demonstrates a step, Escape closes the walkthrough and
+//  every other key is taken and ignored.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWalkthrough::OnBusyKey (const DxuiKeyEvent & ev)
+{
+    if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_ESCAPE)
+    {
+        Close();
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::IsKeyButton
+//
+//  Whether the button is on the card and can be pressed, so Tab can move
+//  the focus to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiWalkthrough::IsKeyButton (DxuiWalkthroughButton button) const
+{
+    bool  isOnCard = m_isOpen && !m_isCardHidden && !m_steps.empty();
+    bool  isKey    = false;
+
+
+
+    switch (button)
+    {
+        case DxuiWalkthroughButton::Close: isKey = isOnCard;                                                    break;
+        case DxuiWalkthroughButton::Later: isKey = isOnCard && HasLater();                                      break;
+        case DxuiWalkthroughButton::Back:  isKey = isOnCard && m_step > 0 && !m_steps[m_step].isIntro;          break;
+        case DxuiWalkthroughButton::Next:  isKey = isOnCard;                                                    break;
+        case DxuiWalkthroughButton::None:                                                                       break;
+    }
+
+    return isKey;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::MoveFocus
+//
+//  To the next button Tab can move the focus to, left to right along the
+//  card, wrapping at either end. With no button focused, forward starts at
+//  the first and back at the last.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWalkthrough::MoveFocus (bool forward)
+{
+    static constexpr DxuiWalkthroughButton  s_kOrder[] = { DxuiWalkthroughButton::Close, DxuiWalkthroughButton::Later, DxuiWalkthroughButton::Back, DxuiWalkthroughButton::Next };
+    static constexpr int                    s_kCount   = static_cast<int> (std::size (s_kOrder));
+    int                                     at         = forward ? -1 : s_kCount;
+    int                                     step       = forward ? 1 : -1;
+
+
+
+    for (int i = 0; i < s_kCount; i++)
+    {
+        if (s_kOrder[i] == m_focus && IsKeyButton (m_focus))
+        {
+            at = i;
+        }
+    }
+
+    for (int n = 0; n < s_kCount; n++)
+    {
+        at = (at + step + s_kCount) % s_kCount;
+
+        if (IsKeyButton (s_kOrder[at]))
+        {
+            m_focus = s_kOrder[at];
+            NotifyChange();
+            break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::Press
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiWalkthrough::Press (DxuiWalkthroughButton button)
+{
+    switch (button)
+    {
+        case DxuiWalkthroughButton::Close: Close(); break;
+        case DxuiWalkthroughButton::Later: Later(); break;
+        case DxuiWalkthroughButton::Back:  Back();  break;
+        case DxuiWalkthroughButton::Next:  Next();  break;
+        case DxuiWalkthroughButton::None:           break;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiWalkthrough::GetButton
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiButton * DxuiWalkthrough::GetButton (DxuiWalkthroughButton button)
+{
+    DxuiButton  * found = &m_next;
+
+
+
+    switch (button)
+    {
+        case DxuiWalkthroughButton::Close: found = &m_close; break;
+        case DxuiWalkthroughButton::Later: found = &m_later; break;
+        case DxuiWalkthroughButton::Back:  found = &m_back;  break;
+        case DxuiWalkthroughButton::Next:
+        case DxuiWalkthroughButton::None:                    break;
+    }
+
+    return found;
 }
 
 

@@ -328,7 +328,15 @@ namespace DebuggerTests
             Assert::AreEqual ((size_t) 2,           window.GetMemoryGroup().GetHistory().size());
             Assert::AreEqual (std::wstring (L"0300"), window.GetMemoryGroup().GetHistory()[0], L"the newest first");
             Assert::AreEqual (std::wstring (L"PC"),   window.GetMemoryGroup().GetHistory()[1]);
-            Assert::AreEqual ((size_t) 1,           host.goTos.size(), L"PC still goes through the host, as the Go to box did");
+            Assert::AreEqual ((size_t) 1,           host.goTos.size(), L"PC goes through the host");
+
+            for (const wchar_t * text : { L"FADD", L"FAC", L"ACC", L"$FADD", L"0FAC" })
+            {
+                window.GetMemoryGroup().GetBox()->SetText (text);
+                window.GetMemoryGroup().SubmitBox();
+            }
+
+            Assert::IsTrue (host.goTos == std::vector<std::string> { "PC", "FADD", "FAC", "ACC" }, L"a word that can be a symbol goes through the host");
         }
 
 

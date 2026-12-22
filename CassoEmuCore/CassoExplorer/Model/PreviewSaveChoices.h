@@ -48,6 +48,14 @@ public:
     //  end in CR LF.
     static std::wstring  GetViewText (const PreviewContent & preview);
 
+    //  Whether GetViewText returns any text, without building it: a check
+    //  for each toolbar paint, where the whole text of a large file is too
+    //  slow to build.
+    static bool  HasViewText (const PreviewContent & preview);
+
     static constexpr size_t           kHexBytesPerLine = 16;
     static constexpr const wchar_t *  kLineEnd         = L"\r\n";
+
+private:
+    static bool  HasFlatParagraph (const Paragraph & paragraph);
 };

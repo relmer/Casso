@@ -11,6 +11,26 @@ class Microcode;
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CpuTraceStep
+//
+//  One traced instruction: its address, its opcode and the stack pointer
+//  before it ran.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct CpuTraceStep
+{
+    Word  pc     = 0;
+    Byte  opcode = 0;
+    Byte  sp     = 0;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CpuTrace
 //
 //  A circular trace of the instructions a CPU ran, for post-mortem
@@ -121,6 +141,7 @@ public:
     size_t    GetSize     () const;
     bool      TryGetEntry (size_t index, Entry & entry) const;
     void      GetPcs      (std::vector<Word> & outPcs) const;
+    void      GetSteps    (std::vector<CpuTraceStep> & outSteps) const;
 
     // Writes the ring to a text file, oldest first. onProgress (may be
     // empty) is called periodically with (entriesWritten, totalEntries) so a

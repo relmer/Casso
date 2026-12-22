@@ -22,13 +22,17 @@ class StateWriter;
 //      0  0   the data register: the last byte read off the disk, $FF
 //             with the drive not enabled
 //      0  1   status: bit 7 the selected drive's sense line, bit 5 the
-//             enable switch, bits 4-0 the mode
+//             enable, bits 4-0 the mode
 //      1  0   write handshake: bit 7 the write buffer empty, bit 6 no
 //             underrun
 //
 //  A write with Q6 and Q7 set goes to the mode register with the drive not
-//  enabled, and to the write buffer with it enabled. In async mode, mode bit
-//  1, reading a byte from the data register clears it.
+//  enabled, and to the write buffer with it enabled. After the enable
+//  switch goes off, the drive is enabled for 2^23 periods of the IWM's 7M
+//  clock, about 1.17 seconds, unless mode bit 2 is set. In async mode, mode
+//  bit 1, reading a byte from the data register clears it 14 clocks later,
+//  unless the next byte finishes first, and a write stops when the buffer
+//  runs dry, until Q7 goes off.
 //
 //  Bits move one drive cell at a time, at the selected drive's cell time:
 //  reading shifts each cell into a register that becomes the data byte when
@@ -123,8 +127,10 @@ public:
     HRESULT  LoadState (StateReader & reader, uint64_t nowNs);
 
 private:
-    static constexpr uint64_t  kMotorOffNs    = 1'000'000'000;
+    static constexpr uint64_t  kClockHz       = 7'159'090;
+    static constexpr uint64_t  kMotorOffNs    = (1ull << 23) * 1'000'000'000 / kClockHz;
     static constexpr uint64_t  kSyncUpdateNs  = 1'117;
+    static constexpr uint64_t  kClearNs       = 14ull * 1'000'000'000 / kClockHz;
     static constexpr size_t    kParamBytes    = 16;
     static constexpr Byte      kIsmBit        = 0x40;
     static constexpr Byte      kIsmEntry      = 0x0B;
@@ -145,8 +151,9 @@ private:
 
     IDiskDriveBus  * GetSelected      () const { return m_drives[(size_t) m_driveSelect]; }
     void             SetSwitch        (int offset, uint64_t nowNs);
-    Byte             ReadRegister     ();
+    Byte             ReadRegister     (uint64_t nowNs);
     RegisterRead     EvaluateRegister (const SwitchState & after) const;
+    void             ClearByTime      (uint64_t nowNs);
     void             WriteRegister    (Byte value);
     void             MoveCell         (uint64_t cellEndNs);
     void             UpdatePhases     ();
@@ -165,6 +172,8 @@ private:
     Byte                                  m_shift           = 0;
     bool                                  m_isUpdatePending = false;
     uint64_t                              m_updateAt        = 0;
+    bool                                  m_isClearPending  = false;
+    uint64_t                              m_clearAt         = 0;
     bool                                  m_hasFreshByte    = false;
     Byte                                  m_freshByte       = 0;
     Byte                                  m_writeBuffer     = 0;

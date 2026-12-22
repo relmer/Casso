@@ -298,6 +298,9 @@ namespace DebuggerTests
             Assert::AreEqual ((int) DebugVerb::SetSourceStepping, (int) ParseOk ("l+s").command.verb);
             Assert::AreEqual ((uint32_t) 0,                        ParseOk ("l-s").command.count);
             Assert::AreEqual ((int) DebugVerb::ShowSource,        (int) ParseOk ("lsa").command.verb);
+            Assert::IsTrue   (ParseOk ("lsa").command.isSourceList);
+            Assert::IsFalse  (ParseOk ("lsa main.s:12").command.isSourceList);
+            Assert::IsFalse  (ParseOk ("!src").command.isSourceList);
         }
 
         //  `!` reaches Casso's commands, WinDbg's own forms among them, so a
@@ -360,7 +363,25 @@ namespace DebuggerTests
         {
             Assert::IsTrue (ParseFails ("wt",           ParseStatus::NotAvailable).label.empty());
             Assert::IsTrue (ParseFails ("s -a 300 l10", ParseStatus::NotAvailable).label.empty());
-            Assert::IsTrue (ParseFails ("lsa main.s:3", ParseStatus::NotAvailable).label.empty());
+        }
+
+        TEST_METHOD (Lsa_TakesASourceLine)
+        {
+            for (const char * line : { "lsa main.s:12", "lsa `main.s:12`" })
+            {
+                DebugCommand  command = ParseOk (line).command;
+
+
+
+                Assert::AreEqual ((int) DebugVerb::ShowSource, (int) command.verb, Widen (line).c_str());
+                Assert::AreEqual (std::string ("main.s"), command.text,            Widen (line).c_str());
+                Assert::AreEqual (12u, command.count,                              Widen (line).c_str());
+            }
+
+            for (const char * line : { "lsa main.s", "lsa main.s:0", "lsa 300" })
+            {
+                (void) ParseFails (line, ParseStatus::Invalid);
+            }
         }
 
         TEST_METHOD (PrefixedLengths_AreNumbers)
@@ -370,6 +391,24 @@ namespace DebuggerTests
             Assert::AreEqual ((Word) 0x201F, ParseOk ("db 2000 L0X20").command.a2);
             ParseOk ("f 300 l0x20 00");
             ParseOk ("s 300 l0x20 00");
+        }
+
+        //  A label that starts with L is the end of the range, not a length.
+        TEST_METHOD (ALabelThatStartsWithLIsAnAddress)
+        {
+            MockExpressionContext  context;
+            WinDbgParseResult      result;
+
+
+
+            context.symbols["LEAD"] = 0x0340;
+            result = WinDbgParser::Parse ("db 300 LEAD", context);
+
+            Assert::AreEqual ((int) ParseStatus::Ok, (int) result.status, Widen (result.error).c_str());
+            Assert::AreEqual ((Word) 0x0340, result.command.a2);
+
+            result = WinDbgParser::Parse ("db 300 l20", context);
+            Assert::AreEqual ((Word) 0x031F, result.command.a2);
         }
 
         TEST_METHOD (DumpRanges_EndAtOrAfterTheirStart)

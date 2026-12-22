@@ -7,6 +7,7 @@
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/IVideoTiming.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -835,4 +836,38 @@ HRESULT AppleMouse::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleMouse::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleMouse::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  motion     { "Motion",     {} };
+    DiagnosticsGroup  interrupts { "Interrupts", {} };
+
+
+
+    motion.rows.push_back (MakeFlagRow ("Button",    m_hostButton.load (std::memory_order_acquire)));
+    motion.rows.push_back (MakeTextRow ("X to move", std::format ("{}", m_pendingX)));
+    motion.rows.push_back (MakeTextRow ("Y to move", std::format ("{}", m_pendingY)));
+    motion.rows.push_back (MakeFlagRow ("X1",        (m_mouX1 & 0x80) != 0));
+    motion.rows.push_back (MakeFlagRow ("Y1",        (m_mouY1 & 0x80) != 0));
+
+    interrupts.rows.push_back (MakeFlagRow ("X and Y on", m_xyEnabled));
+    interrupts.rows.push_back (MakeFlagRow ("VBL on",     m_vblEnabled));
+    interrupts.rows.push_back (MakeFlagRow ("X",          m_xInt));
+    interrupts.rows.push_back (MakeFlagRow ("Y",          m_yInt));
+    interrupts.rows.push_back (MakeFlagRow ("VBL",        m_vblInt));
+    interrupts.rows.push_back (MakeFlagRow ("IOU access", m_iouAccessEnabled));
+
+    snapshot.groups.push_back (std::move (motion));
+    snapshot.groups.push_back (std::move (interrupts));
 }

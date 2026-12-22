@@ -260,8 +260,28 @@ public:
 
     //  Zooms the map in all the way with an address centered and outlined, for
     //  the address box. The outline is drawn until another address replaces it.
-    void                 ShowAddress     (Word address) { m_cells.SetFound (address); m_grid.ShowAddress (address); }
+    bool                 ShowAddress     (Word address) { m_cells.SetFound (address); return m_grid.ShowAddress (address); }
     std::optional<Word>  GetShownAddress () const       { return m_cells.GetFound(); }
+
+    //  The walkthrough's zoom demonstrations. ZoomAbout zooms the map to
+    //  cellPx about an address, then scrolls it the given fraction of the way
+    //  to center the address. GetBusiestCode returns the middle of the view's
+    //  worth of memory with the most code that ran, none on a cold map.
+    //  GetBusiestData returns the data byte read and written most, outside
+    //  the I/O and slot ROM page, so its tip has a last reader and a last
+    //  writer; or else the one written most; none where no data was written.
+    //  GetCodeZoomPx returns the largest zoom, up to GetCodeZoomCapPx, that
+    //  draws instructions as text and has no room for a data byte's bits
+    //  near the address; at a display scale that draws instructions as text
+    //  only past the cap, the smallest zoom that draws them. GetCodeZoomCapPx
+    //  is one step short of the largest zoom, so more of the map fits.
+    //  GetHeatCenter returns the address at the middle of a stretch's heat.
+    void                 ZoomAbout        (Word address, int cellPx, float centering);
+    std::optional<Word>  GetBusiestCode   () const;
+    std::optional<Word>  GetBusiestData   () const;
+    int                  GetCodeZoomPx    (Word address) const;
+    static int           GetCodeZoomCapPx () { return (int) std::lround (HeatMapGrid::kMaxCellPx / HeatMapGrid::kZoomPerNotch); }
+    static long          GetHeatCenter    (const std::vector<Byte> & levels, long start, long count);
 
     //  The cell size the map starts at, which the zoom's percentage is of;
     //  the zoom widget in the map's bottom-right corner; and its tip, for a
@@ -283,6 +303,9 @@ public:
     //  The map's area within the pane: the part of the rows in view, without
     //  the scrollbar; and an address's cell within the pane, as scrolled.
     RECT                 GetMapRect  () const { return m_grid.GetMapRect(); }
+
+    //  The outline of the first labeled section in view, as scrolled.
+    RECT                 GetSectionRectInView () const { return m_grid.GetSectionRectInView(); }
 
     //  The row of views, where the window puts the strip that picks the
     //  view, Blend, the set of ranges and the bank shown; empty while it has

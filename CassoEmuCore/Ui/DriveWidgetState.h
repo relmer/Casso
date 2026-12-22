@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"    // IsMountableImageExtension
+#include "Devices/Disk/WriteProtectChange.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DamagedMountReport.h"
 #include "Devices/Disk/IDiskImage.h"        // WriteProtectInfo
@@ -308,7 +309,7 @@ inline std::wstring ComposeWriteProtectTooltip (
         return std::wstring();
     }
 
-    if (wp.imageFlag)    { causes.push_back (L"WOZ write-protect flag"); }
+    if (wp.imageFlag)    { causes.push_back (std::format (L"{} write-protect flag", WriteProtectChange::GetFlagOwner (wp.flagKind))); }
     if (wp.readOnlyFile) { causes.push_back (L"file is read-only"); }
     if (wp.noPermission) { causes.push_back (L"no write permission"); }
 

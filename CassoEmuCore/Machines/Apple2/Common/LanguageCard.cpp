@@ -6,6 +6,7 @@
 #include "Core/Prng.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -684,4 +685,28 @@ HRESULT LanguageCard::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LanguageCard::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LanguageCard::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  group { "Language Card", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("$D000 bank", IsBank2() ? "2" : "1"));
+    group.rows.push_back (MakeTextRow ("Reads",      IsReadRam() ? "RAM" : "ROM"));
+    group.rows.push_back (MakeFlagRow ("Writes RAM", IsWriteRam()));
+    group.rows.push_back (MakeTextRow ("Pre-write",  std::format ("{}", m_preWriteCount)));
+
+    snapshot.groups.push_back (std::move (group));
 }

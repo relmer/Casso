@@ -316,6 +316,163 @@ namespace DebuggerTests
 
 
 
+        //  The widest cell in the first row at a zoom, as the map lays it out.
+        static long GetWidestCell (HeatMapView & view, int cellPx)
+        {
+            long  widest = 0;
+
+
+
+            view.ZoomTo (cellPx);
+
+            for (int column = 0; column < view.GetColumns(); column++)
+            {
+                RECT  cell = view.GetCellRect ((Word) column);
+
+
+
+                widest = std::max (widest, cell.right - cell.left);
+            }
+
+            return widest;
+        }
+
+
+
+        //  At the code zoom an instruction's two lines fit, and a data byte
+        //  has no room for its bits; at every larger zoom up to the cap it
+        //  does. The map's layout is the check, at each width and scale.
+        TEST_METHOD (TheCodeZoomShowsInstructionsButNoDataBitsAtEveryWidthAndScale)
+        {
+            for (UINT dpi : { 96u, 144u, 192u })
+            {
+                for (int width : { 300, 600, 1200, 2400 })
+                {
+                    HeatMapView    view;
+                    DxuiDpiScaler  scaler;
+                    float          minFont = 0.0f;
+                    float          pad     = 0.0f;
+                    int            code    = 0;
+                    int            merge   = 0;
+                    int            highest = 0;
+                    std::wstring   where   = std::format (L"{} dpi, {} px wide", dpi, width);
+
+
+
+                    scaler.SetDpi (dpi);
+                    view.SetPalette (MakePalette());
+                    view.Layout (RECT { 0, 0, width, 900 }, scaler);
+
+                    minFont = scaler.ToPxf (HeatMapCellText::kMinDetailFontDip);
+                    pad     = scaler.ToPxf ((float) HeatMapCellText::kDetailPadDip);
+                    merge   = (int) std::ceil (minFont * HeatMapCellText::kLinePerEm * 2.0f + pad * 2.0f);
+                    highest = std::min (std::max (HeatMapView::GetCodeZoomCapPx(), merge), HeatMapGrid::kMaxCellPx);
+                    code    = view.GetCodeZoomPx (0);
+
+                    Assert::IsTrue (code >= std::min (merge, highest), (where + L": the instructions are drawn as text").c_str());
+                    Assert::IsTrue (code <= highest,                   (where + L": no larger than the cap").c_str());
+
+                    if (code > merge)
+                    {
+                        Assert::IsTrue (HeatMapCellText::GetDetail (GetWidestCell (view, code), code, minFont, minFont, pad).lines < 2, (where + L": no room for the bits").c_str());
+                    }
+
+                    for (int larger = code + 1; larger <= highest; larger++)
+                    {
+                        Assert::AreEqual (2, HeatMapCellText::GetDetail (GetWidestCell (view, larger), larger, minFont, minFont, pad).lines, (where + L": the bits fit one step further").c_str());
+                    }
+                }
+            }
+        }
+
+
+
+        //  A view's worth of memory with the most code that ran beats one
+        //  byte that ran far more often, and nothing is returned for a cold map.
+        TEST_METHOD (TheSectionInViewIsWholeInTheMap)
+        {
+            HeatMapView            view;
+            std::vector<uint16_t>  regions (HeatMapSections::kAddressCount, 1);
+            RECT                   map     = {};
+            RECT                   section = {};
+
+
+
+            Place (view);
+            view.SetRegions (regions);
+            Place (view);
+            map     = view.GetMapRect();
+            section = view.GetSectionRectInView();
+
+            Assert::IsFalse (IsRectEmpty (&section));
+            Assert::IsTrue  (section.top >= map.top && section.bottom <= map.bottom, L"the outline is on screen");
+        }
+
+
+        TEST_METHOD (TheBusiestCodeIsTheStretchWithTheMostCodeThatRan)
+        {
+            HeatMapView        view;
+            std::vector<Byte>    execute (HeatMapSections::kAddressCount, 0);
+            std::vector<Byte>    none    (HeatMapSections::kAddressCount, 0);
+            std::optional<Word>  busiest;
+
+
+
+            Place (view);
+            view.SetLevels (execute, none, none);
+
+            Assert::IsFalse (view.GetBusiestCode().has_value(), L"a cold map");
+
+            execute[0xFD1B] = 255;
+
+            for (int address = 0x6000; address < 0x6100; address++)
+            {
+                execute[address] = 10;
+            }
+
+            view.SetLevels (execute, none, none);
+            busiest = view.GetBusiestCode();
+
+            Assert::IsTrue (busiest.has_value());
+            Assert::IsTrue (*busiest >= 0x6000 && *busiest < 0x6100, L"in the stretch that ran");
+        }
+
+
+        //  The data byte read and written most, passing over code and the I/O
+        //  page; a byte only written where none was also read.
+        TEST_METHOD (TheBusiestDataIsReadAndWrittenAndNotCode)
+        {
+            HeatMapView          view;
+            std::vector<Byte>    execute (HeatMapSections::kAddressCount, 0);
+            std::vector<Byte>    read    (HeatMapSections::kAddressCount, 0);
+            std::vector<Byte>    write   (HeatMapSections::kAddressCount, 0);
+
+
+
+            Place (view);
+            view.SetLevels (execute, read, write);
+
+            Assert::IsFalse (view.GetBusiestData().has_value(), L"a cold map");
+
+            write[0x0300] = 200;
+            view.SetLevels (execute, read, write);
+
+            Assert::AreEqual ((int) 0x0300, (int) view.GetBusiestData().value_or (0), L"only written");
+
+            read[0x0006]    = 20;
+            write[0x0006]   = 20;
+            execute[0x6000] = 255;
+            read[0x6000]    = 255;
+            write[0x6000]   = 255;
+            read[0xC030]    = 255;
+            write[0xC030]   = 255;
+            view.SetLevels (execute, read, write);
+
+            Assert::AreEqual ((int) 0x0006, (int) view.GetBusiestData().value_or (0), L"read and written, not code or I/O");
+        }
+
+
+
         //  The panel grows out of the button: its bottom right is the
         //  button's, the slider's row is above the button, and Reset is on
         //  the button's row at the panel's left. The wheel over the button

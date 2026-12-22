@@ -17,7 +17,11 @@
 class FieldDialogPanel : public DxuiPanel
 {
 public:
-    void  Add      (DxuiLabel & label, IDxuiControl & field);
+    //  A row of rowDip; a row whose field is hidden doesn't take any space.
+    void  Add      (DxuiLabel & label, IDxuiControl & field, int rowDip = kRowDip);
+
+    //  A row with a button of buttonDip after its field, as a Browse button.
+    void  Add      (DxuiLabel & label, IDxuiControl & field, IDxuiControl & button, int buttonDip);
     void  SetError (DxuiLabel & error);
     void  Layout   (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
 
@@ -33,7 +37,16 @@ public:
     int  GetLabelDip () const;
 
 private:
-    std::vector<std::pair<DxuiLabel *, IDxuiControl *>>  m_rows;
-    DxuiLabel                                          * m_error       = nullptr;
-    DxuiLabel                                          * m_description = nullptr;
+    struct Row
+    {
+        DxuiLabel     * label     = nullptr;
+        IDxuiControl  * field     = nullptr;
+        int             rowDip    = kRowDip;
+        IDxuiControl  * button    = nullptr;
+        int             buttonDip = 0;
+    };
+
+    std::vector<Row>   m_rows;
+    DxuiLabel        * m_error       = nullptr;
+    DxuiLabel        * m_description = nullptr;
 };

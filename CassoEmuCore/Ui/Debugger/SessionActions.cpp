@@ -232,3 +232,24 @@ DebuggerAction SessionActions::GetSaveHistory (const std::string & path, Command
     action.command.text = line.substr (strlen (kVerb));
     return action;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SessionActions::GetHistoryMark
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction SessionActions::GetHistoryMark (HistoryMark mark, uint64_t cycle, CommandMode mode)
+{
+    DebuggerAction  action = DebuggerActions::Make (DebugVerb::MarkHistory, std::format ("HISTORY MARK {} {}", (mark == HistoryMark::Start) ? "START" : "END", cycle), mode);
+
+
+
+    action.command.historyMark = mark;
+    action.command.fromCycle   = cycle;
+    return action;
+}

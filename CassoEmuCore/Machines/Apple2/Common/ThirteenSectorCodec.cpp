@@ -7,6 +7,8 @@
 #include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/Stamp/FormatStamp.h"
 #include "Devices/Disk/Stamp/StampedTrackMarks.h"
+#include "Machines/Apple2/Common/Dos33Geometry.h"
+#include "Machines/Apple2/Common/Dos33Skeleton.h"
 #include "Machines/Apple2/Common/TrackMarks.h"
 
 
@@ -628,6 +630,154 @@ HRESULT ThirteenSectorCodec::Nibblize (const vector<Byte> & sectors, Byte volume
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::GetImageVolume
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ThirteenSectorCodec::GetImageVolume (const vector<Byte> & sectors)
+{
+    Dos33Geometry  geometry;
+    bool           isDos  = Dos33Geometry::TryDetect (sectors, geometry) && geometry.IsThirteenSector();
+    Byte           volume = isDos ? sectors[geometry.GetSectorOffset (Dos33Geometry::kVtocTrack, 0) + Dos33Skeleton::kVtocOffVolumeNumber] : (Byte) 0;
+
+
+
+    return (volume != 0 && volume != 0xFF) ? volume : NibbleFormat::kDefaultVolume;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::Serialize
+//
+//  Denibblize succeeds over damage, and a 16-sector track has no 13-sector
+//  address field, so its outcome is Unformatted. A save would write zeros for
+//  either one, so both are failures here, as Denibblizer makes them for a
+//  .dsk. A blank track saves as zeros.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT ThirteenSectorCodec::Serialize (const DiskImage & image, vector<Byte> & outSectors)
+{
+    HRESULT             hr          = S_OK;
+    FieldMarks          marks       = MakeMarks();
+    SectorDecodeReport  report;
+    bool                lostSectors = false;
+    int                 track       = 0;
+
+
+
+    Denibblize (image, outSectors, report);
+
+    lostSectors = report.HasDataLoss();
+    CBR (!lostSectors);
+
+    for (track = 0; track < kTrackCount; track++)
+    {
+        lostSectors = HasOtherData (image, track, marks);
+        CBR (!lostSectors);
+    }
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::HasOtherData
+//
+//  True for a track with a 16-sector address field, a data field that isn't
+//  paired with an address field, or a sector that would read as never written
+//  with data after its address field.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThirteenSectorCodec::HasOtherData (const DiskImage & image, int track, const FieldMarks & marks)
+{
+    int                               slot  = image.ResolveWholeTrack (track);
+    std::shared_ptr<const TrackCopy>  copy;
+    FramedTrack                       framed;
+    vector<LocatedField>              fields;
+
+
+
+    if (slot < 0)
+    {
+        return false;
+    }
+
+    copy = TrackCopy::MakeFromImage (image, slot);
+
+    LatchFramer::Frame (*copy, framed);
+    FieldLocator::Locate (framed, marks, fields);
+
+    return std::ranges::any_of (fields, [&] (const LocatedField & f)
+    {
+        bool  isSixteen = f.role == FieldRole::Address && f.kind == DiskFieldKind::Sixteen && f.isAddressChecksumGood;
+        bool  isOrphan  = f.role == FieldRole::Data && f.pairedField < 0 && f.data.isChecksumGood;
+
+        return isSixteen || isOrphan || (IsUnwrittenSector (f) && HasDataInGap (framed, fields, f));
+    });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ThirteenSectorCodec::HasDataInGap
+//
+//  Whether the nibbles from an address field to the next one are more than
+//  sync. A few that aren't $FF are left where a write began or ended.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ThirteenSectorCodec::HasDataInGap (const FramedTrack & framed, const vector<LocatedField> & fields, const LocatedField & address)
+{
+    static constexpr int   kMaxStrayNibbles = 32;
+    static constexpr Byte  kSyncNibble      = 0xFF;
+
+
+
+    int  count  = (int) framed.nibbles.size();
+    int  length = count;
+    int  stray  = 0;
+    int  i      = 0;
+
+
+
+    for (const LocatedField & f : fields)
+    {
+        int  distance = (f.firstNibble - address.firstNibble + count) % count;
+
+        if (f.role == FieldRole::Address && distance > 0)
+        {
+            length = std::min (length, distance);
+        }
+    }
+
+    for (i = address.nibbleCount; i < length; i++)
+    {
+        stray += (framed.nibbles[(size_t) ((address.firstNibble + i) % count)].value != kSyncNibble) ? 1 : 0;
+    }
+
+    return stray > kMaxStrayNibbles;
 }
 
 

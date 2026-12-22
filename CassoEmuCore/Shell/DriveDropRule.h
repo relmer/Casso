@@ -21,9 +21,13 @@ enum class DeskDriveModel;
 
 struct DriveAddress
 {
-    int   slot       = 0;
-    int   drive      = 0;
-    bool  isRecorder = false;
+    int   slot        = 0;
+    int   drive       = 0;
+    bool  isRecorder  = false;
+
+    //  A 3.5-inch drive or hard disk on a storage card in slot 6, which is
+    //  the main Disk II's slot here whichever slot that card is in.
+    bool  isCardDrive = false;
 
     bool  operator== (const DriveAddress &) const = default;
 };

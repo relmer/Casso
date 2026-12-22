@@ -297,3 +297,23 @@ void CommLogPane::MakeCells (
     out[kText].text      = FormatText (bytes);
     out[kHex].text       = FormatHex (bytes);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommLogPane::GetFilterKey
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> CommLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    switch (column)
+    {
+        case kPort:      return row.event.chip;
+        case kDirection: return (uint64_t) row.event.kind;
+        default:         return std::nullopt;
+    }
+}

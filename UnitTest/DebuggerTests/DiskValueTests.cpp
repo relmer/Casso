@@ -71,8 +71,8 @@ namespace DebuggerTests
             DebugDiskState     state;
             Disk2NibbleRecord  record;
 
-            bool                       TryGetDiskState (DebugDiskState & out) const override { out = state; return true; }
-            const Disk2NibbleRecord  * GetDiskRecord   () const override                     { return &record; }
+            bool                       TryGetDiskState (int, DebugDiskState & out) const override { out = state; return true; }
+            const Disk2NibbleRecord  * GetDiskRecord   (int) const override                     { return &record; }
 
             void AddAddressField (int drive, Byte volume, Byte track, Byte sector)
             {
@@ -100,7 +100,7 @@ namespace DebuggerTests
 
 
 
-                Assert::IsTrue (DiskValueSymbols::TryResolve (name, *this, value));
+                Assert::IsTrue (DiskValueSymbols::TryResolve (name, *this, kMainDiskBay, value));
                 return value;
             }
         };

@@ -269,11 +269,29 @@ public:
         AssertSucceeded (FullSendManifestFile::RenameCapture (io, kFolder, "0003.woz", "0003 The Witness.woz", renamed));
         Assert::IsTrue (renamed);
         Assert::IsTrue (io.Exists (folder + "0003 The Witness.woz") && !io.Exists (folder + "0003.woz"));
-        Assert::IsTrue (io.Exists (folder + "0003 The Witness.woz.reads") && !io.Exists (folder + "0003.woz.reads"));
+        Assert::IsTrue (io.Exists (folder + "0003 The Witness.reads") && !io.Exists (folder + "0003.woz.reads"), L"The older reads name takes the new form");
 
         AssertSucceeded (io.ReadAllBytes (ManifestPath(), bytes));
         AssertSucceeded (read.Parse (bytes));
         Assert::AreEqual (std::string ("0003 The Witness.woz"), read.GetRows()[2].file);
+    }
+
+
+    TEST_METHOD (RenameReads_FollowsAWozOnly)
+    {
+        FakeDiskFileIo  io;
+        std::string     folder = std::string (kFolder) + "\\";
+
+
+
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.reads", { 1 }));
+        AssertSucceeded (io.WriteAllBytes (folder + "Zork.dsk", { 2 }));
+
+        FullSendManifestFile::RenameReads (io, folder + "Zork.dsk", folder + "Zork I.dsk");
+        Assert::IsTrue (io.Exists (folder + "Zork.reads"), L"A sector image has no reads");
+
+        FullSendManifestFile::RenameReads (io, folder + "Zork.woz", folder + "Zork I.woz");
+        Assert::IsTrue (io.Exists (folder + "Zork I.reads") && !io.Exists (folder + "Zork.reads"));
     }
 
 

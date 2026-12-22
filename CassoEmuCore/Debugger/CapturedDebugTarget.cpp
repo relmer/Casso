@@ -169,3 +169,52 @@ void CapturedDebugTarget::GetTraceWindow (
         entries.push_back (capture.trace[index - capture.traceFirst]);
     }
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::GetDiskBays
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> CapturedDebugTarget::GetDiskBays() const
+{
+    std::vector<int>  bays;
+
+
+
+    for (const auto & [bay, state] : m_capture->diskStates)
+    {
+        bays.push_back (bay);
+    }
+
+    return bays;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::TryGetDiskState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CapturedDebugTarget::TryGetDiskState (int bay, DebugDiskState & state) const
+{
+    auto  found = std::ranges::find_if (m_capture->diskStates, [bay] (const std::pair<int, DebugDiskState> & entry) { return entry.first == bay; });
+
+
+
+    if (found == m_capture->diskStates.end())
+    {
+        return false;
+    }
+
+    state = found->second;
+    return true;
+}

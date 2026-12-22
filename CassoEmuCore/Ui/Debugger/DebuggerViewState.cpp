@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/CodeAnnotations.h"
+#include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/InstructionLookup.h"
 #include "Ui/Debugger/SoftRegisterRows.h"
 
@@ -117,6 +118,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.isAssembling   = session.GetInterpreter().IsAssembling();
     snapshot.stopReason     = session.GetLastStopReason();
     snapshot.stopBreakpoint = session.GetLastStopBreakpoint();
+    snapshot.stopText       = DebuggerStatusText::GetStopText (session.GetLastStopReason(), session.GetLastStopText());
     snapshot.runNotice      = session.GetRunNotice();
     snapshot.mode           = session.GetMode();
     m_commands.AddRequests (snapshot);
@@ -161,7 +163,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.beam = DebuggerViewSnapshot::BeamState { video.scanline, video.cycleInLine };
 
     BreakpointHandlers::ListAll (session, breakpoints);
-    snapshot.nextBreakpointId = session.GetNextId();
+    snapshot.nextBreakpointId   = session.GetNextId();
+    snapshot.hasUnstableOpcodes = session.GetStops().HasUnstableOpcodes();
 
     //  An RWTS or driver breakpoint is listed at the routine it resolved to.
     for (const BreakpointInfo & info : breakpoints.breakpoints)
@@ -180,9 +183,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     AddSessionStops (session, snapshot);
 
-    if (session.GetTarget().TryGetDiskState (diskState))
+    if (session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, diskState))
     {
-        snapshot.diskSlot = diskState.slot;
+        snapshot.diskSlot          = diskState.slot;
+        snapshot.hasSecondDiskCard = session.GetTarget().GetDiskBays().size() > 1;
     }
 
     //  Before the code views, which mark the line a step just ran.
@@ -572,10 +576,14 @@ void DebuggerViewState::BuildTrace (DebugSession & session, DebuggerViewSnapshot
 
 
 
-    snapshot.trace.isOn    = data.isOn;
-    snapshot.trace.total   = data.total;
-    snapshot.trace.first   = first;
-    snapshot.trace.entries = std::move (data.entries);
+    snapshot.trace.isOn      = data.isOn;
+    snapshot.trace.total     = data.total;
+    snapshot.trace.first     = first;
+    snapshot.trace.entries   = std::move (data.entries);
+    snapshot.trace.markStart = session.GetTraceMarks().start;
+    snapshot.trace.markEnd   = session.GetTraceMarks().end;
+    snapshot.trace.runStart  = session.GetLastRunStart();
+    snapshot.trace.runStartTime = session.GetLastRunStartTime();
 
     if (snapshot.isPaused && (data.isOn || data.total > 0))
     {
@@ -910,8 +918,9 @@ std::vector<std::string> DebuggerViewState::DescribeSymbolSources (const SymbolT
 //  DebuggerViewState::AddSessionStops
 //
 //  The session's own stops after the table's breakpoints: a read before
-//  written, which counts only once the heat map is tracking writes, a video
-//  scanline range, and a beam position, each with no id.
+//  written, which counts only once the heat map is tracking writes, the
+//  unstable opcodes, a video scanline range, and a beam position, each with
+//  no id.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -930,6 +939,12 @@ void DebuggerViewState::AddSessionStops (DebugSession & session, DebuggerViewSna
     {
         info.kind       = BreakpointKind::UnwrittenRead;
         info.isTracking = session.GetTarget().GetUnwrittenStatus().isTracking;
+        snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
+    }
+
+    if (session.GetStops().HasUnstableBreak())
+    {
+        info.kind = BreakpointKind::UnstableOpcode;
         snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
     }
 

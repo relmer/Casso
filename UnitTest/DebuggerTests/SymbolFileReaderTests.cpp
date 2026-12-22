@@ -110,6 +110,26 @@ namespace DebuggerTests
 
 
 
+        //  `COUT := $FDED` in ca65 is a label with no segment: an address,
+        //  which the disassembly uses, and not a constant.
+        TEST_METHOD (Cc65Debug_ALabelWithNoSegmentIsAnAddress)
+        {
+            static constexpr const char * kFile =
+                "version\tmajor=2,minor=0\n"
+                "file\tid=0,name=\"main.s\",size=10,mtime=0,mod=0\n"
+                "mod\tid=0,name=\"main\",file=0\n"
+                "sym\tid=0,name=\"COUT\",addrsize=absolute,scope=0,val=0xFDED,type=lab\n"
+                "scope\tid=0,name=\"\",mod=0\n";
+
+            std::vector<SymbolFileEntry>  symbols = ReadOk (kFile, SymbolFileFormat::Cc65Debug);
+
+
+
+            Assert::AreEqual ((Word) 0xFDED, Find (symbols, "COUT"));
+            Assert::IsFalse  (FindEntry (symbols, "COUT").isConstant);
+        }
+
+
         TEST_METHOD (CassoDebug_ConstantsSection)
         {
             static constexpr const char * kFile =

@@ -96,8 +96,9 @@ public:
     HRESULT  LoadState      (StateReader & reader) override;
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('P', 'R', 'O', 'F');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag      = IMachineState::MakeTag ('P', 'R', 'O', 'F');
+    static constexpr uint16_t  kStateVersion  = 2;
+    static constexpr uint16_t  kFirstWithHead = 2;   // the drive's head position and the block firmware's ports
 
 private:
     static constexpr Word  kSlotIoBase   = 0xC080;

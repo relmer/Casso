@@ -129,7 +129,7 @@ namespace DebuggerIcons
     //  Step back into: an arrow down to a dot, smaller, inside a faint rewind circle
     static constexpr DxuiVectorIconLayer  s_kStepBackIntoLayers[] =
     {
-        { 0x03u, true , 0.0f, 0.0f, 0.4f, 0xFFA78BFAu },
+        { 0x03u, true , 0.0f, 0.0f, 0.6f, 0xFF9B6BFFu, 0xFF5B21B6u },
         { 0x1Cu, true , 0.0f, 0.0f, 1.0f },
     };
 
@@ -153,7 +153,7 @@ namespace DebuggerIcons
     //  Step back over: an arc over a dot, ending in an arrow down on the right, smaller, inside a faint rewind circle
     static constexpr DxuiVectorIconLayer  s_kStepBackOverLayers[] =
     {
-        { 0x03u, true , 0.0f, 0.0f, 0.4f, 0xFFA78BFAu },
+        { 0x03u, true , 0.0f, 0.0f, 0.6f, 0xFF9B6BFFu, 0xFF5B21B6u },
         { 0x1Cu, true , 0.0f, 0.0f, 1.0f },
     };
 
@@ -183,7 +183,7 @@ namespace DebuggerIcons
     //  Step back out: an arrow up from a dot, smaller, inside a faint rewind circle
     static constexpr DxuiVectorIconLayer  s_kStepBackOutLayers[] =
     {
-        { 0x03u, true , 0.0f, 0.0f, 0.4f, 0xFFA78BFAu },
+        { 0x03u, true , 0.0f, 0.0f, 0.6f, 0xFF9B6BFFu, 0xFF5B21B6u },
         { 0x1Cu, true , 0.0f, 0.0f, 1.0f },
     };
 
@@ -207,7 +207,7 @@ namespace DebuggerIcons
     //  Reverse continue: a triangle pointing right, smaller, inside a faint rewind circle
     static constexpr DxuiVectorIconLayer  s_kReverseRunLayers[] =
     {
-        { 0x03u, true , 0.0f, 0.0f, 0.4f, 0xFFA78BFAu },
+        { 0x03u, true , 0.0f, 0.0f, 0.6f, 0xFF9B6BFFu, 0xFF5B21B6u },
         { 0x04u, true , 0.0f, 0.0f, 1.0f },
     };
 

@@ -766,6 +766,8 @@ void CallRecordCopies::WriteFrame (
     out.push_back ((Byte) frame.provenance);
     out.push_back (frame.stackLevel);
 
+    WriteWord (out, frame.source);
+
     WriteNumber (out, frame.cycle);
 
     out.push_back (flags);
@@ -1014,6 +1016,9 @@ HRESULT CallRecordCopies::ReadFrame (
     outFrame.provenance = (CallProvenance) provenance;
 
     hr = ReadByte (reader, outFrame.stackLevel);
+    CHR (hr);
+
+    hr = ReadWord (reader, outFrame.source);
     CHR (hr);
 
     hr = ReadNumber (reader, outFrame.cycle);

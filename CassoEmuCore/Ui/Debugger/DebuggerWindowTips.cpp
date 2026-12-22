@@ -129,13 +129,14 @@ bool DebuggerWindow::IsAnyMenuOpen() const
 //
 //  A tip requested before a press opened a drop-down's menu would otherwise
 //  appear over the menu once its delay ran out, so no tip opens while a menu
-//  is open. True while the tip is fading or waiting to appear.
+//  is open, except the walkthrough's byte tip, which is shown beside its
+//  menu. True while the tip is fading or waiting to appear.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebuggerWindow::TickTooltip (int64_t now)
 {
-    m_tipService.SetSuppressed (IsAnyMenuOpen());
+    m_tipService.SetSuppressed (IsAnyMenuOpen() && !m_isByteMenuShown);
     return m_tipService.Tick (now);
 }
 
@@ -612,6 +613,12 @@ bool DebuggerWindow::TryGetTip (POINT clientPx, DxuiTip & tip) const
         return false;
     }
 
+    //  The status bar is outside the window's control tree.
+    if (isMain && m_statusBar != nullptr && DxuiDockSite::Contains (m_statusBar->GetBounds(), clientPx))
+    {
+        return m_statusBar->TryGetTip (clientPx, tip);
+    }
+
     return DxuiWindow::TryGetTip (clientPx, tip);
 }
 
@@ -849,6 +856,15 @@ bool DebuggerWindow::TryGetCVariableTip (const SourceDocumentPane & document, PO
 
 bool DebuggerWindow::TryGetGraphicTip (POINT clientPx, DxuiTip & tip) const
 {
+    //  The status bar's message whole, when it is cut short.
+    if (m_statusBar != nullptr && m_statusBar->FindFieldAt (clientPx) == (int) kStatusReplay && m_statusBar->IsElided (kStatusReplay))
+    {
+        tip        = DxuiTip();
+        tip.anchor = m_statusBar->GetFieldRect (kStatusReplay);
+        tip.text   = m_statusBar->GetField (kStatusReplay).text;
+        return true;
+    }
+
     if (m_statusBar == nullptr || m_statusBar->FindFieldAt (clientPx) != (int) kStatusHistory ||
         DebuggerStatusText::GetHistoryFill (m_latest.Get() != nullptr ? m_latest.Get()->history : HistoryStatus()) < 0.0f)
     {

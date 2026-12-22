@@ -45,6 +45,9 @@ public:
     //  booted included.
     virtual size_t  GetQueued () = 0;
 
+    //  The path of the image being booted for its picture, empty with none.
+    virtual std::wstring  GetCurrent () = 0;
+
     //  Whether the image is waiting or being booted for its picture.
     virtual bool    IsBooting (const std::wstring & path) = 0;
 

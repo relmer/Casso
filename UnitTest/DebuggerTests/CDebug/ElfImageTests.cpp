@@ -245,5 +245,39 @@ namespace DebuggerTests
             Assert::IsTrue (FAILED (hr));
             Assert::IsFalse (error.empty());
         }
+
+
+
+        //  The section name table changed to a SHT_NOBITS section whose file
+        //  offset is past the end of the file.
+        TEST_METHOD (NoBitsSectionPastTheEndOfTheFileIsEmpty)
+        {
+            constexpr size_t    kSectionTableField = 32;
+            constexpr size_t    kNameIndexField    = 50;
+            constexpr size_t    kSectionHeaderSize = 40;
+            constexpr size_t    kTypeField         = 4;
+            constexpr size_t    kOffsetField       = 16;
+            constexpr Byte      kNoBits            = 8;
+            std::vector<Byte>   bytes              = BuildProgram();
+            ElfImage            image;
+            std::string         error;
+            size_t              header             = 0;
+
+
+
+            for (size_t i = 0; i < sizeof (uint32_t); i++)
+            {
+                header |= (size_t) bytes[kSectionTableField + i] << (i * 8);
+            }
+
+            header += bytes[kNameIndexField] * kSectionHeaderSize;
+            bytes[header + kTypeField] = kNoBits;
+            std::fill_n (bytes.begin() + header + kOffsetField, sizeof (uint32_t), (Byte) 0xff);
+
+            Assert::AreEqual (S_OK, ElfImage::Parse (bytes, image, error));
+            Assert::IsFalse  (image.GetSections().empty());
+            Assert::IsTrue   (image.GetSections()[1].name.empty(), L"no name table, so no names");
+            Assert::IsTrue   (image.GetSectionBytes ("").empty());
+        }
     };
 }

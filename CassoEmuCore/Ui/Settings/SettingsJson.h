@@ -108,4 +108,5 @@ public:
     static bool       IsCardSpecificKey (const std::string & key);
     static bool       IsSerialPortKey   (const std::string & key);
     static void       AddCardFiles      (const HardwareEntry & entry, std::vector<std::pair<std::string, JsonValue>> & out);
+    static void       AddCardSettings   (const HardwareEntry & entry, bool hadNetwork, std::vector<std::pair<std::string, JsonValue>> & out);
 };

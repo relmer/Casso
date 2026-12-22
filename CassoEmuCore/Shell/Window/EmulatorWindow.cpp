@@ -432,6 +432,11 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
     m_chrome->AdoptDriveBar (m_chrome->GetDriveWidgetPanel());
     m_chrome->GetDriveWidgetPanel().Adopt (m_tapeDeck->GetWidget());   // after the bar, so it is drawn inside its box
     m_chrome->HideDriveBar();
+
+    // Hidden until the first frame's SyncTapeChrome places it. The window is
+    // painted under a startup error box before that frame, and the recorder
+    // appeared in the title bar at the position of its measuring layout.
+    m_tapeDeck->GetWidget().SetVisible (false);
     m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[0]);
     m_chrome->GetDriveWidgetPanel().Adopt (m_disks->GetDriveChrome()[1]);
     m_host->GetRoot().Adopt (m_chrome->GetDriveWidgetPanel());
@@ -587,12 +592,12 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_DISK_WP1:      return drive1 >= 0 && m_disks->IsWriteProtectToggleOffered (drive1);
-            case IDM_DISK_WP2:      return drive2 >= 0 && m_disks->IsWriteProtectToggleOffered (drive2);
-            case IDM_DISK_WP3:      return drive3 >= 0 && m_disks->IsWriteProtectToggleOffered (drive3);
-            case IDM_DISK_SALVAGE1: return drive1 >= 0 && m_disks->IsSalvageOffered (drive1);
-            case IDM_DISK_SALVAGE2: return drive2 >= 0 && m_disks->IsSalvageOffered (drive2);
-            case IDM_DISK_SALVAGE3: return drive3 >= 0 && m_disks->IsSalvageOffered (drive3);
+            case IDM_DISK_WP1:      return drive1 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive1);
+            case IDM_DISK_WP2:      return drive2 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive2);
+            case IDM_DISK_WP3:      return drive3 >= 0 && m_disks->IsWriteProtectToggleOffered (6, drive3);
+            case IDM_DISK_SALVAGE1: return drive1 >= 0 && m_disks->IsSalvageOffered (6, drive1);
+            case IDM_DISK_SALVAGE2: return drive2 >= 0 && m_disks->IsSalvageOffered (6, drive2);
+            case IDM_DISK_SALVAGE3: return drive3 >= 0 && m_disks->IsSalvageOffered (6, drive3);
             case IDM_DISK_INSPECT1: return isShown (drive1) && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_INSPECT2: return isShown (drive2) && m_disks->GetManager()->HasSlot6Controller();
             case IDM_DISK_INSPECT3: return isShown (drive3) && m_disks->GetManager()->HasSlot6Controller();
@@ -627,11 +632,13 @@ HRESULT EmulatorShell::CreateEmulatorWindow (HINSTANCE hInstance)
 
         switch (commandId)
         {
-            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = m_scene->IsFloppyPairBesideOffered() && m_scene->IsClassOnDesk (DeskDriveClass::Floppy); break;
+            case IDM_VIEW_FLOPPY_PAIR_BESIDE: visible = DeskSceneActive() && m_scene->IsFloppyPairBesideOffered() &&
+                                                        m_scene->IsClassOnDesk (DeskDriveClass::Floppy);                       break;
 
-            // A place row is for a class the machine has drives of.
-            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy);                            break;
-            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk);                          break;
+            // A place row is for a class the machine has drives of, and only
+            // where there is a desk to place them on.
+            case IDM_VIEW_FLOPPIES_ON_DESK:   visible = m_scene->HasDriveClass (DeskDriveClass::Floppy) && DeskSceneActive();       break;
+            case IDM_VIEW_HARD_DISKS_ON_DESK: visible = m_scene->HasDriveClass (DeskDriveClass::HardDisk) && DeskSceneActive();     break;
             case IDM_VIEW_RECORDER_ON_DESK:   visible = m_tapeDeck->IsTapeRecorderShown() && DeskSceneActive();                     break;
             case IDM_VIEW_MONITOR_FRAME:      visible = DeskSceneActive();                                                          break;
             case IDM_VIEW_SWITCH_BAR:         visible = MachineHasCaseSwitches();                                                   break;
@@ -1320,6 +1327,7 @@ DxuiMessageResult EmulatorShell::OnClose()
     }
 
     SaveInspectorPrefs (nullptr);
+    m_printer->SavePanelPlacement();
     PromptToReplaceAutoState();
 
     return DxuiMessageResult::NotHandled;
@@ -1976,7 +1984,7 @@ DxuiMessageResult EmulatorShell::OnAppMessage (UINT msg, WPARAM wParam, LPARAM l
     // where a modal can be built.
     if (msg == (UINT) AppMessage::ShellReportDamage)
     {
-        m_disks->ReportDamagedMount ((int) wParam);
+        m_disks->ReportDamagedMount ((int) lParam, (int) wParam);
 
         return DxuiMessageResult::Handled;
     }

@@ -85,7 +85,10 @@ void RoutineProfile::Record (Word pc, Byte opcode, uint64_t cycles, Byte spAfter
         m_topCycles[pc] += cycles;
     }
 
-    m_depth += GetSpDrop (m_lastSp, spAfter);
+    //  A TXS can move the stack pointer any distance, so its change is not
+    //  read as a signed byte: Applesoft's LDX #$F8, TXS from a deep stack
+    //  is a rise, and ends every frame open below it.
+    m_depth += (opcode == kTxs) ? (int64_t) m_lastSp - (int64_t) spAfter : GetSpDrop (m_lastSp, spAfter);
     EndReturned();
 
     if (opcode == kJsr)

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/InspectorText.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/Stamp/FormatStampJson.h"
 #include "Core/UnicodeSymbols.h"
@@ -896,29 +897,51 @@ HeaderItem HeaderItem::MakeCheck (LPCWSTR label, bool isPresent, bool isChecked,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem)
+SectorHeader InspectorText::BuildSectorHeader (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem, int commonVolume)
 {
-    const LocatedField &  address  = track.fields[sector.addressField];
-    SectorHeader          lines;
-    std::wstring          trackText;
-    HeaderItem            location;
-    bool                  isSkewed = sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0;
+    const LocatedField &                                 address     = track.fields[sector.addressField];
+    SectorHeader                                         lines;
+    std::wstring                                         trackText;
+    HeaderItem                                           location;
+    HeaderItem                                           volume;
+    std::array<AddressPart, AddressDecoder::kPartCount>  parts;
+    bool                                                 hasParts    = AddressDecoder::FindParts (track, commonVolume, address.bodyNibble, parts) >= 0;
+    bool                                                 isTrackBad  = false;
+    bool                                                 isSectorBad = false;
+    bool                                                 isSkewed    = sector.kind == DiskFieldKind::Sixteen && sector.dosOrderIndex >= 0;
 
 
 
     //  The track is in the error color when it is neither whole track the
-    //  record is read as.
+    //  record is read as, and the sector when it is past the format's last.
     trackText = std::format (L"Track {}", address.track);
     location  = { L"", std::format (L"{}, sector {}", trackText, InspectorFormat::FormatSector (sector.sector)) };
 
-    if (address.track != track.context.physicalTrack && address.track != track.context.alsoTrack)
+    isTrackBad  = address.track != track.context.physicalTrack && address.track != track.context.alsoTrack;
+    isSectorBad = hasParts && parts[static_cast<size_t> (AddressPartKind::Sector)].isWrong;
+
+    if (isTrackBad)
     {
         location.badStart  = 0;
-        location.badLength = trackText.size();
+        location.badLength = isSectorBad ? location.value.size() : trackText.size();
+    }
+    else if (isSectorBad)
+    {
+        location.badStart  = trackText.size() + 2;
+        location.badLength = location.value.size() - location.badStart;
+    }
+
+    //  So is a volume other than the disk's.
+    volume = { L"Volume", std::to_wstring (address.volume) };
+
+    if (hasParts && parts[static_cast<size_t> (AddressPartKind::Volume)].isWrong)
+    {
+        volume.badStart  = 0;
+        volume.badLength = volume.value.size();
     }
 
     lines[0].push_back (location);
-    lines[0].push_back ({ L"Volume", std::to_wstring (address.volume) });
+    lines[0].push_back (volume);
     lines[0].push_back ({ L"", sector.kind == DiskFieldKind::Sixteen ? L"6-and-2" : L"5-and-3" });
 
     lines[1].push_back (HeaderItem::MakeCheck (L"Address", true, sector.isAddressCheck, sector.isAddressGood));

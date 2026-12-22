@@ -355,6 +355,7 @@ void MemoryBusCpu::SaveRegisters (StateWriter & writer) const
     writer.WriteWord   (m_lastBranchTo);
     writer.WriteBool   (m_hasLastBranchTo);
     writer.WriteUInt64 (m_cycleBase);
+    writer.WriteBool   (m_isJammed);
 }
 
 
@@ -436,5 +437,13 @@ void MemoryBusCpu::LoadRegisters (StateReader & reader, uint16_t version)
     if (version >= 3)
     {
         reader.ReadUInt64 (m_cycleBase);
+    }
+
+    //  Before version 4 a state had no jam flag, and none was saved jammed.
+    m_isJammed = false;
+
+    if (version >= 4)
+    {
+        reader.ReadBool (m_isJammed);
     }
 }

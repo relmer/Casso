@@ -178,8 +178,57 @@ public:
     }
 
 
-    //  With the motor switch turned off, a write stops for the second's
-    //  delay: the disk turns, and nothing is written to it.
+    //  Selecting the status register while the drive reads clears the shift
+    //  register, so the next byte starts at the next 1 bit. D5 AA read from
+    //  its fifth bit frames as B5.
+    TEST_METHOD (Read_StatusSwitchClearsTheShiftRegister)
+    {
+        Iwm           iwm;
+        FakeDriveBus  drive;
+        Byte          data = 0;
+
+
+
+        AppendByte (drive.loop, 0xD5);
+        AppendByte (drive.loop, 0xAA);
+        iwm.AttachDrive (0, &drive);
+        iwm.Access (kMotorOn, false, 0, 0);
+
+        iwm.Access (kQ6On,  false, 0, 4 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ6Off, false, 0, 4 * FakeDriveBus::kCellNs);
+
+        data = iwm.Access (kQ6Off, false, 0, 13 * FakeDriveBus::kCellNs);
+        Assert::AreEqual ((Byte) 0xB5, data);
+    }
+
+
+    //  Nothing shifts in while Q6 is on, so the next byte starts at the first
+    //  1 bit after Q6 goes off. With Q6 on over D5's fifth and sixth bits,
+    //  reading starts again at its seventh, a 0, and frames D5 from its eighth.
+    TEST_METHOD (Read_NothingShiftsInWhileQ6IsOn)
+    {
+        Iwm           iwm;
+        FakeDriveBus  drive;
+        Byte          data = 0;
+
+
+
+        AppendByte (drive.loop, 0xD5);
+        AppendByte (drive.loop, 0xAA);
+        iwm.AttachDrive (0, &drive);
+        iwm.Access (kMotorOn, false, 0, 0);
+
+        iwm.Access (kQ6On,  false, 0, 4 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ6Off, false, 0, 6 * FakeDriveBus::kCellNs);
+
+        data = iwm.Access (kQ6Off, false, 0, 15 * FakeDriveBus::kCellNs);
+        Assert::AreEqual ((Byte) 0xD5, data);
+    }
+
+
+    //  With the motor switch turned off, a write stops for the delay: the
+    //  disk turns, nothing is written to it, and the byte goes to the write
+    //  buffer, not the mode register.
     TEST_METHOD (Write_StopsWithTheMotorSwitchOff)
     {
         Iwm           iwm;
@@ -195,27 +244,36 @@ public:
         iwm.AdvanceTo (16 * FakeDriveBus::kCellNs);
 
         Assert::IsTrue (drive.written.empty(), L"nothing written in the delay");
-        Assert::AreEqual ((Byte) 0x0F, iwm.GetMode(), L"the byte went to the mode register");
+        Assert::AreEqual ((Byte) 0x00, iwm.GetMode(), L"the mode is the same");
         Assert::AreEqual ((size_t) 16, drive.at, L"the disk turned");
     }
 
 
-    //  The status register's enable bit follows the motor switch, so it
-    //  drops at once when the motor is turned off and the drive runs on.
-    TEST_METHOD (Status_EnableBitFollowsTheMotorSwitch)
+    //  The status register's enable bit is set through the delay after the
+    //  motor switch goes off. A mode written in the delay doesn't take
+    //  effect; one written after it does, which is how the //c ROM sets the
+    //  mode: it writes it until the status register returns it.
+    TEST_METHOD (Status_EnableBitStaysOnThroughTheDelay)
     {
+        constexpr uint64_t  kAfterNs = 1'172'000'000;
+
         Iwm           iwm;
         FakeDriveBus  drive;
 
 
 
+        drive.sense = false;
         iwm.AttachDrive (0, &drive);
         iwm.Access (kMotorOn, false, 0, 0);
         iwm.Access (kMotorOff, false, 0, 0);
         iwm.Access (kQ6On, false, 0, 0);
+        iwm.Access (kQ7On, true, 0x07, 0);
 
-        Assert::AreEqual ((Byte) 0x00, (Byte) (iwm.Access (kQ7Off, false, 0, 0) & 0x20));
-        Assert::IsTrue (iwm.IsEnabled(), L"the drive runs through the delay");
+        Assert::AreEqual ((Byte) 0x20, iwm.Access (kQ7Off, false, 0, 0), L"enabled in the delay, the mode not written");
+
+        iwm.Access (kQ7On, true, 0x07, kAfterNs);
+
+        Assert::AreEqual ((Byte) 0x07, iwm.Access (kQ7Off, false, 0, kAfterNs), L"after the delay: not enabled, the mode written");
     }
 
 
@@ -321,6 +379,80 @@ public:
     }
 
 
+    //  An IWM in the given mode reading 0x96 then `next`, enabled at 0.
+    static void StartReading (Iwm & iwm, FakeDriveBus & drive, Byte mode, Byte next)
+    {
+        AppendByte (drive.loop, 0x96);
+        AppendByte (drive.loop, next);
+        iwm.AttachDrive (0, &drive);
+        WriteMode (iwm, mode);
+        iwm.Access (kMotorOn, false, 0, 0);
+    }
+
+
+    //  The async clear comes 14 IWM clocks after a valid read, about 1955 ns.
+    TEST_METHOD (Read_AsyncReadBeforeTheClearReturnsTheByte)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst + 1'900), L"1900 ns later");
+    }
+
+
+    TEST_METHOD (Read_AsyncReadAfterTheClearReturnsZero)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x00, iwm.Access (kQ6Off, false, 0, kFirst + 2'000), L"2000 ns later");
+    }
+
+
+    //  A byte that finishes before the clear's time replaces the one read,
+    //  and the clear doesn't happen.
+    TEST_METHOD (Read_AsyncByteFinishedBeforeTheClearIsKept)
+    {
+        static constexpr uint64_t  kSecondByte = 16 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, Iwm::kModeAsync, 0xD5);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kSecondByte - 1'000), L"read 1000 ns before the next byte finishes");
+        Assert::AreEqual ((Byte) 0xD5, iwm.Access (kQ6Off, false, 0, kSecondByte + 1'000), L"the next byte, past the first read's clear");
+    }
+
+
+    TEST_METHOD (Read_SyncModeDoesNotClearOnARead)
+    {
+        static constexpr uint64_t  kFirst = 8 * FakeDriveBus::kCellNs;
+        Iwm                        iwm;
+        FakeDriveBus               drive;
+
+
+
+        StartReading (iwm, drive, 0, 0x00);
+
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst));
+        Assert::AreEqual ((Byte) 0x96, iwm.Access (kQ6Off, false, 0, kFirst + 2'000), L"2000 ns later");
+    }
+
+
     TEST_METHOD (Write_ShiftsBufferedBytesOut)
     {
         Iwm                iwm;
@@ -348,11 +480,43 @@ public:
     }
 
 
-    //  After the enable is turned off, the drive runs for a second unless
-    //  the mode's timer bit is set.
-    TEST_METHOD (MotorOff_WaitsASecond)
+    //  In async mode, a write stops when the buffer runs dry, and the
+    //  handshake register reports the underrun. A byte loaded after it isn't
+    //  written until Q7 goes off and on again.
+    TEST_METHOD (Write_AsyncUnderrunStopsTheWrite)
     {
-        constexpr uint64_t  kSecondNs = 1'000'000'000;
+        Iwm                iwm;
+        FakeDriveBus       drive;
+        std::vector<Byte>  stream;
+
+
+
+        iwm.AttachDrive (0, &drive);
+        WriteMode (iwm, Iwm::kModeLatch | Iwm::kModeAsync);
+        iwm.Access (kMotorOn, false, 0, 0);
+        iwm.Access (kQ6On, false, 0, 0);
+        iwm.Access (kQ7On, true, 0xD5, 0);
+        iwm.Access (kQ6Off, false, 0, 0);
+
+        Assert::AreEqual ((Byte) 0xBF, iwm.Access (kQ6Off, false, 0, 12 * FakeDriveBus::kCellNs), L"buffer ready, an underrun");
+
+        iwm.Access (kQ6On, false, 0, 12 * FakeDriveBus::kCellNs);
+        iwm.Access (kQ7On, true, 0xAA, 12 * FakeDriveBus::kCellNs);
+        iwm.AdvanceTo (24 * FakeDriveBus::kCellNs);
+
+        AppendByte (stream, 0xD5);
+
+        Assert::IsTrue (drive.written == stream, L"only the first byte is written");
+        Assert::AreEqual ((size_t) 16, drive.at, L"the disk turned after the underrun");
+    }
+
+
+    //  After the enable is turned off, the drive runs for 2^23 periods of
+    //  the 7M clock, about 1.17 seconds, unless the mode's timer bit is set.
+    TEST_METHOD (MotorOff_WaitsForTheTimer)
+    {
+        constexpr uint64_t  kBeforeNs = 1'171'000'000;
+        constexpr uint64_t  kAfterNs  = 1'172'000'000;
 
         Iwm  iwm;
 
@@ -360,14 +524,16 @@ public:
 
         iwm.Access (kMotorOn, false, 0, 0);
         iwm.Access (kMotorOff, false, 0, 0);
+
+        iwm.AdvanceTo (kBeforeNs);
         Assert::IsTrue (iwm.IsEnabled());
 
-        iwm.AdvanceTo (kSecondNs + 1);
+        iwm.AdvanceTo (kAfterNs);
         Assert::IsFalse (iwm.IsEnabled());
 
         WriteMode (iwm, Iwm::kModeNoTimer);
-        iwm.Access (kMotorOn, false, 0, kSecondNs + 2);
-        iwm.Access (kMotorOff, false, 0, kSecondNs + 3);
+        iwm.Access (kMotorOn, false, 0, kAfterNs + 1);
+        iwm.Access (kMotorOff, false, 0, kAfterNs + 2);
         Assert::IsFalse (iwm.IsEnabled());
     }
 
@@ -423,6 +589,8 @@ public:
     //  clears it in the async mode.
     TEST_METHOD (Peek_DataByteStaysFresh)
     {
+        constexpr uint64_t  kPastClearNs = 2'000;
+
         Iwm           iwm;
         FakeDriveBus  drive;
         Byte          peeked = 0;
@@ -442,7 +610,11 @@ public:
 
         Assert::AreEqual ((Byte) 0xD5, iwm.Access (kQ6Off, false, 0, 8 * FakeDriveBus::kCellNs));
         Assert::IsTrue   (iwm.TryPeekAccess (kQ6Off, peeked));
-        Assert::AreEqual ((Byte) 0, peeked, L"the read cleared the byte");
+        Assert::AreEqual ((Byte) 0xD5, peeked, L"the byte is there until the async clear");
+
+        iwm.AdvanceTo (8 * FakeDriveBus::kCellNs + kPastClearNs);
+        Assert::IsTrue   (iwm.TryPeekAccess (kQ6Off, peeked));
+        Assert::AreEqual ((Byte) 0, peeked, L"the async clear after the read");
     }
 
 

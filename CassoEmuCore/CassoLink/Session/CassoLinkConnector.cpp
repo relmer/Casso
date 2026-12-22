@@ -450,7 +450,7 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt, DWORD t
     //  After a Full Send that ended with CE closed or the line down, the
     //  Apple is on the session's screen; the standard screen is drawn again
     //  either way.
-    left = m_session.m_host->SendSessionScreen (false, 0, {});
+    left = m_session.m_host->ClearSessionScreen();
     IGNORE_RETURN_VALUE (left, S_OK);
 
     logged = LogOnApple ("PC connected");

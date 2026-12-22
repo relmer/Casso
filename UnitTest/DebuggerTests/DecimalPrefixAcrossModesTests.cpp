@@ -105,9 +105,8 @@ namespace DebuggerTests
             Assert::IsTrue (FAILED (hr));
             Assert::IsTrue (error.find ("not a decimal number") != std::string::npos, Widen (error).c_str());
 
-            //  0x stays WinDbg's alone.
-            hr = DebugExpressionEvaluator::ParseAndEvaluate ("0x300", context, value, error);
-            Assert::IsTrue (FAILED (hr));
+            //  0x marks hex in every mode.
+            Assert::AreEqual (0x300, Evaluate ("0x300"));
         }
 
 

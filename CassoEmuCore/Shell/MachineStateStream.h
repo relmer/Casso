@@ -59,7 +59,8 @@ public:
     using MediaIds = std::array<uint64_t, DiskBayTable::kSlotCount * DiskBayTable::kDriveCount>;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('M', 'A', 'C', 'H');
-    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kStateVersion       = 5;
+    static constexpr uint16_t  kFirstWithCassette  = 5;   // a state before version 5 has no part for the cassette port
     static constexpr uint16_t  kOldestStateVersion = 4;   // a state before version 4 has no list of its cards
 
     MachineStateStream (IMachineStateParts & parts, DiskImageStore & disks, const MachineConfig & config, const std::wstring & name);

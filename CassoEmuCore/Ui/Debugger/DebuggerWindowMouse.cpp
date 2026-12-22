@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Cc65NoticeInfobar.h"
+#include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
@@ -49,13 +50,15 @@ bool DebuggerWindow::RouteWindowMouse (const DxuiMouseEvent & ev)
 //
 //  The pointer leaving the window closes its tip. A press hides any tip at
 //  once: a button it lands on may open a dialog or a menu, and the tip would
-//  stay up over it.
+//  stay up over it. A press in a pane opens that pane's walkthrough topic
+//  the first time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::NotePointer (const DxuiMouseEvent & ev)
 {
     const std::wstring  & routing = m_floating->GetRoutingPane();
+    std::wstring          pane;
 
 
 
@@ -66,10 +69,14 @@ void DebuggerWindow::NotePointer (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down)
     {
+        pane = routing.empty() ? m_dockSite->GetPaneAt (ev.positionDip) : routing;
+
         GetRoutedTips().OnPress();
         m_openingFocus.OnUserInput();
-        m_stopFocus.OnInput (IsCommandPane (routing.empty() ? m_dockSite->GetPaneAt (ev.positionDip) : routing));
+        m_stopFocus.OnInput (IsCommandPane (pane));
         m_lastPressPx = POINT { ev.positionDip.x, ev.positionDip.y };
+
+        NoteWalkthroughPane (pane);
     }
 }
 
@@ -239,6 +246,17 @@ bool DebuggerWindow::RouteChromeMouse (const DxuiMouseEvent & ev)
     }
 
     if (isDocked && m_cc65Notice != nullptr && m_cc65Notice->RouteMouse (ev))
+    {
+        Invalidate();
+        return true;
+    }
+
+    if (isDocked && m_traceSaved != nullptr && ev.kind == DxuiMouseEventKind::Down && m_traceSaved->GetButtonAt (ev.positionDip) != nullptr)
+    {
+        SetFocusedControl (m_traceSaved->GetButtonAt (ev.positionDip));
+    }
+
+    if (isDocked && m_traceSaved != nullptr && m_traceSaved->RouteMouse (ev))
     {
         Invalidate();
         return true;

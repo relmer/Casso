@@ -20,8 +20,8 @@ struct HistoryStatus;
 //
 //  Reverse execution as the running emulator holds it: one controller over
 //  the machine, recording from when a machine is built until it is torn
-//  down, paused while the user has chosen Maximum speed, and moved through
-//  history by commands. Everything here runs on the CPU thread.
+//  down, and moved through history by commands. Everything here runs on the
+//  CPU thread.
 //
 //  While the machine is behind live, the host input gate is held, so input
 //  from the UI and controller threads cannot reach a recorded position or a

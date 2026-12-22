@@ -59,6 +59,7 @@
 #include "Ui/Debugger/Panes/HeatMapView.h"
 #include "Ui/Debugger/Panes/ICodeViews.h"
 #include "Ui/Debugger/Panes/OperandTipController.h"
+#include "Ui/Debugger/Panes/ProfileRows.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 #include "Ui/Debugger/Panes/SourceDocuments.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -66,6 +67,7 @@
 #include "Ui/Debugger/PaneColorKeys.h"
 #include "Ui/Debugger/PaneContentMouse.h"
 #include "Ui/Debugger/TooltipCoordinator.h"
+#include "Ui/Debugger/DebuggerWalkthroughs.h"
 #include "Ui/Chrome/CassoTheme.h"
 
 class DebuggerCommands;
@@ -99,6 +101,7 @@ class SourceDocumentGroup;
 class SourceDocumentPane;
 class MemoryPane;
 class Cc65NoticeInfobar;
+class TraceSavedInfobar;
 class TracePaneController;
 
 
@@ -125,7 +128,7 @@ class TracePaneController;
 ////////////////////////////////////////////////////////////////////////////////
 
 class DebuggerWindow : public DxuiWindow, private IPaneCommands, private IPaneNavigator, private IPanePlaces, private IPaneTabs, private IPaneFocus, private IPaneRouting, private IPaneBars, private IPaneTips, private IPaneLayout, private IPaneViews, private IPaneDialogs, private IPaneReplies, private ICommandBarHost, private IPaneContentMouseHost, private ICodeViews, private IOperandTipHost, private IFindWidgetHost, private ITooltipSources,
-                       private IFloatingPanesHost, private IColorKeysHost
+                       private IFloatingPanesHost, private IColorKeysHost, private IDebuggerWalkthroughHost
 {
 public:
     DebuggerWindow();
@@ -162,7 +165,7 @@ protected:
     void               Layout          (const RECT & boundsDip, const DxuiDpiScaler & scaler) override;
     bool               OnMouse         (const DxuiMouseEvent & ev) override;
     bool               OnKey           (const DxuiKeyEvent   & ev) override;
-    DxuiMessageResult  OnKeyUp         (WPARAM vk, LPARAM lParam) override;
+    DxuiMessageResult  OnWindowKeyUp   (WPARAM vk, LPARAM lParam) override;
     bool               OnMappedCommand (int commandId) override;
 
     //  ICommandBarHost.
@@ -173,6 +176,8 @@ protected:
 
     bool     IsCommandBarEntryEnabled (int id) const { return m_runControls.IsEnabled (id); }
     bool     TryStopReplay            ();
+    bool     TryCancelTraceSave       ();
+    bool     IsTraceSaveRunning       () const;
     bool     OnFilesDropped           (const std::vector<std::wstring> & paths) override;
     LPCWSTR  GetCursorForPoint        (POINT clientPx) const override;
 
@@ -308,6 +313,7 @@ protected:
                                                 TextDialog::CheckFn check) override;
 
     virtual std::optional<MemoryFileDialog::Fields>  RunMemoryFileDialog (const std::wstring & path, bool isSave, const MemoryFileDialog::Fields & initial);
+    std::optional<TraceSaveDialog::Fields>           RunTraceSaveDialog  (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) override;
 
     //  Whether a frame repaints the window: when it took an update, or while
     //  something moves, a caret's blink among them.
@@ -334,6 +340,11 @@ protected:
     const DxuiFocusManager  & GetFocusManagerForTest () const { return m_focusMgr; }
 
     Cc65NoticeInfobar  * GetCc65NoticeForTest () const { return m_cc65Notice.get(); }
+    TraceSavedInfobar  * GetTraceSavedForTest () const { return m_traceSaved.get(); }
+
+    DebuggerWalkthroughs  & GetWalkthroughsForTest     ()                  { return *m_walkthroughs; }
+    RECT                    GetWalkthroughAreaForTest  (DebuggerArea area) { return GetWalkthroughAreaRect (area); }
+    bool                    TickWalkthroughDemoForTest (int64_t now)      { return TickWalkthroughDemo (now); }
 
     //  Protected so a test can open the pointer watch dialog as Add pointer
     //  watch... does.
@@ -356,7 +367,7 @@ protected:
 
     //  The console's modes in its drop-down's order: alphabetical by label,
     //  without regard to case.
-    using ModeChoice = ConsoleModeBar::ModeChoice;
+    using ModeChoice = CommandModeBar::ModeChoice;
 
     static const std::vector<ModeChoice> &  GetModeChoices ();
 
@@ -439,6 +450,7 @@ protected:
     FindWidgetSet          & GetFindWidgets     () const override { return *m_finds; }
     HeatMapPane            & GetHeatMapPane     () const { return *m_heatMapPane; }
     HeatRangesPane         & GetHeatRangesPane  () const { return *m_heatRangesPane; }
+    TracePaneController    & GetTracePane       () const { return *m_tracePane; }
     MemoryWindowGroup      & GetMemoryGroup     () const { return *m_memoryGroup; }
     ProfilerPane           & GetProfilerPane    () const { return *m_profilerPane; }
     RegistersPane          & GetRegistersPane   () const { return *m_registersPane; }
@@ -802,8 +814,9 @@ private:
 
     //  The infobar under the menu bar for a cc65 debug file with C symbols.
     std::unique_ptr<Cc65NoticeInfobar>      m_cc65Notice;
+    std::unique_ptr<TraceSavedInfobar>      m_traceSaved;
     void                                    ApplyCc65Notice      ();
-    void                                    OnCc65NoticeChanged  ();
+    void                                    OnInfobarChanged     ();
 
     //  The window's parts the find widgets reach (IFindWidgetHost).
     IDxuiFindTarget      * GetFindView      (const std::wstring & pane) const override;
@@ -843,6 +856,7 @@ private:
     //  m_isAfterDialog is set once a modal dialog closes, until the next
     //  input event, so an action the dialog ran is known as the dialog's.
     std::optional<uint32_t>               m_actionReplySerial;
+    std::optional<uint32_t>               m_savedFileSerial;
     DxuiTimedInfoBar                    * m_replyBanner         = nullptr;
     std::wstring                          m_replyBannerPane;
     std::optional<std::wstring>           m_pendingReplyBox;
@@ -957,6 +971,7 @@ private:
 
     bool                         ShowColumnMenu      (DxuiListView * list, POINT clientPx);
     bool                         HasOwnColumnWidths  (const DxuiListView * list) const;
+    std::wstring                 GetColumnWidthsKey  (const DxuiListView * list) const;
     bool                         IsTextBox           (const IDxuiControl * control) const;
     void                         NoteListReleased    (DxuiListView * list, POINT clientPx) override;
     std::vector<IDxuiControl *>  GetHoverBoxes       () const override;
@@ -1017,4 +1032,71 @@ private:
     std::shared_ptr<DxuiCommand>           m_timelineCommand;
     std::optional<HistoryThumbnailCell>    m_pendingSeek;
     HistoryTimelineScrub                   m_timelineScrub;
+
+    //  The walkthroughs (FR-429 to FR-438), drawn over everything and given
+    //  every event first while one is open; whether the first snapshot has
+    //  come, which opens the general one; and the panes that were in front
+    //  of their tab groups before a step brought another to the front.
+    RECT                                   GetWalkthroughAreaRect  (DebuggerArea area) override;
+    RECT                                   GetHeatMapPartRect      (DebuggerArea area);
+    RECT                                   GetProfilerPartRect     (DebuggerArea area);
+    RECT                                   GetCodeTipsRect         ();
+    RECT                                   GetCodeArrowsRect       ();
+    bool                                   IsPaneGroupRect         (const std::wstring & pane, const RECT & rect);
+    RECT                                   GetHeatMapByteRect      ();
+    RECT                                   GetMenuAreaRect         (DebuggerArea area);
+    int                                    GetMenuIndexOf          (DebuggerArea area) const;
+    static const wchar_t                 * GetSubmenuOf            (DebuggerArea area);
+    void                                   BringWalkthroughArea    (DebuggerArea area) override;
+    void                                   RestoreWalkthroughTabs  () override;
+    void                                   RunWalkthroughDemo      (DebuggerDemo demo) override;
+    void                                   RunRangeSetDemo         ();
+    void                                   ShowByteMenuDemo        ();
+    void                                   RunPaneDemo             (DebuggerDemo demo);
+    void                                   EndWalkthroughDemo      () override;
+    void                                   EndZoomDemo             ();
+    void                                   EndRangeSetDemo         ();
+    void                                   EndByteMenuDemo         ();
+    void                                   EndPaneDemos            ();
+    bool                                   TickWalkthroughDemo     (int64_t now);
+    bool                                   CanOpenWalkthrough      () override;
+    void                                   RepaintWalkthrough      () override { Invalidate(); }
+    std::shared_ptr<const DxuiIconImage>   GetWalkthroughIcon      () override;
+    void                                   NoteWalkthroughSnapshot ();
+    void                                   NoteWalkthroughPane     (const std::wstring & pane);
+    void                                   RequestWalkthrough      (DebuggerTopic topic);
+
+    std::unique_ptr<DebuggerWalkthroughs>  m_walkthroughs;
+    bool                                   m_hasWalkthroughSnapshot = false;
+    std::vector<std::wstring>              m_walkthroughFronts;
+
+    //  The zoom demonstration: the address it zooms in on, chosen when it
+    //  first runs, and the animation from one cell size to another, its start
+    //  taken on the first frame after it is asked for.
+    std::optional<Word>                    m_demoAddress;
+    int                                    m_demoFromPx      = 0;
+    int                                    m_demoToPx        = 0;
+    int64_t                                m_demoStartMs     = -1;
+    bool                                   m_isDemoRunning   = false;
+
+    //  The byte demonstration: whether it waits for the zoom to finish, and
+    //  whether its tip and its menu are up.
+    bool                                   m_isByteMenuPending = false;
+    bool                                   m_isByteMenuShown   = false;
+    int64_t                                m_byteMenuDueMs     = -1;
+
+    //  The set of ranges on the map before the ranges demonstration put
+    //  another on it, to put back when the demonstration ends, and whether it
+    //  opened the range set list.
+    std::optional<std::string>             m_demoRangeSetWas;
+    bool                                   m_isDemoRangeListOpen = false;
+
+    //  The area of the step on screen, whose menu the menu demonstration
+    //  opens; whether a demonstration opened the menu bar's menu or the
+    //  profiler, to close again; and the profiler's view before the flame
+    //  graph demonstration.
+    DebuggerArea                           m_walkthroughArea      = DebuggerArea::None;
+    bool                                   m_isDemoMenuOpen       = false;
+    bool                                   m_isDemoProfilerOpen   = false;
+    std::optional<ProfileRows::View>       m_demoProfilerViewWas;
 };

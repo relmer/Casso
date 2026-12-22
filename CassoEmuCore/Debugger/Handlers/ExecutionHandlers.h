@@ -58,6 +58,11 @@ public:
     //  The trace lines not yet written to the file; for a test.
     size_t  GetPendingTraceBytes () const { return m_trace.lines.size(); }
 
+    //  How long the trace's lines get before they are written, and how many
+    //  times they have been; for a test.
+    void      SetTraceFlushBytes (size_t bytes) { m_trace.flushBytes = bytes; }
+    uint64_t  GetTraceFlushCount () const       { return m_trace.flushes; }
+
     bool  TryExecute       (DebugSession & session, const DebugCommand & command, Reply & reply) override;
     void  OnInstruction    (DebugSession & session, Word pc) override;
     void  OnInterrupt      (DebugSession & session, Word pc) override;
@@ -73,16 +78,19 @@ private:
     static constexpr const char  * kDefaultProfile = "Profile.txt";
     static constexpr size_t    kHotAddresses    = 20;
     static constexpr uint64_t  kMaxBilledCycles = 0xFF;
+    static constexpr size_t    kTraceFlushBytes = 1024 * 1024;
 
     struct TraceState
     {
-        bool          isOn      = false;
-        bool          withVideo = false;
-        bool          hasFailed = false;
-        bool          isStarted = false;     // the file was written this trace, so a flush appends
+        bool          isOn       = false;
+        bool          withVideo  = false;
+        bool          hasFailed  = false;
+        bool          isStarted  = false;   // the file was written this trace, so a flush appends
         std::wstring  path;
         std::string   name;
         std::string   lines;
+        size_t        flushBytes = kTraceFlushBytes;   // the lines are written once they are this long
+        uint64_t      flushes    = 0;
     };
 
     // The instruction the hook last let through. Its cost is known only once

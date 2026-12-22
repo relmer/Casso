@@ -7,8 +7,10 @@
 #include "Cli/McpChannel.h"
 #include "Core/JsonParser.h"
 #include "Core/TextEncoding.h"
+#include "Debugger/Channel/HostAccessPolicy.h"
 #include "Debugger/Channel/IInstanceDirectory.h"
 #include "Debugger/Channel/InstanceLister.h"
+#include "Debugger/DiskBreakSpecText.h"
 
 
 
@@ -606,6 +608,10 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 //  A dialog open at startup, such as the ROM downloads, delays the channel
 //  until it closes.
 //
+//  A disk image is checked against the client's allowed folders here: the
+//  command line mounts it without the channel, and a mounted disk's folder
+//  is then one of the allowed folders.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
@@ -623,9 +629,22 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
     for (const auto & [key, flag] : { std::pair { "title", L"--title" }, std::pair { "machine", L"--machine" }, std::pair { "disk1", L"--disk1" }, std::pair { "disk2", L"--disk2" } })
     {
-        std::string  value = GetString (arguments, key);
+        std::string        value  = GetString (arguments, key);
+        bool               isDisk = std::string_view (key).starts_with ("disk");
+        HostAccessVerdict  verdict;
 
 
+
+        if (!value.empty() && isDisk && m_resolver != nullptr)
+        {
+            verdict = HostAccessPolicy (*m_resolver, m_client.allowPaths).Check (TextEncoding::NarrowToWide (value), HostAccess::Read, false);
+
+            if (!verdict.isAllowed)
+            {
+                result.Fail (verdict.reason + "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.");
+                return;
+            }
+        }
 
         if (!value.empty())
         {
@@ -925,7 +944,7 @@ void McpTools::Step (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("{} {:X}", verb, count), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
+    RunLine (std::format ("{} {}", verb, DiskBreakSpecText::FormatHex ((uint32_t) count)), "applewin", (DWORD) kDefaultRunSeconds * 1000, kDefaultBudget, false, result);
 }
 
 
@@ -1071,7 +1090,7 @@ void McpTools::ReadMemory (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    RunLine (std::format ("D {}{},{:X}", GetBankPrefix (arguments), address, length), result);
+    RunLine (std::format ("D {}{},{}", GetBankPrefix (arguments), address, DiskBreakSpecText::FormatHex ((uint32_t) length)), result);
 }
 
 
@@ -1102,7 +1121,15 @@ void McpTools::WriteMemory (const JsonValue & arguments, McpToolResult & result)
 
     for (size_t i = 0; i < bytes->GetArraySize(); i++)
     {
-        line += std::format (" {:02X}", bytes->GetArrayElement (i).GetInt() & 0xFF);
+        const JsonValue  & each = bytes->GetArrayElement (i);
+
+        if (each.GetType() != JsonType::Number || each.GetNumber() != std::floor (each.GetNumber()) || each.GetNumber() < 0 || each.GetNumber() > 0xFF)
+        {
+            result.Fail ("write_memory's bytes are integers from 0 to 255.");
+            return;
+        }
+
+        line += std::format (" {:02X}", each.GetInt());
     }
 
     RunLine (line, result);
@@ -1132,7 +1159,7 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
         address = "PC";
     }
 
-    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+    line = "U " + address + ((length > 0) ? "," + DiskBreakSpecText::FormatHex ((uint32_t) std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1188,7 +1215,7 @@ void McpTools::ClearBreakpoint (const JsonValue & arguments, McpToolResult & res
         return;
     }
 
-    RunLine (all ? std::string ("BPC *") : std::format ("BPC {:X}", id), result);
+    RunLine (all ? std::string ("BPC *") : std::format ("BPC {}", id), result);
 }
 
 

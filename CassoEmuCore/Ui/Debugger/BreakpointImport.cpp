@@ -5,6 +5,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/GSSquaredParser.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/WinDbgParser.h"
 #include "Ui/Debugger/BreakpointImport.h"
 
@@ -97,8 +98,9 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
 
         //  BPSAVE starts its script by clearing every breakpoint. A load adds
         //  to the breakpoints there are, so the line is passed over, and not
-        //  counted as a line that isn't a breakpoint.
-        if (IsClearAll (line))
+        //  counted as a line that isn't a breakpoint. Neither is a break that
+        //  this machine's CPU can't have.
+        if (IsClearAll (line) || BrkHandlers::IsUnavailable (session, line))
         {
             continue;
         }

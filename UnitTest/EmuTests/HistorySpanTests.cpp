@@ -15,8 +15,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  HistorySpanTests
 //
 //  Reverse execution's span of history apart from a machine: live and
-//  behind live, the pause at Maximum speed and the gap after it, a pending
-//  edit; and the step table one replay of a stretch fills.
+//  behind live, and a pending edit; and the step table one replay of a
+//  stretch fills.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -40,35 +40,11 @@ public:
         Assert::IsTrue   (span.IsInHistory());
         Assert::AreEqual ((uint64_t) 500,  span.GetLiveEndPosition (300));
         Assert::AreEqual ((uint64_t) 9000, span.GetLiveEndCycle (4000));
-        Assert::AreEqual ((uint64_t) 500,  span.GetRecordedEnd (300));
 
-        span.BecomeLive (500);
+        span.BecomeLive();
 
         Assert::IsFalse  (span.IsInHistory());
         Assert::AreEqual ((uint64_t) 600, span.GetLiveEndPosition (600));
-    }
-
-
-    TEST_METHOD (APauseEndsRecordedHistoryWhereItPaused)
-    {
-        HistorySpan  span;
-
-
-
-        span.Start();
-
-        Assert::IsTrue  (span.SetPaused (true));
-        Assert::IsFalse (span.SetPaused (true), L"no change");
-
-        span.BecomeLive (100);
-
-        Assert::AreEqual ((uint64_t) 100, span.GetRecordedEnd (250), L"recording stopped at 100");
-        Assert::IsTrue   (span.IsPausedBefore (250), L"the positions past 100 are a gap");
-        Assert::IsFalse  (span.IsPausedBefore (100));
-
-        span.NotePause (250);
-
-        Assert::AreEqual ((uint64_t) 250, span.GetPauseStart());
     }
 
 

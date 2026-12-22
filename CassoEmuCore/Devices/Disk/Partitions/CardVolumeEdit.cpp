@@ -4,6 +4,7 @@
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/BlockVolumeOpener.h"
 #include "Devices/Disk/CommitPlan.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -142,10 +143,12 @@ std::unique_ptr<IVolume> CardVolumeEdit::OpenEdited (const BlockBuffer & edited)
 
 HRESULT CardVolumeEdit::Commit (const BlockBuffer & edited, std::string & outRefusal)
 {
-    HRESULT    hr       = S_OK;
-    FileStamp  observed;
-    bool       stale    = false;
-    bool       inUse    = false;
+    HRESULT            hr       = S_OK;
+    FileStamp          observed;
+    bool               stale    = false;
+    bool               inUse    = false;
+    bool               isLocked = false;
+    std::vector<Byte>  header (TwoImgContainer::kHeaderSize);
 
 
 
@@ -159,6 +162,16 @@ HRESULT CardVolumeEdit::Commit (const BlockBuffer & edited, std::string & outRef
 
     stale = CommitPlan::IsStale (m_stamp.sizeBytes, m_stamp.modifiedUnix, observed.sizeBytes, observed.modifiedUnix);
     CBRFEx (!stale, STG_E_NOTCURRENT, outRefusal = "changed since it was read. Nothing was written; read it again and retry");
+
+    if (m_isFile)
+    {
+        hr = m_fileIo->ReadAt (m_path, 0, header);
+        CHRF (hr, outRefusal = "could not be read");
+
+        isLocked = TwoImgContainer::IsLocked (header);
+    }
+
+    CBRFEx (!isLocked, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), outRefusal = "is write-protected by the flag in its 2IMG header, so nothing was written");
 
     for (const auto & [block, bytes] : edited.GetTouchedBlocks())
     {

@@ -38,4 +38,9 @@ public:
     //  The emulator's window and theme, or the debugger window's when it is
     //  open, and with isActiveOnly, only while it is the active window.
     virtual void                   GetQuestionOwner        (bool isActiveOnly, HWND & owner, const IDxuiTheme * & theme) = 0;
+
+    //  A snapshot was published: the UI thread's wait for a frame or a
+    //  message ends now, so the new snapshot is drawn without waiting out the
+    //  idle timeout.
+    virtual void                   WakeUiThread            () { }
 };

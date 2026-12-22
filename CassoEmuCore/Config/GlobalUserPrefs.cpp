@@ -134,13 +134,16 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerSkipNotice",
     "debuggerCc65NoticeShownPaths",
     "debuggerCc65NoticeHidden",
+    "debuggerAutoWalkthroughs",
+    "debuggerWalkthroughsSeen",
     "debuggerOpenViews",
     "debuggerTextZoomPercent",
     "debuggerSoftRegisterView",
     "debuggerSourceFolders",
     "debuggerProgramSourceFolders",
     "debuggerWindowState",
-    "diskInspector"
+    "diskInspector",
+    "printerWindow"
 };
 
 
@@ -1088,6 +1091,9 @@ HRESULT GlobalUserPrefs::Save (
     //  triggered by something else never moves another window.
     hrDisk = onDisk.Load (baseDir, fs);
 
+    NoteDebuggerChange();
+    merged.isDebuggerChanged = isDebuggerChanged;
+
     if (SUCCEEDED (hrDisk))
     {
         merged.MergeUntouched (onDisk);
@@ -1156,14 +1162,13 @@ Error:
 //  Placements this object never set come back from the file. A key is this
 //  object's only once a window of THIS instance was put somewhere, which
 //  Touch marks; every other key takes the file's value. The debugger
-//  settings come back from the file too while they are as this object read
-//  them.
+//  settings come back from the file too until a save finds them changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void GlobalUserPrefs::MergeUntouched (const GlobalUserPrefs & onDisk)
 {
-    if (debugger == debuggerAsRead)
+    if (!isDebuggerChanged && debugger == debuggerAsRead)
     {
         debugger = onDisk.debugger;
     }
@@ -1348,6 +1353,8 @@ JsonValue GlobalUserPrefs::ToJson() const
     root.emplace_back ("debuggerSkipNotice",         JsonValue (debugger.skipNoticeShown));
     root.emplace_back ("debuggerCc65NoticeShownPaths", RecentDisksToJson (debugger.cc65NoticeShownPaths));
     root.emplace_back ("debuggerCc65NoticeHidden",     JsonValue (debugger.isCc65NoticeHidden));
+    root.emplace_back ("debuggerAutoWalkthroughs",     JsonValue (debugger.autoWalkthroughs));
+    root.emplace_back ("debuggerWalkthroughsSeen",     RecentDisksToJson (debugger.walkthroughsSeen));
     root.emplace_back ("debuggerOpenViews",  JsonValue (debugger.openViews));
     root.emplace_back ("debuggerTextZoomPercent", JsonValue ((double) debugger.textZoomPercent));
     root.emplace_back ("debuggerSoftRegisterView", JsonValue ((double) debugger.softRegisterView));
@@ -1404,6 +1411,12 @@ JsonValue GlobalUserPrefs::ToJson() const
     if (diskInspector.IsSaved())
     {
         root.emplace_back ("diskInspector", diskInspector.ToJson (true));
+    }
+
+    // The printer window's placement, once it has been saved.
+    if (printerWindow.IsSaved())
+    {
+        root.emplace_back ("printerWindow", printerWindow.ToJson());
     }
 
     // Round-trip unknown keys verbatim.
@@ -1465,6 +1478,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * programFolderObj = nullptr;
     const JsonValue  * realSpeedArr     = nullptr;
     const JsonValue  * inspectorObj     = nullptr;
+    const JsonValue  * printerObj       = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
     bool               legacyArrows     = false;
@@ -1662,11 +1676,18 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     debugger.linksInFileExplorer = TryGetBoolOpt (v, "debuggerLinksInFileExplorer", debugger.linksInFileExplorer);
     debugger.skipNoticeShown = TryGetBoolOpt (v, "debuggerSkipNotice",  debugger.skipNoticeShown);
     debugger.isCc65NoticeHidden = TryGetBoolOpt (v, "debuggerCc65NoticeHidden", debugger.isCc65NoticeHidden);
+    debugger.autoWalkthroughs   = TryGetBoolOpt (v, "debuggerAutoWalkthroughs", debugger.autoWalkthroughs);
 
     debugger.textZoomPercent = std::clamp (GetIntOpt (v, "debuggerTextZoomPercent", debugger.textZoomPercent),
                                           DebuggerSettings::kMinTextZoomPercent, DebuggerSettings::kMaxTextZoomPercent);
 
     debugger.softRegisterView = GetIntOpt (v, "debuggerSoftRegisterView", debugger.softRegisterView);
+
+    debugger.walkthroughsSeen.clear();
+    if (v.HasArray ("debuggerWalkthroughsSeen", sourceFolderArr))
+    {
+        RecentDisksFromJson (*sourceFolderArr, debugger.walkthroughsSeen);
+    }
 
     debugger.cc65NoticeShownPaths.clear();
     if (v.HasArray ("debuggerCc65NoticeShownPaths", sourceFolderArr))
@@ -1742,6 +1763,12 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     if (v.HasObject ("diskInspector", inspectorObj))
     {
         diskInspector.FromJson (*inspectorObj);
+    }
+
+    // The printer window's placement; absent keys keep the defaults.
+    if (v.HasObject ("printerWindow", printerObj))
+    {
+        printerWindow.FromJson (*printerObj);
     }
 
     // Capture unknown top-level keys for round-tripping.

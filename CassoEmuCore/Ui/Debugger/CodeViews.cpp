@@ -676,7 +676,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     uint64_t                     hash         = kFnvOffset;
     Word                         pc           = session.GetTarget().GetRegisters().pc;
     auto                         mix          = [&hash] (uint64_t value) { hash = (hash ^ value) * kFnvPrime; };
-    std::lock_guard<std::mutex>  held (m_lineListMutex);
+    std::unique_lock<std::mutex> held (m_lineListMutex);
 
 
 
@@ -737,7 +737,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
 
     if (m_lineList.IsBuilt() && hash == m_lineListInputs)
     {
-        MakeFindTextIfIdle (session);
+        MakeFindTextIfRequested (session, *image, held);
         return;
     }
 
@@ -776,8 +776,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
 
     m_lineList.Build (inputs);
     m_lineListInputs = hash;
-    m_lineListBuiltMs = GetTickCount64();
-    MakeFindTextIfIdle (session);
+    MakeFindTextIfRequested (session, *image, held);
 }
 
 
@@ -786,23 +785,84 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CodeViews::MakeFindTextIfIdle
+//  CodeViews::MakeFindTextIfRequested
 //
-//  The find text for the list as it is, once the list hasn't changed for
-//  the idle delay. The caller has locked m_lineListMutex.
+//  The find text for the list as it is, after a find request. A line's
+//  text is made again only where the line is new or its bytes, its kind or
+//  the symbols and debug files changed since its text was made; every other
+//  line's text is reused, so a step makes the text of the few lines it
+//  changed, and only after a find request.
+//
+//  The caller has locked m_lineListMutex. The lock is released while the
+//  text is made, so a call that takes it does not wait, and the text is stored
+//  only if the list did not change meanwhile. The cache is used only by the
+//  thread that builds the views.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CodeViews::MakeFindTextIfIdle (DebugSession & session) const
+void CodeViews::MakeFindTextIfRequested (DebugSession & session, const DebugMemoryImage & image, std::unique_lock<std::mutex> & held) const
 {
-    bool  isDue = m_findLinesVersion != m_lineList.GetVersion() && GetTickCount64() - m_lineListBuiltMs >= m_findTextIdleMs;
+    std::vector<DisassemblyLineList::Line>  lines;
+    uint64_t                                version  = m_lineList.GetVersion();
+    uint64_t                                revision = ((uint64_t) session.GetSymbols().GetRevision() << 32) ^ session.GetFiles().GetFilesRevision() ^
+                                                       ((uint64_t) session.GetDataBlocks().GetAll().size() << 48);
+    auto                                    made     = std::make_shared<std::vector<DebuggerViewSnapshot::CodeLine>>();
 
 
 
-    if (isDue)
+    if (!m_isFindAsked)
     {
-        m_findLines        = MakeFindLines (session, m_lineList);
-        m_findLinesVersion = m_lineList.GetVersion();
+        return;
+    }
+
+    //  The text is current; a later step doesn't make it without a find.
+    if (m_findLinesVersion == version)
+    {
+        m_isFindAsked = false;
+        return;
+    }
+
+    lines = m_lineList.GetLines();
+    held.unlock();
+
+    //  A symbol, a debug file or a data block can change any line's text,
+    //  and they change rarely, so a change makes every line's text again.
+    if (revision != m_findRevision)
+    {
+        m_findCache.clear();
+        m_findRevision = revision;
+    }
+
+    m_findLinesMade = 0;
+    made->reserve (lines.size());
+
+    for (const DisassemblyLineList::Line & each : lines)
+    {
+        FindCacheEntry  & entry = m_findCache[each.address];
+        uint64_t          key   = GetFindKey (each, image);
+
+
+
+        if (!entry.isMade || entry.key != key)
+        {
+            entry.isMade = MakeFindLine (session, each, entry.line);
+            entry.key    = key;
+            m_findLinesMade++;
+        }
+
+        if (entry.isMade)
+        {
+            made->push_back (entry.line);
+        }
+    }
+
+    held.lock();
+
+    if (m_lineList.GetVersion() == version)
+    {
+        m_findLines        = std::move (made);
+        m_findLinesVersion = version;
+        m_isFindAsked      = false;
     }
 }
 
@@ -812,17 +872,31 @@ void CodeViews::MakeFindTextIfIdle (DebugSession & session) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CodeViews::IsFindTextDue
+//  CodeViews::GetFindKey
+//
+//  A line's length, kind and bytes as one value: a line whose value matches
+//  the one its text was made from has the same text.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CodeViews::IsFindTextDue (uint64_t nowMs) const
+uint64_t CodeViews::GetFindKey (const DisassemblyLineList::Line & line, const DebugMemoryImage & image)
 {
-    std::lock_guard<std::mutex>  held (m_lineListMutex);
+    static constexpr uint64_t  kFnvOffset = 1469598103934665603ull;
+    static constexpr uint64_t  kFnvPrime  = 1099511628211ull;
+    uint64_t                   key        = kFnvOffset;
 
 
 
-    return m_isLineListLive && m_lineList.IsBuilt() && m_findLinesVersion != m_lineList.GetVersion() && nowMs - m_lineListBuiltMs >= m_findTextIdleMs;
+    key = (key ^ line.length) * kFnvPrime;
+    key = (key ^ (uint64_t) line.isData) * kFnvPrime;
+    key = (key ^ (uint64_t) line.source) * kFnvPrime;
+
+    for (size_t at = 0; at < line.length && line.address + at < DebugMemoryImage::kBytes; at++)
+    {
+        key = (key ^ image.bytes[line.address + at]) * kFnvPrime;
+    }
+
+    return key;
 }
 
 
@@ -831,68 +905,85 @@ bool CodeViews::IsFindTextDue (uint64_t nowMs) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CodeViews::MakeFindLines
+//  CodeViews::MakeFindLine
 //
-//  Each line of the list as a code line with what a find searches: its
+//  A line of the list as a code line with what a find searches: its
 //  address, bytes, label and instruction with its symbols, as a view's line
 //  has them, and the source line it comes from. The annotation is left
 //  out; it is worked out for the lines on screen alone, and its values
-//  change with the registers.
+//  change with the registers. False where the address disassembles to no
+//  line.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>> CodeViews::MakeFindLines (DebugSession & session, const DisassemblyLineList & list)
+bool CodeViews::MakeFindLine (DebugSession & session, const DisassemblyLineList::Line & each, DebuggerViewSnapshot::CodeLine & row)
 {
-    auto  lines = std::make_shared<std::vector<DebuggerViewSnapshot::CodeLine>>();
+    static constexpr char  kHex[] = "0123456789ABCDEF";
+    DisassemblyData        data;
 
 
 
-    lines->reserve (list.GetLines().size());
+    row = DebuggerViewSnapshot::CodeLine();
 
-    for (const DisassemblyLineList::Line & each : list.GetLines())
+    (void) DataDirectiveHandlers::Disassemble (session, each.address, std::nullopt, 1, data);
+
+    if (data.lines.empty())
     {
-        DisassemblyData                 data;
-        DebuggerViewSnapshot::CodeLine  row;
-        std::string                     bytes;
+        return false;
+    }
 
+    DisassemblyLine                    & line      = data.lines.front();
+    size_t                               count     = std::min<size_t> (each.length, line.instruction.bytes.size());
+    const std::vector<SourcePosition>  & positions = session.GetFiles().GetLineTable().GetPositionsAt (each.address);
 
+    //  Written a character at a time; std::format per byte made the bytes
+    //  the slowest part of the text.
+    row.bytes.reserve (count * 3);
 
-        (void) DataDirectiveHandlers::Disassemble (session, each.address, std::nullopt, 1, data);
+    for (size_t at = 0; at < count; at++)
+    {
+        Byte  value = line.instruction.bytes[at];
 
-        if (data.lines.empty())
+        if (at > 0)
         {
-            continue;
+            row.bytes += ' ';
         }
 
-        const DisassemblyLine & line = data.lines.front();
+        row.bytes += kHex[value >> 4];
+        row.bytes += kHex[value & 0x0F];
+    }
 
-        for (size_t at = 0; at < each.length && at < line.instruction.bytes.size(); at++)
-        {
-            bytes += std::format ("{:02X} ", line.instruction.bytes[at]);
-        }
+    row.address    = each.address;
+    row.label      = std::move (line.label);
+    row.dataOrigin = line.dataOrigin;
 
-        row.address     = each.address;
-        row.bytes       = bytes.empty() ? bytes : bytes.substr (0, bytes.size() - 1);
-        row.instruction = line.instruction.operand.empty() ? line.instruction.mnemonic : line.instruction.mnemonic + " " + line.GetShownOperand();
-        row.label       = line.label;
-        row.dataOrigin  = line.dataOrigin;
+    if (line.instruction.operand.empty())
+    {
+        row.instruction = line.instruction.mnemonic;
+    }
+    else
+    {
+        std::string  shown = line.GetShownOperand();
+
+        row.instruction.reserve (line.instruction.mnemonic.size() + 1 + shown.size());
+        row.instruction  = line.instruction.mnemonic;
+        row.instruction += ' ';
+        row.instruction += shown;
 
         if (line.instruction.hasOperandAddress || line.instruction.operand.starts_with ("("))
         {
             row.memoryOperand = line.instruction.operand;
-            row.shownOperand  = line.GetShownOperand();
+            row.shownOperand  = std::move (shown);
         }
-
-        if (!session.GetFiles().GetLineTable().GetPositionsAt (each.address).empty())
-        {
-            row.sourceFileId = session.GetFiles().GetLineTable().GetPositionsAt (each.address).front().file;
-            row.sourceLine   = session.GetFiles().GetLineTable().GetPositionsAt (each.address).front().line;
-        }
-
-        lines->push_back (std::move (row));
     }
 
-    return lines;
+    if (!positions.empty())
+    {
+        row.sourceFileId = positions.front().file;
+        row.sourceLine   = positions.front().line;
+    }
+
+    return true;
 }
 
 

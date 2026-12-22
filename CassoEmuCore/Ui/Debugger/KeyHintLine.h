@@ -29,6 +29,7 @@ public:
         std::wstring  key;
         std::wstring  description;
         int           id          = 0;
+        bool          isEnabled   = true;     // drawn grayed, and a click does nothing, when false
     };
 
     using PickFn = std::function<void (int id)>;
@@ -37,8 +38,13 @@ public:
     ~KeyHintLine() override = default;
 
     void                       SetPairs  (std::vector<Pair> pairs);
-    const std::vector<Pair> &  GetPairs  () const        { return m_pairs; }
-    void                       SetOnPick (PickFn onPick) { m_onPick = std::move (onPick); }
+
+    //  Grays out the pair with this id, or draws it normally again; true
+    //  when that changes the line, so it is to be repainted.
+    bool                       SetPairEnabled (int id, bool isEnabled);
+    bool                       IsPairEnabled  (int id) const;
+    const std::vector<Pair> &  GetPairs       () const        { return m_pairs; }
+    void                       SetOnPick      (PickFn onPick) { m_onPick = std::move (onPick); }
 
     //  The pair under a point, in the coordinates the line was painted in, or
     //  -1; the rects are those of the last paint.

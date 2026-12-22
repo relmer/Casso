@@ -57,7 +57,7 @@ namespace DebuggerTests
 
             spec.isPassed = true;
 
-            Assert::AreEqual (std::string ("READ * F PASSED"), DiskBreakSpecText::FormatArguments (spec));
+            Assert::AreEqual (std::string ("READ * 0F PASSED"), DiskBreakSpecText::FormatArguments (spec));
             Assert::AreEqual (std::string ("sector read, any track sector $0F, fields passed over too"), DiskBreakSpecText::GetDescription (spec));
         }
 

@@ -18,8 +18,8 @@ class ExplorerInspectorHost;
 //
 //  One Casso disk inspector window's host. The window inspects one disk:
 //  the disk in its drive when the window opened, or the first disk put in
-//  that drive when it was empty. While the disk is in one of slot 6's
-//  drives, requests go to the emulation thread through the shared
+//  that drive when it was empty. While the disk is in one of the
+//  Disk II drives, requests go to the emulation thread through the shared
 //  ShellInspectorHost. After the disk is ejected, it is read from its
 //  file, as Casso Explorer reads an image, so the unsaved edits stay and
 //  Save writes the file. Putting the file in a drive again makes the
@@ -34,24 +34,24 @@ class ShellInspectorWindowHost : public IDiskInspectorHost
 {
 public:
     //  The path is the disk in the drive, or empty for an empty drive.
-    //  findDrive returns the slot 6 drive a file is mounted in, or -1.
+    //  findDrive returns the drive a file is mounted in, or -1.
     //  machineName returns the name of the machine Casso is running.
     ShellInspectorWindowHost (ShellInspectorHost & shared, int drive, const std::wstring & path, std::function<int (const std::wstring &)> findDrive, std::function<std::wstring ()> machineName);
     ~ShellInspectorWindowHost () override;
 
     uint64_t  PostInspectorRequest (const InspectorRequest & request)   override;
     void      TakeInspectorReplies (vector<InspectorReply> & outReplies) override;
-    int       GetDriveCount        () const                               override { return IsInDrive() ? ShellInspectorHost::kDriveCount : 0; }
+    int       GetDriveCount        () const                               override { return IsInDrive() ? m_shared.GetDriveCount() : 0; }
     void      OnInspectorClosed    ()                                     override;
 
     std::shared_ptr<const DriveHeadState>  GetHeadState       (int drive) const override;
     void                                   SetHeadStateWanted (bool isWanted)  override;
 
-    bool          IsDriveAttached        (int drive) const override { return !IsInDrive() || m_shared.IsDriveAttached (drive); }
-    bool          HasOtherDiskController () const          override { return m_shared.HasOtherDiskController(); }
-    int           GetWindowDrive         () const          override { return IsInDrive() ? m_drive : 0; }
-    uint64_t      GetSourceGeneration    () const          override { return m_generation; }
-    std::wstring  GetMountDescription    () const          override;
+    bool          IsDriveAttached     (int drive) const override { return !IsInDrive() || m_shared.IsDriveAttached (drive); }
+    std::wstring  GetDriveName        (int drive) const override { return m_shared.GetDriveName (drive); }
+    int           GetWindowDrive      () const          override { return IsInDrive() ? m_drive : 0; }
+    uint64_t      GetSourceGeneration () const          override { return m_generation; }
+    std::wstring  GetMountDescription () const          override;
 
     void                  SetOnClosed (std::function<void ()> onClosed) { m_onClosed = std::move (onClosed); }
     const std::wstring  & GetPath     () const { return m_path; }

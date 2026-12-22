@@ -1,7 +1,11 @@
 #include "Pch.h"
 
-#include "Devices/Tape/ITapeDeckPort.h"
 #include "Machines/Apple2/Common/CassettePort.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
+#include "Debugger/Reverse/InputJournal.h"
+#include "Devices/Tape/ITapeDeckPort.h"
+#include "Shell/HostInputGate.h"
 
 
 
@@ -72,6 +76,7 @@ void CassettePort::Reset()
 {
     m_outputLevel = false;
     m_toggleCount = 0;
+    m_readLevel   = false;
 }
 
 
@@ -102,10 +107,16 @@ void CassettePort::SoftReset()
 
 void CassettePort::ToggleOutput()
 {
+    bool  isBehindLive = m_inputGate != nullptr && m_inputGate->IsHeld();
+
+
+
     m_outputLevel = !m_outputLevel;
     m_toggleCount++;
 
-    if (m_deck != nullptr)
+    //  A toggle replayed from history went to the tape when it was live,
+    //  and does not go to it a second time.
+    if (m_deck != nullptr && !isBehindLive)
     {
         m_deck->OnOutputToggle (GetCycle());
     }
@@ -125,7 +136,107 @@ void CassettePort::ToggleOutput()
 
 bool CassettePort::ReadInputLevel()
 {
-    return m_deck != nullptr && m_deck->ReadInputLevel (GetCycle());
+    bool  isBehindLive = m_inputGate != nullptr && m_inputGate->IsHeld();
+    bool  level        = false;
+
+
+
+    //  Behind live the recorder is not where it was, so the read returns
+    //  the level the live run read, which ApplyInput put here.
+    if (isBehindLive)
+    {
+        return m_readLevel;
+    }
+
+    level = m_deck != nullptr && m_deck->ReadInputLevel (GetCycle());
+
+    if (level != m_readLevel && m_inputJournal != nullptr)
+    {
+        m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::TapeLevel, level ? 1 : 0, 0, 0);
+    }
+
+    m_readLevel = level;
+    return level;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ApplyInput
+//
+//  A journaled level goes back in ahead of the instruction that read it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassettePort::ApplyInput (const InputRecord & record)
+{
+    bool  isApplied = record.kind == InputKind::TapeLevel;
+
+
+
+    if (isApplied)
+    {
+        m_readLevel = record.value != 0;
+    }
+
+    return isApplied;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SaveState
+//
+//  The level the last read returned is here so that a replay from this
+//  state starts from it: the journal has only the changes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassettePort::SaveState (StateWriter & writer) const
+{
+    writer.BeginSection (kStateTag, kStateVersion);
+
+    writer.WriteBool   (m_outputLevel);
+    writer.WriteUInt64 (m_toggleCount);
+    writer.WriteBool   (m_readLevel);
+
+    return writer.EndSection();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassettePort::LoadState (StateReader & reader)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+
+
+
+    hr = reader.BeginSection (kStateTag, kStateVersion, version);
+    CHR (hr);
+
+    reader.ReadBool   (m_outputLevel);
+    reader.ReadUInt64 (m_toggleCount);
+    reader.ReadBool   (m_readLevel);
+
+    hr = reader.EndSection();
+
+Error:
+    return hr;
 }
 
 
@@ -162,7 +273,11 @@ Byte CassettePort::ReadInputOverFloatingBus()
 
 bool CassettePort::PeekInputLevel() const
 {
-    return m_deck != nullptr && m_deck->PeekInputLevel (GetCycle());
+    bool  isBehindLive = m_inputGate != nullptr && m_inputGate->IsHeld();
+
+
+
+    return isBehindLive ? m_readLevel : (m_deck != nullptr && m_deck->PeekInputLevel (GetCycle()));
 }
 
 

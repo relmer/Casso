@@ -159,6 +159,7 @@ public:
     void    SetDebugEventLog     (DebugLogKind kind, const DebugLogRequest & request) override { m_eventLogs.ApplyRequest (kind, request); }
     void    GoToDebugMemory      (int window, const std::string & text) override;
     void    SelectDebugCode      (int view, Word address) override                   { m_viewModel.SelectCode (view, address); }
+    void    RequestDebugFindText () override                                         { m_viewModel.GetState().GetCodeViews().RequestFindText(); m_viewModel.MarkDirty(); }
     void    ScrollDebugCode      (int lines, int view) override                      { m_viewModel.ScrollCode (lines, view); }
     void    HoldDebugCode        (bool isHeld, int view) override                    { m_viewModel.HoldCode (isHeld, view); }
     void    RunDebugActions      () override;
@@ -208,6 +209,7 @@ public:
     void                SetDebuggerCFrame           (size_t frame) override;
     void                GoToDebuggerMemory          (int window, const std::string & text) override;
     void                SelectDebuggerCode          (int view, Word address) override;
+    void                RequestDebuggerFindText     () override;
     void                ScrollDebuggerCode          (int lines, int view) override;
     void                HoldDebuggerCode            (int view, bool isHeld) override;
     void                OnDebuggerWindowClosed      () override;
@@ -247,6 +249,7 @@ public:
     void                                  SetDebuggerSkipNoticeShown       (bool isShown) override { m_prefs.SetDebuggerSkipNoticeShown (isShown); }
     int                                   GetDebuggerTextZoomPercent       () override { return m_prefs.GetDebuggerTextZoomPercent(); }
     ICc65NoticePrefs                    * GetCc65NoticePrefs               () override { return &m_prefs; }
+    IDebuggerWalkthroughPrefs           * GetWalkthroughPrefs              () override { return &m_prefs; }
     void                                  SetDebuggerTextZoomPercent       (int percent) override { m_prefs.SetDebuggerTextZoomPercent (percent); }
     int                                   GetDebuggerSoftRegisterView      () override { return m_prefs.GetDebuggerSoftRegisterView(); }
     void                                  SetDebuggerSoftRegisterView      (int view) override { m_prefs.SetDebuggerSoftRegisterView (view); }
@@ -311,7 +314,8 @@ public:
         return m_mailbox.TakeUpdate (snapshot, consoleLines);
     }
 
-    void    OpenDebuggerFile   (const std::wstring & path) override;
+    void  OpenDebuggerFile      (const std::wstring & path) override;
+    void  OpenDebuggerFileInApp (const std::wstring & path) override;
 
     // Makes the controller the shell's debugger: the shell's debug pointers
     // at it, and the session's requests routed to the CPU thread.
@@ -326,6 +330,7 @@ private:
     CpuManagerRunDriver  * GetDebugRunDriver  () override { return m_debugRunDriver; }
     void                   AddConsoleLines    (const std::vector<std::string> & lines) override;
     void                   GetQuestionOwner   (bool isActiveOnly, HWND & owner, const IDxuiTheme * & theme) override;
+    void                   WakeUiThread       () override;
 
     void         ServicePendingScript      ();
     void         ServiceEventLogs          ();

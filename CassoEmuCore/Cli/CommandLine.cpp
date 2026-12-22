@@ -727,6 +727,10 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
         PrintUsageBlock (CommandLineHelp::BuildBasicHelp (BuildBanner(), prefix));
         break;
 
+    case CommandLineOptions::Subcommand::Disasm:
+        PrintUsageBlock (CommandLineHelp::BuildDisasmHelp (BuildBanner(), prefix));
+        break;
+
     default:
         PrintUsageBlock (CommandLineHelp::BuildGeneralHelp (BuildBanner(), prefix));
         break;

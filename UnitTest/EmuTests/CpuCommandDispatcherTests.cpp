@@ -269,9 +269,11 @@ public:
 
         Dispatch (IDM_DISK_WP2, "", target);
         Dispatch (IDM_DISK_WP1, "", target);
+        Dispatch (IDM_DISK_WP2, "5", target);
 
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 1"), target.calls[0]);
-        Assert::AreEqual (std::string ("ToggleImageWriteProtect 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 1"), target.calls[0]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 6 0"), target.calls[1]);
+        Assert::AreEqual (std::string ("ToggleImageWriteProtect 5 1"), target.calls[2], L"a second Disk II card");
     }
 
 
@@ -617,9 +619,9 @@ private:
             calls.push_back (std::format ("SetDriveUserWriteProtect {} {}", drive, wp ? "on" : "off"));
         }
 
-        HRESULT  ToggleImageWriteProtect (int drive) override
+        HRESULT  ToggleImageWriteProtect (int slot, int drive) override
         {
-            calls.push_back (std::format ("ToggleImageWriteProtect {}", drive));
+            calls.push_back (std::format ("ToggleImageWriteProtect {} {}", slot, drive));
             return S_OK;
         }
 

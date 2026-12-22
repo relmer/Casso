@@ -147,7 +147,7 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
     // The //e's alternate character set (RDALTCHAR, $C01E bit 7), read where
     // there is an aux bank, as RD80VID is.
     bool  isAlt  = (auxRam != nullptr)
-                && ((m_memoryBus.ReadByte (kRdAltChar) & kHighBitMask) != 0);
+                && ((PeekSwitch (kRdAltChar) & kHighBitMask) != 0);
 
     cols = eighty ? kTextCols80 : kTextCols;
 
@@ -155,8 +155,8 @@ std::wstring ClipboardManager::BuildScreenText (const Byte * mainRam, const Byte
     // when PAGE2 selects aux memory instead. Only a machine with an aux bank
     // has the status switches to read; any other is read at page 1.
     bool  page2 = (auxRam != nullptr)
-               && ((m_memoryBus.ReadByte (kRdPage2)   & kHighBitMask) != 0)
-               && ((m_memoryBus.ReadByte (kRd80Store) & kHighBitMask) == 0);
+               && ((PeekSwitch (kRdPage2)   & kHighBitMask) != 0)
+               && ((PeekSwitch (kRd80Store) & kHighBitMask) == 0);
     Word  textBase = page2 ? kTextPage2 : kTextPage1;
 
 
@@ -398,7 +398,30 @@ bool ClipboardManager::PasteText (const std::wstring & text, bool capsLockOn)
 
 bool ClipboardManager::IsEightyColumns (const Byte * auxRam) const
 {
-    return auxRam != nullptr && (m_memoryBus.ReadByte (kRd80Vid) & kHighBitMask) != 0;
+    return auxRam != nullptr && (PeekSwitch (kRd80Vid) & kHighBitMask) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ClipboardManager::PeekSwitch
+//
+//  A status switch as the debugger reads one, with no side effect. This runs
+//  on the window thread, and a guest read there would go to the trace and
+//  to a read breakpoint from the wrong thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Byte ClipboardManager::PeekSwitch (Word address) const
+{
+    Byte  value = 0;
+
+
+
+    return m_memoryBus.TryPeekIo (address, value) ? value : (Byte) 0;
 }
 
 

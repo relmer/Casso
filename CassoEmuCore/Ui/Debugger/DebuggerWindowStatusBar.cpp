@@ -1,8 +1,10 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/TraceSaveProgress.h"
 #include "Ui/Debugger/DebuggerStatusText.h"
 #include "Ui/Debugger/DebuggerMenuCommand.h"
+#include "Ui/Debugger/TraceSavedInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
 #include "Ui/Debugger/Panes/SourcePane.h"
@@ -202,12 +204,52 @@ void DebuggerWindow::UpdateStatusBar()
         m_actionReplySerial = m_latest.Get()->actionReplySerial;
     }
 
+    //  A save in progress has its percentage in the infobar, and the infobar
+    //  comes down when the save ends without a file.
+    if (m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr)
+    {
+        TraceSaveProgress::State  save = m_latest.Get()->saveProgress->GetState();
+
+
+
+        if (save.isRunning)
+        {
+            bool  wasShown = m_traceSaved->IsShown();
+
+
+
+            m_traceSaved->ShowProgress (save.path, TraceSaveProgress::GetPercent (save.saved, save.total));
+
+            if (!wasShown)
+            {
+                OnInfobarChanged();
+            }
+        }
+        else if (m_traceSaved->IsSaving())
+        {
+            m_traceSaved->Hide();
+            OnInfobarChanged();
+        }
+    }
+
+    //  A trace the dialog saved raises the infobar that opens it.
+    if (m_latest.Get() != nullptr && m_savedFileSerial != m_latest.Get()->savedFileSerial)
+    {
+        if (m_savedFileSerial.has_value() && !m_latest.Get()->savedFile.empty())
+        {
+            m_traceSaved->Show (m_latest.Get()->savedFile);
+            OnInfobarChanged();
+        }
+
+        m_savedFileSerial = m_latest.Get()->savedFileSerial;
+    }
+
     if (m_statusBar == nullptr)
     {
         return;
     }
 
-    m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string()));
+    m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string(), (m_latest.Get() != nullptr && m_latest.Get()->isPaused) ? m_latest.Get()->stopText : std::wstring()));
     m_statusBar->SetText  (kStatusCursor,  DebuggerStatusText::GetCursorText (GetSourceCursor()));
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
@@ -484,6 +526,13 @@ bool DebuggerWindow::RouteStatusBarMouse (const DxuiMouseEvent & ev)
         return false;
     }
 
+    if (ev.kind == DxuiMouseEventKind::Move)
+    {
+        //  A frame advances the tip's delay; nothing else here redraws.
+        UpdateTooltip (point);
+        Invalidate();
+    }
+
     m_statusBar->OnMouse (ev);
     return true;
 }
@@ -517,7 +566,7 @@ void DebuggerWindow::PaintZoomPopup (IDxuiPainter & painter, IDxuiTextRenderer &
 //
 //  Asks the host to stop a replay that is running, which reaches the CPU
 //  thread without waiting behind the replay in its command queue. False
-//  when no replay is running, so the key that asked can do its usual work.
+//  when no replay is running, so the key does its usual work.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -533,6 +582,39 @@ bool DebuggerWindow::TryStopReplay()
     }
 
     return isReplaying;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::IsTraceSaveRunning
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::IsTraceSaveRunning() const
+{
+    return m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr && m_latest.Get()->saveProgress->GetState().isRunning;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerWindow::TryCancelTraceSave
+//
+//  Cancels a HISTORY SAVE that is running. False when none is, so the key
+//  does its usual work.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerWindow::TryCancelTraceSave()
+{
+    return m_latest.Get() != nullptr && m_latest.Get()->saveProgress != nullptr && m_latest.Get()->saveProgress->TryRequestCancel();
 }
 
 
@@ -562,7 +644,9 @@ void DebuggerWindow::ShowActionReply (const DebuggerViewSnapshot & snapshot)
 //  DebuggerWindow::ShowPaneReply
 //
 //  In an infobar that times out, over the pane; in a message box with no
-//  pane, or when the pane isn't on screen. The box waits for the next frame,
+//  pane, when the pane isn't on screen, or when it floats: the infobar is
+//  the main window's, and would be drawn there and not over a floating
+//  pane's window. The box waits for the next frame,
 //  so it doesn't open in the middle of applying a snapshot. The infobar's
 //  icon and the box's icon mark an error, so "Error:" is left out of the text.
 //
@@ -577,7 +661,7 @@ void DebuggerWindow::ShowPaneReply (const std::wstring & paneName, const std::ve
 
 
 
-    if (content == nullptr || !content->IsVisible())
+    if (content == nullptr || !content->IsVisible() || m_dockSite->GetPaneLayout().IsFloating (paneName))
     {
         for (const std::wstring & part : parts)
         {

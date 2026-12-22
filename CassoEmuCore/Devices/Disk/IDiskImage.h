@@ -30,6 +30,10 @@ enum class DiskFormat
     //  tracks or 80 whole and half tracks.
     App,
 
+    //  13-sector images (.d13): 35 tracks of 13 sectors of 256 bytes, in
+    //  physical sector order.
+    D13,
+
     //  Not a format. It bounds a sweep over the enumerators, which is how the
     //  totality test can walk THE ENUM rather than a list of formats somebody
     //  maintains by hand -- a list only ever contains the arms its author
@@ -47,6 +51,25 @@ enum class DiskFormat
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WriteProtectFlagKind
+//
+//  Where an image file has its write-protect flag, if anywhere.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class WriteProtectFlagKind
+{
+    None,
+    Woz,      // the WOZ INFO chunk
+    TwoImg,   // the 2IMG header
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WriteProtectInfo
 //
 //  Why a mounted disk is write-protected. The causes are independent -- a
@@ -55,7 +78,7 @@ enum class DiskFormat
 //  than a single mutually-exclusive reason.
 //
 //      imageFlag         the image's own embedded write-protect flag
-//                        (WOZ INFO chunk). Lives in the file.
+//                        (WOZ INFO chunk or 2IMG header). Lives in the file.
 //      userSetting       the user's Settings / menu write-protect toggle.
 //      readOnlyFile      the backing host file has the read-only attribute.
 //      noPermission      the backing host file cannot be opened for writing
@@ -88,6 +111,8 @@ struct WriteProtectInfo
     bool  checksumMismatch = false;
     bool  damagedTracks    = false;
 
+    WriteProtectFlagKind  flagKind = WriteProtectFlagKind::None;
+
     // One quarter track per damaged track, for the report; see
     // DamagedMountReport::GetDamagedQuarterTracks.
     std::vector<int>  damagedQuarterTracks;
@@ -110,6 +135,7 @@ struct WriteProtectInfo
                noPermission     == o.noPermission     &&
                checksumMismatch == o.checksumMismatch &&
                damagedTracks    == o.damagedTracks    &&
+               flagKind         == o.flagKind         &&
                damagedQuarterTracks == o.damagedQuarterTracks;
     }
 

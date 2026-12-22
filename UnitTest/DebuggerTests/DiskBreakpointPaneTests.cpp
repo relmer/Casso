@@ -182,8 +182,8 @@ namespace DiskBreakpointPaneTests
             rig.Run ("BPDISK D2 INSERT");
             DebugViewCapture::Take (rig.controller.GetSession().GetTarget(), CallRecord(), 0, 0, capture);
 
-            Assert::IsTrue   (capture.diskState.has_value());
-            Assert::AreEqual (6, capture.diskState->slot);
+            Assert::IsTrue   (!capture.diskStates.empty());
+            Assert::AreEqual (6, capture.diskStates.front().second.slot);
             Assert::AreEqual (std::string ("Disk inserted, drive 2"), rig.Cell (BreakpointColumns::Column::Name));
         }
 
@@ -255,7 +255,7 @@ namespace DiskBreakpointPaneTests
                 { "READ",    Fields {} },
                 { "READ",    with (ts ("11", "0"), [] (Fields & f) { f.isPassed = true; }) },
                 { "READ",    marks ("D5 AA 96", "D5 AA AD") },
-                { "ADDRESS", with (ts ("11", ""), [] (Fields & f) { f.number = "FE"; f.isBadChecksum = true; }) },
+                { "ADDRESS", with (ts ("11", ""), [] (Fields & f) { f.number = "7E"; f.isBadChecksum = true; }) },
                 { "ADDRESS", with (Fields {}, [] (Fields & f) { f.isWrongTrack = true; }) },
                 { "ADDRESS", marks ("D5 AA 96", "") },
                 { "HEAD",    with (Fields {}, [] (Fields & f) { f.choice = 0; }) },

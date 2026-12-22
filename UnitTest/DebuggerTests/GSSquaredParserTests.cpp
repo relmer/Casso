@@ -324,6 +324,21 @@ namespace DebuggerTests
             Refused ("nowatch", ParseStatus::Invalid);
         }
 
+        //  A quoted file name is one argument, spaces and all.
+        TEST_METHOD (AQuotedFileNameWithSpacesIsOneArgument)
+        {
+            DebugCommand  load = One ("load \"C:\\Users\\John Smith\\prog.bin\" 2000");
+
+
+
+            AssertVerb (DebugVerb::LoadBinary, load, "load");
+            Assert::AreEqual (0x2000, (int) load.a1);
+            Assert::AreEqual (std::string ("C:\\Users\\John Smith\\prog.bin"), load.text);
+            Assert::IsTrue   (One ("sload \"my game.sym\"").text.find ("my game.sym") != std::string::npos);
+        }
+
+
+
         TEST_METHOD (LoadAndSave_AreBloadAndBsave)
         {
             DebugCommand  load = One ("load \"prog.bin\" 300");

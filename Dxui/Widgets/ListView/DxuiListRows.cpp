@@ -230,8 +230,9 @@ bool DxuiListRows::GetCheckRectPx (int row, size_t column, RECT & outRect) const
 //
 //  Space toggles the check boxes of the selected rows: each row's first
 //  box, to the opposite of the keyboard row's box. A row whose
-//  first box is fixed is left alone. Without `apply`, only whether there is
-//  a box to toggle.
+//  first box is fixed is left alone, and so is a row whose box is that way
+//  already: a host that flips the box it is called for would undo it.
+//  Without `apply`, only whether there is a box to toggle.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -279,7 +280,7 @@ bool DxuiListRows::ToggleChecks (bool apply)
                 target = check != DxuiListViewTypes::Cell::Check::On;
             }
 
-            if (apply && m_list.m_onCheckToggled)
+            if (apply && m_list.m_onCheckToggled && (check == DxuiListViewTypes::Cell::Check::On) != *target)
             {
                 m_list.m_onCheckToggled (row, c, *target);
             }
@@ -762,16 +763,17 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 {
     DxuiListViewTypes::ScrollLayout  layout;
     int                              pass   = 0;
+    bool                             wasGdi = false;
 
 
 
-    //  The columns are measured in the text mode the rows draw in.
+    //  The columns and the wrapped rows are measured in the text mode the
+    //  rows draw in.
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
+
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
-        bool  wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
-
         m_list.m_columnSizing.EnsureMeasured (text);
-        text.SetGdiClassicText (wasGdi);
     }
 
     layout = m_list.m_scrollbars.ComputeScrollLayout();
@@ -781,6 +783,8 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
         MeasureRowHeights (text, layout.viewportW);
         layout = m_list.m_scrollbars.ComputeScrollLayout();
     }
+
+    text.SetGdiClassicText (wasGdi);
 
     return layout;
 }

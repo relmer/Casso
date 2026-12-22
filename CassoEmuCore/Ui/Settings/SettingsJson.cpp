@@ -9,6 +9,7 @@
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/MachineDefinitions.h"
 #include "Machines/MachineDefinition.h"
 
@@ -515,7 +516,7 @@ HRESULT SettingsJson::ExtractUiPrefs (
     size_t              i              = 0;
     JsonType            mergedRootType = JsonType::Null;
     bool                hasUiPrefs     = false;
-    SettingsColorMode   monitorColor   = SettingsColorMode::Color;
+    int                 memoryKB       = 0;
 
 
 
@@ -529,17 +530,12 @@ HRESULT SettingsJson::ExtractUiPrefs (
     outPrefs.noSlotClock  = TryGetBoolOpt (mergedJson, kpszNoSlotClockKey,  true);
     outPrefs.accelerator  = TryGetBoolOpt (mergedJson, kpszAcceleratorKey,  true);
 
-    // THE COLOR MODE'S DEFAULT IS THE MONITOR'S PHOSPHOR, not the struct's.
-    // Every other field's default is a constant, so the struct can carry it;
-    // this one is a property of the tube the machine ships with, which only
-    // the merged document knows. Seeded before the guard below so a machine
-    // with no saved block at all still opens Settings showing what is
-    // actually on screen. It used to open showing Color, and since the sheet
-    // applies every page on OK, changing the speed dropped the picture out of
-    // green.
-    monitorColor       = (SettingsColorMode) MonitorCatalog::PhosphorSettingsIndex (
-                             MonitorCatalog::ForMachineJson (mergedJson));
-    outPrefs.colorMode = monitorColor;
+    memoryKB = GetIntOpt (mergedJson, kpszMemoryExpansionKBKey, 0);
+
+    if (memoryKB > 0)
+    {
+        outPrefs.memoryExpansionKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::BuiltIn, memoryKB);
+    }
 
     // No $cassoUiPrefs in the file -- struct defaults stand.
     BAIL_OUT_IF (!hasUiPrefs, S_OK);
@@ -549,8 +545,8 @@ HRESULT SettingsJson::ExtractUiPrefs (
         SettingsSpeedMode::Authentic);
 
     outPrefs.colorMode = ColorFromString (
-        GetStringOpt (*uiObj, "colorMode", ColorToString (monitorColor)),
-        monitorColor);
+        GetStringOpt (*uiObj, "colorMode", "color"),
+        SettingsColorMode::Color);
 
     outPrefs.writeMode = WriteModeFromString (
         GetStringOpt (*uiObj, "writeMode", "buffer-and-flush"),
@@ -1172,6 +1168,12 @@ HRESULT SettingsJson::ExtractHardware (
                 }
             }
 
+            if (dev == kpszMemoryExpansionDevice)
+            {
+                hw.memoryKB = MemoryExpansionCard::GetNearestSizeKB (
+                    MemoryExpansionCard::Form::SlotCard, GetIntOpt (entry, kpszMemoryKBKey, MemoryExpansionCard::kDefaultMemoryKB));
+            }
+
             outEntries.push_back (std::move (hw));
         }
     }
@@ -1264,7 +1266,8 @@ bool SettingsJson::IsCardSpecificKey (const std::string & key)
 {
     return key == "device" || key == "rom" || key == "firmware" || key == "capabilityFlag" || key == "lockReason"
         || key == SettingsPanelState::kpszPortsKey || key == SettingsPanelState::kpszSwitchesKey
-        || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey;
+        || key == NetworkCardSettings::kpszJsonKey || key == SettingsPanelState::kpszCassoFirmwareKey
+        || key == kpszMemoryKBKey;
 }
 
 
@@ -1287,6 +1290,54 @@ void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::p
     if (!entry.firmware.empty())
     {
         out.emplace_back ("firmware", JsonValue (entry.firmware));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AddCardSettings
+//
+//  The card's memory size, network settings, connectors and switches. Default network
+//  settings are not written unless the source had some, so looking at the
+//  card does not put a `network` object into the user's file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsJson::AddCardSettings (const HardwareEntry & entry, bool hadNetwork, std::vector<std::pair<std::string, JsonValue>> & out)
+{
+    if (entry.type == kpszMemoryExpansionDevice)
+    {
+        out.emplace_back (kpszMemoryKBKey, JsonValue ((double) entry.memoryKB));
+    }
+
+    if (entry.type == SettingsPanelState::kpszNetworkCardDevice
+        && (hadNetwork || !(entry.network == NetworkCardSettings {})))
+    {
+        out.emplace_back (NetworkCardSettings::kpszJsonKey, entry.network.ToJson());
+    }
+
+    if (!entry.ports.empty())
+    {
+        out.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (entry));
+    }
+
+    if (!entry.switchesSw1.empty())
+    {
+        std::vector<std::pair<std::string, JsonValue>>  switches;
+
+        switches.emplace_back (SettingsPanelState::kpszSw1Key, JsonValue (entry.switchesSw1));
+        switches.emplace_back (SettingsPanelState::kpszSw2Key, JsonValue (entry.switchesSw2));
+
+        if (!entry.switchesSw1BeforePrinter.empty())
+        {
+            switches.emplace_back (SettingsPanelState::kpszSw1BeforeKey, JsonValue (entry.switchesSw1BeforePrinter));
+        }
+
+        out.emplace_back (SettingsPanelState::kpszSwitchesKey, JsonValue (std::move (switches)));
     }
 }
 
@@ -1319,9 +1370,10 @@ JsonValue SettingsJson::BuildJson (
     std::vector<JsonValue>                                  wpArr;
     std::vector<JsonValue>                                  devArr;
     std::vector<JsonValue>                                  slotArr;
-    const std::vector<std::pair<std::string, JsonValue>>  * entries = nullptr;
-    HRESULT                                                 hr      = S_OK;
-    size_t                                                  i       = 0;
+    const std::vector<std::pair<std::string, JsonValue>>  * entries  = nullptr;
+    HRESULT                                                 hr       = S_OK;
+    size_t                                                  i        = 0;
+    bool                                                    hadSlots = false;
     // Default-constructed, so a non-object input yields a NULL value -- not an
     // empty object, which is what returning JsonValue (std::move (root)) early
     // would have produced.
@@ -1341,7 +1393,7 @@ JsonValue SettingsJson::BuildJson (
         const std::string & key = (*entries)[i].first;
         const JsonValue   & val = (*entries)[i].second;
 
-        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey)
+        if (key == "internalDevices" || key == "slots" || key == SettingsPanelState::kpszUiPrefsKey || key == kpszLanguageCardKey || key == kpszNoSlotClockKey || key == kpszAcceleratorKey || key == kpszMemoryExpansionKBKey)
         {
             continue;
         }
@@ -1415,6 +1467,8 @@ JsonValue SettingsJson::BuildJson (
 
         if (mergedJson.HasArray ("slots", slotSrc))
         {
+            hadSlots = slotSrc->GetArraySize() > 0;
+
             for (i = 0; i < slotSrc->GetArraySize(); ++i)
             {
                 // Same accessor-before-type-test shape as the
@@ -1483,6 +1537,11 @@ JsonValue SettingsJson::BuildJson (
                             continue;
                         }
 
+                        if (srcEntry.first == kpszMemoryKBKey && staged != nullptr)
+                        {
+                            continue;
+                        }
+
                         // A staged port list replaces the source's. An EMPTY
                         // staged list means the card never declared ports, so
                         // the source key (if any) passes through untouched --
@@ -1517,33 +1576,9 @@ JsonValue SettingsJson::BuildJson (
                         rebuilt.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
                     }
 
-                    // Default settings are not written, so looking at the card
-                    // does not put a `network` object into the user's file.
-                    if (staged != nullptr
-                        && staged->type == SettingsPanelState::kpszNetworkCardDevice
-                        && (hadNetwork || !(staged->network == NetworkCardSettings {})))
+                    if (staged != nullptr)
                     {
-                        rebuilt.emplace_back (NetworkCardSettings::kpszJsonKey, staged->network.ToJson());
-                    }
-
-                    if (staged != nullptr && !staged->ports.empty())
-                    {
-                        rebuilt.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (*staged));
-                    }
-
-                    if (staged != nullptr && !staged->switchesSw1.empty())
-                    {
-                        std::vector<std::pair<std::string, JsonValue>>  switches;
-
-                        switches.emplace_back (SettingsPanelState::kpszSw1Key, JsonValue (staged->switchesSw1));
-                        switches.emplace_back (SettingsPanelState::kpszSw2Key, JsonValue (staged->switchesSw2));
-
-                        if (!staged->switchesSw1BeforePrinter.empty())
-                        {
-                            switches.emplace_back (SettingsPanelState::kpszSw1BeforeKey, JsonValue (staged->switchesSw1BeforePrinter));
-                        }
-
-                        rebuilt.emplace_back (SettingsPanelState::kpszSwitchesKey, JsonValue (std::move (switches)));
+                        AddCardSettings (*staged, hadNetwork, rebuilt);
                     }
                 }
 
@@ -1574,10 +1609,7 @@ JsonValue SettingsJson::BuildJson (
                 added.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
             }
 
-            if (!hwEntry.ports.empty())
-            {
-                added.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (hwEntry));
-            }
+            AddCardSettings (hwEntry, false, added);
 
             slotArr.emplace_back (JsonValue (std::move (added)));
         }
@@ -1588,7 +1620,9 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back ("internalDevices", JsonValue (std::move (devArr)));
     }
 
-    if (! slotArr.empty())
+    // With every card taken out, the list is written empty. Without the list,
+    // the shipped cards would load again.
+    if (hadSlots || !slotArr.empty())
     {
         root.emplace_back ("slots", JsonValue (std::move (slotArr)));
     }
@@ -1682,6 +1716,11 @@ JsonValue SettingsJson::BuildJson (
     if (!prefs.noSlotClock)
     {
         root.emplace_back (kpszNoSlotClockKey, JsonValue (false));
+    }
+
+    if (prefs.memoryExpansionKB > 0)
+    {
+        root.emplace_back (kpszMemoryExpansionKBKey, JsonValue ((double) prefs.memoryExpansionKB));
     }
 
     if (!prefs.accelerator)
@@ -1784,6 +1823,7 @@ bool SettingsJson::ArePrefsEqual (
         && a.languageCard           == b.languageCard
         && a.noSlotClock            == b.noSlotClock
         && a.accelerator            == b.accelerator
+        && a.memoryExpansionKB      == b.memoryExpansionKB
         && a.driveMotorVolume       == b.driveMotorVolume
         && a.driveHeadVolume        == b.driveHeadVolume
         && a.driveDoorVolume        == b.driveDoorVolume
@@ -1866,7 +1906,8 @@ bool SettingsJson::AreHardwareEqual (
              && a[i].switchesSw1 == b[i].switchesSw1
              && a[i].switchesSw2 == b[i].switchesSw2
              && a[i].switchesSw1BeforePrinter == b[i].switchesSw1BeforePrinter
-             && a[i].network     == b[i].network;
+             && a[i].network     == b[i].network
+             && a[i].memoryKB    == b[i].memoryKB;
     }
 
     return equal;

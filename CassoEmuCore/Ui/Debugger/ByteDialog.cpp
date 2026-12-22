@@ -26,7 +26,7 @@ bool ByteDialog::TryParseByte (const std::wstring & text, Byte & value)
         digits.erase (0, 1);
     }
 
-    if (digits.empty() || digits.size() > 2 || !std::ranges::all_of (digits, [] (wchar_t ch) { return iswxdigit (ch) != 0; }))
+    if (digits.empty() || digits.size() > 2 || !std::ranges::all_of (digits, [] (wchar_t ch) { return ch < 0x80 && iswxdigit (ch) != 0; }))
     {
         return false;
     }

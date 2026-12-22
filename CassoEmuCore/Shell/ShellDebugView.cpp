@@ -43,6 +43,7 @@ ShellDebugView::ShellDebugView (
                   [this] (std::shared_ptr<const DebuggerViewSnapshot> snapshot)
                   {
                       m_mailbox.PublishSnapshot (std::move (snapshot));
+                      m_context.WakeUiThread();
                   })
 {
 }
@@ -234,6 +235,9 @@ void ShellDebugView::Gather (DebugViewInput & input, DebuggerViewSnapshot & live
     live.isProfiling     = controller.GetHandlers().GetExecution().IsProfiling();
     live.profileProgress = m_eventLogs.GetProfileHistory().GetProgress();
     live.traceFind       = controller.GetTraceFinder().GetState();
+
+    live.trace.markStartWallTime = session.GetTraceMarks().start.has_value() ? m_history.GetWallTimeAt (*session.GetTraceMarks().start) : 0;
+    live.trace.markEndWallTime   = session.GetTraceMarks().end.has_value()   ? m_history.GetWallTimeAt (*session.GetTraceMarks().end)   : 0;
 
     //  The profile is the execution handlers', and a real in it is written by
     //  the ROM's routine, so it is read only while the machine is paused.

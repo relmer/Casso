@@ -7,10 +7,12 @@
 #include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/AppleWinCommandTable.h"
+#include "Debugger/AppleWinText.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/BreakpointGroupHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
@@ -46,7 +48,7 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
     //  such a symbol's name resolves.
     for (const DebugSession::AddedSymbol & added : session.GetFiles().GetAddedSymbols())
     {
-        script += std::format ("SYM{} {} = {:04X}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name, added.address);
+        script += std::format ("SYM{} {} = {}\n", SymbolTable::ToUpper (ReplyJson::GetSymbolTableName (added.table)), added.name, AppleWinText::FormatAddress (added.address));
     }
 
     script += BreakpointHandlers::MakeScript (session);
@@ -59,7 +61,7 @@ void DebugProject::CaptureEngine (DebugSession & session, const ExecutionHandler
 
     for (const StepFilterEntry & entry : session.GetStepFilter().GetEntries())
     {
-        engineScript.push_back (entry.name.empty() ? std::format ("SKIP {:04X}.{:04X}", entry.first, entry.last) : "SKIP " + entry.name);
+        engineScript.push_back (entry.name.empty() ? std::format ("SKIP {}.{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last)) : "SKIP " + entry.name);
     }
 
     for (const DataBlockEntry & entry : session.GetDataBlocks().GetAll())
@@ -245,7 +247,10 @@ void DebugProject::ApplyEngine (DebugSession & session, std::vector<std::string>
 
     for (const std::string & line : engineScript)
     {
-        RunScriptLine (session, line, created, run);
+        if (!BrkHandlers::IsUnavailable (session, line))
+        {
+            RunScriptLine (session, line, created, run);
+        }
     }
 
     session.SetCycleMarker (cycleMarker);
@@ -662,6 +667,23 @@ bool DebugProject::TryParse (const std::string & text, const std::wstring & dire
         return false;
     }
 
+    //  A known member of the wrong type: the file is damaged, and reading
+    //  the rest would save a project without it over the file.
+    for (const auto & [name, type] : { std::pair { "symbolFiles", JsonType::Array },     std::pair { "engineScript", JsonType::Array },
+                                       std::pair { "logs", JsonType::Array },            std::pair { "groups", JsonType::Array },
+                                       std::pair { "names", JsonType::Array },           std::pair { "startupCommands", JsonType::Array },
+                                       std::pair { "scope", JsonType::Object },          std::pair { "window", JsonType::Object } })
+    {
+        for (const auto & [key, member] : root.GetObjectEntries())
+        {
+            if (key == name && member.GetType() != type)
+            {
+                error = std::format ("The project's \"{}\" member is damaged.", name);
+                return false;
+            }
+        }
+    }
+
     if (root.HasObject ("scope", scope))
     {
         scope->HasString ("key",   project.scope.key);
@@ -864,7 +886,7 @@ std::string DebugProject::MakeDataLine (const DataBlockEntry & entry)
                        : (entry.kind == DataBlockKind::Text)    ? "ASC"
                        : (entry.kind == DataBlockKind::Float)   ? "DF"
                        :                                          "DB";
-    std::string  range = std::format ("{:04X}:{:04X}", entry.first, entry.last);
+    std::string  range = std::format ("{}:{}", AppleWinText::FormatAddress (entry.first), AppleWinText::FormatAddress (entry.last));
 
 
 
