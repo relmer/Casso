@@ -80,6 +80,9 @@ public:
 
     static constexpr int  kPartyMax = 6;
 
+    //  The most characters Inspect lists in a room of Wizardry I, II and III.
+    static constexpr int  kFoundMax = 5;
+
     //  The characters on one square of the maze, and whether a character can
     //  join them. `reason` is why not.
     struct OutParty
@@ -136,9 +139,9 @@ public:
     void                   SetNumber     (size_t edit, RosterField field, int attribute, const std::wstring & text);
     std::wstring           GetNumberText (size_t edit, RosterField field, int attribute) const;
 
-    //  The alignment warnings: an equipped item whose alignment doesn't
-    //  match, an out party that would mix Good and Evil, and Wizardry III's
-    //  quest.
+    //  The warnings after a change of alignment: an equipped item whose
+    //  alignment doesn't match, and Wizardry III's quest. After a change of
+    //  alignment or Join party: a party that would mix Good and Evil.
     std::vector<std::wstring>  GetWarnings (size_t edit) const;
 
     //  A Lost character back to OK, in town.
@@ -157,6 +160,11 @@ public:
     void                   JoinParty        (size_t edit, size_t member);
     std::wstring           GetJoinNote      () const;
     std::wstring           DescribeLocation (size_t edit) const;
+
+    //  Whether the character was in an active party, with no square, when the
+    //  disk was last saved, and the tip for that location, or empty.
+    bool                   IsInActiveParty  (size_t edit) const;
+    std::wstring           GetLocationTip   (size_t edit) const;
 
     //  The parties out in the maze, one for each square, by level, for a
     //  character to join, and the map of a member's level with the square
@@ -203,6 +211,9 @@ public:
 private:
     bool  IsOnSquare            (const WizardryCharacter & character, const WizardryCharacter & member) const;
     int   CountOnSquare         (size_t member) const;
+    int   CountFoundInRoom      (size_t member) const;
+    bool  HasJoinedParty        (size_t edit) const;
+    bool  IsPartyMixed          (size_t edit) const;
     bool  MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const;
     void  AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
     bool  TryLocateItem         (int item, size_t & outAt) const;

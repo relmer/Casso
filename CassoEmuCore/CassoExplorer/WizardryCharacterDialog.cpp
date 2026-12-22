@@ -768,8 +768,8 @@ std::vector<DxuiLabel *> WizardryCharacterDialog::GetFieldLabels()
 //
 //  WizardryCharacterDialog::FillList
 //
-//  The characters in town, those in the maze, then the Lost characters,
-//  each in disk order, under a heading.
+//  The characters in town, those in an active party, those in the maze, then
+//  the Lost characters, each in disk order, under a heading.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -777,15 +777,20 @@ void WizardryCharacterDialog::FillList()
 {
     std::vector<std::vector<DxuiListView::Cell>>        rows;
     std::vector<size_t>                                 town;
+    std::vector<size_t>                                 party;
     std::vector<size_t>                                 maze;
     std::vector<size_t>                                 lost    = m_session->GetLost();
-    std::pair<const wchar_t *, std::vector<size_t> *>   parts[] = { { L"In town", &town }, { L"In the maze", &maze }, { L"Lost", &lost } };
+    std::pair<const wchar_t *, std::vector<size_t> *>   parts[] = { { L"In town", &town }, { L"In a party", &party }, { L"In the maze", &maze }, { L"Lost", &lost } };
 
 
 
     for (size_t edit : m_session->GetActive())
     {
-        (m_session->CanReturnToTown (edit) ? maze : town).push_back (edit);
+        std::vector<size_t>  & part = m_session->IsInActiveParty (edit) ? party
+                                    : m_session->CanReturnToTown (edit) ? maze
+                                                                        : town;
+
+        part.push_back (edit);
     }
 
     m_rowEdits.clear();
@@ -1306,14 +1311,17 @@ void WizardryCharacterDialog::ShowJoinDialog()
 //  WizardryCharacterDialog::ShowTip
 //
 //  With the pointer over a disabled Level up... button, the tip has the reason.
+//  Over the location, it has what the location means, if it has a tip.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacterDialog::ShowTip (const DxuiMouseEvent & ev)
 {
-    int64_t  now  = (int64_t) GetTickCount64();
-    RECT     rect = m_levelButton.GetBounds();
-    POINT    pt   = { ev.positionDip.x, ev.positionDip.y };
+    int64_t       now         = (int64_t) GetTickCount64();
+    RECT          rect        = m_levelButton.GetBounds();
+    RECT          location    = m_location.GetBounds();
+    POINT         pt          = { ev.positionDip.x, ev.positionDip.y };
+    std::wstring  locationTip = m_location.IsVisible() ? m_session->GetLocationTip (m_current) : std::wstring();
 
 
 
@@ -1325,6 +1333,10 @@ void WizardryCharacterDialog::ShowTip (const DxuiMouseEvent & ev)
     if (!m_levelReason.empty() && PtInRect (&rect, pt))
     {
         m_tip.RequestShow (rect, m_levelReason, now);
+    }
+    else if (!locationTip.empty() && PtInRect (&location, pt))
+    {
+        m_tip.RequestShow (location, locationTip, now);
     }
     else
     {

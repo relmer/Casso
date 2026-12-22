@@ -200,6 +200,9 @@ These tasks block every story.
 - [x] T097 [US9] Edit, validate, heal, copy, and free slots in `CassoEmuCore/CassoExplorer/Model/WizardrySlotSession.cpp`, with tests of the bytes written (FR-041 to FR-045)
 - [x] T098 [US9] Build `WizardrySlotDialog` and `WizardrySlotCopyDialog` in `CassoEmuCore/CassoExplorer/`, and open them from `ExplorerProperties` (FR-040 to FR-044)
 - [ ] T099 [US9] Edit, copy, and free Wizardry IV slots on a copy of a disk, load them in the game, and compare its screens with the editor (R-015)
+- [x] T100 [US4] Decline Join party in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp` when the room has five characters that Inspect would list, with the room from `WizardryScenario::FindRoom`. Add tests for Wizardry I, II, and III (FR-015a)
+- [x] T101 [US4] Warn when Join party mixes Good and Evil, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with tests (FR-009)
+- [x] T102 [US4] Display "In a party" for the in-maze flag with no maze level, in the preview, the location and its tooltip, and the list groups, with tests (FR-015b)
 - [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
 
 ## Dependencies

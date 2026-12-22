@@ -572,6 +572,25 @@ bool WizardryCharacter::IsOut (Game game) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacter::IsInActiveParty
+//
+//  The games set the in-maze flag for each member of the active party, in the
+//  castle too, and save a square only when the party disbands or dies in the
+//  maze. Poison sets the first location word, so only the level is checked.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool WizardryCharacter::IsInActiveParty (Game game) const
+{
+    return game != Game::Wizardry5 && inMaze && GetMazeLevel (game) == 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacter::GetMazeLevel
 //
 ////////////////////////////////////////////////////////////////////////////////

@@ -28,6 +28,9 @@ static constexpr size_t  s_kCharHpLeftAt       = 134;
 static constexpr size_t  s_kCharHpMaxAt        = 136;
 static constexpr size_t  s_kCharLocationAt     = 200;
 
+//  The maze level, after x and y in the location.
+static constexpr size_t  s_kLocationLevelAt    = 4;
+
 //  An item in a character's inventory: equipped, cursed and identified,
 //  each a Boolean, and the item's record number.
 static constexpr size_t  s_kPossessionBytes    = 8;
@@ -82,6 +85,7 @@ static constexpr int  s_kSquareDarkness = 5;
 static constexpr int  s_kSquareRock     = 9;
 
 //  A side of a square: open, a wall, a door or a hidden door.
+static constexpr int  s_kSideOpen       = 0;
 static constexpr int  s_kSideWall       = 1;
 static constexpr int  s_kSideDoor       = 2;
 static constexpr int  s_kSideHiddenDoor = 3;
@@ -410,8 +414,9 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //  each item in its inventory, its name followed by its states in
 //  parentheses: a green check for equipped, a red skull for cursed, and a
 //  question mark for unidentified, with the unknown name in gray italics. A
-//  character in the maze has the game's status OUT, and one with a status
-//  other than OK is in red.
+//  character with the in-maze flag has the game's status OUT, or In a party
+//  with no maze level saved, since the flag is also set in the castle. One
+//  with a status other than OK is in red.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -431,6 +436,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
         size_t               at        = 0;
         int                  status    = 0;
         int                  items     = 0;
+        int                  depth     = 0;
         bool                 inMaze    = false;
         std::wstring         shown;
         std::wstring         name;
@@ -455,7 +461,10 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
             continue;
         }
 
-        shown = inMaze ? std::wstring (L"Out, in the maze") : ToTitleCase (GetName (contents.statuses, status));
+        depth = ReadWord (bytes, at + s_kCharLocationAt + s_kLocationLevelAt);
+        shown = !inMaze     ? ToTitleCase (GetName (contents.statuses, status))
+              : depth == 0  ? std::wstring (L"In a party")
+                            : std::wstring (L"Out, in the maze");
         name  = ReadString (bytes, at + s_kCharNameAt, kShortStringMax);
         race  = ToTitleCase (GetName (contents.races,      ReadWord (bytes, at + s_kCharRaceAt)));
         kind  = ToTitleCase (GetName (contents.classes,    ReadWord (bytes, at + s_kCharClassAt)));
@@ -886,7 +895,7 @@ bool WizardryScenario::FindParty (std::span<const Byte> bytes, const Contents & 
         {
             outX     = ReadWord (bytes, at + s_kCharLocationAt);
             outY     = ReadWord (bytes, at + s_kCharLocationAt + 2);
-            outLevel = ReadWord (bytes, at + s_kCharLocationAt + 4);
+            outLevel = ReadWord (bytes, at + s_kCharLocationAt + s_kLocationLevelAt);
             found    = outLevel >= 1 && outLevel <= contents.count[kZoneMaze]
                     && outX >= 0 && outX < kMazeSide && outY >= 0 && outY < kMazeSide;
         }
@@ -901,13 +910,14 @@ bool WizardryScenario::FindParty (std::span<const Byte> bytes, const Contents & 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  WizardryScenario::IsPartyOut
+//  WizardryScenario::IsPartyActive
 //
-//  Whether a character with a slot in use is out in the maze.
+//  Whether a character with a slot in use has the in-maze flag, which the
+//  games set for the active party in the castle and in the maze.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardryScenario::IsPartyOut (std::span<const Byte> bytes, const Contents & contents)
+bool WizardryScenario::IsPartyActive (std::span<const Byte> bytes, const Contents & contents)
 {
     bool  out = false;
 
@@ -922,6 +932,67 @@ bool WizardryScenario::IsPartyOut (std::span<const Byte> bytes, const Contents &
     }
 
     return out;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryScenario::FindRoom
+//
+//  The games' search for lost characters: from the place, through each side
+//  that is open, where a door is not. The level wraps at its edges.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<bool> WizardryScenario::FindRoom (std::span<const Byte> bytes, const Contents & contents, int level, int x, int y)
+{
+    static constexpr struct { size_t at; int east; int north; }  s_kSides[] =
+    {
+        { kNorthAt, 0, 1 }, { kEastAt, 1, 0 }, { kSouthAt, 0, -1 }, { kWestAt, -1, 0 },
+    };
+    size_t                            at      = 0;
+    bool                              isThere = level >= 1 && level <= contents.count[kZoneMaze] && x >= 0 && x < kMazeSide && y >= 0 && y < kMazeSide
+                                             && TryLocate (bytes, contents, kZoneMaze, level - 1, kMazeBytes, at);
+    std::vector<bool>                 room;
+    std::vector<std::pair<int, int>>  pending;
+
+
+
+    if (!isThere)
+    {
+        return room;
+    }
+
+    room.resize ((size_t) (kMazeSide * kMazeSide));
+    room[(size_t) (y * kMazeSide + x)] = true;
+    pending.push_back ({ x, y });
+
+    while (!pending.empty())
+    {
+        auto  [fromX, fromY] = pending.back();
+
+        pending.pop_back();
+
+        for (const auto & side : s_kSides)
+        {
+            int     toX    = (fromX + side.east  + kMazeSide) % kMazeSide;
+            int     toY    = (fromY + side.north + kMazeSide) % kMazeSide;
+            size_t  square = (size_t) (toY * kMazeSide + toX);
+
+            if (room[square] || ReadPacked (bytes, at + side.at, kWallRowBytes, kWallBits, fromX, fromY) != s_kSideOpen)
+            {
+                continue;
+            }
+
+            room[square] = true;
+            pending.push_back ({ toX, toY });
+        }
+    }
+
+    return room;
 }
 
 
@@ -974,9 +1045,9 @@ bool WizardryScenario::MakeLevelMap (std::span<const Byte> bytes, const Contents
 //
 //  Where the party is, what the maps' colors indicate, and each maze level
 //  as a picture under a heading, with the party's square marked on its
-//  level. A square is saved only for a party that died in the maze; a
-//  party that was out there when the game was turned off has a line about
-//  that.
+//  level. A square is saved only for a party that died or disbanded in the
+//  maze. A party that was active when the disk was last saved has a line
+//  about that.
 //
 //  Every map's size is added first, then each level is drawn in order.
 //
@@ -1003,10 +1074,10 @@ void WizardryScenario::DrawLevels (std::span<const Byte> bytes, const Contents &
         ioParagraphs.push_back (MakeParagraph ({ Run { L"Party: " + WizardryMaze::GetPositionText (level, x, y), true } }));
         entries.push_back (Run { L"The party   ", false, false, false, RunColor::Muted, s_kMapParty });
     }
-    else if (IsPartyOut (bytes, contents))
+    else if (IsPartyActive (bytes, contents))
     {
         ioParagraphs.push_back (Paragraph());
-        ioParagraphs.push_back (MakeParagraph ({ Run { L"The party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu.", false, false, false, RunColor::Muted } }));
+        ioParagraphs.push_back (MakeParagraph ({ Run { L"A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu.", false, false, false, RunColor::Muted } }));
     }
 
     if (contents.count[kZoneMaze] < 1)

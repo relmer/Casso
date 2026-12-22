@@ -56,6 +56,7 @@ Lost ──Restore──▶ OK, in town
 Lost ──status edit──▶ OK to Stoned, in town
 Lost ──status edit──▶ Dead or Ashes (only the status changes)
 In town ──Join party──▶ Out (location of chosen member)
+In a party ──Return to town──▶ In town (in-maze clear)
 Out ──Return to town──▶ In town (location zero, in-maze clear)
 Any non-Lost ──status edit──▶ any non-Lost
 ```

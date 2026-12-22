@@ -269,9 +269,9 @@ public:
 
 
     //  Wizardry III adds 1000 to the item number of what a new character buys.
-    //  Such a character out in the maze with no square saved gets a line
-    //  about that.
-    TEST_METHOD (Decode_ItemNumberPast1000_AndAPartyOutWithNoSquare)
+    //  Such a character in an active party has the in-maze flag and no square,
+    //  and there is a line about that.
+    TEST_METHOD (Decode_ItemNumberPast1000_AndAnActiveParty)
     {
         std::vector<Byte>  bytes     = WizardryScenarioBuilder::MakeScenario();
         size_t             character = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
@@ -286,8 +286,54 @@ public:
         AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
 
         Assert::IsTrue (HasText (file, std::wstring (L"      LONG SWORD\t") + s_kpszCheckMark + L" equipped"), L"Item 1000 is item 0");
+        Assert::IsTrue (HasText (file, L"Status In a party   HP 40/52   Age 19   Gold 14,321   Exp 2,500"));
+        Assert::IsTrue (HasText (file, L"A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."));
+    }
+
+
+    TEST_METHOD (Decode_TheInMazeFlagWithASquareIsOut)
+    {
+        std::vector<Byte>  bytes     = WizardryScenarioBuilder::MakeScenario();
+        size_t             character = WizardryScenarioBuilder::kCharacterBlock * WizardryScenario::kBlockBytes;
+        DecodedFile        file;
+        std::wstring       error;
+
+
+
+        WizardryScenarioBuilder::PutWord (bytes, character + 32,  1);
+        WizardryScenarioBuilder::PutWord (bytes, character + 204, 1);
+
+        AssertSucceeded (WizardryScenario::Decode (bytes, MakeFacts ("SCENARIO.DATA"), DecodeOptions(), file, error));
+
         Assert::IsTrue (HasText (file, L"Status Out, in the maze   HP 40/52   Age 19   Gold 14,321   Exp 2,500"));
-        Assert::IsTrue (HasText (file, L"The party is still in the maze, and no square is saved for it. To get them back, choose Recover in the boot disk's Utilities menu."));
+    }
+
+
+    //  The builder's level has a door between (0, 0) and (1, 0), an open side
+    //  between (0, 0) and (0, 1), and walls around the edge.
+    TEST_METHOD (FindRoom_StopsAtWallsAndDoors)
+    {
+        std::vector<Byte>           bytes = WizardryScenarioBuilder::MakeScenario();
+        size_t                      maze  = WizardryScenarioBuilder::kMazeBlock * WizardryScenario::kBlockBytes;
+        WizardryScenario::Contents  contents;
+        std::vector<bool>           room;
+
+
+
+        WizardryScenarioBuilder::PutPacked (bytes, maze + 360, 6, 2, 0, 0, 1);
+
+        Assert::IsTrue (WizardryScenario::ReadContents (bytes, contents));
+
+        room = WizardryScenario::FindRoom (bytes, contents, 1, 0, 0);
+        Assert::AreEqual ((size_t) (WizardryScenario::kMazeSide * WizardryScenario::kMazeSide), room.size());
+        Assert::AreEqual ((ptrdiff_t) 1, std::count (room.begin(), room.end(), true), L"a door, and walls on the other sides");
+        Assert::IsTrue   (room[0]);
+
+        room = WizardryScenario::FindRoom (bytes, contents, 1, 5, 5);
+        Assert::AreEqual ((ptrdiff_t) room.size(), std::count (room.begin(), room.end(), true), L"the south side of (0, 1) is open");
+
+        Assert::IsTrue (WizardryScenario::FindRoom (bytes, contents, 2, 0, 0).empty());
+        Assert::IsTrue (WizardryScenario::FindRoom (bytes, contents, 1, -1, 0).empty());
     }
 
 

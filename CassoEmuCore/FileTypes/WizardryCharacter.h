@@ -91,6 +91,10 @@ public:
     //  Out in the maze: the in-maze flag or a maze location, or in Wizardry
     //  V a maze level. The maze level is 0 in town.
     bool           IsOut           (Game game) const;
+
+    //  In Wizardry I, II and III, the in-maze flag with no maze level: in an
+    //  active party when the disk was last saved, in the castle or the maze.
+    bool           IsInActiveParty (Game game) const;
     int            GetMazeLevel    (Game game) const;
 
     //  The alignments a class allows, by the Training Grounds' rule.

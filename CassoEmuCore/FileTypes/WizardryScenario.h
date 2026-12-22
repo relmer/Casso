@@ -113,6 +113,11 @@ public:
     //  character is in the maze.
     static bool  FindParty    (std::span<const Byte> bytes, const Contents & contents, int & outX, int & outY, int & outLevel);
 
+    //  The squares of the room at a place on a maze level, from 1: every
+    //  square with a way to it through open sides. Square (x, y) is at
+    //  y * kMazeSide + x. Empty when the place isn't in the file.
+    static std::vector<bool>  FindRoom (std::span<const Byte> bytes, const Contents & contents, int level, int x, int y);
+
     //  Fields of UCSD Pascal records, as the game writes them.
     static int           ReadWord      (std::span<const Byte> bytes, size_t at);
     static uint64_t      ReadAmount    (std::span<const Byte> bytes, size_t at);
@@ -176,7 +181,7 @@ private:
     static void          ListRoster     (std::span<const Byte> bytes, const Contents & contents, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
     static void          AddItemStates  (bool equipped, bool cursed, bool identified, std::vector<Run> & ioRuns);
     static void          DrawLevels     (std::span<const Byte> bytes, const Contents & contents, const DecodeOptions & options, std::vector<Paragraph> & ioParagraphs, std::vector<std::wstring> & ioNotes);
-    static bool          IsPartyOut     (std::span<const Byte> bytes, const Contents & contents);
+    static bool          IsPartyActive  (std::span<const Byte> bytes, const Contents & contents);
     static void          AddSquareTips  (std::span<const Byte> level, int partyX, int partyY, Paragraph & ioMap);
     static void          SetTipGrid     (int columns, int rows, Paragraph & ioMap);
     static void          SetPing        (int column, int row, int rows, Paragraph & ioMap);

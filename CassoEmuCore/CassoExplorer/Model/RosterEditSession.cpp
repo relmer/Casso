@@ -720,44 +720,87 @@ void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::HasJoinedParty
+//
+//  Whether the character is out at a square that isn't the disk's. A Lost
+//  character's square on the disk isn't a party's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::HasJoinedParty (size_t edit) const
+{
+    const CharacterEdit  & e = m_edits[edit];
+
+
+
+    return e.edited.IsOut (m_game)
+        && (e.lost || !std::equal (std::begin (e.edited.location), std::end (e.edited.location), e.original.location));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::IsPartyMixed
+//
+//  Whether a Good character's party has an Evil member, or an Evil
+//  character's party a Good one. A Neutral character mixes with either.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::IsPartyMixed (size_t edit) const
+{
+    const WizardryCharacter  & c        = m_edits[edit].edited;
+    int                        opposite = (c.alignment == WizardryCharacter::kAlignGood) ? WizardryCharacter::kAlignEvil : WizardryCharacter::kAlignGood;
+    bool                       isMixed  = false;
+
+
+
+    if (!c.IsOut (m_game) || (c.alignment != WizardryCharacter::kAlignGood && c.alignment != WizardryCharacter::kAlignEvil))
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < m_edits.size() && !isMixed; i++)
+    {
+        isMixed = i != edit && m_edits[i].edited.alignment == opposite && IsOnSquare (m_edits[i].edited, c);
+    }
+
+    return isMixed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::GetWarnings
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<std::wstring> RosterEditSession::GetWarnings (size_t edit) const
 {
-    const WizardryCharacter     & c       = m_edits[edit].edited;
+    const WizardryCharacter     & c         = m_edits[edit].edited;
     std::vector<std::wstring>     warnings;
-    bool                          hasGood = c.alignment == WizardryCharacter::kAlignGood;
-    bool                          hasEvil = c.alignment == WizardryCharacter::kAlignEvil;
+    bool                          isAligned = c.alignment != m_edits[edit].original.alignment;
 
 
 
-    if (c.alignment == m_edits[edit].original.alignment)
+    if (isAligned)
     {
-        return warnings;
+        AddItemWarnings (c, warnings);
     }
 
-    AddItemWarnings (c, warnings);
-
-    if (c.IsOut (m_game))
+    if ((isAligned || HasJoinedParty (edit)) && IsPartyMixed (edit))
     {
-        for (size_t i = 0; i < m_edits.size(); i++)
-        {
-            if (i != edit && IsOnSquare (m_edits[i].edited, c))
-            {
-                hasGood = hasGood || m_edits[i].edited.alignment == WizardryCharacter::kAlignGood;
-                hasEvil = hasEvil || m_edits[i].edited.alignment == WizardryCharacter::kAlignEvil;
-            }
-        }
-
-        if (hasGood && hasEvil)
-        {
-            warnings.push_back (L"The party out in the maze would have Good and Evil characters, which the game doesn't allow in one party.");
-        }
+        warnings.push_back (std::format (L"{} would have Good and Evil characters, which the game doesn't allow in one party.",
+                                         IsInActiveParty (edit) ? L"The active party" : L"The party out in the maze"));
     }
 
-    if (m_game == Game::Wizardry3)
+    if (isAligned && m_game == Game::Wizardry3)
     {
         warnings.push_back (L"In Wizardry III, the alignment determines which parts of the quest are open to the character.");
     }
@@ -895,6 +938,52 @@ int RosterEditSession::CountOnSquare (size_t member) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::CountFoundInRoom
+//
+//  The characters Inspect finds from the member's square in Wizardry I, II and
+//  III: those on any square of the room, of any status, without the in-maze
+//  flag. Without the level's walls, only the member's square is counted.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RosterEditSession::CountFoundInRoom (size_t member) const
+{
+    const WizardryCharacter  & m     = m_edits[member].edited;
+    int                        level = m.GetMazeLevel (m_game);
+    std::vector<bool>          room  = WizardryScenario::FindRoom (m_fileBytes, m_contents, level, m.location[0], m.location[1]);
+    int                        count = 0;
+
+
+
+    for (const CharacterEdit & edit : m_edits)
+    {
+        const WizardryCharacter  & c        = edit.edited;
+        bool                       isOnMap  = c.location[0] >= 0 && c.location[0] < WizardryScenario::kMazeSide
+                                           && c.location[1] >= 0 && c.location[1] < WizardryScenario::kMazeSide;
+        bool                       isInRoom = std::equal (std::begin (c.location), std::end (c.location), m.location);
+
+        if (c.inMaze || c.GetMazeLevel (m_game) != level)
+        {
+            continue;
+        }
+
+        if (!room.empty() && isOnMap)
+        {
+            isInRoom = room[(size_t) (c.location[1] * WizardryScenario::kMazeSide + c.location[0])];
+        }
+
+        count += isInRoom ? 1 : 0;
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::GetOutMembers
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -925,8 +1014,9 @@ std::vector<size_t> RosterEditSession::GetOutMembers() const
 //  RosterEditSession::CanJoinParty
 //
 //  A character in town joins a member out in the maze at a square the game
-//  can reach, with fewer than six characters on it. A party in the maze when
-//  the game was switched off has the in-maze flag but no level.
+//  can reach, with fewer than six characters on it. In Wizardry I, II and
+//  III, Inspect lists the first five characters in a room, so a room with
+//  five can't be joined. An active party has the in-maze flag but no level.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -954,6 +1044,12 @@ bool RosterEditSession::CanJoinParty (size_t edit, size_t member, std::wstring &
     if (m.GetMazeLevel (m_game) < 1)
     {
         outReason = L"No square is saved for this party.";
+        return false;
+    }
+
+    if (m_game != Game::Wizardry5 && CountFoundInRoom (member) >= kFoundMax)
+    {
+        outReason = L"Five characters are already in this room.";
         return false;
     }
 
@@ -1077,6 +1173,11 @@ std::wstring RosterEditSession::DescribeLocation (size_t edit) const
         return L"Unreachable";
     }
 
+    if (IsInActiveParty (edit))
+    {
+        return L"In a party";
+    }
+
     if (level < 1)
     {
         return L"Out";
@@ -1088,6 +1189,36 @@ std::wstring RosterEditSession::DescribeLocation (size_t edit) const
     }
 
     return WizardryMaze::GetPositionText (level, c.location[0], c.location[1]);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::IsInActiveParty
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::IsInActiveParty (size_t edit) const
+{
+    return m_edits[edit].edited.IsInActiveParty (m_game);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetLocationTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetLocationTip (size_t edit) const
+{
+    return IsInActiveParty (edit) ? std::wstring (L"In an active party when the disk was last saved.") : std::wstring();
 }
 
 

@@ -10,11 +10,16 @@
   - "Characters can be edited only on a disk image."
   - "The disk has no characters.", or "The disk has no saved games." for Wizardry IV
 
+## Preview text for an active party (Wizardry I, II, and III)
+
+- The status of a character with the in-maze flag and no maze level is "In a party". With a maze level, it is "Out, in the maze".
+- The line under the roster: "A party was active when the disk was last saved, in the castle or in the maze, and no square is saved for it. To return it to town, choose Recover in the boot disk's Utilities menu."
+
 ## Dialog
 
 Title: "Characters on <volume>:<file name>"
 
-Left: a list with two groups, "Characters" and "Lost characters". Each row has the name, level, and class.
+Left: a list with the groups "In town", "In a party", "In the maze", and "Lost". A group with no characters isn't displayed. Each row has the name, class, and level.
 
 Right, top to bottom:
 
@@ -31,8 +36,15 @@ Right, top to bottom:
 | Gold          | Number edit                                                  |
 | Experience    | Number edit                                                  |
 | Attributes    | Six number edits: Strength, I.Q., Piety, Vitality, Agility, Luck |
-| Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "Out", or "Unreachable", plus buttons "Return to town" and "Join party..." |
+| Location      | Text: "In town", the place in the maze such as "Level 2, 3 east, 2 north", "Level 2" for Wizardry V without the level's disk side, "In a party", "Out", or "Unreachable", plus buttons "Return to town" and "Join party..." |
 | (note)        | Warnings and validation messages                             |
+
+"In a party" is for a Wizardry I, II, or III character with the in-maze flag and no maze level. Its tooltip is "In an active party when the disk was last saved." Return to town is available for it.
+
+A party that would mix Good and Evil has a warning in the note, after a change of alignment or Join party. It doesn't disable OK:
+
+- "The party out in the maze would have Good and Evil characters, which the game doesn't allow in one party."
+- "The active party would have Good and Evil characters, which the game doesn't allow in one party." for "In a party"
 
 While a character's status is Lost, a "Restore" button replaces the location and its buttons.
 
@@ -47,7 +59,7 @@ The status line has room for two lines, with or without text:
 | Ashes             | "The Temple has one more attempt. If it fails, the character is lost." |
 | Lost              | "Gone for good in the game. Restore brings the character back."        |
 
-Choosing OK, Afraid, Asleep, Paralyzed, or Stoned for a Lost character does what Restore does, with the chosen status, and moves the character to the "Characters" group.
+Choosing OK, Afraid, Asleep, Paralyzed, or Stoned for a Lost character does what Restore does, with the chosen status, and moves the character to the "In town" group.
 
 Buttons: OK (Enter), Cancel (Esc). OK is disabled while any field is invalid or nothing changed.
 
@@ -61,7 +73,7 @@ In Wizardry III and V, a letter typed in the password field in lower case appear
 Join party opens a dialog, "NAME: Join party":
 
 - "Parties in the maze:" (access key P), a list with a row for each square: Party, the members' names, and Location.
-- A line under the list with the reason a party can't be joined: "This party is unreachable in the game.", "No square is saved for this party.", or "The party is full." The row is muted and OK is disabled.
+- A line under the list with the reason a party can't be joined: "This party is unreachable in the game.", "No square is saved for this party.", "Five characters are already in this room." in Wizardry I, II, and III, or "The party is full." The row is muted and OK is disabled.
 - At the right, the map of the selected party's level with its square marked, or one of these: "No map: the disk side for this level isn't in this folder.", "No map: no square is saved for this party.", or "No map: this level isn't in the file."
 - OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up: "The next party to reach the square picks up the character." in Wizardry I, II, and III, or "The character is in the party when the game restarts the out party." in Wizardry V.
 

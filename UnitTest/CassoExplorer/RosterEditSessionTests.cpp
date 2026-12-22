@@ -35,6 +35,7 @@ public:
     static constexpr size_t  kGandalf     = 0;
     static constexpr size_t  kDeleted     = 1;
     static constexpr size_t  kArthur      = 2;
+    static constexpr int     kPerPair     = 4;
 
 
     struct FakeTarget : IRosterWriteTarget
@@ -107,6 +108,14 @@ public:
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 200, x);
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 202, y);
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 204, level);
+    }
+
+
+    //  A square saved for a party that died or disbanded: no in-maze flag.
+    static void PutLost (std::vector<Byte> & bytes, size_t slot, int x, int y, int level)
+    {
+        PutOut (bytes, slot, x, y, level);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 32, 0);
     }
 
 
@@ -519,6 +528,71 @@ public:
     }
 
 
+    //  GANDALF joins ARTHUR, each with the alignment on the disk.
+    TEST_METHOD (JoiningAPartyOfTheOppositeAlignmentIsWarned)
+    {
+        constexpr int  kGood    = WizardryCharacter::kAlignGood;
+        constexpr int  kNeutral = WizardryCharacter::kAlignNeutral;
+        constexpr int  kEvil    = WizardryCharacter::kAlignEvil;
+
+        struct { int joins; int member; bool warns; }  cases[] =
+        {
+            { kGood,    kEvil,    true  }, { kEvil, kGood,    true  }, { kGood, kGood, false },
+            { kNeutral, kEvil,    false }, { kEvil, kNeutral, false },
+        };
+
+        for (const auto & each : cases)
+        {
+            RosterEditSession          session;
+            std::vector<Byte>          bytes = MakeScenario ("THE LEGACY OF LLYLGAMYN");
+            std::vector<std::wstring>  warnings;
+
+            WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 42, each.joins);
+            WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur)  + 42, each.member);
+            PutLost (bytes, kArthur, 2, 3, 1);
+            Open (session, bytes);
+
+            Assert::IsTrue (session.GetWarnings (kGandalf).empty());
+
+            session.JoinParty (kGandalf, kArthur);
+            warnings = session.GetWarnings (kGandalf);
+
+            Assert::AreEqual ((size_t) (each.warns ? 1 : 0), warnings.size());
+            Assert::AreEqual (each.warns, HasWarning (warnings, L"The party out in the maze would have Good and Evil characters, which the game doesn't allow in one party."));
+            Assert::IsTrue   (session.CanCommit());
+        }
+    }
+
+
+    TEST_METHOD (AMixedPartyOnTheDiskIsNotWarned)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 42, WizardryCharacter::kAlignGood);
+        PutLost (bytes, kGandalf, 2, 3, 1);
+        PutLost (bytes, kArthur,  2, 3, 1);
+        Open (session, bytes);
+
+        session.SetNumber (kGandalf, RosterField::Gold, -1, L"5");
+        Assert::IsTrue (session.GetWarnings (kGandalf).empty());
+    }
+
+
+    TEST_METHOD (TheMixedWarningForAnActivePartyDoesNotMentionTheMaze)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        PutOut (bytes, kGandalf, 0, 0, 0);
+        PutOut (bytes, kArthur,  0, 0, 0);
+        Open (session, bytes);
+
+        session.SetAlignment (kGandalf, WizardryCharacter::kAlignGood);
+        Assert::IsTrue (HasWarning (session.GetWarnings (kGandalf), L"The active party would have Good and Evil characters, which the game doesn't allow in one party."));
+    }
+
+
     TEST_METHOD (WizardryIIIWarnsOfTheQuest)
     {
         RosterEditSession  session;
@@ -796,8 +870,8 @@ public:
     }
 
 
-    //  The game was switched off with ARTHUR in the maze: the in-maze flag is
-    //  set and there is no square. Poison sets the first word.
+    //  ARTHUR was in an active party when the disk was saved: the in-maze flag
+    //  is set and there is no square. Poison sets the first word.
     TEST_METHOD (APartyWithNoSquareCanNotBeJoined)
     {
         for (int poison : { 0, 1 })
@@ -816,9 +890,107 @@ public:
             session.JoinParty (kGandalf, kArthur);
 
             Assert::IsFalse  (session.GetEdit (kGandalf).IsChanged());
-            Assert::AreEqual (std::wstring (L"Out"), session.DescribeLocation (kArthur));
+            Assert::AreEqual (std::wstring (L"In a party"), session.DescribeLocation (kArthur));
+            Assert::AreEqual (std::wstring (L"In an active party when the disk was last saved."), session.GetLocationTip (kArthur));
             Assert::IsTrue   (session.CanReturnToTown (kArthur));
+
+            session.ReturnToTown (kArthur);
+
+            Assert::AreEqual (0, WizardryScenario::ReadWord (session.BuildBytes(), GetRecordAt (kArthur) + 32));
+            Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (kArthur));
+            Assert::IsTrue   (session.GetLocationTip (kArthur).empty());
         }
+    }
+
+
+    TEST_METHOD (ASavedSquareIsNotAnActiveParty)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        PutLost (bytes, kArthur, 2, 3, 1);
+        Open (session, bytes);
+
+        Assert::IsFalse  (session.IsInActiveParty (kArthur));
+        Assert::IsFalse  (session.IsInActiveParty (kGandalf));
+        Assert::IsTrue   (session.GetLocationTip (kArthur).empty());
+        Assert::AreEqual (std::wstring (L"Level 1, 2 east, 3 north"), session.DescribeLocation (kArthur));
+    }
+
+
+    //  GANDALF in town, and `waiting` characters at (2, 3), the last of them
+    //  at (lastX, lastY).
+    static std::vector<Byte> MakeWaiting (const char * name, int waiting, int lastX, int lastY)
+    {
+        std::vector<Byte>  bytes = MakeScenario (name);
+
+        //  A pair of blocks has four records here, so the next pair follows.
+        bytes.resize (bytes.size() + WizardryScenario::kPairBytes);
+        WizardryScenarioBuilder::PutWord (bytes, kCountAt, waiting + 1);
+
+        for (int i = 1; i <= waiting; i++)
+        {
+            size_t  at   = kCharacterAt + (size_t) (i / kPerPair) * WizardryScenario::kPairBytes + (size_t) (i % kPerPair) * kRecordBytes;
+            bool    last = i == waiting;
+
+            WizardryScenarioBuilder::PutString (bytes, at, "WAITING");
+            WizardryScenarioBuilder::PutWord   (bytes, at + 32,  0);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 40,  5);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 200, last ? lastX : 2);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 202, last ? lastY : 3);
+            WizardryScenarioBuilder::PutWord   (bytes, at + 204, 1);
+        }
+
+        return bytes;
+    }
+
+
+    TEST_METHOD (ARoomWithFiveCharactersCanNotBeJoined)
+    {
+        for (const char * name : { "TEST SCENARIO", "THE KNIGHT OF DIAMONDS", "THE LEGACY OF LLYLGAMYN" })
+        {
+            RosterEditSession  four;
+            RosterEditSession  five;
+            std::wstring       reason;
+
+            Open (four, MakeWaiting (name, 4, 2, 3));
+            Open (five, MakeWaiting (name, 5, 2, 3));
+
+            Assert::AreEqual ((size_t) 6, five.GetEditCount());
+            Assert::IsTrue   (four.CanJoinParty (kGandalf, 1, reason));
+            Assert::IsFalse  (five.CanJoinParty (kGandalf, 1, reason));
+            Assert::AreEqual (std::wstring (L"Five characters are already in this room."), reason);
+
+            five.JoinParty (kGandalf, 1);
+            Assert::IsFalse (five.GetEdit (kGandalf).IsChanged());
+
+            five.ReturnToTown (5);
+            Assert::IsTrue (five.CanJoinParty (kGandalf, 1, reason));
+        }
+    }
+
+
+    //  Inspect looks through the whole room, but not past a wall.
+    TEST_METHOD (TheRoomIsCountedAndNotOnlyTheSquare)
+    {
+        RosterEditSession  open;
+        RosterEditSession  walled;
+        std::vector<Byte>  bytes = MakeWaiting ("TEST SCENARIO", 5, 10, 10);
+        size_t             maze  = WizardryScenarioBuilder::kMazeBlock * WizardryScenario::kBlockBytes;
+        std::wstring       reason;
+
+        Open (open, bytes);
+        Assert::IsFalse  (open.CanJoinParty (kGandalf, 1, reason));
+        Assert::AreEqual (std::wstring (L"Five characters are already in this room."), reason);
+
+        //  Walls around (10, 10), on the sides of the squares next to it.
+        WizardryScenarioBuilder::PutPacked (bytes, maze + 240, 6, 2, 9,  10, 1);
+        WizardryScenarioBuilder::PutPacked (bytes, maze + 0,   6, 2, 11, 10, 1);
+        WizardryScenarioBuilder::PutPacked (bytes, maze + 360, 6, 2, 10, 9,  1);
+        WizardryScenarioBuilder::PutPacked (bytes, maze + 120, 6, 2, 10, 11, 1);
+
+        Open (walled, bytes);
+        Assert::IsTrue (walled.CanJoinParty (kGandalf, 1, reason));
     }
 
 
