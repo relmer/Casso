@@ -502,31 +502,21 @@ bool LanguageCard::TryPatchRom (Word address, Byte value)
 
 void LanguageCard::RebindWindow()
 {
-    static constexpr int  kPageSize = 0x100;
+    static constexpr int  kBankFirst = 0xD0;     // $D000-$DFFF, 4 KiB
+    static constexpr int  kBankPages = 0x10;
+    static constexpr int  kHighFirst = 0xE0;     // $E000-$FFFF, 8 KiB
+    static constexpr int  kHighPages = 0x20;
 
 
 
-    bool    readRam = IsReadRam();
-    Byte *  romBase = m_romData.empty() ? nullptr : m_romData.data();
-    Byte *  bank4k  = SelectBank4K   (kLcWindowStart);   // $D000-$DFFF RAM (4 KiB)
-    Byte *  high8k  = SelectMainHigh (kLcHighStart);     // $E000-$FFFF RAM (8 KiB)
-
-    for (int page = 0xD0; page <= 0xFF; page++)
+    if (IsReadRam())
     {
-        Byte *  readPtr = nullptr;
-
-        if (readRam)
-        {
-            readPtr = (page <= 0xDF)
-                    ? bank4k + ((page - 0xD0) * kPageSize)
-                    : high8k + ((page - 0xE0) * kPageSize);
-        }
-        else if (romBase != nullptr)
-        {
-            readPtr = romBase + ((page - 0xD0) * kPageSize);
-        }
-
-        m_bus.SetReadPage (page, readPtr);
+        m_bus.SetReadPages (kBankFirst, kBankPages, SelectBank4K   (kLcWindowStart));
+        m_bus.SetReadPages (kHighFirst, kHighPages, SelectMainHigh (kLcHighStart));
+    }
+    else
+    {
+        m_bus.SetReadPages (kBankFirst, kBankPages + kHighPages, m_romData.empty() ? nullptr : m_romData.data());
     }
 }
 

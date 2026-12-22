@@ -396,4 +396,41 @@ public:
         Assert::AreEqual (static_cast<Byte> (0x77), lc.ReadRam (0xE000),
             L"ALTZP=0 high RAM routes to main");
     }
+
+
+    //  Each of the card's banks has its fetch bits: a write clears the bit in
+    //  the bank selected when it is made, and in no other.
+    TEST_METHOD (AWriteClearsTheFetchBitOfTheBankSelectedNow)
+    {
+        MemoryBus         bus;
+        LanguageCard      lc (bus);
+        LanguageCardBank  bank (lc);
+
+
+
+        bus.AddDevice (&bank);
+
+        lc.Read (0xC08B);
+        lc.Read (0xC08B);
+        bus.NoteFetch (0xD000);
+        bus.NoteFetch (0xE000);
+
+        lc.Read (0xC083);
+        lc.Read (0xC083);
+        Assert::IsFalse (bus.IsFetched (0xD000), L"bank 2's bit was never set");
+        Assert::IsTrue  (bus.IsFetched (0xE000), L"$E000 is in both");
+        bus.NoteFetch (0xD000);
+
+        bus.WriteByte (0xD000, 0xEA);
+        Assert::IsFalse (bus.IsFetched (0xD000), L"bank 2's bit is cleared");
+
+        lc.Read (0xC08B);
+        lc.Read (0xC08B);
+        Assert::IsTrue (bus.IsFetched (0xD000), L"bank 1's bit");
+
+        bus.WriteByte (0xD000, 0xEA);
+        bus.WriteByte (0xE000, 0xEA);
+        Assert::IsFalse (bus.IsFetched (0xD000), L"bank 1's bit is cleared");
+        Assert::IsFalse (bus.IsFetched (0xE000));
+    }
 };
