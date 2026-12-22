@@ -106,6 +106,15 @@ public:
     }
 
 
+    TEST_METHOD (ASwitchWarnsOnlyWhenHistoryIsNotSaved)
+    {
+        Assert::IsTrue  (AutoStatePolicy::ShouldWarnOnSwitch (true,  AutoStateSave::Skip),        L"the state isn't saved, so history is lost");
+        Assert::IsFalse (AutoStatePolicy::ShouldWarnOnSwitch (true,  AutoStateSave::Write),       L"history is saved with the state");
+        Assert::IsFalse (AutoStatePolicy::ShouldWarnOnSwitch (true,  AutoStateSave::PromptFirst), L"the prompt to replace the earlier state follows");
+        Assert::IsFalse (AutoStatePolicy::ShouldWarnOnSwitch (false, AutoStateSave::Skip),        L"no history to lose");
+    }
+
+
     TEST_METHOD (TheAutomaticStateFileUsesTheMachinesName)
     {
         std::filesystem::path  path = AutoStatePolicy::GetAutoStatePath (L"C:\\States", L"Apple2e");

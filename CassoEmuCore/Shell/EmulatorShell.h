@@ -14,6 +14,7 @@
 #include "Shell/Input/CapsLockTracker.h"
 #include "Shell/Input/ShellKeyRouting.h"
 #include "Shell/CpuCommandDispatcher.h"
+#include "Shell/AutoStatePolicy.h"
 #include "Shell/CpuManager.h"
 #include "Shell/AcceleratorSlowdownGovernor.h"
 #include "Shell/TurboDisplayHold.h"
@@ -327,8 +328,8 @@ public:
     // UI thread. ConfirmPowerCycle opens the power cycle warning, and on
     // Power cycle the automatic state is deleted. TryPowerCycle then starts
     // the machine fresh with the cards in settings. ConfirmSwitchMachine
-    // opens the switch machine warning when there is saved history, and
-    // otherwise returns true. Each returns whether the user went ahead.
+    // opens the switch machine warning when the switch would lose history,
+    // and otherwise returns true. Each returns whether the user went ahead.
     bool  ConfirmPowerCycle    ();
     bool  ConfirmSwitchMachine (const std::wstring & newMachine);
     bool  TryPowerCycle        ();
@@ -495,6 +496,7 @@ public:
     // ReconcileCards runs on the UI thread before a switch to another
     // machine (MachineManager::ReconcileCards).
     std::filesystem::path  GetAutoStatePath         () const;
+    AutoStateSave          GetAutoStateSaveAction   () const;
     void                   SaveAutoState            (bool isExiting = false);
     void                   ResumeAutoState          (bool isStartup);
     void                   PromptToReplaceAutoState ();

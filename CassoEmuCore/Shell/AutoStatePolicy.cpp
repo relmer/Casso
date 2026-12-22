@@ -157,6 +157,27 @@ AutoStateSave AutoStatePolicy::GetSaveAction (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AutoStatePolicy::ShouldWarnOnSwitch
+//
+//  A switch loses history only when the automatic state isn't saved. With
+//  PromptFirst, the prompt to replace the earlier state follows, and there
+//  is no warning before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AutoStatePolicy::ShouldWarnOnSwitch (
+    bool           hasHistory,
+    AutoStateSave  action)
+{
+    return hasHistory && action == AutoStateSave::Skip;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  AutoStatePolicy::GetAutoStatePath
 //
 //  <stateDirectory>\<machineName>.autosave.cassostate, with any character

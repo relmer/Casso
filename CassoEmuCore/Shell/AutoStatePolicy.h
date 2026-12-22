@@ -71,6 +71,7 @@ public:
     static bool                   ShouldDeleteUnresumed (HRESULT resumeResult);
     static bool                   IsRebuild             (const std::wstring & currentMachine, const std::wstring & targetMachine);
     static AutoStateSave          GetSaveAction         (bool isEnabled, bool isCommandLineMediaMachine, bool hasAutoState, SavedStateChoice choice);
+    static bool                   ShouldWarnOnSwitch    (bool hasHistory, AutoStateSave action);
     static std::filesystem::path  GetAutoStatePath      (const std::filesystem::path & stateDirectory, const std::wstring & machineName);
     static std::wstring           FormatResumeFailure   (const std::wstring & machineDisplayName, const std::string & errorLabel);
     static ResumeCards            ChooseResumeCards     (const std::string & savedCards, const std::string & settingsCards, bool canBuildSaved);

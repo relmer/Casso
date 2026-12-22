@@ -55,6 +55,10 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 
 - Q: Is history on while the Uthernet II has a socket or a connection open? -> A: Yes, as in 035, which replaced its network fence with journaled network input. What the network sends the card is stored in history and replayed; a replay sends nothing to the network. A change behind live forks there, and the host connections are brought back in step: each one that matches a socket open at that point stays open, and what the host sent after the point goes to the guest again.
 
+### Session 2026-12-22
+
+- Q: Which of 035's warnings that history is discarded appear in 045? -> A: Before a machine switch, the warning appears only when the automatic state isn't saved, since a switch otherwise saves history with it. Before a state file loads, the warning always appears when there is history, as in 035: most state files have history, which replaces the current history.
+
 ## User Scenarios & Testing *(mandatory)*
 
 All stories ship together in one merge. Priorities order the work; they do not mark a releasable subset.
@@ -167,7 +171,7 @@ A developer rewinds in the emulator window, opens the debugger and finds the sam
 - History saved in an earlier session whose disks no longer match the files at launch: the stretch captured with other disks is drawn past a gap mark and can be viewed and replayed. A change made in that stretch is ignored with a notice instead of forking, so no fork can write a disk version from before the file changed outside Casso.
 - Exit while behind live: the disks are written at the live end of the active branch, and the next launch returns to the position on screen, paused.
 - The Uthernet II in use (a socket or connection open): history is on. What the network sends the card is stored in history and replayed, and a replay sends nothing to the network. A change behind live forks there, and the host connections are brought back in step: each one that matches a socket open at that point stays open, and what the host sent after the point goes to the guest again.
-- A machine switch: the outgoing machine's history is saved with its automatic state; the incoming machine's saved history is loaded.
+- A machine switch: the outgoing machine's history is saved with its automatic state; the incoming machine's saved history is loaded. When the automatic state isn't saved because its setting is off or because of `--saved-state`, history is lost, and the switch machine warning appears first.
 - History turned off: after the confirmation, recording stops, the rewind bar and key are disabled, the machine's history is discarded, and the next save contains none.
 - History turned off while state files saved earlier with File > Save state contain history: those files are not altered; loading one while history is off restores the machine without its history.
 

@@ -459,6 +459,29 @@ std::filesystem::path EmulatorShell::GetAutoStatePath() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetAutoStateSaveAction
+//
+////////////////////////////////////////////////////////////////////////////////
+
+AutoStateSave EmulatorShell::GetAutoStateSaveAction() const
+{
+    std::error_code  ec;
+    bool             hasState = std::filesystem::exists (GetAutoStatePath(), ec);
+
+
+
+    return AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
+                                           m_isCommandLineMediaSession,
+                                           hasState,
+                                           m_savedStateChoice.load());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SaveAutoState
 //
 //  The thread that owns the machine: the CPU thread on a switch, the UI
@@ -476,13 +499,8 @@ void EmulatorShell::SaveAutoState (bool isExiting)
 {
     HRESULT                hr         = S_OK;
     std::filesystem::path  path       = GetAutoStatePath();
-    std::error_code        ec;
-    bool                   hasState   = std::filesystem::exists (path, ec);
     bool                   isApproved = m_isAutoStateReplaceApproved.load();
-    AutoStateSave          action     = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
-                                                                        m_isCommandLineMediaSession,
-                                                                        hasState,
-                                                                        m_savedStateChoice.load());
+    AutoStateSave          action     = GetAutoStateSaveAction();
     uint64_t               resumeAt   = 0;
     std::vector<Byte>      thumbnail;
     std::vector<Byte>      history;
@@ -872,18 +890,19 @@ bool EmulatorShell::ConfirmPowerCycle()
 //
 //  ConfirmSwitchMachine
 //
-//  A switch saves the running machine's automatic state, so only the saved
-//  history is lost, and without history there is no warning.
+//  A switch saves the running machine's history with its automatic state, so
+//  the warning appears only when that state isn't saved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool EmulatorShell::ConfirmSwitchMachine (const std::wstring & newMachine)
 {
-    ShellHistory  * history = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    ShellHistory  * history    = (m_debugger != nullptr) ? &m_debugger->GetHistory() : nullptr;
+    bool            hasHistory = history != nullptr && history->HasHistory();
 
 
 
-    if (history == nullptr || !history->HasHistory())
+    if (!AutoStatePolicy::ShouldWarnOnSwitch (hasHistory, GetAutoStateSaveAction()))
     {
         return true;
     }
@@ -986,12 +1005,7 @@ void EmulatorShell::PromptToReplaceAutoState()
     HRESULT                hr          = S_OK;
     HRESULT                hrThumb     = S_OK;
     std::filesystem::path  path        = GetAutoStatePath();
-    std::error_code        ec;
-    bool                   hasState    = std::filesystem::exists (path, ec);
-    AutoStateSave          action      = AutoStatePolicy::GetSaveAction (m_settings->GetPrefs().autoSaveMachineState,
-                                                                         m_isCommandLineMediaSession,
-                                                                         hasState,
-                                                                         m_savedStateChoice.load());
+    AutoStateSave          action      = GetAutoStateSaveAction();
     std::vector<Byte>      bytes;
     MachineStateContents   contents;
     MachineStateError      error;
