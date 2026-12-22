@@ -54,7 +54,8 @@ Entries before versioning was introduced use dates only.
 - Selecting a new machine on the Machine tab immediately shows that machine's
   settings on the other tabs. Before, the other tabs continued to work against
   the previously selected machine.
-- Mark each machine that has unsaved changes in the machine list.
+- Mark the running machine and each machine that has unsaved changes in the
+  machine list.
 - Show the picked machine in the Settings title, and whether it is running.
 
 ### Fixed

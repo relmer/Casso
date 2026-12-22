@@ -89,6 +89,8 @@
 - [x] T034 [P] [US4] Add a test to `UnitTest/UiTests/DisplayPageTests.cpp`: the monitor type control shows the //c's staged value after the state imports a //c stage and the page is rebuilt, and an edit then changes only that stage
 - [x] T035 [US4] Build, run the touched classes, and commit `feat(settings): Preview the picked machine's monitor type`
 - [x] T041 Add a static `SettingsApplyController::GetSheetTitle (const std::wstring & machine, bool isRunning)` and `SettingsSheet::RefreshTitle`, called at open, on a pick, and on the dialog tick, and a test of the title text in `UnitTest/UiTests/SettingsPanelStateTests.cpp` (FR-028)
+- [x] T042 Mark the running machine in `HardwarePage::MakeMachineListLabel`, widen the dropdown for the longest label, and add tests to `UnitTest/UiTests/HardwarePageTests.cpp` (FR-029)
+- [x] T043 Factor `SettingsSheet::ShowPickedMachine` out of `OnMachinePicked` and update everything in it under one `PaintBatch` (FR-030)
 
 **Checkpoint**: All four stories work.
 

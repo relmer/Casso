@@ -27,6 +27,7 @@
 - Q: Does the Controllers tab follow the picked machine? → A: No. It stays with the running machine.
 - Q: Does the machine list mark machines that have unsaved edits? → A: Yes, with a marker such as an asterisk until OK or Cancel.
 - Owner review, 2026-12-21: the mark is "(unsaved)", not an asterisk, and the window title includes the picked machine and whether it is running (FR-028).
+- Owner walk, 2026-12-21: the machine list marks the running machine (FR-029), and a pick updates the tabs without a flicker (FR-030).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -170,6 +171,11 @@ Some settings take effect before OK: choosing a monitor type changes the emulato
 **Window title**
 
 - **FR-028**: The Settings window's title MUST include the picked machine's name and whether it is the running machine: "Settings for Apple //c (running)" for the running machine and "Settings for Apple //e Enhanced (pending switch)" for any other. The title changes on a pick.
+
+**Machine list and tab strip**
+
+- **FR-029**: The machine list MUST mark the running machine with "(running)" after its name, or "(running, unsaved)" when it has unsaved edits, whichever machine is picked.
+- **FR-030**: A pick MUST update the tab strip, the tabs, the OK button, and the title in one repaint, so the strip is never painted partway through the change.
 
 ### Key Entities
 

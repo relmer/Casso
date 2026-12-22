@@ -26,7 +26,7 @@ static constexpr int     s_kInfoLabelWidthDp = 140;
 static constexpr int     s_kInfoRowHeightDp  = 28;
 static constexpr int     s_kInfoValueGapDp   = 8;
 static constexpr int     s_kBigSectionGapDp  = 14;
-static constexpr int     s_kDropdownWidthDp  = 200;
+static constexpr int     s_kDropdownWidthDp  = 300;
 static constexpr size_t  s_kCpuRow           = 0;
 static constexpr size_t  s_kClockRow         = 1;
 static constexpr size_t  s_kMemoryRow        = 2;
@@ -200,7 +200,7 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
     m_machineDisplayNames = displayNames;
     m_editedMachines.clear();
 
-    m_machineDropdown.SetItems    (displayNames);
+    RefreshMachineItems();
     m_machineDropdown.SetSelected (m_activeMachineIndex);
 }
 
@@ -245,24 +245,40 @@ void HardwarePage::SelectMachine (const std::string & machineId)
 
 void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
 {
-    std::vector<std::wstring>  labels;
-    int                        selected = m_machineDropdown.GetSelectedIndex();
-    size_t                     i        = 0;
-    bool                       isEdited = false;
-
-
-
-    if (machineIds == m_editedMachines || m_machines.size() != m_machineDisplayNames.size())
+    if (machineIds != m_editedMachines)
     {
-        return;
+        m_editedMachines = machineIds;
+        RefreshMachineItems();
     }
+}
 
-    m_editedMachines = machineIds;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RefreshMachineItems
+//
+//  Sets the dropdown's text for every machine. The selection doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RefreshMachineItems()
+{
+    std::vector<std::wstring>  labels;
+    int                        selected  = m_machineDropdown.GetSelectedIndex();
+    size_t                     i         = 0;
+    bool                       isRunning = false;
+    bool                       isEdited  = false;
+
+
 
     for (i = 0; i < m_machines.size(); ++i)
     {
-        isEdited = m_editedMachines.contains (m_machines[i]);
-        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isEdited));
+        isRunning = m_machines[i] == m_runningMachineId;
+        isEdited  = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isRunning, isEdited));
     }
 
     m_machineDropdown.SetItems    (labels);
@@ -279,9 +295,26 @@ void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isEdited)
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited)
 {
-    return isEdited ? displayName + L" (unsaved)" : displayName;
+    std::wstring  label = displayName;
+
+
+
+    if (isRunning && isEdited)
+    {
+        label += L" (running, unsaved)";
+    }
+    else if (isRunning)
+    {
+        label += L" (running)";
+    }
+    else if (isEdited)
+    {
+        label += L" (unsaved)";
+    }
+
+    return label;
 }
 
 
@@ -1030,6 +1063,7 @@ void HardwarePage::SetRunningCardChanges (
     m_runningMachineName = machineDisplayName;
     m_runningChanges     = changes;
 
+    RefreshMachineItems();
     Rebuild();
 }
 
