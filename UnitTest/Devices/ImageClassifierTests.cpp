@@ -108,6 +108,7 @@ public:
         AssertClass (B::ClassifyTwoImg (BlockImageFile::kTwoImgProDos, B::k32M),                     ImageFormFactor::HardDisk,  ImageLayout::TwoImg, B::k32M,  L"ProDOS order 32 MB");
         AssertClass (B::ClassifyTwoImg (BlockImageFile::kTwoImgDos,    B::k140K),                    ImageFormFactor::Floppy525, ImageLayout::TwoImg, B::k140K, L"DOS order 140K");
         AssertClass (B::ClassifyTwoImg (BlockImageFile::kTwoImgNibble, ImageClassifier::kNibBytes),  ImageFormFactor::Floppy525, ImageLayout::TwoImg, B::k140K, L"nibble");
+        AssertClass (B::ClassifyTwoImg (BlockImageFile::kTwoImgNibble, ImageClassifier::kNb2Bytes),  ImageFormFactor::Floppy525, ImageLayout::TwoImg, B::k140K, L"nibble, short tracks");
     }
 
 
@@ -134,6 +135,21 @@ public:
         AssertUnclassified (ImageClassifier::ClassifyHeader (L".2mg", headerBytes + 1000, B::MakeTwoImgHead (BlockImageFile::kTwoImgProDos, (uint32_t) B::k800K)), L"data past the end");
         AssertUnclassified (B::ClassifyTwoImg (BlockImageFile::kTwoImgDos,    B::k800K), L"DOS order 800K");
         AssertUnclassified (B::ClassifyTwoImg (BlockImageFile::kTwoImgProDos, 0),        L"no data");
+    }
+
+
+
+    //  A drive doesn't mount this file, so it isn't offered as an image.
+    TEST_METHOD (TwoImgWithTheWrongBlockCountIsUnclassified)
+    {
+        std::vector<Byte>  head = B::MakeTwoImgHead (BlockImageFile::kTwoImgProDos, (uint32_t) B::k140K);
+
+
+
+        head[BlockImageFile::kTwoImgBlocks]     = 0x40;
+        head[BlockImageFile::kTwoImgBlocks + 1] = 0x06;
+
+        AssertUnclassified (ImageClassifier::ClassifyHeader (L".2mg", BlockImageFile::kTwoImgHeader + B::k140K, head), L"1,600 blocks in 140K");
     }
 
 

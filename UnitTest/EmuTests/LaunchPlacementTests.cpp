@@ -281,22 +281,22 @@ public:
         Assert::AreEqual (1600u, facts.blocks);
     }
 
-    TEST_METHOD (FromHeader_140KProDosTwoImg_IsFloppyBlocks)
+    TEST_METHOD (FromHeader_140KProDosTwoImg_IsFloppy525)
     {
         std::vector<Byte>  head = MakeTwoImgHeader (BlockImageFile::kTwoImgProDos, (uint32_t) k140K);
 
 
 
-        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::FloppyBlocks);
+        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Floppy525);
     }
 
-    TEST_METHOD (FromHeader_DosOrderTwoImg_IsUnsupported)
+    TEST_METHOD (FromHeader_DosOrderTwoImg_IsFloppy525)
     {
         std::vector<Byte>  head = MakeTwoImgHeader (BlockImageFile::kTwoImgDos, (uint32_t) k140K);
 
 
 
-        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Unsupported);
+        Assert::IsTrue (DiskImageFacts::FromHeader (L".2mg", k140K + BlockImageFile::kTwoImgHeader, head).kind == LaunchImageKind::Floppy525);
     }
 
     TEST_METHOD (FromHeader_32MBHdv_IsHardDisk)

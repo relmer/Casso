@@ -190,14 +190,14 @@ void DiskManager::ApplyExternalWriteProtect (
 //
 //  Write-protects an unprotected image, or write-enables a protected one.
 //  WriteProtectChange::MakePlan decides which mechanisms that touches: a WOZ
-//  is protected by its own flag (INFO byte 2), any other format by the
+//  or a 2IMG file is protected by its header's flag, any other format by the
 //  backing file's read-only attribute, and write-enabling clears whichever
-//  of the two are set -- both, on a WOZ that carries both.
+//  of the two are set, or both.
 //
 //  The attribute is cleared BEFORE the flag is, because the flag lives in
 //  the file and patching it needs the file writable. SetImageWriteProtect
 //  does the whole flag operation -- flush pending guest writes, patch the
-//  one byte, recompute the header CRC, write it back atomically, then move
+//  one byte, recompute a WOZ's CRC, write it back atomically, then move
 //  the live image's flag to match. Setting the attribute flushes first for
 //  the same reason: a protected image drops dirty content at flush.
 //
@@ -213,7 +213,6 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
 {
     HRESULT             hr        = S_OK;
     DiskImage         * image     = nullptr;
-    DiskFormat          fmt       = DiskFormat::Dsk;
     bool                readOnly  = false;
     bool                completed = false;
     WriteProtectInfo    info;
@@ -230,16 +229,13 @@ HRESULT DiskManager::ToggleImageWriteProtect (int drive)
 
     CBREx (image != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_READY));
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, fmt);
-    CHR (hr);
-
     wide = fs::path (path).wstring();
 
     hr = m_fileSystem.GetReadOnlyAttribute (wide, readOnly);
     CHRN (hr, L"The disk file's attributes could not be read.");
 
     info = image->GetWriteProtectInfo();
-    plan = WriteProtectChange::MakePlan (fmt == DiskFormat::Woz,
+    plan = WriteProtectChange::MakePlan (info.flagKind,
                                          info.imageFlag,
                                          readOnly,
                                          fs::path (path).filename().wstring());

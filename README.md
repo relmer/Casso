@@ -679,8 +679,8 @@ images straight off the wire — protection schemes and all.
 | :---: | :---: | :---: |
 | ![Karateka on the Apple //e desk scene, the hero squaring off with the first guard](Assets/game-karateka.png) | ![Choplifter's title screen on the desk scene, the drive lamp still lit from loading](Assets/game-choplifter.png) | ![Lode Runner's demo running on the desk scene](Assets/game-loderunner.png) |
 
-`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib` and `.nb2`
-images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
+`.woz` (including WOZ 2.1 flux tracks), `.dsk`, `.do`, `.po`, `.nib`, `.nb2`
+and `.2mg` images all mount — drag one onto a drive, pick it in the drive's picker, or name it on
 the command line. Casso can **create blank disks in-app** — DOS 3.3, ProDOS, or
 unformatted raw media, across WOZ (with bit or flux tracks), DSK, PO and NIB,
 optionally bootable from the stock masters — and a created disk is usable
@@ -688,8 +688,8 @@ immediately, with no `INIT` step.
 
 <p align="center"><img src="Assets/feat-create-disk-picker.png" alt="New disk image dialog opened from a drive's picker: file name, image type, format, size and volume fields, and a Bootable checkbox" width="540" /></p>
 
-Mounted disks carry a **write-protect toggle**: WOZ images hold the flag inside
-the file so it travels with the image, sector formats use the host file's
+Mounted disks carry a **write-protect toggle**: WOZ and 2IMG images have the flag
+inside the file so it travels with the image, sector formats use the host file's
 read-only attribute, and a protected disk fails a guest `SAVE` with `WRITE
 PROTECTED` just like the notch tab on real media. Dirty disks flush when the
 drive motor spins down, so changes survive a crash or a force-quit.

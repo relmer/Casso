@@ -48,6 +48,9 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
 
 #### Casso Explorer
 
