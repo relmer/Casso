@@ -148,12 +148,18 @@ public:
     TEST_METHOD (CarmenConflictsOnTheIIAndOnA48KIIPlus)
     {
         WozRequirements  declared = Declare (kCarmenHardware, kCarmenRamK);
+        WozMachineFacts  withCard = MakeMachine ("Apple2Plus");
+
+
+
+        withCard.ramK = kCarmenRamK;
 
         Assert::IsTrue  (WozCompatibility::HasHardwareConflict (declared, MakeMachine ("Apple2")));
         Assert::IsTrue  (WozCompatibility::HasRamConflict      (declared, MakeMachine ("Apple2")));
         Assert::IsFalse (WozCompatibility::HasHardwareConflict (declared, MakeMachine ("Apple2Plus")));
         Assert::IsTrue  (WozCompatibility::HasRamConflict      (declared, MakeMachine ("Apple2Plus")),
-                         L"Casso's ][+ has no language card, so 48K against 64K");
+                         L"slot 0 is empty, so 48K against 64K");
+        Assert::IsFalse (WozCompatibility::HasConflict         (declared, withCard));
         Assert::IsFalse (WozCompatibility::HasConflict         (declared, MakeMachine ("Apple2e")));
         Assert::IsFalse (WozCompatibility::HasConflict         (declared, MakeMachine ("Apple2c")));
     }
