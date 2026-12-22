@@ -1206,6 +1206,7 @@
     <ClCompile Include="Dxui\DxuiCalendarTests.cpp" />
     <ClCompile Include="Dxui\DxuiCaptionBarTests.cpp" />
     <ClCompile Include="Dxui\DxuiRowLookTests.cpp" />
+    <ClCompile Include="Dxui\DxuiListViewBlendedColumnTests.cpp" />
     <ClCompile Include="Dxui\DxuiListViewColumnOrderTests.cpp" />
     <ClCompile Include="Dxui\DxuiSegmentedControlTests.cpp" />
     <ClCompile Include="Dxui\DxuiToggleTests.cpp" />
