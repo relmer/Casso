@@ -99,6 +99,11 @@ public:
     void     PauseHistory     (bool isPaused);
     size_t   GetRetainedCount () const { return m_retained.size(); }
 
+    //  The bytes of the writes in the logs after their oldest version, of the
+    //  media in the drive and the retained media: what dropping the oldest
+    //  keyframes frees.
+    size_t   GetHistoryBytes  () const;
+
     //  Media that SeatRetained put in the drive from memory goes back to its
     //  file: the file is written to match the media, and writes go to the
     //  file from then on. When the file doesn't open, the media

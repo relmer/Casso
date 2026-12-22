@@ -590,6 +590,46 @@ public:
     }
 
 
+    //  THE BYTES HISTORY TAKES are one block for each write after the oldest
+    //  keyframe, on the image in the drive and on each retained one.
+    TEST_METHOD (HistoryBytes_CountTheLoggedWrites)
+    {
+        FakeDiskFileIo    io;
+        BlockDeviceMedia  media;
+
+
+
+        AddFile (io, "old.po");
+        AddFile (io, "new.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "old.po"));
+
+        Write (media, 3, 0x11);
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes(), L"no history");
+
+        TakeKeyframe (media, 1);
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes(), L"no write since the keyframe");
+
+        Write (media, 3, 0x22);
+        Write (media, 3, 0x33);
+        TakeKeyframe (media, 2);
+        Write (media, 4, 0x44);
+        Assert::AreEqual (3 * kBlock, media.GetHistoryBytes());
+
+        media.PruneRetained (2, 2);
+        Assert::AreEqual (1 * kBlock, media.GetHistoryBytes(), L"the oldest keyframe is gone");
+
+        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+        TakeKeyframe (media, 3, 2);
+        Write (media, 5, 0x55);
+        Assert::AreEqual (2 * kBlock, media.GetHistoryBytes(), L"both images");
+
+        media.StopHistory();
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes());
+    }
+
+
     //  A REPLAY COPY LOADS A KEYFRAME FROM THE FIRST MACHINE'S LOG, and its
     //  writes, the same or different, aren't added to that log.
     TEST_METHOD (ReplayCopy_ReadsTheLogAndDoesNotChangeIt)

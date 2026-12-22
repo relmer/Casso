@@ -22,8 +22,9 @@
 //  budget is full the oldest snapshots are dropped, so that cycle moves
 //  forward, and isFull says so. beginWallTime is the host's clock when that
 //  snapshot was taken, as a UTC FILETIME, or 0 when unknown. storedBytes is
-//  the snapshots' own size, and arenaBytes the part of the budget for them
-//  after the store's table and work state.
+//  the size of the snapshots and of the hard disk writes since the oldest one,
+//  and arenaBytes the part of the budget for them after the store's table and
+//  work state.
 //
 //  cycle is the machine's CPU cycle count since power-on, where it stands,
 //  and wallTime the host's clock when the machine stood there live, counted

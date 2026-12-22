@@ -180,9 +180,10 @@ HRESULT KeyframeCapturer::CaptureNow (bool isNotifying)
 
     NoteActivity (isFirst);
 
-    journal.DiscardBefore (m_keyframes.GetArena().GetInfo (0).journalIndex);
-
     PruneRetainedMedia();
+    FitDiskWrites();
+
+    journal.DiscardBefore (m_keyframes.GetArena().GetInfo (0).journalIndex);
 
     if (isNotifying)
     {
@@ -320,5 +321,47 @@ void KeyframeCapturer::PruneRetainedMedia()
     {
         m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
         m_machine.GetStorage().PruneRetainedHardDisks (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeCapturer::FitDiskWrites
+//
+//  The hard disks' write logs are outside the keyframe store's memory, and
+//  count toward its budget: while the two together are over it, the oldest
+//  group is dropped, and the logs drop the writes from before the next group.
+//  The newest group is never dropped, so when it is the only one left and the
+//  logs have over half of the budget, the next keyframe begins another.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyframeCapturer::FitDiskWrites()
+{
+    const KeyframeArena  & arena     = m_keyframes.GetArena();
+    size_t                 budget    = m_keyframes.GetSettings().budgetBytes;
+    size_t                 logBytes  = m_machine.GetStorage().GetHardDiskHistoryBytes();
+    bool                   isDropped = logBytes > 0;
+
+
+
+    while (isDropped && arena.GetByteCount() + logBytes > budget)
+    {
+        isDropped = m_keyframes.TryDropOldestGroup();
+
+        if (isDropped)
+        {
+            PruneRetainedMedia();
+            logBytes = m_machine.GetStorage().GetHardDiskHistoryBytes();
+        }
+    }
+
+    if (logBytes > budget / 2 && arena.FindGroupStart (arena.GetCount() - 1) == 0)
+    {
+        m_keyframes.EndGroup();
     }
 }

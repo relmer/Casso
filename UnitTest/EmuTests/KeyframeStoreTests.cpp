@@ -202,6 +202,49 @@ public:
     }
 
 
+    //  ENDING A GROUP makes the next keyframe a whole snapshot, so the ones
+    //  before it can be dropped.
+    TEST_METHOD (EndGroup_TheNextKeyframeBeginsAGroup)
+    {
+        KeyframeStore      store;
+        KeyframeSettings   settings;
+        std::vector<Byte>  restored;
+        HRESULT            hr = S_OK;
+        size_t             i  = 0;
+
+
+
+        settings.intervalCycles = s_kInterval;
+        store.Configure (settings);
+
+        for (i = 0; i < 5; i++)
+        {
+            if (i == 3)
+            {
+                Assert::IsFalse (store.TryDropOldestGroup(), L"the newest group stays");
+                store.EndGroup();
+            }
+
+            hr = store.Add (i, i * s_kInterval, MakeNoisyState (i));
+            AssertSucceeded (hr, L"Add");
+        }
+
+        for (i = 0; i < 5; i++)
+        {
+            Assert::AreEqual (i == 0 || i == 3, store.GetArena().GetInfo (i).isWhole);
+        }
+
+        Assert::IsTrue  (store.TryDropOldestGroup());
+        Assert::IsFalse (store.TryDropOldestGroup(), L"the newest group stays");
+        Assert::AreEqual<size_t>   (2, store.GetArena().GetCount());
+        Assert::AreEqual<uint64_t> (3, store.GetArena().GetInfo (0).position);
+
+        hr = store.Restore (1, restored);
+        AssertSucceeded (hr, L"Restore");
+        Assert::IsTrue (restored == MakeNoisyState (4));
+    }
+
+
     TEST_METHOD (TheBudgetDropsTheOldestGroupFirst)
     {
         KeyframeStore      store;

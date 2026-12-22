@@ -5,7 +5,9 @@
 #include "Devices/BlockDevice/BlockWriteLog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
+#include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/Reverse/ReverseController.h"
+#include "Debugger/Reverse/ReverseHost.h"
 #include "Devices/BlockDevice/SiderCard.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
@@ -1053,6 +1055,83 @@ public:
     }
 
 
+    //  DISK WRITES COUNT TOWARD THE HISTORY'S BUDGET: a guest that writes many
+    //  times the budget has less history, and the keyframes and the write log
+    //  together are within the budget at each keyframe.
+    TEST_METHOD (History_DiskWritesCountTowardTheBudget)
+    {
+        constexpr size_t   kSmallBudget = 2 * 1024 * 1024;
+        constexpr int      kFrames      = 120;
+        FakeDiskFileIo     io;
+        BlocksByPosition   blocksAt;
+        size_t             most         = 0;
+        uint64_t           firstWrite   = 0;
+        uint64_t           lastWrite    = 0;
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        StartGuest (machine, controller, blocksAt, kSmallBudget);
+
+        controller.GetCapturer().SetKeyframeListener (&most, [&] (uint64_t)
+        {
+            most = std::max (most, controller.GetKeyframes().GetArena().GetByteCount() + machine.GetStorage().GetHardDiskHistoryBytes());
+        });
+
+        firstWrite = Target (machine).GetMedia().GetWriteLog()->GetLastVersion();
+        RunGuest (machine, KeyframeSettings::kFrameCycles * kFrames);
+        lastWrite = Target (machine).GetMedia().GetWriteLog()->GetLastVersion();
+
+        Assert::IsTrue (lastWrite - firstWrite > 2 * kSmallBudget / BlockDeviceMedia::kBlockBytes, L"the guest wrote more than the budget");
+        Assert::IsTrue (most > kSmallBudget / 2);
+        Assert::IsTrue (most <= kSmallBudget, std::format (L"{} bytes at most", most).c_str());
+        Assert::IsTrue (controller.GetKeyframes().GetArena().GetInfo (0).position > 0, L"the oldest history is dropped");
+
+        CheckGuestBlocks  (machine);
+        CheckEachKeyframe (machine, controller, blocksAt);
+    }
+
+
+    //  THE MEMORY METER has the disk writes in it: each one adds a block to the
+    //  budget's used bytes.
+    TEST_METHOD (History_TheStatusCountsDiskWrites)
+    {
+        constexpr int      kBudgetMb = 16;
+        constexpr size_t   kWrites   = 40;
+        FakeDiskFileIo     io;
+        HistoryStatus      before;
+        HistoryStatus      after;
+        HRESULT            hr        = S_OK;
+        std::vector<Byte>  block (512, kLaterMark);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseHost  host    (machine);
+
+        hr = host.StartRecording (ReverseHost::MakeSettings (kBudgetMb, 1));
+        AssertSucceeded (hr, L"StartRecording");
+
+        before = host.GetStatus();
+
+        for (size_t i = 0; i < kWrites; i++)
+        {
+            AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, block));
+        }
+
+        after = host.GetStatus();
+
+        Assert::AreEqual (before.usedBytes   + kWrites * 512, after.usedBytes);
+        Assert::AreEqual (before.storedBytes + kWrites * 512, after.storedBytes);
+    }
+
+
     //  AN IMAGE THAT LEFT THE DRIVE BEFORE THE OLDEST HISTORY IS RELEASED,
     //  with its file, as a floppy that left its drive then is.
     TEST_METHOD (History_AReplacedImageIsReleasedOnceHistoryIsPastIt)
@@ -1479,7 +1558,8 @@ private:
     static void StartGuest (
         TestMachine        & machine,
         ReverseController  & controller,
-        BlocksByPosition   & blocksAt)
+        BlocksByPosition   & blocksAt,
+        size_t               budgetBytes = kHistoryBudgetBytes)
     {
         static constexpr Byte  kLoop[] =
         {
@@ -1536,7 +1616,7 @@ private:
             blocksAt[position] = ReadGuestBlocks (machine);
         });
 
-        settings.keyframes.budgetBytes    = kHistoryBudgetBytes;
+        settings.keyframes.budgetBytes    = budgetBytes;
         settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles;
 
         hr = controller.Start (settings);

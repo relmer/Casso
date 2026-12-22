@@ -23,8 +23,8 @@ class ThreadPoolWorkQueue;
 //  state with it, the history observer's side bytes, and what the run did
 //  in the stretch before it. The journal entries of keyframes dropped over
 //  budget go with them, and the disk store frees the disks taken out of
-//  their bays before the oldest keyframe. Each keyframe goes to the keyframe
-//  listeners.
+//  their bays before the oldest keyframe. The hard disks' write logs count
+//  toward the budget. Each keyframe goes to the keyframe listeners.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,6 +62,7 @@ private:
     void  NoteActivity       (bool isFirst);
     void  NotifyKeyframe     (uint64_t position);
     void  PruneRetainedMedia ();
+    void  FitDiskWrites      ();
 
     MachineHost                & m_machine;
     KeyframeStore              & m_keyframes;

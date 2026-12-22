@@ -109,6 +109,9 @@ public:
     //  log has one entry for each block written in the pause.
     void     PauseHardDiskHistory      (bool isPaused);
 
+    //  The bytes the hard disks' write logs add to the history's budget.
+    size_t   GetHardDiskHistoryBytes   ();
+
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.

@@ -701,6 +701,30 @@ void BlockDeviceMedia::StopHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetHistoryBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t BlockDeviceMedia::GetHistoryBytes() const
+{
+    size_t  entries = (m_history.writer != nullptr) ? m_history.writer->GetEntryCount() + m_history.paused.size() : 0;
+
+
+
+    for (const RetainedMedia & kept : m_retained)
+    {
+        entries += (kept.history.writer != nullptr) ? kept.history.writer->GetEntryCount() : 0;
+    }
+
+    return entries * kBlockBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PauseHistory
 //
 //  The version after a pause has the pause's writes in the log before it.
