@@ -138,7 +138,6 @@ protected:
 private:
     static std::wstring  ListRejected    (const std::wstring & text, const TrackSectorPredicate & predicate);
     static std::wstring  CleanForOptions (const std::wstring & text);
-    static int           GetHeadings     (const std::string & options, int fallback);
 
     void  ParseTrack ();
 

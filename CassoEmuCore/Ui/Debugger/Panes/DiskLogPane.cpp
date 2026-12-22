@@ -285,7 +285,7 @@ void DiskLogPane::SetOptionsText (const std::string & text)
     }
 
     //  A layout saved with older headings is for other columns.
-    if (!layout.empty() && GetHeadings (text, 1) >= kHeadingsVersion)
+    if (!layout.empty() && EventLogText::GetHeadings (text, 1) >= kHeadingsVersion)
     {
         SetColumnsText (layout);
     }
@@ -310,40 +310,10 @@ void DiskLogPane::SetFilterText (const std::string & options)
 {
     EventLogPane::SetFilterText (options);
 
-    if (GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    if (EventLogText::GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
     {
         MoveFiltersForNewColumn (kSlot);
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  GetHeadings
-//
-//  The headings field of saved options; the fallback without one, or with a
-//  value that is not a number an int can represent.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-int DiskLogPane::GetHeadings (const std::string & options, int fallback)
-{
-    static constexpr std::string_view  kKey     = "headings=";
-    int                                headings = fallback;
-    size_t                             at       = options.starts_with (kKey) ? 0 : options.find (std::format (";{}", kKey));
-
-
-
-    if (at != std::string::npos)
-    {
-        at = options.find ('=', at) + 1;
-        (void) std::from_chars (options.data() + at, options.data() + options.size(), headings);
-    }
-
-    return headings;
 }
 
 

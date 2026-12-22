@@ -1916,7 +1916,7 @@ The video log has an entry for each change of video mode (`TEXT`, `MIXED`,
 machine's cycle count and the scanline and cycle within the line the beam was
 at, grouped under the frame each fell in. An access that does not change the
 mode doesn't make an entry. The sound log has an entry for each speaker toggle
-and each write to the Mockingboard's 6522s, with its cycle count and the cycles
+and each write to a Mockingboard's 6522s, with its cycle count and the cycles
 since the last entry of its kind; a port B write that clocks a value into an AY
 register also makes an entry for that write, with the register and the value.
 A write to a Mockingboard C's speech chip makes an entry too, decoded by
@@ -1940,7 +1940,8 @@ The debugger window lists each log in a separate pane, **Video log** and
 panels' menus. A row is an entry, with the same text the command lists, in
 columns that can be sorted, displayed or hidden: the video log has the frame,
 the scanline and the line cycle (the CPU cycle within the scanline); the sound
-log has the cycles since the last entry of its kind and its source, which the
+log has the cycles since the last entry of its kind, the Mockingboard's slot
+(`S4` for slot 4 on an AY write's line in `SOUNDLOG`), and its source, which the
 Source heading's chevron narrows to the speaker, the 6522s, the AY-3-8910s or the
 SSI-263. Scrolling to the top rebuilds older entries from history. Clear and
 Save on the pane's bar do what `CLEAR` and `SAVE` do, so the pane and the
