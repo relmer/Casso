@@ -3888,6 +3888,7 @@ either again.
 
 - **FR-338**: A mute MUST change the host's audio only. It MUST NOT be saved
   in machine state or change the machine's behavior, history or replay, and a muted channel's signal MUST remain in its scope.
+  On a machine with two Mockingboards a mute MUST apply to its panel's card alone.
 
 - **FR-339**: Capture for the scopes MUST cost one test per sample while the
   panel is closed, and MUST stop without any other action after the panel

@@ -79,7 +79,7 @@ public:
     //  Whether the heat map pane is shown, which is whether the machine
     //  records its accesses.
     virtual void     SetDebugHeatMapShown     (bool shown)                                      { (void) shown; }
-    virtual void     SetDebugSoundMuted       (int channel, bool isMuted)                       { (void) channel; (void) isMuted; }
+    virtual void     SetDebugSoundMuted       (int slot, int channel, bool isMuted)             { (void) slot; (void) channel; (void) isMuted; }
     virtual void     SetDebugHeatColumnsShown (bool shown)                                      { (void) shown; }
     virtual void     SetDebugTraceShown       (bool shown)                                      { (void) shown; }
 

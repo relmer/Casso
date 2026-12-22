@@ -39,7 +39,7 @@ public:
     SoundBoardView & operator= (const SoundBoardView &) = delete;
 
 
-    using MuteFn = std::function<void (int channel, bool isMuted)>;
+    using MuteFn = std::function<void (int slot, int channel, bool isMuted)>;
 
     void  SetBoard     (const DiagnosticsSoundBoard & board);
     void  SetPalette   (const Palette & palette)  { m_palette = palette; }

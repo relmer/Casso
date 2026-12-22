@@ -1904,10 +1904,10 @@ pressing Shift. Each AY-3-8910's card has a row per channel: a mute, the
 note and frequency, tone and noise indicators, a level meter and a scope. Below
 them are a picture of the envelope, the noise frequency, and its 6522's bus
 state, AY write count, last AY write, registers, T1 rate and lamps. A tip on
-each part has the raw register values. A mute changes the host's audio only, so
-it isn't part of machine state or history, and the muted channel's scope is
-unaffected. `PANEL` in the console and a saved state have the chips' values as
-rows and fields.
+each part has the raw register values. A mute is for the panel's card alone. It
+changes the host's audio only, so it isn't part of machine state or history,
+and the muted channel's scope is unaffected. `PANEL` in the console and a saved
+state have the chips' values as rows and fields.
 
 ### Video and sound logs
 
