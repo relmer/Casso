@@ -1,6 +1,8 @@
 #include "Pch.h"
 #include "Shell/Components/ShellChrome.h"
 #include "Shell/Components/ShellRenderer.h"
+#include "Shell/Components/ShellInput.h"
+#include "Shell/Components/ShellControllers.h"
 
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
@@ -287,6 +289,13 @@ HRESULT EmulatorShell::LoadMachineStateBytes (
     m_debugger->GetHistory().StartRecording();
 
     CHR (hr);
+
+    //  The state has the Joyport as the players were set when it was saved.
+    //  The machine reads the players as they are set now.
+    if (m_input != nullptr)
+    {
+        m_input->GetControllers().ApplyJoyportToMachine();
+    }
 
     speaker = m_machine.GetRefs().speaker;
 
