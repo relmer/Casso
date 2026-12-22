@@ -255,7 +255,7 @@ namespace DiskBreakpointPaneTests
                 { "READ",    Fields {} },
                 { "READ",    with (ts ("11", "0"), [] (Fields & f) { f.isPassed = true; }) },
                 { "READ",    marks ("D5 AA 96", "D5 AA AD") },
-                { "ADDRESS", with (ts ("11", ""), [] (Fields & f) { f.number = "FE"; f.isBadChecksum = true; }) },
+                { "ADDRESS", with (ts ("11", ""), [] (Fields & f) { f.number = "7E"; f.isBadChecksum = true; }) },
                 { "ADDRESS", with (Fields {}, [] (Fields & f) { f.isWrongTrack = true; }) },
                 { "ADDRESS", marks ("D5 AA 96", "") },
                 { "HEAD",    with (Fields {}, [] (Fields & f) { f.choice = 0; }) },

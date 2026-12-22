@@ -203,7 +203,9 @@ void DiskBreakSpecText::AddRange (const DiskBreakSpec & spec, std::string & text
     else if (spec.head == DiskHeadFilter::Range)
     {
         text += std::format (" {} {}", spec.isWholeTracks ? "T" : "QT", FormatHex ((uint32_t) first));
-        text += (last != first) ? ":" + FormatHex ((uint32_t) last) : std::string();
+        //  The end of a range is inside the range's word, which begins with
+        //  the first number's digit, so it has no leading 0.
+        text += (last != first) ? std::format (":{:X}", (uint32_t) last) : std::string();
     }
 }
 
