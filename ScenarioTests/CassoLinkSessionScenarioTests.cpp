@@ -24,6 +24,7 @@
 #include "Machines/Apple2/Common/Dos33Volume.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/ProDosSkeleton.h"
+#include "Machines/Apple2/Common/WozLoader.h"
 #include "CassoLink/Session/CassoLinkBlockDevices.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Seams/IByteStreamFactory.h"
@@ -747,6 +748,70 @@ public:
         rig.AssertOverlayUntouched();
     }
 
+
+
+    //  The bits of `image`'s quarter track, one to a byte.
+    static std::vector<uint8_t>  GetTrackBits (const DiskImage & image, int quarter)
+    {
+        std::vector<uint8_t>  bits;
+        int                   slot = image.ResolveQuarterTrack (quarter);
+
+
+
+        for (size_t at = 0; slot >= 0 && at < image.GetTrackBitCount (slot); at++)
+        {
+            bits.push_back (image.ReadBit (slot, at));
+        }
+
+        return bits;
+    }
+
+    //  A 5.25-inch disk on a //c Plus's port, whose loops counted in cycles run
+    //  at 1 MHz in a program that is otherwise at 4 MHz: an image written,
+    //  which formats and times track 0 first, read back, and captured; then a
+    //  copy-protected image written raw.
+    TEST_METHOD (OnDemand_A525InchDisk_IsWrittenReadAndCaptured_OnAnApple2cPlus)
+    {
+        static constexpr const char *  kCapture = "C:\\Box\\capture.woz";
+        static constexpr const char *  kRaw     = "C:\\Box\\raw.woz";
+        static constexpr size_t        kWindow  = 8000;
+
+        std::vector<Byte>         game     = GuestSession::FindGameImage (L"Choplifter.woz");
+        Rig                       rig ("Apple2cPlus", Drives::IIcPlusDiskIIc);
+        std::vector<Byte>         toWrite (NibbleFormat::kImageByteSize, 0);
+        std::vector<Byte>         sectors;
+        std::vector<uint8_t>      expected;
+        std::vector<uint8_t>      written;
+        SectorDecodeReport        report;
+        DiskImage                 image;
+
+
+
+        Assert::IsFalse (game.empty(), L"Choplifter.woz is in the game images");
+        AssertSucceeded (Dos33Skeleton::Write (toWrite, 200));
+
+        rig.fileIo.files[kD2Written]  = toWrite;
+        rig.fileIo.stamps[kD2Written] = FileStamp { toWrite.size(), 1 };
+        rig.fileIo.files[kRaw]        = game;
+        rig.fileIo.stamps[kRaw]       = FileStamp { game.size(), 1 };
+
+        EmulatorLink::Finish (rig.sink, rig.session->WriteDisk (1, kD2Written), kWholeDiskMs);
+        EmulatorLink::Finish (rig.sink, rig.session->ReadDisk (1, kD2Again, false), kWholeDiskMs);
+        Assert::IsTrue (rig.fileIo.files[kD2Again] == toWrite, rig.Widen ("the disk has the image written to it").c_str());
+
+        EmulatorLink::Finish (rig.sink, rig.session->CaptureDisk (1, kCapture), kWholeDiskMs);
+        AssertSucceeded (VolumeImage::Load (rig.fileIo.files[kCapture], "capture.woz", sectors, report));
+        Assert::IsTrue (sectors == toWrite, rig.Widen ("the capture has the disk's sectors").c_str());
+
+        EmulatorLink::Finish (rig.sink, rig.session->WriteDisk (1, kRaw), kWholeDiskMs);
+        AssertSucceeded (WozLoader::Load (game, image));
+
+        expected = GetTrackBits (image, 0);
+        written  = GetTrackBits (*rig.machine.GetDiskStore().GetImage (6, 0), 0);
+        written.insert (written.end(), written.begin(), written.end());
+        Assert::IsTrue (expected.size() > kWindow, L"the game's track 0");
+        Assert::IsTrue (std::search (written.begin(), written.end(), expected.begin(), expected.begin() + (ptrdiff_t) kWindow) != written.end(), rig.Widen ("track 0 as the raw image has it").c_str());
+    }
 
 
     //  The 800K CassoLink ProDOS disk, written over the link to a //c Plus's

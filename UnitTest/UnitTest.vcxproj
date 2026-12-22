@@ -689,6 +689,7 @@
     <ClCompile Include="CassoLink\ProgramKeyTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKrunchMapTests.cpp" />
     <ClCompile Include="CassoLink\ProgramScreenTests.cpp" />
+    <ClCompile Include="CassoLink\ProgramSpeedTests.cpp" />
     <ClCompile Include="CassoLink\ProgramWaitTests.cpp" />
     <ClCompile Include="CassoLink\PromptProbeTests.cpp" />
     <ClCompile Include="CassoLink\SerialLoaderTests.cpp" />

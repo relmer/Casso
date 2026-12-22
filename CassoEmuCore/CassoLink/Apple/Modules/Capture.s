@@ -270,6 +270,7 @@ cpsafe: jsr cpknown
         bne cperr               ; always
 cpany:  php                     ; no interrupt from here to the read's end:
         sei                     ; one costs bytes, and the wait's timing
+        jsr p_slow
         lda csync
         cmp #$FF
         beq cpgo
@@ -294,6 +295,7 @@ cpread: ldx p_diskx
         lda p_Q7L,x
         ldy #0
         jsr CAPCODE
+        jsr p_fast
         plp
         ldx p_diskx
         lda p_Q6H,x             ; the write-protect sense, as the program's

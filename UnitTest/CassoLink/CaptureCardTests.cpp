@@ -172,7 +172,7 @@ public:
     TEST_METHOD (TheBuildWithNoCard_IsUnchanged)
     {
         static constexpr Word      kHashedVersion = 129;
-        static constexpr uint64_t  kHash          = 0x6E8E38152366C36A;
+        static constexpr uint64_t  kHash          = 0xC87F1ECF8617A2E0;
 
         std::vector<Byte>  module;
         uint64_t           hash   = 14695981039346656037ull;

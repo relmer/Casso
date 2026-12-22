@@ -1,0 +1,512 @@
+#include "Pch.h"
+
+#include "../EhmTestHelper.h"
+
+#include "CaptureModuleCpu.h"
+
+using namespace Microsoft::VisualStudio::CppUnitTestFramework;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SpeedCpu
+//
+//  The link program on a 6502 with flat memory and the identification bytes
+//  of a IIgs, a //c Plus, or an enhanced //e. The IIgs's speed register is at
+//  $C036. The //c Plus's accelerator has its firmware's two calls at $C7C7
+//  and its registers at $C05A and $C05B, and an access to port 5's or port
+//  6's I/O sets 1 MHz for 50 ms. The drive's latch is $FF at every read, so a
+//  search for an address field ends without one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class SpeedCpu : public CaptureModuleCpu
+{
+public:
+    enum class Machine { IIe, IIgs, IIcPlus };
+
+    static constexpr Word      kSpeed       = 0xC036;
+    static constexpr Word      kLock        = 0xC05A;
+    static constexpr Word      kPort5       = 0xC0D0;
+    static constexpr Word      kPort6       = 0xC0E0;
+    static constexpr Word      kPort6End    = 0xC0F0;
+    static constexpr Word      kLatch       = 0xC0EC;
+    static constexpr Word      kZipCall     = 0xC7C7;
+    static constexpr Word      kZipWord     = 0x0350;
+    static constexpr Word      kDhiresOff   = 0xC05F;
+    static constexpr Byte      kFastBit     = 0x80;
+    static constexpr Byte      kDefaultWord = 0x67;
+    static constexpr uint64_t  kSlowdown    = 50'000;
+
+    Machine            machine      = Machine::IIe;
+    uint64_t           portAccessed = 0;
+    bool               wasAccessed  = false;
+    bool               isDhiresOff  = false;
+    std::vector<Byte>  speedWrites;
+    std::vector<Byte>  lockWrites;
+
+    Byte  ReadByteSlow (Word address) override
+    {
+        if (address == kPort5 || (address >= kPort6 && address < kPort6End))
+        {
+            portAccessed = cycles;
+            wasAccessed  = true;
+        }
+
+        return address == kLatch ? 0xFF : CaptureModuleCpu::ReadByteSlow (address);
+    }
+
+    void  WriteByte (Word address, Byte value) override
+    {
+        if (address == kSpeed)
+        {
+            speedWrites.push_back (value);
+        }
+        else if (address == kLock)
+        {
+            lockWrites.push_back (value);
+        }
+        else if (address == kDhiresOff)
+        {
+            isDhiresOff = true;
+        }
+
+        CaptureModuleCpu::WriteByte (address, value);
+    }
+
+    void  LoadAs (Machine kind, const std::string & source)
+    {
+        //  Read Accelerator and Write Accelerator: the return address, then the
+        //  command, then the control word or a pointer to a place for it.
+        static constexpr Byte  s_kZipFirmware[] =
+        {
+            0x68, 0x8D, 0x52, 0x03, 0x68, 0x8D, 0x53, 0x03, 0x68, 0xAA, 0x68, 0x85, 0x00, 0x68, 0x85, 0x01,   // PLA and STA for each, the command in X
+            0xE0, 0x05, 0xD0, 0x0F,                                                                           // CPX #5, BNE to the write
+            0xA0, 0x00, 0xAD, 0x50, 0x03, 0x91, 0x00, 0xC8, 0xAD, 0x51, 0x03, 0x91, 0x00, 0xD0, 0x0A,         // the word through the pointer
+            0xA5, 0x00, 0x8D, 0x50, 0x03, 0xA5, 0x01, 0x8D, 0x51, 0x03,                                       // the word stored
+            0xAD, 0x53, 0x03, 0x48, 0xAD, 0x52, 0x03, 0x48, 0xA9, 0x00, 0x60                                  // back, with 0 in A
+        };
+
+        LoadWith (source);
+        machine = kind;
+
+        Poke (0xFBB3, 0x06);
+        Poke (0xFBC0, kind == Machine::IIcPlus ? 0x00 : 0xE0);
+        Poke (0xFBBF, 0x05);
+        Poke (0xFE1F, kind == Machine::IIgs ? 0x18 : 0x60);
+        Poke (0xFE20, 0x60);
+
+        for (size_t at = 0; at < std::size (s_kZipFirmware); at++)
+        {
+            Poke ((Word) (kZipCall + at), s_kZipFirmware[at]);
+        }
+
+        Poke (kZipWord, kDefaultWord);
+        Poke ((Word) (kZipWord + 1), 0);
+    }
+
+    //  The program from its entry to its wait for a request, on a machine the
+    //  shim set to 1 MHz with `shimGs` stored, and with $C036 `speed`.
+    void  Start (Machine kind, Byte shimGs, Byte speed, const std::string & source = LinkProgram::GetBlockModuleSource())
+    {
+        LoadAs (kind, source);
+        Poke (GetProgramSymbol ("SHIMGS"), shimGs);
+        Poke (kSpeed, speed);
+
+        RegPC() = GetProgramSymbol ("entry");
+        Assert::IsTrue (RunTo (GetProgramSymbol ("mnwait")), L"the program starts");
+    }
+
+    bool  IsSlow()
+    {
+        if (machine == Machine::IIgs)
+        {
+            return (Peek (kSpeed) & kFastBit) == 0;
+        }
+
+        return machine == Machine::IIe || (wasAccessed && cycles - portAccessed < kSlowdown);
+    }
+
+    //  Runs from `from` to `until`. Each pass of `loop` is at 1 MHz, and there
+    //  is at least one.
+    void  AssertSlowAt (Word loop, Word from, Word until, const wchar_t * what)
+    {
+        uint64_t  start  = cycles;
+        int       passes = 0;
+
+
+
+        RegPC() = from;
+
+        while (RegPC() != until && cycles - start < kMaxCycles)
+        {
+            if (RegPC() == loop)
+            {
+                passes++;
+                Assert::IsTrue (IsSlow(), std::format (L"{}: pass {} is at 1 MHz", what, passes).c_str());
+            }
+
+            cycles += StepAndCountCycles();
+        }
+
+        Assert::AreEqual<int> (until, RegPC(), std::format (L"{} ends", what).c_str());
+        Assert::IsTrue (passes > 0, std::format (L"{}: the loop runs", what).c_str());
+    }
+
+    //  The same for a subroutine, with `a` in A and `x` in X, after which a IIgs
+    //  is fast.
+    void  AssertSlowIn (const char * routine, Word loop, Byte a = 0, Byte x = 0)
+    {
+        std::wstring  what = TextEncoding::NarrowToWide (routine);
+
+
+
+        Poke (kStub, 0x20);
+        PokeWord ((Word) (kStub + 1), GetProgramSymbol (routine));
+        RegSP()      = 0xFF;
+        RegA()       = a;
+        RegX()       = x;
+        RegY()       = 0;
+        wasAccessed  = false;
+
+        AssertSlowAt (loop, kStub, (Word) (kStub + 3), what.c_str());
+        Assert::IsTrue (machine != Machine::IIgs || !IsSlow(), (what + L": fast after it").c_str());
+        Assert::AreEqual<int> (0, Peek (GetProgramSymbol ("nslow")), (what + L": no slow without a fast").c_str());
+    }
+
+    Word  GetZipWord() { return (Word) (Peek (kZipWord) | (Peek ((Word) (kZipWord + 1)) << 8)); }
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProgramSpeedTests
+//
+//  The machine's speed while the link program runs on a IIgs and a //c Plus:
+//  fast, except in the code counted in cycles, and as the shim found it once
+//  the program ends.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (ProgramSpeedTests)
+{
+public:
+
+    using Machine = SpeedCpu::Machine;
+
+    static constexpr Machine  kBoth[]    = { Machine::IIgs, Machine::IIcPlus };
+    static constexpr Byte     kWasFast   = 0x81;     // machspd as the shim stores it, on a IIgs
+    static constexpr Byte     kZipFast   = 0x82;     // and on a //c Plus
+    static constexpr Byte     kZipWasOff = 0x02;
+    static constexpr Byte     kIigsSlow  = 0x04;     // $C036 at 1 MHz, with slot 6's motor bit set
+
+    static const std::vector<Byte> &  Off()
+    {
+        static const std::vector<Byte>  s_kOff = { 0x5A, 0x5A, 0x5A, 0x5A, 0x02, 0xA5 };
+
+
+
+        return s_kOff;
+    }
+
+    static void  StartEither (SpeedCpu & cpu, Machine kind, const std::string & source = LinkProgram::GetBlockModuleSource())
+    {
+        cpu.Start (kind, kind == Machine::IIgs ? kWasFast : kZipFast, kind == Machine::IIgs ? kIigsSlow : 0, source);
+    }
+
+    static void  PokePayload (SpeedCpu & cpu, const std::vector<Byte> & payload)
+    {
+        Word  at = cpu.GetProgramSymbol ("PKTBUF");
+
+
+
+        for (Byte value : payload)
+        {
+            cpu.Poke (at++, value);
+        }
+    }
+
+    TEST_METHOD (AIIgs_IsFastOnceTheProgramWaits)
+    {
+        SpeedCpu  cpu;
+
+
+
+        cpu.Start (Machine::IIgs, kWasFast, kIigsSlow);
+        Assert::AreEqual<int> (kIigsSlow | SpeedCpu::kFastBit, cpu.Peek (SpeedCpu::kSpeed), L"fast");
+        Assert::AreEqual<int> (kWasFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the shim's stored speed");
+    }
+
+    //  An Ethernet shim doesn't store the speed.
+    TEST_METHOD (AIIgsTheShimDidntSlow_HasItsSpeedStored)
+    {
+        SpeedCpu  cpu;
+
+
+
+        cpu.Start (Machine::IIgs, 0, kIigsSlow | SpeedCpu::kFastBit);
+        Assert::AreEqual<int> (kWasFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"it was fast");
+        Assert::IsFalse (cpu.IsSlow(), L"fast");
+    }
+
+    TEST_METHOD (AIIcPlus_IsFastWithOnlyThePortsBitClear)
+    {
+        for (const auto & [slot, word] : { std::pair<Byte, Byte> { 0x20, 0x63 }, std::pair<Byte, Byte> { 0x10, 0x65 } })
+        {
+            SpeedCpu  cpu;
+
+            cpu.LoadAs (Machine::IIcPlus, LinkProgram::GetBlockModuleSource());
+            cpu.Poke (cpu.GetProgramSymbol ("slotx"), slot);
+            cpu.Call (cpu.GetProgramSymbol ("readid"));
+            cpu.Call (cpu.GetProgramSymbol ("gsinit"));
+
+            Assert::AreEqual<int> (word, cpu.GetZipWord(), L"the control word");
+            Assert::IsTrue (cpu.isDhiresOff, L"double high resolution off");
+            Assert::IsTrue (cpu.speedWrites.empty(), L"$C036, the speaker, isn't written");
+        }
+    }
+
+    TEST_METHOD (AnEnhancedIIe_HasNoSpeedRegisterWritten)
+    {
+        SpeedCpu  cpu;
+
+
+
+        cpu.Start (Machine::IIe, 0, 0);
+        cpu.AssertSlowIn ("delayms", cpu.GetProgramSymbol ("dlinner"), 2);
+        cpu.Call (cpu.GetProgramSymbol ("gsrestore"));
+
+        Assert::IsTrue (cpu.speedWrites.empty(), L"$C036");
+        Assert::IsTrue (cpu.lockWrites.empty(),  L"$C05A");
+        Assert::AreEqual<int> (SpeedCpu::kDefaultWord, cpu.GetZipWord(), L"the firmware isn't called");
+        Assert::IsFalse (cpu.isDhiresOff, L"$C05F");
+    }
+
+    //  Each routine with a loop counted in cycles, with the loop's address.
+    TEST_METHOD (TheProgramsCountedLoops_RunAt1MHz)
+    {
+        static constexpr Byte  kEndMark = 0x01;
+
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+            Word      stream = 0;
+
+            StartEither (cpu, kind);
+            cpu.Poke (cpu.GetProgramSymbol ("drive"), 1);
+
+            cpu.AssertSlowIn ("delayms",   cpu.GetProgramSymbol ("dlinner"), 250);
+            cpu.AssertSlowIn ("beep",      cpu.GetProgramSymbol ("bpwait"),  200, 60);
+            cpu.AssertSlowIn ("seek",      cpu.GetProgramSymbol ("ra1w"));
+
+            PokePayload (cpu, { 1, 0, 1, 0 });
+            cpu.Poke (cpu.GetProgramSymbol ("count"), 1);
+            cpu.AssertSlowIn ("readtrack", cpu.GetProgramSymbol ("ra1w"));
+            cpu.AssertSlowIn ("writepass", cpu.GetProgramSymbol ("ra1w"));
+
+            stream = cpu.GetProgramSymbol ("WSTREAM");
+            cpu.Poke (stream,              0xD5);
+            cpu.Poke ((Word) (stream + 1), kEndMark);
+            cpu.AssertSlowIn ("slowplay",  cpu.GetProgramSymbol ("plda"), (Byte) (stream >> 8));
+        }
+    }
+
+    //  Time drive ends at main, which sets the fast speed.
+    TEST_METHOD (TimeDrive_RunsAt1MHz_AndEndsFast)
+    {
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+
+            StartEither (cpu, kind);
+            PokePayload (cpu, { 1, 0, 1 });
+            cpu.AssertSlowAt (cpu.GetProgramSymbol ("fsloop"), cpu.GetProgramSymbol ("dotime"), cpu.GetProgramSymbol ("mnwait"), L"Time drive");
+            Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast at the next wait");
+        }
+    }
+
+    TEST_METHOD (AMeasure_RunsAt1MHz_AndEndsFast)
+    {
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+
+            StartEither (cpu, kind, LinkProgram::GetMeasureModuleSource());
+            PokePayload (cpu, { 1, 0, 0, 0 });
+            cpu.AssertSlowAt (cpu.GetModuleSymbol ("msread"), cpu.GetModuleSymbol ("domeasure"), cpu.GetProgramSymbol ("mnwait"), L"a measure");
+            Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast at the next wait");
+        }
+    }
+
+    TEST_METHOD (ACapturesRead_RunsAt1MHz_AndItsEncodingFast)
+    {
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+
+            StartEither (cpu, kind, LinkProgram::GetCaptureModuleSource());
+            PokePayload (cpu, { 0, 100, 1, 0, 0, 0xFF, 0 });
+            cpu.AssertSlowAt (cpu.GetModuleSymbol ("CAPCODE"), cpu.GetModuleSymbol ("capture"), cpu.GetModuleSymbol ("encode"), L"a capture's read");
+            Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast as it encodes");
+        }
+    }
+
+    TEST_METHOD (ARawWrite_RunsAt1MHz)
+    {
+        static constexpr Byte  kRts = 0x60;
+
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+
+            StartEither (cpu, kind, LinkProgram::GetRawWriteModuleSource());
+            cpu.Poke (cpu.GetModuleSymbol ("RCODE"), kRts);
+            cpu.AssertSlowAt (cpu.GetModuleSymbol ("RCODE"), cpu.GetModuleSymbol ("wrplay"), cpu.GetModuleSymbol ("wrok"), L"a raw write");
+            Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast after it");
+        }
+    }
+
+    TEST_METHOD (AThirteenSectorTracksReadAndWrite_RunAt1MHz)
+    {
+        static constexpr Byte  kEndMark = 0x01;
+
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+            Word      stream = 0;
+
+            StartEither (cpu, kind, LinkProgram::GetThirteenSectorModuleSource());
+            PokePayload (cpu, { 1, 0, 1, 0, 0, 0 });
+            cpu.AssertSlowAt (cpu.GetModuleSymbol ("ra1w"), cpu.GetModuleSymbol ("rtrack"), cpu.GetModuleSymbol ("rtsend"), L"a 13-sector read");
+            Assert::IsTrue (kind != Machine::IIgs || !cpu.IsSlow(), L"fast as it sends");
+
+            stream = cpu.GetModuleSymbol ("NBUF");
+            cpu.Poke (stream,              0xD5);
+            cpu.Poke ((Word) (stream + 1), kEndMark);
+            cpu.AssertSlowAt (cpu.GetProgramSymbol ("plda"), cpu.GetModuleSymbol ("wtgot"), cpu.GetProgramSymbol ("mnwait"), L"a 13-sector write");
+        }
+    }
+
+    //  A block device's firmware runs at the fast speed, but the Sider's ROM
+    //  counts loops while it waits.
+    TEST_METHOD (ABlockDevicesFirmware_RunsFast_AndASidersAt1MHz)
+    {
+        static constexpr Word  kFirmware = 0xC500;
+        static constexpr Word  kSidEntry = 0xC51A;
+        static constexpr Byte  kRead     = 1;
+
+        SpeedCpu  cpu;
+        Word      pdjmp = 0;
+
+
+
+        StartEither (cpu, Machine::IIgs);
+        pdjmp = cpu.GetModuleSymbol ("pdjmp");
+        cpu.Poke     (kFirmware, 0x60);
+        cpu.Poke     (kSidEntry, 0x18);
+        cpu.Poke     ((Word) (kSidEntry + 1), 0x60);
+        cpu.PokeWord ((Word) (pdjmp + 1), kFirmware);
+        cpu.Poke     (cpu.GetModuleSymbol ("bslot"), 5);
+
+        cpu.RegSP() = 0xFF;
+        cpu.Poke     (CaptureModuleCpu::kStub, 0x20);
+        cpu.PokeWord ((Word) (CaptureModuleCpu::kStub + 1), cpu.GetModuleSymbol ("pdcall"));
+        cpu.RegPC() = CaptureModuleCpu::kStub;
+        cpu.RegA()  = kRead;
+        Assert::IsTrue  (cpu.RunTo (kFirmware), L"the driver is called");
+        Assert::IsFalse (cpu.IsSlow(), L"at the fast speed");
+        Assert::IsTrue  (cpu.RunTo ((Word) (CaptureModuleCpu::kStub + 3)), L"and returns");
+
+        cpu.PokeWord ((Word) (CaptureModuleCpu::kStub + 1), cpu.GetModuleSymbol ("sidcall"));
+        cpu.RegA() = kRead;
+        cpu.AssertSlowAt (kSidEntry, CaptureModuleCpu::kStub, (Word) (CaptureModuleCpu::kStub + 3), L"the Sider's call");
+        Assert::IsFalse (cpu.IsSlow(), L"fast after it");
+    }
+
+    TEST_METHOD (TheSpeedRegistersOtherBits_NeverChange)
+    {
+        static constexpr Byte  kOthers = 0x5B;
+
+        SpeedCpu  cpu;
+
+
+
+        cpu.Start (Machine::IIgs, kWasFast, kOthers);
+        cpu.AssertSlowIn ("delayms", cpu.GetProgramSymbol ("dlinner"), 2);
+        cpu.Call (cpu.GetProgramSymbol ("gsrestore"));
+
+        Assert::IsFalse (cpu.speedWrites.empty());
+
+        for (Byte value : cpu.speedWrites)
+        {
+            Assert::AreEqual<int> (kOthers, value & ~SpeedCpu::kFastBit);
+        }
+    }
+
+    TEST_METHOD (TheMachinesSpeed_IsRestored_AtExitAndAtControlReset)
+    {
+        struct Case { Machine kind; Byte shimGs; Byte speed; bool isOff; };
+
+        static constexpr Case  kCases[] =
+        {
+            { Machine::IIgs,    kWasFast,   kIigsSlow | SpeedCpu::kFastBit, false },
+            { Machine::IIgs,    0x01,       kIigsSlow,                      false },
+            { Machine::IIcPlus, kZipFast,   0,                              false },
+            { Machine::IIcPlus, kZipWasOff, 0,                              true  },
+        };
+
+        for (const Case & each : kCases)
+        {
+            for (bool reset : { false, true })
+            {
+                SpeedCpu      cpu;
+                std::wstring  what = std::format (L"stored {:02X}, reset {}", each.shimGs, reset);
+
+                cpu.Start (each.kind, each.shimGs, each.kind == Machine::IIgs ? kIigsSlow : 0);
+                cpu.lockWrites.clear();
+
+                if (reset)
+                {
+                    cpu.SetResetToExitlink();
+                    cpu.PressReset();
+                }
+                else
+                {
+                    cpu.RegPC() = cpu.GetProgramSymbol ("exitlink");
+                }
+
+                Assert::IsTrue (cpu.RunTo (cpu.GetProgramSymbol ("lvbasic")), (what + L": the program ends").c_str());
+                Assert::AreEqual<int> (0, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), what.c_str());
+                Assert::AreEqual<int> (each.speed, cpu.Peek (SpeedCpu::kSpeed), (what + L": $C036").c_str());
+                Assert::AreEqual<int> (SpeedCpu::kDefaultWord, cpu.GetZipWord(), (what + L": the control word").c_str());
+                Assert::IsTrue (cpu.lockWrites == (each.isOff ? Off() : std::vector<Byte>()), (what + L": the accelerator").c_str());
+            }
+        }
+    }
+
+    //  Load program goes to the shim, whose loops are counted in cycles. The
+    //  stored speed stays for the program the shim loads.
+    TEST_METHOD (LoadProgram_GoesToTheShimAt1MHz)
+    {
+        for (Machine kind : kBoth)
+        {
+            SpeedCpu  cpu;
+
+            StartEither (cpu, kind);
+            cpu.lockWrites.clear();
+            cpu.RegPC() = cpu.GetProgramSymbol ("doload");
+
+            Assert::IsTrue (cpu.RunTo (LinkProgram::kShimAddress), L"the shim is entered");
+            Assert::AreEqual<int> (kind == Machine::IIgs ? kIigsSlow : 0, cpu.Peek (SpeedCpu::kSpeed), L"$C036");
+            Assert::IsTrue (cpu.lockWrites == (kind == Machine::IIgs ? std::vector<Byte>() : Off()), L"the accelerator off");
+            Assert::AreEqual<int> (SpeedCpu::kDefaultWord, cpu.GetZipWord(), L"the control word");
+            Assert::AreEqual<int> (kind == Machine::IIgs ? kWasFast : kZipFast, cpu.Peek (cpu.GetProgramSymbol ("SHIMGS")), L"the stored speed");
+        }
+    }
+};

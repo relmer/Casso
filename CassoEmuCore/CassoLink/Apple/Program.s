@@ -114,10 +114,11 @@
 ; firmware. Set speed sets the 8530 through the shim, and Load program
 ; starts the shim at the speed set.
 ;
-; On a IIgs or a //c Plus the program runs at 1 MHz, as every wait here is
-; counted in cycles, until CassoLink ends, when the machine's speed is put
-; back. A serial build's shim slows it in its startup part, and the W5100
-; build's program slows a IIgs.
+; On a IIgs or a //c Plus the program runs at the fast speed. The disk loops,
+; the delays, and the tone are counted in cycles, so slow sets 1 MHz ahead of
+; each and fast ends it. A serial build's shim sets 1 MHz in its startup part,
+; and gsinit ends that. The machine's speed as the shim found it is put back
+; when CassoLink ends.
 ;
 ; The cassette build, for a ][+ or //e with no serial card, is loaded from
 ; tape by the monitor and talks through the cassette ports in Casso's audio
@@ -321,7 +322,9 @@ SHIMGS    = SHIM + $43            ; 0 until slowed; then bit 0 for a IIgs, bit 1
 SHIMSCC   = SHIM + $44            ; the shim's setting of a IIgs's port to the speed in A
 CYAREG    = $C036                 ; a IIgs's speed register: bit 7 for its fast speed
 ZIPLOCK   = $C05A                 ; a //c Plus's accelerator: $5A four times unlocks it and $A5 locks it
-ZIPFAST   = $C05B                 ; $08 here turns the unlocked accelerator on
+ZIPCALL   = $C7C7                 ; its firmware: $05 reads its control word, $06 sets it
+ZIPPORT5  = $C0D0                 ; a port's I/O, which sets 1 MHz for about 50 ms
+DHIRESOFF = $C05F                 ; double high resolution off, which $06 can turn on
 ZPSAVE    = $3900                 ; the zero page the shim found, below the shim
 ACK       = $06
 NAK       = $15
@@ -692,18 +695,19 @@ slotok:
         else
         jsr setgap
         endif
+        jsr readid
+        ifndef CASSETTE
+        jsr gsinit              ; ahead of the reset vector, as exitlink restores the speed
+        endif
         lda #<exitlink          ; Control-Reset ends CassoLink cleanly
         sta $03F2
         lda #>exitlink
         sta $03F3
         eor #$A5
         sta $03F4
-        ifdef W5100
-        jsr gsslow
-        endif
         jsr probe
         jsr lccheck
-        jsr readid
+        jsr ridsum
         jsr drawscreen
 
 main:
@@ -716,6 +720,11 @@ main:
         sta fltpend
         sta fltdone
 mnarmed:
+        endif
+        ifndef CASSETTE
+        lda #1                  ; the fast speed, wherever a wait's end left it
+        sta nslow
+        jsr fast
         endif
         ifdef CASSETTE
         lda $C000               ; Escape on the Apple ends CassoLink
@@ -1010,6 +1019,7 @@ dotime: jsr modoff           ; the disk buffers, and the module on them
         bcs tmdone
         lda #0
         sta sector
+        jsr slow                ; to opdone, as main ends it
         jsr findsector
         bcs tmdone
 tmloop: jsr findsector
@@ -1045,6 +1055,7 @@ ggdone: rts
         ifdef NETWORK
 doload: jsr col40
         jsr flush
+        jsr slow                ; the shim runs at 1 MHz
         jmp SHIM
         else
         ifdef CASSETTE
@@ -1054,9 +1065,11 @@ doload: jmp main                ; the program came from the cassette input, with
 doload: jsr col40
         jsr flush
         jsr rxdone
+        jsr slow                ; the shim runs at 1 MHz
         jmp SHIM
         else
 doload: jsr col40
+        jsr gsload
         bit SHIMPAS             ; the firmware's card has no 6551 speed to set,
         bpl dlacia              ; and a IIgs's port has its speed in the shim
         bvs dlgs
@@ -1648,7 +1661,7 @@ doformat: jsr modoff           ; the disk buffers, and the module on them
         jsr buildformat
         lda #>FSTREAM
         ldy #0
-        jsr play
+        jsr slowplay
         jsr readall
         bcs fmtdone
         lda #1
@@ -1710,7 +1723,7 @@ wtgot:  jsr encpage
         jsr motoron             ; as in dowrite
         lda #>FSTREAM
         ldy #0
-        jsr play
+        jsr slowplay
         jsr startverify
         jsr verifytrack
         jsr endverify
@@ -1920,7 +1933,7 @@ readychk: .byte 0
 readyend:
 
 ; readid: the ROM's identification bytes into Ready, as Apple's technical
-; notes list them, and Ready's EOR. A IIgs and an enhanced //e have the same
+; notes list them. A IIgs and an enhanced //e have the same
 ; bytes; the IIgs's ID call at $FE1F clears the carry, where on a //e that address
 ; is an RTS. Earlier machines have other code there, so it is called only
 ; on an enhanced //e's bytes.
@@ -1941,15 +1954,19 @@ ridcaps: lda $FBC0
         sta readyrom+4
         lda readyrom
         cmp #$06
-        bne ridsum
+        bne riddone
         lda readyrom+1
         cmp #$E0
-        bne ridsum
+        bne riddone
         sec
         jsr $FE1F
-        bcs ridsum
+        bcs riddone
         lda #1
         sta readyrom+4
+riddone: rts
+
+; ridsum: each slot's bytes into Ready, and Ready's EOR, once probe and lccheck
+; have set readymap.
 ridsum: jsr readslots
         lda #<PROGVER ^ >PROGVER ^ READYVER
         eor readymap
@@ -1989,17 +2006,13 @@ rsbyte: lda (ptr),y
 probe:  ldx diskx
         lda #0
         sta readymap
-        lda $FBB3               ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
-        cmp #$06                ; and ROM 05 at $FBBF
-        bne prone
-        lda $FBC0
-        bne prone
-        lda $FBBF
-        cmp #$05
-        bne prone
+        ifndef BUFFERED
+        bit fastm
+        bvc prone
         lda DRIVE1,x
         jsr prdrive
         bcc prtwo
+        endif
 prone:  lda #$01
         sta readymap
 prtwo:  lda DRIVE2,x
@@ -3592,66 +3605,158 @@ grdrop: lda inpkt
         jmp resync
         endif
 
-        ifndef CASSETTE
-        ifdef W5100
-; gsslow: a IIgs at 1 MHz; a serial build's shim does this in its startup
-; part. Its speed register's bit 7, plus 1, is stored in SHIMGS once, by the
-; first program to start. Other machines have the speaker at $C036, so it is
-; touched only on a IIgs.
-gsslow: lda $FBB3
-        cmp #$06
-        bne gsno
-        lda $FBC0
-        cmp #$E0
-        bne gsno
-        sec
-        jsr $FE1F
-        bcs gsno
+        ifdef CASSETTE
+slow:                           ; no machine with a fast speed has a cassette port
+fast:   rts
+        else
+; slow: 1 MHz on a IIgs or a //c Plus, for code counted in cycles; fast: the
+; fast speed again. The calls nest, and nslow counts them, so delayms can be
+; called at 1 MHz. A IIgs's bits 0 to 3 of its speed register don't change. A
+; //c Plus runs at 1 MHz for about 50 ms after each access to its drive or to
+; ZIPPORT5, so fast has nothing to do there, and a loop with no such access
+; calls cpslow on each round. A, X, Y, and the carry are saved.
+slow:   inc nslow
+        ifndef BUFFERED
+        jsr cpslow
+        endif
+        bit fastm
+        bpl sldone
+        pha
+        lda CYAREG
+        and #$7F
+        sta CYAREG
+        pla
+sldone: rts
+
+fast:   dec nslow
+        bne sldone
+        bit fastm
+        bpl sldone
+        pha
+        lda CYAREG
+        ora #$80
+        sta CYAREG
+        pla
+        rts
+
+fastm:  .byte 0                 ; bit 7 set on a IIgs, bit 6 on a //c Plus
+nslow:  .byte 0                 ; slow's calls not yet ended by fast
+
+; gsinit: the machine's kind in fastm, from readid's bytes. On a IIgs the
+; speed the shim didn't store is stored in SHIMGS, with bit 0 set, and the
+; machine is at 1 MHz until main. A //c Plus's control word is stored, and the
+; accelerator turned on with the serial port's bit clear, so its I/O doesn't
+; set 1 MHz, and the bits of ports 5 and 6 set. Other machines have the speaker
+; at $C036, so it is accessed only on a IIgs.
+gsinit: lda readyrom+4
+        beq gicp
+        lda #$80
+        sta fastm
         lda SHIMGS
-        bne scset
+        bne giset
         lda CYAREG
         and #$80
         ora #1
         sta SHIMGS
-scset:  lda CYAREG
-        and #$7F
-        sta CYAREG
-gsno:   rts
+giset:  jmp slow
+gicp:
+        ifndef BUFFERED
+        lda readyrom            ; a //c Plus: $06 at $FBB3, $00 at $FBC0,
+        eor #$06                ; and ROM 05 at $FBBF
+        ora readyrom+1
+        bne gino
+        lda readyrom+2
+        cmp #$05
+        bne gino
+        lda #$40
+        sta fastm
+        lda #>cpword
+        pha
+        lda #<cpword
+        pha
+        lda #$05
+        pha
+        jsr ZIPCALL
+        lda slotx               ; bit 1 for port 1 and bit 2 for port 2
+        lsr a
+        lsr a
+        lsr a
+        eor #$FF
+        and cpword
+        ora #$60
+; cpset: a //c Plus's control word set, its low byte in A, which also turns the
+; accelerator on. The call takes the word itself on the stack.
+cpset:  tax
+        lda cpword+1
+        pha
+        txa
+        pha
+        lda #$06
+        pha
+        jsr ZIPCALL
+        sta DHIRESOFF
+        endif
+gino:   rts
+
+        ifndef BUFFERED
+cpword: .word 0                 ; a //c Plus's control word as the program found it
+
+; cpslow: 1 MHz on a //c Plus for about 50 ms from here.
+cpslow: bit fastm
+        bvc csdone
+        bit ZIPPORT5
+csdone: rts
+
+; gsload: the speed the shim expects: 1 MHz, with a //c Plus's control word as
+; the program found it. cpoff: that word, and the accelerator off.
+gsload: jsr slow
+        bit fastm
+        bvc csdone
+cpoff:  lda cpword
+        jsr cpset
+        lda #$5A                ; $5A four times unlocks the accelerator
+        ldx #4
+gropen: sta ZIPLOCK
+        dex
+        bne gropen
+        lda #$02                ; off
+        sta ZIPLOCK
+        lda #$A5                ; locked
+        sta ZIPLOCK
+        rts
         endif
 
-; gsrestore: the IIgs's or the //c Plus's speed as it was before it ran at
-; 1 MHz; nothing on other machines. X is changed.
+; gsrestore: a IIgs's or a //c Plus's speed as it was ahead of CassoLink;
+; nothing on other machines. X is changed.
 gsrestore: lda SHIMGS
-        beq grdone
-        ifndef W5100
-        lsr a
-        bcc grcp
-        lda SHIMGS
-        endif
+        bit fastm
+        bpl grcp
         and #$80
         sta tmp
         lda CYAREG
         and #$7F
         ora tmp
         sta CYAREG
-        ifndef W5100
-        bcs grclear             ; C is set for a IIgs
-grcp:   bit SHIMGS
-        bpl grclear             ; it was off
-        lda #$5A                ; $5A four times unlocks the accelerator
-        ldx #4
-gropen: sta ZIPLOCK
-        dex
-        bne gropen
-        lda #$08                ; on
-        sta ZIPFAST
-        lda #$A5                ; locked
-        sta ZIPLOCK
+        jmp grclear
+grcp:
+        ifndef BUFFERED
+        bvc grdone
+        asl a                   ; the carry clear when it was off
+        bcs grcpon
+        jsr cpoff
+        jmp grclear
+grcpon: lda cpword
+        jsr cpset
         endif
 grclear: lda #0
         sta SHIMGS
 grdone: rts
         endif
+
+; slowplay: play at 1 MHz.
+slowplay: jsr slow
+        jsr play
+        jmp fast
 
 ; putb: a byte through the chip. In Debug builds, the fault armed for the
 ; operation is applied to it first. A, X and Y are saved and restored.
@@ -4124,7 +4229,8 @@ motoroff: ldx diskx
 ; another track, as DOS also allows for, it steps on from there. On a track
 ; with no address fields, such as an unformatted one, the arm is not moved
 ; further.
-seek:   jsr seekto
+seek:   jsr slow
+        jsr seekto
         lda #3
         sta vtries
 skcheck: jsr rdaddr
@@ -4138,7 +4244,7 @@ skcheck: jsr rdaddr
         jsr seekto
 sknext: dec vtries
         bne skcheck
-skdone: rts
+skdone: jmp fast
 
 seekto: ldx drive
         lda curhalf-1,x
@@ -4373,7 +4479,8 @@ rrbad:  sec
 ; readtrack: each requested sector of `track` into RAWBUF, raw, two pages per
 ; physical sector, taken as its address field passes. The carry is set, with
 ; err, when some are not read after several revolutions.
-readtrack: ldx #15
+readtrack: jsr slow
+        ldx #15
         lda #0
 rtclear: sta PENDING,x
         dex
@@ -4438,9 +4545,9 @@ rtnone: jsr firstpend
         lda #ERRNOTFND
         sta err
         sec
-        rts
+        jmp fast
 rtdone: clc
-        rts
+        jmp fast
 
 ; charge: the pages of nibbles rdaddr read to find an address field, whole
 ; or damaged, taken from pages, with the carry clear once they run out. A
@@ -4503,7 +4610,8 @@ rawslot: lda sector
 ; first, so writing can start the moment an address field has passed. The
 ; carry is set, with err and sector, when some are not written after several
 ; revolutions.
-writepass: ldx #15
+writepass: jsr slow
+        ldx #15
         lda #0
 wpclear: sta PENDING,x
         dex
@@ -4552,7 +4660,7 @@ wpnext: dec tries
         bne wploop
 wpnone: jmp rtnone              ; the first sector not written, for the error
 wpdone: clc
-        rts
+        jmp fast
 
 ; encode: SECBUF as 6-and-2: WRAUX's 86 two-bit groups, then WRPRI's 256
 ; six-bit values, as DiskFieldFormat lays them out; the last two groups
@@ -4935,14 +5043,21 @@ put44:  sta tmp
 ; delayms: about A milliseconds at the //c's 1.02 MHz. Y is saved and
 ; restored, and X is not used.
 delayms: sty savex
-dlouter: ldy #203
+        jsr slow
+dlouter:
+        ifdef BUFFERED
+        ldy #203
+        else
+        jsr cpslow              ; 19 cycles, in place of four rounds
+        ldy #199
+        endif
 dlinner: dey
         bne dlinner
         sec
         sbc #1
         bne dlouter
         ldy savex
-        rts
+        jmp fast
 
 
 ; ---------------------------------------------------------------------------
@@ -6741,7 +6856,15 @@ fsnfail: lda #200               ; a low buzz, then a lower one, for an image tha
 ; beep: X half-cycles of about 9 times A CPU cycles each.
 beep:   stx tmp
         sta tmp2
-bpcycle: lda $C030
+        jsr slow
+bpcycle:
+        ifndef BUFFERED
+        bit fastm
+        bvc bpclick
+        bit ZIPPORT5
+bpclick:
+        endif
+        lda $C030
         ldy tmp2
 bpwait: nop
         nop
@@ -6749,7 +6872,7 @@ bpwait: nop
         bne bpwait
         dec tmp
         bne bpcycle
-        rts
+        jmp fast
 
 
 ; ---------------------------------------------------------------------------

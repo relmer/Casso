@@ -140,6 +140,7 @@ domeasure: lda p_PKTBUF+1
 msbegin: lda #p_OPREAD
         jsr p_begin
         bcs msdone
+        jsr p_slow              ; to opdone, as main ends it
         lda #0
         sta mcnt
         sta mcnt+1

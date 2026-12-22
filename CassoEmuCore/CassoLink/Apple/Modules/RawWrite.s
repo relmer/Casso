@@ -295,7 +295,9 @@ wrgot:  jsr rbuild
         beq wrnone
         php                     ; no interrupt from the marker to the track's end
         sei
+        jsr p_slow
         jsr rfind
+        jsr p_fast
         plp
         jmp wrok
 wrnone: lda wpos
@@ -304,7 +306,9 @@ wrnone: lda wpos
         jsr rquarter
 wrplay: php                     ; no interrupt while the track is written
         sei
+        jsr p_slow
         jsr rplay
+        jsr p_fast
         plp
         lda wpos
         and #1

@@ -92,7 +92,7 @@ wtlink: lda #p_ERRLINK
 wtgot:  jsr p_motoron           ; stopped if the PC was gone during nask
         lda #>NBUF
         ldy #0
-        jsr p_play
+        jsr p_slowplay
         lda #1                  ; the one stream of one, for the bar's end
         sta p_count
         sta p_index
@@ -130,6 +130,7 @@ rtmask: lsr rbits+1
         sta rtries
         php                     ; no interrupt while the fields pass
         sei
+        jsr p_slow
 rtloop: jsr rdaddr
         bcc rthit
         jsr p_missed
@@ -166,7 +167,8 @@ rtgot:  lda #3
         beq rtend
 rtnext: dec rtries
         bne rtloop
-rtend:  plp
+rtend:  jsr p_fast
+        plp
 rtsend: ldx #0
 rsloop: stx rsec
         lda rstate,x
