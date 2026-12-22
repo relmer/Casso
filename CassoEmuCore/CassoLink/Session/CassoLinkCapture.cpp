@@ -1158,9 +1158,53 @@ bool CassoLinkCapture::CheckPlainReads (const Position & position, uint8_t & out
         plain = ReadPlainTurn (position.reads[read], position.position / 4, turns[read]) && turns[read].kind == turns[0].kind && turns[read].sectors == turns[0].sectors;
     }
 
+    plain        = plain && AreEarlierMarked (position, turns);
     outSyncZeros = plain ? CountPlainZeros (position, turns) : 0;
 
     return plain && outSyncZeros > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::AreEarlierMarked
+//
+//  Whether the reads at 8 cycles mark each gap's earlier run of sync bytes
+//  (IsPlainGap) as sync bytes: s_kLeastEarlierMarked of those bytes or
+//  more. An FF with no zero bits after it is the same byte in a whole read
+//  but isn't marked, and written with zero bits it would make the track
+//  longer. True for a track with no earlier run, and false when a track
+//  with one has no read at 8 cycles.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::AreEarlierMarked (const Position & position, std::span<const PlainTurn> turns)
+{
+    static constexpr Byte  kShortDelay = 0;
+    double                 marked      = 0.0;
+    double                 judged      = 0.0;
+    bool                   hasEarlier  = false;
+
+
+
+    for (size_t read = 0; read < turns.size(); read++)
+    {
+        bool  isShort = read < position.delays.size() && position.delays[read] == kShortDelay;
+
+        for (size_t at = 0; at < turns[read].earlier.size() && at < turns[read].revolution.size(); at++)
+        {
+            bool  isEarlier = turns[read].earlier[at];
+
+            hasEarlier = hasEarlier || isEarlier;
+            judged    += isEarlier && isShort ? 1.0 : 0.0;
+            marked    += isEarlier && isShort && turns[read].revolution[at] < 0x80 ? 1.0 : 0.0;
+        }
+    }
+
+    return !hasEarlier || (judged > 0.0 && marked >= judged * s_kLeastEarlierMarked);
 }
 
 
@@ -1256,6 +1300,7 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
 
     outTurn.revolution.clear();
     outTurn.syncs.assign (length, false);
+    outTurn.earlier.assign (length, false);
 
     if (plain)
     {
@@ -1350,12 +1395,23 @@ bool CassoLinkCapture::ReadPlainTurn (std::span<const Byte> read, int track, Pla
 //  the junk and its first byte's place are ioTurn's at `gap`, by their place
 //  in a revolution `length` bytes long.
 //
+//  A gap with more bytes than that before its last sync bytes is plain when
+//  it has an earlier run of s_kPlainSyncs sync bytes or more, and the bytes
+//  outside the two runs are at most mostJunk. A format that ends in the
+//  gap it began with, as CassoLink's does, has a sector's whole gap there,
+//  then the bytes where the write ended, then the rest of the first gap.
+//  The earlier run is marked in ioTurn's syncs and its earlier too, and the
+//  junk is the bytes between the runs.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, size_t to, size_t length, size_t mostJunk, PlainTurn & ioTurn, size_t gap)
 {
-    size_t  syncs = 0;
-    bool    plain = false;
+    size_t  syncs   = 0;
+    size_t  earlier = 0;
+    size_t  run     = 0;
+    size_t  junkAt  = from;
+    bool    plain   = false;
 
 
 
@@ -1364,17 +1420,43 @@ bool CassoLinkCapture::IsPlainGap (std::span<const Byte> bytes, size_t from, siz
         syncs++;
     }
 
-    plain = from <= to && syncs >= s_kPlainSyncs && to - from - syncs <= mostJunk;
+    plain = from <= to && syncs >= s_kPlainSyncs;
+
+    if (plain && to - from - syncs > mostJunk)
+    {
+        earlier = from;
+
+        while (earlier < to - syncs && run < s_kPlainSyncs)
+        {
+            run = (bytes[earlier] == s_kSyncByte) ? run + 1 : 0;
+            earlier++;
+        }
+
+        while (earlier < to - syncs && bytes[earlier] == s_kSyncByte)
+        {
+            run++;
+            earlier++;
+        }
+
+        junkAt = earlier;
+        plain  = run >= s_kPlainSyncs && to - from - syncs - run <= mostJunk;
+    }
 
     for (size_t at = to - syncs; plain && at < to; at++)
     {
         ioTurn.syncs[at % length] = true;
     }
 
+    for (size_t at = junkAt - run; plain && at < junkAt; at++)
+    {
+        ioTurn.syncs[at % length]   = true;
+        ioTurn.earlier[at % length] = true;
+    }
+
     if (plain)
     {
-        ioTurn.junk[gap].assign (bytes.begin() + (ptrdiff_t) from, bytes.begin() + (ptrdiff_t) (to - syncs));
-        ioTurn.junkAt[gap] = from % length;
+        ioTurn.junk[gap].assign (bytes.begin() + (ptrdiff_t) junkAt, bytes.begin() + (ptrdiff_t) (to - syncs));
+        ioTurn.junkAt[gap] = junkAt % length;
     }
 
     return plain;

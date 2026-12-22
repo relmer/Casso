@@ -170,17 +170,20 @@ public:
     //  revolution of the track's first read.
     static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
 
-    //  Whether a whole track a //c's IWM read is plain, judged from its first
-    //  kWholeReads reads alone: each has a revolution with an address field
-    //  for every sector of a 16-sector or a 13-sector track, its checksum
-    //  right and ending DE AA, a data field after it that decodes and ends
-    //  DE AA, and gaps of at most s_kPlainJunk bytes after a field's epilog
-    //  and then s_kPlainSyncs sync bytes or more; and the reads have the same
-    //  data fields. A 13-sector track's gap before sector 0 can have the
-    //  bytes an earlier format left, and its reads settle its sync bytes'
-    //  zero bits (CountPlainZeros). Such a track is given no more reads, and
-    //  its stream is its first read's revolution. Only bytes of a gap's
-    //  junk can be weak: those the whole reads' stream marks weak
+    //  Whether a whole track a //c's IWM read is plain, judged from its
+    //  first kWholeReads reads alone: each has a revolution with an address
+    //  field for every sector of a 16-sector or a 13-sector track, its
+    //  checksum right and ending DE AA, a data field after it that decodes
+    //  and ends DE AA, and gaps of at most s_kPlainJunk bytes after a
+    //  field's epilog and then s_kPlainSyncs sync bytes or more; and the
+    //  reads have the same data fields. A gap can have a run of sync bytes
+    //  before those bytes too, as the gap a format ends in has
+    //  (IsPlainGap), when the reads mark that run as sync bytes
+    //  (AreEarlierMarked). A 13-sector track's gap before sector 0 can have
+    //  the bytes an earlier format left, and its reads settle its sync
+    //  bytes' zero bits (CountPlainZeros). Such a track is given no more
+    //  reads, and its stream is its first read's revolution. Only bytes of
+    //  a gap's junk can be weak: those the whole reads' stream marks weak
     //  (MakePlainStream).
     static bool     IsPlainTrack    (const Position & position);
 
@@ -291,6 +294,7 @@ private:
         std::vector<Byte>               revolution;
         std::vector<std::vector<Byte>>  sectors;
         std::vector<bool>               syncs;
+        std::vector<bool>               earlier;
         std::vector<std::vector<Byte>>  junk;
         std::vector<size_t>             junkAt;
     };
@@ -398,6 +402,7 @@ private:
     static bool         MakePlainStream    (const Position & position, Stream & outStream);
     static bool         CheckPlainReads    (const Position & position, uint8_t & outSyncZeros);
     static uint8_t      CountPlainZeros    (const Position & position, std::span<const PlainTurn> turns);
+    static bool         AreEarlierMarked   (const Position & position, std::span<const PlainTurn> turns);
     static bool         IsRawNearLength    (size_t rawLength, size_t plainLength);
     static bool         FindRawShift       (const Stream & raw, const std::vector<Byte> & plain, const std::vector<Byte> & junk, size_t junkAt, int & outShift);
     static void         CutToWholeReads    (const Position & position, Position & outFirst);
@@ -520,6 +525,12 @@ private:
     //  at least with two. Real disks measured 0.03 to 0.09 and 0.54 to 0.71.
     static constexpr double  s_kMostOneZeroSyncs  = 0.2;
     static constexpr double  s_kLeastTwoZeroSyncs = 0.4;
+
+    //  AreEarlierMarked: the least share of a gap's earlier run of sync
+    //  bytes that the reads at 8 cycles mark. A real //c marked nearly every
+    //  sync byte of a CassoLink format's gap, and 1 in 15 of the FF bytes
+    //  with no zero bits in Lode Runner's gaps.
+    static constexpr double  s_kLeastEarlierMarked = 0.5;
 
     //  CountZeroBits: the marks at 10 cycles that count a zero bit after a
     //  byte, and the share of its catches there that count two on a track

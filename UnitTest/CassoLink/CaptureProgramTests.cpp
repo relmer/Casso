@@ -3041,6 +3041,116 @@ public:
     }
 
 
+    //  A format that ends in the gap it began with has there its last
+    //  sector's gap, the bytes where the write ended, and the rest of the
+    //  first gap. A track with such a gap, here before sector kSector so the
+    //  image's track doesn't end in it, is plain with
+    //  s_kPlainJunk bytes outside the two runs of sync bytes, the EB and 15
+    //  where the write ended, and isn't with one more. Each run's sync
+    //  bytes have zero bits in the image, and the bytes between the runs
+    //  don't.
+    TEST_METHOD (ATrackWhoseFormatEndsInAGap_IsPlain)
+    {
+        static constexpr size_t  kSyncs   = 30;
+        static constexpr size_t  kEarlier = 10;
+        static constexpr int     kSector  = 8;
+
+        for (size_t junk : { (size_t) 15, (size_t) 16 })
+        {
+            std::vector<Byte>                     revolution = MakeStandardRevolution (0, kSyncs);
+            CassoLinkCapture::Position            position;
+            CassoLinkCapture::Result              result;
+            std::vector<std::pair<Byte, size_t>>  framed;
+            size_t                                gap        = GetDataAt (kSector, kSyncs) - GetDataAt (0, kSyncs);
+            size_t                                first      = 0;
+
+
+
+            std::fill (revolution.begin() + (ptrdiff_t) (gap + kEarlier), revolution.begin() + (ptrdiff_t) (gap + kEarlier + junk), (Byte) 0xE7);
+
+            position = MakeReadsOf (0, { revolution });
+
+            MarkAsIwm (position);
+
+            Assert::AreEqual (junk == 15, CassoLinkCapture::IsPlainTrack (position), std::format (L"With {} bytes where the write ended", junk).c_str());
+
+            if (junk != 15)
+            {
+                continue;
+            }
+
+            AssertSucceeded (CassoLinkCapture::BuildWoz ({ position }, 0, "2026-12-21T00:00:00Z", 1, result));
+
+            framed = FrameTrack (result.woz);
+
+            while (first + junk + kEarlier < framed.size() && (framed[first].first != 0xE7 || framed[first + junk - 1].first != 0xE7))
+            {
+                first++;
+            }
+
+            Assert::IsTrue (first >= kEarlier && first + junk + kEarlier < framed.size(), L"The bytes where the write ended are in the track");
+
+            for (size_t each = 0; each < kEarlier; each++)
+            {
+                Assert::AreEqual ((Byte) 0xFF, framed[first - 1 - each].first,  L"A sync byte of the earlier run");
+                Assert::AreEqual ((size_t) 2,  framed[first - 1 - each].second, L"Has its zero bits");
+            }
+
+            for (size_t each = 0; each < kSyncs - kEarlier - junk; each++)
+            {
+                Assert::AreEqual ((Byte) 0xFF, framed[first + junk + each].first,  L"A sync byte of the last run");
+                Assert::AreEqual ((size_t) 2,  framed[first + junk + each].second, L"Has its zero bits");
+            }
+
+            for (size_t each = 0; each < junk; each++)
+            {
+                Assert::AreEqual ((size_t) 0, framed[first + each].second, L"A byte where the write ended has none");
+            }
+        }
+    }
+
+
+    //  The same gap whose earlier run the reads don't mark, as FF bytes with
+    //  no zero bits after them aren't, isn't plain.
+    TEST_METHOD (ATrackWhoseGapHasUnmarkedFFs_IsNotPlain)
+    {
+        static constexpr size_t  kSyncs   = 30;
+        static constexpr size_t  kEarlier = 10;
+        static constexpr size_t  kJunk    = 15;
+        static constexpr int     kSector  = 8;
+
+        std::vector<Byte>           revolution = MakeStandardRevolution (0, kSyncs);
+        size_t                      gap        = GetDataAt (kSector, kSyncs) - GetDataAt (0, kSyncs);
+        CassoLinkCapture::Position  position;
+
+
+
+        std::fill (revolution.begin() + (ptrdiff_t) (gap + kEarlier), revolution.begin() + (ptrdiff_t) (gap + kEarlier + kJunk), (Byte) 0xE7);
+
+        position = MakeReadsOf (0, { revolution });
+
+        MarkAsIwm (position);
+
+        for (std::vector<Byte> & read : position.reads)
+        {
+            for (size_t at = kEarlier; at + kJunk <= read.size(); at++)
+            {
+                if ((read[at] | 0x80) != 0xE7 || (read[at + kJunk - 1] | 0x80) != 0xE7 || (read[at - 1] | 0x80) != 0xFF)
+                {
+                    continue;
+                }
+
+                for (size_t each = 1; each <= kEarlier; each++)
+                {
+                    read[at - each] |= 0x80;
+                }
+            }
+        }
+
+        Assert::IsFalse (CassoLinkCapture::IsPlainTrack (position));
+    }
+
+
     //  A 13-sector track, and a track a Disk II read, aren't plain.
     TEST_METHOD (AThirteenSectorTrack_AndADiskIIsTrack_AreNotPlain)
     {
