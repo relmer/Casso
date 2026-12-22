@@ -313,6 +313,8 @@
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
     <ClCompile Include="Apple2cPlusTests.cpp" />
+    <ClCompile Include="Apple3Guest.cpp" />
+    <ClCompile Include="Apple3ConfidenceTests.cpp" />
     <ClCompile Include="Apple3SosTests.cpp" />
     <ClCompile Include="Apple3HistoryTests.cpp" />
     <ClCompile Include="Apple3UtilitiesTests.cpp" />
@@ -320,6 +322,7 @@
     <ClCompile Include="MameComparisonTests.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Apple3Guest.h" />
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />

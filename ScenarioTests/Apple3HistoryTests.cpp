@@ -1,6 +1,7 @@
 #include "Pch.h"
 
-#include "EmuTests/GuestSession.h"
+#include "Apple3Guest.h"
+
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
 #include "Core/StateReader.h"
@@ -11,7 +12,6 @@
 #include "Debugger/Reverse/ReverseController.h"
 #include "Debugger/Reverse/StateDiff.h"
 #include "Machines/Apple3/Apple3System.h"
-#include "Machines/Apple3/Apple3TextCells.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -30,21 +30,27 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  keyboard, the bank switching of the interpreter, the disk and the clock
 //  are in history.
 //
+//  Business BASIC boots once for the tests that start at its prompt, from its
+//  disk without the startup program.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 TEST_CLASS (Apple3HistoryTests)
 {
 public:
 
-    static constexpr uint64_t  kTicksPerSecond  = 2040968;
+    using Guest = Apple3Guest;
+
+    static constexpr uint64_t  kTicksPerSecond  = Guest::kTicksPerSecond;
     static constexpr uint64_t  kFramesPerSecond = 60;
-    static constexpr uint64_t  kSeconds         = 20;
+    static constexpr uint64_t  kSeconds         = 14;
     static constexpr uint64_t  kKeyframeFrames  = 2;
-    static constexpr int       kSecondsToPrompt = 40;
-    static constexpr uint64_t  kSeekFrames      = 4800;
+    static constexpr uint64_t  kSeekFrames      = 2700;
     static constexpr size_t    kSeekCount       = 100;
     static constexpr size_t    kShuffle         = 37;
     static constexpr uint32_t  kSeed            = 0x0505A3A3;
+
+    static constexpr const char *  kpszPrompt = "\n)";
 
     struct Sample
     {
@@ -52,6 +58,24 @@ public:
         uint64_t           cycle    = 0;
         std::vector<Byte>  state;
     };
+
+
+    static const Guest::Boot & GetBoot()
+    {
+        static const Guest::Boot  boot = Guest::MakeBoot ([] (MachineConfig &) {}, Guest::MakeBasicWithNoStartup(), kpszPrompt);
+
+
+
+        return boot;
+    }
+
+
+    //  Loads Business BASIC's prompt, with the writes to its disk discarded.
+    static void LoadPrompt (TestMachine & machine)
+    {
+        machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+        Guest::LoadBoot (machine, GetBoot());
+    }
 
 
     TEST_METHOD (BusinessBasic_ReplaysToEveryKeyframe_AndBackToLive)
@@ -66,14 +90,12 @@ public:
         size_t             keyframes = 0;
         uint64_t           oldest    = 0;
         uint64_t           frames    = kSeconds * kFramesPerSecond;
-        std::string        typed     = "10 FOR I = 1 TO 200 : PRINT I * 7 : NEXT\rRUN\rCATALOG\rPRINT TIME$\r";
+        std::string        typed     = "10 FOR I = 1 TO 20 : PRINT I * 7 : NEXT\rRUN\rCATALOG\rPRINT TIME$\r";
         size_t             next      = 0;
 
 
 
-        machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-        MountBusinessBasic (machine);
-        Assert::IsTrue (RunUntilPrompt (machine), L"Business BASIC is at its prompt");
+        LoadPrompt (machine);
 
         settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles * kKeyframeFrames;
 
@@ -92,6 +114,10 @@ public:
             machine.GetHostInput().Sample();
             machine.GetRunner().RunCycles (KeyframeSettings::kFrameCycles);
         }
+
+        //  The answer to PRINT TIME$ is on the screen, so every command ran.
+        Assert::AreEqual (typed.size(), next, L"every key was typed");
+        Assert::IsTrue   (std::regex_search (Guest::GetScreenText (machine), std::regex ("\\n[0-9]{2}:[0-9]{2}:[0-9]{2} ")), Guest::GetScreenLine (machine).c_str());
 
         hr = controller.GetKeyframes().WaitForPending();
         AssertSucceeded (hr, L"WaitForPending");
@@ -139,7 +165,7 @@ public:
 
 
         machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-        MountBusinessBasic (machine);
+        Guest::MountBytes (machine, Guest::kDrive1, "basic.dsk", DiskFormat::Dsk, Guest::MakeBasicWithNoStartup());
 
         hr = controller.Start (ReverseSettings());
         AssertSucceeded (hr, L"Start");
@@ -163,7 +189,7 @@ public:
 
             if (!isReady && frame % kFramesPerSecond == 0)
             {
-                isReady = GetScreenText (*machine.GetApple3()).find ("BLOCKS FREE") != std::string::npos;
+                isReady = Guest::GetScreenText (machine).find (kpszPrompt) != std::string::npos;
             }
 
             if (isReady && next < typed.size() && keyboard.IsStrobeClear() && frame % 3 == 0)
@@ -222,11 +248,9 @@ public:
 
 
 
-        running.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-        loaded.GetDiskStore().SetFlushSink  ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-        MountBusinessBasic (running);
-        MountBusinessBasic (loaded);
-        Assert::IsTrue (RunUntilPrompt (running));
+        LoadPrompt (running);
+        loaded.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+        Guest::MountBytes (loaded, Guest::kDrive1, "basic.dsk", DiskFormat::Dsk, GetBoot().disk);
 
         for (char c : std::string ("CATALOG\r"))
         {
@@ -276,9 +300,7 @@ public:
 
 
 
-        machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
-        MountBusinessBasic (machine);
-        Assert::IsTrue (RunUntilPrompt (machine));
+        LoadPrompt (machine);
 
         for (char c : std::string ("CATALOG\r"))
         {
@@ -359,63 +381,6 @@ private:
         return sample;
     }
 
-
-    static void MountBusinessBasic (TestMachine & machine)
-    {
-        std::vector<Byte>  bytes = GuestSession::RequireRepoImage ("Disks/Apple/apple3-business-basic.dsk");
-        HRESULT            hr    = machine.GetDiskStore().MountFromBytes (6, 0, "apple3-business-basic.dsk", DiskFormat::Dsk, bytes);
-
-
-
-        AssertSucceeded (hr, L"the Business BASIC disk mounts");
-        machine.GetStorage().ConnectDiskToController (6, 0);
-    }
-
-
-    //  The screen as text, 80 columns when the 80-column switch is set.
-    static std::string GetScreenText (Apple3System & system)
-    {
-        bool         is80    = system.GetVideo().Is80Columns();
-        int          columns = is80 ? Apple3TextCells::kColumns * 2 : Apple3TextCells::kColumns;
-        std::string  text;
-
-
-
-        for (int row = 0; row < Apple3TextCells::kRows; row++)
-        {
-            for (int column = 0; column < columns; column++)
-            {
-                Word  page = (!is80 || column % 2 == 0) ? Apple3TextCells::kPage1 : Apple3TextCells::kPage2;
-                Word  cell = (Word) (Apple3TextCells::GetRowAddress (row, page) + (is80 ? column / 2 : column));
-                Byte  c    = (Byte) (system.GetMmu().PeekSystem (cell) & 0x7F);
-
-
-
-                text += (c >= 0x20 && c < 0x7F) ? (char) c : ' ';
-            }
-
-            text += '\n';
-        }
-
-        return text;
-    }
-
-
-    //  Runs until the startup program's last line is on the screen.
-    static bool RunUntilPrompt (TestMachine & machine)
-    {
-        bool  isFound = false;
-
-
-
-        for (int second = 0; second < kSecondsToPrompt && !isFound; second++)
-        {
-            machine.GetRunner().RunCycles (kTicksPerSecond);
-            isFound = GetScreenText (*machine.GetApple3()).find ("BLOCKS FREE") != std::string::npos;
-        }
-
-        return isFound;
-    }
 
     static std::vector<Byte> Save (MachineHost & machine)
     {

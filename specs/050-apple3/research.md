@@ -609,7 +609,8 @@ from `035-debugger`, early and often, per `CLAUDE.md`.
 
 ## R26. System Utilities, Confidence Program and ProFile runs
 
-Run headless in `ScenarioTests/Apple3UtilitiesTests.cpp`, 2026-12-08.
+Run headless in `ScenarioTests/Apple3UtilitiesTests.cpp` and
+`ScenarioTests/Apple3ConfidenceTests.cpp`, 2026-12-08.
 
 **System Configuration Program (SCP).** It is item S of the Utilities main
 menu (version 1.2). Its menu is Read a Driver File, Delete a Driver, Edit
