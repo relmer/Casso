@@ -373,14 +373,14 @@ Differences from the plan above:
   callback and sector calls, so no product change was needed.
 - The network cases read blocks 0 to 31 and 240 to 271. Each request is
   longer than the Apple module's batch.
-- Eight (d) cases were kept because the twin checks less: the two
+- Eight (d) cases were not deleted because the twin checks less: the two
   `NoSlotClockBootTests` Users Disk cases, the DOS 3.2 master read, the
   damaged-volume timing, the SOS write, the 8 MB RAM disk, the hybrid
   volume write and `MameInstall_BootsInCasso`. The eight on-demand
-  `CassoLinkHardwareTests` tools were kept too.
+  `CassoLinkHardwareTests` tools were not deleted either.
 - `ScoreBootCheckOnInventory` is now `OnDemand_ScoreBootCheckOnInventory`
   and fails below a score of 75.
-- The case names in the appendix are the names before these steps.
+- The appendix lists each case under the title it had before these steps.
 
 ## Cases that pass without checking anything
 
