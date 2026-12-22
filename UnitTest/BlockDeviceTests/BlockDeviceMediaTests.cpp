@@ -487,36 +487,6 @@ public:
     }
 
 
-    //  A keyframe's state has no identity, and loads.
-    TEST_METHOD (SaveState_AKeyframeHasNoIdentity)
-    {
-        FakeDiskFileIo     io;
-        BlockDeviceMedia   media;
-        std::vector<Byte>  block (kBlock, 0xA5);
-        StateWriter        file;
-        StateWriter        keyframe;
-        std::vector<Byte>  flat;
-
-
-
-        AddFile (io, "k.po", MakeBlocks (kBlocks));
-        keyframe.SetSharing (true);
-
-        Assert::AreEqual (S_OK, AttachPath (media, io, "k.po"));
-        Assert::AreEqual (S_OK, media.WriteBlock (3, block));
-
-        media.SaveState (file);
-        media.SaveState (keyframe);
-        keyframe.FlattenInto (flat);
-
-        Assert::AreEqual (file.GetBytes().size(), flat.size() + sizeof (uint64_t));
-
-        StateReader  reader (flat);
-
-        Assert::AreEqual (S_OK, media.LoadState (reader));
-    }
-
-
     //  AN IMAGE CHANGE THAT FAILS PUTS THE OLD IMAGE BACK AS IT WAS: on its
     //  file, with the blocks written since it was attached, so the state it
     //  saves is the same and a later write goes to the file.

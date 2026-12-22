@@ -2,6 +2,7 @@
 
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/BlockWriteLog.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/ScsiHardDisk.h"
 #include "Debugger/Reverse/ReverseController.h"
@@ -682,6 +683,62 @@ public:
 
         AssertSucceeded (Target (replay).GetMedia().ReadBlock (0, block));
         Assert::AreEqual (kOldMark, block[0], L"with the old image's blocks");
+    }
+
+
+    //  A REPLAY WITH A HARD DISK MATCHES EACH KEYFRAME IT ARRIVES AT: running
+    //  on from the past to live, which checks each one, doesn't cut the
+    //  history. Stopping empties the disk's write log.
+    TEST_METHOD (History_AReplayWithAHardDiskMatchesItsKeyframes)
+    {
+        FakeDiskFileIo       io;
+        ReverseSettings      settings;
+        ReverseResult        result;
+        HRESULT              hr      = S_OK;
+        uint64_t             liveEnd = 0;
+        std::vector<Byte>    written (512, kLaterMark);
+        std::vector<Byte>    block   (512, 0);
+
+
+
+        AddFile (io, kOldPath, kHardDiskBlocks);
+
+        TestMachine        machine    ("Apple2eEnhanced", TestMachine::Slots::Empty, { ScsiCard (kOldPath) }, io);
+        ReverseController  controller (machine);
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kLaterBlock, written));
+
+        settings.keyframes.budgetBytes    = kHistoryBudgetBytes;
+        settings.keyframes.intervalCycles = KeyframeSettings::kFrameCycles;
+
+        hr = controller.Start (settings);
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRunner().RunCycles (kRunCycles);
+
+        liveEnd = machine.GetRunner().GetPosition();
+
+        hr = controller.GetSeeker().SeekToPosition (1, result);
+        AssertSucceeded (hr, L"SeekToPosition near the start");
+
+        AssertSucceeded (Target (machine).GetMedia().ReadBlock (kLaterBlock, block));
+        Assert::AreEqual (kLaterMark, block[0], L"a block written before history began");
+
+        while (machine.GetRunner().GetPosition() < liveEnd)
+        {
+            machine.GetRunner().StepOne();
+        }
+
+        Assert::IsTrue   (controller.GetKeyframes().GetArena().GetCount() > 2, L"the run passed several keyframes");
+        Assert::AreEqual<size_t> (0, controller.GetSeeker().GetCutCount(), L"the replay matched every keyframe");
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, written));
+        Assert::AreEqual<size_t> (1, Target (machine).GetMedia().GetWriteLog()->GetEntryCount());
+
+        controller.Stop();
+
+        AssertSucceeded (Target (machine).GetMedia().WriteBlock (kAfterBlock, written));
+        Assert::AreEqual<size_t> (0, Target (machine).GetMedia().GetWriteLog()->GetEntryCount(), L"no write is added with history off");
     }
 
 

@@ -26,6 +26,11 @@ class Sony35BlockDisk : public ISony35Disk
 public:
     static constexpr int  kSides = 2;
 
+    //  History doesn't prune a 3.5-inch disk's write log, and a disk that is
+    //  ejected and inserted again has a new one, so its keyframes have its
+    //  written blocks, 800K at most.
+    Sony35BlockDisk() { m_media.SetWholeInKeyframes(); }
+
     //  Any size other than 800K or 400K fails, with the drive left empty.
     HRESULT  Attach          (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy);

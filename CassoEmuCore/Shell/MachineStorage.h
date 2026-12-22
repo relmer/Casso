@@ -6,6 +6,7 @@
 #include "Devices/Disk/IDiskImage.h"
 #include "Shell/FloppyMedium.h"
 
+class BlockDeviceMedia;
 class Disk2Controller;
 class DiskImage;
 class DiskImageStore;
@@ -101,6 +102,9 @@ public:
     //  from `oldest` to `newest` no longer has.
     void     PruneRetainedHardDisks    (uint64_t oldest, uint64_t newest);
 
+    //  Empties each hard disk's write log, when recording stops.
+    void     StopHardDiskHistory       ();
+
     //  A hard disk whose image is in memory, because its file didn't reopen,
     //  saved to a new file at `path`, which the configuration then has.
     //  Runs on the CPU thread.
@@ -166,6 +170,9 @@ private:
 
     //  Whether a replay copy is the one a drive has mounted.
     static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
+
+    //  Calls `visit` with each hard disk's and ProFile's media.
+    void  VisitHardDisks (const std::function<void (BlockDeviceMedia &)> & visit);
 
     MachineParts                      & m_parts;
     MachineConfig                     & m_config;

@@ -7,6 +7,7 @@
 #include "Devices/Disk/IDiskImage.h"
 
 class BlockImageFile;
+class BlockWriteLog;
 class IDiskFileIo;
 
 
@@ -76,12 +77,20 @@ public:
     //  PruneRetained releases each one that was in the drive only outside
     //  the history from `oldest` to `newest`: before the oldest keyframe, or
     //  after a cut that dropped the history it was in.
+    //
+    //  A keyframe of the media is a version in its write log.
+    //  PruneRetained is called right after each keyframe is taken, with
+    //  `newest` as the keyframe's position: the log has every write from the
+    //  first call on, and drops the versions before the oldest keyframe's.
+    //  StopHistory, called when recording stops, empties every log, and no
+    //  write goes to one until the next PruneRetained.
     HRESULT  Retain           (uint64_t position);
     HRESULT  CommitRetain     ();
     HRESULT  UndoRetain       ();
     HRESULT  SeatRetained     (const std::string & path);
     void     ReleaseRetained  ();
     void     PruneRetained    (uint64_t oldest, uint64_t newest);
+    void     StopHistory      ();
     size_t   GetRetainedCount () const { return m_retained.size(); }
 
     //  Media that SeatRetained put in the drive from memory goes back to its
@@ -115,17 +124,27 @@ public:
     void     SetUserWriteProtected (bool isProtected) { m_protect.userSetting = isProtected; }
 
     //  The blocks written since the media was attached, as each was written,
-    //  for a machine state; a keyframe shares the block buffers. A load puts
-    //  them back, and a block written since the save gets its content from
-    //  before the first write. A state saved with other media doesn't load.
+    //  for a machine state. A load puts them back, and a block written since
+    //  the save gets its content from before the first write. A state saved
+    //  with other media doesn't load.
     //
     //  A state for a file also has an identity of every block of the media.
     //  A load checks it against the media in the drive with the state's
     //  blocks put back, and fails when they differ: the image changed
     //  between the save and the load, and writing the state's blocks into it
-    //  would mix the two. A keyframe has no identity.
+    //  would mix the two.
+    //
+    //  A keyframe has the version of the media's write log in place of the
+    //  blocks and the identity, so its size is the same however many blocks
+    //  were written. It loads while the log has that version.
     void     SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
+
+    //  Keyframes of this media have its written blocks, not a version, for a
+    //  drive that PruneRetained isn't called for.
+    void     SetWholeInKeyframes () { m_isWholeInKeyframes = true; }
+
+    const BlockWriteLog  * GetWriteLog () const { return m_history.log.get(); }
 
     //  The state an empty media saves, written without making one, since a
     //  keyframe saves it for every drive with no disk and may not allocate.
@@ -146,6 +165,21 @@ public:
     static bool  IsFloppyBlockCount (uint32_t blockCount);
 
 private:
+    //  The media's write log, and the version of its blocks now, which each
+    //  write adds 1 to.
+    struct WriteHistory
+    {
+        std::shared_ptr<const BlockWriteLog>  log;
+
+        //  The same log. Null on a replay copy, whose log is the first
+        //  machine's.
+        std::shared_ptr<BlockWriteLog>        writer;
+        uint64_t                              version = 0;
+
+        //  Each keyframe's version, by position. Empty while history is off.
+        std::map<uint64_t, uint64_t>          keyframes;
+    };
+
     static std::string  NormalizePath (const std::string & path);
     static std::string  GetClaimKey   (const IDiskFileIo & fileIo, const std::string & path);
     static bool         ChangeClaim   (const std::string & key, bool isClaim);
@@ -155,6 +189,16 @@ private:
     //  The identity of the media's blocks as attached with `written` in
     //  place of the blocks it lists. Never 0.
     HRESULT  GetIdentity (const IBlockSource::WrittenBlocks & written, uint64_t & outIdentity) const;
+
+    static uint64_t      MakeFirstVersion ();
+    static WriteHistory  MakeHistory      ();
+    static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
+    static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
+    static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);
+
+    //  The write log of the media with `path`, in the drive or retained. Null
+    //  when no media has the path.
+    const BlockWriteLog *  FindLog (const std::string & path) const;
 
     //  The file the media is on is `file` from now on, written to match the
     //  media.
@@ -175,6 +219,10 @@ private:
 
     //  Set in a saved block count when an identity follows the blocks.
     static constexpr uint32_t         kHasIdentity     = 0x80000000;
+
+    //  A saved block count of exactly this is a keyframe's: a version of the
+    //  write log follows, with no blocks.
+    static constexpr uint32_t         kIsVersion       = 0x40000000;
 
     //  The identity SaveState last wrote, and the count of changes to the
     //  blocks it was made at, so a save with no write since is not hashed
@@ -199,6 +247,7 @@ private:
         IBlockSource::WrittenBlocks    written;                 // until CommitRetain, for UndoRetain
         uint64_t                       attachedAt = 0;
         uint64_t                       retiredAt  = kLatest;
+        WriteHistory                   history;
     };
 
     std::vector<RetainedMedia>        m_retained;
@@ -212,4 +261,7 @@ private:
     //  The history positions the media in the drive entered and left it at.
     uint64_t                          m_attachedAt     = 0;
     uint64_t                          m_retiredAt      = kLatest;
+
+    WriteHistory                      m_history;
+    bool                              m_isWholeInKeyframes = false;
 };

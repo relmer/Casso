@@ -773,24 +773,54 @@ Error:
 
 void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
 {
+    VisitHardDisks ([oldest, newest] (BlockDeviceMedia & media) { media.PruneRetained (oldest, newest); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::StopHardDiskHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::StopHardDiskHistory()
+{
+    VisitHardDisks ([] (BlockDeviceMedia & media) { media.StopHistory(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::VisitHardDisks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::VisitHardDisks (const std::function<void (BlockDeviceMedia &)> & visit)
+{
     for (AppleScsiCard * card : m_parts.refs.scsiCards)
     {
         for (int id = 0; id < AppleScsiCard::kTargets; id++)
         {
-            card->GetTarget (id).GetMedia().PruneRetained (oldest, newest);
+            visit (card->GetTarget (id).GetMedia());
         }
     }
 
     for (ProFileCard * card : m_parts.refs.proFileCards)
     {
-        card->GetDrive().GetMedia().PruneRetained (oldest, newest);
+        visit (card->GetDrive().GetMedia());
     }
 
     for (SiderCard * card : m_parts.refs.siderCards)
     {
         for (size_t port = 0; port < SiderCard::kPortCount && card->HasDrive (port); port++)
         {
-            card->GetDrive (port).GetMedia().PruneRetained (oldest, newest);
+            visit (card->GetDrive (port).GetMedia());
         }
     }
 }
@@ -857,19 +887,19 @@ Error:
 //
 //  MachineStorage::IsSameReplayMedia
 //
-//  The same content and path, and the same retained images.
+//  The same content, path and write log, and the same retained images.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
 {
-    bool  isSame = a.content == b.content && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
+    bool  isSame = a.content == b.content && a.log == b.log && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
 
 
 
     for (size_t i = 0; isSame && i < a.retained.size(); i++)
     {
-        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
+        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].log == b.retained[i].log && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
     }
 
     return isSame;

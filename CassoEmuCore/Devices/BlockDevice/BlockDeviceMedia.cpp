@@ -3,6 +3,7 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
+#include "Devices/BlockDevice/BlockWriteLog.h"
 #include "Devices/BlockDevice/FileBlockSource.h"
 #include "Devices/BlockDevice/MemoryBlockSource.h"
 #include "Devices/Disk/Archives/WrappedImageFileIo.h"
@@ -175,6 +176,7 @@ HRESULT BlockDeviceMedia::Attach (
         m_path              = path;
         m_pathKey           = key;
         m_blockCount        = blockCount;
+        m_history           = MakeHistory();
 
         BAIL_OUT_IF (true, S_OK);
     }
@@ -217,6 +219,7 @@ HRESULT BlockDeviceMedia::Attach (
     m_path              = path;
     m_pathKey           = key;
     m_blockCount        = blockCount;
+    m_history           = MakeHistory();
 
 Error:
     if (hr == HRESULT_FROM_WIN32 (ERROR_DISK_TOO_FRAGMENTED))
@@ -340,6 +343,7 @@ Error:
         m_formerPaths.clear();
 
         m_isInMemoryCopy = false;
+        m_history        = {};
     }
 
     return hr;
@@ -377,6 +381,7 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     kept.isInMemory  = m_isInMemoryCopy;
     kept.attachedAt  = m_attachedAt;
     kept.retiredAt   = position;
+    kept.history     = std::move (m_history);
 
     m_retained.push_back (std::move (kept));
 
@@ -389,6 +394,7 @@ HRESULT BlockDeviceMedia::Retain (uint64_t position)
     m_blockCount = 0;
     m_protect        = {};
     m_isInMemoryCopy = false;
+    m_history        = {};
     m_written.clear();
     m_changes++;
 
@@ -471,6 +477,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
         outgoing.isInMemory  = m_isInMemoryCopy;
         outgoing.attachedAt  = m_attachedAt;
         outgoing.retiredAt   = m_retiredAt;
+        outgoing.history     = std::move (m_history);
 
         m_retained.push_back (std::move (outgoing));
     }
@@ -484,6 +491,7 @@ HRESULT BlockDeviceMedia::SeatRetained (const std::string & path)
     m_isInMemoryCopy = seat.isInMemory;
     m_attachedAt     = seat.attachedAt;
     m_retiredAt      = seat.retiredAt;
+    m_history        = std::move (seat.history);
     m_written.clear();
     m_changes++;
 
@@ -553,6 +561,7 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
     {
         if (kept->retiredAt >= oldest && kept->attachedAt <= newest)
         {
+            PruneHistory (kept->history, oldest, newest);
             ++kept;
         }
         else
@@ -566,6 +575,200 @@ void BlockDeviceMedia::PruneRetained (uint64_t oldest, uint64_t newest)
             kept = m_retained.erase (kept);
         }
     }
+
+    NoteKeyframe (m_history, m_written, newest);
+    PruneHistory (m_history, oldest, newest);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteKeyframe
+//
+//  A keyframe at `position` has the version now. The log begins at the first
+//  one: no write was added to it before that. When there was a write between
+//  two calls at one position, the keyframe there can have either version, so
+//  the lower one stays in the log.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::NoteKeyframe (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position)
+{
+    if (history.writer == nullptr)
+    {
+        return;
+    }
+
+    if (history.keyframes.empty())
+    {
+        history.writer->Reset (written, history.version);
+    }
+
+    history.keyframes.try_emplace (position, history.version);
+    history.keyframes[position] = std::min (history.keyframes[position], history.version);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PruneHistory
+//
+//  Drops the keyframes outside the history from `oldest` to `newest`, and the
+//  log's versions before the lowest one left.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::PruneHistory (WriteHistory & history, uint64_t oldest, uint64_t newest)
+{
+    uint64_t  lowest = history.version;
+
+
+
+    std::erase_if (history.keyframes, [oldest, newest] (const auto & keyframe) { return keyframe.first < oldest || keyframe.first > newest; });
+
+    if (history.writer == nullptr)
+    {
+        return;
+    }
+
+    for (const auto & [position, version] : history.keyframes)
+    {
+        lowest = std::min (lowest, version);
+    }
+
+    history.writer->FoldTo (lowest);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StopHistory
+//
+//  Retained media has no blocks to put in its log: no keyframe is left that
+//  would load it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::StopHistory()
+{
+    RestartHistory (m_history, m_written);
+
+    for (RetainedMedia & kept : m_retained)
+    {
+        RestartHistory (kept.history, {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeFirstVersion
+//
+//  Each log's versions, and those after each restart, are in a range no other
+//  log in the process has, so a keyframe of other media, or from before a
+//  restart, never has a version the log has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t BlockDeviceMedia::MakeFirstVersion()
+{
+    constexpr int                 kWriteBits = 40;
+    static std::atomic<uint64_t>  s_ranges   = 0;
+
+
+
+    return ++s_ranges << kWriteBits;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MakeHistory
+//
+//  An empty log, for media just attached.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+BlockDeviceMedia::WriteHistory BlockDeviceMedia::MakeHistory()
+{
+    WriteHistory  history;
+
+
+
+    history.writer = std::make_shared<BlockWriteLog>();
+    history.log    = history.writer;
+
+    RestartHistory (history, {});
+
+    return history;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestartHistory
+//
+//  The log is `written`, at a version no keyframe has. Nothing changes on a
+//  replay copy, whose log is the first machine's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::RestartHistory (WriteHistory & history, const IBlockSource::WrittenBlocks & written)
+{
+    if (history.writer == nullptr)
+    {
+        return;
+    }
+
+    history.version = MakeFirstVersion();
+    history.keyframes.clear();
+    history.writer->Reset (written, history.version);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindLog
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const BlockWriteLog * BlockDeviceMedia::FindLog (const std::string & path) const
+{
+    if (IsPathOf (path, m_path, m_formerPaths))
+    {
+        return m_history.log.get();
+    }
+
+    for (const RetainedMedia & kept : m_retained)
+    {
+        if (IsPathOf (path, kept.path, kept.formerPaths))
+        {
+            return kept.history.log.get();
+        }
+    }
+
+    return nullptr;
 }
 
 
@@ -806,6 +1009,9 @@ Error:
 //
 //  WriteBlock
 //
+//  Each write makes the next version, with or without history, so a replay
+//  copy counts the versions the first machine did.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> bytes)
@@ -827,6 +1033,12 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
     m_changes++;
+    m_history.version++;
+
+    if (m_history.writer != nullptr && !m_history.keyframes.empty())
+    {
+        m_history.writer->Append (m_history.version, block, m_written[block]);
+    }
 
 Error:
     return hr;
@@ -1019,19 +1231,30 @@ bool BlockDeviceMedia::ChangeClaim (const std::string & key, bool isClaim)
 //
 //  BlockDeviceMedia::SaveState
 //
-//  The media's path and size, then each written block and its content.
+//  The media's path and size, then each written block and its content, or a
+//  keyframe's version.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BlockDeviceMedia::SaveState (StateWriter & writer) const
 {
-    writer.WriteUInt32 (static_cast<uint32_t> (m_path.size()));
-    writer.WriteBytes  (reinterpret_cast<const Byte *> (m_path.data()), m_path.size());
     HRESULT   hr          = S_OK;
-    bool      hasIdentity = !writer.IsSharing() && IsAttached();
+    bool      isVersion   = writer.IsKeyframe() && IsAttached() && !m_isWholeInKeyframes;
+    bool      hasIdentity = !writer.IsKeyframe() && IsAttached();
     uint32_t  count       = static_cast<uint32_t> (m_written.size());
 
 
+
+    writer.WriteUInt32 (static_cast<uint32_t> (m_path.size()));
+    writer.WriteBytes  (reinterpret_cast<const Byte *> (m_path.data()), m_path.size());
+
+    if (isVersion)
+    {
+        writer.WriteUInt32 (m_blockCount);
+        writer.WriteUInt32 (kIsVersion);
+        writer.WriteUInt64 (m_history.version);
+        return;
+    }
 
     if (hasIdentity && m_identityAt != m_changes)
     {
@@ -1139,7 +1362,12 @@ void BlockDeviceMedia::SaveEmptyState (StateWriter & writer)
 //
 //  A block written since the save gets its content from before its first
 //  write; a block the save had written gets the saved content. Media other
-//  than the saved media, by path or by size, is bad data.
+//  than the saved media, by path or by size, is bad data. So is a keyframe
+//  whose version the media's write log doesn't have, which is found before
+//  the drive's media changes.
+//
+//  A load of a state with blocks begins the log again, and no keyframe from
+//  before it loads after.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1152,8 +1380,11 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     uint32_t                                                      block       = 0;
     uint64_t                                                      saved       = 0;
     uint64_t                                                      identity    = 0;
+    uint64_t                                                      version     = 0;
     bool                                                          isPath      = false;
     bool                                                          hasIdentity = false;
+    bool                                                          isVersion   = false;
+    const BlockWriteLog                                         * log         = nullptr;
     std::string                                                   path;
     std::vector<Byte>                                             content;
     std::map<uint32_t, std::shared_ptr<const std::vector<Byte>>>  written;
@@ -1170,6 +1401,23 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
 
     hr = reader.GetResult();
     CHR (hr);
+
+    isVersion = count == kIsVersion;
+
+    if (isVersion)
+    {
+        count = 0;
+        reader.ReadUInt64 (version);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        log = FindLog (path);
+        CBREx (log != nullptr, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        hr = log->Resolve (version, written);
+        CHR (hr);
+    }
 
     hasIdentity  = (count & kHasIdentity) != 0;
     count       &= ~kHasIdentity;
@@ -1226,6 +1474,15 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     m_written = std::move (written);
     m_changes++;
 
+    if (isVersion)
+    {
+        m_history.version = version;
+    }
+    else
+    {
+        RestartHistory (m_history, m_written);
+    }
+
 Error:
     return hr;
 }
@@ -1259,6 +1516,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
     outCopy.path        = m_path;
     outCopy.formerPaths = m_formerPaths;
     outCopy.protect     = m_protect;
+    outCopy.log         = m_history.log;
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -1272,6 +1530,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
         copy.path        = kept.path;
         copy.formerPaths = kept.formerPaths;
         copy.protect     = kept.protect;
+        copy.log         = kept.history.log;
 
         outCopy.retained.push_back (std::move (copy));
     }
@@ -1290,6 +1549,8 @@ Error:
 //
 //  After a copy with no content, the drive is empty. The copy's retained
 //  images are retained here, in memory, for a state from before a change.
+//  Each one's write log is the first machine's, which a load reads and a
+//  write doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1316,6 +1577,9 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
     m_blockCount  = (uint32_t) (size / kBlockBytes);
     m_protect     = copy.protect;
 
+    m_history     = {};
+    m_history.log = copy.log;
+
     ReleaseRetained();
 
     for (const ReplayBlockMedia & earlier : copy.retained)
@@ -1334,6 +1598,7 @@ HRESULT BlockDeviceMedia::MountReplayCopy (const ReplayBlockMedia & copy)
         kept.blockCount  = (uint32_t) (bytes / kBlockBytes);
         kept.protect     = earlier.protect;
         kept.isInMemory  = true;
+        kept.history.log = earlier.log;
 
         m_retained.push_back (std::move (kept));
     }

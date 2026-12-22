@@ -663,7 +663,8 @@ HRESULT Replayer::CheckKeyframe (ReplayReport & report)
     isDue = m_nextKeyframe < m_keyframes.GetArena().GetCount() && m_keyframes.GetArena().GetInfo (m_nextKeyframe).position == position;
     BAIL_OUT_IF (!isDue, S_OK);
 
-    writer.Reuse (writer.TakeBytes());
+    writer.Reuse       (writer.TakeBytes());
+    writer.SetKeyframe (true);
 
     hr = m_machine.GetStateStream().SaveState (writer);
     CHR (hr);
