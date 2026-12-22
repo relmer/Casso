@@ -497,6 +497,11 @@ void HealthReport::AppendVerify (std::string & out, const Latest & latest)
         out += Row ("Second half sectors passed", std::format ("{} of {}", halfTotals.sectorsPassed, halfTotals.sectorsTested));
     }
 
+    if (findings.cause != FailureCause::None)
+    {
+        out += Row ("Diagnosis", EscapeHtml (Utf8Of (DriveTestPageModel::FormatFailureCause (findings))));
+    }
+
     out += Row ("Oxide shedding",               findings.isOxideShedding ? "Failures rose on tracks that passed the first pass" : "No");
     out += Row ("Disk left formatted as",       FormatLeave (findings));
     out += "</table>\n";

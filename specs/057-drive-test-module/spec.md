@@ -394,9 +394,11 @@ speeds are in the green band, both drives are verified.
 A writing test fails, and the cause could be the disk or the drive. The result has
 one line of diagnosis from the pattern of the failures. A failure at the same
 sector of a track on every pass, which moves to the neighboring sector when the
-track is formatted half a sector later, is a bad spot on the disk. A failure
-with the same sector number after that move, or that wanders from pass to
-pass, is the drive. Errors that clear after the disk is taken out and put back
+track is formatted half a sector later, is a bad spot on the disk. Failures
+that wander from pass to pass on two tracks or more, or across a track, are
+the drive. A failure with the same sector number after the move may be a
+place under both sectors, and one that wanders within one place may be a
+marginal spot, so neither settles it. Errors that clear after the disk is taken out and put back
 are a disk that sat off center. When the pattern doesn't settle it, the result
 requests a second scratch disk. Format writes a hidden ID on each scratch disk,
 so that Casso recognizes a disk it has tested before and the health report
@@ -419,8 +421,10 @@ good drive.
 
 1. **Given** failures that follow a place on the disk across the half-sector
    move, **Then** the diagnosis is a bad spot on the disk.
-2. **Given** failures with the same sector number after the move, or change
-   from pass to pass, **Then** the diagnosis is the drive.
+2. **Given** failures that change from pass to pass on two tracks or more,
+   or across a track, **Then** the diagnosis is the drive. **Given** failures
+   with the same sector number after the move, or that change from pass to
+   pass within one place, **Then** the diagnosis is undetermined.
 3. **Given** runs of one drive on two disks, where errors appear on one disk
    only, **Then** the health report states that the disk is likely bad.
 4. **Given** runs on two disks with the same errors, **Then** the health report

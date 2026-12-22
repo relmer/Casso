@@ -4,6 +4,7 @@
 #include "CassoExplorer/Model/DriveTestPageModel.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/Diagnostics/FailureDiagnosis.h"
 #include "Core/TextEncoding.h"
 
 
@@ -1012,13 +1013,15 @@ std::vector<VerifySector> DriveTestPageModel::GetHalfSectors (int half) const
 //  DriveTestPageModel::GetVerifyFindings
 //
 //  The format pass is Ready when it verified every track, NotRun when it
-//  reported none, and Failed otherwise. The oxide rule is the verify's.
+//  reported none, and Failed otherwise. The oxide rule and the cause of the
+//  failures are the verify's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
 {
-    VerifyFindings  findings = (m_kind == kind) ? m_runLeave : VerifyFindings {};
+    VerifyFindings          findings = (m_kind == kind) ? m_runLeave : VerifyFindings {};
+    FailureDiagnosisResult  diagnosis;
 
 
 
@@ -1028,6 +1031,16 @@ VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
     }
 
     findings.isOxideShedding = kind == DriveTestKind::Verify && TrackVerifyTest::IsOxideShedding (m_passResults);
+
+    if (kind == DriveTestKind::Verify)
+    {
+        diagnosis = FailureDiagnosis::Classify (m_passResults, TrackVerifyTest::GetMidpointPass (GetPasses()), false);
+
+        findings.cause      = diagnosis.cause;
+        findings.spotCount  = (int) diagnosis.spots.size();
+        findings.spotTrack  = diagnosis.spots.empty() ? 0 : diagnosis.spots.front().track;
+        findings.spotSector = diagnosis.spots.empty() ? 0 : diagnosis.spots.front().sector;
+    }
 
     if (findings.leaveFormat != VerifyLeaveFormat::None)
     {
@@ -1045,16 +1058,61 @@ VerifyFindings DriveTestPageModel::GetVerifyFindings (DriveTestKind kind) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestPageModel::FormatFailureCause
+//
+//  The diagnosis line, or empty for a run with no failures.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::FormatFailureCause (const VerifyFindings & findings)
+{
+    std::wstring  text;
+
+
+
+    switch (findings.cause)
+    {
+        case FailureCause::BadSpot:
+            text = findings.spotCount > 1
+                 ? std::format (L"Likely cause: bad spots on the disk (track {}, sector {}, and {} more).", findings.spotTrack, findings.spotSector, findings.spotCount - 1)
+                 : std::format (L"Likely cause: a bad spot on the disk (track {}, sector {}).", findings.spotTrack, findings.spotSector);
+            break;
+
+        case FailureCause::Drive:
+            text = L"Likely cause: the drive.";
+            break;
+
+        case FailureCause::OffCenterDisk:
+            text = L"Likely cause: the disk sat off center. The errors cleared after it was put back.";
+            break;
+
+        case FailureCause::Undetermined:
+            text = L"Cause not determined. Clean the head, then run format and verify on a second scratch disk.";
+            break;
+
+        case FailureCause::None:
+            break;
+    }
+
+    return text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestPageModel::FormatVerifyFindings
 //
-//  A line for the oxide warning and a line for how the disk was left, or
-//  empty for neither.
+//  A line for the cause of the failures, a line for the oxide warning, and
+//  a line for how the disk was left. Empty when the run has no finding.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring DriveTestPageModel::FormatVerifyFindings (const VerifyFindings & findings)
 {
-    std::wstring  text;
+    std::wstring  text   = FormatFailureCause (findings);
     std::wstring  format = GetLeaveFormatName (findings.leaveFormat);
     std::wstring  volume = findings.leaveFormat == VerifyLeaveFormat::ProDos
                          ? L"/" + TextEncoding::Utf8ToWide (findings.volumeName)
@@ -1064,7 +1122,7 @@ std::wstring DriveTestPageModel::FormatVerifyFindings (const VerifyFindings & fi
 
     if (findings.isOxideShedding)
     {
-        text = L"Failures rose on each of the last passes on tracks that passed the first pass. The disk's oxide may be shedding.";
+        text = JoinLines (text, L"Failures rose on each of the last passes on tracks that passed the first pass. The disk's oxide may be shedding.");
     }
 
     if (findings.leaveFormat == VerifyLeaveFormat::None || findings.formatOutcome == VerifyFormatOutcome::NotRun)

@@ -125,17 +125,46 @@ enum class VerifyFormatOutcome : Byte
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FailureCause
+//
+//  The likely cause of a writing test's failures, which FailureDiagnosis
+//  finds. None is a run with no failures. Undetermined is a pattern that
+//  doesn't settle the cause, and the result requests a second scratch disk.
+//  The values are the saved results' byte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+enum class FailureCause : Byte
+{
+    None          = 0,
+    BadSpot       = 1,
+    Drive         = 2,
+    OffCenterDisk = 3,
+    Undetermined  = 4,
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  VerifyFindings
 //
-//  What the PC adds to a verify's results: the oxide shedding warning, and
-//  the format the disk was left in with its volume name or number and how
-//  its pass ended.
+//  What the PC adds to a verify's results: the oxide shedding warning, the
+//  format the disk was left in with its volume name or number and how its
+//  pass ended, and the likely cause of the failures. A bad spot has the
+//  number of places and the track and sector of the first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct VerifyFindings
 {
     bool                 isOxideShedding = false;
+    FailureCause         cause           = FailureCause::None;
+    int                  spotCount       = 0;
+    int                  spotTrack       = 0;
+    int                  spotSector      = 0;
     VerifyLeaveFormat    leaveFormat     = VerifyLeaveFormat::None;
     VerifyFormatOutcome  formatOutcome   = VerifyFormatOutcome::NotRun;
     std::string          volumeName;
@@ -225,11 +254,14 @@ public:
     static constexpr size_t  kAppleAreaSize     = kOffsetHalf + 3;
 
     //  The PC's findings in a saved run: the oxide warning, the format left,
-    //  its outcome, the DOS 3.3 volume number, and the ProDOS volume name.
+    //  its outcome, the DOS 3.3 volume number, the ProDOS volume name, and
+    //  the cause of the failures with a bad spot's count, capped at 255,
+    //  track, and sector. A run saved before the cause was added ends at
+    //  kOffsetCause.
     static constexpr size_t  kOffsetFindings    = 0x700;
     static constexpr size_t  kVolumeNameMax     = 15;
-    static constexpr size_t  kFindingsSize      = 4 + kVolumeNameMax;
-    static constexpr size_t  kSavedAreaSize     = kOffsetFindings + kFindingsSize;
+    static constexpr size_t  kOffsetCause       = kOffsetFindings + 4 + kVolumeNameMax;
+    static constexpr size_t  kSavedAreaSize     = kOffsetCause + 4;
 
     //  The oxide shedding rule: the failing sectors on tracks that passed
     //  in full on the first pass rise on each of the last kOxideRises passes

@@ -705,6 +705,7 @@
     <ClCompile Include="CassoExplorer\DriveReportExportTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\ResultsCodecTests.cpp" />
     <ClCompile Include="CassoExplorer\DriveTestConnectionsTests.cpp" />
+    <ClCompile Include="CassoLink\Diagnostics\FailureDiagnosisTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackVerifyTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\TrackCaptureTestTests.cpp" />
     <ClCompile Include="CassoLink\Diagnostics\QuarterTrackScanTests.cpp" />

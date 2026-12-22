@@ -203,7 +203,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 17: US9, disk or drive diagnosis (P3)
 
-- [ ] T103 [P] [US9] Add `FailureDiagnosis`: classify a run's failures as a bad spot, the drive, an off-center disk, or undetermined, from the two halves and the passes, in `CassoEmuCore/CassoLink/Diagnostics/FailureDiagnosis.h` and `.cpp` (FR-049)
+- [X] T103 [P] [US9] Add `FailureDiagnosis`: classify a run's failures as a bad spot, the drive, an off-center disk, or undetermined, from the two halves and the passes, in `CassoEmuCore/CassoLink/Diagnostics/FailureDiagnosis.h` and `.cpp` (FR-049)
 - [ ] T104 [US9] Add the diagnosis line and the second-disk request to the results pages, a label for a disk, and the reference disk mark (FR-048)
 - [ ] T105 [P] [US9] Add the comparison across disks to `HealthReport` (FR-050)
 - [ ] T106 [P] [US9] Unit tests for each diagnosis and the comparison

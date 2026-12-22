@@ -485,6 +485,10 @@ public:
         findings.leaveFormat     = VerifyLeaveFormat::ProDos;
         findings.formatOutcome   = VerifyFormatOutcome::Ready;
         findings.volumeName      = "SCRATCH";
+        findings.cause           = FailureCause::BadSpot;
+        findings.spotCount       = 2;
+        findings.spotTrack       = 12;
+        findings.spotSector      = 5;
 
         TrackVerifyTest::BuildSavedResults (first, second, true, findings, kStatusComplete, kSlot6, kDrive2, kPatternRandom, area);
 
@@ -500,6 +504,15 @@ public:
         Assert::IsTrue (read.leaveFormat == VerifyLeaveFormat::ProDos);
         Assert::IsTrue (read.formatOutcome == VerifyFormatOutcome::Ready);
         Assert::AreEqual (std::string ("SCRATCH"), read.volumeName);
+        Assert::IsTrue (read.cause == FailureCause::BadSpot);
+        Assert::AreEqual (2,  read.spotCount);
+        Assert::AreEqual (12, read.spotTrack);
+        Assert::AreEqual (5,  read.spotSector);
+
+        area.resize (TrackVerifyTest::kOffsetCause);
+        TrackVerifyTest::DecodeFindings (area, read);
+        Assert::IsTrue (read.isOxideShedding, L"a run saved before the cause was added");
+        Assert::IsTrue (read.cause == FailureCause::None);
     }
 
 

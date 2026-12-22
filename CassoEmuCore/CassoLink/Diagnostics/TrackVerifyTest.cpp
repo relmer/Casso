@@ -500,6 +500,10 @@ void TrackVerifyTest::BuildSavedResults (
     outResults[kOffsetFindings + 1] = (Byte) findings.leaveFormat;
     outResults[kOffsetFindings + 2] = (Byte) findings.formatOutcome;
     outResults[kOffsetFindings + 3] = (Byte) findings.volumeNumber;
+    outResults[kOffsetCause]        = (Byte) findings.cause;
+    outResults[kOffsetCause + 1]    = (Byte) (std::min) (findings.spotCount, kMaxFailureCount);
+    outResults[kOffsetCause + 2]    = (Byte) findings.spotTrack;
+    outResults[kOffsetCause + 3]    = (Byte) findings.spotSector;
 
     std::copy_n (findings.volumeName.begin(), nameSize, outResults.begin() + (std::ptrdiff_t) (kOffsetFindings + 4));
 }
@@ -512,14 +516,17 @@ void TrackVerifyTest::BuildSavedResults (
 //
 //  TrackVerifyTest::DecodeFindings
 //
-//  An area too short to have them, as the Apple's is, has none. A format
-//  or outcome byte that isn't defined is taken as none.
+//  An area too short to have them, as the Apple's is, decodes to the
+//  defaults. A format, outcome, or cause byte that isn't defined decodes to
+//  None, and so does the cause of an area that ends before it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void TrackVerifyTest::DecodeFindings (std::span<const Byte> results, VerifyFindings & outFindings)
 {
-    bool         hasFindings = results.size() >= kSavedAreaSize;
+    bool         hasFindings = results.size() >= kOffsetCause;
+    bool         hasCause    = results.size() >= kSavedAreaSize;
+    Byte         cause       = hasCause ? results[kOffsetCause] : 0;
     Byte         format      = 0;
     Byte         outcome     = 0;
     const Byte * name        = nullptr;
@@ -547,6 +554,10 @@ void TrackVerifyTest::DecodeFindings (std::span<const Byte> results, VerifyFindi
     outFindings.leaveFormat     = (format  <= (Byte) VerifyLeaveFormat::Dos33)    ? (VerifyLeaveFormat) format     : VerifyLeaveFormat::None;
     outFindings.formatOutcome   = (outcome <= (Byte) VerifyFormatOutcome::Failed) ? (VerifyFormatOutcome) outcome : VerifyFormatOutcome::NotRun;
     outFindings.volumeNumber    = results[kOffsetFindings + 3];
+    outFindings.cause           = (cause   <= (Byte) FailureCause::Undetermined)  ? (FailureCause) cause           : FailureCause::None;
+    outFindings.spotCount       = hasCause ? results[kOffsetCause + 1] : 0;
+    outFindings.spotTrack       = hasCause ? results[kOffsetCause + 2] : 0;
+    outFindings.spotSector      = hasCause ? results[kOffsetCause + 3] : 0;
     outFindings.volumeName.assign ((const char *) name, nameSize);
 }
 

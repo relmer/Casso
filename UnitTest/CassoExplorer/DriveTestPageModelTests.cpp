@@ -1587,6 +1587,35 @@ public:
     }
 
 
+    TEST_METHOD (FailureCause_HasALineForEachCause_AndNoneForACleanRun)
+    {
+        VerifyFindings  findings;
+
+
+
+        Assert::IsTrue (DriveTestPageModel::FormatFailureCause (findings).empty());
+
+        findings.cause      = FailureCause::BadSpot;
+        findings.spotCount  = 1;
+        findings.spotTrack  = 12;
+        findings.spotSector = 5;
+        Assert::AreEqual (std::wstring (L"Likely cause: a bad spot on the disk (track 12, sector 5)."), DriveTestPageModel::FormatFailureCause (findings));
+
+        findings.spotCount = 3;
+        Assert::AreEqual (std::wstring (L"Likely cause: bad spots on the disk (track 12, sector 5, and 2 more)."), DriveTestPageModel::FormatFailureCause (findings));
+
+        findings.cause = FailureCause::Drive;
+        Assert::AreEqual (std::wstring (L"Likely cause: the drive."), DriveTestPageModel::FormatFailureCause (findings));
+
+        findings.cause = FailureCause::OffCenterDisk;
+        Assert::IsTrue (DriveTestPageModel::FormatFailureCause (findings).find (L"sat off center") != std::wstring::npos);
+
+        findings.cause = FailureCause::Undetermined;
+        Assert::IsTrue (DriveTestPageModel::FormatFailureCause (findings).find (L"Cause not determined.") == 0);
+        Assert::IsTrue (DriveTestPageModel::FormatVerifyFindings (findings).find (L"Cause not determined.") == 0, L"the cause is the first line");
+    }
+
+
     TEST_METHOD (Verify_LeavePassWithAFailure_IsFailed)
     {
         DriveTestPageModel                                           model;

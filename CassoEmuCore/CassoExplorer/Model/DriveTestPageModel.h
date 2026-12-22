@@ -227,6 +227,7 @@ public:
     VerifyFindings             GetVerifyFindings (DriveTestKind kind) const;
 
     static std::wstring  FormatVerifyFindings (const VerifyFindings & findings);
+    static std::wstring  FormatFailureCause   (const VerifyFindings & findings);
     static std::wstring  FormatHalvesSummary  (const std::vector<VerifySector> & firstHalf, const std::vector<VerifySector> & secondHalf);
     static std::wstring  JoinLines            (const std::wstring & first, const std::wstring & second);
 
