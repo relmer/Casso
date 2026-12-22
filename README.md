@@ -752,6 +752,14 @@ Ethernet client, gets a built-in virtual network: a DHCP server, DNS relayed to
 the PC's DNS server, the PC itself at 10.0.65.1, and port forwards to servers on
 the Apple II.
 
+### Memory expansion
+
+A **memory expansion card** is a RAM disk for ProDOS, called `/RAM4` when it is
+in slot 4. On the ][, ][+, //e, and //e Enhanced, pick it on the **Slots** tab
+in Settings, with 256 KB to 8 MB. It runs firmware written for Casso. On the //c
+and //c Plus, choose 256 KB to 1 MB on the **Machine** tab, and the machine's
+ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
+
 ### Input
 
 Analog game I/O via the PREAD timer, and a **Map arrows to joystick** mode that

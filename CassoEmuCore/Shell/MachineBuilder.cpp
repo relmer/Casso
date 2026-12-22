@@ -45,6 +45,7 @@
 #include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Machines/Apple2/Common/ParallelFirmware.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
@@ -488,6 +489,10 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 {
                     WireSuperSerialCard (slot, *static_cast<SuperSerialCard *> (raw));
                 }
+                else if (slot.device == kpszMemoryExpansionDevice)
+                {
+                    WireMemoryExpansion (slot, *static_cast<MemoryExpansionCard *> (raw));
+                }
                 else if (slot.device == kpszAppleScsiCardDevice)
                 {
                     StorageCardWiring (*this, m_host, m_services).WireAppleScsiCard (slot, *static_cast<AppleScsiCard *> (raw));
@@ -719,6 +724,22 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
 
         AttachSerialDevices (config);
+
+        // The //c's memory expansion, at slot 4's $C0C0. The internal ROM has
+        // its firmware, so only the registers are added.
+        if (config.memoryExpansionKB > 0)
+        {
+            HRESULT                               hrMemory = S_OK;
+            std::string                           errors;
+            std::unique_ptr<MemoryExpansionCard>  memory   = std::make_unique<MemoryExpansionCard> (
+                MemoryExpansionCard::kApple2cSlot, MemoryExpansionCard::Form::BuiltIn, m_host.GetMemoryBus());
+
+            hrMemory = memory->SetMemory (config.memoryExpansionKB, errors);
+            IGNORE_RETURN_VALUE (hrMemory, S_OK);
+
+            m_host.GetMemoryBus().AddDevice (memory.get());
+            m_host.GetOwnedDevices().push_back (std::move (memory));
+        }
     }
 
     // Cache Disk2Controller pointer for the status-bar drive activity
@@ -2222,6 +2243,37 @@ void MachineBuilder::WireSuperSerialCard (const SlotConfig & slot, SuperSerialCa
 
     m_host.SetSerialPort (slot.slot, &card.GetAcia(), true);
     AttachSerialEndpoint (slot, card);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WireMemoryExpansion
+//
+//  Sets a memory expansion card's size, which builds its firmware, and adds
+//  its slot page and expansion ROM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireMemoryExpansion (const SlotConfig & slot, MemoryExpansionCard & card)
+{
+    HRESULT      hr       = S_OK;
+    int          memoryKB = slot.memoryKB > 0 ? slot.memoryKB : MemoryExpansionCard::kDefaultMemoryKB;
+    std::string  errors;
+
+
+
+    hr = card.SetMemory (memoryKB, errors);
+
+    if (FAILED (hr))
+    {
+        DEBUGMSG (L"The memory expansion firmware didn't assemble: %hs\n", errors.c_str());
+    }
+
+    AddExpansionRomCard (slot.slot, card, card.GetSlotPage());
 }
 
 

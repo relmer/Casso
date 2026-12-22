@@ -2,6 +2,7 @@
 
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 #include "Ui/Settings/SettingsPanelState.h"
 #include "Ui/Settings/SlotCards.h"
 
@@ -29,10 +30,25 @@ static constexpr PreferredSlots  s_kPreferredSlots[] =
 };
 
 
+//  The cards every machine with slots can have, with no ROM file to install.
+//  No machine ships with one in a slot.
+struct BuiltInCard
+{
+    const char *  device;
+    const char *  label;
+};
+
+static constexpr BuiltInCard  s_kBuiltInCards[] =
+{
+    { kpszMemoryExpansionDevice, "Memory expansion card" },
+};
+
+
 //  The groups the card list is divided into.
 enum class CardKind
 {
     Communication,
+    Memory,
     Sound,
     Storage,
     Other,
@@ -70,6 +86,10 @@ static CardKind GetCardKind (const std::string & device)
     {
         kind = CardKind::Communication;
     }
+    else if (device == kpszMemoryExpansionDevice)
+    {
+        kind = CardKind::Memory;
+    }
 
     return kind;
 }
@@ -89,6 +109,7 @@ static std::wstring GetCardKindName (CardKind kind)
     switch (kind)
     {
         case CardKind::Communication: return L"Communication";
+        case CardKind::Memory:        return L"Memory";
         case CardKind::Sound:         return L"Sound";
         case CardKind::Storage:       return L"Storage";
         default:                      return L"Other";
@@ -152,6 +173,17 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
         cards.push_back (std::move (choice));
     }
 
+    for (const BuiltInCard & card : s_kBuiltInCards)
+    {
+        SlotCardChoice  choice;
+
+
+
+        choice.device = card.device;
+        choice.label  = TextEncoding::Utf8ToWide (card.label);
+        cards.push_back (std::move (choice));
+    }
+
     for (const BlockCardSpec & card : BlockDeviceCatalog::GetCards())
     {
         SlotCardChoice  choice;
@@ -175,7 +207,7 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
 
     // The cards under a heading for each kind, in the order each kind
     // appears above.
-    for (CardKind kind : { CardKind::Communication, CardKind::Sound, CardKind::Storage, CardKind::Other })
+    for (CardKind kind : { CardKind::Communication, CardKind::Memory, CardKind::Sound, CardKind::Storage, CardKind::Other })
     {
         bool  hasHeading = false;
 
@@ -223,7 +255,7 @@ SlotAdvice SlotCards::GetSlotAdvice (const std::string & machineId, const Hardwa
     SlotAdvice     advice;
     std::wstring   name     = TextEncoding::Utf8ToWide (GetCardLabel (entry));
     bool           isIIe    = machineId == "Apple2e" || machineId == "Apple2eEnhanced";
-    bool           hasRom   = !entry.rom.empty() || !entry.firmware.empty() || BlockDeviceCatalog::FindCard (entry.type) != nullptr;
+    bool           hasRom   = entry.type == kpszMemoryExpansionDevice || !entry.rom.empty() || !entry.firmware.empty() || BlockDeviceCatalog::FindCard (entry.type) != nullptr;
 
 
 
@@ -288,6 +320,55 @@ int SlotCards::FindSlot (const std::vector<HardwareEntry> & entries, int slot)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PutEntry
+//
+//  Replaces the entry at `index`, or adds one when `index` is -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static void PutEntry (std::vector<HardwareEntry> & entries, int index, HardwareEntry entry)
+{
+    if (index >= 0)
+    {
+        entries[(size_t) index] = std::move (entry);
+    }
+    else
+    {
+        entries.push_back (std::move (entry));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetMemoryKB
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SlotCards::SetMemoryKB (std::vector<HardwareEntry> & entries, size_t index, int memoryKB)
+{
+    HRESULT  hr       = S_OK;
+    bool     isMemory = index < entries.size() && entries[index].type == kpszMemoryExpansionDevice;
+
+
+
+    CBR (isMemory);
+
+    entries[index].memoryKB = MemoryExpansionCard::GetNearestSizeKB (MemoryExpansionCard::Form::SlotCard, memoryKB);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetCard
 //
 //  A replaced or new card has its default drives and no images.
@@ -321,6 +402,23 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
         BAIL_OUT_IF (true, S_OK);
     }
 
+    for (const BuiltInCard & builtIn : s_kBuiltInCards)
+    {
+        if (device == builtIn.device)
+        {
+            entry.kind        = HardwareEntryKind::Slot;
+            entry.jsonIndex   = (index >= 0) ? entries[(size_t) index].jsonIndex : -1;
+            entry.slot        = slot;
+            entry.type        = device;
+            entry.displayName = MakeDisplayName (slot, builtIn.label);
+            entry.memoryKB    = (device == kpszMemoryExpansionDevice) ? MemoryExpansionCard::kDefaultMemoryKB : 0;
+
+            PutEntry (entries, index, std::move (entry));
+
+            BAIL_OUT_IF (true, S_OK);
+        }
+    }
+
     if (card == nullptr)
     {
         auto  found = std::find_if (stock.begin(), stock.end(), [&] (const HardwareEntry & e)
@@ -337,14 +435,7 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
         entry.displayName = MakeDisplayName (slot, GetCardLabel (*found));
         entry.lockReason.clear();
 
-        if (index >= 0)
-        {
-            entries[(size_t) index] = std::move (entry);
-        }
-        else
-        {
-            entries.push_back (std::move (entry));
-        }
+        PutEntry (entries, index, std::move (entry));
 
         BAIL_OUT_IF (true, S_OK);
     }
@@ -378,14 +469,7 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
     entry.portImages.assign     (entry.ports.size(), std::string());
     entry.portRealTiming.assign (entry.ports.size(), false);
 
-    if (index >= 0)
-    {
-        entries[(size_t) index] = std::move (entry);
-    }
-    else
-    {
-        entries.push_back (std::move (entry));
-    }
+    PutEntry (entries, index, std::move (entry));
 
 Error:
     return hr;

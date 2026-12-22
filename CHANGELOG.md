@@ -14,6 +14,10 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
+  ProDOS uses it as a RAM disk.
+- Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
+  on in Settings, on the Machine tab.
 
 #### Casso Explorer
 

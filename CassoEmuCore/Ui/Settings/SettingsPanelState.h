@@ -109,6 +109,10 @@ struct SettingsUiPrefs
     // Saved as the machine document's top-level "noSlotClock".
     bool               noSlotClock            = true;
 
+    // //c and //c Plus only: the size of the built-in memory expansion, 0 for
+    // none. Saved as the machine document's top-level "memoryExpansionKB".
+    int                memoryExpansionKB      = 0;
+
     // Saved as the machine document's top-level "accelerator".
     bool               accelerator            = true;
     // Drive-audio component gains (0..1). Defaults mirror the
@@ -193,6 +197,9 @@ struct HardwareEntry
 
     // The network card's settings; defaults for every other device.
     NetworkCardSettings  network;
+
+    // A memory expansion card's size; 0 for every other device.
+    int  memoryKB = 0;
 };
 
 
@@ -360,6 +367,10 @@ public:
     // takes effect after a restart.
     void       SetNoSlotClock           (bool present) { m_current.prefs.noSlotClock = present; }
     bool       IsNoSlotClockAvailable   () const;
+    // The //c's built-in memory expansion. A change takes effect after a
+    // restart.
+    void       SetMemoryExpansionKB     (int memoryKB) { m_current.prefs.memoryExpansionKB = memoryKB; }
+    bool       IsMemoryExpansionAvailable () const { return m_machineName == "Apple2c" || m_machineName == "Apple2cPlus"; }
     void       SetAccelerator           (bool isOn) { m_current.prefs.accelerator = isOn; }
     bool       IsAcceleratorAvailable   () const { return m_machineName == "Apple2cPlus"; }
     JsonValue  BuildCurrentJson         () const;
@@ -482,6 +493,7 @@ public:
     HRESULT                      AddChainDrive    (size_t index, std::wstring & outError) { return SlotCards::AddChainDrive (m_current.hardware, index, outError); }
     HRESULT                      RemoveChainDrive (size_t index, size_t port) { return SlotCards::RemoveChainDrive (m_current.hardware, index, port); }
     HRESULT                      SetPortDrive     (size_t index, size_t port, const std::string & device) { return SlotCards::SetPortDrive (m_current.hardware, index, port, device); }
+    HRESULT                      SetCardMemoryKB  (size_t index, int memoryKB) { return SlotCards::SetMemoryKB (m_current.hardware, index, memoryKB); }
     HRESULT                      SetChainCount    (size_t index, size_t count) { return SlotCards::SetChainCount (m_current.hardware, index, count); }
 
     // An image on a port of the machine rather than of a card, such as the

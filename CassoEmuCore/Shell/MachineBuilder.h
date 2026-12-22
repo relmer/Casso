@@ -27,6 +27,7 @@ class PrinterAudioSource;
 class PrinterWorker;
 class PrinterCard;
 class SuperSerialCard;
+class MemoryExpansionCard;
 class WasapiAudio;
 
 struct SlotConfig;
@@ -178,6 +179,7 @@ private:
 
     void  WireParallelPrinter   (const SlotConfig & slot, PrinterCard & card);
     void  WireDisk2Roms         (class RomDevice & device, const SlotConfig & slot);
+    void  WireMemoryExpansion   (const SlotConfig & slot, MemoryExpansionCard & card);
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);
 
