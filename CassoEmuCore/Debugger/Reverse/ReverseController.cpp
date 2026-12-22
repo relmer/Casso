@@ -245,6 +245,7 @@ HRESULT ReverseController::SetUserMaximumSpeed (bool isMaximum)
     hasGap = m_machine.GetRunner().GetPosition() > gapStart;
 
     m_machine.GetHostInput().SetJournalOn (true);
+    m_machine.GetStorage().PauseHardDiskHistory (false);
 
     if (hasGap)
     {

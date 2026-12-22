@@ -427,6 +427,209 @@ public:
     }
 
 
+    //  WHILE HISTORY IS PAUSED, THE LOG HAS AT MOST ONE ENTRY A BLOCK, however
+    //  many writes there are. Keyframes from before the pause, the first one
+    //  after it and those after that load their blocks.
+    TEST_METHOD (Pause_TheLogHasOneEntryForEachBlock)
+    {
+        constexpr uint32_t  kPausedBlocks = 3;
+        constexpr int       kRounds       = 50;
+        FakeDiskFileIo      io;
+        BlockDeviceMedia    media;
+        size_t              before        = 0;
+        std::vector<Byte>   first;
+        std::vector<Byte>   second;
+        std::vector<Byte>   resumed;
+        std::vector<Byte>   last;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x11);
+        Write (media, 9, 0x99);
+        second = TakeKeyframe (media, 2);
+        Write (media, 3, 0x22);
+
+        before = media.GetWriteLog()->GetEntryCount();
+        media.PauseHistory (true);
+
+        for (int round = 0; round < kRounds; round++)
+        {
+            for (uint32_t block = 3; block < 3 + kPausedBlocks; block++)
+            {
+                Write (media, block, (Byte) (round + block));
+            }
+
+            Assert::IsTrue (media.GetWriteLog()->GetEntryCount() <= before + kPausedBlocks);
+        }
+
+        media.PauseHistory (false);
+        resumed = TakeKeyframe (media, 4);
+
+        Assert::AreEqual<size_t> (before + kPausedBlocks, media.GetWriteLog()->GetEntryCount());
+
+        Write (media, 4, 0x44);
+        last = TakeKeyframe (media, 5);
+
+        Assert::AreEqual (S_OK, Load (media, first));
+        Assert::AreEqual (0, Read (media, 3));
+        Assert::AreEqual (0, Read (media, 9));
+
+        Assert::AreEqual (S_OK, Load (media, second));
+        Assert::AreEqual (0x11, Read (media, 3));
+        Assert::AreEqual (0,    Read (media, 4));
+
+        Assert::AreEqual (S_OK, Load (media, resumed));
+        Assert::AreEqual (kRounds - 1 + 3, Read (media, 3));
+        Assert::AreEqual (kRounds - 1 + 4, Read (media, 4));
+        Assert::AreEqual (kRounds - 1 + 5, Read (media, 5));
+        Assert::AreEqual (0x99,            Read (media, 9));
+
+        Assert::AreEqual (S_OK, Load (media, last));
+        Assert::AreEqual (kRounds - 1 + 3, Read (media, 3));
+        Assert::AreEqual (0x44,            Read (media, 4));
+    }
+
+
+    //  A KEYFRAME TAKEN IN THE PAUSE, as a disk change or a step back takes
+    //  one, loads its blocks after more writes in the same pause.
+    TEST_METHOD (Pause_AKeyframeInItLoads)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        std::vector<Byte>  inside;
+        std::vector<Byte>  after;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        TakeKeyframe (media, 1);
+        media.PauseHistory (true);
+        Write (media, 3, 0x11);
+        Write (media, 3, 0x22);
+        inside = TakeKeyframe (media, 2);
+        Write (media, 3, 0x33);
+        Write (media, 4, 0x44);
+        media.PauseHistory (false);
+        after = TakeKeyframe (media, 3);
+
+        Assert::IsTrue (inside != after);
+
+        Assert::AreEqual (S_OK, Load (media, inside));
+        Assert::AreEqual (0x22, Read (media, 3));
+        Assert::AreEqual (0,    Read (media, 4));
+
+        Assert::AreEqual (S_OK, Load (media, after));
+        Assert::AreEqual (0x33, Read (media, 3));
+        Assert::AreEqual (0x44, Read (media, 4));
+    }
+
+
+    //  A LOAD FROM BEFORE THE PAUSE drops the writes made in it that no
+    //  keyframe has.
+    TEST_METHOD (Pause_ALoadDropsItsWrites)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        std::vector<Byte>  first;
+        std::vector<Byte>  second;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        first = TakeKeyframe (media, 1);
+        media.PauseHistory (true);
+        Write (media, 3, 0x11);
+
+        Assert::AreEqual (S_OK, Load (media, first));
+        media.PauseHistory (false);
+        Write (media, 4, 0x22);
+        second = TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, Load (media, first));
+        Assert::AreEqual (S_OK, Load (media, second));
+        Assert::AreEqual (0,    Read (media, 3));
+        Assert::AreEqual (0x22, Read (media, 4));
+    }
+
+
+    //  AN IMAGE RETAINED IN THE PAUSE, then put back when the change fails, has
+    //  the pause's writes.
+    TEST_METHOD (Pause_UndoRetainHasItsWrites)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        std::vector<Byte>  after;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        TakeKeyframe (media, 1);
+        media.PauseHistory (true);
+        Write (media, 3, 0x11);
+
+        Assert::AreEqual    (S_OK, media.Retain (2));
+        Assert::AreNotEqual (S_OK, Attach (media, io, "none.po"));
+        Assert::AreEqual    (S_OK, media.UndoRetain());
+
+        media.PauseHistory (false);
+        after = TakeKeyframe (media, 3);
+        Write (media, 3, 0x22);
+
+        Assert::AreEqual (S_OK, Load (media, after));
+        Assert::AreEqual (0x11, Read (media, 3));
+    }
+
+
+    //  THE BYTES HISTORY TAKES are one block for each write after the oldest
+    //  keyframe, on the image in the drive and on each retained one.
+    TEST_METHOD (HistoryBytes_CountTheLoggedWrites)
+    {
+        FakeDiskFileIo    io;
+        BlockDeviceMedia  media;
+
+
+
+        AddFile (io, "old.po");
+        AddFile (io, "new.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "old.po"));
+
+        Write (media, 3, 0x11);
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes(), L"no history");
+
+        TakeKeyframe (media, 1);
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes(), L"no write since the keyframe");
+
+        Write (media, 3, 0x22);
+        Write (media, 3, 0x33);
+        TakeKeyframe (media, 2);
+        Write (media, 4, 0x44);
+        Assert::AreEqual (3 * kBlock, media.GetHistoryBytes());
+
+        media.PruneRetained (2, 2);
+        Assert::AreEqual (1 * kBlock, media.GetHistoryBytes(), L"the oldest keyframe is gone");
+
+        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+        TakeKeyframe (media, 3, 2);
+        Write (media, 5, 0x55);
+        Assert::AreEqual (2 * kBlock, media.GetHistoryBytes(), L"both images");
+
+        media.StopHistory();
+        Assert::AreEqual<size_t> (0, media.GetHistoryBytes());
+    }
+
+
     //  A REPLAY COPY LOADS A KEYFRAME FROM THE FIRST MACHINE'S LOG, and its
     //  writes, the same or different, aren't added to that log.
     TEST_METHOD (ReplayCopy_ReadsTheLogAndDoesNotChangeIt)
@@ -467,6 +670,135 @@ public:
         Assert::AreEqual (S_OK, Load (media, first));
         Assert::AreEqual (S_OK, Load (media, second));
         Assert::AreEqual (0, Read (media, 9));
+    }
+
+
+    //  A REPLAY COPY LOADS A KEYFRAME THE RUNNING MACHINE HAS DROPPED since
+    //  the copy was made.
+    TEST_METHOD (ReplayCopy_LoadsAKeyframeDroppedSince)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        Write (media, 3, 0x11);
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x22);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        TakeKeyframe (media, 2, 2);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, first), L"the running machine's log is past it");
+        Assert::AreEqual (S_OK, Load (replay, first));
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  A REPLAY COPY HAS THE BLOCKS OF THE HISTORY IT WAS MADE FROM after the
+    //  running machine goes back and writes other blocks at the same versions.
+    TEST_METHOD (ReplayCopy_LoadsTheBlocksFromBeforeARewrite)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+        std::vector<Byte>  second;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x11);
+        second = TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        Assert::AreEqual (S_OK, Load (media, first));
+        Write (media, 3, 0x99);
+        Assert::IsTrue (TakeKeyframe (media, 2) == second, L"the same version, with other blocks");
+
+        Assert::AreEqual (S_OK, Load (replay, second));
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  A RETAINED IMAGE'S LOG is copied too.
+    TEST_METHOD (ReplayCopy_HasARetainedImagesDroppedKeyframe)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+
+
+
+        AddFile (io, "old.po");
+        AddFile (io, "new.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "old.po"));
+
+        Write (media, 3, 0x11);
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x22);
+        TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        TakeKeyframe (media, 4, 2);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, first), L"the running machine's log is past it");
+        Assert::AreEqual (S_OK, Load (replay, first));
+        Assert::AreEqual (std::string ("old.po"), replay.GetPath());
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  TWO COPIES WITH NO WRITE BETWEEN THEM have the same log, so the second
+    //  machine isn't given its disks again. A write between them makes
+    //  another.
+    TEST_METHOD (ReplayCopy_HasTheSameLogUntilAWrite)
+    {
+        FakeDiskFileIo    io;
+        BlockDeviceMedia  media;
+        ReplayBlockMedia  first;
+        ReplayBlockMedia  second;
+        ReplayBlockMedia  third;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        Write (media, 3, 0x11);
+        TakeKeyframe (media, 1);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (first));
+        Assert::AreEqual (S_OK, media.CopyForReplay (second));
+
+        Write (media, 3, 0x22);
+        Assert::AreEqual (S_OK, media.CopyForReplay (third));
+
+        Assert::IsTrue (first.log != nullptr);
+        Assert::IsTrue (first.log == second.log);
+        Assert::IsTrue (first.log != third.log);
     }
 
 

@@ -607,8 +607,33 @@ void BlockDeviceMedia::NoteKeyframe (WriteHistory & history, const IBlockSource:
         history.writer->Reset (written, history.version);
     }
 
+    AppendPaused (history);
+
     history.keyframes.try_emplace (position, history.version);
     history.keyframes[position] = std::min (history.keyframes[position], history.version);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppendPaused
+//
+//  The writes of a pause since the last keyframe, if any, go to the log as
+//  one version.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::AppendPaused (WriteHistory & history)
+{
+    if (history.writer != nullptr)
+    {
+        history.writer->AppendGroup (history.version, history.paused);
+    }
+
+    history.paused.clear();
 }
 
 
@@ -660,11 +685,96 @@ void BlockDeviceMedia::PruneHistory (WriteHistory & history, uint64_t oldest, ui
 
 void BlockDeviceMedia::StopHistory()
 {
+    m_isHistoryPaused = false;
+
     RestartHistory (m_history, m_written);
 
     for (RetainedMedia & kept : m_retained)
     {
         RestartHistory (kept.history, {});
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetHistoryBytes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t BlockDeviceMedia::GetHistoryBytes() const
+{
+    size_t  entries = (m_history.writer != nullptr) ? m_history.writer->GetEntryCount() + m_history.paused.size() : 0;
+
+
+
+    for (const RetainedMedia & kept : m_retained)
+    {
+        entries += (kept.history.writer != nullptr) ? kept.history.writer->GetEntryCount() : 0;
+    }
+
+    return entries * kBlockBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PauseHistory
+//
+//  The version after a pause has the pause's writes in the log before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::PauseHistory (bool isPaused)
+{
+    if (m_isHistoryPaused && !isPaused)
+    {
+        AppendPaused (m_history);
+    }
+
+    m_isHistoryPaused = isPaused;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteWrite
+//
+//  Each write makes the next version, with or without history, so a replay
+//  copy counts the versions the first machine did. In a pause, the first
+//  write after a keyframe makes the next version and the rest are part of
+//  it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BlockDeviceMedia::NoteWrite (uint32_t block)
+{
+    bool  isLogged = m_history.writer != nullptr && !m_history.keyframes.empty();
+
+
+
+    if (!isLogged)
+    {
+        m_history.version++;
+    }
+    else if (m_isHistoryPaused)
+    {
+        m_history.version       += m_history.paused.empty() ? 1 : 0;
+        m_history.paused[block]  = m_written[block];
+    }
+    else
+    {
+        m_history.version++;
+        m_history.writer->Append (m_history.version, block, m_written[block]);
     }
 }
 
@@ -724,10 +834,38 @@ BlockDeviceMedia::WriteHistory BlockDeviceMedia::MakeHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CopyLog
+//
+//  With no write between two replays, both have one copy, so the second
+//  machine's disks aren't mounted again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const BlockWriteLog> BlockDeviceMedia::CopyLog (WriteHistory & history)
+{
+    std::shared_ptr<const BlockWriteLog>  copy = history.copy.lock();
+
+
+
+    if (history.log != nullptr && (copy == nullptr || copy->GetRevision() != history.log->GetRevision()))
+    {
+        copy         = std::make_shared<const BlockWriteLog> (*history.log);
+        history.copy = copy;
+    }
+
+    return copy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RestartHistory
 //
-//  The log is `written`, at a version no keyframe has. Nothing changes on a
-//  replay copy, whose log is the first machine's.
+//  The log is `written`, at a version no keyframe has. A replay copy's log
+//  doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -740,6 +878,7 @@ void BlockDeviceMedia::RestartHistory (WriteHistory & history, const IBlockSourc
 
     history.version = MakeFirstVersion();
     history.keyframes.clear();
+    history.paused.clear();
     history.writer->Reset (written, history.version);
 }
 
@@ -1009,9 +1148,6 @@ Error:
 //
 //  WriteBlock
 //
-//  Each write makes the next version, with or without history, so a replay
-//  copy counts the versions the first machine did.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> bytes)
@@ -1033,12 +1169,8 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
     m_changes++;
-    m_history.version++;
 
-    if (m_history.writer != nullptr && !m_history.keyframes.empty())
-    {
-        m_history.writer->Append (m_history.version, block, m_written[block]);
-    }
+    NoteWrite (block);
 
 Error:
     return hr;
@@ -1477,6 +1609,7 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     if (isVersion)
     {
         m_history.version = version;
+        m_history.paused.clear();
     }
     else
     {
@@ -1495,8 +1628,9 @@ Error:
 //
 //  BlockDeviceMedia::CopyForReplay
 //
-//  The blocks as they were when the media was attached. An empty drive's
-//  copy has no content.
+//  The blocks as they were when the media was attached, and the write log as
+//  it is now, since the replay runs on another thread while this machine
+//  writes, drops and cuts history. An empty drive's copy has no content.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1516,7 +1650,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
     outCopy.path        = m_path;
     outCopy.formerPaths = m_formerPaths;
     outCopy.protect     = m_protect;
-    outCopy.log         = m_history.log;
+    outCopy.log         = CopyLog (m_history);
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -1530,7 +1664,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
         copy.path        = kept.path;
         copy.formerPaths = kept.formerPaths;
         copy.protect     = kept.protect;
-        copy.log         = kept.history.log;
+        copy.log         = CopyLog (kept.history);
 
         outCopy.retained.push_back (std::move (copy));
     }
@@ -1549,8 +1683,8 @@ Error:
 //
 //  After a copy with no content, the drive is empty. The copy's retained
 //  images are retained here, in memory, for a state from before a change.
-//  Each one's write log is the first machine's, which a load reads and a
-//  write doesn't change.
+//  Each one's write log is a copy of the first machine's, which a load reads
+//  and a write doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
