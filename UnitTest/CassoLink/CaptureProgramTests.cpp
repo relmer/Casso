@@ -3351,6 +3351,56 @@ public:
     }
 
 
+    //  A stretch of the revolution with the bits of a shorter one in the read
+    //  and more zero bits than it, and then bytes like those at the read's
+    //  start. No pass but the first has those bytes at that place, so they are
+    //  not written there.
+    TEST_METHOD (BytesLikeTheReadsStart_WhereMostPassesHaveNone_OnANoisyTrack_AreNotWritten)
+    {
+        static constexpr size_t  kReadBytes  = 240;     // the bytes most passes have there
+        static constexpr size_t  kFirstPairs = 130;     // the pairs of bytes the first pass has there, with a zero bit in each pair
+        static constexpr size_t  kCopied     = 48;      // fewer than a window, so the revolution's windows are each in it once
+        static constexpr size_t  kCopiedFrom = 100;
+        static constexpr size_t  kNext       = 8;
+
+        std::vector<Byte>        before = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after  = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        copied (before.begin() + (ptrdiff_t) kCopiedFrom, before.begin() + (ptrdiff_t) (kCopiedFrom + kCopied));
+        NoisyMarks               marks;
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t pair = 0; pair < kFirstPairs; pair++)
+        {
+            for (Byte value : { (Byte) 0xFE, (Byte) 0xFF })
+            {
+                for (int bit = 7; bit >= 0; bit--)
+                {
+                    marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+                }
+            }
+        }
+
+        for (Byte value : copied)
+        {
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+        }
+
+        marks.others.assign (kReadBytes * 8, 1);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, marks, kNoisyBlock) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        copied.insert (copied.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kNext));
+
+        Assert::IsTrue  (HasNoisyTrackBytes (result.woz, std::span<const Byte> (after).subspan (kNoisyDiffers + CassoLinkCapture::kAlignBytes, kNoisyApart)), L"The bytes after the stretch are written");
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, copied), L"The first pass's bytes are not");
+    }
+
+
     //  A whole track's stream two sectors short has lost sectors; its first
     //  read's revolution, and a stream with every sector, haven't.
     TEST_METHOD (AStreamTwoSectorsShort_HasLostSectors)
