@@ -6,6 +6,7 @@
 #include "Devices/Disk/Store/DiskFileCommit.h"
 #include "Devices/Disk/CommitPlan.h"
 #include "Devices/Disk/PreservedCopy.h"
+#include "Core/PathResolver.h"
 #include "Seams/Win32DiskFileIo.h"
 
 
@@ -114,6 +115,26 @@ bool DiskFileOps::Exists (const std::string & path) const
     }
 
     return fs::exists (fs::path (LongPath::ToWin32 (path)), ec);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskFileOps::GetFullPath
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskFileOps::GetFullPath (const std::string & path) const
+{
+    Win32DiskFileIo      localIo;
+    const IDiskFileIo  & io      = (fileIo != nullptr) ? *fileIo : localIo;
+
+
+
+    return PathResolver::MakeAbsolutePath (path, io.GetWorkingDirectory());
 }
 
 

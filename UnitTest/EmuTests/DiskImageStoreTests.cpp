@@ -674,7 +674,7 @@ public:
         Assert::IsTrue (io.operations == vector<string> { "Write", "CopyMetadata", "Flush", "Replace" },
             L"the temporary is written, given the image's metadata and flushed before it replaces the image");
         Assert::AreEqual (size_t (1), io.flushedPaths.size());
-        Assert::AreEqual (temp, io.flushedPaths[0], L"the flush is of the temporary");
+        Assert::AreEqual (FakeDiskFileIo::FoldSlashes (temp), io.flushedPaths[0], L"the flush is of the temporary");
         Assert::AreEqual (size_t (NibbleFormat::kImageByteSize), saved.size(), L"the save is a whole image");
         Assert::IsTrue (io.files[kSeamImagePath] == saved, L"and it survives the power cut whole");
         Assert::AreEqual (size_t (1), io.files.size(), L"no temporary is left behind");

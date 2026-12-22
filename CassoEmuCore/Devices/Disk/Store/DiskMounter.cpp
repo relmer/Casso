@@ -353,6 +353,10 @@ Error:
 //  The saves, the stat and the read run on the I/O queue, and done runs when
 //  the mount is over.
 //
+//  The path is made full and normalized first. A changed file and the check
+//  for another bay are matched by the path's text, so a relative path or one
+//  with `..` in it would not match.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void DiskMounter::Mount (int slot, int drive, const string & path, MountDone done)
@@ -367,7 +371,7 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
 
     job->slot       = slot;
     job->drive      = drive;
-    job->path       = path;
+    job->path       = m_files.GetFileOps().GetFullPath (path);
     job->isFromFile = true;
     job->done       = std::move (done);
 
@@ -376,11 +380,11 @@ void DiskMounter::Mount (int slot, int drive, const string & path, MountDone don
     hr = CheckInNoOtherBay (*job);
     CHR (hr);
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, job->format);
+    hr = DiskSourceFormat::GetSourceFormatByExtension (job->path, job->format);
     CHRF (hr, job->diagnosis.failure = MountFailure::UnknownExtension);
 
     job->diagnosis.format = job->format;
-    job->isSameFile       = m_bays.GetBay (slot, drive).mounted && DiskFileOps::IsSameFile (m_bays.GetBay (slot, drive).path, path);
+    job->isSameFile       = m_bays.GetBay (slot, drive).mounted && DiskFileOps::IsSameFile (m_bays.GetBay (slot, drive).path, job->path);
 
     if (job->isSameFile)
     {
@@ -770,6 +774,9 @@ HRESULT DiskMounter::Mount (int slot, int drive, const string & path)
 //  load. A disk in the bay is retired without a save, so the caller saves
 //  first, and the swap does not happen while a guest write is in no file.
 //
+//  The path is made full and normalized, as Mount does. A state saved before
+//  that can have another form.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT DiskMounter::MountRestored (
@@ -783,6 +790,7 @@ HRESULT DiskMounter::MountRestored (
     bool                   isValid      = DiskBayTable::IsValidBay (slot, drive);
     bool                   isSafeToSwap = false;
     bool                   isAttached   = false;
+    string                 fullPath     = m_files.GetFileOps().GetFullPath (path);
     unique_ptr<DiskImage>  loaded;
     MountDiagnosis         diagnosis;
     ImageIdentity          identity;
@@ -796,7 +804,7 @@ HRESULT DiskMounter::MountRestored (
     isAttached = m_bays.IsDriveAttached (slot, drive);
     CBREx (isAttached, HRESULT_FROM_WIN32 (ERROR_DEV_NOT_EXIST));
 
-    hr = LoadImage (fmt, bytes, path, loaded, diagnosis);
+    hr = LoadImage (fmt, bytes, fullPath, loaded, diagnosis);
     CHR (hr);
 
     {
@@ -805,10 +813,10 @@ HRESULT DiskMounter::MountRestored (
         isSafeToSwap = m_flusher.AreWritesSaved (entry);
         CBREx (isSafeToSwap, E_UNEXPECTED);
 
-        SwapInImage (entry, std::move (loaded), path, fmt);
+        SwapInImage (entry, std::move (loaded), fullPath, fmt);
     }
 
-    identity = m_files.ReadIdentity (path);
+    identity = m_files.ReadIdentity (fullPath);
 
     if (identity.recorded)
     {

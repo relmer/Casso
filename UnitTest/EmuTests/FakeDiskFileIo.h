@@ -32,10 +32,30 @@
 class FakeDiskFileIo : public IDiskFileIo
 {
 public:
+    //  `/` and `\` are one separator in a path, as they are to Windows.
+    static std::string  FoldSlashes (std::string path)
+    {
+        std::replace (path.begin(), path.end(), '/', '\\');
+        return path;
+    }
+
+    struct PathHash
+    {
+        size_t  operator() (const std::string & path) const { return std::hash<std::string>() (FoldSlashes (path)); }
+    };
+
+    struct PathEqual
+    {
+        bool  operator() (const std::string & left, const std::string & right) const { return FoldSlashes (left) == FoldSlashes (right); }
+    };
+
+    template <typename T>
+    using PathMap = std::unordered_map<std::string, T, PathHash, PathEqual>;
+
     //  The pretend filesystem. Public so a test can seed it and inspect it
     //  without a wrapper that would only restate what a map already says.
-    std::unordered_map<std::string, vector<Byte>>  files;
-    std::unordered_map<std::string, FileStamp>     stamps;
+    PathMap<vector<Byte>>  files;
+    PathMap<FileStamp>     stamps;
 
     //  What was written to the process's output, in order.
     vector<Byte>  standardOutput;
@@ -90,7 +110,7 @@ public:
     //  file's size there with zeros for its bytes, as NTFS logs a file's size
     //  before its data; a flush copies the bytes there. SimulatePowerLoss puts the files
     //  back to it.
-    std::unordered_map<std::string, vector<Byte>>  durable;
+    PathMap<vector<Byte>>  durable;
 
     //  A file's attributes and permissions. A write starts a file with none;
     //  CopyFileMetadata copies them; a replace or rename moves them.
@@ -102,7 +122,7 @@ public:
         bool  operator== (const Metadata &) const = default;
     };
 
-    std::unordered_map<std::string, Metadata>  metadata;
+    PathMap<Metadata>  metadata;
 
     //  Every write, metadata copy, flush, replace and rename, in order.
     vector<std::string>  operations;
@@ -240,14 +260,18 @@ public:
 
     HRESULT  ListFiles (const std::string & folder, std::vector<std::string> & outNames) override
     {
-        std::string  prefix = folder + "\\";
+        std::string  prefix = FoldSlashes (folder) + "\\";
 
 
 
         outNames.clear();
 
-        for (const auto & [path, bytes] : files)
+        for (const auto & [key, bytes] : files)
         {
+            std::string  path = FoldSlashes (key);
+
+
+
             if (path.starts_with (prefix) && path.find ('\\', prefix.size()) == std::string::npos)
             {
                 outNames.push_back (path.substr (prefix.size()));
@@ -260,15 +284,19 @@ public:
 
     HRESULT  ListFolders (const std::string & folder, std::vector<std::string> & outNames) override
     {
-        std::string  prefix = folder + "\\";
+        std::string  prefix = FoldSlashes (folder) + "\\";
         size_t       slash  = 0;
 
 
 
         outNames.clear();
 
-        for (const auto & [path, bytes] : files)
+        for (const auto & [key, bytes] : files)
         {
+            std::string  path = FoldSlashes (key);
+
+
+
             slash = path.find ('\\', prefix.size());
 
             if (path.starts_with (prefix) && slash != std::string::npos)
@@ -284,11 +312,11 @@ public:
 
     bool  IsFolder (const std::string & path) override
     {
-        std::string  prefix = path + "\\";
+        std::string  prefix = FoldSlashes (path) + "\\";
 
 
 
-        return std::any_of (files.begin(), files.end(), [&prefix] (const auto & file) { return file.first.starts_with (prefix); });
+        return std::any_of (files.begin(), files.end(), [&prefix] (const auto & file) { return FoldSlashes (file.first).starts_with (prefix); });
     }
 
     HRESULT  Remove (const std::string & path) override

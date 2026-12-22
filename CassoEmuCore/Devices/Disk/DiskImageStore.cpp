@@ -1007,7 +1007,7 @@ HRESULT DiskImageStore::RepointBayToFile (int slot, int drive, const string & ne
         //  directory this bay was using.
         m_watches.EndWatching (slot, drive);
 
-        entry.path = newPath;
+        entry.path = m_files.GetFileOps().GetFullPath (newPath);
 
         //  A fresh identity for the new file, and nothing pending against the
         //  old one. Mount is what records both.

@@ -61,11 +61,11 @@ public:
                 seen = manager.TakeLatestDriveStatus()->GetBay (6, s_kShownDrive).path;
             });
 
-            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "shown.nib");
+            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "C:\\work\\shown.nib");
         }
 
         AssertSucceeded (hr, L"MountFloppy");
-        Assert::AreEqual (std::string ("shown.nib"), seen, L"the completion finds the mount already published");
+        Assert::AreEqual (std::string ("C:\\work\\shown.nib"), seen, L"the completion finds the mount already published");
     }
 
 
@@ -258,14 +258,14 @@ public:
                                   rig->widgetState, rig->chrome, rig->cpuManager, rig->machineName,
                                   rig->config, rig->fs, rig->writeProtect, rig->workingDirectory);
 
-            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "paused.nib");
+            hr = manager.MountFloppy (FloppyMedium::FiveQuarterInch, 6, s_kShownDrive, "C:\\work\\paused.nib");
             (void) manager.PublishDriveStatus (true);
             manager.UpdateDriveWidgets();
             shown = rig->widgetState[s_kShownDrive].mountedImagePath;
         }
 
         AssertSucceeded (hr, L"MountFloppy");
-        Assert::AreEqual (std::wstring (L"paused.nib"), shown, L"the door closes on the disk");
+        Assert::AreEqual (std::wstring (L"C:\\work\\paused.nib"), shown, L"the door closes on the disk");
     }
 
 private:
@@ -345,9 +345,9 @@ private:
     //  is not changed.
     TEST_METHOD (AWriteProtectToggleDoesNotChangeADiskInsertedDuringIt)
     {
-        static constexpr const char *     kToggled     = "Q:/casso-no-such-root/toggled.woz";
-        static constexpr const char *     kInserted    = "Q:/casso-no-such-root/inserted.woz";
-        static constexpr const wchar_t *  kToggledWide = L"Q:/casso-no-such-root/toggled.woz";
+        static constexpr const char *     kToggled     = "Q:\\casso-no-such-root\\toggled.woz";
+        static constexpr const char *     kInserted    = "Q:\\casso-no-such-root\\inserted.woz";
+        static constexpr const wchar_t *  kToggledWide = L"Q:\\casso-no-such-root\\toggled.woz";
 
         TestMachine          machine   ("Apple2e");
         auto                 rig       = std::make_unique<DiskManagerRig>();

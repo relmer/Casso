@@ -19,6 +19,7 @@
 #include "Ui/DriveWidgetState.h"
 #include "EmuTests/OwnerThreadStandIn.h"
 #include "EmuTests/DiskManagerRig.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/FakeImageWatcher.h"
 #include "UiTests/InMemoryFileSystem.h"
 #include "WasapiAudio.h"
@@ -118,6 +119,42 @@ public:
 
         Assert::AreEqual (std::string ("C:\\work\\saved.nib"), store.GetSourcePath (6, s_kRemountDrive), L"the saved disk is mounted");
         Assert::AreEqual (std::wstring (kSaved), ReadRememberedPath (*shell), L"and its saved path is not cleared");
+    }
+
+
+    //  A disk inserted by a relative path is saved for the next launch by its
+    //  full path. A saved relative path is resolved against the program's
+    //  folder. The report has both paths: the requested one for the reply to
+    //  the sender, and the full one for the recent-disks list.
+    TEST_METHOD (ARelativeInsertIsSavedByItsFullPath)
+    {
+        TestMachine         machine ("Apple2e");
+        auto                shell   = std::make_unique<Shell>();
+        FakeDiskFileIo      io;
+        DiskImageStore    & store   = machine.GetDiskStore();
+        FloppyMountReport   seen;
+
+
+
+        shell->machineName = L"Apple2e";
+        AddMachineDefault (*shell);
+
+        store.SetFileIo         (&io);
+        store.SetImageReader    ([] (const std::string &, std::vector<Byte> & bytes) { bytes = MakeImage(); return S_OK; });
+        store.SetIdentityReader ([] (const std::string &) { return ImageIdentity(); });
+
+        {
+            DiskManager  manager (machine, store, shell->audioSources, shell->audio, shell->widgets,
+                                  shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
+                                  shell->config, shell->fs, shell->writeProtect, shell->workingDirectory);
+
+            manager.SetMountCompletedCallback ([&seen] (const FloppyMountReport & report) { seen = report; });
+            AssertSucceeded (manager.MountDiskForCommand (s_kRemountDrive, "game.nib"), L"MountDiskForCommand");
+        }
+
+        Assert::AreEqual (std::string ("game.nib"), seen.path, L"the requested path");
+        Assert::AreEqual (std::string ("C:\\work\\game.nib"), seen.fullPath, L"the full path");
+        Assert::AreEqual (std::wstring (L"C:\\work\\game.nib"), ReadRememberedPath (*shell));
     }
 
 

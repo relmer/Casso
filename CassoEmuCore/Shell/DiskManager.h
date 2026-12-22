@@ -233,7 +233,7 @@ private:
     void     FinishWriteProtectToggle (const std::shared_ptr<WriteProtectToggle> & job);
     bool     IsToggledDiskInDrive     (const WriteProtectToggle & job);
     //  What follows an attempted mount, whichever way it went.
-    void     CompleteMount (const FloppyMountReport & report);
+    void     CompleteMount (FloppyMountReport report);
 
     class MachineHost                               & m_machine;
     DiskImageStore                                  & m_diskStore;

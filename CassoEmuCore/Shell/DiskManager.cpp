@@ -671,11 +671,20 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DiskManager::CompleteMount (const FloppyMountReport & report)
+void DiskManager::CompleteMount (FloppyMountReport report)
 {
     bool  isDiskIi = report.medium == FloppyMedium::FiveQuarterInch;
 
 
+
+    if (SUCCEEDED (report.result) && isDiskIi)
+    {
+        report.fullPath = m_diskStore.GetSourcePath (report.slot, report.drive);
+    }
+    else if (SUCCEEDED (report.result))
+    {
+        report.fullPath = PathResolver::MakeAbsolutePath (report.path, m_machine.GetStorage().GetBlockMediaFileIo().GetWorkingDirectory());
+    }
 
     // Persist this drive's mount path so the next launch / next time
     // this machine is selected auto-mounts the same disk. Don't
@@ -683,7 +692,7 @@ void DiskManager::CompleteMount (const FloppyMountReport & report)
     // non-fatal.
     if (SUCCEEDED (report.result) && isDiskIi && !m_currentMachineName.empty())
     {
-        std::wstring  wPath = fs::path (report.path).wstring();
+        std::wstring  wPath = fs::path (report.fullPath).wstring();
         HRESULT       hrReg = DiskSettings::WriteSavedDiskPath (m_userConfigStore, m_fileSystem,
                                                                 report.drive, m_currentMachineName, wPath);
         IGNORE_RETURN_VALUE (hrReg, S_OK);

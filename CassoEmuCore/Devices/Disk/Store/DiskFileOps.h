@@ -52,6 +52,12 @@ public:
     //  set.
     bool           Exists        (const std::string & path) const;
 
+    //  `path` in full and normalized, the form of the path in the command
+    //  line's change messages: resolved against the file interface's working
+    //  directory, or the process's when none is set. An empty path is
+    //  returned empty.
+    std::string    GetFullPath   (const std::string & path) const;
+
     //  The first preserved-copy name beside imagePath, for `stamp`, that
     //  nothing is at.
     HRESULT        FindFreePreservedPath (const std::string & imagePath, const std::string & stamp, std::string & outPath) const;

@@ -79,7 +79,7 @@ public:
             AssertFailed (store.GetFlusher().FlushAll());
         }
 
-        expected = L"Casso could not save changes to the disk image:\n\nQ:/casso-no-such-root/image.dsk"
+        expected = L"Casso could not save changes to the disk image:\n\nQ:\\casso-no-such-root\\image.dsk"
                    L"\n\nThe file on disk is unchanged. Its changes cannot be stored as a .dsk image. Casso tried "
                    L"to save them to image.recovered.woz instead, but failed: "
                  + ChangePrompt::DescribeError (HRESULT_FROM_WIN32 (ERROR_DISK_FULL));
@@ -343,7 +343,7 @@ public:
 
         Assert::IsTrue   (store.IsMounted (kSlot, kDrive), L"the disk waits for the answer");
         Assert::AreEqual (size_t (1), asks.prompts.size(), L"one question");
-        Assert::AreEqual (string ("Q:/casso-no-such-root/image.recovered.woz"), asks.prompts[0].suggestedSavePath,
+        Assert::AreEqual (string ("Q:\\casso-no-such-root\\image.recovered.woz"), asks.prompts[0].suggestedSavePath,
             L"which offers a WOZ copy");
         Assert::IsTrue   (asks.prompts[0].message.find (L"cannot be stored as a .dsk image") != wstring::npos,
             L"because the disk's format cannot store the changes");
@@ -473,7 +473,7 @@ public:
         store.GetImage (kSlot, kDrive)->SetLoadedForTest (true, true);
         AssertFailed (store.GetFlusher().FlushAllForShutdown(), L"the disk's file is not written");
 
-        Assert::AreEqual (string ("Q:/casso-no-such-root/image.recovered.woz"), offered, L"the rescue offers a WOZ name");
+        Assert::AreEqual (string ("Q:\\casso-no-such-root\\image.recovered.woz"), offered, L"the rescue offers a WOZ name");
         Assert::IsTrue   (io.files.contains ("Q:/casso-no-such-root/kept.woz"), L"and the changes are in a WOZ copy");
         Assert::AreEqual (0, s_flushNotifyCount, L"with no notice");
     }

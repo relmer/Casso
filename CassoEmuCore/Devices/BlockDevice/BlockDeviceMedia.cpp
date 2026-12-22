@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Core/PathResolver.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -899,14 +900,16 @@ std::string BlockDeviceMedia::NormalizePath (const std::string & path)
 //
 //  GetClaimKey
 //
-//  The path, and the file system it is on unless that is the host's: the
-//  same path on two file systems in memory is two files.
+//  The path in full, and the file system it is on unless that is the host's:
+//  the same path on two file systems in memory is two files. Only the key is
+//  made full. The media's path is saved in a machine state, which loads only
+//  over media with the same path.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string BlockDeviceMedia::GetClaimKey (const IDiskFileIo & fileIo, const std::string & path)
 {
-    std::string  key      = NormalizePath (path);
+    std::string  key      = NormalizePath (PathResolver::MakeAbsolutePath (path, fileIo.GetWorkingDirectory()));
     uintptr_t    systemId = fileIo.GetFileSystemId();
 
 

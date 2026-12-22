@@ -249,7 +249,7 @@ public:
     //  one before it has completed.
     TEST_METHOD (AMountOverADirtyBayReadsThenSavesThenSwaps)
     {
-        static constexpr const char *  kOther = "other.woz";
+        static constexpr const char *  kOther = "C:\\work\\other.woz";
 
         auto            rig    = std::make_unique<Rig> (MakeWoz());
         vector<Byte>    other  = MakeWoz (true);
@@ -287,7 +287,7 @@ public:
 
     TEST_METHOD (AMountOverABayWhoseSaveFailsDeclines)
     {
-        static constexpr const char *  kOther = "other.woz";
+        static constexpr const char *  kOther = "C:\\work\\other.woz";
 
         auto            rig    = std::make_unique<Rig> (MakeWoz());
         vector<Byte>    other  = MakeWoz (true);
@@ -314,7 +314,7 @@ public:
     //  every frame, does not post a second one.
     TEST_METHOD (AReloadReadsTheChangedFileInOneJobAtATime)
     {
-        static constexpr const char *  kFile = "reloaded.dsk";
+        static constexpr const char *  kFile = "C:\\work\\reloaded.dsk";
 
         auto                 store    = std::make_unique<DiskImageStore>();
         DeferredDiskIoQueue  queue;
@@ -464,7 +464,7 @@ public:
     //  another program's change and nothing is moved to a preserved copy.
     TEST_METHOD (ASaveRequestedDuringAWriteProtectPatchFindsTheFileUnchanged)
     {
-        static constexpr const char *  kFlagged = "Q:/casso-no-such-root/flagged.woz";
+        static constexpr const char *  kFlagged = "Q:\\casso-no-such-root\\flagged.woz";
 
         auto                 store   = std::make_unique<DiskImageStore>();
         DeferredDiskIoQueue  queue;
@@ -651,7 +651,7 @@ public:
     //  dialog states the copy.
     TEST_METHOD (ACopySavedUnderALostFileQuestionIsStatedInASecondDialog)
     {
-        static constexpr const char *  kFile = "lost.dsk";
+        static constexpr const char *  kFile = "C:\\work\\lost.dsk";
 
         ScopedFlushNotifyCapture   capture;
         auto                       store    = std::make_unique<DiskImageStore>();

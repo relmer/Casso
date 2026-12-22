@@ -213,6 +213,81 @@ public:
     }
 
 
+    //  A relative path, a rooted path without a drive and a path with `..` in
+    //  it are each mounted by the full path, the form in the command line's
+    //  change messages, so a change message reloads the disk.
+    TEST_METHOD (Mount_AnyFormOfAPath_IsMatchedByAnAnnouncementOfTheFullPath)
+    {
+        static constexpr const char *  kFull    = "C:\\work\\games\\game.dsk";
+        static constexpr const char *  kForms[] = { "games\\game.dsk", "\\work\\games\\game.dsk", "..\\work\\games\\game.dsk", "C:\\work\\games\\old\\..\\game.dsk" };
+
+
+
+        for (const char * form : kForms)
+        {
+            DiskImageStore  store;
+            FakeDiskFileIo  io;
+            wstring         label (form, form + strlen (form));
+            int64_t         now    = 0;
+            Byte            fill   = 0x11;
+            uint64_t        before = 0;
+
+
+
+            store.SetFileIo         (&io);
+            store.SetClock          ([&now] () { return now; });
+            store.SetImageReader    ([this, &fill] (const string &, vector<Byte> & bytes) { bytes = MakeDsk (fill); return S_OK; });
+            store.SetIdentityReader ([&fill] (const string &) { return ImageIdentity { FileStamp { NibbleFormat::kImageByteSize, fill }, true }; });
+
+            AssertSucceeded (store.Mount (kSlot, kDrive, form), label.c_str());
+            before = store.GetMediaId (kSlot, kDrive);
+            fill   = 0x22;
+
+            store.GetChangeMonitor().NoteExternalChange (kFull, ExternalChangeIntent::ReloadInPlace);
+            now += MountedImageState::kQuietPeriodMs;
+            store.GetChangeMonitor().ApplyPendingReload();
+
+            Assert::AreNotEqual (before, store.GetMediaId (kSlot, kDrive), (label + L": the changed file is reloaded").c_str());
+            Assert::AreEqual (string (kFull), store.GetSourcePath (kSlot, kDrive), (label + L": the full path").c_str());
+            Assert::AreEqual (string (kFull), store.GetBayStatus (kSlot, kDrive).path, (label + L": in the drive status").c_str());
+        }
+    }
+
+
+    TEST_METHOD (Mount_TwoFormsOfOnePath_IsOneFileInOneDrive)
+    {
+        DiskImageStore  store;
+        FakeDiskFileIo  io;
+        MountDiagnosis  diagnosis;
+
+
+
+        UseFileIo (store, io);
+        io.SeedDurable ("C:\\work\\game.dsk", MakeDsk (0x11));
+
+        AssertSucceeded (store.Mount (kSlot, 0, "C:\\work\\game.dsk"));
+        AssertFailed    (store.Mount (kSlot, 1, "game.dsk", diagnosis));
+
+        Assert::IsTrue (diagnosis.failure == MountFailure::AlreadyMounted, L"drive 1 has the file");
+    }
+
+
+    //  A state saved before mounts used the full path can have another form.
+    TEST_METHOD (MountRestored_ARootedPath_IsMountedByTheFullPath)
+    {
+        DiskImageStore  store;
+        FakeDiskFileIo  io;
+
+
+
+        UseFileIo (store, io);
+
+        AssertSucceeded (store.MountRestored (kSlot, kDrive, "\\work\\game.dsk", DiskFormat::Dsk, MakeDsk (0x11)));
+
+        Assert::AreEqual (string ("C:\\work\\game.dsk"), store.GetSourcePath (kSlot, kDrive));
+    }
+
+
     TEST_METHOD (Mount_SameFileOverAnUnwritableDisk_KeepsTheDisk)
     {
         DiskImageStore  store;

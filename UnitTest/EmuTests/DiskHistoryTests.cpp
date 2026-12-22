@@ -661,7 +661,7 @@ public:
 
         machine.GetRunner().StepOne();
 
-        Mount (machine, "second.nib");
+        Mount (machine, "C:\\work\\second.nib");
 
         machine.GetRunner().RunCycles (s_kDiskWarmupCycles);
 
@@ -682,7 +682,7 @@ public:
         Assert::IsTrue             (result.outcome == ReverseOutcome::Moved, L"the replay matched every keyframe");
         Assert::AreEqual<uint64_t> (liveEnd, machine.GetRunner().GetPosition(), L"back at the live end");
         Assert::IsTrue             (machine.GetDiskStore().IsMounted (6, 0), L"the replay mounted the disk again");
-        Assert::AreEqual<std::string> ("second.nib", machine.GetDiskStore().GetSourcePath (6, 0));
+        Assert::AreEqual<std::string> ("C:\\work\\second.nib", machine.GetDiskStore().GetSourcePath (6, 0));
         Assert::AreEqual<uint64_t> (checksum, ReverseSessionRig::Checksum (machine), L"with what it held at the live end");
         Assert::AreEqual<size_t>   (liveCount, log.count, L"and nothing was written to a file");
     }
@@ -768,7 +768,7 @@ public:
         Assert::AreEqual<size_t> (1, log.count, L"the switch wrote the disk");
         Assert::IsTrue (held == log.last, L"as it stood where recording stopped");
 
-        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "history.nib");
+        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "C:\\work\\history.nib");
         AssertSucceeded (hr, L"Mount, as the switch mounts the disk again");
 
         hr = machine.GetDiskStore().GetImage (6, 0)->Serialize (remounted);
@@ -898,7 +898,7 @@ public:
 
         isRewritten = true;
 
-        store.GetChangeMonitor().NoteExternalChange ("history.nib", ExternalChangeIntent::ReloadInPlace);
+        store.GetChangeMonitor().NoteExternalChange ("C:\\work\\history.nib", ExternalChangeIntent::ReloadInPlace);
 
         now += MountedImageState::kQuietPeriodMs;
 
@@ -985,7 +985,7 @@ public:
 
         isRewritten = true;
 
-        store.GetChangeMonitor().NoteExternalChange ("history.nib", ExternalChangeIntent::ReloadInPlace);
+        store.GetChangeMonitor().NoteExternalChange ("C:\\work\\history.nib", ExternalChangeIntent::ReloadInPlace);
 
         now += MountedImageState::kQuietPeriodMs;
 
@@ -1348,7 +1348,7 @@ private:
             }
         });
 
-        Mount (machine, "history.nib");
+        Mount (machine, "C:\\work\\history.nib");
 
         store.SetFlushSink ([&log] (const std::string &, const std::vector<Byte> & bytes)
         {
@@ -1486,7 +1486,7 @@ private:
 
         machine.GetHostInput().Record (InputKind::Reset, 0, 0, {});
 
-        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "history.nib");
+        hr = machine.GetDiskStore().Mount (ReverseSessionRig::kDiskSlot, ReverseSessionRig::kDiskDrive, "C:\\work\\history.nib");
         AssertSucceeded (hr, L"Mount, reading the disk back");
 
         machine.SoftReset();

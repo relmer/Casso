@@ -454,13 +454,13 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
     handedOff = m_intentReplies.TryTakeInsert (completion.drive, completion.path, replyTo);
     IGNORE_RETURN_VALUE (handedOff, true);
 
-    RecordRecentDisk (fs::path (completion.path).wstring(), completion.result);
+    RecordRecentDisk (fs::path (completion.fullPath).wstring(), completion.result);
 
     if (SUCCEEDED (completion.result))
     {
         //  Every disk mounted adds its folder, however it arrived: Casso
         //  Explorer, a drop, the picker or the recent-disks menu.
-        RecordKnownFolder (completion.path);
+        RecordKnownFolder (completion.fullPath);
 
         if (replyTo != nullptr)
         {
@@ -2278,7 +2278,7 @@ void ShellDisks::ReportFloppy35Mount (const FloppyMountReport & report)
 {
     if (SUCCEEDED (report.result))
     {
-        RecordKnownFolder (report.path);
+        RecordKnownFolder (report.fullPath);
         return;
     }
 
