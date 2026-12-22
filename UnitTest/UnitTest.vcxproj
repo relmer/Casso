@@ -575,6 +575,7 @@
     <ClCompile Include="EmuTests\ExternalChangeMonitorTests.cpp" />
     <ClCompile Include="EmuTests\ExternalChangeActionsTests.cpp" />
     <ClCompile Include="EmuTests\DiskFlusherTests.cpp" />
+    <ClCompile Include="EmuTests\TwoImgMountTests.cpp" />
     <ClCompile Include="EmuTests\DiskSalvagerTests.cpp" />
     <ClCompile Include="EmuTests\BayFileAccessTests.cpp" />
     <ClCompile Include="EmuTests\FloppyDiskHistoryTests.cpp" />

@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Containers/TwoImgContainer.h"
+#include "Devices/Disk/IDiskImage.h"
+#include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/NibbleImageCodec.h"
 
 
 
@@ -158,6 +161,127 @@ void TwoImgContainer::Build (const TwoImgHeader & header, std::span<const Byte> 
     outBytes.insert (outBytes.end(), payload.begin(), payload.end());
     outBytes.insert (outBytes.end(), header.comment.begin(), header.comment.end());
     outBytes.insert (outBytes.end(), header.creatorData.begin(), header.creatorData.end());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TwoImgContainer::Extract525
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TwoImgContainer::Extract525 (
+    std::span<const Byte>   bytes,
+    TwoImgHeader          & outHeader,
+    std::vector<Byte>     & outPayload,
+    DiskFormat            & outFormat,
+    std::string           & outError)
+{
+    HRESULT   hr            = S_OK;
+    HRESULT   hrSize        = S_OK;
+    size_t    trackSize     = 0;
+    uint32_t  blocks        = 0;
+    bool      isSized       = false;
+    bool      isBlocksRight = false;
+
+
+
+    hr = Parse (bytes, outHeader, outPayload, outError);
+    CHR (hr);
+
+    blocks  = (uint32_t) (outPayload.size() / kBlockBytes);
+    isSized = outPayload.size() == (size_t) NibbleFormat::kImageByteSize;
+
+    switch (outHeader.format)
+    {
+        case TwoImgHeader::kFormatDosOrder:
+            outFormat = DiskFormat::Do;
+            break;
+
+        case TwoImgHeader::kFormatProDosOrder:
+            outFormat = DiskFormat::Po;
+            break;
+
+        default:
+            outFormat = DiskFormat::Nib;
+            hrSize    = NibbleImageCodec::ResolveGeometry (outPayload.size(), trackSize);
+            isSized   = SUCCEEDED (hrSize);
+            break;
+    }
+
+    CBRFEx (isSized, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
+            outError = std::format ("The 2IMG image's data is {} bytes, which isn't the size of a 5.25-inch disk.", outPayload.size()));
+
+    //  A block count of 0 is one the program that wrote the file left out.
+    isBlocksRight = outHeader.format != TwoImgHeader::kFormatProDosOrder || outHeader.blockCount == 0 || outHeader.blockCount == blocks;
+    CBRFEx (isBlocksRight, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA),
+            outError = std::format ("The 2IMG header's block count is {}, but its data is {} blocks.", outHeader.blockCount, blocks));
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TwoImgContainer::ReplacePayload
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TwoImgContainer::ReplacePayload (std::vector<Byte> & ioBytes, std::span<const Byte> payload)
+{
+    HRESULT   hr         = S_OK;
+    bool      isTwoImg   = IsTwoImg (ioBytes);
+    uint32_t  dataOffset = 0;
+    bool      isInside   = false;
+
+
+
+    CBREx (isTwoImg, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    dataOffset = ReadLittle32 (ioBytes, kOffData);
+    isInside   = IsInside (ioBytes, dataOffset, (uint32_t) payload.size());
+    CBREx (isInside, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    std::copy (payload.begin(), payload.end(), ioBytes.begin() + dataOffset);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TwoImgContainer::SetLocked
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT TwoImgContainer::SetLocked (std::vector<Byte> & ioBytes, bool isLocked)
+{
+    HRESULT   hr       = S_OK;
+    bool      isTwoImg = IsTwoImg (ioBytes);
+    uint32_t  flags    = 0;
+
+
+
+    CBREx (isTwoImg, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    flags = ReadLittle32 (ioBytes, kOffFlags);
+    flags = isLocked ? (flags | TwoImgHeader::kFlagLocked) : (flags & ~TwoImgHeader::kFlagLocked);
+
+    WriteLittle32 (ioBytes, kOffFlags, flags);
+
+Error:
+    return hr;
 }
 
 

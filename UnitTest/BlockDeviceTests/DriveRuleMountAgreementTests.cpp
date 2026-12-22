@@ -5,7 +5,6 @@
 #include "Devices/Disk/Containers/DiskCopy42Container.h"
 #include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DriveImageRule.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Floppy35/Gcr35Track.h"
@@ -51,7 +50,7 @@ public:
     static std::vector<Byte> MakeTwoImg (uint32_t format, uint64_t dataBytes)
     {
         TwoImgHeader       header;
-        std::vector<Byte>  payload ((size_t) dataBytes, 0);
+        std::vector<Byte>  payload ((size_t) dataBytes, (format == TwoImgHeader::kFormatNibbles) ? 0xFF : 0);
         std::vector<Byte>  bytes;
 
 
@@ -123,8 +122,13 @@ public:
             { "p.hdv",       std::vector<Byte> ((size_t) ((kProFileBlocks + 1) * kBlock), 0) },
             { "q.2mg",       MakeTwoImg (TwoImgHeader::kFormatProDosOrder, 20000 * kBlock) },
             { "r.dsk",       std::vector<Byte> (143000, 0) },
-            { "s.d13",       std::vector<Byte> ((size_t) ImageClassifier::kD13Bytes, 0) },
-            { "t.d13",       std::vector<Byte> ((size_t) ImageClassifier::k525Bytes, 0) },
+            { "s.2mg",       MakeTwoImg (TwoImgHeader::kFormatProDosOrder, ImageClassifier::k525Bytes) },
+            { "t.2mg",       MakeTwoImg (TwoImgHeader::kFormatNibbles, ImageClassifier::kNibBytes) },
+            { "u.2mg",       MakeTwoImg (TwoImgHeader::kFormatNibbles, ImageClassifier::kNb2Bytes) },
+            { "v.dsk",       MakeTwoImg (TwoImgHeader::kFormatDosOrder, ImageClassifier::k525Bytes) },
+            { "w.hdv",       MakeTwoImg (TwoImgHeader::kFormatDosOrder, ImageClassifier::k525Bytes) },
+            { "x.d13",       std::vector<Byte> ((size_t) ImageClassifier::kD13Bytes, 0) },
+            { "y.d13",       std::vector<Byte> ((size_t) ImageClassifier::k525Bytes, 0) },
         };
 
         return fixtures;
@@ -135,17 +139,17 @@ public:
     static bool MountsOnDiskII (const Fixture & fixture)
     {
         DiskImageStore  store;
-        DiskFormat      format  = DiskFormat::Dsk;
-        HRESULT         hr      = DiskSourceFormat::GetSourceFormatByExtension (fixture.path, format);
+        HRESULT         hr = S_OK;
 
 
 
-        if (FAILED (hr))
-        {
-            return false;
-        }
+        store.SetImageReader ([&fixture] (const std::string &, std::vector<Byte> & bytes) -> HRESULT
+                              {
+                                  bytes = fixture.bytes;
+                                  return S_OK;
+                              });
 
-        hr = store.MountFromBytes (6, 0, fixture.path, format, fixture.bytes);
+        hr = store.Mount (6, 0, fixture.path);
 
         return SUCCEEDED (hr);
     }

@@ -50,6 +50,11 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Mount DOS 3.2 13-sector images (`.d13`) in the Disk II drives, and save
+  changes to them.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
 
 #### Casso Explorer
 
@@ -74,6 +79,7 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Open, and copy files to, 3.5-inch WOZ images.
 
 ## [1.34.2] - 2026-12-18
 

@@ -149,8 +149,13 @@ string MountDiagnosis::Describe() const
             text = "is not in a disk image format Casso can read";
             break;
 
-        case MountFailure::WozNot525:
+        case MountFailure::Not525:
             text = kpsz35In525;
+            break;
+
+        case MountFailure::MalformedTwoImg:
+            //  The caller adds the last period.
+            text = "is not a valid 2IMG image. " + problem.substr (0, problem.find_last_not_of ('.') + 1);
             break;
 
         case MountFailure::NoDrive:
@@ -188,7 +193,7 @@ bool MountDiagnosis::IsWholeSentence() const
 
 
 
-    return failure == MountFailure::WozNot525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
+    return failure == MountFailure::Not525 || failure == MountFailure::NoDrive || (failure == MountFailure::WrongSizeForFormat && is35Size);
 }
 
 

@@ -191,6 +191,7 @@ HRESULT BlockDeviceMedia::Attach (
 
     m_protect           = hostProtect;
     m_protect.imageFlag = IsLockedTwoImg (*file);
+    m_protect.flagKind  = (file->GetKind() == BlockContainerKind::TwoImg) ? WriteProtectFlagKind::TwoImg : WriteProtectFlagKind::None;
     m_file              = std::move (file);
     m_path              = path;
     m_pathKey           = key;

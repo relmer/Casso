@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+enum class DiskFormat;
+
 
 
 
@@ -57,6 +59,17 @@ public:
     static bool     IsTwoImg (std::span<const Byte> bytes);
     static HRESULT  Parse    (std::span<const Byte> bytes, TwoImgHeader & outHeader, std::vector<Byte> & outPayload, std::string & outError);
     static void     Build    (const TwoImgHeader & header, std::span<const Byte> payload, std::vector<Byte> & outBytes);
+
+    //  The 5.25-inch disk in a 2IMG file, with the format its payload loads
+    //  as. Fails for a payload that isn't a 5.25-inch disk's size, with the
+    //  payload filled in, and for a block count that doesn't match it.
+    static HRESULT  Extract525 (std::span<const Byte> bytes, TwoImgHeader & outHeader, std::vector<Byte> & outPayload, DiskFormat & outFormat, std::string & outError);
+
+    //  Changes a 2IMG file in place. Every other byte stays as it is: the
+    //  header's reserved bytes, the comment, the creator data and the order
+    //  they come in.
+    static HRESULT  ReplacePayload (std::vector<Byte> & ioBytes, std::span<const Byte> payload);
+    static HRESULT  SetLocked      (std::vector<Byte> & ioBytes, bool isLocked);
 
 private:
     static constexpr Word      kVersion       = 1;

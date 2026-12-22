@@ -66,9 +66,9 @@ DiskImageFacts DiskImageFacts::Read (IDiskFileIo & fileIo, const std::string & p
 //
 //  DiskImageFacts::FromClass
 //
-//  A Disk II mounts sector, nibble and WOZ images. A 5.25-inch image in a
-//  2IMG or Disk Copy container is blocks, so it goes on a 3.5-inch drive,
-//  which takes a 140K block image. A 3.5-inch WOZ image isn't one the block
+//  A Disk II mounts sector, nibble, WOZ and 2IMG images. A 5.25-inch image in
+//  a Disk Copy container is blocks, so it goes on a 3.5-inch drive, which
+//  takes a 140K block image. A 3.5-inch WOZ image isn't one the block
 //  drives read.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -78,7 +78,8 @@ DiskImageFacts DiskImageFacts::FromClass (const ImageClass & imageClass)
     DiskImageFacts  facts;
     bool            isDiskIiLayout = imageClass.layout == ImageLayout::Sector
                                   || imageClass.layout == ImageLayout::Nibble
-                                  || imageClass.layout == ImageLayout::Woz;
+                                  || imageClass.layout == ImageLayout::Woz
+                                  || imageClass.layout == ImageLayout::TwoImg;
 
 
 
