@@ -51,8 +51,9 @@ Disk2NibbleEngine::~Disk2NibbleEngine()
 void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 {
     CommitPendingWrite();
-    TrimNeighbors();
 
+    //  The store frees the old image before this call, so no trim is made to it.
+    m_trimCells        = 0;
     m_disk             = disk;
     m_bitPos           = 0;
     m_headWindow       = 0;
@@ -480,11 +481,16 @@ void Disk2NibbleEngine::NoteWrittenCell()
 
 void Disk2NibbleEngine::TrimNeighbors()
 {
-    size_t  turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+    size_t  turn = 0;
 
 
 
-    if (m_trimCells > 0 && m_disk != nullptr && turn > 0)
+    if (m_trimCells > 0 && m_disk != nullptr)
+    {
+        turn = m_isFluxSlot ? static_cast<size_t> (m_fluxRevUnits / kFluxUnitsPerCell) : GetCurrentTrackBits();
+    }
+
+    if (turn > 0)
     {
         m_disk->TrimNeighborBands (m_currentTrack, m_trimStart, std::min (1.0, static_cast<double> (m_trimCells) / static_cast<double> (turn)));
     }
