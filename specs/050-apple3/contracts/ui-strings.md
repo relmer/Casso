@@ -31,7 +31,7 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Drive tips | Built-in drive | approved 2026-11-18 |
 | Desk drive tips | Built-in drive; Disk ///, drive 2 (3, 4) | approved 2026-11-18 |
 | Drive bar titles | Drive 1 - Built-in; Drive 2 - Disk /// (3, 4) | approved 2026-11-18 |
-| Status bar speed, 1 MHz mode | 2 MHz (1 MHz); at twice the speed, 4 MHz (2 MHz). Tip: Slowed by software | awaiting approval |
+| Status bar speed, 1 MHz mode | 2 MHz (1 MHz software requested); at twice the speed, 4 MHz (2 MHz software requested). Tip: Slowed by software | face approved 2026-12-21, tip awaiting approval |
 
 ## Messages
 

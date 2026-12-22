@@ -303,11 +303,11 @@ public:
 
         std::shared_ptr<const DxuiCommand>  cell = commands.Find (EmulatorCommands::kIdSpeed);
 
-        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"2 MHz (1 MHz software requested)"), cell->GetShortText());
         Assert::AreEqual (std::wstring (L"Slowed by software"), cell->tip);
 
         checked = IDM_MACHINE_SPEED_2X;
-        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz)"), cell->GetShortText());
+        Assert::AreEqual (std::wstring (L"4 MHz (2 MHz software requested)"), cell->GetShortText());
 
         checked = IDM_MACHINE_SPEED_MAX;
         Assert::AreEqual (std::wstring (L"Max"), cell->GetShortText());

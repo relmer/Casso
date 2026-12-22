@@ -533,6 +533,11 @@ std::wstring EmulatorCommands::GetSpeedLabel() const
     {
         actual = FormatMhz ((slowdown == SlowdownReason::SlowClock) ? clockHz / kSlowClockDivisor : clockHz, selected->multiple);
 
+        if (slowdown == SlowdownReason::SlowClock)
+        {
+            return std::format (L"{} ({} software requested)", label, actual);
+        }
+
         switch (slowdown)
         {
             case SlowdownReason::Disk:         icon = s_kGlyphFloppy;    break;
