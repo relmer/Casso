@@ -69,6 +69,10 @@ Entries before versioning was introduced use dates only.
 - Label the //c Plus's port drive menu rows "Attach" and "Detach".
 - Move a disk from the drive it is in when you insert it into another drive.
 
+#### Casso Explorer
+
+- GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
+
 ### Fixed
 
 #### Casso
