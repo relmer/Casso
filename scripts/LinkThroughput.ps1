@@ -103,7 +103,7 @@ function ConvertFrom-Figure ([string] $Line)
         $cell += $Matches[4] ? ", $([Math]::Round([double] $Matches[4]))% busy" : ''
         $cell += ", $([Math]::Round([double] $Matches[3], 1)) s"
         $cell += [double] $fields[5] -gt 0 -and $fields[3] -eq 'Maximum' ? ", x$([Math]::Round([double] $fields[5]))" : ''
-        $cell += $fields[6] -ne 'ok' ? "; $($fields[6].Replace(' )', ')'))" : ''
+        $cell += $fields[6] -ne 'ok' ? ('; ' + $fields[6].Replace(' )', ')')) : ''
     }
 
     [pscustomobject] @{ Key = $fields[1..4] -join '|'; Cell = $cell }
