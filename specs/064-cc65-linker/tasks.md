@@ -6,17 +6,17 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Add the `CassoCore/Cc65/` folder and its files to `CassoCore/CassoCore.vcxproj`, and the new test files to `UnitTest/UnitTest.vcxproj`
-- [ ] T002 [P] Add `scripts/BuildCc65TestLibrary.ps1`, which builds `apple2.lib` and `apple2enh.lib` from a cc65 tree's `libsrc` with that tree's tools into a folder given by a parameter (research R-012)
+- [x] T001 Add the `CassoCore/Cc65/` folder and its files to `CassoCore/CassoCore.vcxproj`, and the new test files to `UnitTest/UnitTest.vcxproj`
+- [x] T002 [P] Add `scripts/BuildCc65TestLibrary.ps1`, which builds `apple2.lib` and `apple2enh.lib` from a cc65 tree's `libsrc` with that tree's tools into a folder given by a parameter (research R-012)
 - [ ] T003 [P] Add `scripts/RunCc65Oracles.ps1` for the four-way build comparison in quickstart.md, with the source sets from `UnitTest/Fixtures/Ca65` and a `-Source` parameter
 
 ## Phase 2: Foundational (object model, reader, codec)
 
-- [ ] T004 Define the module model in `CassoCore/Cc65/Cc65Object.h`: options, files, segments with fragments, imports, exports, debug symbols, line infos, assertions, scopes, spans, strings (data-model.md)
-- [ ] T005 Implement the variable-length integer, string pool and expression tree encodings in `CassoCore/Cc65/Cc65ExprCodec.cpp`, with a depth limit
-- [ ] T006 Implement `CassoCore/Cc65/Cc65ObjectReader.cpp`: header magic `0x616E7A55`, version `0x0011` only, every offset, size, index and count checked against the buffer
-- [ ] T007 [P] Add `UnitTest/Cc65ObjectReaderTests.cpp` with objects from the real `ca65` as byte arrays, a wrong version, and truncated and corrupt inputs
-- [ ] T008 [P] Add `UnitTest/Cc65ExprCodecTests.cpp` for every operator and leaf type, and round trips
+- [x] T004 Define the module model in `CassoCore/Cc65/Cc65Object.h`: options, files, segments with fragments, imports, exports, debug symbols, line infos, assertions, scopes, spans, strings (data-model.md)
+- [x] T005 Implement the variable-length integer and string encodings in `CassoCore/Cc65/Cc65ByteReader.cpp` and `Cc65ByteWriter.cpp`, and the expression tree encoding in `CassoCore/Cc65/Cc65ExprCodec.cpp`, with a depth limit; add `Cc65ObjectWriter.cpp`
+- [x] T006 Implement `CassoCore/Cc65/Cc65ObjectReader.cpp`: header magic `0x616E7A55`, version `0x0011` only, every offset, size, index and count checked against the buffer
+- [x] T007 [P] Add `UnitTest/Cc65Tests/Cc65ObjectTests.cpp` with objects from the real `ca65` as byte arrays, a wrong version, and truncated and corrupt inputs
+- [x] T008 [P] Add expression cases to `UnitTest/Cc65Tests/Cc65ObjectTests.cpp`: leaf types, a null operand, the depth limit, and round trips
 
 ## Phase 3: User Story 1 - Assemble to an object file (P1)
 

@@ -150,6 +150,12 @@
     <ClCompile Include="BasicProgram.cpp" />
     <ClCompile Include="BasicRenumber.cpp" />
     <ClCompile Include="BasicCommandRunner.cpp" />
+    <ClCompile Include="Cc65\Cc65ByteReader.cpp" />
+    <ClCompile Include="Cc65\Cc65ByteWriter.cpp" />
+    <ClCompile Include="Cc65\Cc65ExprCodec.cpp" />
+    <ClCompile Include="Cc65\Cc65Object.cpp" />
+    <ClCompile Include="Cc65\Cc65ObjectReader.cpp" />
+    <ClCompile Include="Cc65\Cc65ObjectWriter.cpp" />
     <ClCompile Include="CommandLineParserBasic.cpp" />
     <ClCompile Include="CommandLineParserCa65.cpp" />
     <ClCompile Include="Disassembler.cpp" />
@@ -351,6 +357,12 @@
     <ClInclude Include="Ca65Scope.h" />
     <ClInclude Include="Ca65Segments.h" />
     <ClInclude Include="Ca65Settings.h" />
+    <ClInclude Include="Cc65\Cc65ByteReader.h" />
+    <ClInclude Include="Cc65\Cc65ByteWriter.h" />
+    <ClInclude Include="Cc65\Cc65ExprCodec.h" />
+    <ClInclude Include="Cc65\Cc65Object.h" />
+    <ClInclude Include="Cc65\Cc65ObjectReader.h" />
+    <ClInclude Include="Cc65\Cc65ObjectWriter.h" />
     <ClInclude Include="Ca65Session.h" />
     <ClInclude Include="Ca65SourceLines.h" />
     <ClInclude Include="Ca65Structs.h" />

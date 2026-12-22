@@ -549,6 +549,7 @@
     <ClCompile Include="Ca65MacroTests.cpp" />
     <ClCompile Include="Ca65OpcodeTests.cpp" />
     <ClCompile Include="Ca65OutputTests.cpp" />
+    <ClCompile Include="Cc65Tests\Cc65ObjectTests.cpp" />
     <ClCompile Include="Ca65ProcessorTests.cpp" />
     <ClCompile Include="Ca65SegmentTests.cpp" />
     <ClCompile Include="Ca65SubsetBoundaryTests.cpp" />
@@ -1741,6 +1742,7 @@
     <ClInclude Include="Pch.h" />
     <ClInclude Include="TestHelpers.h" />
     <ClInclude Include="Ca65Fixture.h" />
+    <ClInclude Include="Cc65Tests\Cc65SampleObjects.h" />
     <ClInclude Include="MockFileReader.h" />
     <ClInclude Include="MerlinCorpus\CorpusHarness.h" />
     <ClInclude Include="MerlinCorpus\MerlinFixture.h" />
