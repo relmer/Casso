@@ -57,6 +57,9 @@ public:
     //  ca65's long options, from the table its parser reads.
     static std::string  ComposeCa65LongOptionLines (char flagPrefix);
 
+    //  The options of the ld65 command, by category.
+    static std::string  ComposeLd65OptionLines (char flagPrefix);
+
 private:
     static std::string  PadTo            (const std::string & text, size_t width);
 };

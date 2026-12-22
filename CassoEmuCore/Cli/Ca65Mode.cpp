@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ca65Mode.h"
+#include "Cc65EnvironmentReader.h"
 #include "CommandLineParser.h"
 #include "Cpu65C02Table.h"
 
@@ -21,6 +22,30 @@ InstructionSetProvider Ca65Mode::CreateInstructionSetProvider (const CommandLine
     (void) options;
 
     return InstructionSetProvider (cpu.GetInstructionSet(), GetCpu65C02InstructionSet());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Mode::AddSearchFolders
+//
+//  The folders of CA65_INC and CC65_HOME, after those of -I.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Mode::AddSearchFolders (AssemblerOptions & asmOptions) const
+{
+    Cc65SearchPaths  paths (Cc65EnvironmentReader::Read());
+
+
+
+    for (const std::string & folder : paths.GetFolders (Cc65SearchPaths::Kind::Include))
+    {
+        asmOptions.includeFolders.push_back (std::filesystem::absolute (folder).generic_string());
+    }
 }
 
 

@@ -56,7 +56,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Disk, Debug, Mcp, Basic };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Ld65, Disk, Debug, Mcp, Basic };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -101,7 +101,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Ca65, Run, Debug, Mcp };
+    enum class HelpPage      { General, Assemble, Merlin, Ca65, Ld65, Run, Debug, Mcp };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -613,4 +613,20 @@ struct CommandLineOptions
     std::unordered_map<std::string, int32_t>  predefinedSymbols;   // -d
     std::vector<std::string>                  includeFolders;      // -I
     Ca65Settings                              ca65;
+
+    //  Live only when subcommand == Ld65.
+    struct Ld65Options
+    {
+        std::vector<std::string>                      inputs;            // object files, in order
+        std::string                                   configFile;        // -C
+        std::string                                   target;            // -t
+        std::vector<std::string>                      configFolders;     // --cfg-path
+        std::vector<std::string>                      objectFolders;     // --obj-path
+        std::vector<std::pair<std::string, int32_t>>  definitions;       // -D
+        std::vector<std::pair<std::string, Byte>>     forcedImports;     // -u, with an address size
+        bool                                          hasStartAddress = false;
+        uint32_t                                      startAddress    = 0;
+    };
+
+    Ld65Options                               ld65;
 };

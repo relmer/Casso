@@ -21,6 +21,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "as65",   CommandLineOptions::Subcommand::As65   },
     { "merlin", CommandLineOptions::Subcommand::Merlin },
     { "ca65",   CommandLineOptions::Subcommand::Ca65 },
+    { "ld65",   CommandLineOptions::Subcommand::Ld65 },
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
     { "debug",  CommandLineOptions::Subcommand::Debug  },
@@ -4936,7 +4937,11 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
 
     options.subcommand = named;
 
-    if (named == CommandLineOptions::Subcommand::Run)
+    if (named == CommandLineOptions::Subcommand::Ld65)
+    {
+        ParseLd65Options (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Run)
     {
         ParseRunOptions (argc, argv, 2, options);
     }

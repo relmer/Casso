@@ -260,6 +260,60 @@ std::string DialectHelp::ComposeCa65LongOptionLines (char flagPrefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DialectHelp::ComposeLd65OptionLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DialectHelp::ComposeLd65OptionLines (char flagPrefix)
+{
+    constexpr size_t  kDescriptionColumn = 27;
+    constexpr size_t  kLongColumn        = 33;
+    std::string       text;
+    std::string       longLines          = "\n  Long options:\n";
+    std::string       written;
+    std::string       value;
+
+
+
+    for (CommandLineParser::FlagCategory category : s_kCategoryOrder)
+    {
+        std::string  group;
+
+        for (const CommandLineParser::Ld65Option & option : CommandLineParser::GetLd65Options())
+        {
+            if (option.category != category)
+            {
+                continue;
+            }
+
+            value   = option.valueName[0] != '\0' ? std::string (" ") + option.valueName : std::string();
+            written = option.flag[0] != '\0' ? std::string (1, flagPrefix) + option.flag
+                                             : CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix);
+            group  += PadTo ("    " + written + value, kDescriptionColumn) + option.description + "\n";
+
+            if (option.flag[0] != '\0' && option.name[0] != '\0')
+            {
+                longLines += PadTo ("    " + CommandLineParser::FormatLongOption (std::string ("--") + option.name, flagPrefix) + value, kLongColumn)
+                           + "Same as " + flagPrefix + option.flag + "\n";
+            }
+        }
+
+        if (!group.empty())
+        {
+            text += std::string ("\n  ") + (category == CommandLineParser::FlagCategory::AssembledCode ? "Linked program:" : CommandLineParser::DescribeCategory (category))
+                  + "\n" + group;
+        }
+    }
+
+    return text + longLines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DialectHelp::PadTo
 //
 //  Right-pads to a column, leaving a single space where the text is already

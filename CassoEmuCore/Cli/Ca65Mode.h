@@ -20,5 +20,6 @@ public:
     InstructionSetProvider  CreateInstructionSetProvider (const CommandLineOptions & options, const Cpu & cpu) const override;
 
 protected:
+    void                    AddSearchFolders             (AssemblerOptions & asmOptions) const override;
     std::string             ResolveOutputName            (const CommandLineOptions & options, const AssemblyResult & result) const override;
 };

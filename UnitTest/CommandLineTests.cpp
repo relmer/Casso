@@ -544,6 +544,29 @@ namespace CommandLineTests
             }
         }
 
+        TEST_METHOD (Ld65HelpRequest_OpensTheLd65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ld65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ld65,
+                                Widen (form + " must open ld65's page").c_str());
+            }
+        }
+
+        TEST_METHOD (EveryLd65Option_IsDescribedOnItsPage)
+        {
+            std::string  page = DialectHelp::ComposeLd65OptionLines ('-');
+
+            for (const CommandLineParser::Ld65Option & option : CommandLineParser::GetLd65Options())
+            {
+                Assert::IsTrue (page.find (option.description) != std::string::npos, Widen (option.description).c_str());
+                Assert::IsTrue (page.find (option.name) != std::string::npos,        Widen (option.name).c_str());
+            }
+        }
+
         //  AND THE COLLISION IS PINNED FROM THE OTHER SIDE. `-h` opens a help
         //  page everywhere the assembler's flag walk does not run, and inside
         //  it means as65's page height. Both halves are asserted here so that
@@ -752,7 +775,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 32;
+            const size_t  kScreenful  = 33;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)

@@ -131,6 +131,8 @@ HRESULT AssemblerMode::Run (const CommandLineOptions & options, int & exitCode,
     asmOptions            = SourceAssembler::BuildOptions (options);
     asmOptions.fileReader = sourceReader ? sourceReader : &fileReader;
 
+    AddSearchFolders (asmOptions);
+
     lastSep = options.inputFile.find_last_of ("/\\");
 
     if (lastSep != std::string::npos)
@@ -314,6 +316,21 @@ HRESULT AssemblerMode::RefuseUnusableOutputRequest (const CommandLineOptions & o
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AssemblerMode::AddSearchFolders
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AssemblerMode::AddSearchFolders (AssemblerOptions & asmOptions) const
+{
+    (void) asmOptions;
 }
 
 

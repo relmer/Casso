@@ -76,8 +76,11 @@ the checker for what Casso writes.
 
 - **Decision**: Configurations written for Casso, with the titles of cc65's
   (`none.cfg`, `apple2.cfg`, `apple2-asm.cfg`, `apple2-system.cfg`,
-  `apple2-hgr.cfg`, `apple2-overlay.cfg` and the `apple2enh` ones), embedded
-  as resources. `-t` selects the target's default file. `-C <title>` finds
+  `apple2-hgr.cfg`, `apple2-overlay.cfg` and the `apple2enh` ones), compiled
+  in as text in `CassoCore/Cc65/Configs/Ld65BuiltInConfigs.cpp`, because
+  several programs link `CassoCore` and a resource would have to be added to
+  each one.
+  `-t` selects the target's default file. `-C <title>` finds
   them after the search folders. Each is written from the layout: memory
   areas, segment placement, symbols and features. A comparison test links
   the same objects with Casso's file and with cc65's file through the real
@@ -179,6 +182,43 @@ Found by comparing against the real assembler over the fixtures, cc65's
   last line. A file included inside `.repeat` or a macro is listed at a
   deeper level than ca65's.
 - **Listing header**: the first line is `CassoCli ca65`, not ca65's version.
+
+## R-017 Linker behavior matched to ld65, and differences
+
+Found by linking the same objects with both linkers. The output files are
+equal in every case that both link.
+
+Matched:
+
+- An undefined symbol is an error only when some output file has a path. A
+  configuration whose areas all have `file=""` links with undefined symbols.
+- A segment that the configuration does not place is an error only when it
+  has bytes.
+- A segment in the configuration that no module has is a warning, unless it
+  has `optional=yes`.
+- A condes table with no entries defines its label and count when a module
+  imports them.
+- `bss` and `zp` segments take addresses and write no bytes. When a segment
+  with bytes follows one in the same area, the file has no gap for it.
+- An `overwrite` segment writes into the bytes before it and does not move
+  the address of the next segment. A segment of another type after it is an
+  error.
+- A shift count is masked to five bits, as on the x86 builds of ld65.
+- An expression in a `SYMBOLS` entry can use symbols from anywhere. An
+  attribute of a memory area or segment that needs a constant can use only
+  the symbols whose value is already known.
+
+Different:
+
+- Casso reports every overflow, undefined symbol and duplicate symbol, and
+  each range error. ld65 stops at the first duplicate or range error.
+- `format=o65` and `format=atari` are errors.
+- A `%` in quotes other than `%O` and `%%` is text, without ld65's warning.
+- A number on the command line with other characters after it is an error.
+  ld65 reads the start of it.
+- `-t` for a target without a built-in configuration is an error.
+- An option ld65 has and Casso does not is an error. Libraries, map, label
+  and debug files are added by later tasks.
 
 ## R-015 Malformed input
 

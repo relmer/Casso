@@ -181,6 +181,7 @@ private:
     static void    PrintAssemblePage   (char prefix);
     static void    PrintMerlinPage     (char prefix);
     static void    PrintCa65Page       (char prefix);
+    static void    PrintLd65Page       (char prefix);
     static void    PrintRunPage        (char prefix);
     static void    PrintDebugPage      (char prefix);
     static void    PrintMcpPage        (char prefix);

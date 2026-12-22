@@ -41,6 +41,8 @@ private:
     //  `path` receives where it was found.
     FileReadResult  Read          (const std::string & name, bool isBinary, std::string & path) const;
 
+    std::string  DescribeSearch (const std::string & name) const;
+
     static std::string  GetDirectory (const std::string & path);
     static bool         IsAbsolute   (const std::string & path);
 

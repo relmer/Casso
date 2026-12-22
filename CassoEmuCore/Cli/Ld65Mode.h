@@ -1,0 +1,61 @@
+#pragma once
+
+#include "Cc65/Cc65SearchPaths.h"
+#include "Cc65/Ld65Linker.h"
+
+struct AssemblyResult;
+struct CommandLineOptions;
+class  ArtifactSink;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Mode
+//
+//  The `ld65` subcommand: link cc65 object files with a linker configuration
+//  and write the program.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+class Ld65Mode
+{
+public:
+    //  Where the files and the environment come from. A test sets each one.
+    struct Host
+    {
+        using ReadFileFn = std::function<bool (const std::string & path, std::string & contents)>;
+
+        Cc65SearchPaths::Environment   environment;
+        Cc65SearchPaths::FileExistsFn  fileExists;
+        ReadFileFn                     readFile;
+        ArtifactSink                 * artifacts = nullptr;     // null writes files, or the disk image
+    };
+
+    static HRESULT  Run (const CommandLineOptions & options, int & exitCode);
+    static HRESULT  Run (const CommandLineOptions & options, const Host & host, int & exitCode, std::string & messages);
+
+private:
+    explicit Ld65Mode (const CommandLineOptions & options, const Host & host, std::string & messages);
+
+    HRESULT  Link               (int & exitCode);
+    HRESULT  ReadConfig         (std::string & text, std::string & title);
+    HRESULT  ReadObjects        (int & exitCode);
+    HRESULT  ReadObject         (const std::string & path, int & exitCode);
+    HRESULT  CheckOutputs       (const std::vector<Ld65OutputFile> & files);
+    HRESULT  WriteOutputs       (const std::vector<Ld65OutputFile> & files);
+    void     DescribeOutputs    (const std::vector<Ld65OutputFile> & files);
+    void     AddError           (const std::string & text, const std::vector<std::string> & details = {});
+
+    static bool  IsSameFile     (const std::string & left, const std::string & right);
+
+    const CommandLineOptions  & m_options;
+    const Host                & m_host;
+    std::string               & m_messages;
+    Cc65SearchPaths             m_paths;
+    std::string                 m_outputFile;
+    std::vector<std::string>    m_inputPaths;          // of every file read
+    Ld65LinkInput               m_input;
+};

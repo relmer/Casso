@@ -645,6 +645,51 @@ void CommandLine::PrintCa65Page (char prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::PrintLd65Page
+//
+//  The options match ld65's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintLd65Page (char prefix)
+{
+    PrintPageBanner (CommandLineOptions::Subcommand::Ld65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <objects>  Object files from ca65, in the order they are linked.");
+
+    PrintSectionHeading ("Linker configurations");
+    PrintUsageLine (std::format ("  A configuration sets the memory areas and the segments in them. {0}t uses the target's configuration. {0}C uses a file, which can be one of cc65's.", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine (std::format ("  These are built in, for {}C:", prefix));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    none.cfg            No target machine");
+    PrintUsageLine ("    apple2.cfg          A program with cc65's startup code");
+    PrintUsageLine ("    apple2-asm.cfg      An assembly program, with no startup code");
+    PrintUsageLine ("    apple2-hgr.cfg      A program around the first hi-res page");
+    PrintUsageLine ("    apple2-overlay.cfg  A program with up to nine overlays, each in a file");
+    PrintUsageLine ("    apple2-system.cfg   A ProDOS system program");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  Each apple2 file has an apple2enh one too, such as apple2enh-asm.cfg.");
+
+    PrintSectionHeading ("ld65 options");
+    PrintUsageBlock     (DialectHelp::ComposeLd65OptionLines (prefix));
+
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  A file is searched for in the current folder, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    LD65_CFG   The folder of linker configurations");
+    PrintUsageLine ("    LD65_OBJ   The folder of object files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its cfg and lib folders");
+
+    PrintExitCodes (std::string (CommandLineParser::kLinkExitStatusHelpText));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::PrintUsage
 //
 //  The page the request asked for, and only that page.
@@ -683,6 +728,10 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
 
     case CommandLineOptions::HelpPage::Ca65:
         PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ld65:
+        PrintLd65Page (prefix);
         break;
 
     case CommandLineOptions::HelpPage::Run:
@@ -740,6 +789,10 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Ca65:
         PrintCa65Page (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ld65:
+        PrintLd65Page (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Run:

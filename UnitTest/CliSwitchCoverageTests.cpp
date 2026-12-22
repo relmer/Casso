@@ -95,6 +95,125 @@ namespace CliSwitchCoverageTests
 
     ////////////////////////////////////////////////////////////////////////////////
     //
+    //  Ld65Cases
+    //
+    ////////////////////////////////////////////////////////////////////////////////
+
+    static std::vector<SwitchCase> Ld65Cases()
+    {
+        return std::vector<SwitchCase>
+        {
+            { "ld65", "o", { "CassoCli", "ld65", "p.o", "-t", "none", "-o", "out" },
+              [] (const CommandLineOptions & o) { return o.outputFile == "out"; },
+              "-o is read" },
+
+            { "ld65", "t", { "CassoCli", "ld65", "p.o", "-t", "apple2" },
+              [] (const CommandLineOptions & o) { return o.ld65.target == "apple2"; },
+              "-t is read" },
+
+            { "ld65", "target", { "CassoCli", "ld65", "p.o", "--target", "none" },
+              [] (const CommandLineOptions & o) { return o.ld65.target == "none"; },
+              "--target is read" },
+
+            { "ld65", "C", { "CassoCli", "ld65", "p.o", "-Cmy.cfg" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFile == "my.cfg"; },
+              "-C is read" },
+
+            { "ld65", "config", { "CassoCli", "ld65", "p.o", "--config", "my.cfg" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFile == "my.cfg"; },
+              "--config is read" },
+
+            { "ld65", "S", { "CassoCli", "ld65", "p.o", "-t", "none", "-S", "$4000" },
+              [] (const CommandLineOptions & o) { return o.ld65.hasStartAddress && o.ld65.startAddress == 0x4000; },
+              "-S is read" },
+
+            { "ld65", "start-addr", { "CassoCli", "ld65", "p.o", "-t", "none", "--start-addr", "0x4000" },
+              [] (const CommandLineOptions & o) { return o.ld65.hasStartAddress && o.ld65.startAddress == 0x4000; },
+              "--start-addr is read" },
+
+            { "ld65", "D", { "CassoCli", "ld65", "p.o", "-t", "none", "-DHOURS=12" },
+              [] (const CommandLineOptions & o) { return o.ld65.definitions.size() == 1 && o.ld65.definitions[0].second == 12; },
+              "-D is read" },
+
+            { "ld65", "define", { "CassoCli", "ld65", "p.o", "-t", "none", "--define", "HOURS=12" },
+              [] (const CommandLineOptions & o) { return o.ld65.definitions.size() == 1 && o.ld65.definitions[0].first == "HOURS"; },
+              "--define is read" },
+
+            { "ld65", "u", { "CassoCli", "ld65", "p.o", "-t", "none", "-u", "start" },
+              [] (const CommandLineOptions & o) { return o.ld65.forcedImports.size() == 1 && o.ld65.forcedImports[0].first == "start"; },
+              "-u is read" },
+
+            { "ld65", "force-import", { "CassoCli", "ld65", "p.o", "-t", "none", "--force-import", "start" },
+              [] (const CommandLineOptions & o) { return o.ld65.forcedImports.size() == 1; },
+              "--force-import is read" },
+
+            { "ld65", "disk", { "CassoCli", "ld65", "p.o", "-t", "none", "--disk", "d.po" },
+              [] (const CommandLineOptions & o) { return o.imagePath == "d.po"; },
+              "--disk is read" },
+
+            { "ld65", "as", { "CassoCli", "ld65", "p.o", "-t", "none", "--disk", "d.po", "--as", "GAME" },
+              [] (const CommandLineOptions & o) { return o.onDiskName == "GAME"; },
+              "--as is read" },
+
+            { "ld65", "type", { "CassoCli", "ld65", "p.o", "-t", "none", "--disk", "d.po", "--type", "BIN" },
+              [] (const CommandLineOptions & o) { return o.imageTypeName == "BIN"; },
+              "--type is read" },
+
+            { "ld65", "startup", { "CassoCli", "ld65", "p.o", "-t", "none", "--disk", "d.po", "--startup" },
+              [] (const CommandLineOptions & o) { return o.setStartupProgram; },
+              "--startup is read" },
+
+            { "ld65", "on-change", { "CassoCli", "ld65", "p.o", "-t", "none", "--disk", "d.po", "--on-change", "reboot" },
+              [] (const CommandLineOptions & o) { return o.parseVerdict != CommandLineOptions::ParseVerdict::Refused && !o.imagePath.empty(); },
+              "--on-change is read" },
+
+            { "ld65", "dos-bin", { "CassoCli", "ld65", "p.o", "-t", "none", "--dos-bin" },
+              [] (const CommandLineOptions & o) { return o.outputFormat == CommandLineOptions::OutputFormat::DosBinary; },
+              "--dos-bin is read" },
+
+            { "ld65", "flat", { "CassoCli", "ld65", "p.o", "-t", "none", "--flat" },
+              [] (const CommandLineOptions & o) { return o.outputFormat == CommandLineOptions::OutputFormat::Binary; },
+              "--flat is read" },
+
+            { "ld65", "obj", { "CassoCli", "ld65", "p.o", "-t", "none", "--obj", "q.o" },
+              [] (const CommandLineOptions & o) { return o.ld65.inputs == std::vector<std::string> { "p.o", "q.o" }; },
+              "--obj is read" },
+
+            { "ld65", "obj-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--obj-path", "objs" },
+              [] (const CommandLineOptions & o) { return o.ld65.objectFolders == std::vector<std::string> { "objs" }; },
+              "--obj-path is read" },
+
+            { "ld65", "cfg-path", { "CassoCli", "ld65", "p.o", "-t", "none", "--cfg-path", "cfgs" },
+              [] (const CommandLineOptions & o) { return o.ld65.configFolders == std::vector<std::string> { "cfgs" }; },
+              "--cfg-path is read" },
+
+            { "ld65", "v", { "CassoCli", "ld65", "p.o", "-t", "none", "-v" },
+              [] (const CommandLineOptions & o) { return o.verbose; },
+              "-v is read" },
+
+            { "ld65", "h", { "CassoCli", "ld65", "p.o", "-t", "none", "-h" },
+              [] (const CommandLineOptions & o) { return o.showHelp && o.helpPage == CommandLineOptions::HelpPage::Ld65; },
+              "-h is read" },
+
+            { "ld65", "help", { "CassoCli", "ld65", "p.o", "-t", "none", "--help" },
+              [] (const CommandLineOptions & o) { return o.showHelp && o.helpPage == CommandLineOptions::HelpPage::Ld65; },
+              "--help is read" },
+
+            { "ld65", "V", { "CassoCli", "ld65", "p.o", "-t", "none", "-V" },
+              [] (const CommandLineOptions & o) { return o.showVersion; },
+              "-V is read" },
+
+            { "ld65", "version", { "CassoCli", "ld65", "p.o", "-t", "none", "--version" },
+              [] (const CommandLineOptions & o) { return o.showVersion; },
+              "--version is read" },
+        };
+    }
+
+
+
+
+    ////////////////////////////////////////////////////////////////////////////////
+    //
     //  Ca65Cases
     //
     //  The ca65 grammar's cases, apart from the others because one function
@@ -745,10 +864,12 @@ namespace CliSwitchCoverageTests
     {
         std::vector<SwitchCase>  cases = OtherCases();
         std::vector<SwitchCase>  ca65  = Ca65Cases();
+        std::vector<SwitchCase>  ld65  = Ld65Cases();
 
 
 
         cases.insert (cases.end(), ca65.begin(), ca65.end());
+        cases.insert (cases.end(), ld65.begin(), ld65.end());
 
         return cases;
     }
@@ -826,6 +947,16 @@ namespace CliSwitchCoverageTests
                 }
             }
         }
+        else if (mode == "ld65")
+        {
+            for (const CommandLineParser::Ld65Option & option : CommandLineParser::GetLd65Options())
+            {
+                names.insert (option.flag);
+                names.insert (option.name);
+            }
+
+            names.erase ("");
+        }
         else if (mode == "run")
         {
             for (const char * option : CommandLineParser::GetRunLongOptions())
@@ -861,7 +992,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "ca65", "run", "disk", "debug", "mcp" };
+    static const char *  kModes[] = { "as65", "merlin", "ca65", "ld65", "run", "disk", "debug", "mcp" };
 
 
 
@@ -896,6 +1027,7 @@ namespace CliSwitchCoverageTests
             Assert::IsTrue (GrammarSwitches ("as65").size()   >= 18, L"as65");
             Assert::IsTrue (GrammarSwitches ("merlin").size() >= 5,  L"merlin");
             Assert::IsTrue (GrammarSwitches ("ca65").size()   >= 40, L"ca65");
+            Assert::IsTrue (GrammarSwitches ("ld65").size()   >= 20, L"ld65");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
             Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");

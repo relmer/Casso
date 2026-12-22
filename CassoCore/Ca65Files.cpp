@@ -165,6 +165,34 @@ FileReadResult Ca65Files::Read (const std::string & name, bool isBinary, std::st
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  Ca65Files::DescribeSearch
+//
+//  The end of an error about an included file. The ca65 command is the one that
+//  searches the folders of the environment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string Ca65Files::DescribeSearch (const std::string & name) const
+{
+    bool         isSearched = m_context.options.ca65.writeObject && !IsAbsolute (name);
+    std::string  folders    = "the folder of the source";
+
+
+
+    for (const std::string & folder : m_context.options.includeFolders)
+    {
+        folders += ", " + folder;
+    }
+
+    return isSearched ? " (folders searched: " + folders + "; CC65_HOME sets the folder of a cc65 installation)" : std::string();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Ca65Files::Include
 //
 //  The included file is read after the macro that includes it ends, as in ca65.
@@ -200,7 +228,7 @@ void Ca65Files::Include()
     }
     else
     {
-        tokens.ReportHere (file.error);
+        tokens.ReportHere (file.error + DescribeSearch (tokens.Current().text));
         tokens.SkipToEndOfLine();
     }
 }

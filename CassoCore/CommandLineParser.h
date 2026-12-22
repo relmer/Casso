@@ -144,6 +144,13 @@ public:
         "    4  Out of memory, according to AS65\n"
         "    5  Assembled with warnings";
 
+    static constexpr const char *  kLinkExitStatusHelpText =
+        "    0  Linked successfully\n"
+        "    1  Bad command line\n"
+        "    2  Error opening an input file or writing an output file\n"
+        "    3  Error linking\n"
+        "    5  Linked with warnings";
+
     //  The same table with 4 told properly, which needs a number this library
     //  will not go and get for itself: the console executable asks the OS and
     //  passes the answer in. Zero means it could not find out, and the line
@@ -468,6 +475,18 @@ public:
 
     static std::span<const Ca65LongOption>  GetCa65LongOptions();
 
+    //  One option of the `ld65` grammar, without its dashes.
+    struct Ld65Option
+    {
+        const char    * flag;          // empty when it has a long form only
+        const char    * name;          // empty when it has a short form only
+        const char    * valueName;     // empty when the option has no value
+        FlagCategory    category;
+        const char    * description;
+    };
+
+    static std::span<const Ld65Option>  GetLd65Options();
+
     // One option that sends the object onto a disk, as data. The parser walks
     // these and the help is composed from them, so the tool cannot document an
     // option it does not take or take one it does not document.
@@ -696,9 +715,22 @@ private:
     static bool         TryReadCa65Option    (const std::string & arg, std::string & name, std::string & attached, bool & hasValue);
     static void         ApplyCa65Option      (const std::string & name, const std::string & value, CommandLineOptions & options);
     static void         RefuseCa65Value      (const std::string & name, const std::string & value, const char * advice, CommandLineOptions & options);
+    static void         ParseLd65Options     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseMcpOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+
+    static const Ld65Option *  MatchLd65Option        (const std::string & arg, std::string & attached);
+    static bool                IsLd65OptionMissing    (const std::string & arg);
+    static bool                IsLd65Symbol           (const std::string & text);
+    static bool                TryParseLd65Number     (const std::string & text, int32_t & value);
+    static void                ApplyLd65Option        (const std::string & name, const std::string & value, CommandLineOptions & options);
+    static void                ApplyLd65Config        (bool isTarget, const std::string & value, CommandLineOptions & options);
+    static void                ApplyLd65StartAddress  (const std::string & value, CommandLineOptions & options);
+    static void                ApplyLd65Define        (const std::string & text, CommandLineOptions & options);
+    static void                ApplyLd65ForcedImport  (const std::string & text, CommandLineOptions & options);
+    static void                RefuseLd65Option       (const std::string & arg, CommandLineOptions & options);
+    static void                RefuseLd65             (const std::string & problem, const std::string & advice, CommandLineOptions & options);
 
     static bool  RefuseCpuFlagWhereSelectedInSource (CommandLineOptions & options);
     static bool  RefuseSourceWithoutDialect         (CommandLineOptions & options);

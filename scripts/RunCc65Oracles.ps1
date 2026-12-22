@@ -136,7 +136,8 @@ function Build-Program {
         & $ld65 -C $LinkerConfig -o $program @objects *> $null
     }
 
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $program)) {
+    # CassoCli ld65 exits with 5 when it links with warnings.
+    if ($LASTEXITCODE -notin ($linkCasso ? @(0, 5) : @(0)) -or -not (Test-Path $program)) {
         return @{ Bytes = $null; Unsupported = $null }
     }
 

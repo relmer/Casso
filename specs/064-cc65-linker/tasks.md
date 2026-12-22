@@ -41,18 +41,18 @@
 
 **Independent Test**: `RunCc65Oracles.ps1` column "real ca65 + Casso ld65".
 
-- [ ] T019 [US2] Implement the configuration scanner and parser in `CassoCore/Cc65/Ld65ConfigScanner.cpp` and `Ld65ConfigParser.cpp`: `MEMORY`, `SEGMENTS`, `FILES`, `FORMATS`, `FEATURES`, `SYMBOLS`, `%O`, `%S`, expressions, comments; `o65` and `xex` formats are errors (research R-006)
-- [ ] T020 [P] [US2] Add `UnitTest/Ld65ConfigTests.cpp`: every attribute in data-model.md, and each error with its line
-- [ ] T021 [US2] Write Casso's built-in configurations in `CassoCore/Cc65/Configs/` with cc65's file titles, embed them, and select them by `-t` and by title (FR-011)
-- [ ] T022 [US2] Implement `CassoCore/Cc65/Cc65SearchPaths.cpp`: command-line folders, then the folder lists passed in for `CA65_INC`, `LD65_LIB`, `LD65_CFG`, `LD65_OBJ` and `CC65_HOME`; the modes read the environment (FR-016a, FR-016b)
-- [ ] T023 [US2] Implement symbol resolution in `CassoCore/Cc65/Ld65Linker.cpp`: imports to exports, address size checks, `SYMBOLS` entries, weak symbols, `--define`, `--force-import`; unresolved and duplicate errors list every module, and circular references between exports are errors (FR-014)
-- [ ] T024 [US2] Implement segment placement: load and run areas, `align`, `align_load`, `start`, `offset`, `fill`, `optional`, `define`, overflow errors with the area and the byte count
-- [ ] T025 [US2] Define the linker's symbols (`__NAME_LOAD__`, `__NAME_RUN__`, `__NAME_SIZE__`, memory area `START`, `SIZE`, `LAST`, `FILEOFFS`) and the condes tables
-- [ ] T026 [US2] Evaluate fragment expressions with range checks for each size and signedness, and link-time assertions
-- [ ] T027 [US2] Write `bin` output files in `CassoCore/Cc65/Ld65Outputs.cpp`, with fill between segments and several files from `FILES`
-- [ ] T028 [US2] Add the `ld65` grammar in `CassoCore/CommandLineParserLd65.cpp` and `CassoEmuCore/Cli/Ld65Mode.cpp`, with Casso's output options (contracts/cli.md); an ld65 option Casso does not honor is an error, and so is an output path equal to an input path
-- [ ] T029 [P] [US2] Add `UnitTest/Ld65LinkTests.cpp`: placement, symbols, errors, condes, assertions, with modules built in the tests
-- [ ] T030 [US2] Gate: real objects link to the real bytes with Casso's `ld65`, with cc65's configurations and with Casso's built-in ones (FR-011a)
+- [x] T019 [US2] Implement the configuration scanner and parser in `CassoCore/Cc65/Ld65ConfigScanner.cpp` and `Ld65ConfigParser.cpp`: `MEMORY`, `SEGMENTS`, `FILES`, `FORMATS`, `FEATURES`, `SYMBOLS`, `%O`, `%S`, expressions, comments; `o65` and `xex` formats are errors (research R-006)
+- [x] T020 [P] [US2] Add `UnitTest/Ld65ConfigTests.cpp`: every attribute in data-model.md, and each error with its line
+- [x] T021 [US2] Write Casso's built-in configurations in `CassoCore/Cc65/Configs/` with cc65's file titles, embed them, and select them by `-t` and by title (FR-011)
+- [x] T022 [US2] Implement `CassoCore/Cc65/Cc65SearchPaths.cpp`: command-line folders, then the folder lists passed in for `CA65_INC`, `LD65_LIB`, `LD65_CFG`, `LD65_OBJ` and `CC65_HOME`; the modes read the environment (FR-016a, FR-016b)
+- [x] T023 [US2] Implement symbol resolution in `CassoCore/Cc65/Ld65Linker.cpp`: imports to exports, address size checks, `SYMBOLS` entries, weak symbols, `--define`, `--force-import`; unresolved and duplicate errors list every module, and circular references between exports are errors (FR-014)
+- [x] T024 [US2] Implement segment placement: load and run areas, `align`, `align_load`, `start`, `offset`, `fill`, `optional`, `define`, overflow errors with the area and the byte count
+- [x] T025 [US2] Define the linker's symbols (`__NAME_LOAD__`, `__NAME_RUN__`, `__NAME_SIZE__`, memory area `START`, `SIZE`, `LAST`, `FILEOFFS`) and the condes tables
+- [x] T026 [US2] Evaluate fragment expressions with range checks for each size and signedness, and link-time assertions
+- [x] T027 [US2] Write `bin` output files in `CassoCore/Cc65/Ld65Outputs.cpp`, with fill between segments and several files from `FILES`
+- [x] T028 [US2] Add the `ld65` grammar in `CassoCore/CommandLineParserLd65.cpp` and `CassoEmuCore/Cli/Ld65Mode.cpp`, with Casso's output options (contracts/cli.md); an ld65 option Casso does not honor is an error, and so is an output path equal to an input path
+- [x] T029 [P] [US2] Add `UnitTest/Ld65LinkTests.cpp`: placement, symbols, errors, condes, assertions, with modules built in the tests
+- [x] T030 [US2] Gate: real objects link to the real bytes with Casso's `ld65`, with cc65's configurations and with Casso's built-in ones (FR-011a)
 
 ## Phase 5: User Story 3 - Link against a cc65 library (P2)
 
@@ -106,6 +106,7 @@
 - [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
 - [ ] T056 Read a file that a macro includes before the rest of the macro body, as ca65 does (`test/asm/listing/070-include-macro.s`), in `CassoCore/Ca65Files.cpp`
 - [ ] T057 Close the debug table differences in research R-016, or record why each one stays
+- [ ] T058 Report an error when directives give one symbol different address sizes, and match ca65's size after `.export name: abs` then `.export name`, in `CassoCore/Ca65Directives.cpp`
 
 ## Dependencies
 
