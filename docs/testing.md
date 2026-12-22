@@ -11,8 +11,20 @@ Everything below runs from the repository root in PowerShell 7.
 
 | Binary | Source | Contents | How to run |
 |---|---|---|---|
-| `UnitTest.dll` | `UnitTest/` | The unit suite. CI runs this one. | `.\scripts\RunTests.ps1 -Build` |
+| `UnitTest.dll` | `UnitTest/`, except `UnitTest/DebuggerTests/` | The unit suite. CI runs it. | `.\scripts\RunTests.ps1 -Build` |
+| `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs both DLLs |
 | `ScenarioTests.dll` | `ScenarioTests/` | System tests that boot real guests from fetched disks. Not run by CI. | `.\scripts\RunTests.ps1 -Build -Scenario` |
+
+The unit suite is two DLLs because a DLL has at most 65,535 exports, and
+`TEST_METHOD` exports three symbols per test. With every test in one DLL the
+link fails with LNK1189. `RunTests.ps1` runs both DLLs, applies `-Filter` to
+both, and prints one `Total:` line for the two. The results CSV has the tests
+of both DLLs.
+
+A new test source under `UnitTest/DebuggerTests/` goes in
+`DebuggerUnitTest.vcxproj`, and any other in `UnitTest.vcxproj`. A source with
+tests is in one project only. A helper source with no tests, such as
+`EmuTests/TestMachine.cpp`, is in both when both use it.
 
 ### `RunTests.ps1` switches
 
@@ -22,7 +34,7 @@ Everything below runs from the repository root in PowerShell 7.
 | `-Configuration Debug\|Release` | Which build to run. Default: Debug. |
 | `-Platform x64\|ARM64\|Auto` | Default: Auto, the host's architecture. |
 | `-Filter <text>` | Run matching tests only. See below. |
-| `-Scenario` | Run `ScenarioTests.dll` in place of `UnitTest.dll`. Fetches the stock disks first. |
+| `-Scenario` | Run `ScenarioTests.dll` in place of the unit test DLLs. Fetches the stock disks first. |
 | `-Sanitize` | Run the AddressSanitizer build. x64 only. Combine with `-Build`. |
 | `-AllowStale` | Run a test assembly that is older than its sources. |
 | `-NormalPriority` | Run at normal process priority. The default is below normal. |
@@ -55,7 +67,7 @@ full suite before a merge.
 |---|---|
 | `UnitTest/` (top level) | CPU, assembler, command line, Applesoft tokenizer, text codecs |
 | `UnitTest/EmuTests/` | The emulated machine: devices, disk, video, history, reverse execution |
-| `UnitTest/DebuggerTests/` | The debugger |
+| `UnitTest/DebuggerTests/` | The debugger. Builds into `DebuggerUnitTest.dll`. |
 | `UnitTest/Dxui/` | The Dxui controls, with mock painter, text renderer and theme |
 | `UnitTest/UiTests/` | The shell and its windows |
 | `UnitTest/CassoExplorer/` | Casso Explorer |
@@ -121,9 +133,9 @@ history picture: first 7.57 ms (builds the scratch machine), then 0.328 ms each;
 ### What CI runs
 
 `.github/workflows/ci.yml` runs the style gate over the tree, builds, fetches
-the fixture ROMs, runs `UnitTest.dll` through `vstest.console.exe`, checks that
-the demo disks match their sources, and checks that the test run left the
-working tree as it was. The scenario suite, the AddressSanitizer builds and the
+the fixture ROMs, runs `UnitTest.dll` and `DebuggerUnitTest.dll` through
+`vstest.console.exe`, checks that the demo disks match their sources, and
+checks that the test run left the working tree as it was. The scenario suite, the AddressSanitizer builds and the
 full Harte depth are local runs.
 
 ### From VS Code
@@ -140,8 +152,8 @@ The `Run Tests` tasks do not build. The `Build + Test Debug (current arch)` and
 ```
 
 `RunTests.ps1` does not build unless you pass `-Build`, and it refuses to run
-when the test assembly is older than the newest source that compiles into it.
-That guard exists because a bare run against a stale `UnitTest.dll` reports a
+when a test assembly is older than the newest source that compiles into it.
+That guard exists because a bare run against a stale test DLL reports a
 confident green, which has bitten this project before.
 
 Debug and Release do **not** run the same tests, and Release is not a
@@ -232,8 +244,8 @@ or a disk read back through the writer's own understanding, agrees with
 itself perfectly while being wrong; the guest is the oracle that cannot.
 
 They live in a **separate binary** rather than behind a category or filter,
-so they structurally cannot run in the unit suite by accident: CI names
-`UnitTest.dll` only, and `RunTests.ps1 -Scenario` is the one deliberate way
+so they structurally cannot run in the unit suite by accident: CI runs
+the unit test DLLs only, and `RunTests.ps1 -Scenario` is the one deliberate way
 to run them. A case that cannot reach the master FAILS rather than skipping,
 because a guest-visible gate that never started a guest has checked nothing.
 
@@ -276,8 +288,8 @@ flavor is a build property, `CassoSanitize=Address` in `Directory.Build.props`,
 not a solution configuration, and it builds into `x64\DebugAsan\` or
 `x64\ReleaseAsan\` so its objects never mix with the plain build's. It builds
 the whole solution, because the suite runs `Casso.exe` and `CassoCli.exe`
-beside `UnitTest.dll`. MeshCreator is left uninstrumented: it runs during the
-build, and instrumented it locks the sanitizer runtime while `UnitTest` copies
+beside the test DLLs. MeshCreator is left uninstrumented: it runs during the
+build, and instrumented it locks the sanitizer runtime while the test projects copy
 it into the same folder.
 
 **What it catches.** A read or write of freed memory (use-after-free), and a

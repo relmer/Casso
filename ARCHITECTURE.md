@@ -32,14 +32,14 @@ see [`specs/004-apple-iie-fidelity/iie-audit.md`](specs/004-apple-iie-fidelity/i
 
 ## 1. Projects and layering
 
-Eight projects in `Casso.sln`. Three static libraries hold all of the code; the
+The main projects in `Casso.sln`. Three static libraries have all of the code; the
 two executables have none of their own, and the rest are tests and a build
 tool:
 ```mermaid
 flowchart TD
     Casso["<b>Casso.exe</b><br/>the emulator<br/>no code: links CassoEmuCore.lib,<br/>adds resources"]
     Cli["<b>CassoCli.exe</b><br/>assembler, disk tool, run<br/>no code: links CassoEmuCore.lib"]
-    UT["<b>UnitTest.dll</b>"]
+    UT["<b>UnitTest.dll</b><br/><b>DebuggerUnitTest.dll</b>"]
     ST["<b>ScenarioTests.dll</b><br/>boots real software"]
     Mesh["<b>MeshCreator.exe</b><br/>bakes the desk-scene meshes at build time"]
 
@@ -71,6 +71,7 @@ flowchart TD
 | **Casso** | `Casso.exe` | no code: links `CassoEmuCore.lib` and adds the resources |
 | **CassoCli** | `CassoCli.exe` | no code: links `CassoEmuCore.lib` for the assembler, disk tool and `run` |
 | **UnitTest** | `UnitTest.dll` | MS Native CppUnitTest; links all three libraries |
+| **DebuggerUnitTest** | `DebuggerUnitTest.dll` | the debugger tests in `UnitTest/DebuggerTests/`; links all three libraries |
 | **ScenarioTests** | `ScenarioTests.dll` | boots real software and checks its guest-visible results |
 | **MeshCreator** | `MeshCreator.exe` | bakes the desk scene's OBJ models into the blobs the emulator loads; runs at build time |
 

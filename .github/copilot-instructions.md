@@ -3,13 +3,14 @@
 ## Project Overview
 
 Casso is a 6502 CPU emulator, assembler, and Apple II platform emulator in C++.
-The solution has five projects:
+The main projects in the solution:
 
 - **CassoCore**: Static library containing CPU logic, assembler, parser, opcode table
 - **CassoEmuCore**: Static library containing Apple II devices, video modes, audio generator
 - **Casso**: Win32 GUI application (Apple II emulator, links CassoCore and CassoEmuCore)
 - **CassoCli**: Console application (AS65-compatible assembler CLI, links CassoCore)
 - **UnitTest**: DynamicLibrary (Microsoft Native CppUnitTest, links CassoCore and CassoEmuCore)
+- **DebuggerUnitTest**: DynamicLibrary with the debugger tests, built from the sources under `UnitTest/DebuggerTests/`
 
 ### Architecture: Thin Exe, Rich Testable Core (NON-NEGOTIABLE)
 
@@ -529,6 +530,13 @@ void Function2()
 - Tests use a `TestCpu` subclass (in `TestHelpers.h`) that exposes `Cpu`'s protected members
 - No production code changes needed for testing
 - Test files are organized per module: `CpuInitializationTests.cpp`, `CpuOperationTests.cpp`, `AddressingModeTests.cpp`
+- **Debugger tests under `UnitTest/DebuggerTests/` build into
+  `DebuggerUnitTest.dll`**, from `DebuggerUnitTest/DebuggerUnitTest.vcxproj`.
+  Every other unit test builds into `UnitTest.dll`. A DLL has at most 65,535
+  exports and `TEST_METHOD` exports three symbols per test, so one DLL with
+  every test fails to link (LNK1189). Add a new `.cpp` with tests to exactly
+  one of the two projects. A helper `.cpp` with no tests goes in each project
+  that uses it. `RunTests.ps1` runs both DLLs and prints one total.
 
 ### Test Isolation
 - Tests must be **deterministic** and **repeatable**
@@ -856,7 +864,7 @@ the pre-merge gate.
   - `CassoEmuCore/Devices/Disk2Controller` -- the drive and its sequencer
   - `CassoCore/ApplesoftTokenizer` -- the bytes Applesoft itself would store
 - **The scenario suite is not run by CI and nothing else triggers it**, which
-  is the whole reason this rule exists. CI runs `UnitTest.dll` only, and no
+  is the whole reason this rule exists. CI runs the unit test DLLs only, and no
   task or hook invokes the scenario binary. Six cases once sat in the unit
   suite logging SKIPPED and returning, which the runner reported as passes:
   they announced success while checking nothing, on every machine without the
