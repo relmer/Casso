@@ -1228,6 +1228,9 @@
     <ClCompile Include="BlockDeviceTests\DefaultCardsTests.cpp" />
     <ClCompile Include="EmuTests\Apple2cPlusDeviceTests.cpp" />
     <ClCompile Include="EmuTests\NoSlotClockTests.cpp" />
+    <ClCompile Include="EmuTests\MemoryExpansionCardTests.cpp" />
+    <ClCompile Include="EmuTests\MemoryExpansionFirmwareTests.cpp" />
+    <ClCompile Include="EmuTests\ThunderClockCardTests.cpp" />
     <ClCompile Include="EmuTests\CxxxRomRouterClockTests.cpp" />
     <ClCompile Include="EmuTests\CassoNscInstallerTests.cpp" />
     <ClCompile Include="Audio\DeviceAudioSourceTests.cpp" />
