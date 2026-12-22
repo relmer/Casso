@@ -50,6 +50,8 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Erase the written stretch from the data a half track to either side of a
   disk write, as a real drive's head does.
+- Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
+  hard disk firmware.
 
 #### Casso Explorer
 
