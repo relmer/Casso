@@ -41,7 +41,7 @@ Entries before versioning was introduced use dates only.
 
 #### Casso Explorer
 
-- GH #204: Capture plain 13-sector disks over CassoLink with far fewer reads.
+- GH #204: Capture plain 13-sector disks, and disks Casso formatted, over CassoLink with far fewer reads.
 
 ### Fixed
 
