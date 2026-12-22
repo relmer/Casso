@@ -9,6 +9,7 @@
 #include "GuestSession.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
+#include "TextScreenScraper.h"
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkProgram.h"
@@ -20,6 +21,7 @@
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/Win32HostNetwork.h"
 #include "Seams/Win32TcpStream.h"
+#include "Shell/FloppyTurboGovernor.h"
 
 
 
@@ -34,6 +36,9 @@
 //  as fast as the PC allows, or, when paced, a video frame at a time at 60
 //  frames a second, as Casso's Normal speed does. It is paced once the link
 //  is ready, and before that when isStartPaced is set.
+//
+//  An Uthernet II needs a volume: only a machine built with one has Winsock
+//  as its card's network.
 //
 //  Over a serial port, the machine is booted to DOS 3.3 with the fixture in
 //  drive 2 and IN#2 typed, and the session bootstraps the program. Over an
@@ -63,6 +68,7 @@ struct FastGuestRig
     static constexpr int       kHardDiskSlot    = 7;
     static constexpr DWORD     kDefaultGapMs    = 150;
     static constexpr DWORD     kBootstrapMs     = 5 * 60 * 1000;
+    static constexpr DWORD     kUthernetMs      = 60 * 1000;
     static constexpr DWORD     kOperationMs     = 5 * 60 * 1000;
     static constexpr DWORD     kAcceptMs        = 200;
 
@@ -82,6 +88,39 @@ struct FastGuestRig
         std::vector<Byte>    volume;
         std::vector<Byte>    disk;
         bool                 isStartPaced  = false;   // paced until the link is ready
+        bool                 hasFastFloppy = false;   // Maximum speed while a floppy is accessed, as with Casso's fast floppies
+    };
+
+    //  A write the PC makes to the line: its length, its first bytes, the
+    //  machine's cycles, and the PC's time.
+    struct LineWrite
+    {
+        size_t             count  = 0;
+        std::vector<Byte>  head;
+        uint64_t           cycles = 0;
+        ULONGLONG          ms     = 0;
+    };
+
+    struct WriteLog
+    {
+        static constexpr size_t  kHeadBytes = 8;
+
+        std::mutex              lock;
+        std::vector<LineWrite>  writes;
+
+        void  Add (const Byte * data, size_t count, uint64_t cycles)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            writes.push_back (LineWrite { count, std::vector<Byte> (data, data + std::min (count, kHeadBytes)), cycles, GetTickCount64() });
+        }
+
+        std::vector<LineWrite>  GetWrites()
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return writes;
+        }
     };
 
     //  The PC's pauses, set once the bootstrap is done.
@@ -98,7 +137,9 @@ struct FastGuestRig
     {
         std::shared_ptr<Win32TcpStream>  inner;
         std::shared_ptr<Delays>          delays;
+        std::shared_ptr<WriteLog>        log;
         std::function<void (uint64_t)>   awaitMachine;
+        std::function<uint64_t()>        getCycles;
         bool                             wasRead   = false;
         bool                             closesTcp = false;
 
@@ -117,6 +158,7 @@ struct FastGuestRig
             }
 
             wasRead = false;
+            log->Add (data, count, getCycles());
 
             if (splitMs == 0 || half == 0)
             {
@@ -170,7 +212,12 @@ struct FastGuestRig
     {
         std::shared_ptr<Win32TcpStream>  client;
         std::shared_ptr<Delays>          delays  = std::make_shared<Delays>();
+        std::shared_ptr<WriteLog>        log     = std::make_shared<WriteLog>();
         std::function<void (uint64_t)>   awaitMachine;
+        std::function<uint64_t()>        getCycles;
+        std::atomic<int>                 attempts    { 0 };
+        std::atomic<int>                 connections { 0 };
+        std::atomic<HRESULT>             lastResult  { S_OK };
 
         HRESULT  ListComPorts (std::vector<std::wstring> & outPorts) override                     { outPorts = { L"COM9" }; return S_OK; }
         HRESULT  ListenTcp    (uint16_t, LinkTransport, std::unique_ptr<IByteStream> &) override  { return E_NOTIMPL; }
@@ -184,13 +231,18 @@ struct FastGuestRig
 
             line->inner        = std::make_shared<Win32TcpStream>();
             line->delays       = delays;
+            line->log          = log;
             line->awaitMachine = awaitMachine;
+            line->getCycles    = getCycles;
             line->closesTcp    = true;
 
-            hr = line->inner->Connect (host, port);
+            hr         = line->inner->Connect (host, port);
+            lastResult = hr;
+            attempts++;
 
             if (SUCCEEDED (hr))
             {
+                connections++;
                 outStream = std::move (line);
             }
 
@@ -205,7 +257,9 @@ struct FastGuestRig
 
             line->inner        = client;
             line->delays       = delays;
+            line->log          = log;
             line->awaitMachine = awaitMachine;
+            line->getCycles    = getCycles;
             outStream          = std::move (line);
             return S_OK;
         }
@@ -243,23 +297,25 @@ struct FastGuestRig
         double       speed  = 0.0;
     };
 
-    std::string                        machineId;
-    Options                            options;
-    FakeDiskFileIo                     machineIo;
-    Win32HostNetwork                   network;
-    std::unique_ptr<TestMachine>       owned;
-    TestMachine                      & machine;
-    std::shared_ptr<Win32TcpStream>    machineEnd;
-    HostStreams                        streams;
-    InMemoryCassoLinkFolder            folder;
-    FakeDiskFileIo                     fileIo;
-    ThroughputSink                     sink;
-    std::unique_ptr<CassoLinkSession>  session;
-    std::jthread                       runner;
-    std::atomic<uint64_t>              cycles     { 0 };
-    std::atomic<bool>                  isPacing   { false };
-    ULONGLONG                          startedMs  = 0;
-    std::vector<Step>                  steps;
+    std::string                          machineId;
+    Options                              options;
+    FakeDiskFileIo                       machineIo;
+    Win32HostNetwork                     network;
+    std::unique_ptr<TestMachine>         owned;
+    TestMachine                        & machine;
+    std::shared_ptr<Win32TcpStream>      machineEnd;
+    HostStreams                          streams;
+    InMemoryCassoLinkFolder              folder;
+    FakeDiskFileIo                       fileIo;
+    ThroughputSink                       sink;
+    std::unique_ptr<CassoLinkSession>    session;
+    std::jthread                         runner;
+    std::atomic<uint64_t>                cycles      { 0 };
+    std::atomic<uint64_t>                turboCycles { 0 };
+    std::atomic<bool>                    isPacing    { false };
+    FloppyTurboGovernor                  turbo;
+    ULONGLONG                            startedMs   = 0;
+    std::vector<Step>                    steps;
 
     explicit FastGuestRig (Options withOptions)
         : machineId (withOptions.machineId),
@@ -269,6 +325,7 @@ struct FastGuestRig
     {
         isPacing             = options.isStartPaced;
         streams.awaitMachine = [this] (uint64_t microseconds) { AwaitCycles (microseconds); };
+        streams.getCycles    = [this] () { return cycles.load(); };
 
         machine.SetVideoTiming (std::make_unique<VideoTiming>());
         machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
@@ -474,6 +531,7 @@ struct FastGuestRig
         CassoLinkSettings  settings;
         LinkShimOptions    shim;
         std::vector<Byte>  boot;
+        bool               isReady = false;
 
 
 
@@ -491,11 +549,12 @@ struct FastGuestRig
         session            = std::make_unique<CassoLinkSession> (streams, folder, fileIo, sink);
 
         AssertSucceeded (session->Start (settings));
-        Assert::IsTrue (sink.WaitForState (LinkState::Ready, kBootstrapMs), Widen ("the link over the Uthernet II is ready").c_str());
+        isReady = sink.WaitForState (LinkState::Ready, kUthernetMs);
 
         //  The session is idle, so the program isn't reading the disk.
         runner.request_stop();
         runner.join();
+        Assert::IsTrue (isReady, Widen ("the link over the Uthernet II is ready. " + DescribeLink()).c_str());
         MountDisk();
         StartMachine();
     }
@@ -552,7 +611,7 @@ struct FastGuestRig
             machine.RunCycles (kSliceCycles);
             cycles.fetch_add (kSliceCycles, std::memory_order_relaxed);
 
-            if (!isPacing.load (std::memory_order_relaxed))
+            if (!isPacing.load (std::memory_order_relaxed) || (options.hasFastFloppy && IsFloppyTurbo()))
             {
                 continue;
             }
@@ -570,6 +629,25 @@ struct FastGuestRig
         }
 
         CloseHandle (timer);
+    }
+
+    //  Whether the next slice runs at Maximum speed for a floppy access, by
+    //  the test EmulatorShell::ApplyLoadTurbo makes after each slice. The
+    //  cycles of each such slice are counted.
+    bool  IsFloppyTurbo()
+    {
+        MachineRefs  & refs        = machine.GetRefs();
+        uint64_t       now         = *machine.GetCpu()->GetCycleCounterPtr();
+        bool           hadActivity = FloppyTurboGovernor::ConsumeActivity (refs.diskControllers, refs.floppy35Drives);
+        bool           isTurbo     = false;
+
+
+
+        turbo.Observe (hadActivity, now);
+        isTurbo = turbo.ShouldRunAtMaximum (true, now, (double) machine.GetConfig().clockSpeed);
+
+        turboCycles.fetch_add (isTurbo ? kSliceCycles : 0, std::memory_order_relaxed);
+        return isTurbo;
     }
 
     //  Waits until the machine has run for `microseconds` of its time.
@@ -644,6 +722,22 @@ struct FastGuestRig
 
             out << text;
         }
+    }
+
+    //  The PC's connections and writes, and the machine's text screen.
+    std::string  DescribeLink()
+    {
+        std::string  text = std::format ("{} connections in {} attempts, the last {:08X}, {} writes, {} cycles",
+                                         streams.connections.load(), streams.attempts.load(), (uint32_t) streams.lastResult.load(), streams.log->GetWrites().size(), cycles.load());
+
+
+
+        for (const std::string & row : TextScreenScraper::Scrape (machine))
+        {
+            text += (row.find_first_not_of (' ') == std::string::npos) ? std::string() : "\n" + row;
+        }
+
+        return text;
     }
 
     static std::vector<Byte>  ReadFixture()

@@ -76,13 +76,35 @@ the shim at once; no heartbeat or escaping goes to the shim. The program sets
 The fast-guest scenario loads the program at 41 to 102 times speed with a prompt
 PC. Task T012 confirms that each page loads on the first attempt at full speed.
 
+**Observed** (task T012) in `OnDemand_FastGuest_LoadsEachPageOnce_*`, which log
+each write to the line: all 48 pages load on the first attempt, one write a
+page. Over two runs the machine ran at 95 to 131 times its real speed on a
+//e and a //c, 95 on a //c Plus, and 75 on a //e over an Uthernet II. `CassoLinkHost::SendPacket`
+and `CassoLinkHost::LoadImageOnce` already pass a whole packet to one
+`IByteStream::Write`. The host change is to escape into the same buffer, and to
+set `TCP_NODELAY`.
+
 ## R5: Fast floppies during a Full Send
 
-**Finding**: `FloppyTurboGovernor` reports a floppy active when the data latch
-was touched in the last tenth of a second of cycles, and
-`EmulatorShell::ApplyLoadTurbo` then sets Maximum. A Full Send touches the
-latch continuously, so it runs at Maximum. Task T013 measures the guest's
-speed during a Full Send to confirm.
+**Finding** (task T013): a Full Send runs at Maximum for about half of its
+cycles, not throughout. `FloppyTurboGovernor` reports a floppy active when the
+data latch was accessed in the last tenth of a second of the machine's time, and
+`EmulatorShell::ApplyLoadTurbo` then sets Maximum. Sending a track over the line
+takes longer than that and doesn't access the latch, so the machine goes back to
+Normal speed until the next track is read.
+
+**Observed** in `OnDemand_NormalGuest_FullSendSpeed_*`: a Casso //e at Normal
+speed over serial at 115,200 baud, both 5.25 drives sent, with the governor
+applied after each slice as `ApplyLoadTurbo` does.
+
+| Fast floppies | Time | Speed | Cycles at Maximum |
+|---|---|---|---|
+| On | 31.3 s | 2.03 times real time | 51% |
+| Off | 63.1 s | 1.00 times real time | 0% |
+
+**Consequence**: the machine's speed changes several times a second during a
+Full Send, by a factor of up to about 100. The silence measure (R2) must follow each change,
+and a heartbeat gap measured at one speed is applied to a wait at the other.
 
 ## R6: `$C0E0` accesses to slow accelerators
 
@@ -112,25 +134,75 @@ ahead of any change to the protocol or the program.
 
 ## R9: The //c Plus accelerator
 
-**Finding** (Apple IIc Technical Reference, 2nd ed.): any access to the I/O of
+**Problem** (Apple IIc Technical Reference, 2nd ed.): any access to the I/O of
 port 1, 2, 5, or 6 (`$C0nx`) drops the accelerator to 1.023 MHz for about
 50 ms. The program polls the serial port's status register throughout a wait
 and a transfer, so it would never run fast.
 
-**Decision**: At startup the program calls Read Accelerator (`$C7C7`, command
-`$05`), saves the control word, sets the serial port's speed bit in it, and
-calls Write Accelerator (command `$06`). Bits 0-6 of the low byte are ports 1 to
-7, and 1 is fast. The saved word is restored at exit. Port 6 stays at its
-default, so drive access slows the machine automatically for 50 ms. The
-cycle-counted loops also set 1 MHz explicitly.
+**Decision**:
 
-**Open**: no real //c Plus is available, so the check is made in emulation,
-on Casso's //c Plus and on MAME's. The question is whether the per-port bits can be
-changed only through `$C7C7`. Today's code turns the accelerator on and off by
-writing `$C05A` and `$C05B` directly, in both the shim and `gsrestore`. The
-check also covers whether those direct writes change the control word that Read
-Accelerator returns, and which write sets 1 MHz around a cycle-counted loop
-(tasks T009 and T010).
+- **Startup**: call Read Accelerator (`$C7C7`, command `$05`) and store the
+  control word. Clear the serial port's bit in its low byte, set bits 5 and 6
+  (the default for ports 5 and 6), and call Write Accelerator (command `$06`).
+  Then write `$C05F`.
+- **Around each cycle-counted loop**: read `$C0D0`, which sets 1 MHz for about
+  50 ms. The disk loops access port 6 the whole time, so each access starts
+  another 50 ms. `delayms` and the tone read `$C0D0` on each round. Nothing has
+  to be undone when a Cancel or a resync ends a loop early. `$C0D0` is slot 5's
+  I/O on other machines, so the read is made on a //c Plus alone.
+- **Exit**: call Write Accelerator with the stored word. When bit 7 of `SHIMGS`
+  indicates that the accelerator was off, turn it off with the `$C05A` write, as
+  Write Accelerator turns it on.
+- **Load program**: call Write Accelerator with the stored word, then set 1 MHz
+  with the `$C05A` write.
+
+**Observed** in `CassoLinkAcceleratorTests`, on Casso's //c Plus and on MAME's
+`apple2cp` with the same guest program. The link program is in memory and the
+guest's stack is the link program's. The results are the same on both, except
+where one is specified:
+
+| Control word | Access in the loop | Speed |
+|---|---|---|
+| The ROM's, `$0067` | none | 3.99 MHz |
+| The ROM's, `$0067` | port 1, 2, or 6 | 1.02 MHz |
+| Port 2's bit clear, `$0063` | none, or port 2 | 3.99 MHz |
+| Port 2's bit clear, `$0063` | port 1 or 6 | 1.02 MHz |
+| Port 1's bit clear, `$0065` | port 1 | 3.99 MHz |
+| Port 1's bit clear, `$0065` | port 2 | 1.02 MHz |
+| `$0067` written back | port 2 | 1.02 MHz |
+
+- The `$C05A` and `$C05B` writes turn the accelerator off and on, and Read
+  Accelerator returns the same word after each. Port 2's I/O runs fast after
+  the accelerator is turned on again.
+- A read of `$C0D0` sets 1 MHz for about 52 ms, and the word doesn't change.
+- Both calls work with the program in place. Of the memory below `$C000`, other
+  than the stack below its pointer, only `$00` changes. It is 0 afterward. The
+  program uses `$00` only as the operand of a timed `bit`.
+- Write Accelerator takes 0.18 ms and returns 0 in A.
+- On MAME, double high resolution is on after Write Accelerator, so the program
+  writes `$C05F`. On Casso, `$C07F` reads the same before and after.
+- The ROM's Wait (`$FCA8`) runs four times too fast with port 1's bit clear, and
+  correctly with port 2's. The program and its modules don't call it.
+
+**Read in the ROM 05 listing**, and then confirmed by the table:
+
+- A set bit makes a port **slow**, and bit 0 is the speaker: bits 1 to 7 are
+  ports 1 to 7. Table H-1 of the manual has the opposite sense and starts at port
+  1. The bit to clear is `1 << port`: `$04` for port 2, `$02` for port 1.
+- Write Accelerator takes the control word itself on the stack, high byte
+  first. In Appendix H the parameter is a pointer.
+- Each call unlocks and locks the accelerator, so neither needs the Unlock or
+  Lock command.
+- Read Accelerator returns a copy that the firmware stores. It doesn't read the
+  accelerator's registers, which can't be read.
+
+**From the manual alone**: the main ROM must be selected at the call, and
+`$C0D0` is the address for a temporary slowdown. No real //c Plus is available,
+so nothing here is checked on one.
+
+**Not chosen**: the `$C05A` and `$C05B` writes around each loop. They also set
+the speed without a change to the word. They need the unlock sequence each time, and a loop
+ended early would need the accelerator turned on again.
 
 ## R10: Resync, late replies, and resends
 
@@ -211,3 +283,57 @@ machine is at 1 MHz whenever a 5.25 drive motor is on (R3), so the rate could
 apply to block transfers alone. Task T083 is the trial. SC-003 has a 230,400
 row for a IIgs in its "after" column only if the trial succeeds and the owner
 approves the change.
+
+## R14: Space for the program
+
+**Finding** (task T011): the new reader, silence measure, keys, and speed control
+don't fit below `PAGEBUF` at `$3800` in most builds. A draft of them was
+assembled against `Program.s` with the assembler `LinkProgram::Assemble` uses.
+The draft was not run. "Left" is the bytes from the end to `$3800`.
+
+| Build | Faults | Today's end | Draft's end | Left | Without Measure track | Left |
+|---|---|---|---|---|---|---|
+| Serial | off | `$370B` | `$389D` | -157 | `$36B9` | 327 |
+| W5100 | off | `$3772` | `$3900` | -256 | `$371C` | 228 |
+| Cassette | off | `$35BF` | `$35C5` | 571 | `$33EA` | 1046 |
+| Network | off | `$35FF` | `$377B` | 133 | `$3597` | 617 |
+| Serial | on | `$37E9` | `$3998` | -408 | `$37B4` | 76 |
+| W5100 | on | `$37E7` | `$3972` | -370 | `$378E` | 114 |
+| Cassette | on | `$36D6` | `$36DC` | 292 | `$3501` | 767 |
+| Network | on | `$368E` | `$3807` | -7 | `$3623` | 477 |
+
+The cassette build uses its timed reader, so it barely changes.
+
+**Decision**: move Measure track (`domeasure`, `sendmeasure`, and `msfind`) to a
+module. Every build then fits. The module is 436 bytes and has no buffers.
+Measure track is used for a copy to a WOZ image, once for each track,
+and a track read overwrites the module area, so the PC loads the module
+again for each track. That is about 45 ms a track at 115,200 baud and half a
+second at 9,600. Time drive stays in the program.
+
+**In reserve**: the code that runs once at startup (the table builder,
+`selfcrc`, `readid`, `readslots`, `probe`, `prdrive`, and `lccheck`) is about 480
+bytes. Up to 256 of them can go at `$3800`, as `PAGEBUF` isn't used until after
+startup. The image then ends below `ZPSAVE` at `$3900`, with no change to the
+shim. The serial build with faults has the least room, so this is the next step
+if the final code is larger than the draft.
+
+**The other modules** get smaller. Bytes on a serial link: block 3,161 to 3,132,
+raw write 858 to 843, 13-sector 826 to 809. Capture (1,313) and Sider (483) don't
+read packets. `slow` and `fast` calls around the loops of Capture, raw write,
+and 13-sector add 6 bytes each. The module area is 16 KB, so space there isn't
+a limit.
+
+**Found while drafting**:
+
+- `lostlog` puts its text in `PKTBUF`. At five silences in the middle of a write,
+  `PKTBUF` has the request's sector list, and the wait doesn't end there. The
+  write would continue with the text as its list of sectors. The line must be
+  drawn from its place in the program.
+- `showpc`, called in the middle of a packet, changes `ptr`, `scr`, `tmp`, and
+  `tmp2`, which the packet readers use. They must be saved around it.
+- The silence can be measured with addition alone. A count of whole gaps, compared with 20
+  and with 100, does it in the time of a poll round. On a gap longer than the
+  measure, the measure is doubled at each heartbeat until it fits.
+- `sendkey` uses `savex` and, on a 6551, `tmo`, so a key is sent only between
+  packets.

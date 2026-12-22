@@ -202,6 +202,7 @@
     <ClCompile Include="LargeVolumeTests.cpp" />
     <ClCompile Include="CollectionScaleTests.cpp" />
     <ClCompile Include="CassoLinkFastGuestTests.cpp" />
+    <ClCompile Include="CassoLinkAcceleratorTests.cpp" />
     <ClCompile Include="CassoLinkThroughputTests.cpp" />
     <ClCompile Include="CassoLinkBlockTests.cpp" />
     <ClCompile Include="CassoLinkAppleIIITests.cpp" />

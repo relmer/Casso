@@ -83,9 +83,16 @@ program.
   - IIgs: bit 7 of `$C036` alone is changed, and `gsrestore` restores it at exit.
     `gsfast` and `gsslow1` in `Block.s` are removed.
   - //c Plus: the control word is read, saved, and written through `$C7C7` with
-    the serial port's bit set, and restored at exit. Port 6 stays at its default.
+    the serial port's bit clear, as a set bit makes a port slow, and restored at
+    exit. Port 6 stays at its default. A read of `$C0D0` sets 1 MHz around a
+    loop, and on each round of `delayms` and the tone (R9).
   - Load program restores the control word and sets 1 MHz before the jump to
     the shim.
+- **Space** (R14): Measure track (`domeasure`, `sendmeasure`, and `msfind`) moves
+  from `Program.s` to a new module, `Modules/Measure.s`, which the PC loads with
+  `CassoLinkHost::EnsureModule` before each `MeasureTrack`. It moves before the
+  new reader goes in. If a build doesn't fit after that, startup code moves to
+  `$3800`, under `PAGEBUF`.
 - **Wait for key**: "Key with 0 each second" stays poll counted; its exact
   length doesn't matter.
 - **Cassette build**: its reader, timed Ready, and Cancel packet stay, selected
@@ -150,8 +157,8 @@ scripts/LinkThroughput.ps1
 ## Risks
 
 - Program space: the program must end below `PAGEBUF` at `$3800` in every build,
-  and it is nearly full. The size is checked early, and what doesn't fit moves to
-  a module or the overlay area (`MemoryMap.md`).
+  and it is nearly full. A draft of the new code fits in every build once
+  Measure track is a module (R14).
 - The 6551 buffer: heartbeats run only while the next packet is the PC's to send
   (contract). A request can follow a heartbeat directly, so the program's work
   on a heartbeat must fit in one byte time at 115,200 baud. The exception is
@@ -163,9 +170,9 @@ scripts/LinkThroughput.ps1
   damaged packet. The PC sends resync again after a second.
 - Old programs: the PC must recognize a timed Ready from version 126 or
   earlier and load the program (FR-013).
-- //c Plus: the serial port's speed bit depends on the `$C7C7` firmware, and the
+- //c Plus: the serial port's bit depends on the `$C7C7` firmware, and
   no real //c Plus is available to confirm it, so it is checked in emulation
-  (R9). Without the bit, the program runs
+  (R9). With the bit set, the program runs
   at 1.023 MHz, as fast as today.
 - Startup at the fast speed before every loop has its explicit 1 MHz would break
   disk writes, so both changes go in together.
