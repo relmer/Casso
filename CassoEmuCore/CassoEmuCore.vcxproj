@@ -299,6 +299,7 @@
     <ClCompile Include="CassoLink\CassoLinkHostBlocks.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostModules.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostProgram.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkHostStream.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostTextForm.cpp" />
     <ClCompile Include="CassoLink\CassoLinkPacketText.cpp" />
     <ClCompile Include="CassoLink\Host\BlockStrideTuner.cpp" />

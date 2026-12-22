@@ -214,6 +214,7 @@ HRESULT CassoLinkHost::ReadPacket (DWORD timeoutMs, CassoLinkPacket & outPacket)
         if (complete)
         {
             m_lastPacketMs = m_stream->GetTickMs();
+            UpdateStreamRules (outPacket);
             TraceReceived (outPacket);
         }
 
@@ -238,11 +239,15 @@ Error:
 //
 //  CassoLinkHost::Send
 //
+//  One write for the whole of `bytes`, which are escaped under the stream
+//  rules, and then put in the text form for a card that uses it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
 {
     std::lock_guard<std::mutex>  lock (m_sendLock);
+    std::vector<Byte>            escaped;
     std::vector<Byte>            text;
 
 
@@ -253,6 +258,12 @@ HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
     {
         m_pendingReply.insert (m_pendingReply.end(), bytes.begin(), bytes.end());
         return S_OK;
+    }
+
+    if (m_streamRules)
+    {
+        CassoLinkCodec::EscapeStream (bytes, escaped);
+        bytes = escaped;
     }
 
     if (m_textForm)
@@ -1496,11 +1507,7 @@ Error:
 void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
 {
     Byte      flags = (Byte) (LinkProgram::kW5100ReadyFlag | LinkProgram::kCassetteReadyFlag | LinkProgram::kSosReadyFlag);
-    LinkChip  chip  = (packet.payload[2] & LinkProgram::kNetworkReadyFlags) == LinkProgram::kNetworkReadyFlags ? LinkChip::Network
-                    : (packet.payload[2] & LinkProgram::kW5100ReadyFlag) != 0    ? LinkChip::W5100
-                    : (packet.payload[2] & LinkProgram::kCassetteReadyFlag) != 0 ? LinkChip::Cassette
-                    : (packet.payload[2] & LinkProgram::kSosReadyFlag) != 0      ? LinkChip::Sos
-                                                                                 : LinkChip::Acia;
+    LinkChip  chip  = GetReadyChip (packet.payload[2]);
 
 
 

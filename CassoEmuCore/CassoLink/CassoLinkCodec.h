@@ -104,6 +104,20 @@ public:
     static constexpr Byte  kTimeDrive     = 0xDE;
     static constexpr Byte  kExit          = 0xDF;
 
+    //  No payload: a new connection, to which Casso's program replies with a
+    //  Ready. The shim and older programs reply with one too, as they do
+    //  to any command they don't have.
+    static constexpr Byte  kHello         = 0xFF;
+
+    //  The bytes reserved from the PC to Casso's program under the stream
+    //  rules (CassoLinkHost::HasStreamRules). In a packet, a byte of one of
+    //  these values is sent as kStreamEscape and the byte EOR kEscapeFlip.
+    static constexpr Byte  kStreamEscape    = 0xDC;
+    static constexpr Byte  kStreamHeartbeat = 0xDD;
+    static constexpr Byte  kStreamResync    = 0xDE;
+    static constexpr Byte  kStreamCancel    = 0xDF;
+    static constexpr Byte  kEscapeFlip      = 0x20;
+
     //  Write track's sector of zeros, as its track and sector alone, which the
     //  Apple fills in.
     static constexpr Byte  kSectorBlank   = 0xE0;
@@ -325,6 +339,7 @@ public:
         { kLog,           "CMDLOG"      },
         { kTimeDrive,     "CMDTIME"     },
         { kExit,          "CMDEXIT"     },
+        { kHello,         "CMDHELLO"    },
         { kSectorBlank,   "CMDBLANK"    },
         { kSessionScreen, "CMDSCREEN"   },
         { kWaitForKey,    "CMDKEY"      },
@@ -363,6 +378,9 @@ public:
     static HRESULT   EncodeSectorData  (Byte track, Byte sector, std::span<const Byte> data, std::vector<Byte> & out);
     static HRESULT   EncodeSectorBlank (Byte track, Byte sector, Byte value, std::vector<Byte> & out);
     static HRESULT   EncodeAcknowledge (Byte kind, Word block, std::vector<Byte> & out);
+
+    //  A packet's bytes as they are sent under the stream rules.
+    static void      EscapeStream      (std::span<const Byte> packet, std::vector<Byte> & out);
 
     //  A reply to ADTPro's Ethernet client: the packet number, then the reply's
     //  bytes as they go over a serial line.

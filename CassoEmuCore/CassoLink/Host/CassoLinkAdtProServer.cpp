@@ -72,6 +72,7 @@ HRESULT CassoLinkAdtProServer::ServeOne (DWORD timeoutMs)
     if (m_buffer[0] == CassoLinkCodec::kVirtualDrive && m_clients != CassoLinkHostTypes::Clients::Casso)
     {
         m_adtProClient = true;
+        m_host.EndStreamRules();
         ReportReceived (0, 1);
 
         hr = ServeVirtualDrive();
@@ -503,6 +504,7 @@ HRESULT CassoLinkAdtProServer::ServePacket (const CassoLinkPacket & packet)
 
     if (!casso)
     {
+        m_host.EndStreamRules();
         ReportReceived (0, 1);
     }
 

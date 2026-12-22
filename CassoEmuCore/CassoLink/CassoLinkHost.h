@@ -343,6 +343,15 @@ public:
     //  The activity line sent when the Apple-side program does not assemble.
     static std::string  DescribeAssemblyFailure (const std::string & errors);
 
+    //  Whether the stream rules are in effect: the Apple's last Ready is from
+    //  Casso's program at kProgramVersion, that version has the rules, and the
+    //  link isn't a cassette's. With them off, packets are sent plain.
+    bool     HasStreamRules        () const       { return m_streamRules; }
+
+    //  For tests: the first program version with the stream rules, so either
+    //  set of rules can be tested against the current version.
+    void     SetStreamRulesVersion (Word version) { m_streamRulesVersion = version; }
+
     //  How the last request ended: S_OK, or why its transfer failed.
     HRESULT  GetLastResult () const { return m_adtProServer.m_lastResult; }
 
@@ -621,6 +630,10 @@ private:
     HRESULT  SendByte        (Byte value);
     HRESULT  FlushReply      ();
 
+    void             UpdateStreamRules (const CassoLinkPacket & packet);
+    void             EndStreamRules    ();
+    static LinkChip  GetReadyChip      (Byte flags);
+
     //  A request whose stream the Apple requests with an Acknowledge, and
     //  again with a NAK, then a Status.
     HRESULT  SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes = 0);
@@ -746,6 +759,11 @@ private:
     bool                            m_datagramReplies = false;
     std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
     Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
+
+    //  The stream rules: whether they are in effect, and the first program
+    //  version with them.
+    std::atomic<bool>  m_streamRules        { false };
+    Word               m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;

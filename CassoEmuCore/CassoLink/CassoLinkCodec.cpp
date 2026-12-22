@@ -176,6 +176,35 @@ HRESULT CassoLinkCodec::EncodeAcknowledge (Byte kind, Word block, std::vector<By
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCodec::EscapeStream
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCodec::EscapeStream (std::span<const Byte> packet, std::vector<Byte> & out)
+{
+    out.clear();
+    out.reserve (packet.size() + packet.size() / 8);
+
+    for (Byte b : packet)
+    {
+        if (b >= kStreamEscape && b <= kStreamCancel)
+        {
+            out.push_back (kStreamEscape);
+            out.push_back ((Byte) (b ^ kEscapeFlip));
+        }
+        else
+        {
+            out.push_back (b);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCodec::Decode
 //
 ////////////////////////////////////////////////////////////////////////////////

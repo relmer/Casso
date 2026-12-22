@@ -30,6 +30,13 @@
 //
 //  As an Apple /// (appleIII), its replies are the SOS program's.
 //
+//  With streamRules, the program has the stream rules: a Ready for each
+//  return to its command loop and none repeated, escaped bytes, heartbeats,
+//  a resync, and a Cancel of one byte. A program already running sends
+//  nothing on a new line until a Hello or a resync. Without them it is an
+//  older program, whose Ready is sent again after each readyEveryMs. The shim
+//  is the same with either.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class FakeApple
@@ -39,6 +46,19 @@ public:
     std::array<bool, 2>               writeProtected = {};
     std::atomic<bool>                 startAsShim    { false };
     std::atomic<bool>                 nakFirstPage   { false };
+
+    //  The stream rules, and what arrives under them: the Hellos, resyncs, and
+    //  heartbeats, and each Idle's payload.
+    std::atomic<bool>                 streamRules    { LinkProgram::kProgramVersion >= LinkProgram::kStreamRulesVersion };
+    std::atomic<int>                  hellos         { 0 };
+    std::atomic<int>                  resyncs        { 0 };
+    std::atomic<int>                  heartbeats     { 0 };
+    std::vector<std::vector<Byte>>    idles;
+
+    //  Resyncs to ignore, as an Apple that is off does; and Set speeds taken
+    //  whose Acknowledge is lost.
+    std::atomic<int>                  resyncsMissed  { 0 };
+    std::atomic<int>                  speedAcksLost  { 0 };
 
     //  As an Apple whose Ready went out before the line was open: silent
     //  until the host sends it something.
@@ -64,7 +84,7 @@ public:
     std::atomic<int>                  blanksReceived { 0 };       // Write track's sectors of zeros, sent as their numbers
     std::atomic<int>                  sectorsWritten { 0 };
     std::atomic<int>                  cancels        { 0 };
-    //  Idles received as a shim, before the program is loaded.
+    //  Prompts received as a shim, before the program is loaded.
     std::atomic<int>                  shimIdles      { 0 };
     //  Time drive: the time between markers, and the requests received.
     std::atomic<int>                  revolutionMs   { 2 };
@@ -237,7 +257,146 @@ private:
     {
         InProcessByteStream  & stream;
         std::vector<Byte>      buffer;
+        std::deque<Byte>       raw       = {};      // received and not yet taken, under the stream rules
+        bool                   hasRules  = false;
+        bool                   isEscaped = false;
+        bool                   resync    = false;   // one arrived, and ended the last wait
+        bool                   cancel    = false;
     };
+
+    //  Takes received bytes by the stream rules until a packet is whole, or a
+    //  resync or a Cancel arrives.
+    bool  TakeStream (Line & line, CassoLinkPacket & outPacket)
+    {
+        size_t  consumed = 0;
+        bool    complete = false;
+        bool    damaged  = false;
+
+        while (!line.raw.empty() && !line.resync && !line.cancel && !complete)
+        {
+            Byte  b = line.raw.front();
+
+            line.raw.pop_front();
+
+            if (b == CassoLinkCodec::kStreamHeartbeat)
+            {
+                heartbeats++;
+            }
+            else if (b == CassoLinkCodec::kStreamResync)
+            {
+                resyncs++;
+                line.isEscaped = false;
+                line.buffer.clear();
+
+                if (resyncsMissed > 0)
+                {
+                    resyncsMissed--;
+                }
+                else
+                {
+                    line.resync = true;
+                }
+            }
+            else if (b == CassoLinkCodec::kStreamCancel)
+            {
+                line.cancel = true;
+            }
+            else if (b == CassoLinkCodec::kStreamEscape)
+            {
+                line.isEscaped = true;
+            }
+            else
+            {
+                line.buffer.push_back (line.isEscaped ? (Byte) (b ^ CassoLinkCodec::kEscapeFlip) : b);
+                line.isEscaped = false;
+
+                //  A damaged packet's bytes are dropped up to the next start
+                //  byte.
+                do
+                {
+                    HRESULT  decoded = CassoLinkCodec::Decode (line.buffer, consumed, outPacket, complete);
+
+                    damaged = FAILED (decoded);
+                    line.buffer.erase (line.buffer.begin(), line.buffer.begin() + (ptrdiff_t) consumed);
+                }
+                while (damaged && !line.buffer.empty());
+            }
+        }
+
+        return complete;
+    }
+
+    //  The bytes the line has now, into raw.
+    static void  Gather (Line & line)
+    {
+        HRESULT  hr          = S_OK;
+        Byte     chunk[4096];
+        size_t   got         = 0;
+
+        while (SUCCEEDED (hr) && line.stream.GetReadableCount() > 0)
+        {
+            hr = line.stream.Read (chunk, sizeof (chunk), 0, got);
+            line.raw.insert (line.raw.end(), chunk, chunk + got);
+        }
+    }
+
+    //  Whether the host cancels an operation in progress: any byte of a
+    //  packet to an older program, and a Cancel byte under the stream rules,
+    //  with every other byte dropped.
+    bool  TakeCancel (std::stop_token stop, Line & line)
+    {
+        CassoLinkPacket  ignored;
+        bool             canceled = false;
+
+        if (line.hasRules)
+        {
+            Gather (line);
+            canceled = std::find (line.raw.begin(), line.raw.end(), CassoLinkCodec::kStreamCancel) != line.raw.end();
+            line.raw.clear();
+            line.buffer.clear();
+            line.isEscaped = false;
+        }
+        else if (line.stream.GetReadableCount() > 0 || !line.buffer.empty())
+        {
+            Receive (stop, line, ignored, 100);
+            canceled = true;
+        }
+
+        cancels += canceled ? 1 : 0;
+        return canceled;
+    }
+
+    //  An Acknowledge that requests a packet, and the packet. False when the
+    //  operation ends in its place: on a resync, a Cancel, or, to an older
+    //  program, a wait of three seconds.
+    bool  RequestPacket (std::stop_token stop, Line & line, std::vector<Byte> acknowledge, CassoLinkPacket & outPacket)
+    {
+        bool  received = false;
+
+        if (line.hasRules && TakeCancel (stop, line))
+        {
+            return false;
+        }
+
+        SendPacket (line, CassoLinkCodec::kAcknowledge, std::move (acknowledge));
+
+        do
+        {
+            received = Receive (stop, line, outPacket, 3000);
+        }
+        while (line.hasRules && !received && !line.resync && !line.cancel && !stop.stop_requested() && !line.stream.IsClosed());
+
+        if (line.cancel || (received && outPacket.command == CassoLinkCodec::kCancel))
+        {
+            cancels++;
+            received = false;
+        }
+
+        line.resync = false;
+        line.cancel = false;
+
+        return received;
+    }
 
     static void  Send (Line & line, std::span<const Byte> bytes)
     {
@@ -252,8 +411,9 @@ private:
         Send (line, wire);
     }
 
-    //  False on a timeout or a closed line.
-    static bool  Receive (std::stop_token stop, Line & line, CassoLinkPacket & outPacket, DWORD timeoutMs)
+    //  False on a timeout or a closed line, and, under the stream rules, on a
+    //  resync or a Cancel.
+    bool  Receive (std::stop_token stop, Line & line, CassoLinkPacket & outPacket, DWORD timeoutMs)
     {
         Byte      chunk[4096];
         size_t    got         = 0;
@@ -263,7 +423,17 @@ private:
 
         while (!stop.stop_requested() && line.stream.GetTickMs() < until)
         {
-            if (!line.buffer.empty())
+            if (line.hasRules && TakeStream (line, outPacket))
+            {
+                return true;
+            }
+
+            if (line.resync || line.cancel)
+            {
+                return false;
+            }
+
+            if (!line.hasRules && !line.buffer.empty())
             {
                 HRESULT  hr = CassoLinkCodec::Decode (line.buffer, consumed, outPacket, complete);
 
@@ -287,7 +457,14 @@ private:
                 return false;
             }
 
-            line.buffer.insert (line.buffer.end(), chunk, chunk + got);
+            if (line.hasRules)
+            {
+                line.raw.insert (line.raw.end(), chunk, chunk + got);
+            }
+            else
+            {
+                line.buffer.insert (line.buffer.end(), chunk, chunk + got);
+            }
         }
 
         return false;
@@ -418,6 +595,7 @@ private:
         Word             version = startAsShim ? 0 : LinkProgram::kProgramVersion;
         CassoLinkPacket  packet;
         bool             silent  = readySentEarly;
+        bool             isDue   = false;   // under the stream rules, whether a Ready is next
 
         //  After a loader whose XOR fails, the Apple is at the prompt, where
         //  the probe starts the bootstrap again.
@@ -441,6 +619,8 @@ private:
 
         while (!stop.stop_requested() && !stream.IsClosed())
         {
+            line.hasRules = streamRules && version != 0;
+
             if (quitPending.exchange (false))
             {
                 SendPacket (line, CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kKeyQuit });
@@ -451,15 +631,24 @@ private:
                 SendPacket (line, CassoLinkCodec::kWaitForKey, { CassoLinkCodec::kKeyFullSend });
             }
 
-            if (!silent)
+            if (line.hasRules && isDue)
+            {
+                TakeCancel (stop, line);
+            }
+
+            if (line.hasRules ? isDue : !silent)
             {
                 SendPacket (line, CassoLinkCodec::kReady, appleIII ? MakeSosReady() : std::vector<Byte> { (Byte) (version & 0xFF), (Byte) (version >> 8), LinkProgram::kShimVersion, 0x03 });
             }
 
-            silent = false;
+            silent      = false;
+            isDue       = false;
+            line.resync = false;
+            line.cancel = false;
 
-            if (!Receive (stop, line, packet, readyEveryMs))
+            if (!Receive (stop, line, packet, line.hasRules ? 100 : readyEveryMs.load()))
             {
+                isDue = line.resync;
                 continue;
             }
 
@@ -470,16 +659,29 @@ private:
                 continue;
             }
 
-            if (packet.command != CassoLinkCodec::kIdle && dropRequests > 0)
+            if (packet.command != CassoLinkCodec::kIdle && packet.command != CassoLinkCodec::kHello && dropRequests > 0)
             {
                 dropRequests--;
                 dropped++;
                 continue;
             }
 
+            isDue = true;
+
             switch (packet.command)
             {
                 case CassoLinkCodec::kIdle:
+                {
+                    std::lock_guard<std::mutex>  guard (lock);
+
+                    idles.push_back (packet.payload);
+                    shimIdles += (version == 0) ? 1 : 0;
+                    line.stream.Advance (2);
+                    break;
+                }
+
+                case CassoLinkCodec::kHello:
+                    hellos++;
                     shimIdles += (version == 0) ? 1 : 0;
                     line.stream.Advance (2);
                     break;
@@ -494,6 +696,14 @@ private:
                 //  is silent at the new speed.
                 case CassoLinkCodec::kSetSpeed:
                     speedSet = true;
+
+                    if (speedAcksLost > 0)
+                    {
+                        speedAcksLost--;
+                        isDue = false;
+                        break;
+                    }
+
                     SendPacket (line, CassoLinkCodec::kAcknowledge, { (appleIII && (packet.payload.at (0) & 0x0F) == 0) ? CassoLinkCodec::kNak : CassoLinkCodec::kAck, 0, 0 });
                     break;
 
@@ -848,9 +1058,14 @@ private:
 
         for (Byte index = 0; index < count; index++)
         {
-            SendPacket (line, CassoLinkCodec::kAcknowledge, { CassoLinkCodec::kAck, index, 0 });
+            bool  received = RequestPacket (stop, line, { CassoLinkCodec::kAck, index, 0 }, packet);
 
-            if (!Receive (stop, line, packet, 3000) || packet.command != CassoLinkCodec::kBlockData || packet.payload.size() != 3 + CassoLinkCodec::kBlockSize + 2)
+            if (!received && line.hasRules)
+            {
+                return;
+            }
+
+            if (!received || packet.command != CassoLinkCodec::kBlockData || packet.payload.size() != 3 + CassoLinkCodec::kBlockSize + 2)
             {
                 SendPacket (line, CassoLinkCodec::kStatus, { 2, request.at (0), request.at (1), index, CassoLinkHost::kErrorLink });
                 return;
@@ -866,10 +1081,17 @@ private:
         SendPacket (line, CassoLinkCodec::kStatus, { 2, request.at (0), request.at (1), count, CassoLinkHost::kErrorNone });
     }
 
+    //  Whether a resync or the start of a new connection's packet ends a
+    //  pause.
+    static bool  IsWaitEnded (Line & line)
+    {
+        Gather (line);
+
+        return std::any_of (line.raw.begin(), line.raw.end(), [] (Byte b) { return b == CassoLinkCodec::kStreamResync || b == CassoLinkCodec::kStart; });
+    }
+
     void  WaitForKey (std::stop_token stop, Line & line)
     {
-        CassoLinkPacket  ignored;
-
         keyWaits++;
 
         while (!stop.stop_requested() && !line.stream.IsClosed())
@@ -885,10 +1107,13 @@ private:
                 }
             }
 
-            if (line.stream.GetReadableCount() > 0 || !line.buffer.empty())
+            if (line.hasRules && IsWaitEnded (line))
             {
-                Receive (stop, line, ignored, 100);
-                cancels++;
+                return;
+            }
+
+            if (TakeCancel (stop, line))
+            {
                 return;
             }
 
@@ -1051,13 +1276,8 @@ private:
             Send (line, wire);
             sectorsRead++;
 
-            //  Any byte from the host during a read is Cancel.
-            if (line.stream.GetReadableCount() > 0 || !line.buffer.empty())
+            if (TakeCancel (stop, line))
             {
-                CassoLinkPacket  ignored;
-
-                Receive (stop, line, ignored, 100);
-                cancels++;
                 return;
             }
         }
@@ -1086,16 +1306,8 @@ private:
         {
             Byte  physical = request.at (3 + done);
 
-            SendPacket (line, CassoLinkCodec::kAcknowledge, { CassoLinkCodec::kAck, physical, (Byte) track });
-
-            if (!Receive (stop, line, packet, 3000))
+            if (!RequestPacket (stop, line, { CassoLinkCodec::kAck, physical, (Byte) track }, packet))
             {
-                return;
-            }
-
-            if (packet.command == CassoLinkCodec::kCancel)
-            {
-                cancels++;
                 return;
             }
 

@@ -12,6 +12,7 @@
 #include "CassoLink/CassoLinkHost.h"
 #include "CassoLink/CassoLinkOfferFolder.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
+#include "CassoLink/LinkProgram.h"
 #include "Seams/InProcessByteStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -1462,6 +1463,161 @@ public:
             Assert::AreEqual ((size_t) 2, requests, L"both Size requests");
             Assert::AreEqual ((size_t) 1, (size_t) std::count (lines.begin(), lines.end(), expected), L"one line listing the noise");
             Assert::AreEqual ((size_t) 1, (size_t) std::count_if (lines.begin(), lines.end(), [] (const std::string & line) { return line.starts_with ("Received bytes"); }), L"no second noise line");
+        }
+    }
+
+
+
+    //  The host's end of a line, with each write it makes in `writes`.
+    struct WriteRecorder : IByteStream
+    {
+        std::shared_ptr<IByteStream>    inner;
+        std::vector<std::vector<Byte>>  writes;
+
+        explicit WriteRecorder (std::shared_ptr<IByteStream> i) : inner (std::move (i)) {}
+
+        HRESULT   Write            (const Byte * data, size_t count) override                                    { writes.emplace_back (data, data + count); return inner->Write (data, count); }
+        HRESULT   Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override  { return inner->Read (buffer, capacity, timeoutMs, outRead); }
+        size_t    GetReadableCount() override                                                                    { return inner->GetReadableCount(); }
+        bool      IsClosed         () const override                                                             { return inner->IsClosed(); }
+        void      Close            () override                                                                   { inner->Close(); }
+        uint64_t  GetTickMs        () override                                                                   { return inner->GetTickMs(); }
+    };
+
+    //  A host on the test's thread, and the Apple's end of its line.
+    struct StreamLine
+    {
+        std::shared_ptr<InProcessByteStream>  hostEnd;
+        std::shared_ptr<InProcessByteStream>  appleEnd;
+        std::shared_ptr<WriteRecorder>        recorder;
+        InMemoryCassoLinkFolder               folder;
+        std::unique_ptr<CassoLinkHost>        host;
+
+        StreamLine()
+        {
+            InProcessByteStream::CreateVirtualPair (hostEnd, appleEnd, true);
+
+            recorder = std::make_shared<WriteRecorder> (hostEnd);
+            host     = std::make_unique<CassoLinkHost> (recorder, folder, [] () { return std::array<Byte, 4> {}; });
+            host->SetStreamRulesVersion (LinkProgram::kProgramVersion);
+        }
+
+        void  Send (Byte command, const std::vector<Byte> & payload)
+        {
+            std::vector<Byte>  wire;
+
+
+
+            AssertSucceeded (CassoLinkCodec::Encode (command, payload, wire));
+            AssertSucceeded (appleEnd->Write (wire.data(), wire.size()));
+        }
+
+        void  SendReady (Word version, Byte flags = 0)
+        {
+            Send (CassoLinkCodec::kReady, { (Byte) (version & 0xFF), (Byte) (version >> 8), (Byte) (LinkProgram::kShimVersion | flags), 0x03 });
+        }
+
+        //  Whether the next packet, Exit, whose command is a reserved value, is
+        //  sent escaped.
+        bool  IsNextPacketEscaped()
+        {
+            std::vector<Byte>  plain;
+            std::vector<Byte>  escaped;
+
+
+
+            AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kExit, {}, plain));
+            CassoLinkCodec::EscapeStream (plain, escaped);
+
+            recorder->writes.clear();
+            AssertSucceeded (host->Exit());
+
+            Assert::AreEqual ((size_t) 1, recorder->writes.size(), L"one write for the packet");
+            Assert::IsTrue (recorder->writes[0] == plain || recorder->writes[0] == escaped, L"the packet, whole");
+            return recorder->writes[0] == escaped;
+        }
+    };
+
+
+
+    TEST_METHOD (APacketToTheProgramWithTheStreamRules_IsOneEscapedWrite)
+    {
+        StreamLine  line;
+
+
+
+        line.SendReady (LinkProgram::kProgramVersion);
+
+        Assert::IsTrue (line.IsNextPacketEscaped());
+        Assert::IsTrue (line.host->HasStreamRules());
+    }
+
+
+
+    TEST_METHOD (APacketToAProgramBeforeTheStreamRules_IsPlain)
+    {
+        StreamLine  line;
+
+
+
+        line.host->SetStreamRulesVersion (LinkProgram::kProgramVersion + 1);
+        line.SendReady (LinkProgram::kProgramVersion);
+
+        Assert::IsFalse (line.IsNextPacketEscaped());
+        Assert::IsFalse (line.host->HasStreamRules());
+    }
+
+
+
+    TEST_METHOD (APacketToTheCassetteLinksProgram_IsPlain)
+    {
+        StreamLine  line;
+
+
+
+        line.SendReady (LinkProgram::kProgramVersion, LinkProgram::kCassetteReadyFlag);
+
+        Assert::IsFalse (line.IsNextPacketEscaped());
+        Assert::IsFalse (line.host->HasStreamRules());
+    }
+
+
+
+    //  A Ready from the program turns the stream rules on, and a packet from
+    //  each other receiver turns them off, so its reply is plain.
+    TEST_METHOD (AnotherReceiversPacket_EndsTheStreamRules)
+    {
+        struct Case
+        {
+            const wchar_t      * what;
+            Byte                 command;
+            std::vector<Byte>    payload;
+        };
+
+        const Case  cases[] = { { L"the shim",                CassoLinkCodec::kReady,        { 0, 0, LinkProgram::kShimVersion, 0x03 } },
+                                { L"another program version", CassoLinkCodec::kReady,        { 1, 0, LinkProgram::kShimVersion, 0x03 } },
+                                { L"the virtual drive driver", CassoLinkCodec::kVirtualBlock, { 1, CassoLinkCodec::kVirtualStatus, 0, 0 } },
+                                { L"ADTPro's client",         CassoLinkCodec::kSize,         Name ("NONE.PO") } };
+
+        for (const Case & each : cases)
+        {
+            StreamLine  line;
+
+            line.SendReady (LinkProgram::kProgramVersion);
+            AssertSucceeded (line.host->ServeOne (1000));
+            Assert::IsTrue (line.host->HasStreamRules(), each.what);
+
+            line.recorder->writes.clear();
+            line.Send (each.command, each.payload);
+            AssertSucceeded (line.host->ServeOne (1000));
+
+            Assert::IsFalse (line.host->HasStreamRules(), each.what);
+            Assert::IsFalse (line.recorder->writes.empty(), each.what);
+
+            for (const std::vector<Byte> & write : line.recorder->writes)
+            {
+                Assert::IsTrue (std::none_of (write.begin(), write.end(), [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; }), each.what);
+            }
         }
     }
 };

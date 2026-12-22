@@ -47,13 +47,13 @@
 
 **Goal**: the PC's half of the contract that every story uses. The host and the program change together, so the link scenarios pass again at the end of Phase 4.
 
-- [ ] T015 [P] Add tests for the escaping of `$DC` to `$DF` in every packet position in `UnitTest/CassoLink/CassoLinkCodecTests.cpp`, and for one write per packet in `UnitTest/CassoLink/CassoLinkHostTests.cpp`
-- [ ] T016 Add tests that the shim, a program of another version, ADTPro's client, the ProDOS virtual drive driver, and a cassette link get no escape, heartbeat, or resync, in `UnitTest/CassoLink/CassoLinkHostTests.cpp` and `UnitTest/CassoLink/CassoLinkVirtualDrivesTests.cpp` (FR-004, FR-023)
-- [ ] T017 Add the four reserved values and the escaping to `CassoEmuCore/CassoLink/CassoLinkCodec.h` and `CassoLinkCodec.cpp` (FR-004)
-- [ ] T018 Send each packet as one write, escaped for the program alone, in `CassoLinkHost::SendPacket` and `CassoLinkHost::Send` in `CassoEmuCore/CassoLink/CassoLinkHost.cpp`. Check that `CassoEmuCore/Seams/Win32ComPort.cpp` makes one `WriteFile` call for it (FR-007)
-- [ ] T019 [P] Set `TCP_NODELAY` on the connected and the accepted sockets in `CassoEmuCore/Seams/Win32TcpStream.cpp`, and on TCP sockets in `CassoEmuCore/Seams/Win32HostSocket.cpp`. Check it in `ScenarioTests/CassoLinkWin32SeamTests.cpp`, since it uses real sockets (FR-007)
-- [ ] T020 Add `kHello` (`$FF`) and its `CMDHELLO` symbol to `CassoEmuCore/CassoLink/CassoLinkCodec.h`, and its text to `CassoEmuCore/CassoLink/CassoLinkPacketText.cpp`
-- [ ] T021 Update `UnitTest/CassoLink/FakeApple.h` and `FakeAppleContractTests.cpp` to the new program's rules (one Ready per return to `main`, unescaping, Hello, resync, and Cancel as `$DF`), with an option for an older program's timed Ready. Commit the phase
+- [x] T015 [P] Add tests for the escaping of `$DC` to `$DF` in every packet position in `UnitTest/CassoLink/CassoLinkCodecTests.cpp`, and for one write per packet in `UnitTest/CassoLink/CassoLinkHostTests.cpp`
+- [x] T016 Add tests that the shim, a program of another version, ADTPro's client, the ProDOS virtual drive driver, and a cassette link get no escape, heartbeat, or resync, in `UnitTest/CassoLink/CassoLinkHostTests.cpp` and `UnitTest/CassoLink/CassoLinkVirtualDrivesTests.cpp` (FR-004, FR-023)
+- [x] T017 Add the four reserved values and the escaping to `CassoEmuCore/CassoLink/CassoLinkCodec.h` and `CassoLinkCodec.cpp` (FR-004)
+- [x] T018 Send each packet as one write, escaped for the program alone, in `CassoLinkHost::SendPacket` and `CassoLinkHost::Send` in `CassoEmuCore/CassoLink/CassoLinkHost.cpp`. Check that `CassoEmuCore/Seams/Win32ComPort.cpp` makes one `WriteFile` call for it (FR-007)
+- [x] T019 [P] Set `TCP_NODELAY` on the connected and the accepted sockets in `CassoEmuCore/Seams/Win32TcpStream.cpp`, and on TCP sockets in `CassoEmuCore/Seams/Win32HostSocket.cpp`. Check it in `ScenarioTests/CassoLinkWin32SeamTests.cpp`, since it uses real sockets (FR-007)
+- [x] T020 Add `kHello` (`$FF`) and its `CMDHELLO` symbol to `CassoEmuCore/CassoLink/CassoLinkCodec.h`, and its text to `CassoEmuCore/CassoLink/CassoLinkPacketText.cpp`
+- [x] T021 Update `UnitTest/CassoLink/FakeApple.h` and `FakeAppleContractTests.cpp` to the new program's rules (one Ready per return to `main`, unescaping, Hello, resync, and Cancel as `$DF`), with an option for an older program's timed Ready. Commit the phase
 
 **Checkpoint**: the codec, transport, and fake Apple test classes pass.
 

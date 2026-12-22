@@ -39,6 +39,10 @@ public:
 
     void     SetDropWhenFull (bool drop) { m_dropWhenFull = drop; }
 
+    //  Whether the connected client's socket has TCP_NODELAY set; false with
+    //  no client.
+    bool     IsNoDelay       () const;
+
     HRESULT  Write            (const Byte * data, size_t count) override;
     HRESULT  Read             (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override;
     size_t   GetReadableCount () override;
@@ -50,6 +54,8 @@ private:
     void     RunListener  ();
     void     RunReceiver  (SOCKET client);
     void     DropClient   ();
+
+    static void  SetNoDelay (SOCKET client);
 
     static constexpr size_t  s_kReceiveChunk = 4096;
 

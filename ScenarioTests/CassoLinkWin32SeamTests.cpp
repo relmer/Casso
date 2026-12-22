@@ -4,7 +4,9 @@
 #include "CassoLink/LinkAnnouncement.h"
 #include "CassoLink/LinkProgram.h"
 #include "Seams/Win32ByteStreamFactory.h"
+#include "Seams/Win32HostSocket.h"
 #include "Seams/Win32LinkAnnouncements.h"
+#include "Seams/Win32TcpStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -29,6 +31,8 @@ public:
 
     static constexpr uint16_t  kTcpPort      = 26530;
     static constexpr uint16_t  kAnnouncePort = 26531;
+    static constexpr uint16_t  kNoDelayPort  = 26532;
+    static constexpr uint16_t  kWinsockPort  = 26533;
     static constexpr DWORD     kReadMs       = 100;
     static constexpr auto      kDeadline     = std::chrono::seconds (5);
 
@@ -77,6 +81,53 @@ public:
 
         connector->Close();
         listener->Close();
+    }
+
+
+
+    //  Both ends of a TCP link send each write at once, with TCP_NODELAY set
+    //  on the socket that connects and on the one accepted.
+    TEST_METHOD (ATcpListenAndConnect_HaveNoDelaySet)
+    {
+        static const std::vector<Byte>  kToListener = { 1 };
+
+        Win32TcpStream  listener;
+        Win32TcpStream  connector;
+
+
+
+        AssertSucceeded (listener.Listen ("127.0.0.1", kNoDelayPort));
+        AssertSucceeded (connector.Connect ("127.0.0.1", kNoDelayPort));
+
+        //  A byte read at the listener means that its client is accepted.
+        AssertSucceeded (connector.Write (kToListener.data(), kToListener.size()));
+        Assert::IsTrue (ReadSome (listener, kToListener.size()) == kToListener);
+
+        Assert::IsTrue (connector.IsNoDelay(), L"the connecting socket");
+        Assert::IsTrue (listener.IsNoDelay(),  L"the accepted socket");
+
+        connector.Close();
+        listener.Close();
+    }
+
+
+
+    //  The sockets of an emulated Uthernet and the ProDOS virtual drive.
+    TEST_METHOD (AHostTcpSocket_HasNoDelaySet)
+    {
+        Win32ByteStreamFactory        factory;
+        std::unique_ptr<IByteStream>  winsock;
+        std::unique_ptr<IHostSocket>  socket;
+
+
+
+        //  A listening stream starts Winsock for the socket.
+        AssertSucceeded (factory.ListenTcp (kWinsockPort, LinkTransport::Emulated, winsock));
+        AssertSucceeded (Win32HostSocket::Create (HostSocketKind::Tcp, socket));
+
+        Assert::IsTrue (static_cast<Win32HostSocket &> (*socket).IsNoDelay());
+
+        winsock->Close();
     }
 
 

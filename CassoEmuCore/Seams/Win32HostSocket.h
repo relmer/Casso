@@ -27,6 +27,9 @@ public:
 
     static HRESULT  Create (HostSocketKind kind, std::unique_ptr<IHostSocket> & outSocket);
 
+    //  Whether TCP_NODELAY is set; false for a UDP socket.
+    bool     IsNoDelay      () const;
+
     HRESULT  Bind           (const HostEndpoint & local, bool allowBroadcast)          override;
     HRESULT  AllowBroadcast ()                                                       override;
     HRESULT  GetLocal       (HostEndpoint & outLocal) const                            override;
