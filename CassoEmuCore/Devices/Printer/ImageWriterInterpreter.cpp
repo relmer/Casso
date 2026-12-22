@@ -25,6 +25,7 @@ static constexpr Byte   s_kCmdLineSpace72 = 'A';  // n/72" line feed, 1 BINARY b
 static constexpr Byte   s_kCmd8Lpi       = 'B';   // 1/8" line feed
 static constexpr Byte   s_kCmdColor      = 'K';   // seven-color select (acted on in US2)
 static constexpr Byte   s_kCmdReset      = 'c';   // software reset
+static constexpr Byte   s_kCmdQuality    = 'a';   // print quality, 1 ASCII digit: 0 standard, 1 draft, 2 near letter quality
 
 // Recognized-but-inert preamble Print Shop sends before every graphics pass.
 // ESC '>' / ESC '<' select uni/bidirectional print direction (moot for our
@@ -41,6 +42,7 @@ static constexpr int    s_kGraphicsBinParams = 2;
 static constexpr int    s_kLineSpaceDigits   = 2;
 static constexpr int    s_kLineSpace72Params = 1;
 static constexpr int    s_kColorParams       = 1;
+static constexpr int    s_kQualityParams     = 1;
 
 // ESC L columns are 120 dpi (Print Shop capture: its full-page sign is 960
 // columns across the 8" printable width), mapped onto the 160-dpi native
@@ -195,6 +197,7 @@ void ImageWriterInterpreter::Reset()
     m_lineFeedRows     = s_kDefaultLineFeedRows;
     m_pitchDotsPerChar = s_kDefaultPitchDots;
     m_color            = InkPrimary::Black;
+    m_quality          = PrintQuality::Draft;
 
     m_state        = EscState::Idle;
     m_cmd          = 0;
@@ -529,6 +532,11 @@ void ImageWriterInterpreter::ConsumeEsc (Byte b, PrintRaster & raster, vector<Pr
         m_paramsNeeded = s_kLineSpace72Params;
         m_state        = EscState::Param;
     }
+    else if (b == s_kCmdQuality)
+    {
+        m_paramsNeeded = s_kQualityParams;
+        m_state        = EscState::Param;
+    }
     else if (b == s_kCmd8Lpi)
     {
         m_lineFeedRows = PrinterGrid::kRowsPerInch / 8;
@@ -662,6 +670,20 @@ void ImageWriterInterpreter::ExecuteParamCommand (PrintRaster & raster, vector<P
         ev.color = m_color;
         events.push_back (ev);
         m_state  = EscState::Idle;
+    }
+    else if (m_cmd == s_kCmdQuality)
+    {
+        // ESC a n selects the print quality. Text is drawn in the draft font
+        // at every quality; the selection drives the front panel lamps.
+        switch (m_params[0] & 0x7F)
+        {
+            case '0':   m_quality = PrintQuality::Standard;    break;
+            case '1':   m_quality = PrintQuality::Draft;       break;
+            case '2':   m_quality = PrintQuality::NearLetter;  break;
+            default:                                           break;
+        }
+
+        m_state = EscState::Idle;
     }
     else
     {

@@ -45,6 +45,9 @@ public:
     // reveal (FR-034). Observing it never alters interpretation or the raster.
     int     GetHeadColumnDots () const { return m_headColumnDots; }
 
+    // The print quality last selected by ESC a, for the front panel lamps.
+    PrintQuality  GetPrintQuality () const { return m_quality; }
+
 private:
     enum class EscState
     {
@@ -63,10 +66,11 @@ private:
     void    EmitReset           (vector<PrinterEvent> & events);
 
     // Interpreter state (data-model: resets on printer-reset and machine start).
-    int         m_headColumnDots   = 0;
-    int         m_lineFeedRows     = 0;
-    int         m_pitchDotsPerChar = 0;
-    InkPrimary  m_color            = InkPrimary::Black;
+    int           m_headColumnDots   = 0;
+    int           m_lineFeedRows     = 0;
+    int           m_pitchDotsPerChar = 0;
+    InkPrimary    m_color            = InkPrimary::Black;
+    PrintQuality  m_quality          = PrintQuality::Draft;
 
     // Parser working state.
     EscState    m_state         = EscState::Idle;

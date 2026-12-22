@@ -410,4 +410,5 @@ void PrinterEngine::Tick (int64_t nowMs)
     m_revealTop.store    (revealTop, std::memory_order_relaxed);
     m_carriageCol.store  (carriage, std::memory_order_relaxed);
     m_headMoving.store   (moving ? 1 : 0, std::memory_order_relaxed);
+    m_quality.store      ((int) m_job->GetPrintQuality(), std::memory_order_relaxed);
 }

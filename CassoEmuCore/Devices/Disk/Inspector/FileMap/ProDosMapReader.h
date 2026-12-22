@@ -56,7 +56,10 @@ private:
     static void  ReadIndex      (Walk & walk, int file, int index, int blocks, std::set<int> & visited);
     static bool  ReadChainBlock (Walk & walk, int file, int block, SectorRole role, std::set<int> & visited, Block & outBlock);
 
-    static std::wstring  ReadName    (const Byte * entry);
-    static std::wstring  GetTypeName (Byte type);
-    static int           GetWord     (const Byte * bytes) { return bytes[0] | (bytes[1] << 8); }
+    static void  UnswapIndex    (Block & index);
+
+    static std::wstring  ReadName      (const Byte * entry);
+    static int           GetNameLength (const Byte * entry);
+    static std::wstring  GetTypeName   (Byte type);
+    static int           GetWord       (const Byte * bytes) { return bytes[0] | (bytes[1] << 8); }
 };

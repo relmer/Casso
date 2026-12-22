@@ -1048,6 +1048,7 @@ HRESULT SettingsJson::ExtractHardware (
         { "super-serial-card",       "Super Serial Card" },
         { "parallel",                "Parallel printer" },
         { "parallel-printer",        "Parallel printer card" },
+        { kpszThunderClockDevice,    "ThunderClock card" },
         { "videx",                   "Videx 80-Column" },
         { "ramworks",                "RamWorks" },
         { kpszMemoryExpansionDevice, "Memory expansion card" },

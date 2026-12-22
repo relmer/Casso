@@ -81,7 +81,7 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 4, onIIe.size(), L"no card, the memory card and the storage cards, each kind with a heading");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 6, onIIe.size(), L"no card, the Memory, Storage and Other headings, every storage card, and the memory and clock cards");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
 
@@ -301,12 +301,51 @@ public:
     }
 
 
+    //  THE CLOCK CARD IS OFFERED ON EVERY MACHINE WITH SLOTS, though no stock
+    //  config lists it, and it is saved with only its slot and device. ProDOS
+    //  looks for it in every slot, so only a //e's slot 3 gets a warning.
+    TEST_METHOD (ClockCard_OfferedAndSaved)
+    {
+        SettingsPanelState           st;
+        SettingsRecordingSink        sink;
+        JsonValue                    machine = Parse (kMachineJson);
+        JsonValue                    out;
+        std::wstring                 error;
+        std::vector<SlotCardChoice>  choices;
+        int                          index   = -1;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2Plus", machine, machine));
+        choices = st.GetCardChoices();
+
+        Assert::AreEqual (std::wstring (L"Other"),              choices[choices.size() - 2].label);
+        Assert::AreEqual (std::wstring (L"ThunderClock card"),  choices.back().label);
+        Assert::AreEqual (std::string (kpszThunderClockDevice), choices.back().device);
+        Assert::IsTrue   (choices.back().allowed);
+
+        AssertSucceeded (st.SetSlotCard (7, kpszThunderClockDevice, error));
+        index = SlotCards::FindSlot (st.GetHardware(), 7);
+        Assert::AreEqual (std::string ("Slot 7: ThunderClock card"), st.GetHardware()[(size_t) index].displayName);
+        Assert::IsTrue   (st.GetSlotAdvice (7).text.empty());
+        Assert::IsTrue   (st.RequiresReset());
+
+        st.Apply (sink, out);
+        Assert::IsTrue (Write (out).find (R"("slot":7,"device":"thunderclock")") != std::string::npos);
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (3, kpszThunderClockDevice, error));
+        Assert::IsTrue (st.GetSlotAdvice (3).level == SlotAdvice::Level::Warning);
+    }
+
+
     //  A card away from the slots software expects gets a note, and a card
     //  with a ROM in a //e's slot 3 gets a warning.
     TEST_METHOD (Advice_PreferredSlotsAndSlot3)
     {
         HardwareEntry  disk;
         HardwareEntry  board;
+        HardwareEntry  printer;
         SlotAdvice     advice;
 
 
@@ -334,6 +373,13 @@ public:
         advice            = SlotCards::GetSlotAdvice ("Apple2e", board);
         Assert::IsTrue (advice.level == SlotAdvice::Level::Info, L"a card without a ROM works in slot 3");
         Assert::IsTrue (advice.text.find (L"slot 4 or 5") != std::wstring::npos, advice.text.c_str());
+
+        printer.kind        = HardwareEntryKind::Slot;
+        printer.type        = "parallel-printer";
+        printer.displayName = "Slot 3: Parallel printer card";
+        printer.slot        = 3;
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2e", printer).level == SlotAdvice::Level::Warning, L"the printer card has a built-in ROM");
+        Assert::IsTrue (SlotCards::GetSlotAdvice ("Apple2Plus", printer).level == SlotAdvice::Level::Info);
     }
 
 

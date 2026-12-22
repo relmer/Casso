@@ -30,20 +30,6 @@ static constexpr PreferredSlots  s_kPreferredSlots[] =
 };
 
 
-//  The cards every machine with slots can have, with no ROM file to install.
-//  No machine ships with one in a slot.
-struct BuiltInCard
-{
-    const char *  device;
-    const char *  label;
-};
-
-static constexpr BuiltInCard  s_kBuiltInCards[] =
-{
-    { kpszMemoryExpansionDevice, "Memory expansion card" },
-};
-
-
 //  The groups the card list is divided into.
 enum class CardKind
 {
@@ -52,6 +38,20 @@ enum class CardKind
     Sound,
     Storage,
     Other,
+};
+
+
+//  Cards every machine with slots offers, though no machine ships with one.
+struct AddOnCard
+{
+    const char *  device;
+    const char *  label;
+};
+
+static constexpr AddOnCard  s_kAddOnCards[] =
+{
+    { kpszMemoryExpansionDevice, "Memory expansion card" },
+    { kpszThunderClockDevice,    "ThunderClock card"     },
 };
 
 
@@ -143,6 +143,42 @@ static std::string GetCardLabel (const HardwareEntry & entry)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WithAddOnCards
+//
+//  The machine's stock cards and each add-on card that isn't one of them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+static std::vector<HardwareEntry> WithAddOnCards (std::vector<HardwareEntry> cards)
+{
+    for (const AddOnCard & addOn : s_kAddOnCards)
+    {
+        HardwareEntry  entry;
+        bool           isStock = std::any_of (cards.begin(), cards.end(), [&] (const HardwareEntry & e) { return e.type == addOn.device; });
+
+
+
+        if (isStock)
+        {
+            continue;
+        }
+
+        entry.kind        = HardwareEntryKind::Slot;
+        entry.type        = addOn.device;
+        entry.displayName = addOn.label;
+        entry.memoryKB    = (entry.type == kpszMemoryExpansionDevice) ? MemoryExpansionCard::kDefaultMemoryKB : 0;
+        cards.push_back (std::move (entry));
+    }
+
+    return cards;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GetChoices
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -155,7 +191,7 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
 
 
 
-    for (const HardwareEntry & entry : stock)
+    for (const HardwareEntry & entry : WithAddOnCards (stock))
     {
         SlotCardChoice  choice;
         bool            isListed = std::any_of (cards.begin(), cards.end(), [&] (const SlotCardChoice & c) { return c.device == entry.type; });
@@ -170,17 +206,6 @@ std::vector<SlotCardChoice> SlotCards::GetChoices (const std::string & machineId
 
         choice.device = entry.type;
         choice.label  = TextEncoding::Utf8ToWide (GetCardLabel (entry));
-        cards.push_back (std::move (choice));
-    }
-
-    for (const BuiltInCard & card : s_kBuiltInCards)
-    {
-        SlotCardChoice  choice;
-
-
-
-        choice.device = card.device;
-        choice.label  = TextEncoding::Utf8ToWide (card.label);
         cards.push_back (std::move (choice));
     }
 
@@ -255,7 +280,9 @@ SlotAdvice SlotCards::GetSlotAdvice (const std::string & machineId, const Hardwa
     SlotAdvice     advice;
     std::wstring   name     = TextEncoding::Utf8ToWide (GetCardLabel (entry));
     bool           isIIe    = machineId == "Apple2e" || machineId == "Apple2eEnhanced";
-    bool           hasRom   = entry.type == kpszMemoryExpansionDevice || !entry.rom.empty() || !entry.firmware.empty() || BlockDeviceCatalog::FindCard (entry.type) != nullptr;
+    bool           hasRom   = !entry.rom.empty() || !entry.firmware.empty() || entry.type == kpszParallelPrinterDevice ||
+                              entry.type == kpszThunderClockDevice || entry.type == kpszMemoryExpansionDevice ||
+                              BlockDeviceCatalog::FindCard (entry.type) != nullptr;
 
 
 
@@ -402,29 +429,13 @@ HRESULT SlotCards::SetCard (std::vector<HardwareEntry> & entries, const std::str
         BAIL_OUT_IF (true, S_OK);
     }
 
-    for (const BuiltInCard & builtIn : s_kBuiltInCards)
-    {
-        if (device == builtIn.device)
-        {
-            entry.kind        = HardwareEntryKind::Slot;
-            entry.jsonIndex   = (index >= 0) ? entries[(size_t) index].jsonIndex : -1;
-            entry.slot        = slot;
-            entry.type        = device;
-            entry.displayName = MakeDisplayName (slot, builtIn.label);
-            entry.memoryKB    = (device == kpszMemoryExpansionDevice) ? MemoryExpansionCard::kDefaultMemoryKB : 0;
-
-            PutEntry (entries, index, std::move (entry));
-
-            BAIL_OUT_IF (true, S_OK);
-        }
-    }
-
     if (card == nullptr)
     {
-        auto  found = std::find_if (stock.begin(), stock.end(), [&] (const HardwareEntry & e)
-                                    { return e.kind == HardwareEntryKind::Slot && e.type == device; });
+        std::vector<HardwareEntry>  cards = WithAddOnCards (stock);
+        auto                        found = std::find_if (cards.begin(), cards.end(), [&] (const HardwareEntry & e)
+                                                          { return e.kind == HardwareEntryKind::Slot && e.type == device; });
 
-        isStock = found != stock.end();
+        isStock = found != cards.end();
         CBREx (isStock, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
         entry             = *found;

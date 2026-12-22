@@ -76,6 +76,7 @@ public:
     int           GetRevealBandTop () const { return m_engine.GetRevealBandTop(); }
     bool          IsHeadMoving     () const { return m_engine.IsHeadMoving(); }
     int           GetCarriageCol   () const { return m_engine.GetCarriageCol(); }
+    PrintQuality  GetPrintQuality  () const { return m_engine.GetPrintQuality(); }
 
 private:
     void          Run ();
