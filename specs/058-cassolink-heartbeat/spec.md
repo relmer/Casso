@@ -117,8 +117,9 @@ not open.
   clears it around each cycle-counted loop and delay, and restores the register
   at exit. It does not touch the motor-on detectors in bits 0-3, so a IIgs runs
   at 1 MHz for as long as a 5.25 drive motor is on.
-- Q: How is a //c Plus run fast? → A: At startup the program sets the serial
-  port's speed bit through the accelerator firmware at `$C7C7`, and it restores
+- Q: How is a //c Plus run fast? → A: At startup the program clears the serial
+  port's bit in the control word through the accelerator firmware at `$C7C7`
+  (a set bit makes a port slow), and it restores
   the saved control word at exit. Port 6 stays at its default, so drive
   access slows the machine for about 50 ms.
 
@@ -313,8 +314,9 @@ read a disk. Repeat with the typed and audio bootstraps.
   at exit.
 - **FR-021**: The program MUST NOT change bits 0-3 of the IIgs speed register
   (`$C036`).
-- **FR-022**: On a //c Plus the program MUST set the serial port's speed bit in
-  the accelerator's control word, and MUST NOT change the bit for port 6.
+- **FR-022**: On a //c Plus the program MUST clear the serial port's bit in
+  the accelerator's control word, which makes the port fast, and MUST NOT
+  change the bit for port 6.
 - **FR-023**: The PC MUST NOT send heartbeats, resync, or escaped bytes on the
   cassette link, and the cassette build MUST use its existing timing.
 
@@ -365,8 +367,8 @@ read a disk. Repeat with the typed and audio bootstraps.
   only during disk access. The speed gain on a IIgs therefore applies to
   transfers with the motor off and to work with no 5.25 drive.
 - A //c Plus runs at 1.023 MHz for about 50 ms after any access to the I/O of
-  port 1, 2, 5, or 6 whose speed bit is at its default. The program sets the
-  serial port's bit. Without it, each poll of the port starts another 50 ms at
+  port 1, 2, 5, or 6 whose bit in the control word is set. The program clears the
+  serial port's bit. Without that, each poll of the port starts another 50 ms at
   1.023 MHz.
 - Those slowdowns are not relied on for timing. The program sets 1 MHz itself
   around each cycle-counted loop and delay.

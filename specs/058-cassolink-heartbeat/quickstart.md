@@ -31,8 +31,8 @@
     starts, and the original speed settings after Escape.
 11. //c Plus accelerator: before the program changes, run
     `CassoLinkAcceleratorTests` on Casso's //c Plus and on MAME's, and confirm
-    whether the per-port speed bits can be changed only through `$C7C7` (research
-    R9).
+    that the serial port's bit, cleared through `$C7C7`, stops the slowdown on
+    port access (research R9).
 12. Old disk: boot a CassoLink disk saved before this branch and connect. Repeat
     with an older program already running, and with the typed and audio
     bootstraps.
