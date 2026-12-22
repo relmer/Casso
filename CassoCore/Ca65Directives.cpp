@@ -866,6 +866,10 @@ bool Ca65Directives::TryRunProcessor (const Ca65Token & directive)
             m_context.processor.Select (Ca65Processor::Model::Mos6502);
             break;
 
+        case Ca65Keyword::P02X:
+            m_context.processor.Select (Ca65Processor::Model::Nmos6502X);
+            break;
+
         case Ca65Keyword::Psc02:
             m_context.processor.Select (Ca65Processor::Model::Cmos65SC02);
             break;

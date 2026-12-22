@@ -10,7 +10,7 @@ static constexpr Ca65BoundaryRow  s_kCa65Boundary[] =
     {
         Ca65Construct::Processor,
         ".setcpu",
-        "a processor other than the 6502, 65SC02, and 65C02",
+        "a processor other than the 6502, 6502X, 65SC02, and 65C02",
         nullptr,
         "Casso does not emulate it.",
     },

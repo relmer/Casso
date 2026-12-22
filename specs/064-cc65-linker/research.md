@@ -221,7 +221,13 @@ Different:
 ## R-014 `6502X`
 
 - **Decision**: Add ca65's `6502X` instruction table to `Ca65Processor`.
-  The table is checked against the real tool, one opcode at a time.
+  The table is checked against the real tool, one opcode at a time: each
+  mnemonic with each operand form, for each of the four processors.
+- **Mnemonics**: `ALR`, `ANC`, `ANE`, `ARR`, `AXS`, `DCP`, `ISC`, `JAM`,
+  `LAS`, `LAX`, `RLA`, `RRA`, `SAX`, `SHA`, `SHX`, `SHY`, `SLO`, `SRE`, `TAS`,
+  and `NOP` with an operand. ca65 has no mnemonic for the other opcodes that
+  do the same as one of these.
+- **Also matched**: `BRK a:$12`, `INA A` and `DEA A` are errors.
 - **Rationale**: Spec FR-007 and the `disasm --ca65` requirement.
 
 ## R-016 Known differences from ca65's object and listing

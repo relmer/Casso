@@ -119,5 +119,15 @@ namespace Ca65ProcessorTests
                 "jmp ($1234)\n",
                 "a112b112b512bd3412b91200b61296126c3412");
         }
+
+
+
+        TEST_METHOD (OperandsThatAreErrors)
+        {
+            Ca65Fixture::AssertError ("brk a:$12\n",          1, "BRK does not have this addressing mode");
+            Ca65Fixture::AssertError (".pc02\nina a\n",       2, "INA cannot use the accumulator");
+            Ca65Fixture::AssertError (".pc02\ndea a\n",       2, "DEA cannot use the accumulator");
+            Ca65Fixture::AssertError (".p02x\nnop $1234,y\n", 2, "NOP does not have this addressing mode");
+        }
     };
 }

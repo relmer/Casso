@@ -23,7 +23,7 @@ static constexpr CommandLineParser::Cl65Option  s_kCl65Options[] =
     { { "I",   "asm-include-dir",     "<folder>",         Category::AssembledCode, "Add a folder to search for included files" },                              Cl65Use::Assembler, "I"               },
     { { "",    "include-dir",         "<folder>",         Category::AssembledCode, "Add a folder to search for included files" },                              Cl65Use::Assembler, "I"               },
     { { "",    "bin-include-dir",     "<folder>",         Category::AssembledCode, "Add a folder to search for .incbin files" },                               Cl65Use::Assembler, "bin-include-dir" },
-    { { "",    "cpu",                 "<cpu>",            Category::AssembledCode, "Set the processor: 6502, 65SC02 or 65C02" },                               Cl65Use::Assembler, "cpu"             },
+    { { "",    "cpu",                 "<cpu>",            Category::AssembledCode, "Set the processor: 6502, 6502X, 65SC02 or 65C02" },                        Cl65Use::Assembler, "cpu"             },
     { { "",    "feature",             "<name>",           Category::AssembledCode, "Turn on a feature, as .feature does" },                                    Cl65Use::Assembler, "feature"         },
     { { "mm",  "memory-model",        "<model>",          Category::AssembledCode, "Set the memory model: near" },                                             Cl65Use::Assembler, "mm"              },
     { { "U",   "auto-import",         "",                 Category::AssembledCode, "Mark unresolved symbols as imports" },                                     Cl65Use::Assembler, "U"               },

@@ -1,11 +1,12 @@
 #pragma once
 
+#include "OpcodeTable.h"
+
 
 
 
 
 class InstructionSetProvider;
-class OpcodeTable;
 
 
 
@@ -25,6 +26,7 @@ public:
     enum class Model
     {
         Mos6502,
+        Nmos6502X,      // the 6502 with its undocumented instructions
         Cmos65SC02,     // the 65C02 without RMB, SMB, BBR, and BBS
         Cmos65C02,
     };
@@ -36,11 +38,18 @@ public:
         int32_t       value;
     };
 
+    struct UndocumentedInstruction
+    {
+        const char                            * mnemonic;
+        GlobalAddressingMode::AddressingMode    mode;
+        Byte                                    opcode;
+    };
+
     explicit Ca65Processor (const InstructionSetProvider & instructionSets);
 
     void   Select      (Model model);
     Model  GetModel    () const { return m_model; }
-    bool   IsCmos      () const { return m_model != Model::Mos6502; }
+    bool   IsCmos      () const { return m_model == Model::Cmos65SC02 || m_model == Model::Cmos65C02; }
     bool   HasUsedCmos () const { return m_hasUsedCmos; }
     void   Push        () { m_stack.push_back (m_model); }
     bool   TryPop      ();
@@ -62,6 +71,7 @@ private:
     static bool  IsBitInstruction (const std::string & upperName);
 
     const InstructionSetProvider  & m_instructionSets;
+    OpcodeTable                     m_undocumented;
     Model                           m_model       = Model::Mos6502;
     std::vector<Model>              m_stack;
     bool                            m_hasUsedCmos = false;

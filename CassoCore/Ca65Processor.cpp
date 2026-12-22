@@ -57,6 +57,84 @@ static constexpr Ca65Processor::Constant  s_kConstants[] =
 
 
 
+//  The instructions that 6502X has and 6502 does not. The mnemonics are the
+//  ones of ca65.
+static constexpr Ca65Processor::UndocumentedInstruction  s_kUndocumented[] =
+{
+    { "ALR", GlobalAddressingMode::Immediate,           0x4B },
+    { "ANC", GlobalAddressingMode::Immediate,           0x0B },
+    { "ANE", GlobalAddressingMode::Immediate,           0x8B },
+    { "ARR", GlobalAddressingMode::Immediate,           0x6B },
+    { "AXS", GlobalAddressingMode::Immediate,           0xCB },
+    { "DCP", GlobalAddressingMode::ZeroPage,            0xC7 },
+    { "DCP", GlobalAddressingMode::ZeroPageX,           0xD7 },
+    { "DCP", GlobalAddressingMode::Absolute,            0xCF },
+    { "DCP", GlobalAddressingMode::AbsoluteX,           0xDF },
+    { "DCP", GlobalAddressingMode::AbsoluteY,           0xDB },
+    { "DCP", GlobalAddressingMode::ZeroPageXIndirect,   0xC3 },
+    { "DCP", GlobalAddressingMode::ZeroPageIndirectY,   0xD3 },
+    { "ISC", GlobalAddressingMode::ZeroPage,            0xE7 },
+    { "ISC", GlobalAddressingMode::ZeroPageX,           0xF7 },
+    { "ISC", GlobalAddressingMode::Absolute,            0xEF },
+    { "ISC", GlobalAddressingMode::AbsoluteX,           0xFF },
+    { "ISC", GlobalAddressingMode::AbsoluteY,           0xFB },
+    { "ISC", GlobalAddressingMode::ZeroPageXIndirect,   0xE3 },
+    { "ISC", GlobalAddressingMode::ZeroPageIndirectY,   0xF3 },
+    { "JAM", GlobalAddressingMode::SingleByteNoOperand, 0x02 },
+    { "LAS", GlobalAddressingMode::AbsoluteY,           0xBB },
+    { "LAX", GlobalAddressingMode::Immediate,           0xAB },
+    { "LAX", GlobalAddressingMode::ZeroPage,            0xA7 },
+    { "LAX", GlobalAddressingMode::ZeroPageY,           0xB7 },
+    { "LAX", GlobalAddressingMode::Absolute,            0xAF },
+    { "LAX", GlobalAddressingMode::AbsoluteY,           0xBF },
+    { "LAX", GlobalAddressingMode::ZeroPageXIndirect,   0xA3 },
+    { "LAX", GlobalAddressingMode::ZeroPageIndirectY,   0xB3 },
+    { "NOP", GlobalAddressingMode::Immediate,           0x80 },
+    { "NOP", GlobalAddressingMode::ZeroPage,            0x04 },
+    { "NOP", GlobalAddressingMode::ZeroPageX,           0x14 },
+    { "NOP", GlobalAddressingMode::Absolute,            0x0C },
+    { "NOP", GlobalAddressingMode::AbsoluteX,           0x1C },
+    { "RLA", GlobalAddressingMode::ZeroPage,            0x27 },
+    { "RLA", GlobalAddressingMode::ZeroPageX,           0x37 },
+    { "RLA", GlobalAddressingMode::Absolute,            0x2F },
+    { "RLA", GlobalAddressingMode::AbsoluteX,           0x3F },
+    { "RLA", GlobalAddressingMode::AbsoluteY,           0x3B },
+    { "RLA", GlobalAddressingMode::ZeroPageXIndirect,   0x23 },
+    { "RLA", GlobalAddressingMode::ZeroPageIndirectY,   0x33 },
+    { "RRA", GlobalAddressingMode::ZeroPage,            0x67 },
+    { "RRA", GlobalAddressingMode::ZeroPageX,           0x77 },
+    { "RRA", GlobalAddressingMode::Absolute,            0x6F },
+    { "RRA", GlobalAddressingMode::AbsoluteX,           0x7F },
+    { "RRA", GlobalAddressingMode::AbsoluteY,           0x7B },
+    { "RRA", GlobalAddressingMode::ZeroPageXIndirect,   0x63 },
+    { "RRA", GlobalAddressingMode::ZeroPageIndirectY,   0x73 },
+    { "SAX", GlobalAddressingMode::ZeroPage,            0x87 },
+    { "SAX", GlobalAddressingMode::ZeroPageY,           0x97 },
+    { "SAX", GlobalAddressingMode::Absolute,            0x8F },
+    { "SAX", GlobalAddressingMode::ZeroPageXIndirect,   0x83 },
+    { "SHA", GlobalAddressingMode::AbsoluteY,           0x9F },
+    { "SHA", GlobalAddressingMode::ZeroPageIndirectY,   0x93 },
+    { "SHX", GlobalAddressingMode::AbsoluteY,           0x9E },
+    { "SHY", GlobalAddressingMode::AbsoluteX,           0x9C },
+    { "SLO", GlobalAddressingMode::ZeroPage,            0x07 },
+    { "SLO", GlobalAddressingMode::ZeroPageX,           0x17 },
+    { "SLO", GlobalAddressingMode::Absolute,            0x0F },
+    { "SLO", GlobalAddressingMode::AbsoluteX,           0x1F },
+    { "SLO", GlobalAddressingMode::AbsoluteY,           0x1B },
+    { "SLO", GlobalAddressingMode::ZeroPageXIndirect,   0x03 },
+    { "SLO", GlobalAddressingMode::ZeroPageIndirectY,   0x13 },
+    { "SRE", GlobalAddressingMode::ZeroPage,            0x47 },
+    { "SRE", GlobalAddressingMode::ZeroPageX,           0x57 },
+    { "SRE", GlobalAddressingMode::Absolute,            0x4F },
+    { "SRE", GlobalAddressingMode::AbsoluteX,           0x5F },
+    { "SRE", GlobalAddressingMode::AbsoluteY,           0x5B },
+    { "SRE", GlobalAddressingMode::ZeroPageXIndirect,   0x43 },
+    { "SRE", GlobalAddressingMode::ZeroPageIndirectY,   0x53 },
+    { "TAS", GlobalAddressingMode::AbsoluteY,           0x9B },
+};
+
+
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -66,8 +144,13 @@ static constexpr Ca65Processor::Constant  s_kConstants[] =
 ////////////////////////////////////////////////////////////////////////////////
 
 Ca65Processor::Ca65Processor (const InstructionSetProvider & instructionSets) :
-    m_instructionSets (instructionSets)
+    m_instructionSets (instructionSets),
+    m_undocumented    (instructionSets.GetBase())
 {
+    for (const UndocumentedInstruction & instruction : s_kUndocumented)
+    {
+        m_undocumented.Add (instruction.mnemonic, instruction.mode, instruction.opcode);
+    }
 }
 
 
@@ -123,7 +206,20 @@ bool Ca65Processor::TryPop()
 
 const OpcodeTable & Ca65Processor::GetOpcodes() const
 {
-    return IsCmos() ? m_instructionSets.GetExtended() : m_instructionSets.GetBase();
+    const OpcodeTable  * opcodes = &m_instructionSets.GetBase();
+
+
+
+    if (IsCmos())
+    {
+        opcodes = &m_instructionSets.GetExtended();
+    }
+    else if (m_model == Model::Nmos6502X)
+    {
+        opcodes = &m_undocumented;
+    }
+
+    return *opcodes;
 }
 
 
@@ -187,6 +283,11 @@ int32_t Ca65Processor::GetInstructionSets() const
 
 
 
+    if (m_model == Model::Nmos6502X)
+    {
+        sets |= s_kSet6502X;
+    }
+
     if (IsCmos())
     {
         sets |= s_kSet65SC02;
@@ -219,6 +320,10 @@ bool Ca65Processor::TryParse (const std::string & upperName, Model & model)
     if (upperName == "6502")
     {
         model = Model::Mos6502;
+    }
+    else if (upperName == "6502X")
+    {
+        model = Model::Nmos6502X;
     }
     else if (upperName == "65SC02")
     {

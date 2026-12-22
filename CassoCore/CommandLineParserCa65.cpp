@@ -16,7 +16,7 @@ static constexpr CommandLineParser::Ca65LongOption  s_kCa65LongOptions[] =
     { "auto-import",        "U",     "",          "" },
     { "bin-include-dir",    nullptr, "<folder>",  "Add a folder to search for .incbin files" },
     { "color",              nullptr, "<mode>",    "Accepted, with no effect: auto or off. Messages have no color" },
-    { "cpu",                nullptr, "<cpu>",     "Set the processor: 6502, 65SC02 or 65C02" },
+    { "cpu",                nullptr, "<cpu>",     "Set the processor: 6502, 6502X, 65SC02 or 65C02" },
     { "debug-info",         "g",     "",          "" },
     { "expand-macros",      "x",     "",          "" },
     { "feature",            nullptr, "<name>",    "Turn on a feature, as .feature does" },
@@ -291,7 +291,7 @@ void CommandLineParser::ApplyCa65Option (const std::string & name, const std::st
         }
         else
         {
-            RefuseCa65Value ("--cpu", value, "Casso assembles for the 6502, 65SC02 and 65C02", options);
+            RefuseCa65Value ("--cpu", value, "Casso assembles for the 6502, 6502X, 65SC02 and 65C02", options);
         }
     }
     else if (name == "t")

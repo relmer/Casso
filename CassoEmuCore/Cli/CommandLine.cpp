@@ -624,7 +624,7 @@ void CommandLine::PrintCa65Page (char prefix)
     PrintSectionHeading ("ca65 directives");
     PrintUsageLine ("  The source sets the processor and the origin:");
     CliOutput::PrintLine (s_pUsageStream);
-    PrintUsageLine ("    .setcpu  Select \"6502\", \"65SC02\" or \"65C02\". .p02, .psc02 and .pc02 do the same.");
+    PrintUsageLine ("    .setcpu  Select \"6502\", \"6502X\", \"65SC02\" or \"65C02\". .p02, .p02x, .psc02 and .pc02 do the same.");
     PrintUsageLine ("    .org     Set an absolute origin. Without it, the linker sets the addresses.");
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");

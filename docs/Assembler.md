@@ -746,7 +746,7 @@ argument: `-DDEBUG=1` and `-D DEBUG=1` are the same.
 | | `--bin-include-dir <folder>` | Add a folder to search for `.incbin` files. |
 | `-l <file>` | `--listing` | Write a listing to the file. |
 | `-t <target>` | `--target` | Set the target system: `none`, `apple2`, or `apple2enh`. `apple2enh` selects the 65C02. |
-| | `--cpu <cpu>` | Set the processor: `6502`, `65SC02`, or `65C02`. `.setcpu` in the source does the same. |
+| | `--cpu <cpu>` | Set the processor: `6502`, `6502X`, `65SC02`, or `65C02`. `6502X` adds the undocumented opcodes of the NMOS 6502. `.setcpu` in the source does the same. |
 | | `--feature <name>` | Turn on a feature, as `.feature` does. |
 | `-i` | `--ignore-case` | Ignore the case of symbols. |
 | `-U` | `--auto-import` | Mark unresolved symbols as imports. |
@@ -817,7 +817,7 @@ Each of these gets an error, and one run reports all of them.
 
 | Construct | What it is | What to do |
 |---|---|---|
-| `.setcpu "65816"` | A processor other than the 6502, 65SC02, and 65C02 | |
+| `.setcpu "65816"` | A processor other than the 6502, 6502X, 65SC02, and 65C02 | |
 | `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | |
 | `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, `module`, and `cpu` | Include a file that defines the macros |
 

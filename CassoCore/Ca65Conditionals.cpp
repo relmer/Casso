@@ -51,6 +51,7 @@ bool Ca65Conditionals::IsConditional (Ca65Keyword keyword)
         case Ca65Keyword::IfNotRef:
         case Ca65Keyword::IfOtherCpu:
         case Ca65Keyword::IfP02:
+        case Ca65Keyword::IfP02X:
         case Ca65Keyword::IfPc02:
         case Ca65Keyword::IfPsc02:
         case Ca65Keyword::IfRef:
@@ -305,6 +306,10 @@ bool Ca65Conditionals::Evaluate (Ca65Keyword keyword)
 
         case Ca65Keyword::IfP02:
             isTrue = model == Ca65Processor::Model::Mos6502;
+            break;
+
+        case Ca65Keyword::IfP02X:
+            isTrue = model == Ca65Processor::Model::Nmos6502X;
             break;
 
         case Ca65Keyword::IfPsc02:

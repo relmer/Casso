@@ -271,8 +271,9 @@ void Ca65Instructions::AssembleBitBranch (Byte opcode)
 
 void Ca65Instructions::AssembleBreak (const Operand & operand)
 {
-    bool  isShort = operand.expr != nullptr &&
-                    m_context.analyzer.Analyze (*operand.expr).addressSize <= Ca65AddressSize::ZeroPage;
+    bool  hasOverride = operand.override != Ca65AddressSize::Unknown;
+    bool  isShort     = operand.expr != nullptr && operand.override != Ca65AddressSize::Absolute && operand.override != Ca65AddressSize::Far &&
+                        m_context.analyzer.Analyze (*operand.expr).addressSize <= Ca65AddressSize::ZeroPage;
 
 
 
@@ -280,7 +281,7 @@ void Ca65Instructions::AssembleBreak (const Operand & operand)
     {
         m_context.segments.EmitByte (0);
     }
-    else if (operand.form == Form::Immediate || (operand.form == Form::Direct && isShort))
+    else if ((operand.form == Form::Immediate && !hasOverride) || (operand.form == Form::Direct && isShort))
     {
         m_context.segments.EmitByte (0);
         m_context.segments.EmitExpr (operand.expr, 1, false);
@@ -299,7 +300,7 @@ void Ca65Instructions::AssembleBreak (const Operand & operand)
 //
 //  Ca65Instructions::AssembleImplied
 //
-//  ASL alone is the same as ASL A.
+//  ASL alone is the same as ASL A. INA and DEA have no operand.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -314,7 +315,7 @@ void Ca65Instructions::AssembleImplied (const std::string & mnemonic, Form form)
     {
         EmitOpcode (name, Mode::SingleByteNoOperand);
     }
-    else if (HasMode (name, Mode::Accumulator))
+    else if (HasMode (name, Mode::Accumulator) && !(isAlias && form == Form::Accumulator))
     {
         EmitOpcode (name, Mode::Accumulator);
     }
