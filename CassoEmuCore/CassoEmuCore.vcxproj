@@ -1612,6 +1612,8 @@
     <ClCompile Include="Devices\Network\VirtualNetwork.cpp" />
     <ClCompile Include="Devices\Network\W5100SocketBridge.cpp" />
     <ClCompile Include="Machines\Apple2\Common\UthernetCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionCard.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\MemoryExpansionFirmware.cpp" />
     <ClCompile Include="Ui\Settings\NetworkPage.cpp" />
     <ClCompile Include="External\StbVorbisWrapper.cpp">
       <EnableCodeAnalysis>false</EnableCodeAnalysis>
@@ -2977,6 +2979,8 @@
     <ClInclude Include="Devices\Network\VirtualNetwork.h" />
     <ClInclude Include="Devices\Network\W5100SocketBridge.h" />
     <ClInclude Include="Machines\Apple2\Common\UthernetCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\MemoryExpansionFirmware.h" />
     <ClInclude Include="Ui\Settings\NetworkPage.h" />
     <ClInclude Include="Devices\BlockDevice\BlockDeviceCatalog.h" />
     <ClInclude Include="Core\SpscEventRing.h" />
@@ -3047,6 +3051,7 @@
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
     <None Include="Machines\Apple2\Common\CassoNsc.s" />
+    <None Include="Machines\Apple2\Common\MemoryExpansion.s" />
     <None Include="Machines\Apple2\Common\ThunderClockFirmware.a65" />
   </ItemGroup>
   <ItemGroup>
@@ -3054,6 +3059,9 @@
          CassoLink sources are. -->
     <CassoAppleSource Include="Devices\BlockDevice\CassoBlock.s">
       <Symbol>s_kCassoBlockSource</Symbol>
+    </CassoAppleSource>
+    <CassoAppleSource Include="Machines\Apple2\Common\MemoryExpansion.s">
+      <Symbol>s_kMemoryExpansionSource</Symbol>
     </CassoAppleSource>
   </ItemGroup>
   <!--

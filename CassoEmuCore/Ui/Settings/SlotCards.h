@@ -112,6 +112,9 @@ public:
     //  Connects the first `count` drives of a chain card, in chain order.
     static HRESULT  SetChainCount (std::vector<HardwareEntry> & entries, size_t index, size_t count);
 
+    //  Sets the size of the memory expansion card at `index`.
+    static HRESULT  SetMemoryKB (std::vector<HardwareEntry> & entries, size_t index, int memoryKB);
+
     //  A blank image for the drive device: zeros of the model's size, which
     //  the drive's installer formats. Fails with ERROR_NOT_FOUND for a device
     //  that isn't a hard disk or SmartPort drive.

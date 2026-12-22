@@ -81,7 +81,7 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 4, onIIe.size(), L"no card, the Storage and Other headings, every storage card, and the clock card");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 6, onIIe.size(), L"no card, the Memory, Storage and Other headings, every storage card, and the memory and clock cards");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
 
@@ -283,11 +283,14 @@ public:
         Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "mockingboard-c"; }));
         Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "disk-ii"; }));
 
-        // Grouped: the Mockingboard under Sound, then the Disk ][ under Storage.
-        Assert::AreEqual (std::wstring (L"Sound"),        choices[1].label);
-        Assert::AreEqual (std::string ("mockingboard-c"), choices[2].device);
-        Assert::AreEqual (std::wstring (L"Storage"),      choices[3].label);
-        Assert::AreEqual (std::string ("disk-ii"),        choices[4].device);
+        // Grouped: the memory expansion card under Memory, the Mockingboard
+        // under Sound, then the Disk ][ under Storage.
+        Assert::AreEqual (std::wstring (L"Memory"),       choices[1].label);
+        Assert::AreEqual (std::string (kpszMemoryExpansionDevice), choices[2].device);
+        Assert::AreEqual (std::wstring (L"Sound"),        choices[3].label);
+        Assert::AreEqual (std::string ("mockingboard-c"), choices[4].device);
+        Assert::AreEqual (std::wstring (L"Storage"),      choices[5].label);
+        Assert::AreEqual (std::string ("disk-ii"),        choices[6].device);
 
         AssertSucceeded (st.SetSlotCard (4, "disk-ii", error));
         st.Apply (sink, out);
@@ -457,6 +460,57 @@ public:
         page.ChooseDriveCount (0);
         Assert::IsTrue (st.GetHardware()[(size_t) liron].ports.empty());
         Assert::IsTrue (st.RequiresReset());
+    }
+
+
+    //  A memory expansion card has a size, saved with its slot, whether or
+    //  not the document lists the slot. A size that isn't offered becomes the
+    //  nearest smaller one.
+    TEST_METHOD (Page_ChoosesAMemorySize)
+    {
+        for (int slot : { 4, 7 })
+        {
+            SettingsPanelState  st;
+            SettingsPanelState  reloaded;
+            SlotsPage           page;
+            JsonValue           machine = Parse (kMachineJson);
+            JsonValue           saved;
+            std::wstring        error;
+            int                 entry   = -1;
+
+
+
+            AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+            AssertSucceeded (st.SetSlotCard (slot, kpszMemoryExpansionDevice, error));
+            Assert::IsTrue (st.RequiresReset());
+            entry = SlotCards::FindSlot (st.GetHardware(), slot);
+            Assert::AreEqual (1024, st.GetHardware()[(size_t) entry].memoryKB);
+
+            page.SetState (&st);
+            page.SelectSlot (slot);
+            Assert::AreEqual ((size_t) 6, page.GetCountDropdown().GetItems().size());
+            Assert::AreEqual (std::wstring (L"256 KB"), page.GetCountDropdown().GetItems().front());
+            Assert::AreEqual (std::wstring (L"8 MB"),   page.GetCountDropdown().GetItems().back());
+            Assert::AreEqual (3, page.GetCountDropdown().GetSelectedIndex());
+
+            page.ChooseDriveCount (4);
+            Assert::AreEqual (4096, st.GetHardware()[(size_t) entry].memoryKB);
+
+            saved = st.BuildCurrentJson();
+            Assert::IsTrue (Write (saved).find (R"("memoryKB":4096)") != std::string::npos);
+
+            AssertSucceeded (reloaded.LoadFromMachine ("Apple2e", saved, saved));
+            entry = SlotCards::FindSlot (reloaded.GetHardware(), slot);
+            Assert::AreEqual (4096, reloaded.GetHardware()[(size_t) entry].memoryKB);
+            Assert::IsFalse (reloaded.IsDirty());
+
+            AssertSucceeded (reloaded.SetCardMemoryKB ((size_t) entry, 512));
+            Assert::IsTrue (reloaded.IsDirty());
+            Assert::IsTrue (reloaded.RequiresReset());
+
+            AssertSucceeded (reloaded.SetSlotCard (slot, "", error));
+            Assert::IsTrue (Write (reloaded.BuildCurrentJson()).find ("memoryKB") == std::string::npos);
+        }
     }
 
 
