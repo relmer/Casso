@@ -13,6 +13,7 @@
 #include "CassoLink/CassoLinkSession.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/FullSend/FullSendStatus.h"
+#include "CassoLink/LinkProgram.h"
 #include "CassoLink/SteppedByteStream.h"
 #include "Core/MachineConfig.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
@@ -141,15 +142,17 @@ public:
     {
         std::shared_ptr<IByteStream>  stream;
         TestMachine                 * machine = nullptr;
+        std::vector<Byte>             written;    // the bytes the session wrote, to be read once it is stopped
 
         struct Shared : IByteStream
         {
             std::shared_ptr<IByteStream>  inner;
             TestMachine                 * machine = nullptr;
+            std::vector<Byte>           * writes  = nullptr;
 
             void      Pause (uint64_t microseconds) override                                            { machine->RunCycles (microseconds * machine->GetConfig().clockSpeed / 1'000'000); }
 
-            HRESULT   Write (const Byte * data, size_t count) override                                  { return inner->Write (data, count); }
+            HRESULT   Write (const Byte * data, size_t count) override                                  { writes->insert (writes->end(), data, data + count); return inner->Write (data, count); }
             HRESULT   Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override { return inner->Read (buffer, capacity, timeoutMs, outRead); }
             size_t    GetReadableCount() override                                                       { return inner->GetReadableCount(); }
             bool      IsClosed() const override                                                         { return inner->IsClosed(); }
@@ -167,6 +170,7 @@ public:
 
             shared->inner   = stream;
             shared->machine = machine;
+            shared->writes  = &written;
             outStream       = std::move (shared);
             return S_OK;
         }
@@ -399,6 +403,7 @@ public:
         InMemoryCassoLinkFolder               folder;
         FakeDiskFileIo                        fileIo;
         EmulatorLink::Sink                    sink;
+        CassoLinkSettings                     settings;
         std::unique_ptr<CassoLinkSession>     session;
         int                                   drive2  = 2;
 
@@ -411,7 +416,6 @@ public:
               owned     (MakeMachine (id, machineIo, withDrives, volumes)),
               machine   (*owned)
         {
-            CassoLinkSettings               settings;
             std::shared_ptr<LinkOperation>  bootstrap;
 
 
@@ -966,6 +970,139 @@ public:
     }
 
 
+
+    //  The next packet from the Apple within `timeoutMs` of its time, with the
+    //  bytes ahead of it that are no packet, as the shim's ACKs are, in outBare.
+    static bool  ReadPacket (Rig & rig, std::vector<Byte> & received, DWORD timeoutMs, CassoLinkPacket & outPacket, std::vector<Byte> & outBare)
+    {
+        static constexpr DWORD  kStepMs  = 20;
+
+        uint64_t  until    = rig.stepped->GetTickMs() + timeoutMs;
+        size_t    consumed = 0;
+        size_t    count    = 0;
+        bool      complete = false;
+        Byte      got[256] = {};
+
+
+
+        while (!complete && rig.stepped->GetTickMs() < until)
+        {
+            AssertSucceeded (rig.stepped->Read (got, sizeof (got), kStepMs, count));
+            received.insert (received.end(), got, got + count);
+
+            while (!received.empty() && received[0] != CassoLinkCodec::kStart)
+            {
+                outBare.push_back (received[0]);
+                received.erase (received.begin());
+            }
+
+            if (!received.empty())
+            {
+                AssertSucceeded (CassoLinkCodec::Decode (received, consumed, outPacket, complete));
+                received.erase (received.begin(), received.begin() + (ptrdiff_t) consumed);
+            }
+
+            if (!complete && outBare.size() != 0)
+            {
+                break;
+            }
+        }
+
+        return complete;
+    }
+
+    //  Loads program-126.bin, the program of Casso v1.34.2 built from its
+    //  sources, as that version's host does: Load program returns the current
+    //  program to the shim, and the shim takes each page.
+    static void  LoadProgram126 (Rig & rig)
+    {
+        static constexpr DWORD   kReadyMs   = 10 * 1000;
+        static constexpr size_t  kPageBytes = 256;
+        static constexpr Byte    kVersion   = 126;
+
+        FixtureProvider       fixtures;
+        std::vector<uint8_t>  program;
+        std::vector<Byte>     wire;
+        std::vector<Byte>     received;
+        std::vector<Byte>     bare;
+        CassoLinkPacket       packet;
+        Byte                  pages    = 0;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture ("CassoLink/program-126.bin", program));
+        pages = (Byte) ((program.size() + kPageBytes - 1) / kPageBytes);
+        program.resize (pages * kPageBytes);
+
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kLoadProgram, std::vector<Byte> { pages }, wire));
+        AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
+
+        do
+        {
+            bare.clear();
+            Assert::IsTrue (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen ("the shim's Ready").c_str());
+        }
+        while (packet.command != CassoLinkCodec::kReady || packet.payload[0] != 0);
+
+        AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
+
+        for (Byte page = 0; page < pages; page++)
+        {
+            wire.clear();
+            bare.clear();
+            AssertSucceeded (CassoLinkCodec::EncodeSectorData (page, page, std::span<const Byte> (program).subspan (page * kPageBytes, kPageBytes), wire));
+            AssertSucceeded (rig.stepped->Write (wire.data(), wire.size()));
+
+            while (bare.empty())
+            {
+                Assert::IsFalse (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen (std::format ("page {}: a packet", page)).c_str());
+            }
+
+            Assert::AreEqual<int> (CassoLinkCodec::kAck, bare[0], rig.Widen (std::format ("page {}", page)).c_str());
+        }
+
+        //  Its Ready is on a timer, so it comes again with nothing sent.
+        for (int ready = 0; ready < 2; ready++)
+        {
+            bare.clear();
+            Assert::IsTrue (ReadPacket (rig, received, kReadyMs, packet, bare), rig.Widen ("the older program's Ready").c_str());
+            Assert::AreEqual<int> (CassoLinkCodec::kReady, packet.command);
+            Assert::AreEqual<int> (kVersion, packet.payload[0], rig.Widen ("its version").c_str());
+        }
+    }
+
+    //  An older program left running on the Apple is replaced when the session
+    //  connects, and until then the PC sends it plain packets (FR-013).
+    static void  RunOlderProgram (const char * machineId)
+    {
+        Rig                             rig  (machineId);
+        std::vector<Byte>               load;
+        std::vector<Byte>::iterator     first;
+        std::shared_ptr<LinkOperation>  read;
+
+
+
+        rig.session->Stop();
+        LoadProgram126 (rig);
+
+        rig.streams.written.clear();
+        AssertSucceeded (rig.session->Start (rig.settings));
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kBootstrapMs), rig.WidenWithScreen ("the link is ready").c_str());
+
+        read = EmulatorLink::Finish (rig.sink, rig.session->ReadDisk (rig.drive2, kD2Image, false), kWholeDiskMs);
+        Assert::IsTrue (rig.fileIo.files[kD2Image] == rig.disk, rig.Widen ("the disk read").c_str());
+        rig.session->Stop();
+
+        //  The first bytes are a Hello and Load program, with nothing else
+        //  between packets until the shim's pages.
+        AssertSucceeded (LinkProgram::AssembleProgram (load, read->message));
+        first = std::search (rig.streams.written.begin(), rig.streams.written.end(), load.begin(), load.begin() + 64);
+        Assert::IsTrue (first != rig.streams.written.end(), rig.Widen ("the current program is sent").c_str());
+        Assert::IsTrue (std::none_of (rig.streams.written.begin(), first, [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; }), rig.Widen ("no reserved byte before it").c_str());
+    }
+
+    TEST_METHOD (AnOlderProgramRunning_IsReplaced_OnAnApple2eEnhanced) { RunOlderProgram ("Apple2eEnhanced"); }
+    TEST_METHOD (AnOlderProgramRunning_IsReplaced_OnAnApple2c)         { RunOlderProgram ("Apple2c"); }
 
     TEST_METHOD (TheSessionsBootstrap_FindsAnApple2)               { RunBootstrap ("Apple2",          L"Apple ]["); }
     TEST_METHOD (TheSessionsBootstrap_FindsAnApple2Plus)             { RunBootstrap ("Apple2Plus",      L"Apple ][+"); }

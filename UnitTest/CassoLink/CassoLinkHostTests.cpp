@@ -1717,4 +1717,153 @@ public:
 
         Assert::IsTrue (line.recorder->writes.empty());
     }
+
+
+
+    //  An older program on a ScriptedApple: its Ready each second, the shim's
+    //  Ready after a Load program, an ACK for each of the shim's pages, and the
+    //  current program's Ready after the last, unless that Ready is lost. A
+    //  Hello gets a Ready from whatever is running.
+    struct OlderProgram
+    {
+        static constexpr uint64_t  kReadyEveryMs = 1000;
+        static constexpr uint64_t  kReadiesSent  = 3;
+
+        ScriptedApple      & apple;
+        Word                 running     = 0;
+        size_t               pagesDue    = 0;
+        bool                 isReadyLost = false;
+        std::vector<Byte>    loaded;
+        uint64_t             startedMs   = 0;   // when the current program starts
+
+        OlderProgram (ScriptedApple & onApple, Word version)
+            : apple   (onApple),
+              running (version)
+        {
+            apple.isPlain  = true;
+            apple.onPacket = [this] (const CassoLinkPacket & packet) { Take (packet); };
+
+            for (uint64_t each = 0; each < kReadiesSent; each++)
+            {
+                apple.SendReadyFrom (version, 1 + each * kReadyEveryMs);
+            }
+        }
+
+        void  Take (const CassoLinkPacket & packet)
+        {
+            if (packet.command == CassoLinkCodec::kLoadProgram && running != 0)
+            {
+                running = 0;
+                apple.SendReadyFrom (0, kReadiesSent * kReadyEveryMs);
+            }
+            else if (packet.command == CassoLinkCodec::kLoadProgram)
+            {
+                pagesDue = packet.payload[0];
+            }
+            else if (packet.command == CassoLinkCodec::kSectorData)
+            {
+                loaded.insert (loaded.end(), packet.payload.begin() + 2, packet.payload.begin() + 2 + 256);
+                apple.SendByte (CassoLinkCodec::kAck);
+                pagesDue--;
+
+                if (pagesDue == 0)
+                {
+                    running       = LinkProgram::kProgramVersion;
+                    startedMs     = apple.GetTickMs();
+                    apple.isPlain = false;
+
+                    if (!isReadyLost)
+                    {
+                        apple.SendReady (2);
+                    }
+                }
+            }
+            else if (packet.command == CassoLinkCodec::kHello)
+            {
+                apple.SendReadyFrom (running);
+            }
+            else if (packet.command == CassoLinkCodec::kReadSectors)
+            {
+                apple.SendStatus();
+            }
+        }
+    };
+
+
+
+    //  A program from before the stream rules, whose Ready is on a timer, is
+    //  replaced. No heartbeat, resync, or escaped packet is sent before the
+    //  new program's Ready, and the request after it is sent once.
+    TEST_METHOD (AnOlderProgramsTimedReady_GetsTheNewProgram_InPlainPackets)
+    {
+        for (Word version : { 123, 126, 127, 128 })
+        {
+            ScriptedLine       line;
+            OlderProgram       older   (*line.apple, version);
+            std::vector<Byte>  program;
+            std::string        errors;
+            std::wstring       what    = std::format (L"version {}", version);
+
+
+
+            AssertSucceeded (LinkProgram::AssembleProgram (program, errors));
+            AssertSucceeded (line.ReadOne());
+
+            older.loaded.resize (program.size());
+            Assert::IsTrue (older.loaded == program, what.c_str());
+            Assert::AreEqual (LinkProgram::kProgramVersion, line.host->GetClient().programVersion, what.c_str());
+            Assert::IsTrue (line.host->HasStreamRules(), what.c_str());
+            Assert::AreEqual ((size_t) 1, line.apple->GetPackets (CassoLinkCodec::kReadSectors).size(), what.c_str());
+
+            for (const ScriptedApple::Event & event : line.apple->events)
+            {
+                Assert::IsTrue (event.control == 0 || event.ms > older.startedMs, what.c_str());
+            }
+        }
+    }
+
+
+
+    //  The new program sends its first Ready once. With that Ready lost, a
+    //  Hello gets another.
+    TEST_METHOD (WithTheNewProgramsReadyLost_AHelloIsSent)
+    {
+        ScriptedLine                       line;
+        OlderProgram                       older  (*line.apple, 126);
+        std::vector<ScriptedApple::Event>  hellos;
+
+
+
+        older.isReadyLost = true;
+
+        AssertSucceeded (line.ReadOne());
+
+        hellos = line.apple->GetPackets (CassoLinkCodec::kHello);
+        Assert::AreEqual ((size_t) 1, hellos.size());
+        Assert::IsTrue (hellos[0].ms >= older.startedMs + CassoLinkHost::kResyncMs, L"once the Ready is late");
+        Assert::IsTrue (line.host->HasStreamRules());
+    }
+
+
+
+    //  The SOS disk has no shim, so a disk from another version can't be sent
+    //  the program, and the message is to make the disk again.
+    TEST_METHOD (AnOlderSosDisk_GetsTheMessageToMakeItAgain)
+    {
+        for (Word version : { 126, LinkProgram::kProgramVersion - 1, LinkProgram::kProgramVersion + 1 })
+        {
+            ScriptedLine  line;
+            std::wstring  what = std::format (L"version {}", version);
+
+
+
+            line.apple->SendReadyFrom (version, 1, LinkProgram::kSosReadyFlag);
+
+            AssertSucceeded (line.host->ServeOne (10));
+            Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH), line.host->GetLastResult(), what.c_str());
+            Assert::AreEqual ((size_t) 1, line.activity.size(), what.c_str());
+            Assert::IsTrue (line.activity[0].starts_with ("The CassoLink SOS disk doesn't match this version of Casso. Make the disk again"), what.c_str());
+            Assert::IsTrue (line.apple->events.empty(), (what + L": nothing is sent").c_str());
+        }
+    }
 };

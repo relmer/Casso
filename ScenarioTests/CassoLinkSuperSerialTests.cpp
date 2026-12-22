@@ -71,10 +71,10 @@ public:
     //  The card turned on in slot 5, with nothing on its connector: the
     //  test's bridge is attached once the machine is built. With firmware,
     //  Apple's, and the switches for IN# and Ctrl-A commands.
-    static void  ConfigureCard (MachineConfig & config, bool firmware)
+    static void  ConfigureCard (MachineConfig & config, bool firmware, int cardSlot)
     {
-        // The //e's default card in slot 5 is taken out for this one.
-        std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == kSlot && slot.device != kpszSuperSerialCardDevice; });
+        // The //e's default card in the slot is taken out for this one.
+        std::erase_if (config.slots, [cardSlot] (const SlotConfig & slot) { return slot.slot == cardSlot && slot.device != kpszSuperSerialCardDevice; });
 
         if (s_emptySlot4)
         {
@@ -85,7 +85,7 @@ public:
         {
             if (slot.device == kpszSuperSerialCardDevice)
             {
-                slot.slot    = kSlot;
+                slot.slot    = cardSlot;
                 slot.enabled = true;
                 slot.ports.clear();
 
@@ -205,8 +205,8 @@ public:
         std::unique_ptr<CassoLinkHost>        host;
         std::vector<Byte>                     disk;
 
-        explicit Rig (bool firmware)
-            : machine ("Apple2e", [firmware] (MachineConfig & config) { ConfigureCard (config, firmware); })
+        explicit Rig (bool firmware, int cardSlot = kSlot)
+            : machine ("Apple2e", [firmware, cardSlot] (MachineConfig & config) { ConfigureCard (config, firmware, cardSlot); })
         {
             FixtureProvider       fixtures;
             std::vector<uint8_t>  bytes;
@@ -220,7 +220,7 @@ public:
             machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
 
             InProcessByteStream::CreatePair (machineEnd, pcEnd);
-            AssertSucceeded (machine.AttachSerialStream (kSlot, machineEnd));
+            AssertSucceeded (machine.AttachSerialStream (cardSlot, machineEnd));
 
             stream = std::make_shared<SteppedByteStream> (machine, pcEnd);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
@@ -467,6 +467,75 @@ public:
         AssertSucceeded (rig.host->PromptReady());
         Assert::IsTrue (rig.ReadTrack (kTrack) == rig.ImageTrack (kTrack), L"drive 2's catalog over the card");
         Assert::AreEqual<Byte> (0x50, rig.machine.GetCpu()->ReadByte (0x0006), L"the program's 6551 is slot 5's");
+    }
+
+
+
+    //  The fixtures are disks from earlier versions of Casso. universal-1.34.2.dsk
+    //  is the universal disk built from the sources of v1.34.2, whose program is
+    //  version 126.
+    static std::vector<Byte>  ReadLinkDisk (const char * name)
+    {
+        FixtureProvider       fixtures;
+        std::vector<uint8_t>  bytes;
+
+
+
+        AssertSucceeded (fixtures.OpenFixture (std::string ("CassoLink/") + name, bytes));
+        return std::vector<Byte> (bytes.begin(), bytes.end());
+    }
+
+    static void  ReadADiskWithTheCurrentProgram (Rig & rig)
+    {
+        for (Byte track = 0; track < kTracks; track++)
+        {
+            Assert::IsTrue (rig.ReadTrack (track) == rig.ImageTrack (track), std::format (L"track {}", track).c_str());
+        }
+
+        Assert::AreEqual<int> (LinkProgram::kProgramVersion, rig.host->GetClient().programVersion, L"the current program is loaded");
+        Assert::AreEqual<int> (LinkProgram::kShimVersion, rig.host->GetClient().shimVersion, L"over the current shim");
+        Assert::IsTrue (rig.host->HasStreamRules());
+    }
+
+
+
+    //  A CassoLink disk saved by a released Casso connects to this version,
+    //  and a disk is read (SC-005).
+    TEST_METHOD (TheUniversalDiskOfCasso1342_Links_AndReadsADisk)
+    {
+        Rig  rig (true);
+
+
+
+        GuestSession::Mount (rig.machine, ReadLinkDisk ("universal-1.34.2.dsk"));
+        rig.MountDisk();
+        rig.machine.RunCycles (kBootCycles);
+
+        Assert::IsTrue (rig.Screen()[4].starts_with ("SSC, SLOT 5, 115200"), TextEncoding::NarrowToWide (JoinRows (rig.Screen())).c_str());
+
+        AssertSucceeded (rig.host->PromptReady());
+        ReadADiskWithTheCurrentProgram (rig);
+    }
+
+
+
+    //  A link disk whose shim is older than the current one is sent the
+    //  current shim, then the program, and a disk is read.
+    TEST_METHOD (ALinkDiskWithAnOlderShim_Links_AndReadsADisk)
+    {
+        static constexpr int  kDisksSlot = 2;
+
+        Rig  rig (false, kDisksSlot);
+
+
+
+        GuestSession::Mount (rig.machine, ReadLinkDisk ("link-shim11-19200.dsk"));
+        rig.MountDisk();
+        rig.machine.RunCycles (kBootCycles);
+
+        Assert::IsTrue (rig.Screen()[2].starts_with ("WAITING FOR THE PC ON:"), TextEncoding::NarrowToWide (JoinRows (rig.Screen())).c_str());
+
+        ReadADiskWithTheCurrentProgram (rig);
     }
 
 
