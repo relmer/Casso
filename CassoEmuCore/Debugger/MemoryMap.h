@@ -66,7 +66,7 @@ public:
 
 private:
     static std::string  GetSourceText (MemorySource source, Byte bank);
-    static bool  TryGetSwitch (const std::vector<SoftSwitch> & switches, const char * name, bool & value);
-    static void  Add          (std::vector<MemoryMapRange> & ranges, Word first, Word last, const std::string & read, const std::string & write);
-    static void  AddExpansion (std::vector<MemoryMapRange> & ranges, std::optional<int> expansionSlot, const std::string & read);
+    static bool         TryGetSwitch  (const std::vector<SoftSwitch> & switches, const char * name, bool & value);
+    static void         Add           (std::vector<MemoryMapRange> & ranges, Word first, Word last, const std::string & read, const std::string & write);
+    static void         AddExpansion  (std::vector<MemoryMapRange> & ranges, std::optional<int> expansionSlot, const std::string & read);
 };

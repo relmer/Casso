@@ -169,9 +169,9 @@ private:
     //  Where the code pane starts this build: the pinned address, the anchor
     //  it already had while the PC is among the lines it produced, or a new
     //  anchor that puts the PC in the middle.
-    Word                                         ChooseCodeStart (DebugSession & session, Word pc, int view, bool isRunning) const;
-    std::vector<DebuggerViewSnapshot::CodeLine>  BuildCode       (DebugSession & session, const DebuggerViewSnapshot & snapshot, int view) const;
-    static bool                                  TrySelectSpace  (DebugSession & session, const std::string & space);
+    Word                                         ChooseCodeStart    (DebugSession & session, Word pc, int view, bool isRunning) const;
+    std::vector<DebuggerViewSnapshot::CodeLine>  BuildCode          (DebugSession & session, const DebuggerViewSnapshot & snapshot, int view) const;
+    static bool                                  TrySelectSpace     (DebugSession & session, const std::string & space);
     static bool                                  IsBreakpointInLine (const DebuggerViewSnapshot::BreakpointLine & breakpoint, const DebuggerViewSnapshot::CodeLine & line);
 
     using FindLinesPtr = std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>;

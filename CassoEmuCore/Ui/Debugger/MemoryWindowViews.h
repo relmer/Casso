@@ -50,8 +50,8 @@ public:
     static std::string  GetRegionLabel (MemoryRegion region);
 
 private:
-    static DebuggerViewSnapshot::MemoryWindow  ReadMemoryWindow (DebugSession & session, int id, Word address, const std::string & space);
-    static std::shared_ptr<const DebugMemoryImage>  MakeSpaceImage (DebugSession & session, const std::string & space);
+    static DebuggerViewSnapshot::MemoryWindow       ReadMemoryWindow (DebugSession & session, int id, Word address, const std::string & space);
+    static std::shared_ptr<const DebugMemoryImage>  MakeSpaceImage   (DebugSession & session, const std::string & space);
 
     Word                                                    m_memoryAddress = 0x0000;
     std::array<std::optional<Word>, kMaxMemoryWindows - 1>  m_extraWindows;

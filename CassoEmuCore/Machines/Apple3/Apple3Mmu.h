@@ -158,7 +158,7 @@ private:
     DebugAddress  GetExtendedAddress (Byte extension, Word address) const;
     std::string   GetPageSource      (int page) const;
 
-    DiagnosticsMemoryMap::Page  GetPageMapping (int page) const;
+    DiagnosticsMemoryMap::Page  GetPageMapping       (int page) const;
     DiagnosticsMemoryMap::Page  GetApple2PageMapping (int page) const;
     std::string                 GetApple2PageSource  (int page) const;
 
