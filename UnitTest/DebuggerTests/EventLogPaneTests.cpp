@@ -1549,11 +1549,9 @@ namespace EventLogPaneTests
     {
     public:
 
-        //  Widths saved before the video log's Line and H became Scanline and
-        //  Line cycle are dropped for those two columns, which they were too
-        //  narrow for; the other widths stay, and options saved since have
-        //  every width applied.
-        TEST_METHOD (WidthsSavedForTheOldHeadingsAreDropped)
+        //  A layout saved before the Slot column is for other columns, and one
+        //  saved since has every width applied.
+        TEST_METHOD (ALayoutSavedForOlderHeadingsIsDropped)
         {
             DxuiListView  list;
             IoLogPane     pane (&list, [] (const DebugLogRequest &) {}, true);
@@ -1561,15 +1559,73 @@ namespace EventLogPaneTests
 
 
             pane.Configure();
-            pane.SetOptionsText ("lanes=1111;columnLayout=110110101 -1,-1,-1,-1,72,-1,105,-1,866");
-
-            Assert::AreEqual (-1,  list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old H width");
-            Assert::AreEqual (105, list.GetColumnOverrideWidthPx (IoLogPane::kAddress),    L"another column's width");
-
             pane.SetOptionsText ("lanes=1111;headings=2;columnLayout=110110101 -1,-1,-1,-1,72,-1,105,-1,866");
 
+            Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"the old widths");
+            Assert::AreEqual (-1, list.GetColumnOverrideWidthPx (IoLogPane::kAddress));
+
+            pane.SetOptionsText ("lanes=1111;headings=3;columnLayout=1101101101 -1,-1,-1,-1,72,-1,105,50,-1,866");
+
             Assert::AreEqual (72, list.GetColumnOverrideWidthPx (IoLogPane::kHorizontal), L"a width set for Line cycle");
-            Assert::IsTrue   (pane.GetOptionsText().find ("headings=2;") != std::string::npos, L"saved with the version");
+            Assert::AreEqual (50, list.GetColumnOverrideWidthPx (IoLogPane::kSlot));
+            Assert::IsTrue   (pane.GetOptionsText().find ("headings=3;") != std::string::npos, L"saved with the version");
+        }
+
+
+        //  Rows of two Mockingboards have different slots, and the Slot
+        //  column's filter lists one card's. The speaker's row has no slot.
+        TEST_METHOD (TheSoundLogsSlotColumnFiltersOneCardsRows)
+        {
+            DxuiListView       list;
+            IoLogPane          pane   (&list, [] (const DebugLogRequest &) {}, false);
+            IEventLogFilter  & filter = pane;
+            IoLogDelta         delta;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeIoRow (1, 100, IoEventKind::ViaWrite, 0xC401),
+                                MakeIoRow (2, 150, IoEventKind::AyWrite),
+                                MakeIoRow (3, 200, IoEventKind::Speaker,  0xC030) };
+
+            delta.newer[0].event.slot = 4;
+            delta.newer[1].event.slot = 5;
+
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::IsTrue   (list.IsColumnVisible (IoLogPane::kSlot));
+            Assert::AreEqual (std::wstring (L"4"), GetColumn (pane, IoLogPane::kSlot)[1]);
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, IoLogPane::kSlot)[2]);
+            Assert::AreEqual (std::wstring (L""),  GetColumn (pane, IoLogPane::kSlot)[3]);
+
+            filter.ToggleValue (IoLogPane::kSlot, L"5");
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and slot 5's");
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, IoLogPane::kSlot)[1]);
+        }
+
+
+        //  Filters saved with the headings before the Slot column move to the
+        //  columns they were for.
+        TEST_METHOD (SoundLogFiltersSavedBeforeTheSlotColumnMoveToTheirColumns)
+        {
+            DxuiListView       list;
+            IoLogPane          pane (&list, [] (const DebugLogRequest &) {}, false);
+            IEventLogFilter  & to   = pane;
+
+
+
+            to.SetFilterText ("lanes=1111;headings=2;filters=7:v:SSI-263");
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSource, L"SSI-263"));
+            Assert::IsFalse (to.IsFiltered     (IoLogPane::kSlot));
+
+            to.SetFilterText ("headings=3;filters=7:v:5");
+            Assert::IsTrue  (to.IsValueChecked (IoLogPane::kSlot, L"5"), L"saved with these headings");
         }
 
 

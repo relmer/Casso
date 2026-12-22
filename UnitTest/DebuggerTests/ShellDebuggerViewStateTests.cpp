@@ -192,7 +192,7 @@ namespace ShellDebuggerViewStateTests
             {
                 { L"SetDebugHeatColumnsShown", [] (ShellDebugger & debugger) { debugger.SetDebugHeatColumnsShown (true); } },
                 { L"SetDebugHeatMapShown",     [] (ShellDebugger & debugger) { debugger.SetDebugHeatMapShown (true); } },
-                { L"SetDebugSoundMuted",       [] (ShellDebugger & debugger) { debugger.SetDebugSoundMuted (0, true); } },
+                { L"SetDebugSoundMuted",       [] (ShellDebugger & debugger) { debugger.SetDebugSoundMuted (4, 0, true); } },
                 { L"SetDebugBasicShown",       [] (ShellDebugger & debugger) { debugger.SetDebugBasicShown (true); } },
                 { L"SetDebugHeatMapOptions",   [] (ShellDebugger & debugger) { debugger.SetDebugHeatMapOptions (HeatMapOptions()); } },
                 { L"SetDebugCodeLines",        [] (ShellDebugger & debugger) { debugger.SetDebugCodeLines (20, 0); } },
@@ -223,8 +223,9 @@ namespace ShellDebuggerViewStateTests
         }
 
 
-        //  A mute from a Mockingboard's panel is for each Mockingboard.
-        TEST_METHOD (AMuteIsForEveryMockingboard)
+        //  A mute from a Mockingboard's panel is for the card in its slot, and
+        //  the other card's channel is unaffected.
+        TEST_METHOD (AMuteIsForItsSlotsMockingboard)
         {
             ViewRig           rig;
             MockingboardCard  first  (4, MockingboardVariant::SoundOnly);
@@ -236,7 +237,7 @@ namespace ShellDebuggerViewStateTests
             refs.mockingboards = { &first, &second };
             refs.mockingboard  = &first;
 
-            rig.shell->GetDebugger().SetDebugSoundMuted (0, true);
+            rig.shell->GetDebugger().SetDebugSoundMuted (5, 0, true);
 
             refs.mockingboards.clear();
             refs.mockingboard = nullptr;
@@ -248,7 +249,7 @@ namespace ShellDebuggerViewStateTests
 
 
                 card->GetDiagnostics (snapshot);
-                Assert::IsTrue (std::get<DiagnosticsSoundBoard> (snapshot.visual).halves[0].psg.channels[0].isMuted);
+                Assert::AreEqual (card == &second, std::get<DiagnosticsSoundBoard> (snapshot.visual).halves[0].psg.channels[0].isMuted);
             }
         }
 

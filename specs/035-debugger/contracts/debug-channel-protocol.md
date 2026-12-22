@@ -47,9 +47,13 @@ without it.
 
 ```json
 {"type":"hello","id":1,"protocol":1,"pid":1234,"title":"035-debugger",
- "machine":"Apple //e Enhanced","disks":["C:\\Disks\\game.woz",null],
+ "machine":"Apple //e Enhanced",
+ "disks":[{"slot":6,"drive":1,"path":"C:\\Disks\\game.woz"},{"slot":6,"drive":2,"path":null}],
  "mode":"applewin","state":"paused"}
 ```
+
+`disks` MUST list each drive of every Disk II card by `slot` and `drive` (from
+1), the main card's first. `path` is `null` for an empty drive.
 
 If the client's `protocol` is higher than the server's, the server still
 replies with its own `protocol`, and the client decides whether to continue.
@@ -163,6 +167,7 @@ A disk breakpoint's definition, the `disk` object of `breakpointSet` and
 | Field | Meaning |
 |---|---|
 | `event` | `sectorRead`, `addressField`, `head`, `writeMode`, `writePrologue`, `writeBlocked`, `dosSector`, `proDosBlock`, `rwtsCall`, `driverCall`, `motor`, `driveSelect`, `inserted`, `ejected` |
+| `slot` | the slot given, 1 to 7; absent when none was |
 | `drive` | 1 or 2; absent for either |
 | `track`, `sector`, `volume`, `block` | the numbers given; absent matches any |
 | `quarterTracks` | `[first, last]` for a head or write-mode position given as a range |
@@ -174,8 +179,8 @@ A disk breakpoint's definition, the `disk` object of `breakpointSet` and
 | `format` | 13 or 16: the data-field length `SECTORS` gave, for custom address marks |
 | `unresolved` | `true` while an RWTS or driver breakpoint's vector has no target |
 
-The definition has no slot, since `BPDISK` takes none, and no condition other
-than the breakpoint's own `condition`: an RWTS or driver breakpoint's request
+A `drive` without a `slot` is the main Disk II card's. The definition has no
+condition other than the breakpoint's `condition`: an RWTS or driver breakpoint's request
 is part of the definition (spec FR-151).
 
 A disk stop's `disk` object holds the report (spec FR-154). Fields that do not

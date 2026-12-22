@@ -127,6 +127,10 @@ private:
     static int          GetInt        (const JsonValue & arguments, const char * key, int fallback);
     static std::string  GetBankPrefix (const JsonValue & arguments);
 
+    //  `reason`, with how to allow another folder when it is that the path is
+    //  outside the allowed ones.
+    static std::string  AddAllowPathHint (const std::string & reason);
+
     //  The saved_state argument, keep, replace or ask, or `fallback` when it is
     //  absent. False with `error` set for any other value.
     static bool         TryGetSavedState (const JsonValue & arguments, const std::string & fallback, std::string & savedState, std::string & error);

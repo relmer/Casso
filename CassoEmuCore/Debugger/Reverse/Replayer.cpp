@@ -516,7 +516,8 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     bool         isPowerCycle = record.kind == InputKind::PowerCycle;
     bool         isHostState  = record.kind == InputKind::HostState;
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
-    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach;
+    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach ||
+                         record.kind == InputKind::Floppy35Mount || record.kind == InputKind::Floppy35Eject;
     DiskImage  * image        = nullptr;
 
 

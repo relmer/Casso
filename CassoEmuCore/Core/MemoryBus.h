@@ -90,8 +90,8 @@ public:
     MemoryBus ();
     ~MemoryBus ();
 
-    //  A machine switch moves a new bus in. The fetch tables and the flag
-    //  sink are on the heap, so the pointers to them stay good.
+    //  A machine switch moves a new bus in. The marks and the flag sink are
+    //  on the heap, so the pointers to them stay good.
     MemoryBus (MemoryBus &&)              = default;
     MemoryBus & operator= (MemoryBus &&)  = default;
 
@@ -154,6 +154,11 @@ public:
     void SetReadPage  (int pageIndex, Byte * page);
     void SetWritePage (int pageIndex, Byte * page);
 
+    // The same for a run of pages mapped to consecutive pages of one buffer,
+    // which looks the buffer up once. A null base unmaps the run.
+    void SetReadPages  (int firstPage, int count, Byte * base);
+    void SetWritePages (int firstPage, int count, Byte * base);
+
     // The 256-entry read-page table itself, for a CPU that wants to serve
     // RAM/ROM reads inline (bypassing the virtual read dispatch). Entries are
     // updated in place on banking changes, so the returned pointer stays valid.
@@ -165,6 +170,12 @@ public:
     // from there. The shadow tables are also what a side-effect-free debugger
     // peek reads.
     void          SetWatchedPage     (int pageIndex, bool watched);
+
+    // A page whose stores alone go to the watch sink. Its reads are served
+    // as an unwatched page's are, and WritePushed stores into it unreported.
+    void          SetStoreWatchedPage (int pageIndex, bool watched);
+    void          WritePushed         (Word address, Byte value);
+
     void          SetWatchSink       (IWatchSink * sink)       { m_watchSink = sink; }
     IWatchSink  * GetWatchSink       () const                  { return m_watchSink; }
     bool          IsPageWatched      (int pageIndex) const     { return pageIndex >= 0 && pageIndex < 0x100 && m_debugWatched[pageIndex]; }
@@ -180,7 +191,7 @@ public:
     // MarkWritten. The flags are the owner's to clear.
     void   RegisterRamPages   (RamPages * owner, const Byte * base, size_t size, Byte * pageFlags);
     void   UnregisterRamPages (const Byte * base);
-    void   MarkWritten        (Word address)            { *m_writeFlag[address >> 8] = 1; ClearFetchOnWrite (address); }
+    void   MarkWritten        (Word address)            { *m_marks->write[address >> 8].written = 1; ClearFetchOnWrite (address); }
     void   MarkPointerWritten (const Byte * cell);
 
     //  Fetch bits, one for each byte of each buffer a page maps: RAM, aux
@@ -189,9 +200,11 @@ public:
     //  of the byte written and of each of the two bytes before it whose
     //  instruction covers it. A bank switch changes which bits an address
     //  reads, not the bits. The CPU sets the bits through the fetch table.
+    //  Each bit is stored as a byte, so that a fetch is one store with no
+    //  load before it.
     void              NoteFetch          (Word address);
     bool              IsFetched          (Word address) const;
-    uint8_t * const * GetFetchTable      () const      { return m_fetchTables->read.data(); }
+    Byte * const *    GetFetchTable      () const      { return m_marks->read.data(); }
     void              SetOpcodeLengths   (std::array<uint8_t, 256> lengths) { m_opcodeLengths = lengths; }
     void              ClearRamFetchBits  ();
     void              ClearAllFetchBits  ();
@@ -209,7 +222,7 @@ public:
     // device at $C000-$CFFF decodes at an address its filter includes,
     // after the device acts on it.
     void  SetIoAccessSink     (ObserverSlot slot, IIoAccessSink * sink, const IoAccessFilter & filter);
-    int   GetWatchedPageCount () const;
+    int   GetWatchedPageCount () const { return m_watchedPageCount; }
 
     // The access heat map: while on, every page takes the watched path, so the
     // CPU reaches the bus, and can report, for every read; off publishes the
@@ -259,12 +272,21 @@ public:
 private:
     MemoryDevice * FindDevice (Word address) const;
 
+    Byte ReadUnreported   (Word address);
+    Byte ReadObserved     (Word address);
+    Byte ReadUnobserved   (Word address);
+    Byte ReadReported     (Word address);
     Byte ReadFromDevice   (Word address);
     Byte ReadWatchedPage  (Word address);
+    void WriteUnreported  (Word address, Byte value);
+    void WriteReported    (Word address, Byte value);
+    void WriteToDevice    (Word address, Byte value);
     void WriteWatchedPage (Word address, Byte value);
     void StoreToPage      (Byte * page, Word address, Byte value);
+    void StoreInline      (Byte * page, Word address, Byte value);
     bool IsIoObserved     (Word address, Byte value);
     void PublishPage      (int pageIndex);
+    void UpdateReporting  (int pageIndex);
     void ReportAccess     (Word address, Byte value, BusAccess access, std::optional<Byte> previous);
     void ReportIoAccess   (Word address, Byte value, bool isWrite);
 
@@ -327,15 +349,25 @@ private:
     // same pointers except on pages that take the watched path, where they
     // hold null. m_debugWatched is the watchpoints' mask; m_pathWatched is
     // that mask, or every page while the trace is on, and is what the access
-    // paths test.
+    // paths test. m_storeWatched is the pages SetStoreWatchedPage marked, and
+    // m_writesWatched those and m_pathWatched's, which is what a write tests.
     Byte *                  m_shadowReadPage [0x100] = {};
     Byte *                  m_shadowWritePage[0x100] = {};
     bool                    m_debugWatched   [0x100] = {};
     bool                    m_pathWatched    [0x100] = {};
+    bool                    m_storeWatched   [0x100] = {};
+    bool                    m_writesWatched  [0x100] = {};
     IWatchSink *            m_watchSink              = nullptr;
     IWatchSink *            m_traceSink              = nullptr;
     bool                    m_allPagesWatched        = false;
     bool                    m_traceAllPages          = false;
+    int                     m_watchedPageCount       = 0;     // the true entries of m_pathWatched
+
+    // Whether a page is watched or an I/O listener takes reads, or writes, of
+    // an address in it: the one test an access with no published page makes
+    // for both. The other pages cost what they do with nothing watched.
+    bool                    m_areReadsReported [0x100] = {};
+    bool                    m_areWritesReported[0x100] = {};
 
     // The I/O listeners, their filters by slot, and the filters' union, which
     // the access paths test. The filters by slot are on the heap: a kilobyte
@@ -346,51 +378,75 @@ private:
 
     BankingChangedFn        m_bankingChanged;
 
-    // Written-page marking (see RegisterRamPages). m_writeFlag holds, for
-    // each page, the flag of the registered page the shadow write table maps
-    // there, or the sink.
+    // A RAM buffer an owner registered (see RegisterRamPages): its written
+    // flags, one per page, and its fetch bits, one per byte with a page to
+    // spare.
     struct RamRegion
     {
-        RamPages    * owner = nullptr;
-        const Byte  * base  = nullptr;
-        size_t        size  = 0;
-        Byte        * flags = nullptr;
+        RamPages           * owner   = nullptr;
+        const Byte         * base    = nullptr;
+        size_t               size    = 0;
+        Byte               * flags   = nullptr;
+        std::vector<Byte>    fetched;
+
+        bool  Contains (const Byte * cell) const { return cell >= base && cell < base + size; }
     };
 
-    Byte * FindPageFlag     (const Byte * page);
-    void   ResolvePageFlags ();
+    static constexpr size_t  kPageBytes = 0x100;
 
-    std::vector<RamRegion>  m_ramRegions;
-    size_t                  m_lastRegion       = 0;     // where FindPageFlag last found a page
-    std::vector<Byte *>     m_writeFlag;                // 256 entries, on the heap: the bus is often a test's local
+    using FetchPage = std::array<Byte, kPageBytes>;
 
-    //  The fetch bits of each page a buffer has mapped, by the page's host
-    //  pointer, and the bits the read and write tables' pages have now.
-    using FetchPage = std::array<uint8_t, 32>;
-
-    uint8_t * FindFetchPage        (const Byte * page);
-    void      ClearFetchOnWrite    (Word address);
-    void      ClearFetchInPage     (uint8_t * bits, const Byte * page, int offset);
-    void      ClearFetchBeforePage (Word address);
-
-    std::unordered_map<const Byte *, FetchPage>  m_fetchPages;
-
-    //  Each page's fetch bits for reads and for writes, through the current
-    //  mapping. They are on the heap so that tests can build machines on the
-    //  stack.
-    struct FetchTables
+    //  Where the stores into a mapped page and the fetches from it are
+    //  marked: the page's written flag, or the sink, and its fetch bits,
+    //  null for no page.
+    struct PageMarks
     {
-        std::array<uint8_t *, 0x100>  read  = {};
-        std::array<uint8_t *, 0x100>  write = {};
+        Byte  * written = nullptr;
+        Byte  * fetched = nullptr;
     };
 
-    std::unique_ptr<FetchTables>                 m_fetchTables   = std::make_unique<FetchTables>();
-    std::array<uint8_t, 256>                     m_opcodeLengths = MakeDefaultLengths();
+    //  A page in no registered buffer, such as ROM, and its fetch bits.
+    struct LoosePage
+    {
+        const Byte  * page    = nullptr;
+        Byte        * fetched = nullptr;
+    };
+
+    //  The marks of the pages the shadow tables map now, and the last two
+    //  loose pages mapped at each index, since software switches the language
+    //  card between its ROM and its RAM often. On the heap: the bus is often
+    //  a test's local.
+    struct MarkTables
+    {
+        std::array<Byte *, 0x100>                    read  = {};
+        std::array<PageMarks, 0x100>                 write = {};
+        std::array<std::array<LoosePage, 2>, 0x100>  loose = {};
+    };
+
+    RamRegion * FindRegion        (const Byte * cell);
+    RamRegion * FindRunRegion     (int firstPage, int count, const Byte * base);
+    PageMarks   FindMarks         (int pageIndex, const Byte * page);
+    void        ResolvePageMarks  ();
+    void        SetLooseReadPages (int firstPage, int count, Byte * base);
+
+    std::vector<RamRegion>       m_ramRegions;
+    size_t                       m_lastRegion = 0;     // where FindRegion last found a cell
+    std::unique_ptr<MarkTables>  m_marks      = std::make_unique<MarkTables>();
+
+    //  The fetch bits of each loose page mapped so far, by the page's host
+    //  pointer.
+    std::unordered_map<const Byte *, FetchPage>  m_loosePages;
+
+    void   ClearFetchOnWrite    (Word address);
+    void   ClearFetchInPage     (Byte * fetched, const Byte * page, int offset);
+    void   ClearFetchBeforePage (Word address);
+
+    std::array<uint8_t, 256>  m_opcodeLengths = MakeDefaultLengths();
 
     static std::array<uint8_t, 256>  MakeDefaultLengths () { std::array<uint8_t, 256> lengths; lengths.fill (3); return lengths; }
 
     //  The written flag of a page in no registered buffer. On the heap, so
-    //  a bus moved into a machine's has m_writeFlag entries that point at
-    //  its sink rather than at the moved-from bus.
-    std::unique_ptr<Byte>   m_flagSink         = std::make_unique<Byte> ((Byte) 0);
+    //  a bus moved into a machine's has marks that point at its sink rather
+    //  than at the moved-from bus.
+    std::unique_ptr<Byte>  m_flagSink = std::make_unique<Byte> ((Byte) 0);
 };

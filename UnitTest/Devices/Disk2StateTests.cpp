@@ -36,6 +36,7 @@ namespace Disk2State
 {
     static constexpr HRESULT  kInvalidData = HRESULT_FROM_WIN32 (ERROR_INVALID_DATA);
     static constexpr int      kSlot        = 6;
+    static constexpr Word     kPhases      = 0xC0E0;
     static constexpr Word     kMotorOn     = 0xC0E9;
     static constexpr Word     kQ6Low       = 0xC0EC;
     static constexpr Word     kQ6High      = 0xC0ED;
@@ -394,6 +395,8 @@ namespace Disk2State
         // copy them; DiskDirtyFlagsFollowTheLoadedBits covers them.
         Assert::AreEqual (expected.IsImageWriteProtected(), actual.IsImageWriteProtected(), L"image write protect");
         Assert::AreEqual (expected.IsUserWriteProtected(),  actual.IsUserWriteProtected(),  L"user write protect");
+        Assert::AreEqual (expected.GetWriteProtectInfo().readOnlyFile, actual.GetWriteProtectInfo().readOnlyFile, L"read-only file");
+        Assert::AreEqual (expected.GetWriteProtectInfo().noPermission, actual.GetWriteProtectInfo().noPermission, L"no permission");
     }
 
 
@@ -750,6 +753,7 @@ namespace Disk2State
             source->ResizeTrack (kResizedTrack, kResizedBits);
             source->SetImageWriteProtected (true);
             source->SetUserWriteProtected  (true);
+            source->SetFileWriteProtect    (true, true);
 
             WriteRun (*target, kResizedTrack, kRunStart, kRunLength, 0);
             target->ClearDirty();
@@ -758,6 +762,39 @@ namespace Disk2State
             Assert::AreEqual (S_OK, hr);
 
             AssertSameMedia (*source, *target);
+        }
+
+
+        //  A version 4 state has no host file protection, so after its load
+        //  the disk has the file's present protection.
+        TEST_METHOD (AfterAnOlderDiskStateTheFilesPresentProtectionApplies)
+        {
+            constexpr size_t    kVersionOffset = 4;
+            constexpr size_t    kSizeOffset    = 6;
+            constexpr size_t    kAdded         = 2;
+            auto                source         = std::make_unique<DiskImage>();
+            auto                target         = std::make_unique<DiskImage>();
+            std::vector<Byte>   state;
+            uint32_t            size           = 0;
+            HRESULT             hr             = S_OK;
+
+
+
+            LoadTestDisk (*source);
+            LoadTestDisk (*target);
+            target->SetFileWriteProtect (true, false);
+
+            state = SavePart (*source);
+            state.resize (state.size() - kAdded);
+            state[kVersionOffset] = 4;
+
+            memcpy (&size, &state[kSizeOffset], sizeof (size));
+            size -= (uint32_t) kAdded;
+            memcpy (&state[kSizeOffset], &size, sizeof (size));
+
+            hr = LoadFrom (*target, state);
+            Assert::AreEqual (S_OK, hr);
+            Assert::IsTrue (target->GetWriteProtectInfo().readOnlyFile);
         }
 
 
@@ -940,6 +977,86 @@ namespace Disk2State
         }
 
 
+        //  An IWM's write ends at the first cell after Q7 goes low. A state
+        //  saved before that cell has a trim due, and the tracks beside the
+        //  write are trimmed the same after a load.
+        TEST_METHOD (NeighborTrimIsTheSameAfterLoadAsA2cWriteEnds)
+        {
+            constexpr int         kPhaseOrder[]   = { 1, 2, 3, 0, 1 };
+            constexpr int         kHalfTrack      = 10;
+            constexpr int         kTracksBeside[] = { 2, 3 };
+            constexpr int         kWrites         = 100;
+            constexpr uint32_t    kByteCycles     = 32;
+            constexpr uint32_t    kRunCycles      = 20000;
+            auto                  controller      = std::make_unique<Disk2Controller> (kSlot);
+            DiskImage           * disk            = controller->GetDrive (0).GetDisk();
+            std::vector<Byte>     savedDisk;
+            std::vector<Byte>     savedController;
+            std::vector<Byte>     firstMedia;
+            std::vector<Byte>     atSave[2];
+            HRESULT               hr              = S_OK;
+            int                   i               = 0;
+
+
+
+            LoadTestDisk (*disk);
+            controller->SetIwmMode (true);
+            controller->Read (kMotorOn);
+
+            for (int phase : kPhaseOrder)
+            {
+                controller->Read (static_cast<Word> (kPhases + phase * 2 + 1));
+                controller->Read (static_cast<Word> (kPhases + phase * 2));
+            }
+
+            Assert::AreEqual (kHalfTrack, controller->GetDrive (0).GetEngine().GetCurrentTrack(), L"the head is between two tracks");
+
+            controller->Read  (kQ6High);
+            controller->Read  (kQ7Low);
+            controller->Write (kQ7High, 0xFF);
+
+            for (i = 0; i < kWrites; i++)
+            {
+                controller->Write (kQ6High, static_cast<Byte> (0x96 + i));
+                controller->Read  (kQ6Low);
+                controller->Tick  (kByteCycles);
+            }
+
+            controller->Read (kQ7Low);
+
+            savedDisk       = SavePart (*disk);
+            savedController = SavePart (*controller);
+
+            for (i = 0; i < 2; i++)
+            {
+                atSave[i] = disk->GetTrackBits (kTracksBeside[i]);
+            }
+
+            controller->Tick (kRunCycles);
+            firstMedia = SavePart (*disk);
+
+            for (i = 0; i < 2; i++)
+            {
+                Assert::IsFalse (disk->GetTrackBits (kTracksBeside[i]) == atSave[i], L"the trim came after the save");
+            }
+
+            hr = LoadFrom (*disk, savedDisk);
+            Assert::AreEqual (S_OK, hr);
+
+            hr = LoadFrom (*controller, savedController);
+            Assert::AreEqual (S_OK, hr);
+
+            for (i = 0; i < 2; i++)
+            {
+                Assert::IsTrue (disk->GetTrackBits (kTracksBeside[i]) == atSave[i], L"the load has the tracks as they were at the save");
+            }
+
+            controller->Tick (kRunCycles);
+
+            Assert::IsTrue (firstMedia == SavePart (*disk), L"the same bits are trimmed after a load");
+        }
+
+
         //  A sharing save copies a track again only when its generation moved,
         //  so a trim has to move it.
         TEST_METHOD (SharedSaveAfterATrimMatchesThePlainOne)
@@ -1073,6 +1190,7 @@ namespace Disk2State
             disk->ClearDirty();
             disk->SetImageWriteProtected (true);
             disk->SetUserWriteProtected  (true);
+            disk->SetFileWriteProtect    (true, true);
 
             hr = snapshot.Restore (*disk);
             Assert::AreEqual (S_OK, hr);

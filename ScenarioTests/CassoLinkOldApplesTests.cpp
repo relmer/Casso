@@ -90,6 +90,9 @@ public:
 
 
 
+        //  48K: the ][+ ships with the Language Card.
+        std::erase_if (config.internalDevices, [] (const InternalDevice & device) { return device.type == kpszLanguageCardDevice; });
+
         for (SlotConfig & slot : config.slots)
         {
             if (slot.device == kpszSuperSerialCardDevice)

@@ -27,7 +27,7 @@
 
 const McpTools::Tool McpTools::s_kTools[] =
 {
-    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine and disks.",
+    { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine, and each disk drive's slot, drive number and image path.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
     { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
@@ -443,12 +443,7 @@ void McpTools::ToResult (const McpChannelResult & channel, McpToolResult & resul
     }
     else if (channel.status != "ok" && !channel.errorDetail.empty())
     {
-        text += (text.empty() ? "" : "\n") + channel.errorLabel + ": " + channel.errorDetail;
-
-        if (channel.errorDetail.find (kOutsideAllowedFolders) != std::string::npos)
-        {
-            text += "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.";
-        }
+        text += (text.empty() ? "" : "\n") + channel.errorLabel + ": " + AddAllowPathHint (channel.errorDetail);
     }
 
     if (channel.stop.has_value() && channel.stop->HasString ("reason", reason))
@@ -575,24 +570,37 @@ void McpTools::ListInstances (const JsonValue &, McpToolResult & result)
 
     for (const ListedInstance & each : instances)
     {
-        std::vector<JsonValue>  disks;
-
-
-
-        for (const std::optional<std::string> & disk : each.disks)
-        {
-            disks.push_back (disk.has_value() ? JsonValue (*disk) : JsonValue (nullptr));
-        }
-
         rows.push_back (JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "pid",      JsonValue ((double) each.processId) },
                                                                                     { "title",    JsonValue (each.title) },
                                                                                     { "machine",  JsonValue (each.machine) },
-                                                                                    { "disks",    JsonValue (std::move (disks)) },
+                                                                                    { "disks",    ChannelProtocol::MakeDisks (each.disks) },
                                                                                     { "attached", JsonValue (each.processId == m_processId && m_channel != nullptr) } }));
     }
 
     result.AddText (instances.empty() ? std::string ("No Casso with its debugger open is running.") : InstanceLister::Format (instances));
     result.structured = JsonValue (std::vector<std::pair<std::string, JsonValue>> { { "instances", JsonValue (std::move (rows)) } });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::AddAllowPathHint
+//
+//  An extra folder fixes only a path outside the allowed folders, not one
+//  that is relative, on the network or a device.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string McpTools::AddAllowPathHint (const std::string & reason)
+{
+    static constexpr const char *  kHint = "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.";
+
+
+
+    return reason.find (kOutsideAllowedFolders) != std::string::npos ? reason + kHint : reason;
 }
 
 
@@ -641,7 +649,7 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
             if (!verdict.isAllowed)
             {
-                result.Fail (verdict.reason + "\nStart this server with --allow-path <folder>, as in CassoCli mcp --allow-path C:\\Work, to allow another folder.");
+                result.Fail (AddAllowPathHint (verdict.reason));
                 return;
             }
         }

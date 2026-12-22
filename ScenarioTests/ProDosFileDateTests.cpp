@@ -143,18 +143,9 @@ public:
     }
 
 
-    //  Puts the ThunderClock card in its slot in place of what the slot has,
-    //  and 64K in a ][+.
-    static void Configure (MachineConfig & config, bool isPlus, Clocks clocks)
+    //  Puts the ThunderClock card in its slot in place of what the slot has.
+    static void Configure (MachineConfig & config, Clocks clocks)
     {
-        if (isPlus)
-        {
-            InternalDevice  lc;
-
-            lc.type = kpszLanguageCardDevice;
-            config.internalDevices.push_back (lc);
-        }
-
         if (clocks == Clocks::NoSlotClock)
         {
             return;
@@ -281,7 +272,7 @@ public:
 
     static void AssertDated (const char * machineId, Clocks clocks, const std::vector<Byte> & image, const HostTime & time, const char * date)
     {
-        TestMachine  machine (machineId, [&] (MachineConfig & config) { Configure (config, std::string (machineId) == "Apple2Plus", clocks); });
+        TestMachine  machine (machineId, [&] (MachineConfig & config) { Configure (config, clocks); });
         std::string  entry;
 
 
@@ -339,7 +330,7 @@ public:
     TEST_METHOD (Apple2Plus_ThunderClock_ProDos243YearsCovered)
     {
         constexpr Byte  kGetTime[] = { 0x20, 0x00, 0xBF, 0x82, 0x00, 0x00, 0x4C, 0x06, 0x03 };    // JSR MLI, GET_TIME, JMP to itself
-        TestMachine     machine ("Apple2Plus", [&] (MachineConfig & config) { Configure (config, true, Clocks::ThunderClock); });
+        TestMachine     machine ("Apple2Plus", [&] (MachineConfig & config) { Configure (config, Clocks::ThunderClock); });
         HostTime        time    = MakeTime (2023, 1, 1);
         int64_t         first   = HostClock::ToSeconds (time);
         int64_t         last    = HostClock::ToSeconds (MakeTime (2028, 2, 29));

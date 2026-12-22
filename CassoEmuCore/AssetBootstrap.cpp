@@ -228,6 +228,8 @@ static const MachineConfigPriorHash s_kPriorDefaultHashes[] =
     // The //c and the //c Plus before the ImageWriter II on port 1.
     { "Apple2c",         "323b30760a2e87382b86c9be4bde25558b19ce4f4d33ca39a2a97cd6e86b60f8" },
     { "Apple2cPlus",     "ecd4aa783427ba27b2d436707540a97db6479f1766e070449319249d4579e209" },
+    // The ][+ before the Language Card in slot 0: Apple2Plus v17.
+    { "Apple2Plus",      "af00e700ba79999bd3a6012f6a264272e50a4d957fccec6c28a20924476cc431" },
 };
 
 

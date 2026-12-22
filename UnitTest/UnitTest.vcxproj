@@ -203,6 +203,7 @@
     <ClCompile Include="EmuTests\FloppyActivityTests.cpp" />
     <ClCompile Include="EmuTests\DiskPortControllerTests.cpp" />
     <ClCompile Include="EmuTests\IwmCellTimingTests.cpp" />
+    <ClCompile Include="EmuTests\NeighborTrimTests.cpp" />
     <ClCompile Include="EmuTests\RealSpeedDiskListTests.cpp" />
     <ClCompile Include="EmuTests\WozRealSpeedTagTests.cpp" />
     <ClCompile Include="UiTests\TapeDeckWidgetTests.cpp" />
@@ -596,6 +597,8 @@
     <ClCompile Include="EmuTests\StripHitTestTests.cpp" />
     <ClCompile Include="EmuTests\PlatterRendererTests.cpp" />
     <ClCompile Include="EmuTests\InspectorTrackBuilder.cpp" />
+    <ClCompile Include="EmuTests\Rw18TestEncoder.cpp" />
+    <ClCompile Include="EmuTests\Rw18DecoderTests.cpp" />
     <ClCompile Include="EmuTests\LatchFramerTests.cpp" />
     <ClCompile Include="EmuTests\SectorFieldWriterTests.cpp" />
     <ClCompile Include="EmuTests\VolumeLabelTests.cpp" />
@@ -629,6 +632,7 @@
     <ClCompile Include="EmuTests\ImageIdentityTests.cpp" />
     <ClCompile Include="EmuTests\ExternalChangePolicyTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageTests.cpp" />
+    <ClCompile Include="EmuTests\RestoredDiskChangeTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageFlushTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageQuestionTests.cpp" />
     <ClCompile Include="EmuTests\SharedImageReloadTests.cpp" />
@@ -1345,6 +1349,7 @@
     <ClCompile Include="EmuTests\DiskFlushHoldTests.cpp" />
     <ClCompile Include="EmuTests\DiskResetRemountHoldTests.cpp" />
     <ClCompile Include="EmuTests\DiskHistoryTests.cpp" />
+    <ClCompile Include="EmuTests\DiskProtectionHistoryTests.cpp" />
     <ClCompile Include="EmuTests\SecondDiskCardHistoryTests.cpp" />
     <ClCompile Include="EmuTests\MachineStateFileTests.cpp" />
     <ClCompile Include="EmuTests\ReplayOutputGateTests.cpp" />
@@ -1439,6 +1444,7 @@
     <ClCompile Include="Floppy35Tests\DiskPortRoutingTests.cpp" />
     <ClCompile Include="Floppy35Tests\Gcr35TrackTests.cpp" />
     <ClCompile Include="Floppy35Tests\Disk35ZonesTests.cpp" />
+    <ClCompile Include="Floppy35Tests\Floppy35HistoryTests.cpp" />
     <ClCompile Include="Floppy35Tests\Sony35DriveTests.cpp" />
     <ClCompile Include="Floppy35Tests\Sony35DiskTests.cpp" />
     <ClCompile Include="Floppy35Tests\IwmTests.cpp" />

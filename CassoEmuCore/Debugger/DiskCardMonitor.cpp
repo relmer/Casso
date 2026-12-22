@@ -71,6 +71,7 @@ void DiskCardMonitor::Refresh()
     }
 
     m_selectedDrive = m_target.TryGetDiskState (m_bay, state) ? state.selectedDrive : 0;
+    m_slot          = state.slot;
 
     if (isArmed && (!m_isArmed || sets != current))
     {
@@ -751,15 +752,20 @@ size_t DiskCardMonitor::FindMarkSet (const DiskBreakSpec & spec) const
 //
 //  DiskCardMonitor::IsDrive
 //
+//  With a slot the entry is for that slot's card, and without one a drive is
+//  the main card's.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DiskCardMonitor::IsDrive (const DiskBreakSpec & spec, int drive) const
 {
-    int  wanted = (spec.drive == DiskDriveFilter::Drive2) ? 1 : 0;
+    int   wanted   = (spec.drive == DiskDriveFilter::Drive2) ? 1 : 0;
+    bool  isEither = spec.drive == DiskDriveFilter::Either;
+    bool  isCard   = spec.slot.has_value() ? *spec.slot == m_slot : (isEither || m_bay == IDebugTarget::kMainDiskBay);
 
 
 
-    return spec.drive == DiskDriveFilter::Either || (m_bay == IDebugTarget::kMainDiskBay && drive == wanted);
+    return isCard && (isEither || drive == wanted);
 }
 
 

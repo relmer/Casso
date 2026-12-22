@@ -223,3 +223,30 @@ wchar_t EventLogText::GetPrintable (uint8_t value)
 
     return (ascii < kFirstPrint || ascii == kAscii) ? L'.' : (wchar_t) ascii;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EventLogText::GetHeadings
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int EventLogText::GetHeadings (const std::string & options, int fallback)
+{
+    static constexpr std::string_view  kKey     = "headings=";
+    int                                headings = fallback;
+    size_t                             at       = options.starts_with (kKey) ? 0 : options.find (std::format (";{}", kKey));
+
+
+
+    if (at != std::string::npos)
+    {
+        at = options.find ('=', at) + 1;
+        (void) std::from_chars (options.data() + at, options.data() + options.size(), headings);
+    }
+
+    return headings;
+}

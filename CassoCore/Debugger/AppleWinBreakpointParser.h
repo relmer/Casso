@@ -55,6 +55,7 @@ private:
 
     //  BPDISK (AppleWinBreakpointParserDisk.cpp).
     static bool         TryParseDiskArguments       (const AppleWinArguments & args, DebugCommand & command, std::string & error);
+    static bool         TryParseDiskSlot            (const Tokens & tokens, size_t & at, std::optional<int> & outSlot);
     static bool         TryParseDiskEventArguments  (const Tokens & tokens, size_t & at, const IDebugExpressionContext & context, DiskBreakSpec & spec);
     static bool         TryParseDiskNumber          (const Tokens & tokens, size_t & at, const IDebugExpressionContext & context, std::optional<Byte> & outValue);
     static bool         TryParseDiskFields          (const Tokens & tokens, size_t & at, const IDebugExpressionContext & context, DiskBreakSpec & spec, int count);

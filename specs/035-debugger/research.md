@@ -2717,3 +2717,72 @@ it takes about 30% of the emulator's throughput (48 times real time down to
 **Decision**: open, for the owner. At 1x the cost is small, but at warp
 speed throughput drops about 30%. The choices are always on, always on
 except while running faster than 1x, or the button as it is.
+
+## R-049: Recording calls while the debugger is closed (FR-064, FR-101)
+
+**Question**: history needs the calls made while the debugger is closed. A
+program that only calls and returns ran about three times slower with history
+on, since each call was made into a frame as it ran and the stack page
+was watched for reads and writes. How can it cost less without a change to
+the record?
+
+**Decision**: the CPU appends a small entry (cycle count, PC, SP, opcode and,
+for a `JSR`, the key of the memory it is in) to a buffer for each opcode that
+can change the record, and for the instruction after each. An append is a few
+stores, with no virtual call or `std::function` except the lookup of a `JSR`'s
+memory key. The buffer is made into frames at every keyframe, whenever the
+record is read, and in the cases below. A call that returns before the buffer
+ends never needs a frame.
+
+- **The buffer fills between keyframes**: it is processed at once on the CPU
+  thread, then emptied. No entry is dropped. It has 256 entries, few enough to
+  stay in the processor's first-level cache.
+- **An interrupt or `BRK`**: recognized by the stack pointer three bytes below
+  the previous entry's. The buffer is processed right then, since the bytes
+  pushed and the vector that identify the interrupt may change later.
+- **A program that rewrites a return address on the stack**: the store is
+  detected when it runs, the buffer is processed first so that the frame
+  exists, and the frame's note has the store's address, as FR-101 requires.
+  The stack page has a watch for stores alone: reads are served directly, and
+  a push goes straight to memory. A push that wraps past $0100 is reported as
+  a store, since it can overwrite a live frame's return address.
+
+While the debugger is open, its record is made from each instruction as it
+runs, by the same recorder.
+
+**Rationale**: a random test program with calls, interrupts, resets, bank
+switches and stores into the stack page produces the same record, field for
+field, as a recorder that judges each instruction as it runs. Host cycles per
+emulated cycle, history off and on, Release x64 (2026-12-22):
+
+| Workload | Off, before | On, before | Off, now | On, now |
+|---|---|---|---|---|
+| Boot | 41.8 | 49.1 | 42.9 | 45.1 |
+| Idle | 42.2 | 49.3 | 43.3 | 45.4 |
+| RAM writes | 16.7 | 20.1 | 17.2 | 18.9 |
+| Language card writes | 19.9 | 23.4 | 20.5 | 22.2 |
+| Calls | 12.5 | 38.4 | 12.8 | 17.9 |
+
+Builds that differ only in code that doesn't run with history off vary by 2 to
+3% with it off, so the difference between the two "off" columns is within what
+relinking alone causes.
+
+"On, before" is from before the other history costs were reduced as well; with
+those reduced, and with the old way of recording calls, the calls workload took
+36.1.
+
+**Alternatives considered**:
+
+- Detecting a rewritten return address only when its `RTS` returns somewhere
+  else, with no watch on the stack page. Simpler, but the instruction that
+  rewrote it is no longer known, which FR-101 requires, and an address
+  rewritten and not yet returned through is not marked. The watch for stores
+  alone costs nothing unless a program stores into the stack page.
+- Processing the buffer on another thread. The interrupt and store cases need
+  the frames on the CPU thread at that moment, so the two threads would have
+  to wait for each other there.
+- A larger buffer. Processing takes the same time per entry, and the buffer
+  would push the machine's memory out of the first-level cache.
+- The append inlined into `Cpu::StepOne`. It made the record cheaper but every
+  instruction dearer, with history off as well: boot and idle ran about 2.5%
+  slower and RAM writes about 5%.

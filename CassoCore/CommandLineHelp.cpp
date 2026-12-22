@@ -122,57 +122,67 @@ std::vector<std::string> CommandLineHelp::GetRequiredOperands (const std::string
 //  same sentence there, and two copies of it are two sentences that can end up
 //  describing different grammars.
 //
-//  The assembler is the fallback rather than a named mode, so it is what
-//  anything other than `run` and `disk` answers to -- including Subcommand::None
-//  and Subcommand::Help, which is what a help request resolves to before any
-//  grammar has been chosen.
+//  A mode with no row gets the AS65 row. Those are Subcommand::None and
+//  Subcommand::Help, which is what a help request resolves to before any
+//  grammar has been chosen, and Subcommand::Version.
+//
+//  The description column is computed from the longest command line, so every
+//  row's description starts in the same column.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
 {
-    std::string  line;
+    constexpr size_t            kGutter = 3;
+    std::span<const UsageRow>   rows    = GetUsageRows();
+    const UsageRow            * row     = &rows.front();
+    size_t                      column  = 0;
 
 
 
-    if (mode == CommandLineOptions::Subcommand::Run)
+    for (const UsageRow & each : rows)
     {
-        line = "  CassoCli run <binary | source> [options]   Load or assemble, then execute";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Disk)
-    {
-        line = "  CassoCli disk <command> <image> [...]         Read and write disk images";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Debug)
-    {
-        line = "  CassoCli debug --machine <name> [options]     Run debugger commands on a headless machine";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Mcp)
-    {
-        line = "  CassoCli mcp [options]                        Serve Casso's debugger to an MCP client on stdin and stdout";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Basic)
-    {
-        line = "  CassoCli basic <command> <file> [...]         Tokenize, list and renumber BASIC programs";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Disasm)
-    {
-        line = "  CassoCli disasm <binary> [options]         Disassemble a program to source";
-    }
-    else if (mode == CommandLineOptions::Subcommand::Merlin)
-    {
-        line = "  CassoCli merlin <source> [options]         Assemble Merlin source";
-    }
-    else
-    {
-        //  THE DIALECT IS NAMED, and this line is where a reader learns
-        //  that it has to be. A bare source file was the invocation once,
-        //  which is what made the dialect the tool's guess rather than the
-        //  caller's statement.
-        line = "  CassoCli as65 <source> [options]           Assemble AS65 source";
+        column = std::max (column, strlen (each.commandLine) + kGutter);
+
+        if (each.mode == mode)
+        {
+            row = &each;
+        }
     }
 
-    return line;
+    return std::format ("  {:<{}}{}", row->commandLine, column, row->description);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CommandLineHelp::GetUsageRows
+//
+//  Every mode's command line and description, in the order the general page
+//  lists them. AS65 is first because it is the fallback row.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::span<const CommandLineHelp::UsageRow> CommandLineHelp::GetUsageRows()
+{
+    static constexpr UsageRow  kRows[] =
+    {
+        { CommandLineOptions::Subcommand::As65,   "CassoCli as65 <source> [options]",          "Assemble AS65 source"                                        },
+        { CommandLineOptions::Subcommand::Merlin, "CassoCli merlin <source> [options]",        "Assemble Merlin source"                                      },
+        { CommandLineOptions::Subcommand::Run,    "CassoCli run <binary | source> [options]",  "Load or assemble, then execute"                              },
+        { CommandLineOptions::Subcommand::Disk,   "CassoCli disk <command> <image> [...]",     "Read and write disk images"                                  },
+        { CommandLineOptions::Subcommand::Debug,  "CassoCli debug --machine <name> [options]", "Run debugger commands on a headless machine"                 },
+        { CommandLineOptions::Subcommand::Mcp,    "CassoCli mcp [options]",                    "Serve Casso's debugger to an MCP client on stdin and stdout" },
+        { CommandLineOptions::Subcommand::Basic,  "CassoCli basic <command> <file> [...]",     "Tokenize, list and renumber BASIC programs"                  },
+        { CommandLineOptions::Subcommand::Disasm, "CassoCli disasm <binary> [options]",        "Disassemble a program to source"                             },
+    };
+
+
+
+    return kRows;
 }
 
 
@@ -183,20 +193,14 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
 //
 //  CommandLineHelp::BuildExampleCommands
 //
-//  The loop end to end: assemble, place the program, place a greeting that runs
-//  it, set the greeting, launch the emulator.
+//  The loop end to end: create the disk, assemble, place the program, place a
+//  greeting that runs it, set the greeting.
 //
 //  THE COMMANDS ARE SEPARATE FROM THE PROSE THAT EXPLAINS THEM because two
 //  pages want different amounts of it. The general page is a table of contents
 //  and shows the loop; the disk page, where every flag in it is described,
 //  shows the loop and then says why two of its steps look the way they do.
 //  Splitting the block is what lets both have it without either owning a copy.
-//
-//  THE LAST LINE'S FLAGS TAKE THE READER'S PREFIX TOO, though they belong to
-//  a different program. They can, because Casso.exe parses its command line
-//  through the same table this tool uses -- printing `/disk1` to a reader who
-//  typed `/?` is a promise the emulator actually keeps. It was hardcoded `--`
-//  here while the emulator's parser was a private loop that took nothing else.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -215,8 +219,7 @@ std::string CommandLineHelp::BuildExampleCommands (char flagPrefix)
         "  CassoCli disk put mydisk.dsk prog.bin " + lp + "as PROG "
                  + lp + "type B " + lp + "load $6000\n"
         "  CassoCli disk put mydisk.dsk greet.bas " + lp + "as STARTUP " + lp + "basic\n"
-        "  CassoCli disk boot mydisk.dsk STARTUP\n"
-        "  Casso.exe " + lp + "machine Apple2e " + lp + "disk1 mydisk.dsk\n";
+        "  CassoCli disk boot mydisk.dsk STARTUP\n";
 }
 
 
@@ -271,6 +274,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
         { "run "    + lp + "help", "Run options: load address, where execution starts, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },
+        { "mcp "    + lp + "help", "MCP options: the folders a client can use" },
         { "basic "  + lp + "help", "BASIC commands and their options" },
         { "disasm " + lp + "help", "Disassembler options and examples" },
         { lp + "version",          "Version information" },
@@ -281,14 +285,11 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
 
 
     text += "\nUsage:\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::As65) + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Merlin) + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Run)   + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Disk)  + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Debug) + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Mcp)   + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Basic) + "\n";
-    text += GetUsageLine (CommandLineOptions::Subcommand::Disasm) + "\n";
+
+    for (const UsageRow & row : GetUsageRows())
+    {
+        text += GetUsageLine (row.mode) + "\n";
+    }
 
     text += "\nHelp:\n";
 

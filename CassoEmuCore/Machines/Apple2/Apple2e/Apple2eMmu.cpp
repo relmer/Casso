@@ -165,11 +165,12 @@ void Apple2eMmu::AttachSlotRom (int slot, vector<Byte> data)
 //  Each setter mutates the flag and remaps the affected page-table region.
 //  No-op if state is unchanged.
 //
-//  RAMRD and RAMWRT re-resolve the hires page as well as the main region.
-//  With 80STORE on, ResolveMain02_BF leaves $2000-$3FFF to ResolveHires20_3F,
-//  but PAGE2 only takes that page over while HIRES is also on. In 80-column
-//  text mode -- 80STORE on, HIRES off -- the page still follows RAMRD and
-//  RAMWRT, and a remap that skipped it would leave aux writes landing in main.
+//  RAMRD remaps only the reads and RAMWRT only the writes, since software
+//  switches them often. With 80STORE on they re-resolve the hires page as
+//  well as the main region, because ResolveMain02_BF skips $2000-$3FFF then.
+//  PAGE2 selects that page's bank only while HIRES is also on. In 80-column
+//  text mode (80STORE on, HIRES off) RAMRD and RAMWRT select it, and without
+//  the remap, aux writes would go to main.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -181,8 +182,12 @@ void Apple2eMmu::SetRamRd (bool v)
     }
 
     m_ramRd = v;
-    ResolveMain02_BF();
-    ResolveHires20_3F();
+    ResolveMain02_BF (SelectMainRead(), nullptr);
+
+    if (m_store80)
+    {
+        ResolveHires20_3F();
+    }
 }
 
 
@@ -203,8 +208,12 @@ void Apple2eMmu::SetRamWrt (bool v)
     }
 
     m_ramWrt = v;
-    ResolveMain02_BF();
-    ResolveHires20_3F();
+    ResolveMain02_BF (nullptr, SelectMainWrite());
+
+    if (m_store80)
+    {
+        ResolveHires20_3F();
+    }
 }
 
 
@@ -256,7 +265,7 @@ void Apple2eMmu::Set80Store (bool v)
 
     ResolveText04_07  ();
     ResolveHires20_3F();
-    ResolveMain02_BF  ();
+    ResolveMain02_BF  (SelectMainRead(), SelectMainWrite());
 }
 
 
@@ -399,7 +408,7 @@ void Apple2eMmu::OnPowerCycle (Prng & prng)
 void Apple2eMmu::RebindPageTable()
 {
     ResolveZeroPage   ();
-    ResolveMain02_BF  ();
+    ResolveMain02_BF  (SelectMainRead(), SelectMainWrite());
     ResolveText04_07  ();
     ResolveHires20_3F();
 }
@@ -479,11 +488,41 @@ void Apple2eMmu::ResolveZeroPage()
         return;
     }
 
-    for (int page = kZeroPageFirst; page <= kZeroPageLast; page++)
+    MapPages (kZeroPageFirst, kZeroPageLast, base, base);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MapPages
+//
+//  Maps a run of pages to the same pages of a 64 KB bank, one bank for reads
+//  and one for writes. A null bank skips that side.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Apple2eMmu::MapPages (
+    int     firstPage,
+    int     lastPage,
+    Byte  * readBank,
+    Byte  * writeBank)
+{
+    int  count  = lastPage - firstPage + 1;
+    int  offset = firstPage * kPageSize;
+
+
+
+    if (readBank != nullptr)
     {
-        Byte *  p = base + (page * kPageSize);
-        m_bus->SetReadPage  (page, p);
-        m_bus->SetWritePage (page, p);
+        m_bus->SetReadPages (firstPage, count, readBank + offset);
+    }
+
+    if (writeBank != nullptr)
+    {
+        m_bus->SetWritePages (firstPage, count, writeBank + offset);
     }
 }
 
@@ -500,36 +539,28 @@ void Apple2eMmu::ResolveZeroPage()
 //  80STORE is on). Pages $02-$03 / $08-$1F / $40-$BF are always pure
 //  RAMRD/RAMWRT regions; pages $04-$07 and $20-$3F we touch only when
 //  80STORE is OFF (otherwise the carve-out resolvers own them). Any change
-//  to RAMRD or RAMWRT must therefore also run ResolveHires20_3F, which
-//  still routes $20-$3F by them while HIRES is off.
+//  to RAMRD or RAMWRT must therefore also run ResolveHires20_3F while
+//  80STORE is on, since it routes $20-$3F by them while HIRES is off. A null
+//  bank skips the reads or the writes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Apple2eMmu::ResolveMain02_BF()
+void Apple2eMmu::ResolveMain02_BF (Byte * readBank, Byte * writeBank)
 {
     if (m_bus == nullptr || m_mainRamPtr == nullptr)
     {
         return;
     }
 
-    for (int page = kMain02_BFFirst; page <= kMain02_BFLast; page++)
+    if (!m_store80)
     {
-        bool    inText   = (page >= kText04_07First  && page <= kText04_07Last);
-        bool    inHires  = (page >= kHires20_3FFirst && page <= kHires20_3FLast);
-        Byte  * readPtr  = nullptr;
-        Byte  * writePtr = nullptr;
-
-        if (m_store80 && (inText || inHires))
-        {
-            continue;
-        }
-
-        readPtr = SelectMainRead  (page);
-        writePtr = SelectMainWrite (page);
-
-        m_bus->SetReadPage  (page, readPtr);
-        m_bus->SetWritePage (page, writePtr);
+        MapPages (kMain02_BFFirst, kMain02_BFLast, readBank, writeBank);
+        return;
     }
+
+    MapPages (kMain02_BFFirst,     kText04_07First  - 1, readBank, writeBank);
+    MapPages (kText04_07Last  + 1, kHires20_3FFirst - 1, readBank, writeBank);
+    MapPages (kHires20_3FLast + 1, kMain02_BFLast,       readBank, writeBank);
 }
 
 
@@ -540,18 +571,13 @@ void Apple2eMmu::ResolveMain02_BF()
 //
 //  SelectMainRead / SelectMainWrite
 //
-//  Helpers returning the per-page main vs. aux pointer based on
-//  RAMRD / RAMWRT.
+//  The main or aux bank, by RAMRD / RAMWRT.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte * Apple2eMmu::SelectMainRead (int page)
+Byte * Apple2eMmu::SelectMainRead()
 {
-    Byte *  base = m_ramRd ? m_auxRam.data() : m_mainRamPtr;
-
-
-
-    return base + (page * kPageSize);
+    return m_ramRd ? m_auxRam.data() : m_mainRamPtr;
 }
 
 
@@ -564,13 +590,9 @@ Byte * Apple2eMmu::SelectMainRead (int page)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte * Apple2eMmu::SelectMainWrite (int page)
+Byte * Apple2eMmu::SelectMainWrite()
 {
-    Byte *  base = m_ramWrt ? m_auxRam.data() : m_mainRamPtr;
-
-
-
-    return base + (page * kPageSize);
+    return m_ramWrt ? m_auxRam.data() : m_mainRamPtr;
 }
 
 
@@ -592,7 +614,6 @@ void Apple2eMmu::ResolveText04_07()
 {
     bool     page2 = false;
     Byte *   base  = nullptr;
-    int      page  = 0;
 
 
 
@@ -602,25 +623,17 @@ void Apple2eMmu::ResolveText04_07()
         if (!m_store80)
         {
             // 80STORE off: routing follows RAMRD / RAMWRT, which can differ
-            // between read and write -- hence two pointers per page.
-            for (page = kText04_07First; page <= kText04_07Last; page++)
-            {
-                m_bus->SetReadPage  (page, SelectMainRead  (page));
-                m_bus->SetWritePage (page, SelectMainWrite (page));
-            }
+            // between read and write -- hence two banks.
+            MapPages (kText04_07First, kText04_07Last, SelectMainRead(), SelectMainWrite());
         }
         else
         {
             // 80STORE on: PAGE2 alone picks the bank, for reads AND writes,
-            // so one pointer serves both.
+            // so one bank serves both.
             page2 = (m_ssBank != nullptr) && m_ssBank->IsPage2();
             base  = page2 ? m_auxRam.data() : m_mainRamPtr;
 
-            for (page = kText04_07First; page <= kText04_07Last; page++)
-            {
-                m_bus->SetReadPage  (page, base + (page * kPageSize));
-                m_bus->SetWritePage (page, base + (page * kPageSize));
-            }
+            MapPages (kText04_07First, kText04_07Last, base, base);
         }
     }
 }
@@ -645,7 +658,6 @@ void Apple2eMmu::ResolveHires20_3F()
     bool     hires  = false;
     bool     banked = false;
     Byte *   base   = nullptr;
-    int      page   = 0;
 
 
 
@@ -663,21 +675,13 @@ void Apple2eMmu::ResolveHires20_3F()
 
         if (!banked)
         {
-            for (page = kHires20_3FFirst; page <= kHires20_3FLast; page++)
-            {
-                m_bus->SetReadPage  (page, SelectMainRead  (page));
-                m_bus->SetWritePage (page, SelectMainWrite (page));
-            }
+            MapPages (kHires20_3FFirst, kHires20_3FLast, SelectMainRead(), SelectMainWrite());
         }
         else
         {
             base = page2 ? m_auxRam.data() : m_mainRamPtr;
 
-            for (page = kHires20_3FFirst; page <= kHires20_3FLast; page++)
-            {
-                m_bus->SetReadPage  (page, base + (page * kPageSize));
-                m_bus->SetWritePage (page, base + (page * kPageSize));
-            }
+            MapPages (kHires20_3FFirst, kHires20_3FLast, base, base);
         }
     }
 }

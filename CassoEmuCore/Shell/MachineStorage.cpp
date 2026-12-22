@@ -33,6 +33,15 @@
 
 
 
+//  The slots, and the most 3.5-inch drives at one of them, 0 for a //c's disk
+//  port.
+static constexpr int  s_kSlotCount  = 8;
+static constexpr int  s_kDriveLimit = 8;
+
+
+
+
+
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  MachineStorage::MachineStorage
@@ -150,12 +159,12 @@ WriteProtectInfo MachineStorage::ProbeBlockMedia (const std::string & path) cons
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive)
+Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive) const
 {
-    MachineRefs  & refs     = m_parts.refs;
-    Sony35Drive  * found    = nullptr;
-    size_t         index    = (size_t) drive;
-    size_t         external = 0;
+    const MachineRefs  & refs     = m_parts.refs;
+    Sony35Drive        * found    = nullptr;
+    size_t               index    = (size_t) drive;
+    size_t               external = 0;
 
 
 
@@ -212,6 +221,10 @@ Sony35Drive * MachineStorage::FindFloppy35 (int slot, int drive)
 //
 //  MachineStorage::InsertFloppy
 //
+//  History takes a boundary keyframe after a 3.5-inch insert, as the disk
+//  store has it do after a 5.25-inch one, and after one that fails too, which
+//  ejects the disk that was in the drive.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT MachineStorage::InsertFloppy (
@@ -241,6 +254,7 @@ HRESULT MachineStorage::InsertFloppy (
     EjectFloppy35Elsewhere (slot, drive, path);
 
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
+    m_diskStore.NotifyMediaChanged();
     CHR (hr);
 
 Error:
@@ -262,16 +276,14 @@ Error:
 
 void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
 {
-    constexpr int  kSlotCount  = 8;
-    constexpr int  kDriveLimit = 8;
-    HRESULT        hr          = S_OK;
-    Sony35Drive  * other       = nullptr;
+    HRESULT        hr    = S_OK;
+    Sony35Drive  * other = nullptr;
 
 
 
-    for (int s = 0; s < kSlotCount; s++)
+    for (int s = 0; s < s_kSlotCount; s++)
     {
-        for (int d = 0; d < kDriveLimit; d++)
+        for (int d = 0; d < s_kDriveLimit; d++)
         {
             other = (s == slot && d == drive) ? nullptr : FindFloppy35 (s, d);
 
@@ -294,12 +306,18 @@ void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::str
 //
 //  MachineStorage::InsertStartupFloppies
 //
-//  After every drive is registered, so each address resolves.
+//  After every drive is registered, so each address resolves and each drive
+//  gets its history position from the disk store.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::InsertStartupFloppies()
 {
+    VisitFloppies35 ([this] (Sony35Drive & drive)
+    {
+        drive.SetPositionSource ([this] { return m_diskStore.IsRetainingMedia() ? std::optional<uint64_t> (m_diskStore.GetPosition()) : std::nullopt; });
+    });
+
     for (const StartupFloppy & floppy : m_parts.refs.startupFloppies)
     {
         MountDiagnosis  diagnosis;
@@ -336,6 +354,8 @@ HRESULT MachineStorage::EjectFloppy35 (int slot, int drive)
 
     hr = target->Eject();
     CHR (hr);
+
+    m_diskStore.NotifyMediaChanged();
 
 Error:
     return hr;
@@ -695,11 +715,11 @@ void MachineStorage::MatchHardDiskImages()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::ReturnHardDisksToFiles
+//  MachineStorage::ReturnImagesToFiles
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::ReturnHardDisksToFiles()
+void MachineStorage::ReturnImagesToFiles()
 {
     auto  returnMedia = [this] (BlockDeviceMedia & media, int slot, int drive)
     {
@@ -740,6 +760,68 @@ void MachineStorage::ReturnHardDisksToFiles()
             returnMedia (card->GetDrive (port).GetMedia(), card->GetSlot(), (int) port);
         }
     }
+
+    ReturnFloppies35ToFiles();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::VisitFloppies35
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::VisitFloppies35 (const std::function<void (Sony35Drive &)> & visit)
+{
+    Sony35Drive  * drive = nullptr;
+
+
+
+    for (int s = 0; s < s_kSlotCount; s++)
+    {
+        for (int d = 0; d < s_kDriveLimit; d++)
+        {
+            drive = FindFloppy35 (s, d);
+
+            if (drive != nullptr)
+            {
+                visit (*drive);
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ReturnFloppies35ToFiles
+//
+//  A disk that moved from one drive to another is on its file in the second,
+//  so every drive releases its files before any disk goes back to one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ReturnFloppies35ToFiles()
+{
+    VisitFloppies35 ([] (Sony35Drive & drive) { drive.ReleaseReplacedFiles(); });
+
+    VisitFloppies35 ([this] (Sony35Drive & drive)
+    {
+        HRESULT  hr = drive.ReturnToFile (GetBlockMediaFileIo());
+
+
+
+        if (FAILED (hr) && m_floppy35LostListener)
+        {
+            m_floppy35LostListener (drive.GetImagePath());
+        }
+    });
 }
 
 
@@ -800,13 +882,15 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::PruneRetainedHardDisks
+//  MachineStorage::PruneRetainedImages
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
+void MachineStorage::PruneRetainedImages (uint64_t oldest, uint64_t newest)
 {
     VisitHardDisks ([oldest, newest] (BlockDeviceMedia & media) { media.PruneRetained (oldest, newest); });
+
+    VisitFloppies35 ([oldest, newest] (Sony35Drive & drive) { drive.PruneHistory (oldest, newest); });
 }
 
 
@@ -815,13 +899,20 @@ void MachineStorage::PruneRetainedHardDisks (uint64_t oldest, uint64_t newest)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::StopHardDiskHistory
+//  MachineStorage::StopImageHistory
+//
+//  A 3.5-inch disk in memory goes back to its file, since no later point of
+//  the machine's run does it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::StopHardDiskHistory()
+void MachineStorage::StopImageHistory()
 {
     VisitHardDisks ([] (BlockDeviceMedia & media) { media.StopHistory(); });
+
+    ReturnFloppies35ToFiles();
+
+    VisitFloppies35 ([] (Sony35Drive & drive) { drive.ClearHistory(); });
 }
 
 
@@ -830,17 +921,19 @@ void MachineStorage::StopHardDiskHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::GetHardDiskHistoryBytes
+//  MachineStorage::GetImageHistoryBytes
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t MachineStorage::GetHardDiskHistoryBytes()
+size_t MachineStorage::GetImageHistoryBytes()
 {
     size_t  bytes = 0;
 
 
 
     VisitHardDisks ([&bytes] (BlockDeviceMedia & media) { bytes += media.GetHistoryBytes(); });
+
+    VisitFloppies35 ([&bytes] (Sony35Drive & drive) { bytes += drive.GetHistoryBytes(); });
 
     return bytes;
 }
@@ -947,13 +1040,13 @@ Error:
 
 bool MachineStorage::IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b)
 {
-    bool  isSame = a.content == b.content && a.log == b.log && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
+    bool  isSame = a.mediaId == b.mediaId && a.content == b.content && a.log == b.log && a.path == b.path && a.formerPaths == b.formerPaths && a.retained.size() == b.retained.size();
 
 
 
     for (size_t i = 0; isSame && i < a.retained.size(); i++)
     {
-        isSame = a.retained[i].content == b.retained[i].content && a.retained[i].log == b.retained[i].log && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
+        isSame = a.retained[i].mediaId == b.retained[i].mediaId && a.retained[i].content == b.retained[i].content && a.retained[i].log == b.retained[i].log && a.retained[i].path == b.retained[i].path && a.retained[i].formerPaths == b.retained[i].formerPaths;
     }
 
     return isSame;

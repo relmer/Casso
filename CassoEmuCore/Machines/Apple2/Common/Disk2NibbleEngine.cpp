@@ -275,14 +275,17 @@ void Disk2NibbleEngine::SetDiskImage (DiskImage * disk)
 //  Motor-off freezes the bit cursor; the next motor-on resumes from the
 //  same position (real Disk II behavior -- the disk keeps spinning for ~1s
 //  after motor-off, which the controller models with its spindown timer).
+//  The motor going off ends a write even with Q7 high. The trim is done here
+//  so it is in the image before the controller's motor-off flush.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2NibbleEngine::SetMotorOn (bool on)
 {
-    if (!on && m_burstActive)
+    if (!on && (m_burstActive || m_trimCells > 0))
     {
         CommitPendingWrite();
+        TrimNeighbors();
         SettleSlot();
     }
 
@@ -889,6 +892,10 @@ void Disk2NibbleEngine::Tick (uint32_t cpuCycles)
 //
 //  StepCell
 //
+//  The controller calls SetWriteMode for a Disk II card only. With an IWM a
+//  write starts at its first cell and ends at the first cell that isn't
+//  written, after Q7 or the motor switch goes off or the buffer runs dry.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
@@ -900,6 +907,11 @@ uint8_t Disk2NibbleEngine::StepCell (bool isWriting, uint8_t bit)
     size_t         trackBits         = 0;
 
 
+
+    if (isWriting != m_writeMode)
+    {
+        SetWriteMode (isWriting);
+    }
 
     if (m_disk != nullptr && m_disk->GetLayoutGeneration() != m_layoutGeneration)
     {

@@ -47,8 +47,11 @@ public:
     HRESULT  SaveState     (StateWriter & writer) const override;
     HRESULT  LoadState     (StateReader & reader) override { return m_media.LoadState (reader); }
     HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) override { return m_media.CopyForReplay (outCopy); }
+    bool     IsInMemory    () const override { return m_isInMemory; }
+    HRESULT  ReturnToFile  (IDiskFileIo & fileIo) override;
 
 private:
     BlockDeviceMedia  m_media;
-    int               m_sides = kSides;
+    int               m_sides      = kSides;
+    bool              m_isInMemory = false;
 };

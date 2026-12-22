@@ -44,6 +44,28 @@ bool BreakpointImport::IsClearAll (const std::string & line)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointImport::IsStopSetting
+//
+//  BRKUNINIT ON or BRKUNSTABLE ON, the stops BPSAVE writes that have no
+//  breakpoint number. OFF is not one, since an import only adds stops.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BreakpointImport::IsStopSetting (const DebugCommand & command)
+{
+    bool  isSetting = command.verb == DebugVerb::BreakOnUnwrittenRead || command.verb == DebugVerb::BreakOnUnstableOpcode;
+
+
+
+    return isSetting && command.text == "ON";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointImport::Run
 //
 //  Each line is read in the script's current dialect first, then in
@@ -53,9 +75,10 @@ bool BreakpointImport::IsClearAll (const std::string & line)
 //  AppleWin's disable of breakpoint 400. Each definition line's new
 //  breakpoint is found as the first id that was not there before it, so the
 //  script's numbers map onto them; a line that added none takes its number
-//  all the same, so no later number moves onto another breakpoint. The Monitor's only breakpoint
-//  command is a Casso command after its slash (/bpdisk), read without the
-//  slash.
+//  all the same, so no later number moves onto another breakpoint. A line
+//  that turns on a stop with no number runs too, and isn't counted. The
+//  Monitor's only breakpoint command is a Casso command after its slash
+//  (/bpdisk), read without the slash.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,6 +100,7 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
         DebugCommand                 command;
         std::optional<CommandMode>   setter;
         std::optional<DebugCommand>  change;
+        CommandMode                  changeMode = mode;
         std::vector<int>             before;
         std::vector<int>             after;
         Reply                        reply;
@@ -120,7 +144,8 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
             }
             else if (!change.has_value())
             {
-                change = command;
+                change     = command;
+                changeMode = candidate;
             }
         }
 
@@ -134,6 +159,12 @@ int BreakpointImport::Run (DebugSession & session, const std::string & script, c
             //  is set; the other kinds' copies are removed once they are added.
             created.push_back (reply.error.label == "breakpoint already set" ? kDuplicate
                                                                               : RemoveCopy (session, BreakpointHandlers::GetFirstAdded (before, after)));
+            continue;
+        }
+
+        if (change.has_value() && IsStopSetting (*change))
+        {
+            run (line, changeMode);
             continue;
         }
 

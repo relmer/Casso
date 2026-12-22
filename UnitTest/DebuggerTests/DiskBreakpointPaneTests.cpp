@@ -171,6 +171,65 @@ namespace DiskBreakpointPaneTests
             Assert::IsFalse  (BreakpointColumns::HasRoutine (rig.List().at (0)));
         }
 
+        //  The Data column has the slot given, else the main card's; with two
+        //  cards and neither slot nor drive, the breakpoint is for any drive.
+        TEST_METHOD (TheDataColumnHasTheSlotGiven)
+        {
+            DebuggerViewSnapshot  snapshot;
+            BreakpointInfo        info;
+            auto                  data     = [&] (std::optional<int> slot, DiskDriveFilter drive)
+            {
+                info.disk        = DiskBreakSpec {};
+                info.disk->slot  = slot;
+                info.disk->drive = drive;
+                snapshot.breakpoints = { { 0, 0, "", true, info } };
+                return BreakpointColumns::GetCells (snapshot, snapshot.breakpoints.front())[(size_t) BreakpointColumns::Column::Data];
+            };
+
+
+
+            info.kind          = BreakpointKind::Disk;
+            snapshot.diskSlots = { 6, 5 };
+
+            Assert::AreEqual (std::string ("Any Disk II drive"),    data (std::nullopt, DiskDriveFilter::Either));
+            Assert::AreEqual (std::string ("Slot 6, drive 1"),      data (std::nullopt, DiskDriveFilter::Drive1));
+            Assert::AreEqual (std::string ("Slot 5, either drive"), data (5,            DiskDriveFilter::Either));
+            Assert::AreEqual (std::string ("Slot 5, drive 2"),      data (5,            DiskDriveFilter::Drive2));
+        }
+
+
+        //  One card's Drive list has no slots, and two cards' has a row for
+        //  each. A breakpoint with a slot always has its row.
+        TEST_METHOD (TheDialogsDriveListHasEachCardsDrives)
+        {
+            std::vector<BreakpointDialog::DriveChoice>  one    = BreakpointDialog::GetDriveChoices ({ 6 }, 0, 1);
+            std::vector<BreakpointDialog::DriveChoice>  two    = BreakpointDialog::GetDriveChoices ({ 6, 5 }, 5, 2);
+            std::vector<BreakpointDialog::DriveChoice>  main   = BreakpointDialog::GetDriveChoices ({ 6, 5 }, 6, 1);
+            std::vector<BreakpointDialog::DriveChoice>  gone   = BreakpointDialog::GetDriveChoices ({ 6 }, 4, 0);
+            std::wstring                                labels;
+
+
+
+            Assert::AreEqual ((size_t) 3, one.size());
+            Assert::AreEqual (1, BreakpointDialog::GetDriveChoice (one, 0, 1));
+            Assert::AreEqual (std::wstring (L"Drive 1"), one[1].label);
+
+            for (const BreakpointDialog::DriveChoice & each : two)
+            {
+                labels += each.label + L"|";
+            }
+
+            Assert::AreEqual (std::wstring (L"Any drive|Slot 6, either drive|Slot 6, drive 1|Slot 6, drive 2|Slot 5, either drive|Slot 5, drive 1|Slot 5, drive 2|"), labels);
+            Assert::AreEqual (6, BreakpointDialog::GetDriveChoice (two, 5, 2));
+            Assert::AreEqual (2, BreakpointDialog::GetDriveChoice (two, 0, 1), L"the main card's drive has no slot");
+
+            Assert::AreEqual (two.size(), main.size());
+            Assert::AreEqual (2, BreakpointDialog::GetDriveChoice (main, 6, 1), L"the slot given stays in the row");
+
+            Assert::AreEqual (std::wstring (L"Slot 4, either drive"), gone.back().label);
+        }
+
+
         TEST_METHOD (TheCapturedViewHasTheSlotAndAnInsertsName)
         {
             PaneRig                            rig;
@@ -206,6 +265,7 @@ namespace DiskBreakpointPaneTests
         {
             static constexpr const char *  kLines[] =
             {
+                "BPDISK S6 READ 11 0", "BPDISK S6 D2 RWTS 11 5",
                 "BPDISK D1 READ 11 0 PASSED", "BPDISK ADDRESS 11 * FE BADSUM", "BPDISK HEAD QT 8:C BUMP", "BPDISK WRITE QT 4",
                 "BPDISK D2 WRITE 3 4", "BPDISK WRITE BLOCKED", "BPDISK DOS 11 5", "BPDISK BLOCK 7", "BPDISK RWTS 11 5 READ",
                 "BPDISK DRIVER BLOCK 2 WRITE", "BPDISK MOTOR STOPPED", "BPDISK SELECT EVERY", "BPDISK D1 INSERT", "BPDISK EJECT IF A == 1",

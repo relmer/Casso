@@ -267,7 +267,7 @@ namespace DebuggerTests
             table.AddAddress (0x1000, 0x1000, cOnly);
 
             Assert::IsTrue   (table.TryMatchBeforeInstruction (0x1000, kNop, context, hitId));
-            Assert::IsTrue   (table.GetLastConditionError().find ("no C debug information") != std::string::npos);
+            Assert::AreEqual (std::string ("It is a C expression, and no C debug information for it is loaded."), table.GetLastConditionError());
         }
 
 

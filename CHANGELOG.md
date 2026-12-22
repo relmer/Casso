@@ -44,9 +44,16 @@ Entries before versioning was introduced use dates only.
 - Decode each address field's volume, track, sector, and checksum in the disk
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
+- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
+  Persia: six sectors of three pages each, checked by checksum.
+- Check a captured RW18 track by its sector checksums, so a good track is
+  not read again or reported as unstable.
 - Block the characters Windows doesn't allow in a file name when renaming a
   file in a folder, and list them in a tip, like File Explorer.
 - Add an icon for Full Send reads files.
+- GH #199: Color C (`.C`, `.H`) and BASIC (`.BAS`) source in the preview, on
+  CP/M disks and on the PC, and 8080 and Z80 assembly (`.ASM`, `.MAC`, `.Z80`)
+  on CP/M disks.
 
 #### CassoCli
 
@@ -59,6 +66,8 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Start new setups on the Apple //e Enhanced.
+- GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
+  To remove it, set slot 0 to Empty in Settings, on the Slots tab.
 - Replace the printer window's text buttons with an icon toolbar, and add a
   status bar with the printer state, page number, and zoom.
 - Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon
@@ -110,6 +119,10 @@ Entries before versioning was introduced use dates only.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
+- Show the cassette tape settings on the Storage tab even when the machine has
+  no Disk II controller.
+- Hide the cassette tape settings on the //c and //c Plus, which have no
+  cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
 - Erase the written stretch from the data a half track to either side of a
@@ -141,6 +154,8 @@ Entries before versioning was introduced use dates only.
 - Stop a running search when a new search starts.
 - List the instructions before a `BIT` that skips the next instruction as code
   in program previews, instead of as data.
+- Put the label of a `BBR` or `BBS` instruction in place of the branch address
+  in program previews, instead of the zero page address.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
@@ -165,6 +180,7 @@ Entries before versioning was introduced use dates only.
 - Fix the rename box's caret, which disappeared after an arrow key and only
   blinked while the mouse moved.
 - Place the caret before the extension when renaming starts.
+- Fix missing text in the preview of a CP/M source file that contains tabs.
 
 ## [1.34.2] - 2026-12-18
 

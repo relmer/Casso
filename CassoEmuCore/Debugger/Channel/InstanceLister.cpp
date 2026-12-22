@@ -139,16 +139,23 @@ bool InstanceLister::TryParseHello (const std::string & record, ListedInstance &
     {
         for (size_t i = 0; i < disks->GetArraySize(); i++)
         {
-            const JsonValue & disk = disks->GetArrayElement (i);
+            const JsonValue  & entry = disks->GetArrayElement (i);
+            ChannelDisk        disk;
+            std::string        path;
 
-            if (disk.GetType() == JsonType::String)
+
+
+            if (!entry.HasInt ("slot", disk.slot) || !entry.HasInt ("drive", disk.drive))
             {
-                instance.disks.push_back (disk.GetString());
+                continue;
             }
-            else
+
+            if (entry.HasString ("path", path))
             {
-                instance.disks.push_back (std::nullopt);
+                disk.path = path;
             }
+
+            instance.disks.push_back (disk);
         }
     }
 
@@ -170,23 +177,61 @@ bool InstanceLister::TryParseHello (const std::string & record, ListedInstance &
 
 std::string InstanceLister::Format (const std::vector<ListedInstance> & instances)
 {
-    std::string  output = "pid\ttitle\tmachine\tdisk1\tdisk2\n";
+    std::string  output = "pid\ttitle\tmachine\tdisk1\tdisk2\tother-disks\n";
 
 
 
     for (const ListedInstance & instance : instances)
     {
-        auto  field = [] (const std::string & text) { return text.empty() ? std::string ("-") : text; };
-        auto  disk  = [&] (size_t index)
+        int   mainSlot = instance.disks.empty() ? 0 : instance.disks.front().slot;
+        auto  field    = [] (const std::string & text) { return text.empty() ? std::string ("-") : text; };
+        auto  disk     = [&] (int drive)
         {
-            return (index < instance.disks.size() && instance.disks[index].has_value())
-                       ? field (*instance.disks[index])
-                       : std::string ("-");
+            for (const ChannelDisk & each : instance.disks)
+            {
+                if (each.slot == mainSlot && each.drive == drive)
+                {
+                    return field (each.path.value_or (std::string()));
+                }
+            }
+
+            return std::string ("-");
         };
 
-        output += std::format ("{}\t{}\t{}\t{}\t{}\n",
-                               instance.processId, field (instance.title), field (instance.machine), disk (0), disk (1));
+        output += std::format ("{}\t{}\t{}\t{}\t{}\t{}\n",
+                               instance.processId, field (instance.title), field (instance.machine), disk (1), disk (2),
+                               field (FormatOtherDisks (instance.disks, mainSlot)));
     }
 
     return output;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InstanceLister::FormatOtherDisks
+//
+//  The disks in the cards other than the main one, as in "S5,D1 C:\b.dsk",
+//  with a semicolon between two. An empty drive is not listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string InstanceLister::FormatOtherDisks (const std::vector<ChannelDisk> & disks, int mainSlot)
+{
+    std::string  text;
+
+
+
+    for (const ChannelDisk & disk : disks)
+    {
+        if (disk.slot != mainSlot && disk.path.has_value())
+        {
+            text += std::format ("{}S{},D{} {}", text.empty() ? "" : "; ", disk.slot, disk.drive, *disk.path);
+        }
+    }
+
+    return text;
 }

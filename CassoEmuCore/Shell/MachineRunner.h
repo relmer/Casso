@@ -4,6 +4,7 @@
 
 class DebugHook;
 class EmuCpu;
+class FetchBuffer;
 struct DebugHookFilter;
 class HistoryRecorder;
 class HeldInputWatch;
@@ -49,8 +50,8 @@ public:
 
     //  The debugger's per-instruction hook, or null. While set, StepOne calls
     //  it before each instruction its filter marks, and RunCycles returns
-    //  early on a stop. Unset, each instruction costs one pointer test.
-    void         SetDebugHook (DebugHook * hook) noexcept { m_debugHook = hook; }
+    //  early on a stop.
+    void         SetDebugHook (DebugHook * hook) noexcept { m_debugHook = hook; UpdateInstrumented(); }
     DebugHook  * GetDebugHook () const noexcept           { return m_debugHook; }
 
     //  A flag another thread raises to stop the machine, or null. RunCycles
@@ -60,7 +61,7 @@ public:
 
     //  Reverse execution's recorder, or null. While set, StepOne reports each
     //  instruction to it.
-    void               SetHistoryRecorder (HistoryRecorder * recorder) noexcept { m_historyRecorder = recorder; }
+    void               SetHistoryRecorder (HistoryRecorder * recorder) noexcept { m_historyRecorder = recorder; UpdateInstrumented(); }
     HistoryRecorder  * GetHistoryRecorder () const noexcept                    { return m_historyRecorder; }
 
     //  Reverse execution sets the position when it restores a snapshot.
@@ -70,30 +71,36 @@ public:
 
     //  The opcodes, a 256-entry table read in place, whose fetches the CPU
     //  reports to the watcher; null for none. Applied to each CPU the machine
-    //  is rebuilt with (ApplyOpcodeWatch).
-    void              SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher);
+    //  is rebuilt with (ApplyOpcodeWatch). With a buffer, the fetches go to it
+    //  (IOpcodeWatcher).
+    void              SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher, FetchBuffer * buffer = nullptr);
     IOpcodeWatcher  * GetOpcodeWatcher () const { return m_watcher; }
     void              ApplyOpcodeWatch ();
 
     //  The watch on the input behind live, or null. Set, RunCycles ends after
     //  an instruction that read a line that input would change.
-    void  SetHeldInputWatch (const HeldInputWatch * watch) noexcept { m_heldInputWatch = watch; }
+    void  SetHeldInputWatch (const HeldInputWatch * watch) noexcept { m_heldInputWatch = watch; UpdateInstrumented(); }
 
     //  The slot a power cycle boots, or 0 for the machine's own boot. Set, the
     //  next instruction in slot 6's ROM or at the monitor's keyboard input
     //  routine jumps to the slot instead, as PR#n or Cn00G does.
-    void  SetBootSlot (int slot) noexcept { m_bootSlot = slot; }
+    void  SetBootSlot (int slot) noexcept { m_bootSlot = slot; UpdateInstrumented(); }
 
 private:
     //  The cards with separate processors catch up every 16,384 cycles.
     static constexpr int  kCatchUpShift = 14;
 
-    Byte  StepOneWithHook ();
-    Byte  StepOneAsked    (const DebugHookFilter & filter, Word pc);
-    Byte  StepOneMoved    ();
-    Byte  FinishStep      ();
-    void  CatchUpCards    ();
-    void  StartBootSlot   (EmuCpu & cpu);
+    Byte  StepOneInstrumented ();
+    Byte  StepOneControlled   ();
+    Byte  StepOneWithHook     ();
+    Byte  StepOneAsked        (const DebugHookFilter & filter, Word pc);
+    Byte  StepOneMoved        ();
+    Byte  FinishStep          ();
+    Byte  FinishRecordedStep  ();
+    bool  IsSliceOver         (Byte cycles) const;
+    void  CatchUpCards        ();
+    void  StartBootSlot       (EmuCpu & cpu);
+    void  UpdateInstrumented  ();
 
     MachineParts               & m_parts;
     MachineConnectors          & m_connectors;
@@ -103,7 +110,14 @@ private:
     HistoryRecorder            * m_historyRecorder = nullptr;
     const bool                 * m_watchOpcodes    = nullptr;
     IOpcodeWatcher             * m_watcher         = nullptr;
+    FetchBuffer                * m_fetchBuffer     = nullptr;
     const HeldInputWatch       * m_heldInputWatch  = nullptr;
     uint64_t                     m_position        = 0;
     int                          m_bootSlot        = 0;
+
+    //  Any of the hook, the recorder, the watch and the boot slot is set: the
+    //  one test each instruction makes for all four. With the recorder alone,
+    //  set whenever history is on, one more test skips the other three.
+    bool                         m_isInstrumented  = false;
+    bool                         m_isControlled    = false;    // any of the four but the recorder
 };

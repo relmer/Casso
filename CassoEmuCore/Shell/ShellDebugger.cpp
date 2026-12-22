@@ -675,9 +675,9 @@ void ShellDebugger::SetDebuggerTraceShown (bool shown)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugger::SetDebuggerSoundMuted (int channel, bool isMuted)
+void ShellDebugger::SetDebuggerSoundMuted (int slot, int channel, bool isMuted)
 {
-    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [channel, isMuted] (IDebugCommandTarget & target) { target.SetDebugSoundMuted (channel, isMuted); });
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [slot, channel, isMuted] (IDebugCommandTarget & target) { target.SetDebugSoundMuted (slot, channel, isMuted); });
 }
 
 
@@ -1064,9 +1064,11 @@ void ShellDebugger::GoToDebugMemory (int window, const std::string & text)
 //
 //  SetDebugSoundMuted
 //
+//  Mutes a channel of the Mockingboard in a slot.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugger::SetDebugSoundMuted (int channel, bool isMuted)
+void ShellDebugger::SetDebugSoundMuted (int slot, int channel, bool isMuted)
 {
     std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
@@ -1074,7 +1076,10 @@ void ShellDebugger::SetDebugSoundMuted (int channel, bool isMuted)
 
     for (MockingboardCard * card : m_machine.GetRefs().mockingboards)
     {
-        card->SetSoundMuted (channel, isMuted);
+        if (card->GetSlot() == slot)
+        {
+            card->SetSoundMuted (channel, isMuted);
+        }
     }
 
     m_viewModel.MarkDirty();

@@ -643,23 +643,29 @@ std::string BreakpointColumns::GetData (const BreakpointInfo & info)
 //  BreakpointColumns::GetDiskData
 //
 //  The controller's slot and the drive the breakpoint is for. With two Disk
-//  II cards, one with no drive is for both.
+//  II cards, one with no slot or drive is for both.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string BreakpointColumns::GetDiskData (const DebuggerViewSnapshot & snapshot, const BreakpointInfo & info)
 {
-    DiskDriveFilter  drive = info.disk.value_or (DiskBreakSpec {}).drive;
-    std::string      slot  = snapshot.diskSlot.has_value() ? std::format ("Slot {}, ", *snapshot.diskSlot) : std::string();
+    DiskBreakSpec       spec  = info.disk.value_or (DiskBreakSpec {});
+    DiskDriveFilter     drive = spec.drive;
+    std::optional<int>  slot  = spec.slot;
 
 
 
-    if (drive == DiskDriveFilter::Either && snapshot.hasSecondDiskCard)
+    if (drive == DiskDriveFilter::Either && !slot.has_value() && snapshot.diskSlots.size() > 1)
     {
         return "Any Disk II drive";
     }
 
-    return slot + ((drive == DiskDriveFilter::Drive1) ? "drive 1" : (drive == DiskDriveFilter::Drive2) ? "drive 2" : "either drive");
+    if (!slot.has_value() && !snapshot.diskSlots.empty())
+    {
+        slot = snapshot.diskSlots.front();
+    }
+
+    return (slot.has_value() ? std::format ("Slot {}, ", *slot) : std::string()) + ((drive == DiskDriveFilter::Drive1) ? "drive 1" : (drive == DiskDriveFilter::Drive2) ? "drive 2" : "either drive");
 }
 
 

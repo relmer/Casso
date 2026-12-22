@@ -22,7 +22,9 @@ class BlockWriteLog;
 //  `retained` has the hard disk images that image changes replaced, for a
 //  state from before a change. `log` is a copy of the first machine's write log
 //  for the image, which a keyframe's version is read from. The first machine's
-//  later writes don't change it. Null for a WOZ image.
+//  later writes don't change it. Null for a WOZ image. `mediaId` is a 3.5-inch
+//  drive's number for the disk, which its keyframes have, and `retained` then
+//  has the disks that left the drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,6 +37,7 @@ struct ReplayBlockMedia
     std::shared_ptr<const std::vector<Byte>>   content;
     std::shared_ptr<const BlockWriteLog>       log;
     std::vector<ReplayBlockMedia>              retained;
+    uint64_t                                   mediaId  = 0;
 };
 
 

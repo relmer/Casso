@@ -150,7 +150,9 @@ void DiskManager::ProbeFileWritability (
 //  Re-asserts the user's per-drive write-protect preference and the
 //  backing file's writability onto a freshly mounted image. The image's
 //  own embedded flag (WOZ INFO chunk) is set by its loader and left
-//  alone here.
+//  alone here. The protection is in the disk's state, so a change of the
+//  file's is a change of the machine that reverse execution takes a keyframe
+//  after.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -160,9 +162,11 @@ void DiskManager::ApplyExternalWriteProtect (
     DiskImage         * image,
     const std::string & path)
 {
-    bool  readOnly     = false;
-    bool  noPermission = false;
-    bool  userWp       = false;
+    HRESULT           hrRead       = S_OK;
+    bool              readOnly     = false;
+    bool              noPermission = false;
+    bool              userWp       = false;
+    WriteProtectInfo  before;
 
 
 
@@ -171,15 +175,28 @@ void DiskManager::ApplyExternalWriteProtect (
         return;
     }
 
+    before = image->GetWriteProtectInfo();
+
     if (slot == 6 && drive >= 0 && drive < static_cast<int> (m_userWriteProtect.size()))
     {
         userWp = m_userWriteProtect[drive];
     }
 
-    ProbeFileWritability (path, readOnly, noPermission);
+    //  Probe opens the file, which a read-only attribute makes needless.
+    hrRead = m_fileSystem.GetReadOnlyAttribute (fs::path (path).wstring(), readOnly);
+
+    if (FAILED (hrRead) || !readOnly)
+    {
+        ProbeFileWritability (path, readOnly, noPermission);
+    }
 
     image->SetUserWriteProtected (userWp);
     image->SetFileWriteProtect   (readOnly, noPermission);
+
+    if (readOnly != before.readOnlyFile || noPermission != before.noPermission)
+    {
+        m_diskStore.NotifyMediaChanged();
+    }
 }
 
 

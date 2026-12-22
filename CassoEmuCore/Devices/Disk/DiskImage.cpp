@@ -1735,6 +1735,9 @@ HRESULT DiskImage::SaveState (StateWriter & writer) const
         writer.WriteBool   (m_isWriteCenter[qt]);
     }
 
+    writer.WriteBool (m_fileReadOnly);
+    writer.WriteBool (m_fileNoPermission);
+
     return writer.EndSection();
 }
 
@@ -1821,7 +1824,9 @@ const DiskImage::SharedTrack & DiskImage::GetSharedTrack (size_t track) const
 //  differs from this image's is from another disk. A version 3 state has
 //  no quarter-track map, so its track count must match. From version 4 the
 //  slots and the map are as saved, which can add or remove the slots that
-//  writes between whole tracks made. Each track's byte size is capped before
+//  writes between whole tracks made. From version 5 the host file's
+//  protection is as saved too; after an older state's load it is the file's
+//  present protection. Each track's byte size is capped before
 //  it is allocated, its bit count must fit in its bytes, and a flux track's
 //  bytes must be a whole stream, so a corrupt blob cannot size a buffer or
 //  send a reader past one. The tracks are read into a staging copy and
@@ -1844,6 +1849,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
     uint32_t              track               = 0;
     bool                  imageWriteProtected = false;
     bool                  userWriteProtected  = false;
+    bool                  fileReadOnly        = m_fileReadOnly;
+    bool                  fileNoPermission    = m_fileNoPermission;
     vector<vector<Byte>>  trackBits;
     vector<size_t>        trackBitCounts;
     vector<TrackKind>     slotKinds;
@@ -1910,6 +1917,12 @@ HRESULT DiskImage::LoadState (StateReader & reader)
         }
     }
 
+    if (version >= 5)
+    {
+        reader.ReadBool (fileReadOnly);
+        reader.ReadBool (fileNoPermission);
+    }
+
     hr = reader.EndSection();
     CHR (hr);
 
@@ -1931,6 +1944,8 @@ HRESULT DiskImage::LoadState (StateReader & reader)
 
     m_imageWriteProtected = imageWriteProtected;
     m_userWriteProtected  = userWriteProtected;
+    m_fileReadOnly        = fileReadOnly;
+    m_fileNoPermission    = fileNoPermission;
 
     for (track = 0; track < trackCount; track++)
     {

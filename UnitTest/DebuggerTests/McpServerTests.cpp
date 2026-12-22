@@ -595,6 +595,51 @@ namespace DebuggerTests
         }
 
 
+        //  An extra folder fixes only a path outside the folders, so only that
+        //  failure has the --allow-path hint, in launch and in a command's reply.
+        TEST_METHOD (OnlyAPathOutsideTheFoldersGetsTheAllowPathHint)
+        {
+            struct Row
+            {
+                const char  * path   = nullptr;
+                const char  * reason = nullptr;
+            };
+
+            static constexpr Row  kRows[] =
+            {
+                { R"(\\\\server\\share\\game.dsk)", R"(\\server\share\game.dsk is a network path.)" },
+                { R"(\\\\.\\C:\\game.dsk)",         R"(\\.\C:\game.dsk is a device path.)" },
+                { "game.dsk",                       "game.dsk isn't a full path." },
+                { "C:\\\\Work\\\\game.dsk:run",     "C:\\Work\\game.dsk:run isn't a plain file path." },
+            };
+            Rig                   rig;
+            FakeHostPathResolver  resolver;
+            JsonValue             result;
+
+
+
+            resolver.AddFolder (L"C:\\Users\\Tester\\Documents\\Casso");
+            resolver.AddFolder (L"C:\\Users\\Tester\\Downloads");
+            rig.tools.SetHostPathResolver (&resolver);
+            rig.directory.instances[100].failing = "BLOAD x.bin 300";
+
+            for (const Row & row : kRows)
+            {
+                result = rig.Call ("launch", std::format (R"({{"disk1":"{}"}})", row.path));
+                Assert::IsTrue   (IsError (result));
+                Assert::AreEqual (std::string (row.reason) + "\n", GetText (result));
+
+                rig.directory.instances[100].failingDetail = row.reason;
+                result = rig.Call ("command", R"({"line":"BLOAD x.bin 300"})");
+                Assert::IsTrue (IsError (result));
+                Assert::IsTrue (GetText (result).find ("--allow-path") == std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+            }
+
+            result = rig.Call ("launch", R"({"disk1":"C:\\Users\\Tester\\Downloads\\game.dsk"})");
+            Assert::IsTrue (GetText (result).find ("--allow-path") != std::string::npos, TextEncoding::NarrowToWide (GetText (result)).c_str());
+        }
+
+
         //  While a dialog such as the ROM downloads is open, launch waits on
         //  past its usual timeout. A launch that times out reports the dialog's title.
         TEST_METHOD (LaunchWaitsOnWhileADialogIsOpen)

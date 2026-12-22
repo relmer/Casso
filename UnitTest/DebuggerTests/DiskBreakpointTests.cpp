@@ -393,6 +393,45 @@ namespace DebuggerTests
         }
 
 
+        //  With a slot, a drive is that card's, and the other card's reads
+        //  don't match.
+        TEST_METHOD (ASlotFilterIsForItsCard)
+        {
+            auto  second = MakeTwoCardRig();
+            auto  other  = MakeTwoCardRig();
+
+
+
+            second->RunOk ("BPDISK S5 D1 READ 0 0");
+            Assert::IsTrue   (Go (*second).reason == StopReason::Disk, L"slot 5 reads its drive 1");
+            Assert::AreEqual (kSecondSlot, second->LastStop().disk->slot);
+
+            other->RunOk ("BPDISK S6 READ 0 0");
+            other->RunOk ("BPDISK S5 D2 READ 0 0");
+            Assert::IsTrue   (Go (*other).reason == StopReason::Budget, L"slot 6 and slot 5's drive 2 read nothing");
+            Assert::AreEqual (0u, Entry (*other).hits);
+        }
+
+
+        //  A slot with no Disk II card is an error, in a new breakpoint and an
+        //  edit, and the edited breakpoint is as it was.
+        TEST_METHOD (ASlotWithNoCardIsAnError)
+        {
+            auto   rig   = MakeRig();
+            Reply  reply;
+
+
+
+            reply = rig->RunFails ("BPDISK S5 READ 0 0", "no Disk II controller");
+            Assert::AreEqual (std::string ("Slot 5 has no Disk II controller."), reply.error.detail);
+
+            rig->RunOk ("BPDISK S6 READ 0 0");
+            reply = rig->RunFails ("BPEDIT 0 BPDISK S4 READ 0 0", "no Disk II controller");
+            Assert::AreEqual (std::string ("Slot 4 has no Disk II controller."), reply.error.detail);
+            Assert::AreEqual (6, Entry (*rig).disk->slot.value_or (0));
+        }
+
+
         //  A condition tested against a second card's event has that card's
         //  values: slot 6's motor is off.
         TEST_METHOD (ASecondCardsConditionHasItsValues)

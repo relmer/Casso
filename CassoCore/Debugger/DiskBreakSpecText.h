@@ -33,10 +33,10 @@ public:
     //  The event words in FR-163's order, the breakpoint dialog's.
     static std::span<const EventWord>  GetEventWords();
 
-    //  "D1 READ 11 0 PASSED", without the command word.
+    //  "S5 D1 READ 11 0 PASSED", without the command word.
     static std::string   FormatArguments (const DiskBreakSpec & spec);
 
-    //  "sector read, track $11 sector $00, drive 1".
+    //  "sector read, track $11 sector $00, slot 5, drive 1".
     static std::string   GetDescription  (const DiskBreakSpec & spec);
 
     //  The Trigger column's word: "Sector read", "Address field", ...
@@ -44,6 +44,10 @@ public:
 
     //  The event's own words, which the description begins with: "sector read".
     static const char *  GetEventText    (DiskEvent event);
+
+    //  Why a disk breakpoint can't be set: the slot has no Disk II card, or
+    //  with no slot, the machine doesn't have one.
+    static std::string   GetNoControllerText (std::optional<int> slot);
 
     //  The request's word after RWTS or DRIVER: READ, WRITE, SEEK, STATUS or
     //  FORMAT; null for a command neither has.

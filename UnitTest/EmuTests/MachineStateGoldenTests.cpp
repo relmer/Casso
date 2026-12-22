@@ -55,15 +55,15 @@ public:
 
     static constexpr Golden  kShipped[] =
     {
-        { "Apple2",          { 0xC51D949E5714CE03, 0x3939F31E37396EC5, 0xFD11DA1D72B8FEB0 } },
-        { "Apple2Plus",      { 0x9B1C85E8B41A5F4D, 0x6D94CD937667DE89, 0x64EEC99133791F40 } },
-        { "Apple2e",         { 0xF5D03A509C94B769, 0x5341C86AF17786AC, 0xA94318ABAFCB533E } },
-        { "Apple2eEnhanced", { 0x8A593F03D56320D4, 0x920CA0A6030E889D, 0xCA301F8C261C95E2 } },
-        { "Apple2c",         { 0xD33E60CE31F39817, 0x4BB79A0316C1F119, 0xDB7975EA6079BC7E } },
-        { "Apple2cPlus",     { 0xA96F5425892FF1E5, 0x3A2986389E4B1F64, 0x1D0E2B156BB8A127 } },
+        { "Apple2",          { 0x904856C8CACF2F71, 0x784767CCF1D3F207, 0x9DB2D36195BE78B3 } },
+        { "Apple2Plus",      { 0x33AD0F6B197DA3C1, 0x243C61585AC43751, 0x1EDE189011E9C10E } },
+        { "Apple2e",         { 0x53880BDC7A1BD80B, 0x67A6D1EDDFF14218, 0x940DAD0CE6CB3D50 } },
+        { "Apple2eEnhanced", { 0x01B8C808B9F3FD3B, 0x4E1862760FB3DF77, 0xC3DF7BB13C6BE17B } },
+        { "Apple2c",         { 0x7EEECC2FBB8FA9B6, 0xAA7CA1307C574E6C, 0xA3BFE50CB59EC8C9 } },
+        { "Apple2cPlus",     { 0x6DC20F86D1CA6C7C, 0x24717EB91AA50FEA, 0x994E27DB6E152C0B } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0xFEB32438D3C4F4EC, 0x53EE55077F7D8772, 0x8E858358BCF31038 };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0x717FB5ECEC3605BA, 0xF0D3FC21201B1211, 0xA42609CA960BFBC1 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -83,6 +83,24 @@ public:
         }
 
         Assert::AreEqual (std::wstring(), mismatches);
+    }
+
+
+    //  With slot 0 empty, a ][+ is the machine it was before a Language Card
+    //  was in its default setup, with the same bytes.
+    TEST_METHOD (APlusWithAnEmptySlotZeroSavesTheSameBytes)
+    {
+        constexpr uint64_t  kSums[kPoints] = { 0x9B24E68185C2872E, 0x7234C8137B7FE6D5, 0x073F8769C1938712 };
+        TestMachine         machine ("Apple2Plus", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            config.languageCard = false;
+            std::erase_if (config.internalDevices, [] (const InternalDevice & device) { return device.type == kpszLanguageCardDevice; });
+        });
+
+
+
+        MountPatternDisk (machine);
+        Assert::AreEqual (std::wstring(), CheckRun (machine, kSums, L"a ][+ with slot 0 empty"));
     }
 
 

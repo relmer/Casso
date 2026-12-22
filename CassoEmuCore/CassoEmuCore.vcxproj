@@ -801,6 +801,7 @@
     <ClCompile Include="Devices\Disk\FluxTrack.cpp" />
     <ClCompile Include="Devices\Disk\FluxBitView.cpp" />
     <ClCompile Include="Devices\Disk\DiskFieldFormat.cpp" />
+    <ClCompile Include="Devices\Disk\Rw18Format.cpp" />
     <ClCompile Include="Devices\Disk\SectorFieldWriter.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\AddressDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\FieldLocator.cpp" />
@@ -859,6 +860,7 @@
     <ClCompile Include="Devices\Disk\Inspector\InspectorSearch.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackExport.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\StandardTrackDecoder.cpp" />
+    <ClCompile Include="Devices\Disk\Inspector\Rw18TrackDecoder.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackAnalyzer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\LatchFramer.cpp" />
     <ClCompile Include="Devices\Disk\Inspector\TrackCopy.cpp" />
@@ -2097,6 +2099,7 @@
     <ClCompile Include="Devices\Floppy35\Gcr35Track.cpp" />
     <ClCompile Include="Devices\Floppy35\Woz35Codec.cpp" />
     <ClCompile Include="Devices\Floppy35\Disk35Zones.cpp" />
+    <ClCompile Include="Devices\Floppy35\Sony35DiskHistory.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35Drive.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35BlockDisk.cpp" />
     <ClCompile Include="Devices\Floppy35\Sony35WozDisk.cpp" />
@@ -2720,6 +2723,7 @@
     <ClInclude Include="Devices\Disk\FluxTrack.h" />
     <ClInclude Include="Devices\Disk\FluxBitView.h" />
     <ClInclude Include="Devices\Disk\DiskFieldFormat.h" />
+    <ClInclude Include="Devices\Disk\Rw18Format.h" />
     <ClInclude Include="Devices\Disk\SectorFieldWriter.h" />
     <ClInclude Include="Devices\Disk\SectorWrite.h" />
     <ClInclude Include="Devices\Disk\Inspector\AddressDecoder.h" />
@@ -2783,6 +2787,7 @@
     <ClInclude Include="Devices\Disk\Inspector\InspectorSearch.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackExport.h" />
     <ClInclude Include="Devices\Disk\Inspector\StandardTrackDecoder.h" />
+    <ClInclude Include="Devices\Disk\Inspector\Rw18TrackDecoder.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackAnalysis.h" />
     <ClInclude Include="Devices\Disk\Inspector\TrackAnalyzer.h" />
     <ClInclude Include="Devices\Disk\Inspector\LatchFramer.h" />
@@ -3277,6 +3282,7 @@
     <ClInclude Include="Devices\Disk\Store\DiskStoreMessages.h" />
     <ClInclude Include="Devices\Disk\Store\DiskSourceFormat.h" />
     <ClInclude Include="Devices\Disk\ImageIdentity.h" />
+    <ClInclude Include="Devices\Disk\StateLoadKind.h" />
     <ClInclude Include="Devices\Disk\ChangePrompt.h" />
     <ClInclude Include="Devices\Disk\PreservedCopy.h" />
     <ClInclude Include="Devices\Disk\Win32ImageWatcher.h" />
@@ -3989,6 +3995,7 @@
     <ClInclude Include="Devices\Floppy35\Gcr35Track.h" />
     <ClInclude Include="Devices\Floppy35\Woz35Codec.h" />
     <ClInclude Include="Devices\Floppy35\Disk35Zones.h" />
+    <ClInclude Include="Devices\Floppy35\Sony35DiskHistory.h" />
     <ClInclude Include="Devices\Floppy35\Sony35Drive.h" />
     <ClInclude Include="Devices\Floppy35\ISony35Disk.h" />
     <ClInclude Include="Devices\Floppy35\Sony35BlockDisk.h" />

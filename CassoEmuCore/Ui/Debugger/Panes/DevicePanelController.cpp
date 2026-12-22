@@ -104,11 +104,11 @@ void DevicePanelController::CreateControls()
     meters->SetFocusable (true);
     board->SetFocusable  (true);
 
-    board->SetOnMute ([this] (int channel, bool isMuted)
+    board->SetOnMute ([this] (int slot, int channel, bool isMuted)
     {
         if (IDebuggerWindowHost * host = m_windowHost)
         {
-            host->SetDebuggerSoundMuted (channel, isMuted);
+            host->SetDebuggerSoundMuted (slot, channel, isMuted);
         }
     });
 }

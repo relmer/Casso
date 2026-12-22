@@ -294,8 +294,9 @@ HRESULT SettingsSheet::OpenModeless (
             });
     }
 
-    // The Disk tab is dynamic (#84): it exists only while the staged config has
-    // an enabled Disk ][ controller. Remember its page index for the toggle.
+    // The Storage tab is dynamic (#84): it exists only while the staged config
+    // has an enabled Disk ][ controller or a cassette port. Its page
+    // index is needed for the toggle.
     m_diskPageIndex   = IndexOfPage (m_diskPage);
     m_slotsPageIndex  = IndexOfPage (m_slotsPage);
     m_portsPageIndex = IndexOfPage (m_portsPage);
@@ -1648,19 +1649,27 @@ void SettingsSheet::ShowPickedMachine()
 //
 //  UpdateDiskTabVisibility
 //
-//  The Disk tab is present only while the staged hardware config has an enabled
-//  Disk ][ controller (#84 Phase B). Toggling the slot-6 checkbox in the
-//  Machine tab's tree flips m_state.HasDiskIIController(); reflecting it here
-//  (each dialog tick, cheap because SetPageVisible no-ops when unchanged) adds
-//  or removes the tab live without wiring the tree toggle directly.
+//  The Storage tab is present only while the staged hardware config has an
+//  enabled Disk ][ controller or a cassette port, and it has the settings only
+//  for what the machine has. Both are checked on each dialog tick, so a card
+//  change updates the open sheet.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void SettingsSheet::UpdateDiskTabVisibility (bool isPick)
 {
-    bool  want = m_state.HasDiskIIController();
+    bool  want    = m_state.HasStorageSettings();
+    bool  hasDisk = m_state.HasDiskIIController();
+    bool  hasTape = m_state.HasCassettePort();
 
 
+
+    if (m_diskPageIndex >= 0 && (hasDisk != m_diskPage->IsDiskSectionVisible() || hasTape != m_diskPage->IsTapeSectionVisible()))
+    {
+        m_diskPage->SetVisibleSections (hasDisk, hasTape);
+        RefreshFocusOrder (m_diskPage);
+        Invalidate();
+    }
 
     if (m_diskPageIndex < 0 || want == m_diskTabVisible)
     {

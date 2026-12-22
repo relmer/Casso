@@ -11,6 +11,7 @@ class StateWriter;
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
 #include "Devices/Floppy35/ISony35Disk.h"
+#include "Devices/Floppy35/Sony35DiskHistory.h"
 
 class IDiskFileIo;
 
@@ -47,6 +48,11 @@ class IDiskFileIo;
 //  moves one bit cell, 2 microseconds, a call to ReadCell or WriteCell while
 //  the motor runs.
 //
+//  With history on, a disk taken out of the drive, by an eject, another
+//  disk's insert or the guest's eject command, is in m_history as a copy in
+//  memory. A keyframe has the drive's number for its disk, a new one for each
+//  insert, so a load puts the disk from then in the drive, or empties it.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Sony35Drive : public IFloppy35EventSource, public IDiskDriveBus, public IReplayMedia
@@ -64,6 +70,22 @@ public:
     HRESULT  Insert (IDiskFileIo & fileIo, const std::string & path, const WriteProtectInfo & hostProtect, std::wstring & outError);
     HRESULT  Eject  ();
     HRESULT  Flush  ();
+
+    //  The machine's history position, or nullopt while history is off.
+    using PositionSource = std::function<std::optional<uint64_t> ()>;
+
+    void     SetPositionSource (PositionSource source) { m_getPosition = std::move (source); }
+
+    //  When the machine goes live in the past, each drive releases the disks
+    //  on their files that history no longer has, and then a disk in memory
+    //  in the drive goes back to its file. When its file doesn't open, the
+    //  disk is in memory.
+    void     ReleaseReplacedFiles ()                                    { m_history.ReleaseFiles(); }
+    HRESULT  ReturnToFile         (IDiskFileIo & fileIo);
+    void     PruneHistory         (uint64_t oldest, uint64_t newest)    { m_history.Prune (oldest, newest); }
+    void     ClearHistory         ()                                    { m_history.Clear(); }
+    size_t   GetHistoryBytes      () const                              { return m_history.GetBytes(); }
+    size_t   GetHistoryCount      () const                              { return m_history.GetCount(); }
 
     bool  HasDisk          () const { return m_disk != nullptr; }
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
@@ -111,12 +133,12 @@ public:
     //  The mechanism, the tracks written since the disk last flushed, and
     //  the disk, in a section of the owner's state section. A
     //  state saved with another disk in the drive, or with none, doesn't
-    //  load.
+    //  load, unless it is a keyframe and the history has its disk.
     HRESULT  SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
 
     //  IReplayMedia: a WOZ image's file as last read or written, or the
-    //  block media's copy.
+    //  block media's copy, and the disks in the history.
     HRESULT  CopyForReplay   (ReplayBlockMedia & outCopy) override;
     HRESULT  MountReplayCopy (const ReplayBlockMedia & copy) override;
 
@@ -129,7 +151,12 @@ private:
     //  A state saved before the section began with the four control lines,
     //  each 0 or 1, so its first four bytes never match the tag.
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'O', 'N', 'Y');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint16_t  kStateVersion = 2;
+
+    //  The number of an empty drive. A state that isn't a keyframe has
+    //  kNoMediaId in place of a number.
+    static constexpr uint64_t  kNoMediaId    = 0;
+    static constexpr uint64_t  kEmptyMediaId = 1;
 
     int                  GetRegister  () const;
     void                 RunCommand   (int command);
@@ -140,6 +167,9 @@ private:
     size_t               GetTurnBits  ();
     bool                 IsTurning    () const { return m_motorOn && HasDisk(); }   // whichever side is selected
     void                 NoteAccess   () const;
+
+    std::optional<uint64_t>  GetHistoryPosition () const;
+    HRESULT                  SeatDisk           (uint64_t mediaId);
 
     int                                         m_driveIndex = 0;
     std::unique_ptr<ISony35Disk>                m_disk;
@@ -169,4 +199,11 @@ private:
     Floppy35Op                                  m_markOp     = Floppy35Op::AddressMark;
     std::map<int, std::vector<Byte>>            m_tracks;
     std::set<int>                               m_dirty;
+    PositionSource                              m_getPosition;
+    Sony35DiskHistory                           m_history;
+    bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine
+    uint64_t                                    m_mediaId      = kEmptyMediaId;
+    uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
+    uint64_t                                    m_insertedAt   = 0;
+    uint64_t                                    m_ejectedAt    = Sony35DiskHistory::kLatest;
 };

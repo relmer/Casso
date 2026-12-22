@@ -15,11 +15,11 @@ Everything below runs from the repository root in PowerShell 7.
 | `DebuggerUnitTest.dll` | `UnitTest/DebuggerTests/`, built by `DebuggerUnitTest/DebuggerUnitTest.vcxproj` | The debugger tests, the other part of the unit suite. CI runs it. | The same command runs both DLLs |
 | `ScenarioTests.dll` | `ScenarioTests/` | System tests that boot real guests from fetched disks. Not run by CI. | `.\scripts\RunTests.ps1 -Build -Scenario` |
 
-The unit suite is two DLLs because a DLL has at most 65,535 exports, and
-`TEST_METHOD` exports three symbols per test. With every test in one DLL the
-link fails with LNK1189. `RunTests.ps1` runs both DLLs, applies `-Filter` to
-both, and prints one `Total:` line for the two. The results CSV has the tests
-of both DLLs.
+The unit suite is two DLLs. A DLL has at most 65,535 exports, and one over that
+limit fails to link with LNK1189. Each test takes two exports, from the
+`TEST_METHOD` in `UnitTest/Pch.h`. `RunTests.ps1` runs both DLLs, applies
+`-Filter` to both, and prints one `Total:` line for the two. The results CSV has
+the tests of both DLLs.
 
 A new test source under `UnitTest/DebuggerTests/` goes in
 `DebuggerUnitTest.vcxproj`, and any other in `UnitTest.vcxproj`. A source with

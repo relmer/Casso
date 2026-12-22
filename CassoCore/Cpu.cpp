@@ -197,7 +197,7 @@ void Cpu::StepOne()
 
     if (m_fetchTable != nullptr && m_fetchTable[start >> 8] != nullptr)
     {
-        m_fetchTable[start >> 8][(start & 0xFF) >> 3] |= (uint8_t) (1u << (start & 7));
+        m_fetchTable[start >> 8][start & 0xFF] = 1;
     }
 
     if (m_fetchObservers.IsObserved())
@@ -287,15 +287,7 @@ void Cpu::StepOne()
 
     // A taken branch or a jump to the very next instruction leaves PC where it
     // would have been anyway, so PC alone does not tell a transfer apart.
-    bool isJump =
-        microcode.operation == Microcode::Jump                 ||
-        microcode.operation == Microcode::JumpSubroutine       ||
-        microcode.operation == Microcode::ReturnFromSubroutine ||
-        microcode.operation == Microcode::ReturnFromInterrupt  ||
-        microcode.operation == Microcode::Break                ||
-        microcode.operation == Microcode::BreakCmos;
-
-    if (PC != next || isJump || (m_lastPenalties & kPenaltyBranchTaken) != 0)
+    if (PC != next || microcode.isJump || (m_lastPenalties & kPenaltyBranchTaken) != 0)
     {
         m_lastBranchFrom  = start;
         m_hasLastBranch   = true;
@@ -901,7 +893,18 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const CpuOperandInfo 
 
 void Cpu::PushByte (Byte value)
 {
-    WriteByte (stackAddress + SP--, value);
+    Word  address = (Word) (stackAddress + SP--);
+
+
+
+    if (m_fetchObservers.IsPushAt ((Byte) address))
+    {
+        WritePushed (address, value);
+    }
+    else
+    {
+        WriteByte (address, value);
+    }
 }
 
 

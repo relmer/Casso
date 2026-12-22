@@ -1142,7 +1142,7 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 
 DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
 {
-    static constexpr int    kDiskSlot = 6;
+    static constexpr int    kDiskSlot = DebugMachineInfo::kMainDiskSlot;
     const std::wstring    & name      = m_host.GetCurrentMachineName();
     const DiskImageStore  & disks     = m_host.GetDiskStore();
     DebugMachineInfo        info;

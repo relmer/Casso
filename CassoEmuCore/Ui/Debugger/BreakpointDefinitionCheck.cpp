@@ -6,6 +6,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/ConditionContext.h"
+#include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -182,6 +183,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
     Word            line      = 0;
     BasicReference  reference;
     bool            isVbl     = command.text == "VBL";
+    DiskBreakSpec   disk      = command.disk.value_or (DiskBreakSpec {});
 
 
 
@@ -208,7 +210,12 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
              : std::format ("Cycle {:X} is past the scanline. Cycles run from 0 to {:X}.", command.a2, VideoTiming::kCyclesPerScanline - 1);
 
     case DebugVerb::SetDiskBreakpoint:
-        return snapshot.diskSlot.has_value() ? std::string() : std::string ("This machine has no Disk II controller.");
+        if (!snapshot.diskSlots.empty() && (!disk.slot.has_value() || std::ranges::contains (snapshot.diskSlots, *disk.slot)))
+        {
+            return std::string();
+        }
+
+        return DiskBreakSpecText::GetNoControllerText (snapshot.diskSlots.empty() ? std::nullopt : disk.slot);
 
     case DebugVerb::SetSourceBreakpoint:
         return GetSourceFileError (command, snapshot);
@@ -358,7 +365,7 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
 
     if (DiskValueSymbols::IsDiskValue (name))
     {
-        return m_snapshot.diskSlot.has_value();
+        return !m_snapshot.diskSlots.empty();
     }
 
     if (isFlag || isHit)

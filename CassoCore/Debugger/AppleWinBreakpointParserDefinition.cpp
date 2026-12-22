@@ -314,6 +314,7 @@ bool AppleWinBreakpointParser::TryMakeDiskSpec (const BreakpointDefinition & def
         return false;
     }
 
+    spec.slot  = (definition.slot > 0) ? std::optional<int> (definition.slot) : std::nullopt;
     spec.drive = (definition.drive == 1) ? DiskDriveFilter::Drive1 : (definition.drive == 2) ? DiskDriveFilter::Drive2 : spec.drive;
     spec.event = words[(size_t) definition.event].event;
 

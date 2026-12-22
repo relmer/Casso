@@ -991,7 +991,8 @@ void BreakpointsPane::NewBreakpoint (BreakpointDialog::Type type)
 
 
 
-    result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0, MakeValidator (std::nullopt),
+    result = BreakpointDialog::RunNew (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), type, (snapshot != nullptr) ? snapshot->pc : (Word) 0,
+                                       (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), MakeValidator (std::nullopt),
                                        GetSourceFiles (snapshot));
 
     //  The dialog is modal, so the latest snapshot is read again for the id
@@ -1033,7 +1034,8 @@ void BreakpointsPane::EditInDialog (const DebuggerViewSnapshot::BreakpointLine &
         place = BreakpointDialog::SourcePlace { SourcePathList::Utf8ToWide (file), line };
     }
 
-    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, std::nullopt, MakeValidator (editedId), GetSourceFiles (snapshot), place);
+    result   = BreakpointDialog::RunModal (m_paneRouting.GetOwnerHwnd(), m_look.GetTheme(), bp.info, (snapshot != nullptr) ? snapshot->diskSlots : std::vector<int>(), std::nullopt,
+                                           MakeValidator (editedId), GetSourceFiles (snapshot), place);
     snapshot = m_latest.Get();
 
     if (result.has_value())

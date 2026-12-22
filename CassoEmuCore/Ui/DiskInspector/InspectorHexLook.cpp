@@ -134,6 +134,7 @@ bool InspectorHexLook::PickStyle (const IDxuiHexSource & source, uint64_t offset
     switch (mark)
     {
         case kMarkDiffers:
+        case kMarkSuspect:
             outStyle.ink       = m_panelTheme.Foreground();
             outStyle.underline = m_differenceArgb;
             break;

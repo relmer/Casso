@@ -97,24 +97,40 @@ std::array<uint8_t, 256> MemoryBusCpu::MakeOpcodeLengths() const
 //
 //  While an access sink is set, every page is on the bus's watched path, so
 //  every read the CPU makes comes here and is reported. Reads the bus serves
-//  for anyone else, such as the video modes reading the screen, are not.
+//  for anyone else, such as the video modes reading the screen, are not. The
+//  sink is tested first so that the bus read is a tail call without one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte MemoryBusCpu::ReadByteSlow (Word address)
 {
-    Byte  value = 0;
-
-
-
     UpdateBusCycle();
-
-    value = m_memoryBus.ReadByte (address);
 
     if (m_accessSink != nullptr)
     {
-        m_accessSink->OnWatchedAccess (address, value, BusAccess::Read, std::nullopt);
+        return ReadReported (address);
     }
+
+    return m_memoryBus.ReadByte (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadReported
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MemoryBusCpu::ReadReported (Word address)
+{
+    Byte  value = m_memoryBus.ReadByte (address);
+
+
+
+    m_accessSink->OnWatchedAccess (address, value, BusAccess::Read, std::nullopt);
 
     return value;
 }
@@ -139,15 +155,53 @@ void MemoryBusCpu::WriteByte (Word address, Byte value)
 
     if (m_accessSink != nullptr)
     {
-        m_accessSink->OnBeforeWrite (address);
+        WriteReported (address, value);
+        return;
     }
 
     m_memoryBus.WriteByte (address, value);
+}
 
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WritePushed
+//
+//  While the call record watches the stack page's stores, a push is stored
+//  without going to the watch, which has no use for one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBusCpu::WritePushed (Word address, Byte value)
+{
     if (m_accessSink != nullptr)
     {
-        m_accessSink->OnWatchedAccess (address, value, BusAccess::Write, std::nullopt);
+        WriteByte (address, value);
+        return;
     }
+
+    UpdateBusCycle();
+    m_memoryBus.WritePushed (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteReported
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void MemoryBusCpu::WriteReported (Word address, Byte value)
+{
+    m_accessSink->OnBeforeWrite (address);
+    m_memoryBus.WriteByte (address, value);
+    m_accessSink->OnWatchedAccess (address, value, BusAccess::Write, std::nullopt);
 }
 
 

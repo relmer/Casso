@@ -41,14 +41,12 @@ public:
     static constexpr const char *  kDiskPath    = "C:\\disks\\800k.po";
 
 
-    //  A card of `memoryKB` in `slot`, and a language card on a ][+, which
-    //  ProDOS needs.
-    static std::function<void (MachineConfig &)> WithCard (const std::string & machineId, int slot, int memoryKB)
+    //  A card of `memoryKB` in `slot`.
+    static std::function<void (MachineConfig &)> WithCard (int slot, int memoryKB)
     {
-        return [machineId, slot, memoryKB] (MachineConfig & config)
+        return [slot, memoryKB] (MachineConfig & config)
         {
-            SlotConfig      card;
-            InternalDevice  languageCard;
+            SlotConfig  card;
 
 
 
@@ -58,12 +56,6 @@ public:
 
             std::erase_if (config.slots, [slot] (const SlotConfig & s) { return s.slot == slot; });
             config.slots.push_back (card);
-
-            if (machineId == "Apple2Plus")
-            {
-                languageCard.type = kpszLanguageCardDevice;
-                config.internalDevices.push_back (languageCard);
-            }
         };
     }
 
@@ -178,7 +170,7 @@ public:
 
     static void AssertSlotCardWorks (const std::string & machineId, int slot, int memoryKB)
     {
-        TestMachine  machine (machineId, WithCard (machineId, slot, memoryKB));
+        TestMachine  machine (machineId, WithCard (slot, memoryKB));
 
 
 
@@ -436,7 +428,7 @@ public:
 
     TEST_METHOD (Apple2eEnhanced_ProDos24ListsTheRamDisk)
     {
-        TestMachine  machine ("Apple2eEnhanced", MemoryExpansionGuest::WithCard ("Apple2eEnhanced", 4, 1024));
+        TestMachine  machine ("Apple2eEnhanced", MemoryExpansionGuest::WithCard (4, 1024));
 
 
 

@@ -1918,9 +1918,13 @@ either again.
   not deleted, written or resumed; turning the setting on again resumes them.
 - **Exit prompt closed without a choice**: the existing automatic state is
   not replaced.
-- **Disk image file changed outside Casso since the automatic save**: the
-  resumed machine has the disk as the state saved it, as loading a state does;
-  the change is seen once the disk is mounted again.
+- **Disk image file changed outside Casso since the save**: the machine starts
+  with the disk as the state saved it. After an automatic resume with no
+  unsaved guest writes, the changed file is then mounted without a question or
+  a notice. After the user loads a state file, a prompt offers the changed file
+  or the disk in the drive. Unsaved guest writes go to a new file first, and
+  the same prompt appears for either kind of load. The changed file is never
+  overwritten by the disk from the state.
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.
@@ -2818,10 +2822,10 @@ either again.
   section (FR-122, FR-123), beside `BPBEAM`, Casso's stop on a beam position,
   and setting one MUST print the line FR-129 requires.
 - **FR-143**: A disk breakpoint MAY be limited to one drive (`D1`, `D2`);
-  without one it stops for either drive. It acts on the machine's Disk II
-  controller: Casso builds one per machine, and `BPDISK` takes no slot, which
-  a machine with a second controller would need first. The report gives the
-  controller's slot. On a machine with no Disk II controller, `BPDISK` MUST be
+  without one it stops for either drive. It MAY be limited to one Disk II card
+  by its slot (`S1` to `S7`, before the drive); without a slot it acts on
+  every card, and a drive is the main card's. A slot with no Disk II card MUST
+  be an error. The report has the card's slot. On a machine with no Disk II controller, `BPDISK` MUST be
   an error.
 - **FR-144**: A disk breakpoint MUST recognize fields in the nibbles the CPU
   received from the drive: a 16-sector address field after D5 AA 96 and a
@@ -3114,9 +3118,11 @@ either again.
   before this feature, within measurement noise. The call-stack record is a
   hook in this sense: it runs while the debugger is attached or history is
   on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
-  once. With history on, it costs about 0.5% of CPU time in ordinary code,
-  and a saved copy of the call list adds about 16 to 24 bytes to each
-  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  once. With history on, history and this record together take under 10%
+  more of the emulator's time in ordinary code, and up to half as much again
+  in a program that only calls and returns (R-049); a saved copy of the call
+  list adds about 16 to 24 bytes to each keyframe. One exception, added
+  2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held
@@ -3885,6 +3891,7 @@ either again.
 
 - **FR-338**: A mute MUST change the host's audio only. It MUST NOT be saved
   in machine state or change the machine's behavior, history or replay, and a muted channel's signal MUST remain in its scope.
+  On a machine with two Mockingboards a mute MUST apply to its panel's card alone.
 
 - **FR-339**: Capture for the scopes MUST cost one test per sample while the
   panel is closed, and MUST stop without any other action after the panel
@@ -4925,12 +4932,10 @@ over the debug channel moved into 035 (User Story 26).
   either satisfies the requirement if nothing outside the content panes changes
   size.
 
-- **One Disk II controller per machine**: the machine builder keeps the first
-  Disk II controller it finds, and slot 6 is assumed in several places, so a
-  disk breakpoint acts on that controller (slot 6 on every shipped machine,
-  the //c's built-in drive included) and `BPDISK` takes no slot. Reaching a
-  second controller would need the builder to keep more than one, which no
-  shipped machine has; a slot option comes with that machine.
+- **The main Disk II card**: every shipped machine has one Disk II
+  controller, in slot 6 (the //c's built-in drive included). A machine can
+  have a second card. A disk breakpoint's drive without a slot is the main
+  card's, and `S<slot>` selects a card.
 - **Where RWTS and the ProDOS driver find their requests**: DOS 3.3 calls
   RWTS with the IOB's address in Y (low) and A (high); the IOB holds the slot
   times 16 at +1, the drive at +2, the volume at +3, the track at +4, the

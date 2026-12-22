@@ -715,9 +715,9 @@ private:
         void     PauseDebugRun()     override { calls.push_back ("PauseDebugRun"); }
         void     RunDebugActions()   override { calls.push_back ("RunDebugActions"); }
 
-        void     SetDebugSoundMuted (int channel, bool isMuted) override
+        void     SetDebugSoundMuted (int slot, int channel, bool isMuted) override
         {
-            calls.push_back (std::format ("SetDebugSoundMuted {} {}", channel, isMuted ? "on" : "off"));
+            calls.push_back (std::format ("SetDebugSoundMuted {} {} {}", slot, channel, isMuted ? "on" : "off"));
         }
 
         void     SetDebugHeatMapHover (std::optional<Word> address) override

@@ -366,7 +366,7 @@ bool CpuCommandDispatcher::TryGetJournalInput (
 
         case IDM_FLOPPY35_INSERT:
         case IDM_FLOPPY35_EJECT:
-            isInput = TryGetSecondCardDisk (cmd, storage, input);
+            isInput = TryGetSlotDisk (cmd, storage, input);
             break;
 
         default:
@@ -383,15 +383,15 @@ bool CpuCommandDispatcher::TryGetJournalInput (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  TryGetSecondCardDisk
+//  TryGetSlotDisk
 //
-//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject.
-//  Slot 0 is a //c's disk port and slot 6 a storage card, both with 3.5-inch
-//  drives.
+//  "<slot> <drive> <path>" for an insert and "<slot> <drive>" for an eject,
+//  of a second Disk II card's drive or a 3.5-inch drive. Slot 0 is a //c's
+//  disk port. A slot and drive the machine doesn't have is not an input.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CpuCommandDispatcher::TryGetSecondCardDisk (
+bool CpuCommandDispatcher::TryGetSlotDisk (
     const EmulatorCommand  & cmd,
     const MachineStorage   * storage,
     InputRecord            & input)
@@ -400,23 +400,35 @@ bool CpuCommandDispatcher::TryGetSecondCardDisk (
     int   drive    = 0;
     int   consumed = 0;
     int   fields   = sscanf_s (cmd.payload.c_str(), "%d %d %n", &slot, &drive, &consumed);
-    bool  isSecond = fields == 2 && storage != nullptr && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+    bool  isInsert = cmd.id == IDM_FLOPPY35_INSERT;
+    bool  isKnown  = fields == 2 && storage != nullptr;
+    bool  isSecond = isKnown && slot != InputRecord::kMainDiskBay && storage->FindDiskController (slot) != nullptr;
+    bool  is35     = isKnown && !isSecond && storage->FindFloppy35 (slot, drive) != nullptr;
 
 
 
     if (isSecond)
     {
-        input.kind  = (cmd.id == IDM_FLOPPY35_INSERT) ? InputKind::DiskMount : InputKind::DiskEject;
-        input.value = static_cast<Byte> (drive);
+        input.kind = isInsert ? InputKind::DiskMount : InputKind::DiskEject;
         input.SetDiskBay (slot);
-
-        if (cmd.id == IDM_FLOPPY35_INSERT)
-        {
-            input.payload = cmd.payload.substr ((size_t) consumed);
-        }
+    }
+    else if (is35)
+    {
+        input.kind   = isInsert ? InputKind::Floppy35Mount : InputKind::Floppy35Eject;
+        input.detail = static_cast<uint16_t> (slot << InputRecord::kDiskBayShift);
     }
 
-    return isSecond;
+    if (isSecond || is35)
+    {
+        input.value = static_cast<Byte> (drive);
+    }
+
+    if ((isSecond || is35) && isInsert)
+    {
+        input.payload = cmd.payload.substr ((size_t) consumed);
+    }
+
+    return isSecond || is35;
 }
 
 

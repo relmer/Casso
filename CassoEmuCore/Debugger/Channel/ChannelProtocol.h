@@ -99,25 +99,45 @@ struct ChannelClient
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ChannelDisk
+//
+//  A drive of a Disk II card, from 1, with no path for an empty drive.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct ChannelDisk
+{
+    int                         slot  = 0;
+    int                         drive = 0;
+    std::optional<std::string>  path;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ChannelHello
 //
-//  What the server answers a hello with, and what `debug --list` reads to
-//  describe an instance. A drive with no disk is an absent entry rather than
-//  an empty string, because "no disk" and "a disk whose path is empty" are
-//  not the same thing.
+//  The server's reply to a hello, which `debug --list` parses for each
+//  instance. The main Disk II card's drives come first, then the second
+//  card's. A drive with no disk has an absent path rather than an empty
+//  string, because "no disk" and "a disk whose path is empty" are not the
+//  same thing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct ChannelHello
 {
-    int64_t                                   id       = 0;
-    int                                       protocol = 0;
-    uint32_t                                  pid      = 0;
-    std::string                               title;
-    std::string                               machine;
-    std::vector<std::optional<std::string>>   disks;
-    CommandMode                               mode     = CommandMode::AppleWin;
-    bool                                      isPaused = true;
+    int64_t                   id       = 0;
+    int                       protocol = 0;
+    uint32_t                  pid      = 0;
+    std::string               title;
+    std::string               machine;
+    std::vector<ChannelDisk>  disks;
+    CommandMode               mode     = CommandMode::AppleWin;
+    bool                      isPaused = true;
 };
 
 
@@ -164,12 +184,12 @@ public:
     static std::string  WriteError        (const std::string & label, const std::string & detail);
 
     static const char * GetRequestTypeName (ChannelRequestType type);
+    static JsonValue    MakeDisks          (const std::vector<ChannelDisk> & disks);
 
 private:
     using Members = std::vector<std::pair<std::string, JsonValue>>;
 
     static std::string  WriteLine       (Members && members);
-    static JsonValue    MakeDisks       (const std::vector<std::optional<std::string>> & disks);
     static bool         TryGetMode      (const std::string & name, CommandMode & mode);
     static bool         TryParseMcpCall (const JsonValue & root, ChannelRequest & request, ReplyError & error);
 

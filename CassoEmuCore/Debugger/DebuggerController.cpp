@@ -355,14 +355,23 @@ ChannelHello DebuggerController::GetInstance() const
 {
     ChannelHello      hello;
     DebugMachineInfo  info = m_target.GetMachineInfo();
-
-
-
-    //  An empty drive is reported as null rather than as an empty name, so a
-    //  client can tell "no disk" from a disk it cannot name.
-    for (const std::string & disk : info.disks)
+    auto              add  = [&hello] (int slot, int drive, const std::string & path)
     {
-        hello.disks.push_back (disk.empty() ? std::optional<std::string>() : std::optional<std::string> (disk));
+        //  An empty drive's path is reported as null rather than as an empty
+        //  string, so "no disk" differs from a disk with no path.
+        hello.disks.push_back ({ slot, drive + 1, path.empty() ? std::optional<std::string>() : std::optional<std::string> (path) });
+    };
+
+
+
+    for (size_t drive = 0; drive < info.disks.size(); drive++)
+    {
+        add (DebugMachineInfo::kMainDiskSlot, (int) drive, info.disks[drive]);
+    }
+
+    for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+    {
+        add (disk.slot, disk.drive, disk.path);
     }
 
     hello.protocol = ChannelProtocol::kProtocolVersion;

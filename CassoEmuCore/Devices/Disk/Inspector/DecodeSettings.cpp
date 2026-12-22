@@ -28,7 +28,8 @@ DecodeSettings DecodeSettings::MakeStandard()
 //  DecodeSettings::IsStandard
 //
 //  True when no range changes anything: no custom mark, the standard marks
-//  matched, every check on. The settings chip shows while this is false.
+//  matched, every check and the RW18 decoder on. The settings chip shows
+//  while this is false.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -49,7 +50,8 @@ bool DecodeSettings::IsStandard() const
                   && range.matchStandardToo
                   && range.checks.isAddressChecksumOn
                   && range.checks.isDataChecksumOn
-                  && range.checks.isEpilogueOn;
+                  && range.checks.isEpilogueOn
+                  && range.checks.isRw18On;
     }
 
     return isStandard;

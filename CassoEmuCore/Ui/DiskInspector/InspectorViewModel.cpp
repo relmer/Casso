@@ -2,6 +2,7 @@
 
 #include "Ui/DiskInspector/InspectorViewModel.h"
 #include "Devices/Disk/DiskFieldFormat.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Ui/DiskInspector/PlatterGeometry.h"
 
@@ -173,7 +174,7 @@ void InspectorViewModel::FitStripToTrack()
 
     m_isStripFitted = (track != nullptr);
 
-    if (track != nullptr && track->sectorsFound == 0)
+    if (track != nullptr && track->sectorsFound == 0 && track->rw18Found == 0)
     {
         SetStrip (0.0, 1.0);
         m_isStripWhole = true;
@@ -365,14 +366,14 @@ void InspectorViewModel::SelectAllNibbles()
 
 void InspectorViewModel::SelectBytes (int firstByte, int byteCount, bool isTextColumn)
 {
-    int  first = std::clamp (firstByte, 0, DiskFieldFormat::kSectorBytes - 1);
+    int  first = std::clamp (firstByte, 0, GetSectorSize() - 1);
 
 
 
     if (GetSector() != nullptr && GetSector()->dataField >= 0)
     {
         m_firstByte    = first;
-        m_byteCount    = std::clamp (byteCount, 1, DiskFieldFormat::kSectorBytes - first);
+        m_byteCount    = std::clamp (byteCount, 1, GetSectorSize() - first);
         m_byteAnchor   = first;
         m_isTextColumn = isTextColumn;
     }
@@ -390,7 +391,7 @@ void InspectorViewModel::SelectBytes (int firstByte, int byteCount, bool isTextC
 
 void InspectorViewModel::ExtendBytes (int toByte)
 {
-    int  to     = std::clamp (toByte, 0, DiskFieldFormat::kSectorBytes - 1);
+    int  to     = std::clamp (toByte, 0, GetSectorSize() - 1);
     int  anchor = (m_byteAnchor >= 0) ? m_byteAnchor : to;
 
 
@@ -411,7 +412,70 @@ void InspectorViewModel::ExtendBytes (int toByte)
 
 void InspectorViewModel::SelectAllBytes()
 {
-    SelectBytes (0, DiskFieldFormat::kSectorBytes, m_isTextColumn);
+    SelectBytes (0, GetSectorSize(), m_isTextColumn);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorViewModel::GetSectorSize
+//
+//  The bytes of the selected sector: 768 for an RW18 sector, 256 otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int InspectorViewModel::GetSectorSize() const
+{
+    const AnalyzedSector *  sector = GetSector();
+
+
+
+    return (sector != nullptr && sector->kind == DiskFieldKind::Rw18) ? Rw18Format::kSectorBytes : DiskFieldFormat::kSectorBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InspectorViewModel::GetByteNibbles
+//
+//  Where a byte of the selected sector has its bits, as nibble indexes on the
+//  track before wrapping: its high bits, then its low bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void InspectorViewModel::GetByteNibbles (const TrackAnalysis & track, const AnalyzedSector & sector, int byte, int & outHigh, vector<int> & outLow)
+{
+    static constexpr int  kDataPrologNibbles = 3;
+
+
+
+    const LocatedField &  field = track.fields[sector.dataField];
+    int                   base  = field.firstNibble + kDataPrologNibbles;
+    int                   low   = 0;
+
+
+
+    if (sector.kind == DiskFieldKind::Rw18)
+    {
+        Rw18Format::GetByteNibbles (byte, outHigh, low);
+        outHigh += field.bodyNibble;
+        outLow   = { field.bodyNibble + low };
+        return;
+    }
+
+    DiskFieldFormat::GetByteNibbles (sector.kind, byte, outHigh, outLow);
+    outHigh += base;
+
+    for (int & at : outLow)
+    {
+        at += base;
+    }
 }
 
 
@@ -1218,10 +1282,6 @@ void InspectorViewModel::ClampPan()
 
 vector<std::pair<double, double>> InspectorViewModel::GetByteRuns() const
 {
-    static constexpr int  kDataPrologNibbles = 3;
-
-
-
     const TrackAnalysis *              track  = GetTrack();
     const AnalyzedSector *             sector = GetSector();
     vector<std::pair<double, double>>  runs;
@@ -1229,7 +1289,6 @@ vector<std::pair<double, double>> InspectorViewModel::GetByteRuns() const
     vector<int>                        low;
     vector<int>                        bits;
     int                                count  = 0;
-    int                                base   = 0;
     int                                at     = 0;
 
 
@@ -1237,11 +1296,10 @@ vector<std::pair<double, double>> InspectorViewModel::GetByteRuns() const
     if (track != nullptr && sector != nullptr && m_firstByte >= 0 && m_firstNibble < 0 && sector->dataField >= 0)
     {
         count = static_cast<int> (track->framed.nibbles.size());
-        base  = track->fields[sector->dataField].firstNibble + kDataPrologNibbles;
 
         for (int b = m_firstByte; b < m_firstByte + m_byteCount; b++)
         {
-            DiskFieldFormat::GetByteNibbles (sector->kind, b, at, bits);
+            GetByteNibbles (*track, *sector, b, at, bits);
             high.push_back (at);
             low.insert (low.end(), bits.begin(), bits.end());
         }
@@ -1257,8 +1315,8 @@ vector<std::pair<double, double>> InspectorViewModel::GetByteRuns() const
                 {
                 }
 
-                runs.emplace_back (TrackAnalyzer::GetAngle (*track, track->framed.nibbles[(base + (*group)[i]) % count].startCell),
-                                   TrackAnalyzer::GetAngle (*track, track->framed.nibbles[(base + (*group)[j - 1] + 1) % count].startCell));
+                runs.emplace_back (TrackAnalyzer::GetAngle (*track, track->framed.nibbles[(*group)[i] % count].startCell),
+                                   TrackAnalyzer::GetAngle (*track, track->framed.nibbles[((*group)[j - 1] + 1) % count].startCell));
             }
         }
     }
@@ -1278,14 +1336,9 @@ vector<std::pair<double, double>> InspectorViewModel::GetByteRuns() const
 
 bool InspectorViewModel::GetBytesOfNibbles (int & outFirst, int & outCount) const
 {
-    static constexpr int  kDataPrologNibbles = 3;
-
-
-
     const TrackAnalysis *   track  = GetTrack();
     const AnalyzedSector *  sector = GetSector();
     vector<int>             low;
-    int                     base   = 0;
     int                     high   = 0;
     int                     last   = -1;
 
@@ -1296,13 +1349,11 @@ bool InspectorViewModel::GetBytesOfNibbles (int & outFirst, int & outCount) cons
 
     if (track != nullptr && sector != nullptr && sector->dataField >= 0 && m_firstNibble >= 0 && m_nibbleCount > 0)
     {
-        base = track->fields[sector->dataField].firstNibble + kDataPrologNibbles;
-
-        for (int b = 0; b < DiskFieldFormat::kSectorBytes; b++)
+        for (int b = 0; b < GetSectorSize(); b++)
         {
-            DiskFieldFormat::GetByteNibbles (sector->kind, b, high, low);
+            GetByteNibbles (*track, *sector, b, high, low);
 
-            if (base + high >= m_firstNibble && base + high < m_firstNibble + m_nibbleCount)
+            if (high >= m_firstNibble && high < m_firstNibble + m_nibbleCount)
             {
                 outFirst = (outFirst < 0) ? b : outFirst;
                 last     = b;

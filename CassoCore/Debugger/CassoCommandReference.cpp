@@ -59,7 +59,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BPBASIC",     H::Breakpoints,        "BPBASIC line [IF expr]",                         "Stop as an Applesoft line begins"                                                        },
     { "BPBASICVAR",  H::Breakpoints,        "BPBASICVAR name [IF expr]",                      "Stop after the Applesoft statement that changes a variable or array element"             },
     { "BPBEAM",      H::Breakpoints,        "BPBEAM line cycle|VBL|OFF",                      "Stop when the beam is at a scanline and cycle, or at vertical blank"                     },
-    { "BPDISK",      H::Breakpoints,        "BPDISK [D1|D2] event [arguments] [IF expr]",     "Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor"   },
+    { "BPDISK",      H::Breakpoints,        "BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]", "Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor"   },
     { "BPC",         H::Breakpoints,        "BPC #|*",                                        "Clear a breakpoint, or all of them"                                                      },
     { "BPCHANGE",    H::Breakpoints,        "BPCHANGE # flags",                               "Change a breakpoint's flags: E enabled, T temporary, S stops"                            },
     { "BPD",         H::Breakpoints,        "BPD #|*",                                        "Disable a breakpoint, or all of them"                                                    },

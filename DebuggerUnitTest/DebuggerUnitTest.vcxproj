@@ -2,11 +2,11 @@
 <!--
   The debugger tests: every test source under UnitTest/DebuggerTests.
 
-  A DLL has at most 65,535 exports, and TEST_METHOD exports three symbols per
-  test. One DLL with every unit test is over that limit and fails to link with
-  LNK1189, so the debugger tests build into DebuggerUnitTest.dll. A new test
-  source under UnitTest/DebuggerTests goes in this project, and a source with
-  tests is in exactly one project.
+  The unit suite is two DLLs, this one and UnitTest.dll. A DLL has at most
+  65,535 exports, and one over that limit fails to link with LNK1189. Each test
+  takes two exports, from the TEST_METHOD in UnitTest/Pch.h. A new test source
+  under UnitTest/DebuggerTests goes in this project, and a source with tests is
+  in exactly one project.
 
   The helpers listed from the rest of UnitTest compile into both DLLs. None of
   them defines a test.
@@ -204,6 +204,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\DebugMemoryViewPatchTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryEditModelTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ColorLegendTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerClosedCostTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerColorKeyTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryRegionOutlineTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\MemoryPaneTests.cpp" />
@@ -302,6 +303,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatColumnTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CycleStopwatchTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\IoEventLogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LiveCallRecordTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\LogCommandsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ChangeConfirmationTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommandSuggestionTests.cpp" />

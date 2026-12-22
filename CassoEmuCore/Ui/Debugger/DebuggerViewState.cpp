@@ -9,6 +9,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/DebugSession.h"
+#include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Source/SourcePathList.h"
 #include "Debugger/ReplyJson.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -105,7 +106,6 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     const DebugMachineInfo    machineInfo  = session.GetTarget().GetMachineInfo();
     const StackData           stack        = RegisterHandlers::MakeStackData (session.GetTarget());
     BreakpointListData        breakpoints;
-    DebugDiskState            diskState;
     InlineParallelRunner      inlineRunner;
     IParallelRunner         & run          = (runner != nullptr) ? *runner : inlineRunner;
     const IParallelRunner::Job    jobs[]         = { [this, &session, &snapshot] { m_codeViews.BuildCodeViews       (session, snapshot); },
@@ -183,11 +183,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     AddSessionStops (session, snapshot);
 
-    if (session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, diskState))
-    {
-        snapshot.diskSlot          = diskState.slot;
-        snapshot.hasSecondDiskCard = session.GetTarget().GetDiskBays().size() > 1;
-    }
+    snapshot.diskSlots = DiskValueSymbols::GetCardSlots (session.GetTarget());
 
     //  Before the code views, which mark the line a step just ran.
     if (isPaused)

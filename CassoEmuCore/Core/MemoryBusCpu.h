@@ -34,6 +34,7 @@ public:
 
     Byte    ReadByteSlow     (Word address) override;
     void    WriteByte        (Word address, Byte value) override;
+    void    WritePushed      (Word address, Byte value) override;
     Word    ReadWord         (Word address) override;
     void    WriteWord        (Word address, Word value) override;
 
@@ -82,6 +83,10 @@ public:
     static constexpr size_t    kStateRamSize = 0xC000;
 
 private:
+    //  The accesses while an access sink is set.
+    Byte          ReadReported  (Word address);
+    void          WriteReported (Word address, Byte value);
+
     MemoryBus   & m_memoryBus;
     RamPages      m_pages;                  // marks memory[]'s written pages; see RamPages
     IWatchSink  * m_accessSink = nullptr;

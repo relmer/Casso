@@ -254,7 +254,7 @@ function Get-UnitTestFilesIn {
 }
 
 #  Each test DLL and the sources that compile into it. The unit suite is two
-#  DLLs, because a DLL has at most 65,535 exports and each test has three.
+#  DLLs. A DLL has at most 65,535 exports, and each test takes two.
 #  UnitTest's headers are left out here and checked separately below: an edit
 #  to a header that only one of the two DLLs includes rebuilds only that DLL.
 $assemblies = @(

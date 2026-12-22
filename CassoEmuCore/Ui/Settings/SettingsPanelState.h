@@ -315,7 +315,9 @@ public:
 //  change requires a machine rebuild -- and it relabels OK to warn about the
 //  power cycle.
 //
-//  HasDiskIIController drives the sheet's dynamic Disk tab (#84), and its
+//  HasStorageSettings drives the sheet's dynamic Storage tab (#84): the tab
+//  has the disk drive settings and the cassette tape settings, so either a
+//  Disk ][ controller or a cassette port is enough. HasDiskIIController's
 //  banked-ROM special case is easy to mistake for a hack. The //c's drive is a
 //  built-in IWM rather than a config slot, so it never appears in the hardware
 //  list; a banked system ROM is the //c's defining trait and the same signal
@@ -406,12 +408,12 @@ public:
     const JsonValue                   & GetDefaultJson () const { return m_defaultJson; }
 
     // True when the (staged) hardware config includes an enabled Disk ][
-    // controller (a slot whose device is "disk-ii"). Drives the settings
-    // sheet's dynamic Disk tab (#84): no enabled controller -> no Disk tab.
+    // controller (a slot whose device is "disk-ii"). Drives the Storage
+    // tab's disk drive settings (#84): no enabled controller -> no settings.
     // The //c's drive is a BUILT-IN IWM, not a config slot, so it never
     // appears in the hardware list — a banked system ROM (the //c's
     // defining trait, the same signal that creates the IWM) counts as a
-    // controller here, or the //c would wrongly lose its Disk tab.
+    // controller here, or the //c would wrongly lose its disk settings.
     bool HasDiskIIController () const
     {
         if (m_machineInfo.supportsExternalDrive)   // banked ROM -> built-in IWM
@@ -426,6 +428,10 @@ public:
 
         return false;
     }
+
+    // The cassette port is an internal device, and the //c doesn't have one.
+    bool HasCassettePort    () const;
+    bool HasStorageSettings () const { return HasDiskIIController() || HasCassettePort(); }
 
     void  SetSpeedMode              (SettingsSpeedMode mode);
     void  SetColorMode              (SettingsColorMode mode);

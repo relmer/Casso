@@ -159,6 +159,34 @@ DiskValueSymbols::AddressField DiskValueSymbols::FindLastAddressField (const IDe
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskValueSymbols::GetCardSlots
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> DiskValueSymbols::GetCardSlots (const IDebugTarget & target)
+{
+    std::vector<int>  slots;
+    DebugDiskState    state;
+
+
+
+    for (int bay : target.GetDiskBays())
+    {
+        if (target.TryGetDiskState (bay, state))
+        {
+            slots.push_back (state.slot);
+        }
+    }
+
+    return slots;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskValueSymbols::ToUpper
 //
 ////////////////////////////////////////////////////////////////////////////////
