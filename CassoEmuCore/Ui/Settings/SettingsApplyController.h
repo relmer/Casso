@@ -11,8 +11,10 @@ class UserConfigStore;
 class IFileSystem;
 class EmulatorShell;
 class SettingsMachineCatalog;
+class SettingsMachineStages;
 class SettingsPreviewController;
 class ControllersPageState;
+struct SettingsUiPrefs;
 class ControllerInputService;
 class SettingsPanelState;
 
@@ -50,11 +52,15 @@ public:
                 IFileSystem            * fs,
                 EmulatorShell          * emuShell,
                 std::function<void()>    onChromeThemeChanged,
-                SettingsMachineCatalog * catalog);
+                SettingsMachineCatalog * catalog,
+                SettingsMachineStages  * stages);
+
+    //  onRestoreRunningSounds puts the drive sounds back to the running
+    //  machine's prefs ahead of a machine switch on OK.
+    void  SetOnRestoreRunningSounds (std::function<void (const SettingsUiPrefs &)> fn) { m_onRestoreRunningSounds = std::move (fn); }
 
     void  SnapshotBaselines   ();
     void  ClearPending        ();
-    void  StagePendingMachine (const std::string & name);
     void  StagePendingTheme   (const std::string & name);
     void  StageCrtMonitor     (bool enabled) { m_pendingCrtMonitor     = enabled; }
     void  StageAutoHideDrives (bool enabled) { m_pendingAutoHideDrives = enabled; }
@@ -66,10 +72,9 @@ public:
     // theme captured at panel open.
     void  ApplyThemeLive      (const std::string & name);
 
-    // FR-131: true iff a machine switch is staged that differs from the
-    // running machine (so OK would restart into a different machine).
+    // True when the picked machine is not the running machine, so OK
+    // switches machines.
     bool  WillMachineChange   () const;
-    const std::string & GetPendingMachine () const { return m_pendingMachine; }
 
     bool  IsResetRequired     () const;
 
@@ -82,6 +87,10 @@ public:
     // over a power cycle. newMachine is the display name of the machine switched to.
     static std::wstring  GetOkLabel       (bool isSwitch, bool isCycle);
     static std::wstring  GetPendingNotice (bool isSwitch, bool isCycle, const std::wstring & newMachine);
+
+    // The Settings window's title: the picked machine's display name, and
+    // whether it is the running machine or becomes it at OK.
+    static std::wstring  GetSheetTitle    (const std::wstring & machine, bool isRunning);
 
     void  CommitApply         ();
     void  Cancel              (SettingsPreviewController & preview);
@@ -99,17 +108,20 @@ public:
 
 
 private:
-    SettingsPanelState     * m_state    = nullptr;
-    UserConfigStore        * m_ucs      = nullptr;
-    GlobalUserPrefs        * m_prefs    = nullptr;
-    IFileSystem            * m_fs       = nullptr;
-    EmulatorShell          * m_emuShell = nullptr;
-    std::function<void()>    m_onChromeThemeChanged;
-    SettingsMachineCatalog * m_catalog  = nullptr;
+    void  RestoreRunningPreviews ();
+
+    SettingsPanelState                             * m_state    = nullptr;
+    UserConfigStore                                * m_ucs      = nullptr;
+    GlobalUserPrefs                                * m_prefs    = nullptr;
+    IFileSystem                                    * m_fs       = nullptr;
+    EmulatorShell                                  * m_emuShell = nullptr;
+    std::function<void()>                            m_onChromeThemeChanged;
+    std::function<void (const SettingsUiPrefs &)>    m_onRestoreRunningSounds;
+    SettingsMachineCatalog                         * m_catalog  = nullptr;
+    SettingsMachineStages                          * m_stages   = nullptr;
 
     // Staged user picks. Live writes occur on commit; cancel just
     // clears these without touching the running machine / theme.
-    std::string           m_pendingMachine;
     std::string           m_pendingTheme;
     std::optional<bool>   m_pendingCrtMonitor;
     std::optional<bool>   m_pendingAutoHideDrives;

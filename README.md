@@ -678,7 +678,8 @@ Storage menu, or by right-clicking it, if you don't use tapes.
 A consolidated **Settings** sheet holds machine selection and its slots,
 emulation speed, disk write mode, floppy sound and mechanism, write protect, the
 theme picker, the CRT controls and printer options, in one non-modal window with
-full keyboard navigation. Preferences persist to
+full keyboard navigation. Selecting a new machine on the Machine tab immediately
+shows that machine's settings on the other tabs. Preferences persist to
 `%LOCALAPPDATA%\Casso\UserPrefs.json` — global UI state under `global`,
 per-machine deltas under `machines`.
 

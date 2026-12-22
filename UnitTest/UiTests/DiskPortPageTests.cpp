@@ -172,7 +172,7 @@ public:
 
         Load (st, "Apple2c");
         page.SetState (&st);
-        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+        apply.Bind (&st, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
         Assert::IsFalse (apply.ShouldWarnBeforeOk(), L"nothing to apply");
 

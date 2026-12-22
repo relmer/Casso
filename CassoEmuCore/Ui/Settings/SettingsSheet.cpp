@@ -307,6 +307,7 @@ HRESULT SettingsSheet::OpenModeless (
     // catalog (the same objects the legacy SettingsPanel owns).
     m_catalog.Bind (&emuShell, &ucs, &prefs, &fs, &themes, &m_state,
                     m_hardwarePage, m_themePage);
+    m_stages.Bind (&m_state, &m_catalog);
     // The chrome-theme hook fires on Apply now, on OK, and on the Cancel
     // that puts the baseline theme back. The sheet repaints in the new
     // palette, and the Display page adopts the new theme's CRT defaults --
@@ -318,7 +319,12 @@ HRESULT SettingsSheet::OpenModeless (
                       SetTheme (&m_emuShell->GetChrome().GetTheme());
                       m_crt.AdoptThemeDefaults();
                   },
-                  &m_catalog);
+                  &m_catalog,
+                  &m_stages);
+    m_apply.SetOnRestoreRunningSounds ([this] (const SettingsUiPrefs & runningPrefs)
+    {
+        m_audition.PushPrefs (runningPrefs);
+    });
     m_hardwarePage->SetState (&m_state);
     m_diskPage->SetState     (&m_state);
     m_displayPage->SetState  (&m_state);
@@ -331,7 +337,10 @@ HRESULT SettingsSheet::OpenModeless (
     m_slotsPage->SetRunningCardChanges    (runningId, runningName, changes);
 
     m_networkPage->SetFirewall (&emuShell.GetFirewall(), [&emuShell] () { return emuShell.GetGuestInboundPorts(); });
-    m_networkPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetListenProblem(); });
+    m_networkPage->SetListenProblem ([this, &emuShell] ()
+    {
+        return m_stages.IsRunningPicked() ? emuShell.GetNetworkCard().GetListenProblem() : std::wstring();
+    });
     m_networkPage->SetOnFocusRequest ([this] (IDxuiControl * control) { FocusControl (control); });
     m_networkPage->SetOnLayoutChanged ([this] () { RefreshFocusOrder (m_networkPage); });
 
@@ -345,8 +354,7 @@ HRESULT SettingsSheet::OpenModeless (
     // OK (CommitApply) so Cancel leaves the running machine / chrome as found.
     m_hardwarePage->SetOnMachineSelected ([this] (const std::string & name)
     {
-        if (!name.empty()) { m_apply.StagePendingMachine (name); }
-        RefreshOkLabel();
+        if (!name.empty()) { OnMachinePicked (name); }
     });
     m_themePage->SetOnThemeSelected ([this] (const std::string & name)
     {
@@ -688,10 +696,9 @@ HRESULT SettingsSheet::OpenModeless (
     m_slotsPage->SetOnFocusRequest  ([this] (IDxuiControl * control) { FocusControl (control); });
     m_slotsPage->SetOnCardChosen ([this] (const std::string & device) { m_pendingCardDevice = device; });
 
-    // Serial card page: the staged slot entry, the firmware's status in the
-    // running machine's config, the shell's download, and the file pickers.
+    // Serial card page: the staged slot entry, the firmware's status, the
+    // shell's download, and the file pickers.
     m_slotsPage->SetState           (&m_state);
-    m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
     m_serialPage->SetOnDownload ([this] ()
     {
         bool  downloaded = DownloadSerialFirmware (L"The Super Serial Card firmware is not installed. "
@@ -699,7 +706,12 @@ HRESULT SettingsSheet::OpenModeless (
 
         IGNORE_RETURN_VALUE (downloaded, false);
     });
-    m_serialPage->SetListenProblem ([&emuShell] () { return emuShell.GetNetworkCard().GetSerialListenProblem(); });
+    // The listen problem is the running machine's, so it is empty while
+    // another machine is picked.
+    m_serialPage->SetListenProblem ([this, &emuShell] ()
+    {
+        return m_stages.IsRunningPicked() ? emuShell.GetNetworkCard().GetSerialListenProblem() : std::wstring();
+    });
     m_serialPage->SetOnBrowse      ([this] (bool forOutput, std::string & inOutPath) { return BrowseSerialFile (forOutput, inOutPath); });
     m_serialPage->SetSerialPorts   (&m_emuShell->GetHostSerialPorts());
     m_serialPage->SetAdapters      (&Win32NetworkAdapters::List);
@@ -736,7 +748,9 @@ HRESULT SettingsSheet::OpenModeless (
     });
 
     // Pull the running machine + discovered themes into the pages.
-    m_catalog.LoadCurrentMachineIntoState();
+    hr = m_stages.Open (runningId);
+    IGNORE_RETURN_VALUE (hr, S_OK);
+    m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
     m_catalog.PopulateMachineList();
     m_catalog.PopulateThemeList();
 
@@ -761,15 +775,8 @@ HRESULT SettingsSheet::OpenModeless (
     m_openedSizeDip = GetSizeDip();
 
     Show();
-    m_hardwarePage->Rebuild();
-    m_slotsPage->Rebuild();
-    m_diskPage->Rebuild();
-    m_serialPage->Rebuild();
-    m_portsPage->Rebuild();
-    m_displayPage->Rebuild();
-    m_networkPage->Rebuild();
-    m_printingPage->Sync();
-    m_crt.ReseedFromActiveMode();   // seed Display sliders from the active mode
+    RebuildMachinePages();
+    RefreshTitle();
 
     // Capture the CRT / color / theme baseline so OnCancel can revert any
     // live-preview edits, plus the drive-audio baseline so OnCancel can undo a
@@ -1164,7 +1171,9 @@ Error:
 void SettingsSheet::OnDialogTick()
 {
     RefreshOkLabel();
+    RefreshTitle();
     UpdateRestartNotice();
+    m_hardwarePage->SetEditedMachines (m_stages.GetEditedMachines());
     UpdateDiskTabVisibility();
     UpdateSlotsTabVisibility();
     UpdateSerialTabVisibility();
@@ -1400,6 +1409,29 @@ void SettingsSheet::RefreshOkLabel()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RefreshTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::RefreshTitle()
+{
+    std::wstring  title = SettingsApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
+
+
+
+    if (m_title != title)   // the title is set only on a change, not every tick
+    {
+        m_title = title;
+        SetTitle (m_title);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Layout / modal-overlay overrides (custom text-color picker, list #8)
 //
 //  The picker is centered in the same sheet bounds the pages use, painted last
@@ -1498,6 +1530,99 @@ void SettingsSheet::UpdateRestartNotice()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RebuildMachinePages
+//
+//  Every page with the picked machine's settings, and the Display
+//  sliders seeded from the active mode. The General, Theme, Screenshots,
+//  and Controllers pages, and the Printing tab's print settings, don't
+//  depend on the machine and are left as they are.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::RebuildMachinePages()
+{
+    m_hardwarePage->Rebuild();
+    m_slotsPage->Rebuild();
+    m_diskPage->Rebuild();
+    m_serialPage->Rebuild();
+    m_portsPage->Rebuild();
+    m_displayPage->Rebuild();
+    m_networkPage->Rebuild();
+    m_printingPage->Sync();
+    m_crt.ReseedFromActiveMode();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnMachinePicked
+//
+//  A pick in the Machine tab's dropdown puts that machine's stage in the
+//  state, then the tab strip and every machine page follow it. Focus stays on
+//  the dropdown. A machine that can't be loaded is reported, and the
+//  dropdown goes back to the machine picked before it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::OnMachinePicked (const std::string & machineId)
+{
+    HRESULT       hr       = S_OK;
+    std::string   previous = m_stages.GetPickedMachine();
+    std::wstring  name     = m_hardwarePage->GetSelectedMachineDisplayName();
+    std::wstring  message;
+    bool          isLoaded = false;
+
+
+
+    hr       = m_stages.Pick (machineId);
+    isLoaded = SUCCEEDED (hr);
+
+    if (!isLoaded)
+    {
+        m_hardwarePage->SelectMachine (previous);
+
+        message = std::format (L"The {}'s settings could not be read.", name);
+        DxuiMessageBox (GetHwnd(), &m_emuShell->GetChrome().GetTheme(), message.c_str(), L"Settings", MB_OK | MB_ICONWARNING);
+    }
+
+    BAIL_OUT_IF (!isLoaded, S_OK);
+
+    m_serialPage->SetFirmwareStatus (GetSerialFirmwareStatus(), IsSerialFirmwareMissing());
+
+    // The picture previews the picked machine's monitor type. Picking the
+    // running machine again puts back its drive sounds after an audition of
+    // another machine's.
+    m_emuShell->GetRenderer().SetColorModeLive ((int) m_state.GetPrefs().colorMode);
+
+    if (m_stages.IsRunningPicked())
+    {
+        m_audition.PushPrefs (m_stages.GetRunningPrefs());
+    }
+
+    UpdateDiskTabVisibility   (true);
+    UpdateSlotsTabVisibility  (true);
+    UpdateSerialTabVisibility (true);
+    UpdatePortsTabVisibility  (true);
+    RebuildMachinePages();
+
+    RefreshFocusOrder (&m_hardwarePage->GetMachineDropdown());
+    RefreshOkLabel();
+    RefreshTitle();
+
+Error:
+    FocusControl (&m_hardwarePage->GetMachineDropdown());
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  UpdateDiskTabVisibility
 //
 //  The Disk tab is present only while the staged hardware config has an enabled
@@ -1508,7 +1633,7 @@ void SettingsSheet::UpdateRestartNotice()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdateDiskTabVisibility()
+void SettingsSheet::UpdateDiskTabVisibility (bool isPick)
 {
     bool  want = m_state.HasDiskIIController();
 
@@ -1523,7 +1648,8 @@ void SettingsSheet::UpdateDiskTabVisibility()
     SetPageVisible (m_diskPageIndex, want);
 
     // A tab that appears for a setting on another tab sparkles, so it is seen.
-    if (want)
+    // A pick changes the whole tab strip, so no tab sparkles after one.
+    if (want && !isPick)
     {
         m_sparkle.Start (m_diskPageIndex);
     }
@@ -1542,7 +1668,7 @@ void SettingsSheet::UpdateDiskTabVisibility()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdateSlotsTabVisibility()
+void SettingsSheet::UpdateSlotsTabVisibility (bool isPick)
 {
     bool  want = !m_state.GetMachineInfo().supportsExternalDrive;
 
@@ -1556,7 +1682,7 @@ void SettingsSheet::UpdateSlotsTabVisibility()
     m_slotsTabVisible = want;
     SetPageVisible (m_slotsPageIndex, want);
 
-    if (want)
+    if (want && !isPick)
     {
         m_sparkle.Start (m_slotsPageIndex);
     }
@@ -1576,7 +1702,7 @@ void SettingsSheet::UpdateSlotsTabVisibility()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdateSerialTabVisibility()
+void SettingsSheet::UpdateSerialTabVisibility (bool isPick)
 {
     HRESULT  hr       = S_OK;
     bool     want     = m_state.HasEnabledSerialCard();
@@ -1589,7 +1715,9 @@ void SettingsSheet::UpdateSerialTabVisibility()
 
     BAIL_OUT_IF (settled, S_OK);
 
-    missing = turnedOn && IsSerialFirmwareMissing();
+    // A card that is on in the picked machine's settings was not turned on
+    // here, so a pick doesn't offer a download.
+    missing = turnedOn && !isPick && IsSerialFirmwareMissing();
 
     if (missing)
     {
@@ -1648,33 +1776,44 @@ void SettingsSheet::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, con
 //
 //  IsSerialFirmwareMissing
 //
-//  From the running machine's config, which resolved the firmware file when
-//  it loaded, whether or not the card was turned on.
+//  Whether the picked machine's staged hardware has a Super Serial Card, on
+//  or off, and its firmware is not installed. Every machine's card runs the
+//  same firmware file, so a running machine whose config found the file
+//  counts as installed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool SettingsSheet::IsSerialFirmwareMissing() const
 {
-    bool  missing = false;
+    bool  hasCard   = false;
+    bool  installed = false;
 
 
+
+    for (const HardwareEntry & entry : m_state.GetHardware())
+    {
+        if (entry.type == kpszSuperSerialCardDevice)
+        {
+            hasCard = true;
+        }
+    }
 
     for (const SlotConfig & slot : m_emuShell->GetMachine().GetConfig().slots)
     {
-        if (slot.device == kpszSuperSerialCardDevice)
+        if (slot.device == kpszSuperSerialCardDevice && slot.firmwareStatus == SlotFirmwareStatus::Present)
         {
-            missing = slot.firmwareStatus != SlotFirmwareStatus::Present;
+            installed = true;
         }
     }
 
     // A download since the machine was built installs the file without
     // updating the running config's status.
-    if (missing && AssetBootstrap::IsOptionalRomInstalled (kpszSerialCardFirmware))
+    if (hasCard && !installed)
     {
-        missing = false;
+        installed = AssetBootstrap::IsOptionalRomInstalled (kpszSerialCardFirmware);
     }
 
-    return missing;
+    return hasCard && !installed;
 }
 
 
@@ -1691,17 +1830,24 @@ std::wstring SettingsSheet::GetSerialFirmwareStatus() const
 {
     std::wstring  text    = L"The Super Serial Card firmware is installed.";
     bool          missing = IsSerialFirmwareMissing();
+    std::string   path    = kpszSerialCardFirmware;
 
 
 
+    // The path the running machine's config looked in, when it has the card.
     for (const SlotConfig & slot : m_emuShell->GetMachine().GetConfig().slots)
     {
-        if (missing && slot.device == kpszSuperSerialCardDevice)
+        if (slot.device == kpszSuperSerialCardDevice && !slot.firmwarePath.empty())
         {
-            text = L"The Super Serial Card firmware is not installed. Programs that drive the card's 6551 "
-                   L"work without it; PR# and IN# do not. Casso looked for "
-                   + TextEncoding::NarrowToWide (slot.firmwarePath) + L".";
+            path = slot.firmwarePath;
         }
+    }
+
+    if (missing)
+    {
+        text = L"The Super Serial Card firmware is not installed. Programs that drive the card's 6551 "
+               L"work without it; PR# and IN# do not. Casso looked for "
+               + TextEncoding::NarrowToWide (path) + L".";
     }
 
     return text;
@@ -1841,7 +1987,7 @@ void SettingsSheet::SetSerialCardEnabled (bool enabled)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsSheet::UpdatePortsTabVisibility()
+void SettingsSheet::UpdatePortsTabVisibility (bool isPick)
 {
     bool  want = m_state.HasBuiltInSerialPorts();
 
@@ -1855,7 +2001,8 @@ void SettingsSheet::UpdatePortsTabVisibility()
     m_portsTabVisible = want;
     SetPageVisible (m_portsPageIndex, want);
 
-    if (want)
+    // A pick rebuilds every machine page after this.
+    if (want && !isPick)
     {
         m_portsPage->Rebuild();
     }

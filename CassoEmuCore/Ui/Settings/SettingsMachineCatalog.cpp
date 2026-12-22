@@ -85,76 +85,60 @@ void SettingsMachineCatalog::Bind (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  LoadCurrentMachineIntoState
+//  LoadMachineSettings
 //
-//  Re-snapshot the active machine's default JSON + user JSON into
-//  the panel state so the panel always reflects whatever the shell
-//  is presently emulating. Failures fall back silently to the prior
-//  state (the panel still opens).
+//  Read a machine's shipped config and merge its saved settings over it. A
+//  config that can't be found, read, or parsed is a failure. When the saved
+//  settings can't be read, the merged document is the default one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void SettingsMachineCatalog::LoadCurrentMachineIntoState()
+HRESULT SettingsMachineCatalog::LoadMachineSettings (
+    const std::string  & machineId,
+    JsonValue          & outDefaultJson,
+    JsonValue          & outMergedJson)
 {
-    std::wstring                        machineNameW;
-    std::string                         machineName;
+    HRESULT                             hr           = S_OK;
+    std::wstring                        machineNameW = TextEncoding::NarrowToWide (machineId);
     std::vector<std::filesystem::path>  searchPaths;
     std::filesystem::path               rel;
     std::filesystem::path               configPath;
     std::string                         jsonText;
-    JsonValue                           defaultJson;
-    JsonValue                           mergedJson;
     JsonParseError                      parseErr;
-    HRESULT                             hr = S_OK;
+    bool                                hasId        = false;
+    bool                                isFound      = false;
+    HRESULT                             hrSaved      = S_OK;
 
 
 
-    // A load pipeline: each stage needs the one before it, and any stage that
-    // comes up empty leaves the panel showing the prior snapshot rather than
-    // half-updated state.
-    bool  ok = (m_emuShell != nullptr && m_ucs != nullptr && m_fs != nullptr && m_state != nullptr);
+    CBRA (m_ucs != nullptr && m_fs != nullptr);
+    hasId = !machineId.empty();
+    CBRAEx (hasId, E_INVALIDARG);
 
-    if (ok)
+    searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
+                                                  PathResolver::GetWorkingDirectory());
+    rel         = std::filesystem::path ("Machines") / machineId / (machineId + ".json");
+    configPath  = PathResolver::FindFile (searchPaths, rel);
+    isFound     = !configPath.empty();
+    CBREx (isFound, HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND));
+
+    hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineNameW, configPath, jsonText);
+    CHR (hr);
+
+    hr = JsonParser::Parse (jsonText, outDefaultJson, parseErr);
+    CHR (hr);
+
+    // The user layer is optional: a machine with no saved overrides, or an
+    // unreadable file of them, gets its shipped defaults.
+    hrSaved = m_ucs->Load (machineId, outDefaultJson, *m_fs, outMergedJson);
+
+    if (FAILED (hrSaved))
     {
-        machineNameW = m_emuShell->GetCurrentMachineName();
-        machineName  = NarrowMachineName (machineNameW);
-        ok           = !machineName.empty();
+        outMergedJson = outDefaultJson;
     }
 
-    if (ok)
-    {
-        searchPaths = PathResolver::BuildSearchPaths (PathResolver::GetExecutableDirectory(),
-                                                      PathResolver::GetWorkingDirectory());
-        rel         = std::filesystem::path ("Machines") / machineName / (machineName + ".json");
-        configPath  = PathResolver::FindFile (searchPaths, rel);
-        ok          = !configPath.empty();
-    }
-
-    if (ok)
-    {
-        hr = MachineConfigSource::ReadConfigText (GetModuleHandleW (nullptr), machineNameW, configPath, jsonText);
-        ok = SUCCEEDED (hr);
-    }
-
-    if (ok)
-    {
-        hr = JsonParser::Parse (jsonText, defaultJson, parseErr);
-        ok = SUCCEEDED (hr);
-    }
-
-    if (ok)
-    {
-        // The user layer is optional -- a machine with no saved overrides (or
-        // an unreadable ones file) still shows its shipped defaults.
-        hr = m_ucs->Load (machineName, defaultJson, *m_fs, mergedJson);
-        if (FAILED (hr))
-        {
-            mergedJson = defaultJson;
-        }
-
-        hr = m_state->LoadFromMachine (machineName, defaultJson, mergedJson);
-        IGNORE_RETURN_VALUE (hr, S_OK);
-    }
+Error:
+    return hr;
 }
 
 

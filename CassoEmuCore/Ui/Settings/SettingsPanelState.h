@@ -325,7 +325,29 @@ class SettingsPanelState
 {
 public:
 
+    struct Snapshot
+    {
+        SettingsUiPrefs                   prefs;
+        std::vector<HardwareEntry>        hardware;
+        std::vector<SettingsMachinePort>  machinePorts;
+    };
+
+    // One machine's settings as loaded and as edited, so the sheet can set a
+    // machine aside and bring it back with its edits.
+    struct Stage
+    {
+        std::string          machineName;
+        SettingsMachineInfo  machineInfo;
+        JsonValue            defaultJson;
+        JsonValue            mergedJson;
+        Snapshot             original;
+        Snapshot             current;
+    };
+
     SettingsPanelState ();
+
+    Stage   ExportStage     () const;
+    void    ImportStage     (const Stage & stage);
 
     HRESULT LoadFromMachine (const std::string & machineName,
                              const JsonValue   & defaultJson,
@@ -508,13 +530,6 @@ public:
 private:
 
     void  AssignMissingMacs (std::vector<HardwareEntry> & hardware);
-
-    struct Snapshot
-    {
-        SettingsUiPrefs                   prefs;
-        std::vector<HardwareEntry>        hardware;
-        std::vector<SettingsMachinePort>  machinePorts;
-    };
 
     // JSON accessors and enum<->string mapping for the settings document.
     // Every reader is a SettingsPanelState method, so the block belongs to

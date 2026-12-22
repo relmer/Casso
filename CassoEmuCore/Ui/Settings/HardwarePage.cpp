@@ -141,6 +141,21 @@ HardwarePage::HardwarePage(std::wstring title)
 
     Adopt (m_tree);
 
+    // Set once, not in Rebuild: a pick rebuilds this page from inside the
+    // callback, and replacing the callback there would destroy it while it
+    // runs.
+    m_machineDropdown.SetSelect ([this] (int idx)
+    {
+        if (idx >= 0 && idx < (int) m_machines.size())
+        {
+            m_activeMachineIndex = idx;
+            if (m_onMachineSelected)
+            {
+                m_onMachineSelected (m_machines[(size_t) idx]);
+            }
+        }
+    });
+
     m_runningNotice.SetSeverity (DxuiInfoBar::Severity::Warning);
     Adopt (m_runningNotice);
 
@@ -182,8 +197,91 @@ void HardwarePage::SetMachineList (std::vector<std::string>  machineIds,
         }
     }
 
+    m_machineDisplayNames = displayNames;
+    m_editedMachines.clear();
+
     m_machineDropdown.SetItems    (displayNames);
     m_machineDropdown.SetSelected (m_activeMachineIndex);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SelectMachine
+//
+//  Select a machine in the dropdown without calling the machine-selected
+//  callback, for a pick that is taken back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SelectMachine (const std::string & machineId)
+{
+    auto  found = std::find (m_machines.begin(), m_machines.end(), machineId);
+
+
+
+    if (found != m_machines.end())
+    {
+        m_activeMachineIndex = (int) (found - m_machines.begin());
+        m_machineDropdown.SetSelected (m_activeMachineIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::SetEditedMachines
+//
+//  Called on every dialog tick, so the items are set only when the set of
+//  edited machines changes. The selected item doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::SetEditedMachines (const std::set<std::string> & machineIds)
+{
+    std::vector<std::wstring>  labels;
+    int                        selected = m_machineDropdown.GetSelectedIndex();
+    size_t                     i        = 0;
+    bool                       isEdited = false;
+
+
+
+    if (machineIds == m_editedMachines || m_machines.size() != m_machineDisplayNames.size())
+    {
+        return;
+    }
+
+    m_editedMachines = machineIds;
+
+    for (i = 0; i < m_machines.size(); ++i)
+    {
+        isEdited = m_editedMachines.contains (m_machines[i]);
+        labels.push_back (MakeMachineListLabel (m_machineDisplayNames[i], isEdited));
+    }
+
+    m_machineDropdown.SetItems    (labels);
+    m_machineDropdown.SetSelected (selected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::MakeMachineListLabel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring HardwarePage::MakeMachineListLabel (const std::wstring & displayName, bool isEdited)
+{
+    return isEdited ? displayName + L" (unsaved)" : displayName;
 }
 
 
@@ -515,17 +613,6 @@ void HardwarePage::Rebuild()
         m_speed.SetSelected           ((int) state->GetPrefs().speedMode);
         m_machineDropdown.SetSelected (m_activeMachineIndex);
 
-        m_machineDropdown.SetSelect ([this] (int idx)
-        {
-            if (idx >= 0 && idx < (int) m_machines.size())
-            {
-                m_activeMachineIndex = idx;
-                if (m_onMachineSelected)
-                {
-                    m_onMachineSelected (m_machines[(size_t) idx]);
-                }
-            }
-        });
         m_speed.SetSelect ([state] (int idx) { state->SetSpeedMode ((SettingsSpeedMode) idx); });
 
         info    = &state->GetMachineInfo();

@@ -2,9 +2,12 @@
 
 #include "Pch.h"
 
+#include "Ui/Settings/IMachineSettingsSource.h"
+
 class EmulatorShell;
 class UserConfigStore;
 class IFileSystem;
+class JsonValue;
 class ThemeManager;
 class HardwarePage;
 class ThemePage;
@@ -20,7 +23,7 @@ class SettingsPanelState;
 //  SettingsMachineCatalog
 //
 //  Off-disk Machine + Theme catalog plumbing for the Settings panel.
-//  Loads the active machine's JSON into SettingsPanelState, populates
+//  Loads a machine's JSON for SettingsMachineStages, populates
 //  the Machine / Theme dropdown widgets, and -- on commit -- runs the
 //  asset bootstrap flow (ROM + Disk II audio download) before posting
 //  the IDM_FILE_OPEN switch-machine command back to the emulator
@@ -33,7 +36,7 @@ class SettingsPanelState;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SettingsMachineCatalog
+class SettingsMachineCatalog : public IMachineSettingsSource
 {
 public:
     void  Bind (EmulatorShell      * emuShell,
@@ -45,7 +48,10 @@ public:
                 HardwarePage       * machinePage,
                 ThemePage          * themePage);
 
-    void  LoadCurrentMachineIntoState ();
+    HRESULT  LoadMachineSettings (const std::string & machineId,
+                                  JsonValue         & outDefaultJson,
+                                  JsonValue         & outMergedJson) override;
+
     void  PopulateMachineList         ();
     void  GetMachineList              (std::vector<std::string>   & outIds,
                                        std::vector<std::wstring>  & outDisplayNames,
