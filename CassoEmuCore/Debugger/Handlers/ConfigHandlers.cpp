@@ -456,6 +456,11 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
             message.lines.push_back (std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, info.disks[drive].empty() ? "empty" : info.disks[drive]));
         }
 
+        for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+        {
+            message.lines.push_back (std::format ("Slot {}, drive {}: {}", disk.slot, disk.drive + 1, disk.path.empty() ? "empty" : disk.path));
+        }
+
         reply.data = message;
     }
     else if (verb == "SLOT")
@@ -1178,7 +1183,7 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
 
 void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 {
-    constexpr int                              kIdWidth  = 14;
+    constexpr int                              kIdWidth  = 16;
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
     MessageData                                message;
 

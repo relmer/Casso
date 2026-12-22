@@ -647,7 +647,7 @@ void DevicePanelController::AddContentMenuItems (POINT clientPx, PaneMenuItems &
     {
         items.push_back ({ L"Open video log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kVideoLog, true); } });
     }
-    else if (m_panelId == "mockingboard")
+    else if (m_panelId.starts_with ("mockingboard"))
     {
         items.push_back ({ L"Open sound log", [this] { m_panePlaces.OpenPane (DebuggerLayout::kSoundLog, true); } });
     }

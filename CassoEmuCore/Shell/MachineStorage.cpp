@@ -552,6 +552,39 @@ Disk2Controller * MachineStorage::FindDiskController (int slot) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::GetDiskBays
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> MachineStorage::GetDiskBays() const
+{
+    const MachineRefs  & refs = m_parts.refs;
+    std::vector<int>     bays;
+
+
+
+    if (refs.diskController != nullptr)
+    {
+        bays.push_back (kMainBay);
+    }
+
+    for (Disk2Controller * controller : refs.diskControllers)
+    {
+        if (controller != refs.diskController)
+        {
+            bays.push_back (controller->GetSlot());
+        }
+    }
+
+    return bays;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::ConnectDiskToController
 //
 //  A null image, on an eject, selects the drive's empty disk.

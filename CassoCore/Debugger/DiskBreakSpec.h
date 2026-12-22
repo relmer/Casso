@@ -12,8 +12,8 @@
 //  Disk breakpoint types
 //
 //  What BPDISK was given, parsed in CassoCore so every mode's parser builds
-//  the same value. The machine has one Disk II controller, so a breakpoint
-//  takes no slot.
+//  the same value. A breakpoint does not have a slot: without a drive it is
+//  for every Disk II card, and a drive is the main card's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

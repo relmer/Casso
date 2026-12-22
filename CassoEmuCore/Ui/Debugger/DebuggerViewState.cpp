@@ -182,9 +182,10 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     AddSessionStops (session, snapshot);
 
-    if (session.GetTarget().TryGetDiskState (diskState))
+    if (session.GetTarget().TryGetDiskState (IDebugTarget::kMainDiskBay, diskState))
     {
-        snapshot.diskSlot = diskState.slot;
+        snapshot.diskSlot          = diskState.slot;
+        snapshot.hasSecondDiskCard = session.GetTarget().GetDiskBays().size() > 1;
     }
 
     //  Before the code views, which mark the line a step just ran.

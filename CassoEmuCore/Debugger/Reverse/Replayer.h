@@ -5,6 +5,7 @@
 #include "Core/StateWriter.h"
 
 class EmuCpu;
+class IDisk2EventSink;
 class IReverseStopTest;
 class KeyframeStore;
 class MachineHost;
@@ -139,9 +140,6 @@ public:
     void      SetJournalCursor  (size_t cursor)   { m_journalCursor = cursor; }
 
 private:
-    //  The slot whose Disk II drives the journal's drive numbers refer to.
-    static constexpr int  kDiskControllerSlot = 6;
-
     HRESULT   LoadState           (const std::vector<Byte> & state, uint64_t position, size_t journalIndex);
     HRESULT   ApplyInputs         (uint64_t position, bool includeObserved);
     HRESULT   ApplyInput          (const InputRecord & record);
@@ -168,4 +166,6 @@ private:
     size_t                         m_restoreCount  = 0;                // keyframes loaded, likewise
     bool                           m_isReplaying   = false;
     bool                           m_isOverMounted = false;
+
+    std::map<int, IDisk2EventSink *>  m_diskSinks;   // the debugger's disk listeners during a replay, by bay
 };

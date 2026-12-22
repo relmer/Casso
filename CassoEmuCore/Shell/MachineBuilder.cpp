@@ -752,6 +752,11 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         }
     }
 
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
+    {
+        controller->SetIsSecondCard (controller != m_host.GetRefs().diskController);
+    }
+
     // A bay with no drive behind it fails a mount instead of taking a disk
     // the guest can never read.
     for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
@@ -997,6 +1002,11 @@ HRESULT MachineBuilder::WireMockingboards()
     }
 
     refs.mockingboard = refs.mockingboards.empty() ? nullptr : refs.mockingboards.front();
+
+    for (MockingboardCard * mb : refs.mockingboards)
+    {
+        mb->SetIsSecondCard (mb != refs.mockingboard);
+    }
 
 Error:
     return hr;

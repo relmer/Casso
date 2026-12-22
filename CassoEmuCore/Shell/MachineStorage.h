@@ -118,6 +118,9 @@ public:
     //  its slot. Null for a slot without one.
     Disk2Controller  * FindDiskController (int slot) const;
 
+    //  The bay of each Disk II card's drives, the main card's first.
+    std::vector<int>   GetDiskBays        () const;
+
     //  Points the drive's controller at the image the disk store has in that
     //  bay, or at the drive's empty disk when the bay is empty. The store's
     //  default bay-change sink; a shell that installs another sink calls this

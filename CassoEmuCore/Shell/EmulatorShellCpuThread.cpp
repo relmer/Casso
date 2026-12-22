@@ -250,7 +250,7 @@ void EmulatorShell::DispatchCpuCommand (const EmulatorCommand & cmd)
     // Journaled before it is applied, so the stamp is the boundary the
     // machine was at when the reset, power cycle or disk change landed. A
     // power cycle that discards history is not part of it.
-    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input))
+    if (!isDiscard && m_machine.GetHostInput().GetJournal().IsOn() && CpuCommandDispatcher::TryGetJournalInput (cmd, input, &m_machine.GetStorage()))
     {
         m_machine.GetHostInput().Record (input.kind, input.value, input.detail, input.payload);
     }

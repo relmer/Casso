@@ -943,9 +943,11 @@ void DebugSession::ResolveDiskCalls()
     DebugDiskState        state;
     std::vector<Word>     bytes;
     std::vector<int>      ids;
-    int                   slot         = m_target.TryGetDiskState (state) ? state.slot : kDefaultSlot;
+    int                   slot         = m_target.TryGetDiskState (IDebugTarget::kMainDiskBay, state) ? state.slot : kDefaultSlot;
 
 
+
+    m_parts->breakpoints.SetMainDiskSlot (slot);
 
     for (const Breakpoint & entry : m_parts->breakpoints.GetAll())
     {
@@ -1078,7 +1080,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (DiskValueSymbols::IsDiskValue (name))
     {
-        return DiskValueSymbols::TryResolve (name, m_target, address);
+        return DiskValueSymbols::TryResolve (name, m_target, IDebugTarget::kMainDiskBay, address);
     }
 
     if (TryGetFlagMask (name, mask))

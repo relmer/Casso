@@ -27,6 +27,7 @@ namespace EventLogPaneTests
         row.cycle       = position * 10;
         row.event.type  = type;
         row.event.drive = 0;
+        row.event.slot  = 6;
 
         switch (type)
         {
@@ -323,6 +324,59 @@ namespace EventLogPaneTests
 
             to.SetFilterText ("kinds=111");
             Assert::IsFalse (to.IsFiltered (DiskLogPane::kEvent), L"no field, no filter");
+        }
+
+        //  Rows of two cards with the same drive have different slots, and the
+        //  Slot column's filter lists one card's.
+        TEST_METHOD (TheSlotColumnFiltersOneCardsRows)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane   (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & filter = pane;
+            DiskLogDelta       delta;
+            DiskLogRow         second = MakeDiskRow (20, Disk2EventType::MotorEngaged);
+
+
+
+            pane.Configure();
+
+            second.event.slot = 5;
+
+            delta.isReset = true;
+            delta.newer   = { MakeDiskRow (10, Disk2EventType::MotorCommandOn), second };
+            pane.Apply   (delta);
+            pane.Refresh();
+
+            Assert::AreEqual (std::wstring (L"6"), GetColumn (pane, DiskLogPane::kSlot)[1]);
+            Assert::AreEqual (std::wstring (L"5"), GetColumn (pane, DiskLogPane::kSlot)[2]);
+            Assert::AreEqual (std::wstring (L"1"), GetColumn (pane, DiskLogPane::kDrive)[2]);
+
+            filter.ToggleValue (DiskLogPane::kSlot, L"5");
+            pane.Refresh();
+
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and slot 5's");
+            Assert::AreEqual (std::wstring (L"Motor engaged"), GetColumn (pane, DiskLogPane::kEvent)[1]);
+        }
+
+        //  Filters saved with the headings before the Slot column move to the
+        //  columns they were for.
+        TEST_METHOD (FiltersSavedBeforeTheSlotColumnMoveToTheirColumns)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & to = pane;
+
+
+
+            to.SetFilterText ("kinds=111;headings=3;filters=3:v:Sector read,4:v:2,6:v:17");
+
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kEvent, L"Sector read"));
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kDrive, L"2"));
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kTrack, L"17"));
+            Assert::IsFalse (to.IsFiltered     (DiskLogPane::kSlot));
+
+            to.SetFilterText ("headings=4;filters=5:v:2");
+            Assert::IsTrue  (to.IsValueChecked (DiskLogPane::kDrive, L"2"), L"saved with these headings");
         }
 
         //  A sector's row has its first bytes in the detail, the whole sector
@@ -760,12 +814,12 @@ namespace EventLogPaneTests
             pane.SetColumnShown (DiskLogPane::kTime,  false);
             pane.SetColumnShown (DiskLogPane::kCycle, true);
 
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t1\t\t0\t\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t1\t\t0\t\t\r\n"), pane.GetText (false));
 
             pane.SetColumnShown (DiskLogPane::kDrive,  false);
             pane.SetColumnShown (DiskLogPane::kSector, false);
             pane.SetColumnShown (DiskLogPane::kVolume, false);
-            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t0\t\r\n"), pane.GetText (false));
+            Assert::AreEqual (std::wstring (L"1,000\tInfo\tHead bump\t6\t0\t\r\n"), pane.GetText (false));
         }
 
 

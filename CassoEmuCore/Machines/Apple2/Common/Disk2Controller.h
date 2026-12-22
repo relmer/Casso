@@ -115,8 +115,10 @@ public:
     const Disk2IwmPort        & GetIwmPort  () const          { return m_iwmPort; }
 
     // The Disk II panel: drive, motor, head, phase magnets and the read state.
-    std::string  GetDiagnosticsId    () const override { return "disk"; }
-    std::string  GetDiagnosticsTitle () const override { return "Disk II"; }
+    // The main card's id and title have no slot; a second card's have its slot.
+    std::string  GetDiagnosticsId    () const override { return m_isSecondCard ? std::format ("disk-{}", m_slot) : "disk"; }
+    std::string  GetDiagnosticsTitle () const override { return m_isSecondCard ? std::format ("Disk II, slot {}", m_slot) : "Disk II"; }
+    void         SetIsSecondCard     (bool isSecond)     { m_isSecondCard = isSecond; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
     // Drive lag: both drives read about 0.2% slower than nominal, so the
@@ -151,10 +153,11 @@ private:
     HRESULT  LoadParts      (StateReader & reader, uint16_t version, Byte quarterTrack);
     void     NoteAccess     ();
 
-    int                  m_slot     = 0;
-    Word                 m_ioStart  = 0;
-    Word                 m_ioEnd    = 0;
-    bool                 m_iwmMode  = false;
+    int   m_slot         = 0;
+    bool  m_isSecondCard = false;
+    Word  m_ioStart      = 0;
+    Word  m_ioEnd        = 0;
+    bool  m_iwmMode      = false;
 
     // Set by an access with the motor on; cleared by ConsumeActivity.
     std::array<bool, kDriveCount>  m_isRealSpeed = {};

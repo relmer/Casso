@@ -389,6 +389,7 @@ struct DebuggerViewSnapshot
     //  The Disk II controller's slot, which a disk breakpoint's Data column
     //  has; absent on a machine with none.
     std::optional<int>                    diskSlot;
+    bool                                  hasSecondDiskCard = false;
 
     //  Whether the breakpoints pane has a step to undo or redo (FR-120).
     bool                                  canUndoBreakpoints = false;

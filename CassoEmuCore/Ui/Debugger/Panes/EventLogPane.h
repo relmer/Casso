@@ -925,6 +925,31 @@ public:
     }
 
 protected:
+    //  The filters of a column and those after it, saved before that column
+    //  was added, move one column on.
+    void  MoveFiltersForNewColumn (size_t column)
+    {
+        std::map<size_t, std::set<std::wstring>>  values;
+        std::map<size_t, Comparison>              comparisons;
+
+
+
+        for (auto & [at, checked] : m_valueFilters)
+        {
+            values[(at >= column) ? at + 1 : at] = std::move (checked);
+        }
+
+        for (const auto & [at, comparison] : m_compareFilters)
+        {
+            comparisons[(at >= column) ? at + 1 : at] = comparison;
+        }
+
+        m_valueFilters   = std::move (values);
+        m_compareFilters = std::move (comparisons);
+        ForgetVerdicts (0);
+        MarkDirty();
+    }
+
     using ColumnSpecs = std::vector<ColumnSpec>;
 
     //  A line for a row's tip about what the events of this log lack, or

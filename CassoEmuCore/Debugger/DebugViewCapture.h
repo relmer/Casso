@@ -36,7 +36,7 @@ struct DebugViewCapture
     std::vector<SoftSwitch>                          softSwitches;
     DebugMemoryImage                                 memory;
 
-    std::optional<DebugDiskState>  diskState;     // absent with no Disk II controller
+    std::vector<std::pair<int, DebugDiskState>>  diskStates;   // each Disk II card's bay and state, the main card's first
 
     bool                      isTraceOn      = false;
     size_t                    traceSize      = 0;

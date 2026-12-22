@@ -182,8 +182,8 @@ namespace DiskBreakpointPaneTests
             rig.Run ("BPDISK D2 INSERT");
             DebugViewCapture::Take (rig.controller.GetSession().GetTarget(), CallRecord(), 0, 0, capture);
 
-            Assert::IsTrue   (capture.diskState.has_value());
-            Assert::AreEqual (6, capture.diskState->slot);
+            Assert::IsTrue   (!capture.diskStates.empty());
+            Assert::AreEqual (6, capture.diskStates.front().second.slot);
             Assert::AreEqual (std::string ("Disk inserted, drive 2"), rig.Cell (BreakpointColumns::Column::Name));
         }
 

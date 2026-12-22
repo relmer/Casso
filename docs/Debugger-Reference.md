@@ -698,7 +698,9 @@ field, a head move, a write, a DOS 3.3 sector, a ProDOS block, a call to RWTS
 or to ProDOS's disk driver, the motor, a drive select, and a disk going in or
 out. It is a Casso command, `/bpdisk` in Monitor mode, `bpdisk` in GSSquared
 mode and `!bpdisk` in WinDbg mode. `D1` or `D2` before the event limits it to
-one drive; numbers are hex, and `*` matches any.
+one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
+cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
+card's drives.
 
 | Example | Stops |
 |---|---|
@@ -754,7 +756,8 @@ copy-protected disk can make differ. `DISK.ATRACK`, `DISK.ASECTOR` and
 `DISK.AVOLUME` are older names for the address field's values. They come from the
 controller, never through the bus, so reading them changes nothing, and they
 take precedence over a program symbol of the same name. On a machine with no
-Disk II they are unknown.
+Disk II they are unknown. They are the main card's, except in the `IF` of a
+disk breakpoint, where they are the values of the card with the event.
 
 ```text
 BPDISK MOTOR ON IF DISK.QTRACK == 0
@@ -1844,6 +1847,10 @@ and the filters are saved with the log's settings.
 
 ### Disk II
 
+A machine with two Disk II cards has a panel for each, and the second card's
+title has its slot, as in "Disk II, slot 5" (`PANEL disk-5`). A second
+Mockingboard's panel is the same (`PANEL mockingboard-5`).
+
 The Disk II panel's bar chooses the drives it draws: **D1**, **D2** or
 **Both**, the default, which is saved with the debugger's settings. With both,
 each drive is drawn side by side where the pane is wide enough and one over
@@ -1857,7 +1864,8 @@ track, then the quarter track, then the phases in the same order.
 The **Disk II log** (Ctrl+Alt+L, D) has an entry for each thing the controller
 does: the motor, a head step or bump, an address field, a sector read or
 written, the door and the drive selected, with a Severity of Info, Warning or
-Error. Its Track, Sector and Volume columns have the event's place: the quarter
+Error. Its Slot and Drive columns have the card and its drive. Its Track,
+Sector and Volume columns have the event's place: the quarter
 track a step or a bump is at, an address or data field's numbers, and `?` for a
 number not read yet.
 

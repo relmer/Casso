@@ -321,6 +321,85 @@ namespace DebugEventLogsTests
         }
 
 
+        //  Disk II cards in slots 5 and 6 are both logged. Each event has its
+        //  card's slot and its card's drive, whichever drive the other card
+        //  selected last, and a rebuild from history has the same events.
+        TEST_METHOD (EachDiskCardsEventsHaveItsSlotAndDrive)
+        {
+            static constexpr Byte  kProgram[] =
+            {
+                0xAD, 0xD9, 0xC0,       // LDA $C0D9    slot 5's motor on
+                0xAD, 0xE9, 0xC0,       // LDA $C0E9    slot 6's motor on
+                0xAD, 0xD8, 0xC0,       // LDA $C0D8    and both off
+                0xAD, 0xE8, 0xC0,       // LDA $C0E8
+                0xA2, 0x00,             // LDX #$00     and a pause
+                0xCA,                   // DEX
+                0xD0, 0xFD,             // BNE -3
+                0x4C, 0x00, 0x08,       // JMP $0800
+            };
+
+            TestMachine                               machine    ("Apple2e", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  second;
+
+                second.slot   = 5;
+                second.device = kpszDiskIiDevice;
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 5; });
+                config.slots.push_back (second);
+            });
+            ReverseController                         controller (machine);
+            InlineWorkQueue                           queue;
+            DebugEventLogs                            logs       (machine);
+            std::vector<DebugEventEntry<Disk2Event>>  entries;
+            HRESULT                                   hr         = S_OK;
+            size_t                                    count      = 0;
+            size_t                                    i          = 0;
+            bool                                      hasSlot5   = false;
+            bool                                      hasSlot6   = false;
+
+
+
+            ReverseSessionRig::Prepare (machine);
+
+            for (i = 0; i < std::size (kProgram); i++)
+            {
+                machine.GetMemoryBus().WriteByte ((Word) (ReverseSessionRig::kProgramStart + i), kProgram[i]);
+            }
+
+            //  Slot 5's drive 2 is selected before recording starts.
+            (void) machine.GetMemoryBus().ReadByte (0xC0DB);
+
+            hr = controller.Start (ReverseSessionRig::MakeSettings (KeyframeSettings::kDefaultFrames));
+            AssertSucceeded (hr, L"Start");
+
+            logs.SetWorkQueue (&queue);
+            logs.Start (&controller);
+
+            Run (machine, 0, 60);
+
+            hr = controller.GetKeyframes().WaitForPending();
+            AssertSucceeded (hr, L"WaitForPending");
+
+            logs.GetDiskCache().CopySpan (0, UINT64_MAX, entries);
+
+            for (const DebugEventEntry<Disk2Event> & entry : entries)
+            {
+                if (entry.kind == DebugEventEntryKind::Event)
+                {
+                    Assert::AreEqual ((entry.event.slot == 5) ? 1 : 0, (int) entry.event.drive, L"the card's active drive");
+                    hasSlot5 = hasSlot5 || entry.event.slot == 5;
+                    hasSlot6 = hasSlot6 || entry.event.slot == 6;
+                }
+            }
+
+            Assert::IsTrue (hasSlot5 && hasSlot6, L"both cards are logged");
+
+            AssertCacheIsRebuilt<Disk2Event> (machine, controller, logs.GetDiskCache(), std::make_unique<DiskEventProbe>(), count);
+
+            logs.Stop();
+        }
+
+
         //  A listing of the sound log includes entries from before the cache,
         //  rebuilt from history on the spot; a clear hides the entries before it.
         TEST_METHOD (ASoundLogListingIsRebuiltFromHistoryBeforeTheCache)
