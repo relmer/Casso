@@ -113,6 +113,7 @@ public:
     // Whether the text screen is 80 columns: the machine has an aux bank and
     // the 80-column display is on (RD80VID, $C01F bit 7).
     bool          IsEightyColumns (const Byte * auxRam) const;
+    Byte          PeekSwitch      (Word address) const;
 
     // The CF_DIB payload for a captured image: a BITMAPINFOHEADER and the
     // rows bottom-up, which is the order a DIB stores them. Built here rather
