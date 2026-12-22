@@ -5,6 +5,7 @@
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/Host/CassoLinkVirtualDrives.h"
 #include "Devices/Floppy35/Disk35Zones.h"
+#include "Seams/IByteStream.h"
 
 
 
@@ -204,7 +205,7 @@ HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint
     std::vector<Byte>  request;
     uint32_t           next    = first;
     Byte               stride  = m_strideTuner.GetStride (device, first, count);
-    auto               start   = std::chrono::steady_clock::time_point();
+    uint64_t           startUs = 0;
 
 
 
@@ -216,7 +217,7 @@ HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint
 
     MakeBlockRequest (device, first, count, verify, stride, request);
 
-    start = std::chrono::steady_clock::now();
+    startUs = m_stream->GetTickUs();
 
     hr = SendPacket (CassoLinkCodec::kReadBlocks, request);
     CHR (hr);
@@ -245,11 +246,7 @@ HRESULT CassoLinkHost::ReadBlocksOnce (const CassoLinkBlockDevice & device, uint
 
         if (block == first)
         {
-            auto  readUs = std::chrono::duration_cast<std::chrono::microseconds> (std::chrono::steady_clock::now() - start).count();
-
-
-
-            m_strideTuner.Record (device, first, count, stride, (uint64_t) readUs);
+            m_strideTuner.Record (device, first, count, stride, m_stream->GetTickUs() - startUs);
         }
 
         outData.insert (outData.end(), data.begin(), data.end());

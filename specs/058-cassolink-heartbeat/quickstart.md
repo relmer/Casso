@@ -7,14 +7,18 @@
    transport, and check that the "before" column of
    `specs/058-cassolink-heartbeat/throughput.md` is filled in. These numbers
    can't be measured later without going back to the old code.
-4. Fast-guest matrix: run `ScenarioTests` filtered to `CassoLinkFastGuestTests`
-   with `CASSO_FAST_GUEST_REPLY_MS` at 0, 100, 200 and 1000,
-   `CASSO_FAST_GUEST_SPLIT_MS` at 0 and 20, and `CASSO_FAST_GUEST_GAP_MS` at
-   150 and 1000, three runs each, each run time limited.
-5. Throughput after the change: run `scripts/LinkThroughput.ps1` again, then
-   compare the two columns of `throughput.md`. On a IIgs, compare block
-   transfers with no 5.25 motor on separately from 5.25 disk reads, which run at
-   1 MHz.
+4. Fast-guest matrix: run
+   `scripts/RunTests.ps1 -Configuration Release -Filter CassoLinkFastGuestMatrixTests`.
+   It has each reply delay of 0, 100, 200, and 1,000 ms, split of 0 and 20 ms,
+   gap of 150 and 1,000 ms, and Apple speed, on one virtual clock, in under a
+   minute. To check the model against a real line, run
+   `scripts/RunTests.ps1 -Scenario -Configuration Release -Filter OnDemand_FastGuest`,
+   which has two of the cells over loopback TCP in real time.
+5. Throughput after the change: run `scripts/LinkThroughput.ps1`, which computes
+   the Casso rows of `throughput.md` in guest time in seconds. Add `-Mame` to
+   measure the MAME rows, in real time, with the PC otherwise idle. On a IIgs,
+   compare block transfers with no 5.25 motor on separately from 5.25 disk
+   reads, which run at 1 MHz.
 6. PC gone: start a whole-disk read from Casso Explorer, close Explorer, and
    confirm "PC not answering" and Escape on the Apple. Repeat during a Full
    Send, and confirm after about five seconds that the motor is off and the

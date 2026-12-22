@@ -712,9 +712,8 @@ HRESULT CassoLinkHost::TimeDriveOnce (Byte drive, Byte track, Byte revolutions, 
     HRESULT          hr        = S_OK;
     const Byte       request[] = { drive, track, revolutions, m_progressStart, m_progressEnd };
     CassoLinkPacket  packet;
-    LARGE_INTEGER    frequency = {};
-    LARGE_INTEGER    first     = {};
-    LARGE_INTEGER    last      = {};
+    uint64_t         firstUs   = 0;
+    uint64_t         lastUs    = 0;
     int              marks     = 0;
     bool             filled    = false;
 
@@ -722,8 +721,6 @@ HRESULT CassoLinkHost::TimeDriveOnce (Byte drive, Byte track, Byte revolutions, 
 
     outRevolutionMs = 0.0;
     outStatus       = {};
-
-    QueryPerformanceFrequency (&frequency);
 
     hr = AwaitRequest();
     CHR (hr);
@@ -750,7 +747,9 @@ HRESULT CassoLinkHost::TimeDriveOnce (Byte drive, Byte track, Byte revolutions, 
             break;
         }
 
-        QueryPerformanceCounter (marks == 0 ? &first : &last);
+        lastUs  = m_stream->GetTickUs();
+        firstUs = (marks == 0) ? lastUs : firstUs;
+
         Consume (1);
         marks++;
     }
@@ -763,7 +762,7 @@ HRESULT CassoLinkHost::TimeDriveOnce (Byte drive, Byte track, Byte revolutions, 
 
     if (marks >= 2 && outStatus.error == 0)
     {
-        outRevolutionMs = (double) (last.QuadPart - first.QuadPart) * 1000.0 / (double) frequency.QuadPart / (double) (marks - 1);
+        outRevolutionMs = (double) (lastUs - firstUs) / 1000.0 / (double) (marks - 1);
     }
 
 Error:

@@ -663,6 +663,8 @@
     <ClCompile Include="CassoLink\AdtProServerSessionTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBlockBootDiskTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkBootDiskTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkFastGuestMatrixTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkGuestThroughputTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkFaultTests.cpp" />
     <ClCompile Include="CassoLink\FakeAppleContractTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkSectorTests.cpp" />
@@ -1291,6 +1293,8 @@
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />
     <ClInclude Include="CassoLink\SteppedByteStream.h" />
+    <ClInclude Include="CassoLink\VirtualTimeLine.h" />
+    <ClInclude Include="CassoLink\VirtualTimeRig.h" />
     <ClInclude Include="EmuTests\GoldenImage.h" />
     <ClInclude Include="CaptureTests\FakeHostDialogs.h" />
     <ClInclude Include="UpdateTests\FakeInstallEnvironment.h" />

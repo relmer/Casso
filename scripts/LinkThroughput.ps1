@@ -1,31 +1,34 @@
 <#
 .SYNOPSIS
-    Measures CassoLink's throughput on each emulated Apple and writes a column
-    of specs/058-cassolink-heartbeat/throughput.md.
+    Computes or measures CassoLink's throughput on each emulated Apple and
+    writes a column of specs/058-cassolink-heartbeat/throughput.md.
 
 .DESCRIPTION
-    Runs each OnDemand_Throughput scenario of CassoLinkThroughputTests by
-    itself, under a time limit, and reads the figures from the session's log
-    lines the scenario writes. A row of the table is a machine, transport,
-    speed, and operation. Only the chosen column of the rows measured is
-    written: the other column, rows with no figure from this run, and the text
-    outside the table stay in the file.
+    A row of the table is a machine, transport, speed, and operation. Only the
+    chosen column of the rows with a figure from this run is written: the other
+    column, the other rows, and the text outside the table stay in the file.
 
-    The figures depend on the PC as well at Maximum speed and in an
-    unthrottled MAME, so run it with the PC otherwise idle, on the same PC
-    for both columns.
+    Casso's rows with the speed "Guest time" come from the unit tests of
+    CassoLinkGuestThroughputTests, which compute them from the Apple's cycles
+    at 1 MHz. They take seconds, and are the same on each run and on any PC.
 
-    The MAME scenarios are skipped when MAME isn't installed.
+    With -Mame, the MAME rows are measured as well, in real time: each
+    OnDemand_Throughput scenario of CassoLinkThroughputTests is run by itself,
+    under a time limit. The unthrottled ones depend on the PC, so run them with
+    the PC otherwise idle, on the same PC for both columns. They are skipped
+    when MAME isn't installed.
 
 .PARAMETER Column
-    Before or After.
+    Before or After. After by default.
 
 .PARAMETER Configuration
-    The build to run. Release by default, since Debug is several times slower
-    at Maximum speed.
+    The build to run. Release by default.
+
+.PARAMETER Mame
+    Measures the MAME rows as well.
 
 .PARAMETER Tests
-    A wildcard for the scenarios to run, such as *Apple2c_*. All by default.
+    A wildcard for the MAME scenarios to run, such as *_35_*. All by default.
 
 .PARAMETER TimeoutMinutes
     The time limit of each scenario. One past it is stopped, by its process
@@ -38,20 +41,24 @@
     Reads the figures from a log an earlier run wrote, and runs nothing.
 
 .EXAMPLE
-    scripts/LinkThroughput.ps1 -Column Before -Build
+    scripts/LinkThroughput.ps1 -Build
+    Builds, and writes the rows in guest time.
+
+.EXAMPLE
+    scripts/LinkThroughput.ps1 -Mame -Tests *_35_*
 #>
 
 [CmdletBinding()]
 param (
-    [Parameter (Mandatory)]
     [ValidateSet ('Before', 'After')]
-    [string] $Column,
+    [string] $Column = 'After',
 
     [ValidateSet ('Debug', 'Release')]
     [string] $Configuration = 'Release',
 
     [string] $Tests = '*',
     [int]    $TimeoutMinutes = 30,
+    [switch] $Mame,
     [switch] $Build,
     [string] $FromLog
 )
@@ -61,7 +68,7 @@ $ErrorActionPreference = 'Stop'
 $root       = Split-Path $PSScriptRoot
 $table      = Join-Path $root 'specs/058-cassolink-heartbeat/throughput.md'
 $source     = Join-Path $root 'ScenarioTests/CassoLinkThroughputTests.cpp'
-$mame       = Join-Path $env:LOCALAPPDATA 'Programs\MAME\mame.exe'
+$mamePath   = Join-Path $env:LOCALAPPDATA 'Programs\MAME\mame.exe'
 $mameScript = Join-Path $PSScriptRoot 'EmuTargets/Mame.ps1'
 $beginMark  = '<!-- throughput:begin -->'
 $endMark    = '<!-- throughput:end -->'
@@ -81,16 +88,28 @@ function Invoke-Scenario ([string] $Name, [string] $Log)
         taskkill /T /F /PID $process.Id | Out-Null
     }
 
-    if ($Name -like '*Mame*')
-    {
-        & $mameScript -Target IIgsModem -Stop
-    }
+    & $mameScript -Target IIgsModem -Stop
 
     $outcome = -not $finished ? "stopped after $TimeoutMinutes minutes" : $process.ExitCode -eq 0 ? 'passed' : "failed; see $output"
     Write-Host "$Name`: $outcome"
 }
 
-#  A log line's fields as a table row's key and its cell.
+#  The unit tests' figures, added to the log. Each is on a line of their output.
+function Add-GuestFigures ([string] $Log)
+{
+    $output = & (Join-Path $PSScriptRoot 'RunTests.ps1') -Serial -Configuration $Configuration -Filter CassoLinkGuestThroughputTests | Out-String -Stream
+    $lines  = $output | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'THROUGHPUT|*' } | Select-Object -Unique
+
+    if ($LASTEXITCODE -ne 0 -or -not $lines)
+    {
+        throw "The unit tests failed:`n$($output -join "`n")"
+    }
+
+    Add-Content $Log $lines
+}
+
+#  A log line's fields as a table row's key and its cell. A rate in guest time is
+#  from a part of the disk, so its cell has no time.
 function ConvertFrom-Figure ([string] $Line)
 {
     $fields = $Line.Split('|')
@@ -101,8 +120,7 @@ function ConvertFrom-Figure ([string] $Line)
     {
         $cell  = "$($Matches[1]) to, $($Matches[2]) from"
         $cell += $Matches[4] ? ", $([Math]::Round([double] $Matches[4]))% busy" : ''
-        $cell += ", $([Math]::Round([double] $Matches[3], 1)) s"
-        $cell += [double] $fields[5] -gt 0 -and $fields[3] -eq 'Maximum' ? ", x$([Math]::Round([double] $fields[5]))" : ''
+        $cell += $fields[3] -ne 'Guest time' ? ", $([Math]::Round([double] $Matches[3], 1)) s" : ''
         $cell += $fields[6] -ne 'ok' ? ('; ' + $fields[6].Replace(' )', ')')) : ''
     }
 
@@ -150,14 +168,15 @@ if (-not $FromLog)
 {
     $folder    = Join-Path $env:TEMP 'CassoLinkThroughput'
     $log       = Join-Path $folder "$($Column.ToLower())-$(Get-Date -Format 'yyyyMMdd-HHmmss').log"
-    $scenarios = [regex]::Matches((Get-Content $source -Raw), 'TEST_METHOD \((OnDemand_Throughput_\w+)\)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -like $Tests }
+    $scenarios = [regex]::Matches((Get-Content $source -Raw), 'TEST_METHOD \((OnDemand_Throughput_\w+)\)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $Mame -and $_ -like $Tests }
 
     New-Item -ItemType Directory -Force $folder | Out-Null
+    Add-GuestFigures $log
 
-    if (-not (Test-Path $mame))
+    if ($scenarios -and -not (Test-Path $mamePath))
     {
-        Write-Host "MAME isn't installed at $mame, so its rows aren't measured."
-        $scenarios = $scenarios | Where-Object { $_ -notlike '*Mame*' }
+        Write-Host "MAME isn't installed at $mamePath, so its rows aren't measured."
+        $scenarios = @()
     }
 
     $env:CASSO_LINK_THROUGHPUT_LOG = $log
@@ -179,7 +198,7 @@ if (-not $FromLog)
 
 if (-not (Test-Path $log))
 {
-    throw 'No scenario wrote a figure.'
+    throw 'The log has no figures.'
 }
 
 $text  = (Test-Path $table) ? (Get-Content $table -Raw).Replace("`r`n", "`n") : "# CassoLink Throughput`n`n$beginMark`n$endMark`n"
@@ -199,7 +218,7 @@ foreach ($line in Get-Content $log | Where-Object { $_ -like 'THROUGHPUT|*' })
 
     if (-not $rows.Contains($figure.Key))
     {
-        $rows[$figure.Key] = @{ Before = ''; After = '' }
+        $rows[$figure.Key] = @{ Before = 'not measured'; After = 'not measured' }
     }
 
     $rows[$figure.Key][$Column] = $figure.Cell

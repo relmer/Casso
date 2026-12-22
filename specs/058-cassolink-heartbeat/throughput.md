@@ -1,17 +1,37 @@
 # CassoLink Throughput
 
-The figures for SC-003, measured by `scripts/LinkThroughput.ps1` with the
-scenarios of `ScenarioTests/CassoLinkThroughputTests.cpp`. The "before" column
-is from the code ahead of any change to the protocol or the Apple program.
+The figures for SC-003, written by `scripts/LinkThroughput.ps1`. The "before"
+column is from the code ahead of any change to the protocol or the Apple program.
+
+- **Computed in guest time**: the rows with the speed "Guest time", by the unit
+  tests of `UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`. The bytes on
+  the line are divided by the Apple's seconds at 1 MHz, or at a //c Plus's fast
+  speed where the program turns it on. They are the same on every run, and take
+  seconds to compute.
+- **Measured in real time**: every other row. The Casso ones are from scenarios
+  since removed. The MAME ones are measured again with `-Mame`, and the real //c
+  with the owner at the machine.
 
 Each cell has KB/s to the Apple, KB/s from the Apple, the line's busy share,
-and the operation's time. At Maximum speed, it also has the machine's speed as
-a multiple of 1 MHz. The bytes counted are those on the line, both the data
-and the protocol's bytes.
+and for a row in real time, the operation's time. At Maximum speed, it also has
+the machine's speed as a multiple of 1 MHz. The bytes counted are those on the
+line, both the data and the protocol's bytes.
 
 <!-- throughput:begin -->
 | Machine | Transport | Speed | Operation | Before | After |
 |---|---|---|---|---|---|
+| Casso //e | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 5.61 from, 50% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.92 to, 0.06 from, 26% busy |
+| Casso //e | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.42 from, 30% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 2.60 to, 0.12 from, 24% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 5.61 from, 50% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.92 to, 0.06 from, 26% busy |
+| Casso //c | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.42 from, 30% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 5.25 disk | not measured | 3.75 to, 0.17 from, 35% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 5.25 disk | not measured | 0.04 to, 6.20 from, 56% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Write 800K blocks | not measured | 2.81 to, 0.06 from, 26% busy |
+| Casso //c Plus | Serial, 115,200 baud | Guest time | Read 800K blocks | not measured | 0.00 to, 3.78 from, 34% busy |
 | Casso //e | Serial, 115,200 baud | Normal | Write 5.25 disk | 2.32 to, 0.11 from, 22% busy, 63 s | 2.11 to, 0.21 from, 21% busy, 71.2 s |
 | Casso //e | Serial, 115,200 baud | Normal | Read 5.25 disk | 0.03 to, 5.22 from, 47% busy, 28.2 s | 0.03 to, 5.21 from, 47% busy, 28.3 s |
 | Casso //e | Serial, 115,200 baud | Normal | Write 800K blocks | 2.91 to, 0.07 from, 26% busy, 282.1 s | 2.94 to, 0.07 from, 27% busy, 283.1 s |
@@ -75,6 +95,29 @@ and the protocol's bytes.
   drive with the capture module before the first track. That came from master
   between the two columns. On the //e, the tracks alone took 59 s of the 72 s.
 
+## Guest time and real time
+
+The guest-time figures beside the "after" column's real ones at Normal speed, in
+KB/s in the direction of the data. The //c wasn't measured again after the
+change, so its real figures are from the "before" column.
+
+| Operation | //e guest | //e real | //c guest | //c real | //c Plus guest | //c Plus real |
+|---|---|---|---|---|---|---|
+| Write 5.25 disk | 2.60 | 2.11 | 2.60 | 2.33 | 3.75 | 3.21 |
+| Read 5.25 disk | 5.61 | 5.21 | 5.61 | 5.25 | 6.20 | 5.96 |
+| Write 800K blocks | 2.92 | 2.94 | 2.92 | 2.88 | 2.81 | 3.14 |
+| Read 800K blocks | 3.42 | 3.59 | 3.42 | 3.58 | 3.78 | 4.02 |
+
+- A guest-time figure is the rate of tracks or runs of blocks in a row. A real
+  one is for a whole operation, so it includes the drive's start, the first
+  seek, and the notes and labels at each end. The 5.25 write also has about 12 s
+  of a format and a drive timing in the "after" column. Without them, the //e's
+  tracks took 59 s, which is about 2.5 KB/s.
+- A block read's guest-time figure starts after the trials of each stride, and
+  is from one zone of the disk. A real one has each zone, with its trials.
+- The //c Plus's guest-time block write is 11% below the real one. The cause
+  isn't known.
+
 ## The targets of SC-004
 
 | Target | Result |
@@ -94,6 +137,12 @@ reads a track and then sends it, so each track takes a turn of the disk, 0.2 s,
 and 0.37 s on the line. That is 20 s for 35 tracks, and the target is 18.7 s.
 
 ## Fast-guest matrix before the change
+
+These two tables are from the matrix over loopback TCP in real time. The matrix
+is now the unit tests of `UnitTest/CassoLink/CassoLinkFastGuestMatrixTests.cpp`,
+on one virtual clock, with speeds of 1x, 50x, 100x, and 100x only while the
+drive is in use. Every cell passes. Two cells over TCP are in
+`ScenarioTests/CassoLinkFastGuestTests.cpp`, and run on demand.
 
 `CassoLinkFastGuestTests` on the code of the "before" column, three runs of each
 cell on a Casso //e and on a Casso //c at Maximum speed: a catalog, a file read,

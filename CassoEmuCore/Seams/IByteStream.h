@@ -48,6 +48,11 @@ public:
     //  pair's virtual time for an in-process pair a test runs on it.
     virtual uint64_t GetTickMs        () { return GetTickCount64(); }
 
+    //  The time on the link in microseconds, for what is measured rather than
+    //  waited for: a run of blocks and a drive's turn. A stream whose time is
+    //  a test's returns the test's time.
+    virtual uint64_t GetTickUs        () { return (uint64_t) std::chrono::duration_cast<std::chrono::microseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
     //  Whether the stream is a real port or socket, whose far end waits in
     //  real time while this PC works and reads nothing. A pair on virtual
     //  time, or one that an emulated machine steps, is not.

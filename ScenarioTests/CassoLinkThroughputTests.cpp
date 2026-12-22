@@ -23,16 +23,15 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  CassoLinkThroughputTests
 //
-//  The link's KB/s each way and its line-busy share on each emulated Apple,
-//  for a whole 5.25-inch disk written and read, and an 800K volume written
-//  and read as blocks. The disks' bytes are pseudo-random, so no packet is
-//  shortened by the protocol's runs. Each read is compared with the image
-//  written.
+//  The link's KB/s each way and its line-busy share on MAME's IIgs, on its
+//  modem port at 115,200 baud, for a whole 5.25-inch disk read, and an 800K
+//  volume written and read as blocks. The disks' bytes are pseudo-random, so
+//  no packet is shortened by the protocol's runs. Each read is compared with
+//  the image written. MAME fails the read-back check of a 5.25-inch write, so
+//  its 5.25-inch disk is only read.
 //
-//  Casso's machines run on a separate thread over loopback TCP
-//  (FastGuestRig), at Normal and at Maximum speed. The IIgs is MAME's, on its
-//  modem port at 115,200 baud. MAME fails the read-back check of a 5.25-inch
-//  write on it, so its 5.25-inch disk is only read.
+//  The figures of Casso's machines are computed in guest time by the unit
+//  tests of UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp.
 //
 //  On demand only, one at a time, since they time the PC as well.
 //  scripts/LinkThroughput.ps1 runs them and writes the table. Each figure is
@@ -51,15 +50,12 @@ public:
     static constexpr DWORD     kBaud            = 115200;
     static constexpr DWORD     kConnectMs       = 4 * 60 * 1000;
     static constexpr DWORD     kOperationMs     = 12 * 60 * 1000;
-    static constexpr DWORD     kReconnectMs     = 60 * 1000;
     static constexpr size_t    kDiskBytes       = 143'360;
     static constexpr size_t    kBlockBytes      = 512;
     static constexpr size_t    kFirstDataBlock  = 64;
 
     static constexpr const char *  kSerial      = "Serial, 115,200 baud";
-    static constexpr const char *  kUthernet    = "Uthernet II";
     static constexpr const char *  kVolumeName  = "SPEEDTEST";
-    static constexpr const char *  kDiskWritten = "C:\\Box\\disk-written.dsk";
     static constexpr const char *  kDiskRead    = "C:\\Box\\disk-read.dsk";
     static constexpr const char *  kBlksWritten = "C:\\Box\\volume-written.po";
     static constexpr const char *  kBlksRead    = "C:\\Box\\volume-read.po";
@@ -119,9 +115,8 @@ public:
         }
     }
 
-    //  One operation's line. The multiple is 0 where the machine's speed isn't
-    //  measured.
-    static void  LogFigure (Run & run, const std::string & operation, double multiple, HRESULT result, const std::string & message, const std::string & throughput)
+    //  One operation's line. The multiple is 0, as MAME's speed isn't measured.
+    static void  LogFigure (Run & run, const std::string & operation, HRESULT result, const std::string & message, const std::string & throughput)
     {
         std::string  outcome = SUCCEEDED (result) ? std::string ("ok") : std::format ("failed ({:08X} {})", (uint32_t) result, message);
 
@@ -133,7 +128,7 @@ public:
             run.failures += std::format ("{}: {}\n", operation, outcome);
         }
 
-        Log (std::format ("THROUGHPUT|{}|{}|{}|{}|{:.1f}|{}|{}\n", run.machine, run.transport, run.speed, operation, multiple, outcome, throughput));
+        Log (std::format ("THROUGHPUT|{}|{}|{}|{}|0.0|{}|{}\n", run.machine, run.transport, run.speed, operation, outcome, throughput));
     }
 
     //  The first unit whose volume is kVolumeName, or -1.
@@ -154,71 +149,10 @@ public:
         return -1;
     }
 
-    //  An operation waited on and its line logged. A read whose image differs
-    //  from `original` has ERROR_CRC for its result. After a failure, waits
-    //  for the link to connect again.
-    static void  Measure (Run & run, FastGuestRig & rig, const std::string & operation, const std::shared_ptr<LinkOperation> & pending,
-                          const char * readPath = nullptr, const std::vector<Byte> * original = nullptr)
-    {
-        HRESULT  result = S_OK;
-
-
-
-        rig.Await (operation, pending, kOperationMs);
-
-        FastGuestRig::Step  & step = rig.steps.back();
-
-        result = step.result;
-
-        if (SUCCEEDED (result) && original != nullptr && rig.fileIo.files[readPath] != *original)
-        {
-            result = HRESULT_FROM_WIN32 (ERROR_CRC);
-        }
-
-        LogFigure (run, operation, step.speed, result, step.message, step.throughput);
-        Assert::IsTrue (result != HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || !step.throughput.empty(), rig.Widen (operation + " doesn't finish").c_str());
-
-        if (FAILED (result))
-        {
-            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kReconnectMs), rig.Widen ("the link connects again after " + operation).c_str());
-        }
-    }
-
     static void  AddImage (FakeDiskFileIo & fileIo, const char * path, const std::vector<Byte> & image)
     {
         fileIo.files[path]  = image;
         fileIo.stamps[path] = FileStamp { image.size(), 1 };
-    }
-
-    //  The four transfers on one of Casso's machines. The program is loaded at
-    //  Normal speed, since the bootstrap fails on some runs at Maximum speed.
-    static void  RunCasso (const char * machineId, const char * machineName, bool isPaced, bool isUthernet)
-    {
-        Run                    run     { std::string ("Casso ") + machineName, isUthernet ? kUthernet : kSerial, isPaced ? "Normal" : "Maximum" };
-        std::vector<Byte>      disk    = MakeRandom (kDiskBytes, 1);
-        std::vector<Byte>      volume  = MakeVolume (2);
-        FastGuestRig::Options  options { machineId, isPaced, isUthernet, MakeVolume (3), MakeRandom (kDiskBytes, 4), true };
-        FastGuestRig           rig     (std::move (options));
-        int                    drive   = -1;
-
-
-
-        AddImage (rig.fileIo, kDiskWritten, disk);
-        AddImage (rig.fileIo, kBlksWritten, volume);
-
-        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready, kReconnectMs), rig.Widen ("the link is ready").c_str());
-
-        Measure (run, rig, "Write 5.25 disk", rig.session->WriteDisk (1, kDiskWritten));
-        Measure (run, rig, "Read 5.25 disk",  rig.session->ReadDisk (1, kDiskRead, false), kDiskRead, &disk);
-
-        rig.Await ("list block devices", rig.session->ListBlockDevices());
-        drive = FindVolume (*rig.session);
-        Assert::IsTrue (drive >= 0, rig.Widen ("the 800K volume is listed").c_str());
-
-        Measure (run, rig, "Write 800K blocks", rig.session->WriteBlockDevice (drive, kBlksWritten, false));
-        Measure (run, rig, "Read 800K blocks",  rig.session->ReadBlockDevice (drive, kBlksRead, false), kBlksRead, &volume);
-
-        Assert::IsTrue (run.isPassed, rig.Widen (run.failures).c_str());
     }
 
     //  An operation on MAME's IIgs waited on and its line logged.
@@ -237,7 +171,7 @@ public:
             result = HRESULT_FROM_WIN32 (ERROR_CRC);
         }
 
-        LogFigure (run, operation, 0.0, result, pending->message, sink.GetThroughput());
+        LogFigure (run, operation, result, pending->message, sink.GetThroughput());
     }
 
     //  MAME's IIgs on its modem port, whose socket the session connects to. With
@@ -314,13 +248,6 @@ public:
         Assert::IsTrue (run.isPassed, TextEncoding::NarrowToWide (run.failures).c_str());
     }
 
-    TEST_METHOD (OnDemand_Throughput_CassoApple2e_Normal)            { RunCasso ("Apple2eEnhanced", "//e",      true,  false); }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2e_Maximum)           { RunCasso ("Apple2eEnhanced", "//e",      false, false); }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2c_Normal)            { RunCasso ("Apple2c",         "//c",      true,  false); }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2c_Maximum)           { RunCasso ("Apple2c",         "//c",      false, false); }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2cPlus_Normal)        { RunCasso ("Apple2cPlus",     "//c Plus", true,  false); }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2e_Uthernet_Normal)   { RunCasso ("Apple2eEnhanced", "//e",      true,  true);  }
-    TEST_METHOD (OnDemand_Throughput_CassoApple2e_Uthernet_Maximum)  { RunCasso ("Apple2eEnhanced", "//e",      false, true);  }
     TEST_METHOD (OnDemand_Throughput_MameIIgs_525_Normal)            { RunMame (false, false); }
     TEST_METHOD (OnDemand_Throughput_MameIIgs_35_Normal)             { RunMame (false, true);  }
     TEST_METHOD (OnDemand_Throughput_MameIIgs_525_Unthrottled)       { RunMame (true,  false); }

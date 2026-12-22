@@ -61,7 +61,7 @@
 
 **Goal**: heartbeats, recovery by the PC, and one Ready per return to `main`.
 
-**Independent test**: the fast-guest matrix in `ScenarioTests/CassoLinkFastGuestTests.cpp`.
+**Independent test**: the fast-guest matrix in `UnitTest/CassoLink/CassoLinkFastGuestMatrixTests.cpp`.
 
 ### Host tests
 
@@ -162,6 +162,9 @@
 
 ## Phase 8: Polish
 
+- [x] T084 Add a rig with the host, the assembled program, and an in-memory Apple on one virtual clock in `UnitTest/CassoLink/VirtualTimeLine.h` and `VirtualTimeRig.h`, and move the fast-guest matrix, the damaged and lost bytes, the late reply, and the keys on an idle link of T051 and T052 to `UnitTest/CassoLink/CassoLinkFastGuestMatrixTests.cpp` (SC-001, SC-002)
+- [x] T085 Compute the Casso serial rows of `specs/058-cassolink-heartbeat/throughput.md` in guest time in `UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`, and run it from `scripts/LinkThroughput.ps1` (SC-003)
+- [x] T086 Remove the real-time matrix and the Casso throughput scenarios from `ScenarioTests/`, except two on-demand cells over loopback TCP in `CassoLinkFastGuestTests.cpp` that check the virtual-time results against a real line
 - [ ] T077 [P] Update the protocol comments at the top of `CassoEmuCore/CassoLink/Apple/Program.s` and `SosInterp.s`, and the comments on Idle, Ready, and silence in `CassoEmuCore/CassoLink/CassoLinkHost.h` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp`
 - [ ] T078 Walk through `specs/058-cassolink-heartbeat/quickstart.md` in emulation, and with the owner on the real //c
 - [ ] T079 Run `scripts/Build.ps1 -Target Rebuild -RunCodeAnalysis`, the unit suite with `scripts/RunTests.ps1`, and the CassoLink scenario classes again, each time limited

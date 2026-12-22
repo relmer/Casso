@@ -14,16 +14,21 @@ speed outside the cycle-counted loops, and measure throughput again.
 
 **Language**: C++ (host, MSVC), 6502 assembly (`Program.s`, modules,
 `SosInterp.s`) built by the tree's assembler through `AppleSources.targets`
-**Testing**: UnitTest with mocks for the host (`CassoLinkHost`, codec);
-ScenarioTests for the guest (`CassoLinkFastGuestTests.cpp`, the existing
-CassoLink scenario classes)
+**Testing**: UnitTest with mocks for the host (`CassoLinkHost`, codec), and with
+the host, the assembled program, and an in-memory Apple on one virtual clock for
+the fast-guest matrix and the guest-time throughput (`VirtualTimeRig.h`);
+ScenarioTests for the guest over a real line (two cells in
+`CassoLinkFastGuestTests.cpp`, MAME's throughput, the existing CassoLink
+scenario classes)
 **Constraints**: Shim and bootstraps left as they are; NMOS 6502 code; the 6551 has
 a one-byte receive buffer
 
 ## Constitution Check
 
-Clean-room: protocol and code are written for Casso. Tests use mocks only in
-UnitTest; real guests run in ScenarioTests. No line limits apply.
+Clean-room: protocol and code are written for Casso. UnitTest has no real time,
+files, sockets, or devices. The fast-guest matrix is there by the owner's
+decision, since the Apple, its disks, and the clock are all in memory. Guests that need a real line or another emulator run in ScenarioTests.
+No line limits apply.
 
 ## Design
 
@@ -135,9 +140,12 @@ program.
 
 ### Throughput
 
-`scripts/LinkThroughput.ps1` runs a whole-disk read and write per machine and
-transport and writes `specs/058-cassolink-heartbeat/throughput.md`. The first
-step runs it for "before", and it runs again after the speed work.
+`scripts/LinkThroughput.ps1` writes `specs/058-cassolink-heartbeat/throughput.md`.
+The first step measured whole-disk reads and writes per machine and transport in
+real time for "before", and again after the speed work. The script now computes
+Casso's serial rows in guest time, from a few tracks and runs of blocks in
+`UnitTest/CassoLink/CassoLinkGuestThroughputTests.cpp`, and measures MAME's in
+real time with `-Mame`.
 
 On a IIgs, whole-disk 5.25 reads run with the motor on and so at 1 MHz. The gain
 there is in block transfers with the motor off.
@@ -149,6 +157,7 @@ CassoEmuCore/CassoLink/Apple/Program.s, Modules/*.s, SosInterp.s, MemoryMap.md
 CassoEmuCore/CassoLink/CassoLinkHost*.cpp, CassoLinkCodec.*, CassoLinkSearch.cpp, CassoLinkSession.cpp, Session/, Host/
 CassoEmuCore/CassoLink/LinkProgram.h
 CassoEmuCore/Seams/Win32TcpStream.cpp, Win32HostSocket.cpp
+UnitTest/CassoLink/VirtualTimeLine.h, VirtualTimeRig.h, CassoLinkFastGuestMatrixTests.cpp, CassoLinkGuestThroughputTests.cpp
 UnitTest/CassoLink/CassoLinkHeartbeatTests.cpp, CassoLinkThroughputTests.cpp, ProgramWaitTests.cpp, ProgramSpeedTests.cpp, and the existing classes there
 ScenarioTests/CassoLinkFastGuestTests.cpp, CassoLinkThroughputTests.cpp, CassoLinkAcceleratorTests.cpp
 scripts/LinkThroughput.ps1
