@@ -221,9 +221,12 @@ HRESULT RunMode::Run (const CommandLineOptions & options, int & exitCode)
     if (CommandLineParser::IsAssemblySource (options.inputFile))
     {
         AssemblerOptions         asmOptions = {};
+        DefaultFileReader        fileReader;
         SourceAssembler::Result  ar;
 
         asmOptions.warningMode      = options.warningMode;
+        asmOptions.fileReader       = &fileReader;
+        asmOptions.baseDir          = std::filesystem::path (options.inputFile).parent_path().string();
 
         // Which assembler reads the source, from --as65 / --merlin. Carried with
         // its provenance for the same reason the subcommands carry it: a dialect
@@ -232,6 +235,11 @@ HRESULT RunMode::Run (const CommandLineOptions & options, int & exitCode)
         asmOptions.dialectSelection  = options.dialectSelection;
         asmOptions.flagPrefix        = options.flagPrefix;
         asmOptions.predefinedSymbols = options.predefinedSymbols;
+
+        if (options.hasLoadAddress)
+        {
+            asmOptions.startAddress = options.loadAddress;
+        }
 
         //  The CPU answer is the dialect's own, asked of the same mode that
         //  answers it for the assembler subcommand -- a second copy here is how

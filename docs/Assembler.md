@@ -19,6 +19,8 @@ the modern conveniences are opt-in.
 - [Dialects](#dialects)
   - [Merlin](#merlin)
   - [Where Merlin support ends](#where-merlin-support-ends)
+  - [ca65](#ca65)
+  - [Where ca65 support ends](#where-ca65-support-ends)
 
 ---
 
@@ -27,8 +29,9 @@ the modern conveniences are opt-in.
 ```
 CassoCli as65 <source> [flags]         assemble as65 syntax
 CassoCli merlin <source> [flags]       assemble Merlin syntax
+CassoCli ca65 <source> [flags]         assemble ca65 syntax
 CassoCli run <binary> [opts]           run a binary
-CassoCli run <source> --as65|--merlin [opts]
+CassoCli run <source> --as65|--merlin|--ca65 [opts]
                                        assemble under the named dialect, then run
 CassoCli --help | -?
 CassoCli --version
@@ -41,7 +44,7 @@ assumed to be an AS65 source file, and a dialect the tool infers is a dialect
 nobody stated.
 
 The source file may be given without an extension, in which case `.a65`, `.asm`
-and `.s` are tried in that order. Both dialects use that same list, so a Merlin
+and `.s` are tried in that order. Every dialect uses that same list, so a Merlin
 source saved as `PROG.S` is found by `merlin PROG`.
 
 Flags accept either prefix: `-o` and `/o` are the same flag, and `--dos-bin` and
@@ -239,10 +242,10 @@ the one that does not.
 `run` takes either a binary or a source file. Given source, it assembles first
 and runs the result, no intermediate file.
 
-**`run` names its assembler, and a source must name one.** `--as65` or
-`--merlin` decides which dialect reads a source. There is no default: which
+**`run` names its assembler, and a source must name one.** `--as65`, `--merlin`,
+or `--ca65` decides which dialect reads a source. There is no default: which
 assembler reads a file decides what the file means, so a source given with
-neither flag is refused rather than assembled under a guess, exactly as the
+none of them is refused rather than assembled under a guess, exactly as the
 bare `CassoCli input.a65` form was. A binary is unaffected — it needs no
 assembler, so there is nothing to name.
 
@@ -253,9 +256,10 @@ change what is assembled. The rest describe a file `run` never writes.
 |---|---|
 | `--as65` | Assemble the source as AS65. Takes `-x` and `-d` as well. |
 | `--merlin` | Assemble the source as Merlin. Takes `-d` as well. Merlin selects its CPU in the source, with `XC`. |
+| `--ca65` | Assemble the source as ca65. Takes `-d` as well, and `--load` sets the start address. ca65 selects its CPU in the source, with `.setcpu`. |
 | `-x` | The 65C02, as in AS65 mode. `--as65` only. |
 | `-d <name>[=<value>]` | Define a symbol, as in the assembler's own mode. |
-| `--load <addr>` | Load address. Default `$8000`. |
+| `--load <addr>` | Load address. Default `$8000`, or `$0803` for ca65 source. |
 | `--entry <addr>` | Entry point. Defaults to the load address. |
 | `--reset-vector` | Take the entry point from the reset vector at `$FFFC`/`$FFFD`. |
 | `--stop <addr>` | Stop when the program counter reaches this address. |
@@ -271,7 +275,8 @@ Addresses accept `$8000` or `0x8000`.
 **Casso assembles a single source file into a single absolutely located image.
 There is no linker, and no way to assemble several sources into one program.**
 
-A source may pull in others (`include` under AS65, `PUT`/`USE` under Merlin)
+A source may pull in others (`include` under AS65, `PUT`/`USE` under Merlin,
+`.include` under ca65)
 but that is textual inclusion: the result is still one assembly producing one
 image. What is absent is separate compilation: assembling several files
 independently and resolving references between them afterward. That is why
@@ -413,11 +418,9 @@ CassoCli run rom.bin --reset-vector
 
 ## Dialects
 
-The assembler reads **two** source dialects, and the invocation names which:
-`as65` or `merlin`. Everything above describes the as65 grammar; this section
-is Merlin's.
-
-`ca65` is planned next (spec 023) and depends on the same mechanism.
+The assembler reads **three** source dialects: `as65`, `merlin`, and `ca65`. The
+first word of the command selects one. Everything above is about as65, and this
+section is about the other two.
 
 ### Merlin
 
@@ -677,3 +680,79 @@ behavior.
 Correctness is measured against Glen Bredon's own assembler: six objects shipped
 on the Merlin Pro 2.23 disk in 1984, reproduced byte for byte from their vendor
 sources. `scripts/RunMerlinOracles.ps1` runs that check through the executable.
+
+### ca65
+
+```
+CassoCli ca65 <source> [flags]
+```
+
+ca65 is the assembler of the [cc65](https://cc65.github.io/) tools. Casso
+assembles one ca65 source file, with its includes, to the same bytes that `ca65`
+and `ld65` write.
+
+| Flag | Meaning |
+|---|---|
+| `-o <file>` | Output file. Default: `<source>.bin`. |
+| `-S <address>` | Load address for source with no `.org`. Default: `$0803`, as in cc65's `apple2-asm` configuration. |
+| `-I <folder>` | Look in this folder too for included files. Repeat it for more folders. |
+| `-l` | Generate a listing beside the output file. It doesn't take a filename. |
+| `-d <symbol>[=<value>]` | Define a symbol. Without a value it is `1`. |
+| `-v` | Verbose: an assembly summary on stderr. |
+| `--dos-bin` | Write the bytes behind a 4-byte DOS 3.3 header (load address + length), ready to `BLOAD`. |
+| `--flat` | Write a full 64KB image with the bytes at their load address, padded with `$FF`. |
+
+The disk output flags work as they do for the other dialects.
+
+**There is no CPU switch.** The source selects its processor with `.setcpu`,
+`.p02`, `.psc02`, or `.pc02`. The processors are `6502`, `65SC02`, and `65C02`.
+
+#### What assembles
+
+- Labels, cheap locals (`@name`), unnamed labels (`:`, `:+`, `:-`), and
+  constants with `=`, `:=`, and `.set`.
+- `.proc`, `.scope`, `.struct`, `.union`, `.enum`, and `::` paths.
+- `.macro`, `.define`, `.repeat`, `.local`, `.exitmacro`, and the token
+  functions such as `.match` and `.sprintf`.
+- Every `.if` form, `.assert`, `.error`, `.warning`, and `.out`.
+- `.byte`, `.word`, `.addr`, `.dbyt`, `.dword`, `.faraddr`, `.asciiz`, `.res`,
+  `.align`, `.incbin`, and `.charmap`.
+- `.feature`, and the `generic`, `longbranch`, `apple2`, and `cpu` packages of
+  `.macpack`.
+- `.export`, `.global`, and `.globalzp`. Every symbol is in one source, so
+  `.export` changes nothing in the output.
+- `.import`, when nothing uses the imported symbol.
+
+#### Segments
+
+`CODE`, `RODATA`, and `DATA` are written in that order, one after the other.
+`BSS` follows them and `ZEROPAGE` starts at `$0000`. Both only have addresses,
+so they add nothing to the output.
+
+`.org` changes the addresses of the code after it. It doesn't add padding, the
+same as in `ca65`. The load address in a DOS header is the address of the first byte.
+
+### Where ca65 support ends
+
+These need the linker or a processor Casso does not have. Each gets an error
+with a way to change the source, and one run reports all of them.
+
+| Construct | What it is | What to do | Widens with |
+|---|---|---|---|
+| Using an `.import` symbol | A symbol defined in another module | Define it in this source, or include the file that defines it | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
+| `.segment "HGR"` | A segment other than `CODE`, `RODATA`, `DATA`, `BSS`, and `ZEROPAGE` | Use one of those segments | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
+| `.condes`, `.constructor`, `.destructor`, `.interruptor` | A table of constructors, destructors, or interruptors | Write the table in the source | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
+| `.forceimport` | A forced import from a library | Include the file that defines the symbol | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
+| `.bank` | A bank number from a linker configuration | Define the bank number as a constant | A linker ([#112](https://github.com/relmer/Casso/issues/112)) |
+| `.setcpu "65816"` | A processor other than the 6502, 65SC02, and 65C02 | | |
+| `.a8`, `.a16`, `.i8`, `.i16` | A 65816 register width | | |
+| `.macpack cbm` | A macro package other than `generic`, `longbranch`, `apple2`, and `cpu` | Include a file that defines the macros | |
+
+The errors come from the table in `CassoCore/Ca65SubsetBoundary.cpp`. A row
+added there needs a row here.
+
+### How the ca65 subset is verified
+
+The unit tests compare with bytes from real `ca65` and `ld65`.
+`scripts/RunCa65Oracles.ps1` assembles a folder of sources with both and
+compares the files. It needs an installed cc65.

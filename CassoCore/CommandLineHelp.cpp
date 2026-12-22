@@ -145,11 +145,15 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     }
     else if (mode == CommandLineOptions::Subcommand::Basic)
     {
-        line = "  CassoCli basic <command> <file> [...]         Tokenize, list and renumber BASIC programs";
+        line = "  CassoCli basic <command> <file> [...]         Tokenize, list, renumber BASIC";
     }
     else if (mode == CommandLineOptions::Subcommand::Merlin)
     {
         line = "  CassoCli merlin <source> [options]         Assemble Merlin source";
+    }
+    else if (mode == CommandLineOptions::Subcommand::Ca65)
+    {
+        line = "  CassoCli ca65 <source> [options]           Assemble ca65 source";
     }
     else
     {
@@ -198,7 +202,6 @@ std::string CommandLineHelp::BuildExampleCommands (char flagPrefix)
     return std::string (kExampleHeading) + "\n"
         + std::string (strlen (kExampleHeading), '-') + "\n"
         + kExampleLeadIn + "\n"
-          "\n"
         "  CassoCli disk create mydisk.dsk " + lp + "bootable\n"
         "  CassoCli as65 prog.a65 " + sp + "oprog.bin\n"
         "  CassoCli disk put mydisk.dsk prog.bin " + lp + "as PROG "
@@ -257,7 +260,8 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     {
         { "as65 "   + lp + "help", "AS65 options, output formats and listings" },
         { "merlin " + lp + "help", "Merlin options, and where the supported subset ends" },
-        { "run "    + lp + "help", "Run options: load address, where execution starts, limits" },
+        { "ca65 "   + lp + "help", "ca65 options, and where the supported subset ends" },
+        { "run "    + lp + "help", "Run options: load address, entry point, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "basic "  + lp + "help", "BASIC commands and their options" },
         { lp + "version",          "Version information" },
@@ -270,6 +274,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     text += "\nUsage:\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::As65) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Merlin) + "\n";
+    text += GetUsageLine (CommandLineOptions::Subcommand::Ca65) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Run)  + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Disk) + "\n";
     text += GetUsageLine (CommandLineOptions::Subcommand::Basic) + "\n";
@@ -292,7 +297,7 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
         text += line + route[1] + "\n";
     }
 
-    text += "\n\n";
+    text += "\n";
     text += BuildExampleCommands (flagPrefix);
 
     return text;

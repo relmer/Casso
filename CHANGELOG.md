@@ -21,6 +21,12 @@ Entries before versioning was introduced use dates only.
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
 
+#### CassoCli
+
+- Add `CassoCli ca65` and `run --ca65`, which assemble a ca65 source file
+  without a linker. See [docs/Assembler.md](docs/Assembler.md#ca65).
+- Accept `EOM` as the end of a Merlin macro.
+
 ### Changed
 
 #### Casso

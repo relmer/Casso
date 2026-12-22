@@ -55,7 +55,7 @@
 
 struct CommandLineOptions
 {
-    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Disk, Basic };
+    enum class Subcommand    { None, Run, Help, Version, As65, Merlin, Ca65, Disk, Basic };
     enum class CpuTarget     { M6502, M65C02 };
 
     //  What the parser made of the command line itself, apart from anything
@@ -100,7 +100,7 @@ struct CommandLineOptions
     //  ONE ARM PER GRAMMAR, Merlin included. Its flags, its examples and where
     //  its supported subset ends are all its own, and the dialect that answers
     //  `merlin --help` is not the one that answers `as65 --help`.
-    enum class HelpPage      { General, Assemble, Merlin, Run };
+    enum class HelpPage      { General, Assemble, Merlin, Ca65, Run };
 
     //
     //  Everything the `disk` subcommand expresses. Nested rather than
@@ -549,4 +549,5 @@ struct CommandLineOptions
     bool                                      disableOpt        = false;   // -n
     bool                                      fillZero          = false;   // -z
     std::unordered_map<std::string, int32_t>  predefinedSymbols;   // -d
+    std::vector<std::string>                  includeFolders;      // -I
 };

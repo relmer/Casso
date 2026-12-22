@@ -19,6 +19,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
 {
     { "as65",   CommandLineOptions::Subcommand::As65   },
     { "merlin", CommandLineOptions::Subcommand::Merlin },
+    { "ca65",   CommandLineOptions::Subcommand::Ca65 },
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
     { "basic",  CommandLineOptions::Subcommand::Basic  },
@@ -117,6 +118,40 @@ static constexpr CommandLineParser::DialectFlag  s_kMerlinFlags[] =
     //  assembly has nobody to ask, so the answer has to arrive with the
     //  invocation -- and without this row the three vendor sources that ask
     //  questions cannot be assembled from a command line at all.
+    { "d", CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "<name>[=<value>]",
+           "Define symbol <name> as <value> (defaults to 1 if not specified)" },
+};
+
+
+
+
+//
+//  The ca65 grammar's flags. The processor comes from .setcpu in the source.
+//
+static constexpr CommandLineParser::DialectFlag  s_kCa65Flags[] =
+{
+    { "o", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<file>",
+           "Set the output file (default: <source>.bin)" },
+    { "S", CommandLineParser::ValueKind::Number,   CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<address>",
+           "Set the load address for source with no .org (default: $0803)" },
+    { "I", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOrSeparate,
+           nullptr,
+           CommandLineParser::FlagCategory::AssembledCode, "<folder>",
+           "Look in <folder> too for included files" },
+    { "l", CommandLineParser::ValueKind::Filename, CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::Listing, "",
+           "Generate a listing beside the output file" },
+    { "v", CommandLineParser::ValueKind::None,     CommandLineParser::Attachment::AttachedOnly,
+           nullptr,
+           CommandLineParser::FlagCategory::General, "",
+           "Verbose: an assembly summary on stderr" },
     { "d", CommandLineParser::ValueKind::SymbolDefinition, CommandLineParser::Attachment::AttachedOrSeparate,
            nullptr,
            CommandLineParser::FlagCategory::General, "<name>[=<value>]",
@@ -475,6 +510,7 @@ static constexpr CommandLineParser::DialectFlagTable  s_kDialectFlags[] =
 {
     { DialectId::As65,   s_kAs65Flags,   std::size (s_kAs65Flags)   },
     { DialectId::Merlin, s_kMerlinFlags, std::size (s_kMerlinFlags) },
+    { DialectId::Ca65,   s_kCa65Flags,   std::size (s_kCa65Flags)   },
 };
 
 
@@ -532,6 +568,7 @@ static constexpr CommandLineParser::OutputFormatTable  s_kOutputFormatTables[] =
 {
     { DialectId::As65,   s_kAs65OutputFormats,   std::size (s_kAs65OutputFormats)   },
     { DialectId::Merlin, s_kMerlinOutputFormats, std::size (s_kMerlinOutputFormats) },
+    { DialectId::Ca65,   s_kMerlinOutputFormats, std::size (s_kMerlinOutputFormats) },
 };
 
 
@@ -3538,7 +3575,8 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
                                          CommandLineOptions & options,
                                          bool               & stop)
 {
-    bool  applied = true;
+    HRESULT  hr      = S_OK;
+    bool     applied = true;
 
 
 
@@ -3561,7 +3599,8 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
         if (!value.empty())
         {
             Refusal (options) << "Error: " << options.flagPrefix
-                              << "l takes no filename under merlin\n";
+                              << "l takes no filename under "
+                              << DialectRegistry::Get (options.dialect).GetName() << "\n";
             Refusal (options) << "       a listing is written beside each object, named after it\n";
 
             options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
@@ -3576,6 +3615,24 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 
     case 'd':
         AddSymbolDefinition (value, options, stop);
+        break;
+
+    case 'I':
+        options.includeFolders.push_back (value);
+        break;
+
+    case 'S':
+        hr                     = ParseAddress (value.c_str(), options.loadAddress);
+        options.hasLoadAddress = SUCCEEDED (hr);
+        stop                   = !options.hasLoadAddress;
+
+        if (stop)
+        {
+            Refusal (options) << "Error: " << options.flagPrefix << "S needs an address from $0000 to $FFFF\n";
+
+            options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+        }
+
         break;
 
     default:
@@ -3595,6 +3652,7 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 //  ParseMerlinFlags
 //
 //  Parses the Merlin grammar, which is the flag table above and nothing else.
+//  The ca65 grammar has the same rules and a separate table.
 //
 //  The table decides which letters exist and how each takes its value; this walk
 //  decides nothing of its own. That is what makes the help text generated from
@@ -3613,15 +3671,16 @@ bool CommandLineParser::ApplyMerlinFlag (char                 letter,
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startIndex, CommandLineOptions & options)
+void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startIndex, DialectId dialect, CommandLineOptions & options)
 {
     int   argIndex = startIndex;
     bool  stop     = false;
+    bool  isCa65   = dialect == DialectId::Ca65;
 
 
 
-    options.subcommand       = CommandLineOptions::Subcommand::Merlin;
-    options.dialect          = DialectId::Merlin;
+    options.subcommand       = isCa65 ? CommandLineOptions::Subcommand::Ca65 : CommandLineOptions::Subcommand::Merlin;
+    options.dialect          = dialect;
     options.dialectSelection = DialectSelection::Stated;
     options.outputFormat     = CommandLineOptions::OutputFormat::Raw;
 
@@ -3645,7 +3704,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
             }
 
             options.showHelp = true;
-            options.helpPage = CommandLineOptions::HelpPage::Merlin;
+            options.helpPage = isCa65 ? CommandLineOptions::HelpPage::Ca65 : CommandLineOptions::HelpPage::Merlin;
             stop             = true;
             continue;
         }
@@ -3671,7 +3730,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
         // composed from. Placed beside the CPU flag rather than in the letter
         // loop below, because these are whole words: a letter loop would read
         // --flat as -f -l -a -t and warn four times about flags nobody wrote.
-        if (ApplyOutputFormat (arg, DialectId::Merlin, options))
+        if (ApplyOutputFormat (arg, dialect, options))
         {
             argIndex++;
             continue;
@@ -3759,7 +3818,7 @@ void CommandLineParser::ParseMerlinFlags (int argc, char * argv[], int startInde
         while (pos < arg.size())
         {
             size_t                matched = 0;
-            const DialectFlag  *  flag    = MatchFlag (DialectId::Merlin, arg, pos, matched);
+            const DialectFlag  *  flag    = MatchFlag (dialect, arg, pos, matched);
             std::string           rest;
             std::string           value;
             bool                  applied = false;
@@ -3941,6 +4000,14 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
         if (IsLongOption (arg, "--merlin", options))
         {
             options.dialect          = DialectId::Merlin;
+            options.dialectSelection = DialectSelection::Stated;
+            argIndex++;
+            continue;
+        }
+
+        if (IsLongOption (arg, "--ca65", options))
+        {
+            options.dialect          = DialectId::Ca65;
             options.dialectSelection = DialectSelection::Stated;
             argIndex++;
             continue;
@@ -4130,8 +4197,8 @@ void CommandLineParser::ParseRunOptions (int argc, char * argv[], int argIndex, 
 //  Refuses a `run` command line that hands over source without saying which
 //  assembler reads it, and words the refusal.
 //
-//  The refusal names both flags, because there are exactly two answers and the
-//  reader is one word away from the command they meant.
+//  The refusal lists every flag, because the reader is one word away from the
+//  command they meant.
 //
 //  Driven by the same predicate the runner uses to decide whether to assemble
 //  at all, so the two cannot disagree about what a source file is: anything
@@ -4149,8 +4216,9 @@ bool CommandLineParser::RefuseSourceWithoutDialect (CommandLineOptions & options
     if (needsDialect)
     {
         Refusal (options) << "Error: required parameter "
-                          << FormatLongOption ("--as65", options.flagPrefix) << " or "
-                          << FormatLongOption ("--merlin", options.flagPrefix) << " missing.\n";
+                          << FormatLongOption ("--as65",   options.flagPrefix) << ", "
+                          << FormatLongOption ("--merlin", options.flagPrefix) << ", or "
+                          << FormatLongOption ("--ca65",   options.flagPrefix) << " missing.\n";
     }
 
     return needsDialect;
@@ -4203,6 +4271,7 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     std::vector<std::string>        typed    = RejoinShellSplitArguments (argc, argv);
     std::vector<char *>             args;
     bool                            isMerlin = false;
+    bool                            isCa65   = false;
 
 
 
@@ -4316,6 +4385,7 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     named    = LookUpSubcommand (first);
     isAs65   = named == CommandLineOptions::Subcommand::As65;
     isMerlin = named == CommandLineOptions::Subcommand::Merlin;
+    isCa65   = named == CommandLineOptions::Subcommand::Ca65;
 
     // An unrecognized first word is now an error rather than an assumed source
     // filename. The word is carried out so the caller can name the replacement
@@ -4335,15 +4405,15 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
         ApplyAs65Defaults (options, fileExists);
     }
 
-    if (isMerlin)
+    if (isMerlin || isCa65)
     {
-        ParseMerlinFlags    (argc, argv, 2, options);
+        ParseMerlinFlags    (argc, argv, 2, isCa65 ? DialectId::Ca65 : DialectId::Merlin, options);
         ApplyMerlinDefaults (options, fileExists);
     }
 
     // An assembler grammar consumed the rest of the command line above; only
     // another named subcommand continues into its own option parser.
-    BAIL_OUT_IF (isAs65 || isMerlin, S_OK);
+    BAIL_OUT_IF (isAs65 || isMerlin || isCa65, S_OK);
 
     options.subcommand = named;
 

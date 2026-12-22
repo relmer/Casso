@@ -1,0 +1,74 @@
+#include "Pch.h"
+
+#include "Ca65Context.h"
+#include "AssemblerTypes.h"
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context::Ca65Context
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Ca65Context::Ca65Context (const InstructionSetProvider & instructionSets, const AssemblerOptions & assemblerOptions) :
+    options     (assemblerOptions),
+    diagnostics (lines, assemblerOptions.warningMode),
+    processor   (instructionSets),
+    symbols     (diagnostics),
+    analyzer    (segments, symbols, labels),
+    tokens      (diagnostics)
+{
+    for (size_t i = 0; i < characters.size(); i++)
+    {
+        characters[i] = (Byte) i;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context::Define
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Context::Define (
+    Ca65Symbol            & symbol,
+    const Ca65Expr::Ptr   & value,
+    Ca65AddressSize         size,
+    bool                    isLabel,
+    bool                    isVariable,
+    const Ca65Position    & position)
+{
+    Ca65SymbolTable::Definition  definition;
+
+
+
+    definition.value       = value;
+    definition.addressSize = size != Ca65AddressSize::Unknown ? size : analyzer.Analyze (*value).addressSize;
+    definition.isLabel     = isLabel;
+    definition.isVariable  = isVariable;
+    definition.position    = position;
+
+    symbols.TryDefine (symbol, definition);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context::Refuse
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ca65Context::Refuse (Ca65Construct construct, const std::string & subject)
+{
+    diagnostics.AddRefusal (tokens.Current().position, Ca65SubsetBoundary::GetRow (construct), subject);
+}

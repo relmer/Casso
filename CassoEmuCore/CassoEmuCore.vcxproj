@@ -1187,6 +1187,7 @@
     <ClCompile Include="Cli\ImageArtifactSink.cpp" />
     <ClCompile Include="Cli\As65Mode.cpp" />
     <ClCompile Include="Cli\AssemblerMode.cpp" />
+    <ClCompile Include="Cli\Ca65Mode.cpp" />
     <ClCompile Include="Cli\MerlinMode.cpp" />
     <ClCompile Include="Cli\RunMode.cpp" />
     <ClCompile Include="Cli\SourceAssembler.cpp" />
@@ -2333,6 +2334,7 @@
     <ClInclude Include="Cli\ImageArtifactSink.h" />
     <ClInclude Include="Cli\As65Mode.h" />
     <ClInclude Include="Cli\AssemblerMode.h" />
+    <ClInclude Include="Cli\Ca65Mode.h" />
     <ClInclude Include="Cli\MerlinMode.h" />
     <ClInclude Include="Cli\RunMode.h" />
     <ClInclude Include="Cli\SourceAssembler.h" />

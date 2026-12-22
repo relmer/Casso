@@ -29,7 +29,7 @@
 //  its own function and a declaration block cannot hold both.
 static const char *  s_kRunOptionLines[] =
 {
-    "  {0}load <addr>{1}          Load address (default: $8000)",
+    "  {0}load <addr>{1}          Load address (default: $8000, or $0803 for ca65 source)",
     "  {0}exec <addr>{1}          Where execution starts. Defaults to the load address",
     "  {0}reset-vector{1}         Use reset vector at $FFFC/$FFFD",
     "  {0}stop <addr>{1}          Stop when PC reaches address",
@@ -581,6 +581,45 @@ void CommandLine::PrintMerlinPage (char prefix)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandLine::PrintCa65Page
+//
+//  The switches are Casso's. What matches ca65 is the source language.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandLine::PrintCa65Page (char prefix)
+{
+    const char *  sp = (prefix == '/') ? "/" : "-";
+
+
+
+    PrintPageBanner (CommandLineOptions::Subcommand::Ca65);
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  <source>   A ca65 assembly source file. Given no extension, .a65, .asm and .s are tried in that order.");
+
+    PrintSectionHeading ("ca65 directives");
+    PrintUsageLine ("  ca65 uses source directives instead of cmdline switches for many options. Some important ones are:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    .setcpu  Select \"6502\", \"65SC02\" or \"65C02\". .p02, .psc02 and .pc02 do the same.");
+    PrintUsageLine (std::format ("    .org     Set the origin. Without it, code starts at $0803 or at the {0}S address.", sp));
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
+
+    PrintSectionHeading ("ca65 options");
+    PrintDialectFlags (DialectId::Ca65, prefix);
+
+    PrintSectionHeading ("Supported subset");
+    PrintUsageLine ("  Casso assembles one ca65 source file, with its includes, into a finished binary. There is no linker, so a program built from several object files or a linker configuration gets an error. See docs\\Assembler.md.");
+
+    PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandLine::PrintUsage
 //
 //  The page the request asked for, and only that page.
@@ -615,6 +654,10 @@ void CommandLine::PrintUsage (const CommandLineOptions & options)
 
     case CommandLineOptions::HelpPage::Merlin:
         PrintMerlinPage (prefix);
+        break;
+
+    case CommandLineOptions::HelpPage::Ca65:
+        PrintCa65Page (prefix);
         break;
 
     case CommandLineOptions::HelpPage::Run:
@@ -660,6 +703,10 @@ void CommandLine::PrintPageFor (CommandLineOptions::Subcommand mode, char prefix
 
     case CommandLineOptions::Subcommand::Merlin:
         PrintMerlinPage (prefix);
+        break;
+
+    case CommandLineOptions::Subcommand::Ca65:
+        PrintCa65Page (prefix);
         break;
 
     case CommandLineOptions::Subcommand::Run:
@@ -715,9 +762,10 @@ void CommandLine::PrintRunPage (char prefix)
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <binary>   An assembled image to load and execute.");
     PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Name the assembler,");
-    PrintUsageLine (std::format ("             {} or {}.",
+    PrintUsageLine (std::format ("             {}, {} or {}.",
                                  CommandLineParser::FormatLongOption ("--as65", prefix),
-                                 CommandLineParser::FormatLongOption ("--merlin", prefix)));
+                                 CommandLineParser::FormatLongOption ("--merlin", prefix),
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix)));
 
     PrintSectionHeading ("Run options");
 
@@ -740,6 +788,8 @@ void CommandLine::PrintRunPage (char prefix)
                                  CommandLineParser::FormatLongOption ("--as65", prefix), sp, sp));
     PrintUsageLine (std::format ("  {:<22} Assemble the source as Merlin. Allows {}d; the CPU comes from the source's XC directive.",
                                  CommandLineParser::FormatLongOption ("--merlin", prefix), sp));
+    PrintUsageLine (std::format ("  {:<22} Assemble the source as ca65. Allows {}d; the CPU comes from the source's .setcpu directive.",
+                                 CommandLineParser::FormatLongOption ("--ca65", prefix), sp));
 
     PrintSectionHeading ("Examples");
     PrintUsageLine (std::format ("  CassoCli run prog.a65 {0}as65 {0}stop $6010 {0}max-cycles 10000", lp));

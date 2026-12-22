@@ -2,6 +2,8 @@
 
 #include "Assembler.h"
 #include "AssemblySession.h"
+#include "DialectProfile.h"
+#include "DialectRegistry.h"
 #include "Parser.h"
 
 
@@ -35,6 +37,40 @@ FileReadResult DefaultFileReader::ReadFile (const std::string & filename, const 
     {
         result.success = false;
         result.error   = "Cannot open file: " + fullPath;
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DefaultFileReader::ReadBinaryFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+FileReadResult DefaultFileReader::ReadBinaryFile (const std::string & filename, const std::string & baseDir)
+{
+    FileReadResult      result   = {};
+    std::ostringstream  contents;
+    std::string         fullPath = baseDir.empty() ? filename : baseDir + "/" + filename;
+    std::ifstream       file (fullPath, std::ios::binary);
+
+
+
+    result.success = file.is_open();
+
+    if (result.success)
+    {
+        contents << file.rdbuf();
+        result.contents = contents.str();
+    }
+    else
+    {
+        result.error = "Cannot open file: " + fullPath;
     }
 
     return result;
@@ -156,11 +192,13 @@ void Assembler::RecordWarning (AssemblyResult & result, int lineNumber, const st
 
 AssemblyResult Assembler::Assemble (const std::string & sourceText)
 {
-    AssemblySession  session (m_instructionSets, m_options);
+    const DialectProfile           & profile = m_options.dialectProfile != nullptr ? *m_options.dialectProfile
+                                                                                   : DialectRegistry::Get (m_options.dialect);
+    std::optional<AssemblyResult>    result  = profile.TryAssemble (sourceText, m_instructionSets, m_options);
 
 
 
-    return session.Run (sourceText);
+    return result.has_value() ? *result : AssemblySession (m_instructionSets, m_options).Run (sourceText);
 }
 
 

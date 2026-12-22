@@ -51,6 +51,18 @@ AssemblerOptions SourceAssembler::BuildOptions (const CommandLineOptions & optio
     asmOptions.disableOpt         = options.disableOpt;
     asmOptions.predefinedSymbols  = options.predefinedSymbols;
 
+    //  The assembler reads files relative to the source, and these are relative
+    //  to the current folder.
+    for (const std::string & folder : options.includeFolders)
+    {
+        asmOptions.includeFolders.push_back (std::filesystem::absolute (folder).generic_string());
+    }
+
+    if (options.hasLoadAddress)
+    {
+        asmOptions.startAddress = options.loadAddress;
+    }
+
     // Carried so an assembler diagnostic naming a flag names it the way this
     // invocation used for its flags. The assembler never sees a command line.
     asmOptions.flagPrefix         = options.flagPrefix;
@@ -139,6 +151,12 @@ SourceAssembler::Result SourceAssembler::Assemble (const std::string & inputFile
 
 void SourceAssembler::ReportDiagnostics (const SourceAssembler::Result & ar)
 {
+    //  Text from ca65's .out.
+    for (const std::string & message : ar.result.messages)
+    {
+        CliOutput::PrintLine (stdout, "{}", message);
+    }
+
     // The input path is the FALLBACK, not the answer. A diagnostic that carries
     // its own file names that file -- which is how an error inside an included
     // file stops being attributed to the top-level source.

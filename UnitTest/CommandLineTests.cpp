@@ -282,7 +282,7 @@ namespace CommandLineTests
         //  table the parser walks, so adding a row cannot leave the help behind.
         TEST_METHOD (EveryFlagInATablesDialect_IsDescribedOnThatDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -302,7 +302,7 @@ namespace CommandLineTests
         //  rather than in a section of its own.
         TEST_METHOD (EveryOutputFormat_IsDescribedOnItsDialectsPage)
         {
-            for (DialectId dialect : { DialectId::As65, DialectId::Merlin })
+            for (DialectId dialect : { DialectId::As65, DialectId::Merlin, DialectId::Ca65 })
             {
                 std::string  page = DialectHelp::ComposeFlagLines (dialect, '-');
 
@@ -528,6 +528,18 @@ namespace CommandLineTests
                 Assert::IsTrue (opts.showHelp, Widen (form).c_str());
                 Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Merlin,
                                 Widen (form + " must open Merlin's page").c_str());
+            }
+        }
+
+        TEST_METHOD (Ca65HelpRequest_OpensTheCa65Page)
+        {
+            for (const std::string & form : DialectForms())
+            {
+                CommandLineOptions  opts = ParseTyped ({ "CassoCli", "ca65", form.c_str() });
+
+                Assert::IsTrue (opts.showHelp, Widen (form).c_str());
+                Assert::IsTrue (opts.helpPage == CommandLineOptions::HelpPage::Ca65,
+                                Widen (form + " must open ca65's page").c_str());
             }
         }
 
