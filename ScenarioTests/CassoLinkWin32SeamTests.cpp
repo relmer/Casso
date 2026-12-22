@@ -1,6 +1,9 @@
 #include "Pch.h"
 
 #include "EhmTestHelper.h"
+#include "CassoLink/CassoLinkCodec.h"
+#include "CassoLink/CassoLinkHost.h"
+#include "CassoLink/InMemoryCassoLinkFolder.h"
 #include "CassoLink/LinkAnnouncement.h"
 #include "CassoLink/LinkProgram.h"
 #include "Seams/Win32ByteStreamFactory.h"
@@ -33,6 +36,7 @@ public:
     static constexpr uint16_t  kAnnouncePort = 26531;
     static constexpr uint16_t  kNoDelayPort  = 26532;
     static constexpr uint16_t  kWinsockPort  = 26533;
+    static constexpr uint16_t  kBeatPort     = 26534;
     static constexpr DWORD     kReadMs       = 100;
     static constexpr auto      kDeadline     = std::chrono::seconds (5);
 
@@ -108,6 +112,37 @@ public:
 
         connector.Close();
         listener.Close();
+    }
+
+
+
+    //  While the PC works and doesn't read the line, a thread of the host's
+    //  sends the heartbeats on a real socket.
+    TEST_METHOD (AHostOnATcpLink_SendsHeartbeats_WithNoReads)
+    {
+        static constexpr size_t  kBeats = 5;
+
+        std::shared_ptr<Win32TcpStream>  listener = std::make_shared<Win32TcpStream>();
+        Win32TcpStream                   connector;
+        InMemoryCassoLinkFolder          folder;
+        std::vector<Byte>                ready;
+        CassoLinkHost                    host     (listener, folder, [] () { return std::array<Byte, 4> {}; });
+
+
+
+        host.SetStreamRulesVersion (LinkProgram::kProgramVersion);
+
+        AssertSucceeded (listener->Listen ("127.0.0.1", kBeatPort));
+        AssertSucceeded (connector.Connect ("127.0.0.1", kBeatPort));
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kReady, std::array<Byte, 4> { (Byte) (LinkProgram::kProgramVersion & 0xFF), (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, 0x03 }, ready));
+        AssertSucceeded (connector.Write (ready.data(), ready.size()));
+        AssertSucceeded (host.ServeOne (5000));
+
+        Assert::IsTrue (host.HasStreamRules());
+        Assert::IsTrue (ReadSome (connector, kBeats) == std::vector<Byte> (kBeats, CassoLinkCodec::kStreamHeartbeat));
+
+        connector.Close();
+        listener->Close();
     }
 
 

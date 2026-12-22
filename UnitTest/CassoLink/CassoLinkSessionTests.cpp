@@ -182,6 +182,13 @@ public:
             session.reset();
         }
 
+        //  The current program, with the stream rules.
+        void  UseStreamRules()
+        {
+            apple.streamRules = true;
+            session->SetStreamRulesVersion (LinkProgram::kProgramVersion);
+        }
+
         void  Start (DWORD connectTimeoutMs = 10000)
         {
             CassoLinkSettings  settings;
@@ -475,6 +482,97 @@ public:
         Assert::AreEqual (1, rig.apple.dropped.load(), L"one request was dropped and sent again");
     }
 
+
+
+
+    //  With the stream rules, the end of the user's operation is one Idle
+    //  without a payload, and no Ready gets an Idle.
+    TEST_METHOD (AnOperationWithTheStreamRules_EndsWithOneIdle)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.startAsShim = true;
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (2, FilePath()))->result);
+        rig.session->Stop();
+
+        std::lock_guard<std::mutex>  guard (rig.apple.lock);
+
+        Assert::AreEqual ((size_t) 2, (size_t) std::count_if (rig.apple.idles.begin(), rig.apple.idles.end(), [] (const std::vector<Byte> & payload) { return payload.empty(); }));
+        Assert::AreEqual (0, rig.apple.resyncs.load(), L"no reply was late");
+    }
+
+
+
+
+    TEST_METHOD (ALostRequestWithTheStreamRules_IsSentAgainAfterAResync)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.Start();
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (1, FilePath()))->result);
+
+        rig.apple.dropRequests = 1;
+
+        AssertSucceeded (rig.Finish (rig.session->Enumerate (2, FilePath()))->result);
+        Assert::AreEqual (1, rig.apple.dropped.load());
+        Assert::IsTrue   (rig.apple.resyncs >= 1);
+    }
+
+
+
+    //  An idle program with the stream rules sends nothing, so the session
+    //  sends a resync after kReplyMs of that, and the link goes on after its Ready.
+    TEST_METHOD (AnIdleLinkWithTheStreamRules_StaysConnected)
+    {
+        static constexpr int   kResyncs = 10;
+        static constexpr auto  kLimit   = std::chrono::seconds (20);
+
+        Rig   rig;
+        auto  until = std::chrono::steady_clock::now() + kLimit;
+
+
+
+        rig.UseStreamRules();
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+
+        while (rig.apple.resyncs < kResyncs && std::chrono::steady_clock::now() < until)
+        {
+            std::this_thread::yield();
+        }
+
+        Assert::IsTrue  (rig.apple.resyncs >= kResyncs);
+        Assert::IsFalse (rig.sink.WaitForState (LinkState::Disconnected, 0, 0));
+    }
+
+
+
+
+    TEST_METHOD (AnIdleLinkWithNoReadyAfterThreeResyncs_IsDisconnected)
+    {
+        Rig  rig;
+
+
+
+        rig.UseStreamRules();
+        rig.apple.resyncsMissed = 1000;
+        rig.Start();
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Disconnected));
+
+        Assert::IsTrue (rig.apple.resyncs   >= CassoLinkHost::kMostResyncs);
+        Assert::IsTrue (rig.apple.heartbeats > 0, L"heartbeats sent don't count as the Apple's packets");
+    }
 
 
 

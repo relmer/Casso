@@ -804,9 +804,10 @@ Error:
 //  CassoLinkCapture::Analyze
 //
 //  `work`, the PC's analysis between reads, on another thread, with a busy
-//  Idle sent after each Ready the program sends (CassoLinkHost::AnswerBusy). The program counts the PC as gone after a
-//  few seconds with no packet, and then turns the motor off, so the next read
-//  waits for the disk to come up to speed. An analysis that takes
+//  Idle and heartbeats sent meanwhile (CassoLinkHost::AnswerBusy). The program
+//  counts the PC as gone after a few seconds with nothing from it, and then
+//  turns the motor off, so the next read waits for the disk to come up to
+//  speed. An analysis that takes
 //  s_kSlowMs or more is logged with its position, and so is a wait that
 //  long for the rest of a packet after it.
 //

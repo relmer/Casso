@@ -602,6 +602,7 @@
     <ClCompile Include="CassoLink\DualCassetteByteStreamTests.cpp" />
     <ClCompile Include="CassoLink\InProcessByteStreamTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkCodecTests.cpp" />
+    <ClCompile Include="CassoLink\CassoLinkHeartbeatTests.cpp" />
     <ClCompile Include="CassoLink\CassoLinkHostTests.cpp" />
     <ClCompile Include="CassoLink\ByteStreamSettingsTests.cpp" />
     <ClCompile Include="CassoLink\DiskProblemReportTests.cpp" />

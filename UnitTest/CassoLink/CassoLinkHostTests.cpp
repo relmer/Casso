@@ -2,6 +2,7 @@
 
 #include "CassoLinkCaptures.h"
 #include "InMemoryCassoLinkFolder.h"
+#include "ScriptedApple.h"
 #include "InvalidAfterCloseByteStream.h"
 #include "../EmuTests/FakeDiskFileIo.h"
 #include "../EmuTests/FixtureProvider.h"
@@ -1619,5 +1620,96 @@ public:
                 Assert::IsTrue (std::none_of (write.begin(), write.end(), [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; }), each.what);
             }
         }
+    }
+
+
+
+    //  A Ready is good until the PC sends a packet, however old it is.
+    TEST_METHOD (AnOldReady_IsUsed)
+    {
+        ScriptedLine  line;
+        uint64_t      sent = 0;
+
+
+
+        line.TakeReady();
+        line.apple->Advance (60000);
+        sent = line.apple->GetTickMs();
+        line.apple->onPacket = [&line] (const CassoLinkPacket &) { line.apple->SendStatus(); };
+
+        AssertSucceeded (line.ReadOne());
+        Assert::AreEqual (sent, line.apple->GetPackets (CassoLinkCodec::kReadSectors)[0].ms, L"with no wait for another");
+    }
+
+
+
+    TEST_METHOD (OfSeveralReadies_TheNewestIsUsed)
+    {
+        ScriptedLine  line;
+        uint64_t      sent = 0;
+
+
+
+        line.TakeReady();
+        line.apple->SendReady (10);
+        line.apple->SendReady (20);
+        line.apple->SendReady (30);
+        line.apple->Advance (1000);
+        sent = line.apple->GetTickMs();
+
+        line.apple->onPacket = [&line] (const CassoLinkPacket &)
+        {
+            Assert::AreEqual ((size_t) 0, line.apple->GetReadableCount(), L"every Ready read before the request");
+            line.apple->SendStatus();
+        };
+
+        AssertSucceeded (line.ReadOne());
+        Assert::AreEqual ((size_t) 1, line.apple->GetPackets (CassoLinkCodec::kReadSectors).size());
+        Assert::AreEqual (sent, line.apple->GetPackets (CassoLinkCodec::kReadSectors)[0].ms);
+    }
+
+
+
+    TEST_METHOD (AReadyWithTheStreamRules_GetsNoIdle)
+    {
+        ScriptedLine  line;
+
+
+
+        line.TakeReady();
+        line.apple->SendReady();
+        AssertSucceeded (line.host->ServeOne (10));
+
+        Assert::IsTrue (line.apple->GetPackets (CassoLinkCodec::kIdle).empty());
+    }
+
+
+
+    TEST_METHOD (APrompt_IsAHello)
+    {
+        ScriptedLine  line;
+
+
+
+        AssertSucceeded (line.host->PromptReady());
+
+        Assert::AreEqual ((size_t) 1, line.apple->events.size());
+        Assert::AreEqual<int> (CassoLinkCodec::kHello, line.apple->events[0].packet.command);
+    }
+
+
+
+    TEST_METHOD (APromptOnACassetteLink_IsNothing)
+    {
+        StreamLine  line;
+
+
+
+        line.SendReady (LinkProgram::kProgramVersion, LinkProgram::kCassetteReadyFlag);
+        AssertSucceeded (line.host->ServeOne (1000));
+        line.recorder->writes.clear();
+        AssertSucceeded (line.host->PromptReady());
+
+        Assert::IsTrue (line.recorder->writes.empty());
     }
 };

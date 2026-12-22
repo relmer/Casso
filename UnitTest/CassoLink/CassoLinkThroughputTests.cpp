@@ -77,9 +77,10 @@ public:
 
         line.host->StartThroughput (kBaud);
         fromApple = line.ServeReady() + line.ServeReady();
+        Assert::AreEqual (S_OK, line.host->PromptReady());
         figures   = line.host->GetThroughput();
 
-        Assert::IsTrue (line.appleEnd->GetReadableCount() > 0, L"the host sent Idle");
+        Assert::IsTrue (line.appleEnd->GetReadableCount() > 0, L"the host sent a Hello");
         Assert::AreEqual<uint64_t> (line.appleEnd->GetReadableCount(), figures.sentBytes);
         Assert::AreEqual<uint64_t> (fromApple, figures.receivedBytes);
         Assert::AreEqual (kBaud, figures.baud);

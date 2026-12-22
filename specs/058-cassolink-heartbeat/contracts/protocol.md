@@ -17,11 +17,21 @@ link"), and so are the other receivers on a link (see "Other receivers").
 An escaped byte is `$FC` to `$FF`, so a byte in `$DC`..`$DF` is always a reserved
 byte, even directly after an escape.
 
+A card run through its Pascal firmware uses the text form, two characters a
+byte, for the reserved bytes as for the others: a packet is escaped first and
+then written as text.
+
 The PC sends heartbeats only when the next packet is the PC's to send: after a
 Ready, or after an Acknowledge that requests a packet (a sector, a block, or a
 piece of a track). The heartbeats stop with the first byte of the PC's packet.
 An Acknowledge that is itself the reply, as for Set speed and Load module, does
 not start them; the Ready after it does.
+
+A Ready stays good until the PC sends a packet, a Hello, or a resync, however
+old it is. A Hello or a resync ends the PC's turn, so the heartbeats stop until
+the Ready that follows. When the PC ends a write at an Acknowledge that
+requested a packet, it sends a resync and waits for the Ready before its next
+request.
 
 ## Program to PC
 
@@ -71,6 +81,10 @@ The PC sends Idle only when its state changes, not in answer to each Ready:
 |------|-----------|---------------------|
 | With a payload byte | The PC's work between an operation's requests starts | The label and the motor stay on, with no run-on limit |
 | Without a payload | The user's operation ends | The label is cleared and the motor run-on starts |
+
+An Idle with a payload byte is in effect until the next Idle or the next request
+of the PC's, whichever is first. The PC sends another when more work follows that
+request.
 
 Ready follows either one, as after Label, because clearing a row takes longer
 than a byte on the line.
@@ -122,14 +136,15 @@ after a damaged packet, as heartbeats stop while a reply is due.
 
 - Reply to a request: 2 s of PC time from the request's last byte, or from
   the last byte received during the operation (Krunch progress, Acknowledge),
-  longer for an operation without progress bytes (Format track, Time drive:
-  its worst-case length plus 2 s). Then the PC sends resync.
+  longer for an operation without progress bytes (the "First resync" column
+  below). Then the PC sends resync.
 - After a resync, the PC reads until a Ready or a complete valid reply:
   - A complete valid reply is used, and the request is not resent.
   - A Ready with no such reply is followed by the request again, at most 5
     times (`CassoLinkHost::kMaxResends`), and then the fault is reported.
   - With neither after 1 s, the PC sends resync again. Once the operation's
-    worst-case length plus 2 s has passed, it reports the fault.
+    worst-case length plus 2 s has passed since the last packet from the
+    Apple, and three resyncs have had no reply, it reports the fault.
 - The PC never resends a request on a timeout alone. No field in a reply
   identifies its request, and on a W5100 or the network build the first reply
   can arrive after a resend and be read as the second one's.
@@ -137,7 +152,24 @@ after a damaged packet, as heartbeats stop while a reply is due.
   The exception is a command that ends with a Ready alone (Label, Log, Drive
   note, Session screen, Set columns, Idle, and a Debug build's fault command):
   that Ready is its reply.
+- When a command that ends with a Ready alone gets its Ready only after a
+  resync, the PC sends the command again, within the same limit of 5.
+- A damaged reply is followed by a wait for the Ready and then the request again,
+  within the same limit.
+- Set speed has no resync, as the Apple can be at the new speed.
 - Ready after Hello: 1 s, then Hello again.
+
+| Command | First resync | Worst case |
+|---------|--------------|------------|
+| Format track, Time drive | 12 s | 15 s |
+| Session screen | 4 s, for its tone | 3 s |
+| Read sectors, Read CRCs, Read thirteen-sector track, Write sectors, Write track, nibble and raw track writes, Measure track, Capture | 2 s | 15 s |
+| List block devices, Read blocks, Write blocks, Eject, Sider probe, Wait for a disk or key | 2 s | 30 s |
+| Krunch | 2 s | 60 s |
+| Any other | 2 s | 3 s |
+
+Wait for key and Wait for a disk or key send a Key packet of 0 each second, so
+no resync is sent during their pauses.
 
 ## Idle link
 

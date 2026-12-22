@@ -1149,9 +1149,10 @@ std::string CassoLinkFullSend::GetModelName()
 //
 //  The result arrives from the thread that boots the image. With none by the
 //  time limit, the session goes on, and the result is in the window when it
-//  arrives. Each slice checks for a stop and sends a busy Idle after the
-//  program's Ready (CassoLinkHost::AnswerBusy): the program counts the PC as gone
-//  after a few seconds with no packet, and a boot can take longer.
+//  arrives. Each slice checks for a stop and sends the busy Idle and the
+//  heartbeats that are due (CassoLinkHost::AnswerBusy): the program counts the
+//  PC as gone after a few seconds with nothing from it, and a boot can take
+//  longer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

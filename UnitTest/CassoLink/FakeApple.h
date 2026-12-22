@@ -592,7 +592,7 @@ private:
     void  Serve (std::stop_token stop, InProcessByteStream & stream)
     {
         Line             line    { stream, {} };
-        Word             version = startAsShim ? 0 : LinkProgram::kProgramVersion;
+        Word             version = (startAsShim && !m_isRunning.exchange (false)) ? 0 : LinkProgram::kProgramVersion;
         CassoLinkPacket  packet;
         bool             silent  = readySentEarly;
         bool             isDue   = false;   // under the stream rules, whether a Ready is next
@@ -695,7 +695,8 @@ private:
                 //  acknowledgment, and a port opened before the flag is set
                 //  is silent at the new speed.
                 case CassoLinkCodec::kSetSpeed:
-                    speedSet = true;
+                    speedSet    = true;
+                    m_isRunning = version != 0;
 
                     if (speedAcksLost > 0)
                     {
@@ -1371,6 +1372,7 @@ private:
     Byte                                  m_moduleId      = 0;
     Byte                                  m_moduleVersion = 0;
     bool                                  m_siderFailed   = false;
+    std::atomic<bool>                     m_isRunning     { false };   // the program loaded into a shim, on the line opened after a Set speed
 };
 
 

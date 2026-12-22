@@ -196,9 +196,9 @@ public:
     //  which the link fails with HRESULT_FROM_WIN32 (ERROR_CRC).
     static constexpr int     kMaxProgramReloads  = 2;
 
-    //  The time after the last packet sent or decoded at which the client's
-    //  Readies are stale (AwaitReady), as it sends one a second, and the
-    //  reads of the line that drop them.
+    //  The time after the last packet sent or decoded at which the Readies of
+    //  a program before the stream rules are stale (AwaitReady), as it sends
+    //  one a second, and the reads of the line that drop them.
     static constexpr DWORD   kStaleReadyMs       = 1500;
     static constexpr int     kDiscardReads       = 64;
 
@@ -209,6 +209,17 @@ public:
     //  A request the client did not take: it sent Ready again, idle, in
     //  place of a reply. HRESULT_FROM_WIN32 (ERROR_RETRY).
     static constexpr HRESULT kLostRequest        = (HRESULT) 0x800704D5;
+
+    //  Under the stream rules: the time between heartbeats, from a request's
+    //  last byte to the first resync, and from a resync to the next; the
+    //  resyncs with no reply after which the Apple counts as gone; and how
+    //  long bytes that make no packet can go on past a command's limit.
+    static constexpr DWORD   kHeartbeatMs        = 50;
+    static constexpr DWORD   kReplyMs            = 2000;
+    static constexpr DWORD   kResyncMs           = 1000;
+    static constexpr int     kMostResyncs        = 3;
+    static constexpr DWORD   kNoiseMs            = 10000;
+
     static constexpr size_t  kSectorSize         = 256;
     static constexpr size_t  kDosImageSize       = 143360;
 
@@ -352,6 +363,23 @@ public:
     //  set of rules can be tested against the current version.
     void     SetStreamRulesVersion (Word version) { m_streamRulesVersion = version; }
 
+    //  A heartbeat, when the next packet is the PC's to send and kHeartbeatMs
+    //  have passed since the last one. The reads of the line call it, and so
+    //  does a thread on a stream with a real clock.
+    HRESULT  SendDueHeartbeat      ();
+
+    //  After an operation of the user's and its notes: the program's label
+    //  is cleared, and its drive's motor run-on starts.
+    HRESULT  FinishOperation       ();
+
+    //  Between operations: a resync when the Apple has been quiet, and
+    //  outLost when it has not replied to them.
+    HRESULT  CheckIdleLink         (bool & outLost);
+
+    //  Whether a program just loaded has yet to send its Ready, and a prompt
+    //  is due.
+    bool     IsPromptDue           ();
+
     //  How the last request ended: S_OK, or why its transfer failed.
     HRESULT  GetLastResult () const { return m_adtProServer.m_lastResult; }
 
@@ -457,15 +485,14 @@ public:
     //  after SetColumns sets 80 columns, else CassoLinkCodec::kLogLength.
     size_t   GetLogLength () const { return m_wide ? CassoLinkCodec::kWideLogLength : CassoLinkCodec::kLogLength; }
 
-    //  Idle, sent unprompted. A shim or program whose Ready went out before
-    //  the host connected is in its receive loop; Idle ends that loop, and
-    //  Ready is sent again.
-    HRESULT  PromptReady  () { return SendPacket (CassoLinkCodec::kIdle, {}); }
+    //  A Hello, to which a shim or program whose Ready went out before the
+    //  host connected replies with another.
+    HRESULT  PromptReady  ();
 
-    //  The program's next Ready, within timeoutMs, and an Idle with a byte sent
-    //  after it: the PC is at work between an operation's requests, so the
-    //  operation's label and the drive's motor stay on, and the PC isn't
-    //  counted as gone. S_OK with nothing sent when no Ready arrives.
+    //  Up to timeoutMs of the PC's work between an operation's requests, with
+    //  an Idle with a byte sent, so the operation's label and the drive's
+    //  motor stay on, and the PC isn't counted as gone. The Idle goes out once
+    //  for each stretch of work, and to an older program after each Ready.
     HRESULT  AnswerBusy   (DWORD timeoutMs);
 
     //  A Full Send's screen, in the Session screen packet: whether the session
@@ -632,6 +659,26 @@ private:
 
     void             UpdateStreamRules (const CassoLinkPacket & packet);
     void             EndStreamRules    ();
+
+    //  The stream rules' parts of the wait for a Ready, the wait for a reply,
+    //  and AnswerBusy.
+    HRESULT          AwaitTurn         ();
+    HRESULT          ReadStreamReply   (CassoLinkPacket & outPacket);
+    HRESULT          AnswerBusyTurn    (DWORD timeoutMs);
+
+    void             StartTurn         (bool isAtMain);
+    HRESULT          TakeTurn          ();
+    HRESULT          RecoverTurn       (uint64_t began);
+    HRESULT          SendResync        ();
+    HRESULT          SendCancel        ();
+    HRESULT          SendReadyOnly     (Byte command, std::span<const Byte> payload);
+    HRESULT          WriteControl      (Byte value);
+    void             RunHeartbeats     (std::stop_token stop);
+    DWORD            GetBeatWaitMs     ();
+    DWORD            GetRecoverWaitMs  () const;
+    uint64_t         GetResyncDueMs    () const;
+    static DWORD     GetQuietMs        (Byte command);
+    static DWORD     GetLongestMs      (Byte command);
     static LinkChip  GetReadyChip      (Byte flags);
 
     //  A request whose stream the Apple requests with an Acknowledge, and
@@ -656,6 +703,16 @@ private:
     HRESULT  KrunchOnce        (Byte drive, Word directoryCrc, const KrunchProgressFn & progress, CassoLinkStatus & outStatus, bool & outTaken);
     HRESULT  SendSectorsOnce   (Byte command, std::vector<Byte> request, Byte track, std::span<const Byte> sectors,
                                 std::span<const Byte> data, CassoLinkStatus & outStatus, std::span<const Byte> trailer);
+
+    //  One attempt each of the block and module requests.
+    HRESULT  QueryModuleOnce       (Byte & outId, Byte & outVersion);
+    HRESULT  SendStreamRequestOnce (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes);
+    HRESULT  ReadThirteenTrackOnce (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus);
+    HRESULT  SiderProbeOnce        (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage);
+    HRESULT  ListBlockDevicesOnce  (std::vector<CassoLinkBlockDevice> & outDevices);
+    HRESULT  ReadBlocksOnce        (const CassoLinkBlockDevice & device, uint32_t first, Byte count, bool verify, std::vector<Byte> & outData, CassoLinkStatus & outStatus);
+    HRESULT  EjectDiskOnce         (const CassoLinkBlockDevice & device, CassoLinkStatus & outStatus);
+    HRESULT  WriteBlocksOnce       (const CassoLinkBlockDevice & device, uint32_t first, std::span<const Byte> data, bool verify, CassoLinkStatus & outStatus);
 
     static bool  IsKeyReport  (const CassoLinkPacket & packet) { return packet.command == CassoLinkCodec::kWaitForKey && packet.payload.size() == 1 && (packet.payload[0] == CassoLinkCodec::kKeyQuit || packet.payload[0] == CassoLinkCodec::kKeyFullSend || packet.payload[0] == CassoLinkCodec::kKeyVerify); }
     void         NoteKey      (const CassoLinkPacket & packet) { m_quit = m_quit || packet.payload[0] == CassoLinkCodec::kKeyQuit; m_fullSendRequest = m_fullSendRequest || packet.payload[0] == CassoLinkCodec::kKeyFullSend; m_verifyToggle = m_verifyToggle != (packet.payload[0] == CassoLinkCodec::kKeyVerify); }
@@ -689,6 +746,14 @@ private:
         }
 
         return hr;
+    }
+
+    //  A block or module request, sent again as Resend does under the stream
+    //  rules. An older program's is sent once, and a retry is the caller's.
+    template <typename Attempt>
+    HRESULT  ResendStream (Attempt attempt)
+    {
+        return m_streamRules ? Resend (attempt) : attempt();
     }
 
     //  A card run through its Pascal firmware has each byte as two
@@ -760,13 +825,41 @@ private:
     std::vector<Byte>               m_pendingReply;              // the reply sent since the last read, when replies are datagrams
     Byte                            m_packetNumber    = CassoLinkCodec::kFirstAdtProPacketNumber;
 
+    //  A command that ends with a Ready alone, whose Ready is due, and how
+    //  many times it was sent again.
+    struct Unconfirmed
+    {
+        Byte               command = 0;
+        std::vector<Byte>  payload;
+        int                resends = 0;
+    };
+
     //  The stream rules: whether they are in effect, and the first program
-    //  version with them.
-    std::atomic<bool>  m_streamRules        { false };
-    Word               m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
+    //  version with them; whether the next packet is the PC's to send, and
+    //  whether the Apple then waits for a command, not for data; and the
+    //  resyncs sent since a Ready or a new request.
+    std::atomic<bool>           m_streamRules        { false };
+    std::atomic<bool>           m_pcTurn             { false };
+    Word                        m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
+    bool                        m_isAtMain           = false;
+    bool                        m_isBusySent         = false;   // an Idle with a payload byte is the last command sent
+    bool                        m_isProgramStarting  = false;   // its Ready is due after a load
+    Byte                        m_command            = 0;       // the last command sent
+    int                         m_resyncs            = 0;
+    uint64_t                    m_resyncMs           = 0;
+    uint64_t                    m_promptedMs         = 0;       // the last Hello, or the load
+    uint64_t                    m_packetHeardMs      = 0;       // the last packet from the Apple
+    uint64_t                    m_nextBeatMs         = 0;       // under m_sendLock
+    std::atomic<uint64_t>       m_requestEndMs       { 0 };     // when the last byte sent is off the line
+    std::optional<Unconfirmed>  m_unconfirmed;
 
     //  The host's parts, each with the state it uses.
     friend class           CassoLinkAdtProServer;
     CassoLinkAdtProServer  m_adtProServer        { *this };
+
+    //  Last, so the thread ends before the members it uses.
+    std::mutex                   m_beatLock;
+    std::condition_variable_any  m_beatWake;
+    std::jthread                 m_beatThread;
 };
 

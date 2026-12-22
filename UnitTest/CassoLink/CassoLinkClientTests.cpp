@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The host against a scripted Casso client: the test sends and checks the
 //  Apple's end of the line packet by packet, while the host's operation runs
-//  on its own thread.
+//  on another thread. The client is a program before the stream rules.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +42,7 @@ public:
 
             host = std::make_unique<CassoLinkHost> (hostEnd, folder, [] () { return std::array<Byte, 4> {}; });
             host->SetOperationTimeout (5000);
+            host->SetStreamRulesVersion (LinkProgram::kProgramVersion + 1);
         }
 
         void  Send (std::span<const Byte> bytes)

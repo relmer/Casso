@@ -86,6 +86,13 @@ public:
         {
             session.reset();
         }
+
+        //  The current program, with the stream rules.
+        void  UseStreamRules()
+        {
+            apple.streamRules = true;
+            session->SetStreamRulesVersion (LinkProgram::kProgramVersion);
+        }
     };
 
 
@@ -299,6 +306,64 @@ public:
 
 
 
+    //  A program with the stream rules sends nothing at the new speed until
+    //  a Hello, as its Ready went out before the port was open.
+    TEST_METHOD (ASpeedChangeWithTheStreamRules_IsFollowedByAHello)
+    {
+        Rig                rig;
+        CassoLinkSettings  settings;
+
+
+
+        rig.UseStreamRules();
+        rig.factory.comPorts            = { { L"COM3", Port::Apple } };
+        rig.factory.appleBaud           = 9600;
+        rig.factory.appleBaudAfterSpeed = 115200;
+
+        settings.name      = "Test";
+        settings.transport = LinkTransport::Serial;
+        settings.port      = "COM3";
+
+        rig.session->SetConnectTimeout (2000);
+        AssertSucceeded (rig.session->Start (settings));
+        Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready));
+        Assert::IsTrue (rig.factory.comBauds == std::vector<DWORD> { 115200, 9600, 115200 });
+        Assert::IsTrue (rig.apple.hellos >= 2, L"one at each speed with the Apple on it");
+    }
+
+
+
+
+    //  With the Set speed's Acknowledge lost, the Apple is at the new speed,
+    //  or at the old one if the request was lost, and a Hello at each finds it.
+    TEST_METHOD (ALostSetSpeedReply_IsAHelloAtTheNewSpeed_ThenTheOldOne)
+    {
+        for (bool isAtNew : { true, false })
+        {
+            Rig                rig;
+            CassoLinkSettings  settings;
+
+
+
+            rig.UseStreamRules();
+            rig.factory.comPorts            = { { L"COM3", Port::Apple } };
+            rig.factory.appleBaud           = 9600;
+            rig.factory.appleBaudAfterSpeed = isAtNew ? 115200 : 0;
+            rig.apple.speedAcksLost         = 1;
+
+            settings.name      = "Test";
+            settings.transport = LinkTransport::Serial;
+            settings.port      = "COM3";
+
+            rig.session->SetConnectTimeout (6000);
+            AssertSucceeded (rig.session->Start (settings));
+            Assert::IsTrue (rig.sink.WaitForState (LinkState::Ready), isAtNew ? L"at the new speed" : L"at the old speed");
+            Assert::AreEqual<DWORD> (isAtNew ? 115200 : 9600, rig.factory.comBauds.back());
+        }
+    }
+
+
+
     //  The two speeds are taken in turn in slices, so a shim at the second is
     //  read within a slice or two rather than after half the attempt's time.
     TEST_METHOD (AShimAtTheBootstrapSpeed_IsReadWithinASlice)
@@ -346,7 +411,7 @@ public:
         AssertSucceeded (rig.session->StartWithBootstrap (settings, bootstrap));
         Assert::IsTrue  (rig.sink.WaitForState (LinkState::Ready), L"connected after the bootstrap");
         Assert::IsTrue  (rig.factory.comOpened.front() == L"COM3", L"the loader went to the only port, with no search");
-        Assert::AreEqual (0, rig.apple.shimIdles.load(), L"no Idle prompt, which would cross the new shim's Ready");
+        Assert::AreEqual (0, rig.apple.shimIdles.load(), L"no Hello, which would cross the new shim's Ready");
     }
 
 

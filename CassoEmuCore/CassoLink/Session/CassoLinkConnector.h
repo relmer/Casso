@@ -5,6 +5,7 @@
 #include "CassoLink/Session/CassoLinkSessionTypes.h"
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/LinkBootstrap.h"
+#include "CassoLink/LinkProgram.h"
 #include "Seams/ByteStreamSettings.h"
 #include "Seams/IHostNetwork.h"
 
@@ -86,6 +87,7 @@ public:
     bool                IsLineOpen          () const;
     HRESULT             LogOnApple          (const std::string & text);
     HRESULT             AwaitProgram        (std::stop_token stop, DWORD timeoutMs, bool & outReady);
+    HRESULT             OpenAtLinkSpeed     (std::stop_token stop, bool hasRules, bool isLost, DWORD opened, DWORD & ioLinkBaud);
     bool                IsPeerGone          ();
 
     //  The speed the program was set to, or 0 for a link with no baud rate.
@@ -98,22 +100,23 @@ private:
 
     std::wstring                                m_port;
     std::shared_ptr<IByteStream>                m_stream;
-    std::atomic<LinkState>                      m_state            { LinkState::Closed };
-    std::atomic<Byte>                           m_driveMap         { 0 };
-    std::atomic<bool>                           m_adtPro           { false };
+    std::atomic<LinkState>                      m_state              { LinkState::Closed };
+    std::atomic<Byte>                           m_driveMap           { 0 };
+    std::atomic<bool>                           m_adtPro             { false };
     mutable std::mutex                          m_lock;
     std::condition_variable_any                 m_wake;
     std::deque<std::shared_ptr<LinkOperation>>  m_queue;
-    uint64_t                                    m_nextId           = 1;
-    DWORD                                       m_connectTimeoutMs = CassoLinkSessionTypes::kConnectTimeoutMs;
-    DWORD                                       m_bootstrapPauseMs = LinkBootstrap::kLinePauseMs;
-    DWORD                                       m_charPauseUs      = LinkBootstrap::kCharPauseUs;
-    DWORD                                       m_retryMs          = CassoLinkSessionTypes::kRetryMs;
-    bool                                        m_peerSeen         = false;
-    uint64_t                                    m_peerOffSinceMs   = 0;
-    DWORD                                       m_openBaud         = 0;
-    DWORD                                       m_linkBaud         = 0;
-    bool                                        m_prompted         = false;
+    uint64_t                                    m_nextId             = 1;
+    DWORD                                       m_connectTimeoutMs   = CassoLinkSessionTypes::kConnectTimeoutMs;
+    DWORD                                       m_bootstrapPauseMs   = LinkBootstrap::kLinePauseMs;
+    DWORD                                       m_charPauseUs        = LinkBootstrap::kCharPauseUs;
+    DWORD                                       m_retryMs            = CassoLinkSessionTypes::kRetryMs;
+    bool                                        m_peerSeen           = false;
+    uint64_t                                    m_peerOffSinceMs     = 0;
+    DWORD                                       m_openBaud           = 0;
+    DWORD                                       m_linkBaud           = 0;
+    bool                                        m_prompted           = false;
+    Word                                        m_streamRulesVersion = LinkProgram::kStreamRulesVersion;
 
     //  Why the line was dropped, for the activity text; the session's thread
     //  sets it just before Disconnect.

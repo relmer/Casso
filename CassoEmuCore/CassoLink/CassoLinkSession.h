@@ -61,6 +61,9 @@ public:
     //  How long opening waits for the Apple's Ready.
     void       SetConnectTimeout (DWORD timeoutMs) { m_connector.m_connectTimeoutMs = timeoutMs; }
 
+    //  For tests: CassoLinkHost::SetStreamRulesVersion for each line opened.
+    void       SetStreamRulesVersion (Word version) { m_connector.m_streamRulesVersion = version; }
+
     //  Starts the session on an Apple with no link program: the loader is
     //  typed in first, and the returned operation finishes when the
     //  program is running or the Apple does not answer.

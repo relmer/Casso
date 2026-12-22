@@ -21,7 +21,8 @@ CassoLinkHost::CassoLinkHost (std::shared_ptr<IByteStream> stream, ICassoLinkFol
     m_folder (folder),
     m_clock  (std::move (clock))
 {
-    m_lastHeardMs = m_stream->GetTickMs();
+    m_lastHeardMs   = m_stream->GetTickMs();
+    m_packetHeardMs = m_lastHeardMs;
 }
 
 
@@ -32,16 +33,21 @@ CassoLinkHost::CassoLinkHost (std::shared_ptr<IByteStream> stream, ICassoLinkFol
 //
 //  CassoLinkHost::Fill
 //
-//  outFilled is clear when the timeout passes first.
+//  outFilled is clear when the timeout passes first. During the PC's turn the
+//  wait is in slices, with a heartbeat sent as each one is due.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
 {
-    HRESULT  hr       = S_OK;
-    Byte     chunk[4096];
-    size_t   got      = 0;
-    bool     closed   = false;
+    HRESULT   hr       = S_OK;
+    Byte      chunk[4096];
+    size_t    got      = 0;
+    bool      closed   = false;
+    bool      beating  = false;
+    uint64_t  deadline = m_stream->GetTickMs() + timeoutMs;
+    uint64_t  now      = 0;
+    DWORD     wait     = timeoutMs;
 
 
 
@@ -52,11 +58,28 @@ HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
 
     while (m_adtProServer.m_buffer.size() < count)
     {
-        hr = m_stream->Read (chunk, sizeof (chunk), timeoutMs, got);
+        beating = m_streamRules && m_pcTurn;
+
+        if (beating)
+        {
+            hr = SendDueHeartbeat();
+            CHR (hr);
+
+            now  = m_stream->GetTickMs();
+            wait = std::min ((DWORD) (deadline - std::min (deadline, now)), GetBeatWaitMs());
+        }
+
+        hr = m_stream->Read (chunk, sizeof (chunk), wait, got);
         CHR (hr);
 
         closed = got == 0 && m_stream->IsClosed();
         CBREx (!closed, HRESULT_FROM_WIN32 (ERROR_BROKEN_PIPE));
+
+        if (got == 0 && beating && m_stream->GetTickMs() < deadline)
+        {
+            continue;
+        }
+
         BAIL_OUT_IF (got == 0, S_OK);
 
         m_lastHeardMs = m_stream->GetTickMs();
@@ -213,7 +236,8 @@ HRESULT CassoLinkHost::ReadPacket (DWORD timeoutMs, CassoLinkPacket & outPacket)
 
         if (complete)
         {
-            m_lastPacketMs = m_stream->GetTickMs();
+            m_lastPacketMs  = m_stream->GetTickMs();
+            m_packetHeardMs = m_lastPacketMs;
             UpdateStreamRules (outPacket);
             TraceReceived (outPacket);
         }
@@ -247,12 +271,17 @@ Error:
 HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
 {
     std::lock_guard<std::mutex>  lock (m_sendLock);
+    static constexpr uint64_t    kLineBitsPerByte = 10;
+    static constexpr uint64_t    kMsPerSecond     = 1000;
     std::vector<Byte>            escaped;
     std::vector<Byte>            text;
+    DWORD                        baud             = m_lineBaud;
 
 
 
     m_lastPacketMs = m_stream->GetTickMs();
+    m_pcTurn       = false;
+    m_isAtMain     = false;
 
     if (m_datagramReplies)
     {
@@ -279,7 +308,8 @@ HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
         bytes = text;
     }
 
-    m_sentBytes += bytes.size();
+    m_sentBytes   += bytes.size();
+    m_requestEndMs = m_lastPacketMs + (baud == 0 ? 0 : bytes.size() * kLineBitsPerByte * kMsPerSecond / baud);
 
     if (m_pcFault.IsArmed())
     {
@@ -688,8 +718,15 @@ HRESULT CassoLinkHost::TimeDriveOnce (Byte drive, Byte track, Byte revolutions, 
 
     while (marks < revolutions)
     {
-        hr = Fill (1, m_adtProServer.m_operationTimeoutMs, filled);
+        hr = Fill (1, m_streamRules ? kReplyMs + GetQuietMs (CassoLinkCodec::kTimeDrive) : m_adtProServer.m_operationTimeoutMs, filled);
         CHR (hr);
+
+        //  The markers have stopped, so the wait for the Status goes on with
+        //  its resyncs.
+        if (!filled && m_streamRules)
+        {
+            break;
+        }
 
         CBREx (filled, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
@@ -838,7 +875,8 @@ Error:
 //
 //  A damaged packet is dropped and the next one read, as the Apple sends
 //  nothing again. outTaken is set by the first Krunch progress, which the
-//  Apple sends once it has read the directory.
+//  Apple sends once it has read the directory, or by a damaged packet, which
+//  may have been one.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -866,6 +904,7 @@ HRESULT CassoLinkHost::KrunchOnce (Byte drive, Word directoryCrc, const KrunchPr
 
         if (hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA))
         {
+            outTaken = true;
             continue;
         }
 
@@ -982,10 +1021,12 @@ HRESULT CassoLinkHost::SendSectorsOnce (Byte command, std::vector<Byte> request,
 
         if (m_cancelRequested)
         {
-            hr = SendPacket (CassoLinkCodec::kCancel, {});
+            hr = SendCancel();
             CHR (hr);
             continue;
         }
+
+        StartTurn (false);
 
         index = (size_t) (std::find (sectors.begin(), sectors.end(), packet.payload[1]) - sectors.begin());
         listed = index < sectors.size();
@@ -1135,7 +1176,7 @@ HRESULT CassoLinkHost::SendLabel (const std::string & text)
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kLabel, label);
+    hr = SendReadyOnly (CassoLinkCodec::kLabel, label);
     CHR (hr);
 
 Error:
@@ -1172,7 +1213,7 @@ HRESULT CassoLinkHost::SendDriveNote (Byte drive, const std::string & text)
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kDriveNote, note);
+    hr = SendReadyOnly (CassoLinkCodec::kDriveNote, note);
     CHR (hr);
 
 Error:
@@ -1209,7 +1250,7 @@ HRESULT CassoLinkHost::SendLog (int hour, int minute, const std::string & text)
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kLog, line);
+    hr = SendReadyOnly (CassoLinkCodec::kLog, line);
     CHR (hr);
 
 Error:
@@ -1235,7 +1276,7 @@ HRESULT CassoLinkHost::SetColumns (bool wide)
     hr = AwaitReady();
     CHR (hr);
 
-    hr = SendPacket (CassoLinkCodec::kSetColumns, std::vector<Byte> { (Byte) (wide ? 1 : 0) });
+    hr = SendReadyOnly (CassoLinkCodec::kSetColumns, std::vector<Byte> { (Byte) (wide ? 1 : 0) });
     CHR (hr);
 
     m_wide = wide;
@@ -1323,13 +1364,14 @@ HRESULT CassoLinkHost::SendScreenPart (const std::vector<Byte> & screen)
     //  the line meanwhile, so the next request waits for that Ready. A spare
     //  Ready received earlier, as the client sends while idle, is dropped,
     //  or the next request arrives during the tone, when the line isn't read.
-    if (tone != 0)
+    //  Under the stream rules there is no spare Ready.
+    if (tone != 0 && !m_streamRules)
     {
         hr = DiscardReceived();
         CHR (hr);
     }
 
-    hr = SendPacket (CassoLinkCodec::kSessionScreen, screen);
+    hr = SendReadyOnly (CassoLinkCodec::kSessionScreen, screen);
     CHR (hr);
 
 Error:
@@ -1444,7 +1486,7 @@ HRESULT CassoLinkHost::WaitForKeyOnce (Byte command, std::vector<Byte> prompt, c
 
             if (outKey != CassoLinkCodec::kKeyNone)
             {
-                hr = SendPacket (CassoLinkCodec::kCancel, {});
+                hr = SendCancel();
                 CHR (hr);
             }
         }
@@ -1474,11 +1516,12 @@ HRESULT CassoLinkHost::Cancel()
 
     m_cancelRequested = true;
 
-    //  While a client writes, its 6551 has room for only the first byte;
-    //  WriteSectors sends Cancel in reply to the client's next Acknowledge.
-    BAIL_OUT_IF (m_writing, S_OK);
+    //  While a client writes, its 6551 has room for only the first byte of a
+    //  packet; WriteSectors sends Cancel in reply to the client's next
+    //  Acknowledge. Under the stream rules it is one byte, sent at once.
+    BAIL_OUT_IF (m_writing && !m_streamRules, S_OK);
 
-    hr = SendPacket (CassoLinkCodec::kCancel, {});
+    hr = SendCancel();
     CHR (hr);
 
 Error:
@@ -1551,7 +1594,9 @@ void CassoLinkHost::ReadClient (const CassoLinkPacket & packet)
 //  passed over. A Ready with more bytes already received behind it is out of
 //  date, so those bytes are read too and the newest Ready is used. A wait
 //  that lasts the notice time is reported to the wait observer, as is its
-//  end.
+//  end. With the stream rules in effect the wait is AwaitTurn's; this one is
+//  for a shim, an older program, or a cassette link, and for the Ready that
+//  starts them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1565,8 +1610,14 @@ HRESULT CassoLinkHost::AwaitReady()
     DWORD            whole    = m_adtProServer.m_operationTimeoutMs;
     DWORD            timeout  = whole;
     bool             canWatch = m_waitObserver && whole > m_waitNoticeMs;
+    uint64_t         began    = m_stream->GetTickMs();
 
 
+
+    if (m_streamRules)
+    {
+        return AwaitTurn();
+    }
 
     m_cancelRequested = false;
 
@@ -1594,7 +1645,15 @@ HRESULT CassoLinkHost::AwaitReady()
     while (!newest)
     {
         timeout = current ? 0 : !canWatch ? whole : noticed ? whole - m_waitNoticeMs : m_waitNoticeMs;
+        timeout = (m_isProgramStarting && !current) ? std::min (timeout, kResyncMs) : timeout;
         hr      = ReadPacket (timeout, packet);
+
+        if (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) && !current && m_isProgramStarting && m_stream->GetTickMs() - began < whole)
+        {
+            hr = IsPromptDue() ? PromptReady() : S_OK;
+            CHR (hr);
+            continue;
+        }
 
         if (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) && current)
         {
@@ -1637,6 +1696,12 @@ HRESULT CassoLinkHost::AwaitReady()
             CHR (hr);
         }
 
+        if (current && m_streamRules)
+        {
+            hr = TakeTurn();
+            CHR (hr);
+        }
+
         if (!current)
         {
             hr = ServeReady (packet);
@@ -1663,7 +1728,8 @@ Error:
 //
 //  No Idle is sent after a Ready from another program version: the program
 //  sends Ready again each second, and the next AwaitReady loads the program. A
-//  damaged packet is passed over.
+//  damaged packet is passed over. With the stream rules in effect it is
+//  AnswerBusyTurn.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1675,6 +1741,11 @@ HRESULT CassoLinkHost::AnswerBusy (DWORD timeoutMs)
     bool             current = false;
 
 
+
+    if (m_streamRules)
+    {
+        return AnswerBusyTurn (timeoutMs);
+    }
 
     hr = ReadPacket (timeoutMs, packet);
     BAIL_OUT_IF (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), S_OK);
@@ -1706,7 +1777,8 @@ Error:
 //  CassoLinkHost::ReadReply
 //
 //  The client's next packet in an operation, past a Ready sent before the
-//  operation. After Cancel, a Ready ends the operation.
+//  operation. After Cancel, a Ready ends the operation. With the stream rules
+//  in effect it is ReadStreamReply.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1717,6 +1789,11 @@ HRESULT CassoLinkHost::ReadReply (CassoLinkPacket & outPacket)
     bool     report  = false;
 
 
+
+    if (m_streamRules)
+    {
+        return ReadStreamReply (outPacket);
+    }
 
     do
     {
@@ -1856,7 +1933,7 @@ HRESULT CassoLinkHost::AwaitRequest()
     {
         payload = LinkFault::MakePayload (*m_appleFault);
 
-        hr = SendPacket (CassoLinkCodec::kFault, payload);
+        hr = SendReadyOnly (CassoLinkCodec::kFault, payload);
         CHR (hr);
 
         if (m_adtProServer.m_activity)
@@ -1932,6 +2009,14 @@ HRESULT CassoLinkHost::SendPacket (Byte command, std::span<const Byte> payload)
     std::vector<Byte>  encoded;
 
 
+
+    //  A piece of a write is part of its command, not a new one.
+    if (command != CassoLinkCodec::kBlockData && command != CassoLinkCodec::kNibbleData)
+    {
+        m_command    = command;
+        m_isBusySent = command == CassoLinkCodec::kIdle && !payload.empty();
+        m_unconfirmed.reset();
+    }
 
     hr = CassoLinkCodec::Encode (command, payload, encoded);
     CHR (hr);

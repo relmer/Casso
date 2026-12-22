@@ -21,6 +21,21 @@
 
 HRESULT CassoLinkHost::QueryModule (Byte & outId, Byte & outVersion)
 {
+    return ResendStream ([&] () { return QueryModuleOnce (outId, outVersion); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::QueryModuleOnce
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::QueryModuleOnce (Byte & outId, Byte & outVersion)
+{
     HRESULT          hr    = S_OK;
     CassoLinkPacket  reply;
     bool             valid = false;
@@ -86,13 +101,7 @@ HRESULT CassoLinkHost::LoadModule (std::span<const Byte> module)
         CHR (hr);
     }
 
-    hr = AwaitReady();
-    CHR (hr);
-
-    hr = SendPacket (CassoLinkCodec::kLoadModule, check);
-    CHR (hr);
-
-    hr = ReadReply (reply);
+    hr = ResendStream ([&] () { return RequestModule (CassoLinkCodec::kLoadModule, check, reply); });
     CHR (hr);
 
     valid = reply.command == CassoLinkCodec::kLoadModule && reply.payload.size() == 2
@@ -176,6 +185,14 @@ HRESULT CassoLinkHost::RecoverLine()
 
     hr = DiscardReceived();
     CHR (hr);
+
+    //  Under the stream rules a Ready among the bytes dropped isn't sent
+    //  again, so a resync is sent for another.
+    if (m_streamRules && !m_pcTurn)
+    {
+        hr = SendResync();
+        CHR (hr);
+    }
 
     if (m_adtProServer.m_activity)
     {
@@ -482,6 +499,21 @@ Error:
 //
 //  CassoLinkHost::SendStreamRequest
 //
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes)
+{
+    return ResendStream ([&] () { return SendStreamRequestOnce (command, request, stream, item, outStatus, pieceBytes); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SendStreamRequestOnce
+//
 //  The Apple requests the stream with an Acknowledge, and requests it again
 //  with a NAK when it arrived damaged. With a piece size, the stream is sent
 //  in pieces of that many bytes: the second byte of each Acknowledge or NAK
@@ -489,7 +521,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkHost::SendStreamRequest (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes)
+HRESULT CassoLinkHost::SendStreamRequestOnce (Byte command, std::span<const Byte> request, std::span<const Byte> stream, const std::string & item, CassoLinkStatus & outStatus, size_t pieceBytes)
 {
     HRESULT            hr      = S_OK;
     CassoLinkPacket    packet;
@@ -522,6 +554,7 @@ HRESULT CassoLinkHost::SendStreamRequest (Byte command, std::span<const Byte> re
         valid = packet.command == CassoLinkCodec::kAcknowledge && packet.payload.size() == 3;
         CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
+        StartTurn (false);
         ReportNak (packet, item);
 
         start = pieceBytes == 0 ? 0 : packet.payload[1] * piece;
@@ -549,12 +582,27 @@ Error:
 //
 //  CassoLinkHost::ReadThirteenTrack
 //
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::ReadThirteenTrack (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus)
+{
+    return ResendStream ([&] () { return ReadThirteenTrackOnce (drive, track, requested, outFields, outUnwritten, outStatus); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::ReadThirteenTrackOnce
+//
 //  A sector whose packet fails its CRC is left out of outFields, so the
 //  caller requests it again.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkHost::ReadThirteenTrack (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus)
+HRESULT CassoLinkHost::ReadThirteenTrackOnce (Byte drive, Byte track, Word requested, std::vector<std::vector<Byte>> & outFields, Word & outUnwritten, CassoLinkStatus & outStatus)
 {
     HRESULT              hr       = S_OK;
     CassoLinkPacket      packet;
@@ -632,12 +680,27 @@ Error:
 //
 //  CassoLinkHost::SiderProbe
 //
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SiderProbe (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage)
+{
+    return ResendStream ([&] () { return SiderProbeOnce (part, slot, page, outPage); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::SiderProbeOnce
+//
 //  The reply is one packet as the program's sendpage builds it: the part as
 //  its sequence number, the page and the page's CRC, low byte first.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT CassoLinkHost::SiderProbe (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage)
+HRESULT CassoLinkHost::SiderProbeOnce (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage)
 {
     HRESULT                hr      = S_OK;
     CassoLinkPacket        packet;

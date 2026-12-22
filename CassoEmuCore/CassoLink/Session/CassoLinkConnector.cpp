@@ -174,8 +174,8 @@ HRESULT CassoLinkConnector::RunBootstrap (std::stop_token stop, LinkOperation & 
     m_bootstrapped = true;
     isShimSent     = true;
 
-    //  The shim starts on the open line and sends Ready unprompted. With an
-    //  Idle as well, the shim sends a second Ready in reply to the Idle while
+    //  The shim starts on the open line and sends Ready unprompted. With a
+    //  Hello as well, the shim sends a second Ready in reply to the Hello while
     //  the host's reply to the first arrives, and the 6551's one-byte buffer
     //  overruns.
     m_prompted = true;
@@ -286,6 +286,8 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     Byte                control  = 0;
     Byte                driveMap = 0;
     bool                ready    = false;
+    bool                hasRules = false;
+    bool                isLost   = false;
     std::wstring        model;
     HRESULT             logged   = S_OK;
     HRESULT             columns  = S_OK;
@@ -384,13 +386,14 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     //  speed to set. A Ready read at the link's speed is from a program
     //  running at it, so no speed is set: a Ready sent before the Apple
     //  rebooted would otherwise get a speed change with no reply.
+    hasRules = m_session.m_host->HasStreamRules();
+
     if (m_session.m_settings.transport != LinkTransport::Uthernet && m_session.m_settings.transport != LinkTransport::Udp
         && m_session.m_settings.transport != LinkTransport::Cassette && opened != m_session.m_settings.baud)
     {
         LinkProgram::GetSpeedControl (linkBaud, control);
 
         hr = m_session.m_host->SetSpeed (control);
-        CHR (hr);
 
         //  230,400 baud is a IIgs's port's alone; any other interface sends
         //  a NAK for it, and the link runs at 115,200.
@@ -400,24 +403,18 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
             LinkProgram::GetSpeedControl (linkBaud, control);
 
             hr = m_session.m_host->SetSpeed (control);
-            CHR (hr);
         }
+
+        //  With the Acknowledge lost, the Apple can be at either speed.
+        isLost = hasRules && (hr == HRESULT_FROM_WIN32 (ERROR_TIMEOUT) || hr == HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+        hr     = isLost ? S_OK : hr;
+        CHR (hr);
     }
 
-    //  A port opened again at the link's speed has a new host, and the link
-    //  is ready once the program's Ready arrives on it. The program sends
-    //  Ready again after each second with no reply, so no Idle is sent.
     if (m_session.m_settings.transport == LinkTransport::Serial && opened != linkBaud)
     {
-        hr = OpenStream (linkBaud, stop);
+        hr = OpenAtLinkSpeed (stop, hasRules, isLost, opened, linkBaud);
         CHR (hr);
-
-        m_prompted = true;
-
-        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
-        CHR (hr);
-
-        CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
     }
 
     driveMap = m_session.m_host->GetClient().driveMap;
@@ -470,6 +467,57 @@ Error:
         m_session.Disconnect();
     }
 
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::OpenAtLinkSpeed
+//
+//  The port opened again at the link's speed, after a Set speed. It has a new
+//  host, and the link is ready once the program's Ready arrives on it. An
+//  older program sends Ready again after each second with no reply. One with
+//  the stream rules sends it once, maybe before the port is open, so a Hello
+//  is sent for another. With the Set speed's Acknowledge lost, the Apple can
+//  be at either speed: the port opens at the new one and then at `opened`,
+//  the old one, and the link goes on at the speed with a Ready.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkConnector::OpenAtLinkSpeed (std::stop_token stop, bool hasRules, bool isLost, DWORD opened, DWORD & ioLinkBaud)
+{
+    static constexpr DWORD  kSpeedTryMs = 3000;
+    HRESULT                 hr          = S_OK;
+    bool                    ready       = false;
+
+
+
+    hr = OpenStream (ioLinkBaud, stop);
+    CHR (hr);
+
+    m_prompted = !hasRules;
+
+    hr = AwaitProgram (stop, isLost ? kSpeedTryMs : m_connectTimeoutMs, ready);
+    CHR (hr);
+
+    if (!ready && isLost)
+    {
+        hr = OpenStream (opened, stop);
+        CHR (hr);
+
+        hr = AwaitProgram (stop, m_connectTimeoutMs, ready);
+        CHR (hr);
+
+        ioLinkBaud = opened;
+    }
+
+    CBREx (ready, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
+
+Error:
     return hr;
 }
 
@@ -901,6 +949,7 @@ HRESULT CassoLinkConnector::OpenStream (DWORD baud, std::stop_token stop)
         m_session.m_host->SetClients (CassoLinkSession::GetServedClients (m_session.m_settings.transport));
         m_session.m_host->SetDatagramReplies (m_session.m_settings.transport == LinkTransport::AdtProUdp);
         m_session.m_host->SetVirtualDrives (&m_session.m_virtualDrives);
+        m_session.m_host->SetStreamRulesVersion (m_streamRulesVersion);
         m_openBaud = baud;
         m_prompted = false;
 
@@ -1002,6 +1051,7 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
     uint64_t prompted  = 0;
     bool     repeating = false;
     bool     waiting   = false;
+    bool     isDue     = false;
 
 
 
@@ -1025,10 +1075,12 @@ HRESULT CassoLinkConnector::AwaitProgram (std::stop_token stop, DWORD timeoutMs,
         //  attempt ends: an Apple that boots its disk after the first prompt
         //  doesn't send a Ready unprompted, and the first step of a universal
         //  disk written before it took any byte as the PC could miss the
-        //  Idle's start byte at 115,200 baud. A prompt goes out only between
+        //  Hello's start byte at 115,200 baud. A prompt goes out only between
         //  packets, since ServeOne reads a whole one, so a Ready on its way
         //  is read before the next prompt.
-        if (waiting && (!m_prompted || (repeating && m_session.m_factory.GetTickMs() - prompted >= kPromptIntervalMs)))
+        isDue = waiting && (!m_prompted || (repeating && m_session.m_factory.GetTickMs() - prompted >= kPromptIntervalMs));
+
+        if (isDue || m_session.m_host->IsPromptDue())
         {
             hr = m_session.m_host->PromptReady();
             CHR (hr);

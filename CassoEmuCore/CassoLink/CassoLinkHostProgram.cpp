@@ -96,7 +96,14 @@ HRESULT CassoLinkHost::ServeReady (const CassoLinkPacket & packet)
 
     CBREx (intact || shimMatches, HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH));
 
-    if (intact)
+    m_isProgramStarting = m_isProgramStarting && !intact;
+
+    if (intact && m_streamRules)
+    {
+        hr = TakeTurn();
+        CHR (hr);
+    }
+    else if (intact)
     {
         hr = SendPacket (CassoLinkCodec::kIdle, {});
         CHR (hr);
@@ -164,6 +171,10 @@ HRESULT CassoLinkHost::LoadProgram()
 
     hr = LoadImage (m_program);
     CHR (hr);
+
+    //  A program with the stream rules sends its first Ready once.
+    m_isProgramStarting = LinkProgram::kProgramVersion >= m_streamRulesVersion && m_client.programVersion == 0;
+    m_promptedMs        = m_stream->GetTickMs();
 
 Error:
     return hr;
@@ -300,6 +311,9 @@ HRESULT CassoLinkHost::LoadImageOnce (const std::vector<Byte> & image, bool rest
 
     hr = SendPacket (CassoLinkCodec::kLoadProgram, count);
     CHR (hr);
+
+    //  The shim is next, and its packets are plain.
+    EndStreamRules();
 
     //  A running program goes back to the shim, whose Ready comes next.
     BAIL_OUT_IF (m_client.programVersion != 0, S_OK);

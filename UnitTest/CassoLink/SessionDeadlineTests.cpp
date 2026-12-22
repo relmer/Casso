@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The PC's deadlines against the time the Apple's code takes, measured in
 //  the machine's cycles on an emulated //c: the session's silence limit
 //  against the idle program's longest gap, the search's reply time against
-//  the shim's answer to Idle, and the connect timeout against the link
+//  the shim's answer to Hello, and the connect timeout against the link
 //  disk's boot. Each failure has both numbers. The bootstrap's pace, the
 //  prompt probe's wait and the loader's wait are checked by the tests that
 //  type the bootstrap at those values.
@@ -96,8 +96,8 @@ public:
 
 
 
-    //  A port search sends Idle and waits kReplyTimeoutMs for a Ready.
-    TEST_METHOD (TheShimsAnswerToIdle_IsWithinTheSearchsReplyTime)
+    //  A port search sends Hello and waits kReplyTimeoutMs for a Ready.
+    TEST_METHOD (TheShimsAnswerToHello_IsWithinTheSearchsReplyTime)
     {
         ProgramRig  rig ({});
         uint64_t    limit = ToCycles (CassoLinkSearch::kReplyTimeoutMs);
@@ -111,7 +111,7 @@ public:
         AssertSucceeded (rig.host->PromptReady());
         taken = CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
 
-        Assert::IsTrue (taken < limit / 2, Measured (L"the shim's Ready after Idle, under half the limit", taken, limit).c_str());
+        Assert::IsTrue (taken < limit / 2, Measured (L"the shim's Ready after Hello, under half the limit", taken, limit).c_str());
     }
 
 

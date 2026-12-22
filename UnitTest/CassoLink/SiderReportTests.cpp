@@ -70,6 +70,8 @@ public:
 
             host = std::make_unique<CassoLinkHost> (pcEnd, folder, [] () { return std::array<Byte, 4> {}; });
             link = std::make_unique<SiderReportLink> (*host);
+
+            AssertSucceeded (host->PromptReady());
         }
 
         HRESULT  Run()

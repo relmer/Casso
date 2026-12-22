@@ -857,6 +857,8 @@ void CassoLinkSession::Run (std::stop_token stop)
     HRESULT                         logged  = S_OK;
     bool                            lost    = false;
     bool                            summary = false;
+    bool                            isQuiet = false;
+    DWORD                           quietMs = 0;
     std::optional<std::string>      note;
     const char                    * status  = nullptr;
     bool                            server  = m_settings.IsAdtProServer();
@@ -945,10 +947,24 @@ void CassoLinkSession::Run (std::stop_token stop)
                 hr = m_host->SendSessionScreen (false, (Byte) FullSendTone::None, {});
             }
 
-            m_connector.m_lostReason = FAILED (hr)                          ? DescribeLineFailure (hr)
-                         : (m_host->GetSilenceMs() > kSilenceMs) ? std::format ("no packet in {} seconds", kSilenceMs / 1000)
-                         : m_connector.IsPeerGone()                          ? std::string ("DSR went off, the Apple's DTR on most cables")
-                                                                 : std::string();
+            quietMs = CassoLinkHost::kReplyMs + CassoLinkHost::kMostResyncs * CassoLinkHost::kResyncMs;
+
+            //  An older program sends a Ready each second, so its silence
+            //  alone is the test.
+            if (SUCCEEDED (hr) && m_host->HasStreamRules())
+            {
+                hr = m_host->CheckIdleLink (isQuiet);
+            }
+            else
+            {
+                quietMs = kSilenceMs;
+                isQuiet = m_host->GetSilenceMs() > kSilenceMs;
+            }
+
+            m_connector.m_lostReason = FAILED (hr)              ? DescribeLineFailure (hr)
+                                     : isQuiet                  ? std::format ("no packet in {} seconds", quietMs / 1000)
+                                     : m_connector.IsPeerGone() ? std::string ("DSR went off, the Apple's DTR on most cables")
+                                                                : std::string();
 
             if (!m_connector.m_lostReason.empty())
             {
@@ -1016,6 +1032,12 @@ void CassoLinkSession::Run (std::stop_token stop)
                 logged = m_host->SendDriveNote ((Byte) operation->drive, *note);
                 IGNORE_RETURN_VALUE (logged, S_OK);
             }
+        }
+
+        if (!lost)
+        {
+            logged = m_host->FinishOperation();
+            IGNORE_RETURN_VALUE (logged, S_OK);
         }
 
         if (lost)

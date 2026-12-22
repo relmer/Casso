@@ -48,6 +48,11 @@ public:
     //  pair's virtual time for an in-process pair a test runs on it.
     virtual uint64_t GetTickMs        () { return GetTickCount64(); }
 
+    //  Whether the stream is a real port or socket, whose far end waits in
+    //  real time while this PC works and reads nothing. A pair on virtual
+    //  time, or one that an emulated machine steps, is not.
+    virtual bool     HasRealClock     () const { return false; }
+
     //  A pause in what is sent, as between a bootstrap's characters and
     //  lines. A sleep is as coarse as the system timer, about 15 ms, so a
     //  shorter pause spins. A virtual-time pair moves its time instead.
