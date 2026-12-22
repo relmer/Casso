@@ -17,6 +17,7 @@
 #include "../Devices/Acia6551.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/ProFileCard.h"
 #include "Devices/BlockDevice/SiderCard.h"
@@ -139,4 +140,5 @@ void ComponentRegistry::RegisterBuiltinDevices (ComponentRegistry & registry)
     registry.Register (kpszLironCardDevice,     LironCard::Create);
     registry.Register (kpszSiderCardDevice,     SiderCard::Create);
     registry.Register ("uthernet2",            UthernetCard::Create);
+    registry.Register (kpszThunderClockDevice, ThunderClockCard::Create);
 }

@@ -14,6 +14,8 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- GH #106: Add a ThunderClock card to the Slots tab, so ProDOS on the ][ and
+  ][+ dates files with the PC's date and time.
 - Add a camera control to the printer window. Turn the printer with a drag,
   Shift+scroll, or the control at the bottom right, and reset the view with
   its center button.
