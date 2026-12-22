@@ -64,6 +64,8 @@ bool ConditionContext::IsMet (
 //  loaded, or was turned off when the program changed. It is met too, with
 //  the reason in error, since a breakpoint that never stops reports nothing.
 //
+//  An error is a reason only. The text it goes in has the condition already.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ConditionContext::IsMet (
@@ -93,7 +95,7 @@ bool ConditionContext::IsMet (
 
     if (condition.isC && !isC)
     {
-        error = std::format ("The condition {} is a C expression, and no C debug information for it is loaded.", condition.text);
+        error = "It is a C expression, and no C debug information for it is loaded.";
         return true;
     }
 
