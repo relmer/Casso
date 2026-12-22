@@ -1,0 +1,125 @@
+# Tasks: cc65 Assembler, Linker, and One-Step Build
+
+**Input**: `specs/064-cc65-linker/` (spec.md, plan.md, research.md, data-model.md, contracts/)
+
+**Tests**: Unit tests use mocks and byte arrays. The gates compare bytes with the real cc65 tools through scripts. One commit for each phase.
+
+## Phase 1: Setup
+
+- [ ] T001 Add the `CassoCore/Cc65/` folder and its files to `CassoCore/CassoCore.vcxproj`, and the new test files to `UnitTest/UnitTest.vcxproj`
+- [ ] T002 [P] Add `scripts/BuildCc65TestLibrary.ps1`, which builds `apple2.lib` and `apple2enh.lib` from a cc65 tree's `libsrc` with that tree's tools into a folder given by a parameter (research R-012)
+- [ ] T003 [P] Add `scripts/RunCc65Oracles.ps1` for the four-way build comparison in quickstart.md, with the source sets from `UnitTest/Fixtures/Ca65` and a `-Source` parameter
+
+## Phase 2: Foundational (object model, reader, codec)
+
+- [ ] T004 Define the module model in `CassoCore/Cc65/Cc65Object.h`: options, files, segments with fragments, imports, exports, debug symbols, line infos, assertions, scopes, spans, strings (data-model.md)
+- [ ] T005 Implement the variable-length integer, string pool and expression tree encodings in `CassoCore/Cc65/Cc65ExprCodec.cpp`, with a depth limit
+- [ ] T006 Implement `CassoCore/Cc65/Cc65ObjectReader.cpp`: header magic `0x616E7A55`, version `0x0011` only, every offset, size, index and count checked against the buffer
+- [ ] T007 [P] Add `UnitTest/Cc65ObjectReaderTests.cpp` with objects from the real `ca65` as byte arrays, a wrong version, and truncated and corrupt inputs
+- [ ] T008 [P] Add `UnitTest/Cc65ExprCodecTests.cpp` for every operator and leaf type, and round trips
+
+## Phase 3: User Story 1 - Assemble to an object file (P1)
+
+**Goal**: `CassoCli ca65 game.s` writes `game.o` that the real `ld65` links to the real bytes.
+
+**Independent Test**: `RunCc65Oracles.ps1` column "Casso ca65 + real ld65".
+
+- [ ] T009 [US1] Split `CassoCore/Ca65Layout.cpp`: keep the checks that work without addresses, and return a `Cc65Object` module (research R-004)
+- [ ] T010 [US1] Accept `.import`, `.importzp`, `.export`, `.exportzp`, `.global`, `.globalzp`, `.forceimport`, `-U`, and any `.segment` title with its address size in `CassoCore/Ca65Directives.cpp` and `CassoCore/Ca65SymbolTable.cpp`
+- [ ] T011 [US1] Accept `.condes`, `.constructor`, `.destructor`, `.interruptor` and linker-defined symbols as imports
+- [ ] T012 [US1] Fold expressions as ca65 does and leave the rest as fragments in `CassoCore/Ca65ExprAnalyzer.cpp` (research R-003); write non-constant `.assert` conditions to the assertion table
+- [ ] T013 [US1] Implement `CassoCore/Ca65ObjectWriter.cpp`: all twelve tables, and the debug symbols, line infos, scopes and spans under `-g`
+- [ ] T014 [US1] Remove the rows of `CassoCore/Ca65SubsetBoundary.cpp` that the linker makes unnecessary, and update the docs table source
+- [ ] T015 [US1] Make `CassoEmuCore/Cli/Ca65Mode.cpp` write the object, default `<source>.o`; remove `--start-addr` and the output-format and disk options from the `ca65` grammar in `CassoCore/CommandLineParserCa65.cpp`
+- [ ] T016 [US1] Print relocatable addresses in the listing as ca65 does (FR-008)
+- [ ] T017 [P] [US1] Add `UnitTest/Ca65ObjectTests.cpp`: imports, exports, segments, condes, assertions, debug tables, read back through `Cc65ObjectReader`
+- [ ] T018 [US1] Gate: every source that the real tools build links to the real bytes from Casso's object with the real `ld65`, and `od65 --dump-all` prints matching tables
+
+## Phase 4: User Story 2 - Link objects into a program (P1)
+
+**Goal**: `CassoCli ld65 -C apple2-asm.cfg -o game.bin main.o util.o` writes the real linker's bytes.
+
+**Independent Test**: `RunCc65Oracles.ps1` column "real ca65 + Casso ld65".
+
+- [ ] T019 [US2] Implement the configuration scanner and parser in `CassoCore/Cc65/Ld65ConfigScanner.cpp` and `Ld65ConfigParser.cpp`: `MEMORY`, `SEGMENTS`, `FILES`, `FORMATS`, `FEATURES`, `SYMBOLS`, `%O`, `%S`, expressions, comments; `o65` and `xex` formats are errors (research R-006)
+- [ ] T020 [P] [US2] Add `UnitTest/Ld65ConfigTests.cpp`: every attribute in data-model.md, and each error with its line
+- [ ] T021 [US2] Write Casso's built-in configurations in `CassoCore/Cc65/Configs/` with cc65's file titles, embed them, and select them by `-t` and by title (FR-011)
+- [ ] T022 [US2] Implement `CassoCore/Cc65/Cc65SearchPaths.cpp`: command-line folders, then the folder lists passed in for `CA65_INC`, `LD65_LIB`, `LD65_CFG`, `LD65_OBJ` and `CC65_HOME`; the modes read the environment (FR-016a, FR-016b)
+- [ ] T023 [US2] Implement symbol resolution in `CassoCore/Cc65/Ld65Linker.cpp`: imports to exports, address size checks, `SYMBOLS` entries, weak symbols, `--define`, `--force-import`; unresolved and duplicate errors list every module (FR-014)
+- [ ] T024 [US2] Implement segment placement: load and run areas, `align`, `align_load`, `start`, `offset`, `fill`, `optional`, `define`, overflow errors with the area and the byte count
+- [ ] T025 [US2] Define the linker's symbols (`__NAME_LOAD__`, `__NAME_RUN__`, `__NAME_SIZE__`, memory area `START`, `SIZE`, `LAST`, `FILEOFFS`) and the condes tables
+- [ ] T026 [US2] Evaluate fragment expressions with range checks for each size and signedness, and link-time assertions
+- [ ] T027 [US2] Write `bin` output files in `CassoCore/Cc65/Ld65Outputs.cpp`, with fill between segments and several files from `FILES`
+- [ ] T028 [US2] Add the `ld65` grammar in `CassoCore/CommandLineParserLd65.cpp` and `CassoEmuCore/Cli/Ld65Mode.cpp`, with Casso's output options (contracts/cli.md); an ld65 option Casso does not honor is an error
+- [ ] T029 [P] [US2] Add `UnitTest/Ld65LinkTests.cpp`: placement, symbols, errors, condes, assertions, with modules built in the tests
+- [ ] T030 [US2] Gate: real objects link to the real bytes with Casso's `ld65`, with cc65's configurations and with Casso's built-in ones (FR-011a)
+
+## Phase 5: User Story 3 - Link against a cc65 library (P2)
+
+**Goal**: `.lib` files link, and only the modules a program needs are included.
+
+**Independent Test**: A program that calls library routines, linked by both linkers against one library.
+
+- [ ] T031 [US3] Implement `CassoCore/Cc65/Cc65LibraryReader.cpp`: magic `0x7A55616E`, version `0x000D`, the index, and module extraction with bounds checks
+- [ ] T032 [US3] Include library modules on demand, in command-line order and inside `--start-group` groups (research R-005)
+- [ ] T033 [P] [US3] Add `UnitTest/Cc65LibraryTests.cpp` with a small library made by the real `ar65`, as a byte array
+- [ ] T034 [US3] Gate: assembly programs linked against the libraries from `BuildCc65TestLibrary.ps1` match the real linker
+
+## Phase 6: Map, label and debug files (US2 scenarios 6 and 7)
+
+- [ ] T035 [US2] Write the map file and the VICE label file in `CassoCore/Cc65/Ld65Outputs.cpp` (research R-010)
+- [ ] T036 [US2] Build a `DebugFile` from the link result in `CassoCore/Cc65/Ld65DebugFile.cpp` and format it with `DebugFileWriter::Format` (research R-009)
+- [ ] T037 [P] [US2] Add `UnitTest/Ld65OutputTests.cpp`: map, label and debug file content, and a debug file read back through `DebugFileReader`
+- [ ] T038 [US2] Gate: a debug file from a two-module program loads in the debugger with lines and symbols for both modules
+
+## Phase 7: User Story 4 - Build in one step (P2)
+
+**Goal**: `CassoCli cl65 game.s` and `run game.s --ca65` assemble and link.
+
+**Independent Test**: The 023 fixtures built with `cl65` match the bytes in the fixtures.
+
+- [ ] T039 [US4] Add the builder that assembles sources and links in memory in `CassoEmuCore/Cli/Cl65Mode.cpp`, with the default `-t apple2 -C apple2-asm.cfg` (FR-020a)
+- [ ] T040 [US4] Add the `cl65` grammar in `CassoCore/CommandLineParserCl65.cpp`: `-c`, `-Wa`, `-Wl`, `--asm-args`, `--ld-args`, `--dbgfile`, object and library inputs; C sources and C compiler options are errors (FR-017 to FR-019)
+- [ ] T041 [US4] Move `run --ca65` to the builder in `CassoEmuCore/Cli/RunMode.cpp`, with `--load` as the start address
+- [ ] T042 [US4] Move 023's output tests and fixtures from the direct path to `cl65` in `UnitTest/Ca65OutputTests.cpp` and `scripts/RunCa65Oracles.ps1`
+- [ ] T043 [P] [US4] Add `UnitTest/Cl65Tests.cpp` and the `ld65` and `cl65` rows in `UnitTest/CliSwitchCoverageTests.cpp` and `UnitTest/CommandLineTests.cpp`
+
+## Phase 8: User Story 5 - Options that do what ca65's do (P2)
+
+- [ ] T044 [US5] Implement `-W <level>` and `--relax-checks` in the ca65 engine, each checked against the real tool
+- [ ] T045 [US5] Implement `-x` and `--list-bytes` in the listing; implement or make errors of `-S`, `--pagelength` and `--warn-align-waste` (FR-006)
+- [ ] T046 [P] [US5] Add tests for each option in `UnitTest/Ca65OutputTests.cpp` and update the option tables in `CassoCore/CommandLineParserCa65.cpp`
+- [ ] T047 [US5] Check `.macpack` and the macro packages built into ca65 (`generic`, `longbranch`, `cbm`, `cpu`, `apple2`) against the real tool, and write Casso's versions for the ones in scope
+
+## Phase 9: User Story 6 - Undocumented opcodes and ca65 disassembly (P3)
+
+- [ ] T048 [US6] Add the `6502X` table to `CassoCore/Ca65Processor.cpp`, checked one opcode at a time against the real tool, with tests in `UnitTest/Ca65OpcodeTests.cpp`
+- [ ] T049 [US6] After the `disasm` branch is in `035-debugger`: add the ca65 row in `CassoEmuCore/FileTypes/DisassemblySyntax.cpp`, the `--ca65` option, and the `a:` operands, `6502X` mnemonics and `.setcpu` line in `SourceDisassembler.cpp`, following `issue-121-disasm-ca65-output.md` in the shared notes
+- [ ] T050 [US6] Extend the disasm unit tests and the repository round trip to ca65
+
+## Phase 10: Polish
+
+- [ ] T051 Redesign the general help page for the three cc65 commands and write the `ld65` and `cl65` pages in `CassoEmuCore/Cli/CommandLine.cpp`; show the text to the owner
+- [ ] T052 Update `docs/Assembler.md`, `README.md` and `CHANGELOG.md`; credit cc65 as the reference for the formats
+- [ ] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
+- [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build
+- [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
+
+## Dependencies
+
+- Phase 2 blocks everything.
+- US1 (phase 3) and US2 (phase 4) are independent after phase 2: each is checked against the real tool on the other side. US2's built-in configurations and search paths are needed by US4.
+- US3 needs US2. Phase 6 needs US2, and its debug file needs US1's `-g` tables.
+- US4 needs US1 and US2. US5 needs US1. US6's `disasm` tasks wait for the `disasm` branch.
+
+## Parallel examples
+
+- T002, T003 with T004.
+- T007, T008 once T005 and T006 exist.
+- T020 with T021 and T022.
+
+## Implementation strategy
+
+Phases in order, with the gate of each phase passing before its commit. No
+phase ships alone: the feature merges into `035-debugger` when all ten are
+done and the owner has approved the user-facing text.
