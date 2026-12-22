@@ -29,6 +29,7 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
     m_filesRevision++;
 }
 
@@ -109,6 +110,7 @@ void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
     m_codeSegments   = std::move (segments);
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
 }
 
 
@@ -119,11 +121,16 @@ void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
 //
 //  DebugProgramFiles::CheckCode
 //
-//  Once, at the first check with the PC in the ELF's code, its executable
-//  segments are compared with memory. On a mismatch the C info is turned off,
+//  At a check with the PC in the ELF's code, its executable segments are
+//  compared with memory. On a mismatch the C info is turned off,
 //  CheckProgram marks the file stale so its lines and symbols are hidden, and
 //  a console line reports it. Data segments are not compared, since the
 //  program changes them.
+//
+//  A match ends the checks. A mismatch does not: the ELF may have been
+//  loaded before its program, with a loader or another program at those
+//  addresses for now, so each later stop compares again and the C info
+//  comes back on at the first match.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -150,8 +157,6 @@ void DebugProgramFiles::CheckCode (Word pc)
         return;
     }
 
-    m_isCodeChecked = true;
-
     for (const CodeSegment & segment : m_codeSegments)
     {
         for (size_t i = 0; i < segment.bytes.size() && isMatch; i++)
@@ -164,13 +169,30 @@ void DebugProgramFiles::CheckCode (Word pc)
         }
     }
 
+    name = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
+
     if (isMatch)
+    {
+        m_isCodeChecked = true;
+
+        if (m_isCodeMismatch)
+        {
+            m_isCodeMismatch       = false;
+            m_debugFile.cDebugInfo = std::move (m_cDebugInfoOff);
+            m_filesRevision++;
+            m_notices.push_back (std::format ("The program in memory matches {} now, so its C debug info is on.", name));
+        }
+
+        return;
+    }
+
+    if (m_isCodeMismatch)
     {
         return;
     }
 
-    name             = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
     m_isCodeMismatch = true;
+    m_cDebugInfoOff  = std::move (m_debugFile.cDebugInfo);
     m_debugFile.cDebugInfo.reset();
     m_filesRevision++;
     m_notices.push_back (std::format ("The program in memory doesn't match {}, so its C debug info is off. Load the ELF that was built with this program.", name));
@@ -551,6 +573,7 @@ void DebugProgramFiles::ClearDebugFile()
     m_codeSegments.clear();
     m_isCodeChecked  = false;
     m_isCodeMismatch = false;
+    m_cDebugInfoOff.reset();
     m_filesRevision++;
 }
 

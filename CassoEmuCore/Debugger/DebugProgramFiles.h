@@ -154,6 +154,7 @@ private:
     std::vector<CodeSegment>              m_codeSegments;
     bool                                  m_isCodeChecked  = false;
     bool                                  m_isCodeMismatch = false;
+    std::shared_ptr<const CDebugInfo>     m_cDebugInfoOff;            // the C info a mismatch turned off, for a later match
     std::vector<std::string>              m_notices;
     std::vector<SymbolLoad>               m_symbolLoads;
     std::vector<AddedSymbol>              m_addedSymbols;
