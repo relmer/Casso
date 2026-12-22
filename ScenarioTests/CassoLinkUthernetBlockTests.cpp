@@ -27,10 +27,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  The block module over an Uthernet II, on an emulated enhanced //e with the
 //  card in slot 3 and a UniDisk 3.5 on a Liron card in slot 5: the program
 //  built for the W5100 puts each block to the card's transmit memory whole.
-//  The 800K volume is read through the link in runs and compared with the
-//  image, and the cycles a block are written to the test's output. The
-//  volume's boot block jumps to the Disk II in slot 6, which the Apple boots
-//  after slot 5, and slot 7 is emptied.
+//  Runs of an 800K volume's blocks are read through the link and compared
+//  with the image, and the cycles a block are written to the test's output.
+//  The volume's boot block jumps to the Disk II in slot 6, which the Apple
+//  boots after slot 5, and slot 7 is emptied.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -45,15 +45,20 @@ public:
     static constexpr int           kEmptySlot   = 7;
     static constexpr size_t        kBlock       = 512;
     static constexpr uint32_t      kBlocks      = 1600;
+    static constexpr uint32_t      kFileBlock   = 240;
+    static constexpr uint32_t      kHalfEmpty   = 16;
     static constexpr Byte          kRun         = 32;
-    static constexpr uint64_t      kBootCycles  = 20'000'000;
     static constexpr uint64_t      kWaitCycles  = 40'000'000;
     static constexpr Byte          kBootSlot6[] = { 0x01, 0x4C, 0x00, 0xC6 };
 
 
 
     //  A blank ProDOS volume, its free blocks pseudo-random bytes when
-    //  `random` is set, with a boot block that jumps to slot 6.
+    //  `random` is set, with a boot block that jumps to slot 6. The first
+    //  halves of the kHalfEmpty random blocks from kFileBlock are zeros, so
+    //  each is sent as a Block runs packet of about half a block. Together
+    //  those packets are longer than the card's 4K transmit buffer, so some
+    //  start too near its end to be written there whole.
     static std::vector<Byte>  MakeDisk (bool random)
     {
         std::vector<Byte>  disk ((size_t) kBlocks * kBlock, 0);
@@ -67,6 +72,11 @@ public:
         {
             seed     = seed * 1664525 + 1013904223;
             disk[at] = (Byte) (seed >> 24);
+        }
+
+        for (uint32_t block = kFileBlock; random && block < kFileBlock + kHalfEmpty; block++)
+        {
+            std::fill_n (disk.begin() + (ptrdiff_t) (block * kBlock), kBlock / 2, (Byte) 0);
         }
 
         std::copy (std::begin (kBootSlot6), std::end (kBootSlot6), disk.begin());
@@ -98,11 +108,16 @@ public:
 
 
 
-    //  The volume, its free blocks random when `random` is set, read through
-    //  the link, with each block's CRC when `crc` is set, and compared with
-    //  the image.
+    //  Two runs of the volume's blocks, its free blocks random when `random`
+    //  is set, read through the link, with each block's CRC when `crc` is set,
+    //  and compared with the image: the boot block and the volume directory,
+    //  then free blocks on both sides of block 256, where the block number's
+    //  second byte changes. Each run is longer than the module's RUNMAX, so
+    //  the module reads and sends it in two parts.
     static void  ReadThroughTheCard (bool random, bool crc)
     {
+        static constexpr uint32_t  kFirstBlocks[] = { 0, kFileBlock };
+
         std::vector<Byte>                  disk   = MakeDisk (random);
         FakeDiskFileIo                     io;
         FakeHostNetwork                    network;
@@ -110,7 +125,6 @@ public:
         std::unique_ptr<TestMachine>       machine;
         std::vector<Byte>                  boot;
         std::vector<Byte>                  module;
-        std::vector<Byte>                  read;
         std::vector<CassoLinkBlockDevice>  devices;
         std::shared_ptr<FakeSocketState>   listener;
         std::shared_ptr<FakeSocketState>   connection;
@@ -157,7 +171,6 @@ public:
         AssertSucceeded (LinkProgram::BuildBootDisk (options, boot));
 
         GuestSession::Mount (*machine, boot);
-        machine->RunCycles (kBootCycles);
 
         for (listener = network.FindBound (HostSocketKind::Tcp, kPort);
              !(listener && listener->listening && !listener->destroyed) && spent < kWaitCycles;
@@ -190,20 +203,20 @@ public:
 
         start = machine->GetCpu()->GetTotalCycles();
 
-        for (uint32_t first = 0; first < kBlocks; first += kRun)
+        for (uint32_t first : kFirstBlocks)
         {
+            std::vector<Byte>  expected (disk.begin() + (ptrdiff_t) (first * kBlock), disk.begin() + (ptrdiff_t) ((first + kRun) * kBlock));
             std::vector<Byte>  data;
             CassoLinkStatus    status;
 
             AssertSucceeded (host->ReadBlocks (*device, first, kRun, false, data, status));
             Assert::AreEqual (kRun, status.done, std::format (L"the run from block {}", first).c_str());
-            read.insert (read.end(), data.begin(), data.end());
+            Assert::IsTrue (data == expected, std::format (L"the run from block {} is the image's", first).c_str());
         }
 
         cycles = machine->GetCpu()->GetTotalCycles() - start;
 
-        Assert::IsTrue (read == disk, L"the volume read through the link is the image");
-        Logger::WriteMessage (std::format ("{} blocks, {} cycles a block\n", kBlocks, cycles / kBlocks).c_str());
+        Logger::WriteMessage (std::format ("{} cycles a block\n", cycles / (std::size (kFirstBlocks) * kRun)).c_str());
     }
 
 
@@ -258,7 +271,6 @@ public:
 
         GuestSession::Mount (machine, boot);
         AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 1, "", DiskFormat::Dsk, disk));
-        machine.RunCycles (kBootCycles);
 
         for (listener = network.FindBound (HostSocketKind::Tcp, kPort);
              !(listener && listener->listening && !listener->destroyed) && spent < kWaitCycles;

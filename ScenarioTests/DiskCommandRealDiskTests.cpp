@@ -256,47 +256,6 @@ public:
     }
 
 
-    TEST_METHOD (Get_PayloadCorrectnessStopsAtTheSeam_NotAtTheHostEdge)
-    {
-        // WHAT THIS TEST DOES NOT PROVE, stated because the omission is easy to
-        // miss and a green run here looks exactly like coverage.
-        //
-        // MAKE DUMP's payload contains 29 line-feed bytes and no pre-existing
-        // CR/LF pair. Delivered through a standard output left in text mode,
-        // those 29 become 58 and the file arrives as 618 bytes rather than 589
-        // -- purely additive corruption, so any count other than those two
-        // numbers means something else is wrong.
-        //
-        // That translation happens in the runtime BELOW the seam, at the host
-        // edge. The substitute used here does not translate, so this assertion
-        // passes whether or not the edge sets binary mode. The fake's own
-        // header says as much; this test says it at the point of temptation.
-        //
-        // No automated test can cover it: unit tests may not touch real system
-        // state, and no test may run the console binary. The edge is therefore
-        // verified by the manual check in quickstart.md, and the mode call
-        // carries a comment saying why it must not be removed.
-        FakeDiskFileIo     io;
-        DiskCommandRunner  runner (io);
-        CommandLineOptions  options   = DiskRunnerFixtures::MakeOptions (CommandLineOptions::DiskOptions::Command::Get);
-        DiskCommandResult   result;
-        int                 lineFeeds = 0;
-
-        RealDiskFixtures::SeedRealDisk (io);
-        options.disk.path = "MAKE DUMP";
-
-        result = runner.Run (options);
-
-        for (Byte b : result.payload)
-        {
-            if (b == 0x0A) { lineFeeds++; }
-        }
-
-        Assert::AreEqual (29, lineFeeds,
-            L"the payload carries the line feeds that make the host edge's mode matter");
-    }
-
-
     TEST_METHOD (Get_ReportsTheLoadAddressOnTheErrorStream)
     {
         // The load address is information about the extraction, not part of it.

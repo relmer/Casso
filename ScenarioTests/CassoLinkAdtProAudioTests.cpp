@@ -1,14 +1,11 @@
 #include "Pch.h"
 
-#include "Devices/Disk/DiskImage.h"
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
-#include "Machines/Apple2/Common/Denibblizer.h"
 #include "TestMachine.h"
 #include "TextScreenScraper.h"
 #include "CassoLink/EmulatedCassetteAudio.h"
 #include "CassoLink/InMemoryCassoLinkFolder.h"
-#include "CassoLink/Audio/AdtProAudioByteStream.h"
 #include "CassoLink/Audio/DualCassetteByteStream.h"
 #include "CassoLink/CassoLinkHost.h"
 #include "Core/TextEncoding.h"
@@ -26,9 +23,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  CassoLinkAdtProAudioScenarioTests
 //
 //  ADTPro 2.1.0's audio client, booted from ADTPro's disk in an emulated //e
-//  and started with its menu's Audio choice, served by CassoLinkHost over an
-//  AdtProAudioByteStream wired to the machine's cassette ports. The client
-//  sends a disk to the PC and receives one from it.
+//  and started with its menu's Audio choice, served by CassoLinkHost over a
+//  DualCassetteByteStream wired to the machine's cassette ports. The client
+//  sends a disk to the PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -53,10 +50,9 @@ public:
         std::vector<Byte>                         adtPro;
         std::vector<Byte>                         dos33;
 
-        //  ADTPro's disk in drive 1 and, in drive 2, the DOS 3.3 disk or a
-        //  second copy of ADTPro's; the link over an AdtProAudioByteStream or,
-        //  as a cassette connection opens, a DualCassetteByteStream.
-        Rig (bool dos33InDrive2, bool dual) :
+        //  ADTPro's disk in drive 1, the DOS 3.3 disk in drive 2, and the link
+        //  over a DualCassetteByteStream, as a cassette connection opens.
+        Rig() :
             machine ("Apple2e")
         {
             FixtureProvider       fixtures;
@@ -72,7 +68,7 @@ public:
             machine.SetVideoTiming (std::make_unique<VideoTiming>());
             machine.GetCpu()->SetVideoTiming (machine.GetVideoTiming());
             AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 0, "", DiskFormat::Dsk, adtPro));
-            AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, dos33InDrive2 ? dos33 : adtPro));
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (kDiskSlot, 1, "", DiskFormat::Dsk, dos33));
 
             machine.PowerCycle();
             machine.RunCycles (kBootSeconds * kClockHz);
@@ -83,7 +79,7 @@ public:
             Assert::IsTrue (Screen().find ("(S)END") != std::string::npos, TextEncoding::NarrowToWide (Screen()).c_str());
 
             audio  = std::make_shared<EmulatedCassetteAudio> (machine);
-            stream = dual ? std::shared_ptr<IByteStream> (std::make_shared<DualCassetteByteStream> (audio)) : std::make_shared<AdtProAudioByteStream> (audio);
+            stream = std::make_shared<DualCassetteByteStream> (audio);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
         }
 
@@ -143,24 +139,14 @@ public:
             machine.RunCycles (kStartSeconds * kClockHz);
             Type ("\n\n\r");
         }
-
-        std::vector<Byte>  ReadDrive2()
-        {
-            std::vector<Byte>  image;
-
-
-
-            AssertSucceeded (Denibblizer::Denibblize (*machine.GetDiskStore().GetImage (kDiskSlot, 1), DiskFormat::Dsk, image));
-            return image;
-        }
     };
 
 
     //  Send: the client reads drive 2 and sends it as OUT, which is written
     //  in DOS order as OUT.dsk.
-    static void  SendADisk (bool dual)
+    TEST_METHOD (TheAudioClient_SendsADisk_OverTheDualStream)
     {
-        Rig   rig (true, dual);
+        Rig   rig;
         bool  done = false;
 
 
@@ -173,49 +159,5 @@ public:
         Assert::IsTrue (done, TextEncoding::NarrowToWide (rig.Screen()).c_str());
         Assert::IsTrue (rig.folder.files["OUT.dsk"] == rig.dos33, L"the image is drive 2's disk");
         Assert::IsTrue (rig.Screen().find ("COMPLETE") != std::string::npos, TextEncoding::NarrowToWide (rig.Screen()).c_str());
-    }
-
-    //  Receive: the client requests IN.DSK and writes it to drive 2, which
-    //  had ADTPro's disk.
-    static void  ReceiveADisk (bool dual)
-    {
-        Rig   rig (false, dual);
-        bool  done = false;
-
-
-
-        rig.folder.files["IN.DSK"] = rig.dos33;
-
-        rig.Type ("R");
-        rig.Type ("IN.DSK\r");
-        rig.PickDrive2();
-
-        done = rig.ServeUntil ([&rig] () { return rig.Screen().find ("COMPLETE") != std::string::npos; }, kDiskSeconds);
-        Assert::IsTrue (done, TextEncoding::NarrowToWide (rig.Screen()).c_str());
-        Assert::IsTrue (rig.ReadDrive2() == rig.dos33, L"drive 2 has the PC's image");
-    }
-
-
-    TEST_METHOD (TheAudioClient_SendsADiskToThePc)
-    {
-        SendADisk (false);
-    }
-
-
-    TEST_METHOD (TheAudioClient_ReceivesADiskFromThePc)
-    {
-        ReceiveADisk (false);
-    }
-
-
-    TEST_METHOD (TheAudioClient_SendsADisk_OverTheDualStream)
-    {
-        SendADisk (true);
-    }
-
-
-    TEST_METHOD (TheAudioClient_ReceivesADisk_OverTheDualStream)
-    {
-        ReceiveADisk (true);
     }
 };

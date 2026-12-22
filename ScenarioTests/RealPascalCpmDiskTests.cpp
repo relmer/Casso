@@ -3,6 +3,7 @@
 #include "EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
 #include "GuestSession.h"
+#include "GuestWait.h"
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "AssetBootstrap.h"
@@ -135,7 +136,8 @@ public:
             return;
         }
 
-        GuestSession::MountAndBoot (machine, sectors);
+        GuestSession::Mount (machine, sectors);
+        GuestWait::RunUntilText (machine, "FILE SYSTEM.APPLE", GuestSession::kBootCycles, L"the loader's message");
         GuestSession::CollectRows (machine, rows);
 
         std::string  screen;
@@ -226,7 +228,8 @@ public:
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
 
-        GuestSession::MountAndBoot (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestSession::Mount (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestWait::RunUntilText (machine, kMessage, GuestSession::kBootCycles, L"the stand-in for SYSTEM.APPLE");
         GuestSession::CollectRows (machine, rows);
 
         Assert::IsTrue (std::any_of (rows.begin(), rows.end(), [&kMessage] (const std::string & row) { return row.find (kMessage) != std::string::npos; }), L"The stand-in ran");
@@ -275,7 +278,8 @@ public:
 
         Assert::AreEqual (DiskCommandResult::kClean, result.exitStatus, TextEncoding::NarrowToWide (result.diagnostics).c_str());
 
-        GuestSession::MountAndBoot (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestSession::Mount (machine, io.files["C:\\disks\\boot.dsk"]);
+        GuestWait::RunUntilText (machine, "Command:", GuestSession::kBootCycles, L"the Pascal command line");
         GuestSession::CollectRows (machine, rows);
 
         for (const std::string & row : rows)
@@ -286,14 +290,18 @@ public:
         Logger::WriteMessage (screen.c_str());
         Assert::IsTrue (screen.find ("Command:") != std::string::npos, TextEncoding::NarrowToWide (screen).c_str());
 
-        KeystrokeInjector::InjectLine (machine, "FE:", 40000000);
-        rows.clear();
-        GuestSession::CollectRows (machine, rows);
-
         AssertSucceeded (VolumeImage::Load (io.files["C:\\disks\\boot.dsk"], "boot.dsk", sectors, report));
         AssertSucceeded (PascalVolume (sectors).Enumerate (listing));
 
         NativeListing::FormatPascal (listing, lines);
+
+        //  The list's last line is its totals.
+        KeystrokeInjector::InjectString (machine, "F");
+        GuestWait::RunUntilText (machine, "Filer:", GuestSession::kBootCycles, L"the Filer's command line");
+        KeystrokeInjector::InjectString (machine, "E:\r");
+        GuestWait::RunUntilText (machine, lines.back(), GuestSession::kBootCycles, L"the end of the Extended list");
+        rows.clear();
+        GuestSession::CollectRows (machine, rows);
 
         for (const std::string & line : lines)
         {

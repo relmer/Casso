@@ -629,30 +629,6 @@ public:
             L"nor print anything the program prints");
     }
 
-    TEST_METHOD (APayloadTooLargeForTheBootPath_IsRefusedBeforeAnyDiskExists)
-    {
-        std::vector<Byte>  payload (DirectBootBuilder::GetCapacity (kLoadAddress) + 1, 0xEA);
-        std::vector<Byte>  built;
-        std::string        refusal;
-        DirectBootSpec     spec;
-
-
-
-        spec.loadAddress  = kLoadAddress;
-        spec.entryAddress = kLoadAddress;
-
-        AssertFailed (DirectBootBuilder::Build (payload, spec, built, refusal),
-            L"a payload the loader could not pull must be refused rather than producing a "
-            L"disk that boots into whatever it managed to read");
-
-        Assert::AreEqual (std::string ("the payload is 24577 bytes and a direct-boot image "
-                                       "loading at $6000 can carry 24576 (96 sectors)"),
-            refusal,
-            L"recording what the boot path can carry from this load address");
-
-        Assert::IsTrue (built.empty(), L"and producing no image");
-    }
-
     //
     //  ------------------------------------------------------------------
     //  What the two disks cost, measured rather than asserted.

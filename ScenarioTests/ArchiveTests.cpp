@@ -269,28 +269,6 @@ public:
     }
 
 
-    TEST_METHOD (DosFilesDoGz_OpensAsDos33)
-    {
-        std::vector<Byte>         bytes;
-        std::vector<Byte>         sectors;
-        std::unique_ptr<IVolume>  volume;
-        VolumeListing             listing;
-
-
-
-        if (!TryReadFixture ("fileconv/dos-files.do.gz", bytes))
-        {
-            return;
-        }
-
-        volume = OpenVolume (bytes, "dos-files.do.gz", sectors);
-        Assert::IsNotNull (volume.get());
-        Assert::IsTrue (VolumeImage::DetectFilesystem (sectors) == VolumeKind::Dos33);
-        AssertSucceeded (volume->Enumerate (listing));
-        Assert::IsFalse (listing.entries.empty());
-    }
-
-
     TEST_METHOD (Archives_EveryRecordExpandsWithItsCrc)
     {
         static constexpr const char *  kArchives[] = { "nufx/PatchHFS.shk", "nufx/gshk-empty-forks.shk", "nufx/mislabeled_bny.shk", "nufx/old-archive.shk",

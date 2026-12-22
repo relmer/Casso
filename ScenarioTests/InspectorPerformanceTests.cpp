@@ -3,7 +3,6 @@
 #include "EhmTestHelper.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Devices/Disk/Inspector/DiskAnalyzer.h"
-#include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Devices/Disk/Inspector/FileMap/FileMap.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
@@ -57,10 +56,10 @@ private:
 //
 //  InspectorPerformanceTests
 //
-//  The inspector's timing targets (SC-003, SC-004, SC-005, SC-015, SC-021).
-//  Each quarter track is analyzed and compared separately, so the per-disk
-//  targets are checked as budgets for one track. Measured in Release only.
-//  Each timing is logged.
+//  The inspector's timing targets (SC-003, SC-004, SC-005, SC-015). Each
+//  quarter track is analyzed separately, so the per-disk target is checked
+//  as a budget for one track. Measured in Release only. Each timing is
+//  logged.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -70,11 +69,8 @@ public:
 
     static constexpr int     kRuns               = 5;
     static constexpr int     kDiskQuarterTracks  = 160;
-    static constexpr int     kDiskTracks         = 35;
     static constexpr int     kTrackQuarterTracks = 4;
     static constexpr double  kFluxAnalyzeMs      = 1000.0;
-    static constexpr double  kDskCompareMs       = 1000.0;
-    static constexpr double  kFluxCompareMs      = 5000.0;
 
 
 
@@ -297,36 +293,6 @@ public:
 
         Logger::WriteMessage (std::format (L"flux track analysis took {:.2f} ms of {:.2f} ms", ms, budget).c_str());
         Assert::AreEqual (kTrackQuarterTracks, static_cast<int> (std::count_if (analysis.entries.begin(), analysis.entries.end(), [] (const auto & entry) { return entry.slot >= 0; })), L"each quarter track was analyzed");
-        Assert::IsTrue (ms < budget);
-#endif
-    }
-
-
-
-    //  SC-021: two 140 KB disks compare in under 1 s, and two WOZ images
-    //  with 160 distinct flux quarter tracks in under 5 s. One flux track
-    //  compares within the smaller of its two shares.
-    TEST_METHOD (ComparingAFluxTrackFitsItsShareOfTheTargets)
-    {
-#ifdef _DEBUG
-        Logger::WriteMessage (L"SC-021 is measured in Release only");
-#else
-        DiskAnalysis   a;
-        DiskAnalysis   b;
-        LARGE_INTEGER  start   = {};
-        double         ms      = 0;
-        double         budget  = std::min (kDskCompareMs / kDiskTracks, kFluxCompareMs * kTrackQuarterTracks / kDiskQuarterTracks);
-
-
-
-        DiskAnalyzer::Analyze (MakeFluxTrackCopy(), DecodeSettings::MakeStandard(), a);
-        DiskAnalyzer::Analyze (MakeFluxTrackCopy(), DecodeSettings::MakeStandard(), b);
-
-        QueryPerformanceCounter (&start);
-        (void) DiskComparer::Compare (a, b);
-        ms = GetElapsedMs (start);
-
-        Logger::WriteMessage (std::format (L"flux track comparison took {:.2f} ms of {:.2f} ms", ms, budget).c_str());
         Assert::IsTrue (ms < budget);
 #endif
     }

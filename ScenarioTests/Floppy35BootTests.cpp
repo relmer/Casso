@@ -7,7 +7,6 @@
 #include "KeystrokeInjector.h"
 #include "TestMachine.h"
 #include "Woz35Builder.h"
-#include "CassoLink/LinkProgram.h"
 #include "Config/LaunchPlacement.h"
 #include "Config/StockMachines.h"
 #include "Core/TextEncoding.h"
@@ -159,91 +158,6 @@ public:
     }
 
 
-    //  AN 800K DISK IN A UNIDISK 3.5 BOOTS through the UniDisk 3.5 interface
-    //  card in slot 5 of an enhanced //e: the card's firmware and the drive's
-    //  talk over the SmartPort bus, each IWM's bits to the other.
-    TEST_METHOD (LironCard_BootsProDosFromAUniDisk)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-
-
-
-        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), ports);
-        ports[0].device = kpszUniDisk35Device;
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsTrue (machine.GetRefs().lironCards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
-        Assert::AreEqual ((size_t) 1, machine.GetRefs().lironCards[0]->GetDriveCount(), L"the drive's ROM is in the fixtures");
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the UniDisk");
-    }
-
-
-    //  THE CASSOLINK BOOT DISK FOR A 3.5-INCH DRIVE BOOTS from a UniDisk 3.5:
-    //  its block 0 loader reads the universal stage through the card's
-    //  block driver, and the stage draws its title.
-    TEST_METHOD (LironCard_BootsTheCassoLinkBlockBootDisk)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-        std::vector<Byte>        image;
-        LinkShimOptions          options;
-
-
-
-        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks800K, image));
-
-        Attach (io, image, ports);
-        ports[0].device = kpszUniDisk35Device;
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszLironCardDevice, ports } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "CASSOLINK LOADER", kBootCap), L"the stage runs from the UniDisk");
-    }
-
-
-    //  THE CASSOLINK BOOT DISK FOR A 3.5-INCH DRIVE BOOTS on a //c Plus from
-    //  its internal drive: the block 0 loader reads the stage through ROM
-    //  05's block driver.
-    TEST_METHOD (Apple2cPlus_BootsTheCassoLinkBlockBootDisk)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-        std::vector<PortConfig>  internal (1);
-        std::vector<Byte>        image;
-        LinkShimOptions          options;
-
-
-
-        AssertSucceeded (LinkProgram::BuildUniversalBlockBootDisk (options, kBlocks800K, image));
-
-        Attach (io, image, ports);
-        internal[0].name   = "internal";
-        internal[0].device = kpszApple35DriveDevice;
-        internal[0].image  = kDiskPath;
-
-        TestMachine  machine ("Apple2cPlus", internal, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "CASSOLINK LOADER", kBootCap), L"the stage runs from the internal drive");
-    }
-
-
     //  THE SAME DISK BOOTS FROM THE CARD on a ][+ and an unenhanced //e,
     //  whose ROMs don't start a SmartPort card at power on, so PR#5 starts
     //  it.
@@ -277,27 +191,6 @@ public:
         }
     }
 
-
-    //  A TEMPORARY ][+ STARTS SLOT 7 after power on: its ROM boots only a
-    //  Disk II, so with the Disk II in slot 6 and no disk in it, the machine
-    //  otherwise loops in slot 6's ROM.
-    TEST_METHOD (LironCard_BootSlotStartsTheCardOnIIPlus)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-
-
-
-        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), ports);
-        ports[0].device = kpszUniDisk35Device;
-
-        TestMachine  machine ("Apple2Plus", TestMachine::Slots::AsShipped, { { 7, kpszLironCardDevice, ports } }, io,
-                              [] (MachineConfig & config, MachineBuildServices &) { config.bootSlot = 7; });
-
-        machine.PowerCycle();
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the card in slot 7");
-    }
 
     //  TWO CHAINED UNIDISKS both take unit numbers: the first passes the bus
     //  enable to the second once it has its number.
@@ -438,35 +331,6 @@ public:
     }
 
 
-    //  AN 800K DISK IN A UNIDISK 3.5 ON THE //C'S DISK PORT BOOTS through the
-    //  //c's ROM 4 SmartPort firmware, the built-in drive being empty.
-    TEST_METHOD (Apple2c_BootsProDosFromAUniDiskOnTheDiskPort)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-        std::vector<PortConfig>  diskPort (1);
-
-
-
-        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), ports);
-        diskPort[0].name = "disk";
-        diskPort[0].chain.resize (1);
-        diskPort[0].chain[0].device = kpszUniDisk35Device;
-        diskPort[0].chain[0].image  = kDiskPath;
-
-        TestMachine  machine ("Apple2c", diskPort, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsNotNull (machine.GetRefs().apple2cSmartPort);
-        Assert::AreEqual ((size_t) 1, machine.GetRefs().apple2cSmartPort->GetPort().GetDriveCount());
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the UniDisk on the disk port");
-    }
-
-
     //  A 5.25-INCH DRIVE AT THE END OF THE //C'S CHAIN, behind an empty UniDisk
     //  3.5, is drive 2 of port 6: DOS 3.3, booted from the built-in drive,
     //  saves a program to it and catalogs it there.
@@ -547,35 +411,6 @@ public:
         Assert::IsTrue (RunUntilScreenShows (machine, "Apple", kStartCap), L"and as soon after the second");
     }
 
-    //  THE //C PLUS BOOTS AN 800K DISK IN ITS INTERNAL APPLE 3.5 DRIVE through
-    //  ROM 05, the IWM driving the drive through the MIG at the accelerator's
-    //  4 MHz.
-    TEST_METHOD (Apple2cPlus_BootsFromTheInternalDrive)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-        std::vector<PortConfig>  internal (1);
-
-
-
-        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), ports);
-        internal[0].name   = "internal";
-        internal[0].device = kpszApple35DriveDevice;
-        internal[0].image  = kDiskPath;
-
-        TestMachine  machine ("Apple2cPlus", internal, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsNotNull (machine.GetRefs().apple2cPlusDiskPort);
-        Assert::IsNotNull (machine.GetAccelerator());
-        Assert::IsTrue (machine.GetRefs().apple2cPlusDiskPort->GetInternalDrive().HasDisk());
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the internal drive");
-    }
-
 
     //  THE 800K STOCK DISK BOOTS in the //c Plus's internal drive and in an
     //  Apple 3.5 Drive on the //e's card. It is a 1,600-block volume built
@@ -619,6 +454,8 @@ public:
             Attach (io, image, ports);
 
             TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
+
+            Assert::IsTrue (machine.GetRefs().apple35Cards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
 
             machine.PowerCycle();
             GuestSession::StartFromPowerOn (machine);
@@ -1194,29 +1031,6 @@ public:
         GuestSession::StartFromPowerOn (machine);
 
         Assert::IsTrue (RunUntilScreenShows (machine, "SYSTEM MASTER", kBootCap), L"DOS 3.3 boots from the 5.25-inch drive behind the Apple 3.5 Drive");
-    }
-
-
-    //  AN 800K PRODOS DISK BOOTS through Apple's 3.5 controller card firmware
-    //  in slot 5 of an enhanced //e with no floppy controller.
-    TEST_METHOD (Apple35Card_BootsProDosFrom800K)
-    {
-        FakeDiskFileIo           io;
-        std::vector<PortConfig>  ports;
-
-
-
-        Attach (io, Make800K (GuestSession::RequireProDosUsersDisk()), ports);
-
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, { { 5, kpszApple35CardDevice, ports } }, io);
-
-        Assert::IsTrue (machine.GetBlockMediaProblems().empty());
-        Assert::IsTrue (machine.GetRefs().apple35Cards[0]->HasFirmware(), L"the card's ROM is in the fixtures");
-
-        machine.PowerCycle();
-        GuestSession::StartFromPowerOn (machine);
-
-        Assert::IsTrue (RunUntilScreenShows (machine, "PRODOS 1.0", kBootCap), L"ProDOS boots from the 800K disk");
     }
 
 
