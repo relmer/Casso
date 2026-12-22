@@ -263,7 +263,7 @@ public:
 
         for (int frame = 0; frame < kFrames; frame++)
         {
-            publisher.Publish (machine.GetRefs().diskController, source);
+            publisher.Publish ({ machine.GetRefs().diskController }, source);
         }
 
         publishMs = GetElapsedMs (start) / kFrames;
