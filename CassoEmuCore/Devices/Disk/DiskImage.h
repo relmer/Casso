@@ -328,7 +328,7 @@ public:
     HRESULT          LoadState           (StateReader & reader) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('D', 'I', 'S', 'K');
-    static constexpr uint16_t  kStateVersion       = 4;
+    static constexpr uint16_t  kStateVersion       = 5;
     static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
     static constexpr uint32_t  kMaxStateTrackSize  = 0x100000;
 
