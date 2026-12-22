@@ -217,6 +217,7 @@ public:
         if (delta.isReset || isCut || prepended > 0 || dropped > 0)
         {
             m_isFullBuildDue = true;
+            ForgetVerdicts (0);
         }
 
         if (delta.isReset)
@@ -261,7 +262,7 @@ public:
     }
 
     //  A filter or the sort changed.
-    void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; }
+    void  MarkDirty () { m_isDirty = true; m_isFullBuildDue = true; ForgetVerdicts (0); }
 
     //  The time and the cycle compare; a pane's other columns as it says.
     Kind  GetFilterKind (size_t column) const override
@@ -405,6 +406,7 @@ public:
 
         m_valueFilters.clear();
         m_compareFilters.clear();
+        ForgetVerdicts (0);
 
         while (start < text.size())
         {
@@ -978,6 +980,20 @@ private:
             return true;
         }
 
+        //  A row's cells are made once per set of filters: the verdict is
+        //  cached until the filters or the rows around it change.
+        if (index < m_verdicts.size() && m_verdicts[index] != Verdict::Unknown)
+        {
+            return m_verdicts[index] == Verdict::Shown;
+        }
+
+        if (m_verdicts.size() <= index)
+        {
+            m_verdicts.resize (index + 1, Verdict::Unknown);
+        }
+
+        m_verdicts[index] = Verdict::Hidden;
+
         MakeRowCells ((int) index, cells);
 
         for (const auto & [column, checked] : m_valueFilters)
@@ -998,7 +1014,18 @@ private:
             }
         }
 
+        m_verdicts[index] = Verdict::Shown;
+
         return true;
+    }
+
+    //  The verdicts from the row at `from` on are made again.
+    void  ForgetVerdicts (size_t from)
+    {
+        if (from < m_verdicts.size())
+        {
+            m_verdicts.resize (from);
+        }
     }
 
     static bool  IsInside (const Comparison & comparison, uint64_t number)
@@ -1028,6 +1055,8 @@ private:
         size_t                    i    = 0;
 
 
+
+        ForgetVerdicts (GetSettledCount (rows, std::min (m_viewRowCount, rows.size())));
 
         m_view.clear();
         m_buildCount++;
@@ -1069,6 +1098,8 @@ private:
 
 
 
+        ForgetVerdicts (from);
+
         while (!m_view.empty() && m_view.back() != kTopRow && (size_t) m_view.back() >= from)
         {
             removed.insert (removed.begin(), m_view.back());
@@ -1104,6 +1135,8 @@ private:
         bool                      isMoved = std::ranges::any_of (m_view, [from] (int index) { return index != kTopRow && (size_t) index >= from; });
 
 
+
+        ForgetVerdicts (from);
 
         if (isMoved)
         {
@@ -1307,6 +1340,12 @@ private:
     bool                     m_isDirty          = true;
     bool                     m_isSelectionTaken = false;
     bool                     m_isFullBuildDue   = true;
+
+    //  Whether each row passes the column filters, for the rows looked at
+    //  since the filters or the rows before them last changed.
+    enum class Verdict : uint8_t { Unknown, Shown, Hidden };
+
+    mutable std::vector<Verdict>  m_verdicts;
 
     //  The column filters: each column's checked values, and its comparison.
     std::map<size_t, std::set<std::wstring>>  m_valueFilters;

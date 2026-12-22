@@ -256,6 +256,47 @@ namespace EventLogPaneTests
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
         }
 
+        //  A column filter's rows stay right as rows arrive, as the machine
+        //  moves behind live, and when the filter changes.
+        TEST_METHOD (AColumnFilterFollowsNewRowsAndThePosition)
+        {
+            DxuiListView       list;
+            DiskLogPane        pane (&list, [] (const DebugLogRequest &) {});
+            IEventLogFilter  & filter = pane;
+            DiskLogDelta       delta;
+            DiskLogDelta       more;
+
+
+
+            pane.Configure();
+
+            delta.isReset   = true;
+            delta.isAtStart = true;
+            delta.newer     = { MakeDiskRow (10, Disk2EventType::DataRead,          17, 5),
+                                MakeDiskRow (20, Disk2EventType::DataChecksumError, 17, 6),
+                                MakeDiskRow (30, Disk2EventType::DataRead,          18, 0) };
+
+            pane.Apply (delta);
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Error");
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the start row and the error");
+
+            more.newer = { MakeDiskRow (40, Disk2EventType::DataChecksumError, 18, 1), MakeDiskRow (50, Disk2EventType::DataRead, 18, 2) };
+            pane.Apply (more);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 3, pane.GetView().size(), L"and the new error");
+
+            pane.SetShownBefore (40);
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"behind live, the error before the position");
+
+            pane.SetShownBefore (UINT64_MAX);
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Error");
+            filter.ToggleValue (DiskLogPane::kSeverity, L"Info");
+            pane.Refresh();
+            Assert::AreEqual ((size_t) 4, pane.GetView().size(), L"the other value's rows after the filter changes");
+        }
+
         //  The filters are saved with the options and read back the same, a
         //  value with the separators in it among them; options without them
         //  leave no filter.
