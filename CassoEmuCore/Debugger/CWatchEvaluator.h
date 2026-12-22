@@ -73,6 +73,7 @@ public:
 private:
     static constexpr int       kMaxDepth    = 3;
     static constexpr uint32_t  kMaxElements = 64;
+    static constexpr uint32_t  kValueBits   = 64;
     static constexpr int       kBitsPerByte = 8;
 
     bool         TryDeref           (CValue & value, std::string & error);

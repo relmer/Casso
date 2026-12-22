@@ -280,7 +280,9 @@ bool CWatchEvaluator::TryMakeEdit (const CWatchRow                             &
             return false;
         }
 
-        if (value < -((int64_t) 1 << (row.bitSize - 1)) || value >= ((int64_t) 1 << row.bitSize))
+        //  Every value fits in a field as wide as the value, and a shift by
+        //  that width is not defined.
+        if (row.bitSize < kValueBits && (value < -((int64_t) 1 << (row.bitSize - 1)) || value >= ((int64_t) 1 << row.bitSize)))
         {
             error = std::format ("{} doesn't fit in {} bits.", value, row.bitSize);
             return false;
