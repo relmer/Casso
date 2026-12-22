@@ -178,6 +178,7 @@
     <ClCompile Include="ProDosVolumeRealDiskTests.cpp" />
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
+    <ClCompile Include="DisassemblerCorpusTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
     <ClCompile Include="EmulationPerformanceTests.cpp" />
     <ClCompile Include="IdleDevicePerformanceTests.cpp" />

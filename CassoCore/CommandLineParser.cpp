@@ -22,6 +22,7 @@ static constexpr CommandLineParser::SubcommandName  s_kSubcommands[] =
     { "run",    CommandLineOptions::Subcommand::Run    },
     { "disk",   CommandLineOptions::Subcommand::Disk   },
     { "basic",  CommandLineOptions::Subcommand::Basic  },
+    { "disasm", CommandLineOptions::Subcommand::Disasm },
 };
 
 
@@ -643,7 +644,8 @@ int CommandLineParser::GetExitCodeForRefusal (CommandLineOptions::Subcommand mod
 {
     bool  startedNothing = mode == CommandLineOptions::Subcommand::Run  ||
                            mode == CommandLineOptions::Subcommand::Disk ||
-                           mode == CommandLineOptions::Subcommand::Basic;
+                           mode == CommandLineOptions::Subcommand::Basic ||
+                           mode == CommandLineOptions::Subcommand::Disasm;
 
 
 
@@ -4358,6 +4360,10 @@ CommandLineOptions CommandLineParser::Parse (int argc, char * argv[], const File
     else if (named == CommandLineOptions::Subcommand::Basic)
     {
         ParseBasicOptions (argc, argv, 2, options);
+    }
+    else if (named == CommandLineOptions::Subcommand::Disasm)
+    {
+        ParseDisasmOptions (argc, argv, 2, options);
     }
 
 Error:

@@ -778,6 +778,9 @@
     <ClCompile Include="FileTypes\IigsFormats.cpp" />
     <ClCompile Include="FileTypes\OmfFile.cpp" />
     <ClCompile Include="FileTypes\CodeTracer.cpp" />
+    <ClCompile Include="FileTypes\CodeWalk6502.cpp" />
+    <ClCompile Include="FileTypes\ExecutionTrace.cpp" />
+    <ClCompile Include="FileTypes\SourceDisassembler.cpp" />
     <ClCompile Include="FileTypes\Listing6502.cpp" />
     <ClCompile Include="FileTypes\ListingData.cpp" />
     <ClCompile Include="FileTypes\OmfListing.cpp" />
@@ -1183,6 +1186,8 @@
     <ClCompile Include="Seams\Win32DiskFileIo.cpp" />
     <ClCompile Include="Cli\DiskCommand.cpp" />
     <ClCompile Include="Cli\BasicCommand.cpp" />
+    <ClCompile Include="Cli\DisasmCommand.cpp" />
+    <ClCompile Include="Cli\DisasmCommandRunner.cpp" />
     <ClCompile Include="Cli\ArtifactWriter.cpp" />
     <ClCompile Include="Cli\ImageArtifactSink.cpp" />
     <ClCompile Include="Cli\As65Mode.cpp" />
@@ -2231,6 +2236,9 @@
     <ClInclude Include="FileTypes\IigsFormats.h" />
     <ClInclude Include="FileTypes\OmfFile.h" />
     <ClInclude Include="FileTypes\CodeTracer.h" />
+    <ClInclude Include="FileTypes\CodeWalk6502.h" />
+    <ClInclude Include="FileTypes\ExecutionTrace.h" />
+    <ClInclude Include="FileTypes\SourceDisassembler.h" />
     <ClInclude Include="FileTypes\Listing6502.h" />
     <ClInclude Include="FileTypes\ListingData.h" />
     <ClInclude Include="FileTypes\OmfListing.h" />
@@ -2329,6 +2337,8 @@
     <ClInclude Include="Seams\Win32DiskFileIo.h" />
     <ClInclude Include="Cli\DiskCommand.h" />
     <ClInclude Include="Cli\BasicCommand.h" />
+    <ClInclude Include="Cli\DisasmCommand.h" />
+    <ClInclude Include="Cli\DisasmCommandRunner.h" />
     <ClInclude Include="Cli\ArtifactWriter.h" />
     <ClInclude Include="Cli\ImageArtifactSink.h" />
     <ClInclude Include="Cli\As65Mode.h" />

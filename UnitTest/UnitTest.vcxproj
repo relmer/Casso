@@ -479,6 +479,9 @@
     <ClCompile Include="FileTypes\IigsFormatTests.cpp" />
     <ClCompile Include="FileTypes\OmfFileTests.cpp" />
     <ClCompile Include="FileTypes\Listing6502Tests.cpp" />
+    <ClCompile Include="FileTypes\CodeWalk6502Tests.cpp" />
+    <ClCompile Include="FileTypes\ExecutionTraceTests.cpp" />
+    <ClCompile Include="FileTypes\SourceDisassemblerTests.cpp" />
     <ClCompile Include="FileTypes\OmfListingTests.cpp" />
     <ClCompile Include="FileTypes\AddressNamesTests.cpp" />
     <ClCompile Include="FileTypes\VisiCalcSheetTests.cpp" />
@@ -728,6 +731,7 @@
     <ClCompile Include="CassoExplorer\CassoExplorerNamedControlTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicProgramTests.cpp" />
     <ClCompile Include="CassoExplorer\BasicCommandTests.cpp" />
+    <ClCompile Include="DisasmCommandTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicDetokenizerTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicTokenizerTests.cpp" />
     <ClCompile Include="CassoExplorer\IntegerBasicOracleRows.cpp" />

@@ -637,8 +637,15 @@ private:
                                       CommandLineOptions & options,
                                       bool & stop);
 
-    static void  ParseDiskOptions  (int argc, char * argv[], int argIndex, CommandLineOptions & options);
-    static void  ParseBasicOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+    static void  ParseDiskOptions   (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+    static void  ParseBasicOptions  (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+    static void  ParseDisasmOptions (int argc, char * argv[], int argIndex, CommandLineOptions & options);
+
+    //  One option of the `disasm` subcommand whose value is an address, a range
+    //  of them, or a label and its address. Each returns why the value can't
+    //  be used, or an empty string.
+    static std::string  AddDisasmRange (const std::string & value, CommandLineOptions & options);
+    static std::string  AddDisasmLabel (const std::string & value, CommandLineOptions & options);
 
     static CommandLineOptions::DiskOptions::Command  LookUpDiskCommand (const std::string & word);
 

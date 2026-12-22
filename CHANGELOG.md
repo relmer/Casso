@@ -21,6 +21,12 @@ Entries before versioning was introduced use dates only.
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
 
+#### CassoCli
+
+- Add a `disasm` command that turns a 6502 or 65C02 binary into source that
+  `as65` assembles to the same bytes. It lists the jumps it can't follow, and
+  `--trace` adds the code that ran in Casso.
+
 ### Changed
 
 #### Casso
@@ -55,6 +61,8 @@ Entries before versioning was introduced use dates only.
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
 - Stop a running search when a new search starts.
+- List the instructions before a `BIT` that skips the next instruction as code
+  in program previews, instead of as data.
 - Make thumbnails for the selected disk first, then the selected disks of
   other tabs, then the active tab's disks. Switching tabs reorders the waiting
   disks without dropping any.
