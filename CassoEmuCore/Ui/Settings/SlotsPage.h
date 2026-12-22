@@ -162,6 +162,7 @@ private:
     void                 ApplyRunningCard       (int slot, std::vector<SlotCardChoice> & choices, int & index) const;
     int                  GetRunningChange       (int slot) const;
     void                 LayoutRunningNotice    ();
+    void                 DisableSecondCards     (int slot, std::vector<SlotCardChoice> & choices) const;
     void                 PlaceAdviceTips        (IDxuiTextRenderer & text);
     void                 MeasureColumns         ();
     int                  MeasureTextPx          (const std::wstring & str) const;

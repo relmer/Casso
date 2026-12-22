@@ -12,6 +12,7 @@
 #include "Shell/Components/ShellWindow.h"
 #include "Shell/Layout/DriveLabel.h"
 #include "Devices/Floppy35/Sony35Drive.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Ui/Chrome/DriveWidget.h"
 
 
@@ -526,17 +527,16 @@ void ShellChrome::HideDriveBar()
 void ShellChrome::SetDiskIiBarCaptions (bool onBar)
 {
     std::array<DriveWidget, 2>  & widgets = m_shell.m_disks->GetDriveChrome();
-    DeskDriveModel                model   = m_shell.m_scene->IsMachineC() ? DeskDriveModel::Disk2c : DeskDriveModel::DiskII;
 
 
 
     for (int w = 0; w < (int) widgets.size(); w++)
     {
-        DeskDrive  drive = { model, 6, w, m_shell.m_disks->MachineHasBuiltInDrive() && w == 0, DiskPortChainRule::IsOffered (m_shell.m_machine.GetConfig()) };
+        DeskDrive  drive = m_shell.m_scene->GetDiskIiDrive (w);
 
         if (onBar)
         {
-            widgets[(size_t) w].SetBarCaption (DriveLabel::GetTitle (drive, false), DriveLabel::GetDetail (model, 0, 0), s_kDriveBarCaptionDip);
+            widgets[(size_t) w].SetBarCaption (DriveLabel::GetTitle (drive, false), DriveLabel::GetDetail (drive.model, 0, 0), s_kDriveBarCaptionDip);
         }
         else
         {
@@ -581,8 +581,7 @@ void ShellChrome::PlaceDriveBarWidgets()
             {
                 const DeskDrive  & drive = fan.GetDrive (c, i);
 
-                if ((drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c) &&
-                    drive.drive == w && fan.IsSlotShown (c, i) &&
+                if (DeskDrivePlan::IsMainDiskII (drive) && drive.drive == w && fan.IsSlotShown (c, i) &&
                     (i == 0 || fan.GetSlotRect (c, i).bottom <= fan.GetRowTop()))
                 {
                     slot  = fan.GetSlotRect (c, i);
@@ -704,7 +703,7 @@ bool ShellChrome::HandleDriveBarClick (POINT pt)
 
         MarkDriveBarRecent (pt);
 
-        if (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+        if (DeskDrivePlan::IsMainDiskII (drive))
         {
             m_shell.m_disks->Eject (6, drive.drive);
             m_shell.m_disks->BrowseForDisk (drive.drive);
@@ -848,13 +847,14 @@ bool ShellChrome::SyncDriveBarViews()
 
 
 
-            view.diskII = drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c;
+            view.diskII = DeskDrivePlan::IsMainDiskII (drive);
             view.title  = DriveLabel::GetTitle  (drive, kinds[drive.model] > 1);
             view.detail = DriveLabel::GetDetail (drive.model, m_shell.m_scene->GetDriveDiskBlocks (drive), m_shell.m_scene->GetDriveCapacityBlocks (drive));
 
             if (!view.diskII)
             {
-                Sony35Drive  * sony = m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
+                Sony35Drive      * sony = DeskDrivePlan::IsDiskII (drive.model) ? nullptr : m_shell.m_machine.GetStorage().FindFloppy35 (drive.slot, drive.drive);
+                Disk2Controller  * card = DeskDrivePlan::IsDiskII (drive.model) ? m_shell.m_machine.GetStorage().FindDiskController (drive.slot) : nullptr;
 
                 path      = m_shell.m_scene->GetDriveImagePath (drive);
                 view.name = path.empty() ? std::wstring() : fs::path (path).filename().wstring();
@@ -864,6 +864,11 @@ bool ShellChrome::SyncDriveBarViews()
                 if (sony != nullptr)
                 {
                     view.head = (float) sony->GetTrack() / (float) kSonyMaxTrack;
+                }
+
+                if (card != nullptr)
+                {
+                    view.head = DriveWidget::GetHeadFraction (card->GetDrive (drive.drive).GetEngine().GetCurrentTrack());
                 }
 
                 // The fade after the drive goes quiet runs from the last frame it was busy.

@@ -240,14 +240,14 @@ Byte MachineRunner::FinishStep()
         CatchUpCards();
     }
 
-    if (refs.diskController != nullptr)
+    for (Disk2Controller * controller : refs.diskControllers)
     {
-        refs.diskController->Tick (cycles);
+        controller->Tick (cycles);
     }
 
-    if (refs.mockingboard != nullptr)
+    for (MockingboardCard * mockingboard : refs.mockingboards)
     {
-        refs.mockingboard->Tick (cycles);
+        mockingboard->Tick (cycles);
     }
 
     for (Acia6551 * acia : refs.serialChips)

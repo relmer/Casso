@@ -131,7 +131,8 @@ void CpuCommandDispatcher::Dispatch (const EmulatorCommand & cmd, const CpuComma
 
         case IDM_DISK_WP1:
         case IDM_DISK_WP2:
-            hr = targets.disks.ToggleImageWriteProtect ((cmd.id == IDM_DISK_WP1) ? 0 : 1);
+            // The payload is a second Disk II card's slot, empty for slot 6.
+            hr = targets.disks.ToggleImageWriteProtect (cmd.payload.empty() ? 6 : std::atoi (cmd.payload.c_str()), (cmd.id == IDM_DISK_WP1) ? 0 : 1);
             IGNORE_RETURN_VALUE (hr, S_OK);
             break;
 

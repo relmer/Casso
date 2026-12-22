@@ -515,20 +515,56 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::FindDiskController
+//
+//  The main card is slot 6's, or the first one on a machine with none in
+//  slot 6, and its drives are bay 6 of the store. A second card's drives are
+//  the bay of its slot, which is never 6.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+Disk2Controller * MachineStorage::FindDiskController (int slot) const
+{
+    const MachineRefs  & refs  = m_parts.refs;
+    Disk2Controller    * found = nullptr;
+
+
+
+    if (slot == kMainBay)
+    {
+        return refs.diskController;
+    }
+
+    for (Disk2Controller * controller : refs.diskControllers)
+    {
+        if (controller != refs.diskController && controller->GetSlot() == slot)
+        {
+            found = controller;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::ConnectDiskToController
 //
-//  A null image, on an eject, selects the drive's empty disk. Only slot 6
-//  has a controller in the machine's references.
+//  A null image, on an eject, selects the drive's empty disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::ConnectDiskToController (int slot, int drive)
 {
-    Disk2Controller  * controller = m_parts.refs.diskController;
+    Disk2Controller  * controller = FindDiskController (slot);
 
 
 
-    if (slot != kDiskControllerSlot || controller == nullptr)
+    if (controller == nullptr)
     {
         return;
     }
@@ -537,7 +573,7 @@ void MachineStorage::ConnectDiskToController (int slot, int drive)
 
     if (drive == 0)
     {
-        MatchDisk2Rom();
+        MatchDisk2Rom (slot);
     }
 }
 
@@ -549,20 +585,24 @@ void MachineStorage::ConnectDiskToController (int slot, int drive)
 //
 //  MachineStorage::BindDiskDrives
 //
-//  Each drive of the Disk II the refs have reads the disk in its bay, or its
-//  empty disk when the bay is empty.
+//  Each drive of each Disk II card reads the disk in its bay, or its empty
+//  disk when the bay is empty.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineStorage::BindDiskDrives()
 {
+    int  slot  = 0;
     int  drive = 0;
 
 
 
-    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+    for (slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        ConnectDiskToController (kDiskControllerSlot, drive);
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            ConnectDiskToController (slot, drive);
+        }
     }
 }
 
@@ -890,16 +930,38 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineStorage::SetDisk2Roms
+//  MachineStorage::AddDisk2Roms
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
+void MachineStorage::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
 {
-    m_disk2Rom16     = std::move (rom16);
-    m_disk2Rom13     = std::move (rom13);
-    m_disk2RomDevice = device;
-    m_isDisk2Rom13   = false;
+    Disk2Roms  roms;
+
+
+
+    roms.slot     = (m_config.slots.empty() || cardSlot == m_config.GetDiskIiSlot()) ? kMainBay : cardSlot;
+    roms.cardSlot = cardSlot;
+    roms.rom16    = std::move (rom16);
+    roms.rom13    = std::move (rom13);
+    roms.device   = device;
+
+    m_disk2Roms.push_back (std::move (roms));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ClearDisk2Roms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ClearDisk2Roms()
+{
+    m_disk2Roms.clear();
 }
 
 
@@ -917,39 +979,42 @@ void MachineStorage::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> ro
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::MatchDisk2Rom()
+void MachineStorage::MatchDisk2Rom (int slot)
 {
-    DiskImage  *  image  = m_diskStore.GetImage (kDiskControllerSlot, 0);
-    bool          want13 = false;
+    DiskImage  * image  = m_diskStore.GetImage (slot, 0);
+    bool         want13 = false;
 
 
 
-    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size())
+    for (Disk2Roms & roms : m_disk2Roms)
     {
-        return;
-    }
+        if (roms.slot != slot || roms.rom16.empty() || roms.rom13.size() != roms.rom16.size())
+        {
+            continue;
+        }
 
-    want13 = image != nullptr && IsThirteenSectorBoot (*image);
+        want13 = image != nullptr && IsThirteenSectorBoot (*image, roms);
 
-    if (want13 == m_isDisk2Rom13)
-    {
-        return;
-    }
+        if (want13 == roms.is13)
+        {
+            continue;
+        }
 
-    if (m_disk2RomDevice != nullptr)
-    {
-        m_disk2RomDevice->Patch (want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_parts.apple2cRomBank != nullptr)
-    {
-        m_parts.apple2cRomBank->PatchMainBankPage (0xC600, want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_parts.mmu != nullptr)
-    {
-        m_parts.mmu->PatchSlotRom (6, want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
+        if (roms.device != nullptr)
+        {
+            roms.device->Patch (want13 ? roms.rom13 : roms.rom16);
+        }
+        else if (m_parts.apple2cRomBank != nullptr)
+        {
+            m_parts.apple2cRomBank->PatchMainBankPage (0xC600, want13 ? roms.rom13 : roms.rom16);
+        }
+        else if (m_parts.mmu != nullptr)
+        {
+            m_parts.mmu->PatchSlotRom (roms.cardSlot, want13 ? roms.rom13 : roms.rom16);
+        }
 
-    m_isDisk2Rom13 = want13;
+        roms.is13 = want13;
+    }
 }
 
 
@@ -968,7 +1033,7 @@ void MachineStorage::MatchDisk2Rom()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image)
+bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image, Disk2Roms & roms)
 {
     int                               slot       = image.ResolveWholeTrack (0);
     std::shared_ptr<const TrackCopy>  track;
@@ -981,25 +1046,25 @@ bool MachineStorage::IsThirteenSectorBoot (const DiskImage & image)
     if (slot >= 0)
     {
         track  = TrackCopy::MakeFromImage (image, slot);
-        isSame = m_bootTrack != nullptr
-              && track->kind      == m_bootTrack->kind
-              && track->bitCount  == m_bootTrack->bitCount
-              && track->bits      == m_bootTrack->bits
-              && track->fluxBytes == m_bootTrack->fluxBytes;
+        isSame = roms.bootTrack != nullptr
+              && track->kind      == roms.bootTrack->kind
+              && track->bitCount  == roms.bootTrack->bitCount
+              && track->bits      == roms.bootTrack->bits
+              && track->fluxBytes == roms.bootTrack->fluxBytes;
     }
 
     if (isSame)
     {
         isSettled  = true;
-        isThirteen = m_isBootTrack13;
+        isThirteen = roms.isBootTrack13;
     }
     else if (track != nullptr)
     {
         isSettled = ThirteenSectorCodec::TryReadBootTrack (*track, isThirteen);
     }
 
-    m_bootTrack     = isSettled ? track : nullptr;
-    m_isBootTrack13 = isThirteen;
+    roms.bootTrack     = isSettled ? track : nullptr;
+    roms.isBootTrack13 = isThirteen;
 
     return isSettled ? isThirteen : ThirteenSectorCodec::IsThirteenSector (image);
 }

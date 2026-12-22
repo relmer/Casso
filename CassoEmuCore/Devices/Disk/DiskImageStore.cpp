@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Machines/Apple2/Common/WozLoader.h"
 
@@ -126,7 +127,7 @@ HRESULT DiskImageStore::LoadIntoBay (
         is525 = !about.isWoz || about.diskType == WozLoader::kDiskType525;
     }
 
-    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::WozNot525);
+    CBRFEx (is525, HRESULT_FROM_WIN32 (ERROR_BAD_FORMAT), outDiagnosis.failure = MountFailure::Not525);
 
     {
         DiskBay &   entry = m_bays.GetBay (slot, drive);
@@ -194,7 +195,7 @@ Error:
 //  Mount
 //
 //  Production mount path. Reads the file from the host filesystem then
-//  routes through the appropriate loader by extension.
+//  routes through the appropriate loader, by its header or its extension.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -228,6 +229,7 @@ HRESULT DiskImageStore::Mount (int slot, int drive, const string & path,
     HRESULT       hr         = S_OK;
     DiskFormat    fmt        = DiskFormat::Dsk;
     bool          elsewhere  = false;
+    bool          isImage    = ImageClassifier::IsImageExtension (fs::path (path).extension().wstring());
     int           otherSlot  = -1;
     vector<Byte>  bytes;
 
@@ -256,13 +258,13 @@ HRESULT DiskImageStore::Mount (int slot, int drive, const string & path,
     CBRFEx (!elsewhere, E_INVALIDARG,
             outDiagnosis.failure = MountFailure::AlreadyMounted);
 
-    hr = DiskSourceFormat::GetSourceFormatByExtension (path, fmt);
-    CHRF (hr, outDiagnosis.failure = MountFailure::UnknownExtension);
-
-    outDiagnosis.format = fmt;
+    CBRF (isImage, outDiagnosis.failure = MountFailure::UnknownExtension);
 
     hr = m_files.ReadImageFile (path, bytes);
     CHRF (hr, outDiagnosis.failure = MountFailure::FileUnreadable);
+
+    hr = DiskSourceFormat::ResolveFormat (path, bytes, fmt, outDiagnosis);
+    CHR (hr);
 
     hr = LoadIntoBay (slot, drive, path, fmt, bytes, outDiagnosis);
     CHR (hr);
@@ -749,6 +751,9 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 {
     HRESULT                  hr         = S_OK;
     DiskBay                & entry      = m_bays.GetBay (slot, drive);
+    DiskFormat               format     = entry.format;
+    HRESULT                  hrFormat   = S_OK;
+    MountDiagnosis           ignored;
     SalvageAssessment        assessment;
     HRESULT                  hrAssess   = S_OK;
     bool                     usable     = false;
@@ -757,7 +762,15 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
 
 
 
-    loaded->LoadFromBytes (entry.format, bytes, entry.path);
+    //  Another program can write a 2IMG payload in a different format.
+    hrFormat = DiskSourceFormat::ResolveFormat (entry.path, bytes, format, ignored);
+
+    if (FAILED (hrFormat))
+    {
+        format = entry.format;
+    }
+
+    loaded->LoadFromBytes (format, bytes, entry.path);
 
     usable = loaded->IsLoaded();
     CBR (usable);
@@ -790,6 +803,7 @@ HRESULT DiskImageStore::MountExternallyModifiedDisk (int slot, int drive, const 
     //  instant a disk was reloaded. Assigning through keeps the address the
     //  drive was given.
     *entry.image = std::move (*loaded);
+    entry.format = format;
 
     //  The identity is refreshed from the file the bytes came from, so the
     //  swap does not immediately look like another external change.

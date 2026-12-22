@@ -80,12 +80,15 @@ namespace CallHistoryShellTests
         std::unique_ptr<CallHistoryShell>   shell    = std::make_unique<CallHistoryShell>();
         DebuggerController                * debugger = nullptr;
 
+        //  The machine's bus calls the builder on each bank switch, so the
+        //  builder is a member and not a local of the constructor.
+        MachineBuildServices                services;
+        MachineBuilder                      builder  { shell->GetMachine(), services };
+
 
 
         explicit ShellRig (bool isLiveKept = false, bool isRomOnly = false)
         {
-            MachineBuildServices                  services;
-            MachineBuilder                        builder    (shell->GetMachine(), services);
             FixtureRomSource                      source;
             std::string                           error;
             std::unique_ptr<DebuggerController>   controller;

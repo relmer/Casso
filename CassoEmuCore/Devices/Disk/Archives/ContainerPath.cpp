@@ -441,19 +441,24 @@ Error:
 //
 //  ContainerPath::ReplaceStep
 //
-//  The step before, rebuilt with this step's new bytes.
+//  The step before, rebuilt with this step's new bytes. Fails when the step
+//  before is an image marked write-protected.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ContainerPath::ReplaceStep (const ContainerStep & step, const Level & parent, const Level & child, std::vector<Byte> & outParent, std::string & outError)
 {
-    HRESULT  hr          = S_OK;
-    bool     isPartition = false;
-    int      partition   = 0;
+    HRESULT      hr          = S_OK;
+    bool         isPartition = false;
+    int          partition   = 0;
+    std::string  flag        = VolumeImage::GetWriteProtectFlag (parent.bytes);
+    bool         isWritable  = flag.empty();
 
 
 
     outParent.clear();
+
+    CBRFEx (isWritable, HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT), outError = std::format ("{} is write-protected by {}.", GetLeafName (parent.name), flag));
 
     switch (step.kind)
     {

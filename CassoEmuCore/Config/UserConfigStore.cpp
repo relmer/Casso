@@ -1262,10 +1262,85 @@ JsonValue UserConfigStore::BuildHardwareDeltaArray (
         }
     }
 
+    if (slotArray)
+    {
+        AddShippedCardChanges (currentArr, defaultArr, delta);
+    }
+
     result = JsonValue (std::move (delta));
 
 Error:
     return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  UserConfigStore::AddShippedCardChanges
+//
+//  Adds an entry for a shipped card that the current slots don't have, or
+//  MergeHardwareArray would put it back. The entry turns the card off. Also
+//  adds an entry for a shipped card in its slot when the user has a second one
+//  in a slot with no shipped card, or MergeHardwareArray would treat the second
+//  one as the shipped card, moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void UserConfigStore::AddShippedCardChanges (
+    const JsonValue         & currentArr,
+    const JsonValue         & defaultArr,
+    std::vector<JsonValue>  & delta)
+{
+    JsonValue          saved   (std::vector<JsonValue> { delta });
+    std::vector<bool>  matched (delta.size(), false);
+
+
+
+    for (size_t i = 0; i < defaultArr.GetArraySize(); ++i)
+    {
+        const JsonValue  & defEntry    = defaultArr.GetArrayElement (i);
+        int                slot        = -1;
+        int                savedIdx    = -1;
+        int                currentIdx  = -1;
+        int                movedIdx    = -1;
+        bool               isInstalled = true;
+
+        if (!TryGetIntField (defEntry, "slot", slot))
+        {
+            continue;
+        }
+
+        savedIdx = FindSlotByNumber (saved, slot);
+
+        if (savedIdx >= 0)
+        {
+            matched[(size_t) savedIdx] = true;
+            continue;
+        }
+
+        currentIdx = FindSlotByNumber (currentArr, slot);
+        movedIdx   = FindMovedCard (defEntry, defaultArr, saved, matched);
+
+        if (currentIdx < 0 && movedIdx >= 0)
+        {
+            matched[(size_t) movedIdx] = true;
+            continue;
+        }
+
+        (void) TryGetBoolField (defEntry, "enabled", isInstalled);
+
+        if (isInstalled && (currentIdx < 0 || movedIdx >= 0))
+        {
+            std::vector<std::pair<std::string, JsonValue>>  obj;
+
+            obj.emplace_back ("slot",    JsonValue ((double) slot));
+            obj.emplace_back ("enabled", JsonValue (currentIdx >= 0));
+            delta.emplace_back (JsonValue (std::move (obj)));
+        }
+    }
 }
 
 

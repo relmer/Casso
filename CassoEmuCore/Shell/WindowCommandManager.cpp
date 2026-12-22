@@ -1469,7 +1469,7 @@ bool WindowCommandManager::OnDiskCommand (int id)
             // Stays on the UI thread: the flow opens Dxui modals.
             if (target.IsDiskIi())
             {
-                m_shell.m_disks->RunSalvageFlow (drive);
+                m_shell.m_disks->RunSalvageFlow (6, drive);
             }
 
             break;

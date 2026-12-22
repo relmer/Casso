@@ -146,12 +146,11 @@ public:
     static bool  IsFloppyBlockCount (uint32_t blockCount);
 
 private:
-    static std::string  NormalizePath  (const std::string & path);
-    static std::string  GetClaimKey    (const IDiskFileIo & fileIo, const std::string & path);
-    static bool         ChangeClaim    (const std::string & key, bool isClaim);
-    static bool         IsLockedTwoImg (const BlockImageFile & file);
-    static bool         IsNibbleImage  (const std::string & path);
-    static bool         IsPathOf       (const std::string & path, const std::string & current, const std::vector<std::string> & former);
+    static std::string  NormalizePath (const std::string & path);
+    static std::string  GetClaimKey   (const IDiskFileIo & fileIo, const std::string & path);
+    static bool         ChangeClaim   (const std::string & key, bool isClaim);
+    static bool         IsNibbleImage (const std::string & path);
+    static bool         IsPathOf      (const std::string & path, const std::string & current, const std::vector<std::string> & former);
 
     //  The identity of the media's blocks as attached with `written` in
     //  place of the blocks it lists. Never 0.

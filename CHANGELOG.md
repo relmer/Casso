@@ -14,6 +14,8 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- Support a second Disk II card, for four 5.25-inch drives.
+- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
 - Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
   ProDOS uses it as a RAM disk.
 - Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
@@ -65,11 +67,19 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Stop refilling an emptied slot, or moving a card back to its old slot, after
+  a restart.
+- Boot from a Disk II card in a slot other than 6.
+- Disable a second Super Serial Card in the slot choices.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
+- Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
 - Print from BASIC and DOS with the parallel printer card in any slot, not just
@@ -102,6 +112,8 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Open, and copy files to, 3.5-inch WOZ images.
+- Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
 - List files that ProDOS deleted in the disk inspector's file map.
 

@@ -210,6 +210,13 @@ public:
     //  leaves them, so they give the disk as it went in.
     const vector<Byte> &  GetSourceBytes () const { return m_rawSourceBytes; }
 
+    //  The file's bytes as the last save wrote them. A track with no changes
+    //  since then is copied from them, not from the file as it was inserted.
+    void             SetSavedBytes       (const vector<Byte> & bytes) { m_savedBytes = bytes; }
+
+    //  True for a disk loaded from a 2IMG file, which it is saved back into.
+    bool             IsTwoImg            () const { return m_isTwoImg; }
+
     //  Records that a track's bits were replaced wholesale, which the bulk
     //  writers below must do because they bypass WriteBit and so bypass the
     //  bookkeeping it does. A consumer that copies clean tracks and re-derives
@@ -350,6 +357,11 @@ private:
     void     TouchTrack        (int track);
     void     RenewIdentity     ();
     HRESULT  LoadDsk           (const vector<Byte> & raw);
+
+    //  The disk in its source format, without the 2IMG container. `source` is
+    //  the same disk as it was last loaded or saved.
+    HRESULT  SerializeDisk     (const vector<Byte> & source, vector<Byte> & outBytes) const;
+    HRESULT  SerializeTwoImg   (const vector<Byte> & source, vector<Byte> & outBytes) const;
     void     InitWholeTrackMap ();
 
     // Splits a bit index into the byte offset and shift that address it
@@ -394,7 +406,9 @@ private:
     bool                           m_fileReadOnly         = false;
     bool                           m_fileNoPermission     = false;
     bool                           m_sourceCrcMismatch    = false;
+    bool                           m_isTwoImg             = false;
     vector<Byte>                   m_rawSourceBytes;
+    vector<Byte>                   m_savedBytes;
     WozMetadata                    m_wozMetadata;
     vector<uint64_t>               m_trackGeneration;
     uint64_t                       m_imageId              = 0;

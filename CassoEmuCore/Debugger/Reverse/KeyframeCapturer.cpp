@@ -256,7 +256,7 @@ Error:
 //
 //  The keyframe just added gets what the run did since the one before:
 //  the pages instructions started on, collected by HistoryRecorder, and
-//  the Disk II controller's switch count and motor. The pages start over
+//  the Disk II controllers' switch counts and motors. The pages start over
 //  for the next stretch. Pages the machine ran while in history, behind
 //  live, are counted in too, which only makes the stretch replayed more
 //  often.
@@ -265,15 +265,18 @@ Error:
 
 void KeyframeCapturer::NoteActivity (bool isFirst)
 {
-    Disk2Controller  * controller = m_machine.GetRefs().diskController;
-    StretchActivity    activity;
+    StretchActivity  activity;
 
 
 
-    activity.pagesRun       = m_pagesRun;
-    activity.isKnown        = !isFirst;
-    activity.diskSwitches   = (controller != nullptr) ? controller->GetCard().GetSwitchAccessCount() : 0;
-    activity.isDiskSpinning = controller != nullptr && controller->GetLines().IsMotorOn();
+    activity.pagesRun = m_pagesRun;
+    activity.isKnown  = !isFirst;
+
+    for (const Disk2Controller * controller : m_machine.GetRefs().diskControllers)
+    {
+        activity.diskSwitches   += controller->GetCard().GetSwitchAccessCount();
+        activity.isDiskSpinning  = activity.isDiskSpinning || controller->GetLines().IsMotorOn();
+    }
 
     m_keyframes.SetNewestActivity (activity);
     m_pagesRun = {};

@@ -6,6 +6,7 @@
 #include "Devices/Disk/IDiskImage.h"
 #include "Shell/FloppyMedium.h"
 
+class Disk2Controller;
 class DiskImage;
 class DiskImageStore;
 class IDiskFileIo;
@@ -26,7 +27,7 @@ struct TrackCopy;
 //  A machine's disks outside the 5.25-inch drive bays: its hard disks and
 //  3.5-inch drives, how they access their image files, and their copies for
 //  a replay on a second machine. And the link from the drive bays to the
-//  slot 6 Disk II.
+//  Disk II cards.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -105,18 +106,25 @@ public:
     //  Runs on the CPU thread.
     HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path, std::wstring & outError);
 
-    //  Points the slot 6 controller's drive at the image the disk store has
-    //  in that bay, or at the drive's empty disk when the bay is empty. The
-    //  store's default bay-change sink; a shell that installs another sink
-    //  calls this from it. BindDiskDrives does it for both drives.
+    //  The Disk II controller for bays (`slot`, 0) and (`slot`, 1): the main
+    //  one for slot 6, whichever slot its card is in, and a second card's for
+    //  its slot. Null for a slot without one.
+    Disk2Controller  * FindDiskController (int slot) const;
+
+    //  Points the drive's controller at the image the disk store has in that
+    //  bay, or at the drive's empty disk when the bay is empty. The store's
+    //  default bay-change sink; a shell that installs another sink calls this
+    //  from it. BindDiskDrives does it for every drive of every card.
     void  ConnectDiskToController (int slot, int drive);
     void  BindDiskDrives          ();
 
-    //  The slot 6 Disk II card's 16-sector and 13-sector boot ROMs, and the
-    //  device on the bus with the card's ROM on a ][ or ][+, null where the
-    //  //e's MMU has it. Either ROM is empty when its file isn't installed.
-    //  ConnectDiskToController swaps the card's ROM to match drive 1's disk.
-    void  SetDisk2Roms            (std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+    //  A Disk II card's 16-sector and 13-sector boot ROMs, and the device on
+    //  the bus with the card's ROM on a ][ or ][+, null where the //e's MMU
+    //  has it. Either ROM is empty when its file isn't installed. Set by the
+    //  machine build. ConnectDiskToController swaps the card's ROM to match
+    //  its drive 1's disk.
+    void  AddDisk2Roms            (int cardSlot, std::vector<Byte> rom16, std::vector<Byte> rom13, class RomDevice * device);
+    void  ClearDisk2Roms          ();
 
     //  The hard disks, ProFiles and 3.5-inch drives, in an order two machines
     //  built from one configuration share. A replay on a second machine
@@ -129,17 +137,32 @@ public:
     HRESULT  MountReplayMedia (const std::vector<ReplayBlockMedia> & copies, std::vector<ReplayBlockMedia> & mounted);
 
 private:
-    //  The slot whose Disk II the refs have, which the drive bays feed.
-    static constexpr int  kDiskControllerSlot = 6;
+    //  The bay of the main Disk II's drives, whichever slot its card is in.
+    static constexpr int  kMainBay = 6;
+
+    //  A card's boot ROMs. `slot` is its drives' bay in the disk store.
+    //  `bootTrack` is the last track 0 decoded from its drive 1, and
+    //  `isBootTrack13` the answer for it.
+    struct Disk2Roms
+    {
+        int                                slot          = 0;
+        int                                cardSlot      = 0;
+        std::vector<Byte>                  rom16;
+        std::vector<Byte>                  rom13;
+        class RomDevice                  * device        = nullptr;
+        bool                               is13          = false;
+        std::shared_ptr<const TrackCopy>   bootTrack;
+        bool                               isBootTrack13 = false;
+    };
 
     //  The card's ROM to match the disk in drive 1: the 13-sector ROM for a
     //  13-sector disk, the 16-sector ROM for any other, when both are set.
-    void  MatchDisk2Rom();
+    void  MatchDisk2Rom (int slot);
 
     //  ThirteenSectorCodec::IsThirteenSectorBoot, with track 0's answer
     //  cached until its contents change. A state load replaces every track,
     //  so the contents are compared, not the track's generation.
-    bool  IsThirteenSectorBoot (const DiskImage & image);
+    static bool  IsThirteenSectorBoot (const DiskImage & image, Disk2Roms & roms);
 
     //  Whether a replay copy is the one a drive has mounted.
     static bool  IsSameReplayMedia (const ReplayBlockMedia & a, const ReplayBlockMedia & b);
@@ -148,15 +171,10 @@ private:
     MachineConfig                     & m_config;
     DiskImageStore                    & m_diskStore;
     std::unique_ptr<IDiskFileIo>        m_hostBlockFileIo;
-    IDiskFileIo                       * m_blockFileIo        = nullptr;
+    IDiskFileIo                       * m_blockFileIo = nullptr;
     WriteProtectProbe                   m_blockProbe;
     std::vector<std::wstring>           m_blockMediaProblems;
     std::string                         m_stockImageFolder;
     HardDiskReturnListener              m_hardDiskReturnListener;
-    std::vector<Byte>                   m_disk2Rom16;
-    std::vector<Byte>                   m_disk2Rom13;
-    class RomDevice                   * m_disk2RomDevice     = nullptr;
-    bool                                m_isDisk2Rom13       = false;
-    std::shared_ptr<const TrackCopy>    m_bootTrack;
-    bool                                m_isBootTrack13      = false;
+    std::vector<Disk2Roms>              m_disk2Roms;
 };

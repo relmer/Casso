@@ -658,6 +658,58 @@ void SlotsPage::RebuildList()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SlotsPage::DisableSecondCards
+//
+//  A card Casso supports one of can't be picked for `slot` while another slot
+//  has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SlotsPage::DisableSecondCards (int slot, std::vector<SlotCardChoice> & choices) const
+{
+    struct SingleCard
+    {
+        const char *     device;
+        const wchar_t *  reason;
+    };
+
+    static constexpr SingleCard  s_kSingleCards[] =
+    {
+        { SettingsPanelState::kpszNetworkCardDevice, L"Casso connects one Uthernet II to the network, and it's in slot {}."     },
+        { kpszSuperSerialCardDevice,                 L"Settings has options for one Super Serial Card, and it's in slot {}."    },
+    };
+
+
+
+    for (int other = kFirstSlot + 1; other <= kLastSlot && m_state != nullptr; other++)
+    {
+        int  found = FindInstalled (m_state->GetHardware(), other);
+
+        if (other == slot || found < 0)
+        {
+            continue;
+        }
+
+        for (const SingleCard & card : s_kSingleCards)
+        {
+            for (SlotCardChoice & choice : choices)
+            {
+                if (choice.device == card.device && m_state->GetHardware()[(size_t) found].type == card.device)
+                {
+                    choice.allowed = false;
+                    choice.tip     = std::vformat (card.reason, std::make_wformat_args (other));
+                }
+            }
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SlotsPage::BuildChoices
 //
 //  The cards a slot's dropdown lists, the one in the slot, and whether the
@@ -691,25 +743,7 @@ void SlotsPage::BuildChoices (int slot, std::vector<SlotCardChoice> & outChoices
     outLocked  = selected != nullptr && selected->capability != CapabilityFlag::Optional;
     outChoices = (m_state != nullptr) ? m_state->GetCardChoices() : std::vector<SlotCardChoice>();
 
-    // One Uthernet II: Casso connects one card to the PC's network.
-    for (int other = kFirstSlot + 1; other <= kLastSlot && m_state != nullptr; other++)
-    {
-        int  found = FindInstalled (m_state->GetHardware(), other);
-
-        if (other == slot || found < 0 || m_state->GetHardware()[(size_t) found].type != SettingsPanelState::kpszNetworkCardDevice)
-        {
-            continue;
-        }
-
-        for (SlotCardChoice & choice : outChoices)
-        {
-            if (choice.device == SettingsPanelState::kpszNetworkCardDevice)
-            {
-                choice.allowed = false;
-                choice.tip     = std::format (L"Casso connects one Uthernet II to the network, and it's in slot {}.", other);
-            }
-        }
-    }
+    DisableSecondCards (slot, outChoices);
 
     if (selected != nullptr && BlockDeviceCatalog::FindCard (selected->type) == nullptr &&
         std::none_of (outChoices.begin(), outChoices.end(), [&] (const SlotCardChoice & c) { return c.device == selected->type; }))

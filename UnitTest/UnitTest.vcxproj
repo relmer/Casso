@@ -558,6 +558,7 @@
     <ClCompile Include="DialectEquivalenceTests.cpp" />
     <ClCompile Include="DormannIntegrationTests.cpp" />
     <ClCompile Include="EhmTestHelper.cpp" />
+    <ClCompile Include="ThreadCpuTime.cpp" />
     <ClCompile Include="HarteTestRunner.cpp" />
     <ClCompile Include="HarteVectorSubset\FindHarteSubset.cpp" />
     <ClCompile Include="HarteVectorSubset\GetHarteSubsetCmos0.cpp" />
@@ -888,6 +889,7 @@
     <ClCompile Include="EmuTests\ExternalChangeMonitorTests.cpp" />
     <ClCompile Include="EmuTests\ExternalChangeActionsTests.cpp" />
     <ClCompile Include="EmuTests\DiskFlusherTests.cpp" />
+    <ClCompile Include="EmuTests\TwoImgMountTests.cpp" />
     <ClCompile Include="EmuTests\DiskSalvagerTests.cpp" />
     <ClCompile Include="EmuTests\BayFileAccessTests.cpp" />
     <ClCompile Include="EmuTests\FloppyDiskHistoryTests.cpp" />
@@ -1753,6 +1755,7 @@
     <ClInclude Include="TestCpu65C02.h" />
     <ClInclude Include="EhmTestHelper.h" />
     <ClInclude Include="TestSystemState.h" />
+    <ClInclude Include="ThreadCpuTime.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />

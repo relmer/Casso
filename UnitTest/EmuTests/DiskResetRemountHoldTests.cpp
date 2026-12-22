@@ -84,7 +84,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         Assert::AreEqual<size_t> (0, writes, L"the remount wrote nothing to the file");
@@ -127,7 +127,7 @@ public:
                                   shell->widgetState, shell->chrome, shell->cpuManager, shell->machineName,
                                   shell->config, shell->fs, shell->writeProtect);
 
-            manager.RemountSlot6Disks();
+            manager.RemountDisks();
         }
 
         machine.SoftReset();
