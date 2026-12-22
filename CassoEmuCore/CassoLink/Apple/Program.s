@@ -1622,6 +1622,7 @@ wrgot:  jsr frameslot
         lda index
         cmp count
         bne wrnext
+        jsr motoron             ; stopped by grgone if the PC was gone
         jsr writepass
         bcs wrdone
         jsr startverify
@@ -1706,6 +1707,7 @@ wtgot:  jsr encpage
         jsr buildformat
         lda #0
         sta fdata
+        jsr motoron             ; as in dowrite
         lda #>FSTREAM
         ldy #0
         jsr play

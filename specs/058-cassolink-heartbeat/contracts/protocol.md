@@ -24,6 +24,8 @@ then written as text.
 The PC sends heartbeats only when the next packet is the PC's to send: after a
 Ready, or after an Acknowledge that requests a packet (a sector, a block, or a
 piece of a track). The heartbeats stop with the first byte of the PC's packet.
+Each one is due 50 ms after the end of the one before it, so a slow write isn't
+followed by two close together, which the Apple would measure as a short gap.
 An Acknowledge that is itself the reply, as for Set speed and Load module, does
 not start them; the Ready after it does.
 
@@ -123,7 +125,8 @@ polls in 50 ms at the fastest guest supported, at startup and after each Hello.
   answering", and Escape is accepted. The next byte clears the row.
 - **Gone**: five times that, about five seconds. The motor goes off, a Full Send
   reads that it ended incomplete, and the history gets its link-lost line. The
-  label and the bars are not cleared.
+  label and the bars are not cleared. A write in progress goes on when its next
+  packet arrives, and the program starts the motor again before it writes.
 
 Neither ends the wait, with one exception. Inside a partial packet no heartbeat
 arrives, so when no byte arrives for the Gone time, the program drops the

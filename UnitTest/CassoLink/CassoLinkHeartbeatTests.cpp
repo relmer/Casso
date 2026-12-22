@@ -59,6 +59,30 @@ public:
 
 
 
+    //  The Apple measures the time between two heartbeats, so a slow write of
+    //  one isn't followed by the next at once.
+    TEST_METHOD (AfterASlowWrite_TheNextIsAFullIntervalLater)
+    {
+        ScriptedLine                       line;
+        std::vector<ScriptedApple::Event>  beats;
+
+
+
+        line.TakeReady();
+        line.apple->stallMs = CassoLinkHost::kHeartbeatMs * 3;
+        Work (line, 1000);
+
+        beats = line.apple->GetControls (kBeat);
+        Assert::IsTrue (beats.size() >= 10);
+
+        for (size_t i = 1; i < beats.size(); i++)
+        {
+            Assert::IsTrue (beats[i].ms - beats[i - 1].ms >= CassoLinkHost::kHeartbeatMs, std::format (L"heartbeat {}", i).c_str());
+        }
+    }
+
+
+
     TEST_METHOD (DuringSlowPCWork_TheyGoOn)
     {
         ScriptedLine  line;

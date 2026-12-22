@@ -288,7 +288,9 @@ void CassoLinkHost::RunHeartbeats (std::stop_token stop)
 //  CassoLinkHost::SendDueHeartbeat
 //
 //  Under the send lock with the check of whose turn it is, so none goes out
-//  inside a packet or after its first byte.
+//  inside a packet or after its first byte. The next is due kHeartbeatMs after
+//  this one is written: after a write that took longer than that, one sent
+//  at once would be measured by the Apple as the time between two.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -305,9 +307,8 @@ HRESULT CassoLinkHost::SendDueHeartbeat()
     now = m_stream->GetTickMs();
     BAIL_OUT_IF (now < m_nextBeatMs, S_OK);
 
-    m_nextBeatMs = now + kHeartbeatMs;
-
-    hr = WriteControl (CassoLinkCodec::kStreamHeartbeat);
+    hr           = WriteControl (CassoLinkCodec::kStreamHeartbeat);
+    m_nextBeatMs = m_stream->GetTickMs() + kHeartbeatMs;
     CHR (hr);
 
 Error:

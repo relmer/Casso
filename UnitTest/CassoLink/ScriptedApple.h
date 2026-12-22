@@ -25,6 +25,10 @@ using Microsoft::VisualStudio::CppUnitTestFramework::Assert;
 //  resync, and Cancel, with the time. onPacket and onResync are called as
 //  each one arrives, to schedule the reply, and onRead before the host waits.
 //
+//  With isPlain, the Apple is a shim or an older program: a packet has its
+//  bytes as they are, and a reserved byte between packets is listed as
+//  the control it would be to the current program.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class ScriptedApple : public IByteStream
@@ -44,11 +48,14 @@ public:
     std::function<void (const CassoLinkPacket &)>  onPacket;
     std::function<void ()>                         onResync;
     std::function<void ()>                         onRead;
+    bool                                           isPlain = false;
+    uint64_t                                       stallMs = 0;     // the time the next write takes
 
     //  IByteStream, the host's end
     HRESULT  Write (const Byte * data, size_t count) override
     {
         writeSizes.push_back (count);
+        m_nowMs += std::exchange (stallMs, 0);
 
         for (size_t i = 0; i < count; i++)
         {
@@ -113,7 +120,19 @@ public:
 
     void  SendReady (uint64_t delayMs = 1)
     {
-        SendPacket (CassoLinkCodec::kReady, { (Byte) (LinkProgram::kProgramVersion & 0xFF), (Byte) (LinkProgram::kProgramVersion >> 8), LinkProgram::kShimVersion, 0x03 }, delayMs);
+        SendReadyFrom (LinkProgram::kProgramVersion, delayMs);
+    }
+
+    //  A Ready from a program of `version`, or from the shim for 0.
+    void  SendReadyFrom (Word version, uint64_t delayMs = 1, Byte flags = 0)
+    {
+        SendPacket (CassoLinkCodec::kReady, { (Byte) (version & 0xFF), (Byte) (version >> 8), (Byte) (LinkProgram::kShimVersion | flags), 0x03 }, delayMs);
+    }
+
+    //  A byte with no packet, as the shim's ACK for a page.
+    void  SendByte (Byte value, uint64_t delayMs = 1)
+    {
+        m_arriving.emplace (m_nowMs + delayMs, value);
     }
 
     void  SendStatus (uint64_t delayMs = 1, Byte error = 0)
@@ -139,10 +158,11 @@ private:
         CassoLinkPacket  packet;
         size_t           consumed = 0;
         bool             complete = false;
+        bool             isInside = isPlain && !m_partial.empty();
 
 
 
-        if (value >= CassoLinkCodec::kStreamHeartbeat && value <= CassoLinkCodec::kStreamCancel)
+        if (!isInside && value >= CassoLinkCodec::kStreamHeartbeat && value <= CassoLinkCodec::kStreamCancel)
         {
             Assert::IsTrue (m_partial.empty(), L"no reserved byte inside a packet");
             events.push_back (Event { m_nowMs, value, {} });
@@ -155,7 +175,7 @@ private:
             return;
         }
 
-        if (value == CassoLinkCodec::kStreamEscape)
+        if (!isInside && value == CassoLinkCodec::kStreamEscape)
         {
             m_isEscaped = true;
             return;

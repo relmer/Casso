@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 4    ; raw write, version 4
+        .byte 'C', 'M', 4, 5    ; raw write, version 5
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -290,6 +290,7 @@ wrseek: lsr a
         jmp p_opdone
 wrgot:  jsr rbuild
         jsr rconv
+        jsr p_motoron           ; stopped if the PC was gone during nask
         lda wmlen
         beq wrnone
         php                     ; no interrupt from the marker to the track's end

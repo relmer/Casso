@@ -41,7 +41,7 @@ DATAGAP    = 40                 ; nibbles to the data prologue at most
 TRIES      = 8
 
         .org $5000
-        .byte 'C', 'M', 3, 6    ; 13-sector, version 6
+        .byte 'C', 'M', 3, 7    ; 13-sector, version 7
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
@@ -89,7 +89,8 @@ wtshow: jsr nseek
 wtlink: lda #p_ERRLINK
         sta p_err
         jmp p_opdone
-wtgot:  lda #>NBUF
+wtgot:  jsr p_motoron           ; stopped if the PC was gone during nask
+        lda #>NBUF
         ldy #0
         jsr p_play
         lda #1                  ; the one stream of one, for the bar's end

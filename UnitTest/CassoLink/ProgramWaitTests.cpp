@@ -185,6 +185,41 @@ public:
 
 
 
+    //  A PC gone in the middle of a write stops the motor. The write goes on
+    //  when its next sector comes, with the motor started again.
+    TEST_METHOD (APCGoneAtAWritesWait_AndBack_WritesTheSectors)
+    {
+        ProgramLine        line   (Dos33());
+        std::vector<Byte>  data   (CassoLinkHost::kSectorSize, 0x5A);
+        CassoLinkPacket    status;
+
+
+
+        StartWrite (line);
+        line.Beat (3);
+        line.Run (8 * kSecond);
+        Assert::IsFalse (line.IsMotorOn(), L"the motor is off once the PC is gone");
+
+        for (Byte sector : { 3, 4 })
+        {
+            std::vector<Byte>  wire;
+            std::vector<Byte>  escaped;
+
+
+
+            AssertSucceeded (CassoLinkCodec::EncodeSectorNibbles (0, sector, data, wire));
+            CassoLinkCodec::EscapeStream (wire, escaped);
+            line.SendRaw (escaped);
+            status = line.AwaitPacket (10 * kSecond);
+        }
+
+        Assert::AreEqual<int> (kStatus, status.command, L"the write ends");
+        Assert::AreEqual<int> (2,       status.payload[3], L"both sectors written");
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.payload[4], L"with no error");
+    }
+
+
+
     TEST_METHOD (ACancelAtAWritesWait_EndsTheWrite_AndStopsTheMotor)
     {
         ProgramLine  line (Dos33());
