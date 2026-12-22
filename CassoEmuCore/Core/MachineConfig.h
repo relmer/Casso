@@ -216,6 +216,9 @@ static constexpr const char *  kpszSerialFileIn   = "serial-file-in";
 static constexpr const char *  kpszImageWriterDevice = "imagewriter";
 static constexpr const char *  kpszParallelPrinterDevice = "parallel-printer";
 
+// The clock card ProDOS reads the date and time from.
+static constexpr const char *  kpszThunderClockDevice = "thunderclock";
+
 
 //
 //  Where the machine's one ImageWriter II is connected: a parallel card's

@@ -75,8 +75,8 @@ class SlotCards
 {
 public:
     //  "No card", each card the machine ships in its slots (`stock`, from its
-    //  stock config), then every storage card, each marked with whether
-    //  `machineId` hosts it.
+    //  stock config), the add-on cards no machine ships with, then every
+    //  storage card, each marked with whether `machineId` hosts it.
     static std::vector<SlotCardChoice>  GetChoices (const std::string & machineId, const std::vector<HardwareEntry> & stock);
 
     //  What to tell the user about `entry`'s card in its slot.

@@ -1250,6 +1250,7 @@
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\ThunderClockCard.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ExpansionRomBus.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SlotRomPage.cpp" />
     <ClCompile Include="Machines\Apple2\Common\SscSwitches.cpp" />
@@ -2551,6 +2552,8 @@
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
     <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
     <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockCard.h" />
+    <ClInclude Include="Machines\Apple2\Common\ThunderClockFirmware.h" />
     <ClInclude Include="Machines\Apple2\Common\ExpansionRomBus.h" />
     <ClInclude Include="Machines\Apple2\Common\IExpansionRomCard.h" />
     <ClInclude Include="Machines\Apple2\Common\SlotRomPage.h" />
@@ -3018,6 +3021,7 @@
     <None Include="Machines\Apple2\Common\ParallelFirmware.a65" />
     <None Include="Devices\BlockDevice\CassoBlock.s" />
     <None Include="Machines\Apple2\Common\CassoNsc.s" />
+    <None Include="Machines\Apple2\Common\ThunderClockFirmware.a65" />
   </ItemGroup>
   <ItemGroup>
     <!-- Casso's block firmware, embedded by AppleSources.targets as the
