@@ -1540,6 +1540,10 @@ namespace DebuggerToolPanesTests
             Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1,234,567").value_or (0));
             Assert::AreEqual ((uint64_t) 0xC000,   InputLogPane::ParseCount (L"$C000").value_or (0));
             Assert::IsFalse  (InputLogPane::ParseCount (L"abc").has_value());
+            Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1.234.567").value_or (0),          L"German grouping");
+            Assert::AreEqual ((uint64_t) 1234567,  InputLogPane::ParseCount (L"1\u202F234\u202F567").value_or (0), L"French grouping");
+            Assert::AreEqual ((uint64_t) 1023,     InputLogPane::ParseCount (L"+1,023").value_or (0),             L"a Since cell");
+            Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000), InputLogPane::ParseTimeOfDay (L"10:42 p. m.", L"a. m.", L"p. m.").value_or (0), L"a locale's own marker");
 
             Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000 + 7 * 1000 + 123), InputLogPane::ParseTimeOfDay (L"10:42:07.123 PM").value_or (0));
             Assert::AreEqual ((uint64_t) (22 * 3600000 + 42 * 60000),                  InputLogPane::ParseTimeOfDay (L"22:42").value_or (0));

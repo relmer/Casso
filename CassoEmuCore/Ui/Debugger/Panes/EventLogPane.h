@@ -353,7 +353,18 @@ public:
     //  column's number, with its commas, or in hex after a $.
     std::optional<uint64_t>  ParseFilterNumber (size_t column, const std::wstring & text) const override
     {
-        return (column == kTimeColumn) ? ParseTimeOfDay (text) : ParseCount (text);
+        WCHAR  am[16] = {};
+        WCHAR  pm[16] = {};
+
+        if (column != kTimeColumn)
+        {
+            return ParseCount (text);
+        }
+
+        (void) GetLocaleInfoEx (LOCALE_NAME_USER_DEFAULT, LOCALE_S1159, am, (int) std::size (am));
+        (void) GetLocaleInfoEx (LOCALE_NAME_USER_DEFAULT, LOCALE_S2359, pm, (int) std::size (pm));
+
+        return ParseTimeOfDay (text, am, pm);
     }
 
     //  Each column's filter, comma separated: `column:v:value|value` for its
@@ -472,9 +483,13 @@ public:
         return parts;
     }
 
+    //  A count as it is in a cell: with the digit grouping of any locale (a
+    //  comma, a period, a space of any width or an apostrophe) and the + of
+    //  a Since cell.
     static std::optional<uint64_t>  ParseCount (const std::wstring & text)
     {
-        std::wstring  digits;
+        static constexpr std::wstring_view  kGrouping = L", .'+\u00A0\u202F\u2009\u2019\u066C";
+        std::wstring                        digits;
         bool          isHex  = false;
         uint64_t      value  = 0;
 
@@ -486,7 +501,7 @@ public:
             {
                 isHex = true;
             }
-            else if (ch != L',' && ch != L' ')
+            else if (kGrouping.find (ch) == std::wstring_view::npos)
             {
                 digits += ch;
             }
@@ -505,13 +520,15 @@ public:
         return value;
     }
 
-    static std::optional<uint64_t>  ParseTimeOfDay (const std::wstring & text)
+    //  `am` and `pm` are the locale's markers, where they are not the
+    //  letters AM and PM.
+    static std::optional<uint64_t>  ParseTimeOfDay (const std::wstring & text, const std::wstring & am = std::wstring(), const std::wstring & pm = std::wstring())
     {
         static constexpr uint64_t  kScales[] = { 3600000, 60000, 1000, 1 };
         std::vector<uint64_t>      parts     = { 0 };
         bool                       isDigit   = false;
-        bool                       isPm      = text.find (L"PM") != std::wstring::npos || text.find (L"pm") != std::wstring::npos;
-        bool                       isAm      = text.find (L"AM") != std::wstring::npos || text.find (L"am") != std::wstring::npos;
+        bool                       isPm      = text.find (L"PM") != std::wstring::npos || text.find (L"pm") != std::wstring::npos || (!pm.empty() && text.find (pm) != std::wstring::npos);
+        bool                       isAm      = text.find (L"AM") != std::wstring::npos || text.find (L"am") != std::wstring::npos || (!am.empty() && text.find (am) != std::wstring::npos);
         uint64_t                   ms        = 0;
 
 
