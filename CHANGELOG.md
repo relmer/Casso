@@ -52,7 +52,8 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
-- Skip the operand bytes of those opcodes. They used to run as instructions.
+- GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
+  support. They used to run as instructions.
 
 #### Casso Explorer
 
