@@ -41,7 +41,7 @@ public:
     //  or for one far from 300 rpm.
     static int  GetBitsPerTurn (double revolutionMs);
 
-    static constexpr long long  kStepBits     = 12630;
+    static constexpr long long  kStepBits     = 12650;
     static constexpr int        kTurnNibbles  = 4;
     static constexpr double     kCyclesPerMs  = 1020.484;     // the Apple's clock
     static constexpr int        kCyclesPerBit = 4;
