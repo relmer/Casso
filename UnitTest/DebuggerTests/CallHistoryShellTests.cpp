@@ -14,6 +14,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/ShellDebugger.h"
 #include "Shell/HeadlessMachineFactory.h"
+#include "Shell/LiveCallRecord.h"
 #include "Shell/MachineBuilder.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
 #include "UiTests/InMemoryFileSystem.h"
@@ -686,6 +687,40 @@ namespace CallHistoryShellTests
             Assert::AreEqual (before, rig.shell->GetDebugger().GetView().GetBuildsSubmitted(), L"then a stopped machine doesn't build again");
 
             rig.shell->GetDebugger().GetView().SetWindowShown (false);
+        }
+
+
+        //  A record begun partway through a run is never taken, so the stack
+        //  page is not watched for it until a power cycle makes it whole.
+        TEST_METHOD (ARecordBegunPartwayWatchesNothingUntilAPowerCycle)
+        {
+            static constexpr uint32_t  kRunCycles = 1000;
+
+            TestMachine        machine    ("Apple2e", TestMachine::Slots::Empty);
+            ReverseController  controller (machine);
+            LiveCallRecord     record     (machine);
+            ReverseSettings    settings;
+            HRESULT            hr         = S_OK;
+
+
+
+            machine.GetRunner().RunCycles (kRunCycles);
+
+            hr = controller.Start (settings);
+            AssertSucceeded (hr, L"history starts");
+
+            record.Start (controller);
+
+            Assert::IsFalse (record.IsWhole(),                             L"the record is not whole");
+            Assert::IsTrue  (machine.GetMemoryBus().GetWatchSink() == nullptr, L"and the bus is not watched");
+
+            machine.PowerCycle();
+            record.OnReset (true);
+
+            Assert::IsTrue (record.IsWhole(),                                                  L"a power cycle makes it whole");
+            Assert::IsTrue (machine.GetMemoryBus().GetWatchSink() == (IWatchSink *) &record,   L"and the bus is watched");
+
+            record.Stop();
         }
     };
 }

@@ -83,7 +83,12 @@ void LiveCallRecord::Start (ReverseController & history)
     m_history->GetCapturer().SetKeyframeListener (this, [this] (uint64_t position) { OnKeyframeTaken (position); });
     m_history->GetKeyframes().SetDropListener (this, [this] (KeyframeDrop drop) { OnKeyframeDrop (drop); });
 
-    Arm();
+    //  A record begun partway through a run is never taken, so the machine
+    //  runs unwatched until a power cycle makes the record whole.
+    if (m_isWhole)
+    {
+        Arm();
+    }
 }
 
 
@@ -167,6 +172,8 @@ void LiveCallRecord::OnReset (bool isPowerCycle)
     {
         m_isWhole      = true;
         m_restoresSeen = GetRestoreCount();
+
+        Arm();
     }
 }
 
