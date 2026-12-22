@@ -23,7 +23,7 @@ Right, top to bottom:
 | Password      | Masked edit, "Show" check box, "Clear" button                |
 | Status        | Drop-down of the game's status names                         |
 | (status line) | Muted text for the selected status, below              |
-| Alignment     | Drop-down limited to the class                               |
+| Alignment     | Drop-down of the class's alignments and the one on the disk  |
 | Level         | Number edit                                                  |
 | Hit points    | Two number edits, left and most                              |
 | Age           | Number edit, years                                           |
@@ -50,12 +50,19 @@ Choosing OK, Afraid, Asleep, Paralyzed, or Stoned for a Lost character does what
 
 Buttons: OK (Enter), Cancel (Esc). OK is disabled while any field is invalid or nothing changed.
 
+Cancel, Esc, and the close box with unsaved changes open a message box, "Edit characters":
+
+- Text: "Discard changes to 1 character?", or "Discard changes to 3 characters?" with the count.
+- Buttons: "Discard" and "Keep editing". Keep editing is the default, and Esc and the close box of the message box do the same.
+
+In Wizardry III and V, a letter typed in the password field in lower case appears in upper case.
+
 Join party opens a dialog, "NAME: Join party":
 
 - "Parties in the maze:" (access key P), a list with a row for each square: Party, the members' names, and Location.
-- A line under the list with the reason a party can't be joined: "This party is unreachable in the game." or "The party is full." The row is muted and OK is disabled.
+- A line under the list with the reason a party can't be joined: "This party is unreachable in the game.", "No square is saved for this party.", or "The party is full." The row is muted and OK is disabled.
 - At the right, the map of the selected party's level with its square marked, or one of these: "No map: the disk side for this level isn't in this folder.", "No map: no square is saved for this party.", or "No map: this level isn't in the file."
-- OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up.
+- OK (Enter) applies R-005 with the selected party, and Cancel (Esc) doesn't. Tab moves from the list to OK to Cancel. The note in the editor then states how the game picks the character up: "The next party to reach the square picks up the character." in Wizardry I, II, and III, or "The character is in the party when the game restarts the out party." in Wizardry V.
 
 ## Level dialog
 

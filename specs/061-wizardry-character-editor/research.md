@@ -11,19 +11,26 @@ Sources:
 
 ## R-001: Character record layout
 
-- **Decision**: Use the `TCHAR` record from W1 (lines 58 to 100). It has the name, the password, `INMAZE`, race, class, age in weeks (offset 38), status (40), alignment (42), and the six attributes packed 0 to 18. Next come the luck and skill bits, gold (three words), the eight possessions, experience, the highest level, the level, hit points left and most, the spells, and derived combat fields. `LOSTXYL` (offset 200) has x, y, level, and a fourth word.
+- **Decision**: Use the `TCHAR` record from W1 (lines 58 to 100). It has the name, the password, `INMAZE`, race, class, age in weeks (offset 38), status (40), alignment (42), and the six attributes packed 0 to 18. Next come the luck and skill bits, gold (three words), the eight possessions, experience, the highest level, the level, hit points left and most, the spells, and derived combat fields. `LOSTXYL` (offset 200) has x, y, and level. The word at 206 is the awards, displayed as marks on the character's sheet (W1 lines 97 and 8962).
 - **Rationale**: The offsets match `WizardryScenario`'s constants and the bytes read from both captures.
 - **Alternatives considered**: Reverse engineering from captures alone. Rejected, because the source is exact.
 
 ## R-002: Passwords
 
-- **Decision**: Plain Pascal `STRING[15]` at offset 16, with no encoding. The password accepts up to 15 of any key the game reads, case as typed (W1 `GETPASS`, line 7425). An empty password means no prompt.
+- **Decision**: Plain Pascal `STRING[15]` at offset 16, with no encoding. The password accepts up to 15 of any key the game reads (W1 `GETPASS`, line 7425). An empty password means no prompt. Each game reads the keys in its `GETKEY`:
+  - Wizardry I: as typed. Version 2.1 accepted `Kil-7 x` in the game.
+  - Wizardry II: as typed. `GETPASS` (`CASTLE` procedure 2) and `GETKEY` (`WIZARDRY` procedure 13) in its p-code are identical to Wizardry I version 2.1's, instruction for instruction. It hasn't been tried in the game.
+  - Wizardry III: 32 is subtracted from each key above 95, in both releases read. A saved `Rune7` couldn't be entered in the game, and `RUNE7` was accepted.
+  - Wizardry V: the same subtraction (`WIZARDRY` procedure 12).
+- **Conversion**: a letter becomes upper case, and the keys `` ` { | } ~ `` become `@ [ \ ] ^`. The editor converts a new password the same way. A password that wasn't edited is written back as it is on the disk.
 - **Rationale**: Captured disks show plain text (`LUNCH`, `JUXT`, `RENEE'`). W3 tells players who forget a password to mail the disk to Sir-Tech for "password deletion", so a Clear button matches the vendor's fix.
-- **Spec change**: FR-006 no longer forces upper case. It accepts printable ASCII and keeps the case.
+- **Spec change**: FR-006 accepts printable ASCII, and converts it for Wizardry III and V only.
 
 ## R-003: Class and alignment
 
 - **Decision**: W1 `GTCHGLST` (line 7452): Fighter and Mage any; Priest not Neutral; Thief not Good; Bishop not Neutral; Samurai not Evil; Lord Good; Ninja Evil. The attribute minimums there apply only when changing class, so editing attributes on a fixed class doesn't need them.
+- **Other ways to a pair**: The rule is for a class change at the Training Grounds. In the maze, the Thieves Dagger's special power sets the class to Ninja with no class or alignment check (W1 line 1097), so a Good or Neutral Ninja is possible. A Good character who fights a friendly group has a 1 in 2000 chance to become Evil (W1 line 4005), so an Evil Samurai or Lord is possible too. HAGAR on the original Wizardry I disk is a Good Ninja.
+- **Rule in the editor**: The pair on the disk is valid. A change of alignment offers the class's alignments and the one on the disk.
 - **Party mixing**: Gilgamesh's Tavern doesn't accept a Good and an Evil character in one party (W1 line 6734, "BAD ALIGNMENT"). An alignment edit can break a party that is out together, so the dialog warns when the edited character's party mixes Good and Evil.
 - **Items**: An item equips only when it is unaligned or matches the character (W1 line 1184). The warning lists equipped items whose alignment doesn't match.
 - **Wizardry III**: Each character chooses an alignment at the Rite of Passage, and the manual states the quest hinges on it (W3). Changing alignment there changes which parts of the dungeon the character can reach, so the Wizardry III warning states it.
@@ -36,14 +43,15 @@ Sources:
 
 ## R-005: Out in the maze
 
-- **Decision**: The game treats a character as out when `INMAZE` is set or `LOSTXYL` is non-zero (W1 lines 1671, 6729, 7960). Every rule below follows from that.
+- **Decision**: The game treats a character as out when `INMAZE` is set or a `LOSTXYL` location word (x, y, or level) is non-zero (W1 lines 1671, 6729, 7960). The awards at 206 are not part of the location. Every rule below follows from that.
   - Dead party in the maze: status at least Dead, `INMAZE` clear, gold halved, and the location set to the square, or to −1, −1, −1 (unreachable) at random by depth (W1 `BADSTUFF`, line 2303).
   - Wizardry I camp disband: `INMAZE` clear, the location set, and age plus 25 weeks (W1 line 9191).
   - Body pickup: a party in the maze picks up characters whose location matches its square (W1 `LOOKLOST`, `PICKUP`, line 2640). Then the location is cleared and `INMAZE` is set.
   - Wizardry II's newer release and Wizardry V add a quit in the maze and "Restart an 'Out' party". Restart picks a leader and lists every character on the leader's square (W2, W5).
-- **Return to town**: Clear `INMAZE` and all four `LOSTXYL` words. This makes the character "in the morgue" or in town by the game's test (W1 `KANDILOC`, line 636).
-- **Join party**: Copy the chosen out member's `LOSTXYL` and `INMAZE` to the character. For games with a restart, the character is then listed for that party's restart. For Wizardry I, which has no restart, the character joins the group of bodies, so the next party to reach the square picks it up with the rest. The dialog note states which applies.
-- **To verify in the game**: Whether the Apple II Wizardry II and III have the restart (the W2 guide covers a newer release). Whether a restart checks anything besides the square. Both go in [quickstart.md](quickstart.md).
+- **Return to town**: Clear `INMAZE` and the three `LOSTXYL` location words. This makes the character "in the morgue" or in town by the game's test (W1 `KANDILOC`, line 636).
+- **Join party**: Copy the chosen out member's x, y, level, and `INMAZE` to the character. A party that was in the maze when the game was switched off has `INMAZE` set and level 0, so there is no square to copy and it can't be joined. In Wizardry V, the character is then listed for that party's restart. Wizardry I, II, and III have no restart, so the character joins the group of bodies, and the next party to reach the square picks it up with the rest. The dialog note states which applies.
+- **Restart by game**: The Apple II releases of Wizardry II (4-Mar-82) and III (version 4) have no restart and no quit in the maze: neither is in their menus or their p-code. Both have Wizardry I's `LOOKLOST` and `PICKUP`. The pickup was confirmed in the game for Wizardry I only.
+- **To verify in the game**: Whether Wizardry V's restart checks anything besides the square. It goes in [quickstart.md](quickstart.md).
 
 ## R-006: Attribute and age limits
 
@@ -89,7 +97,7 @@ Sources:
 - **Identifying an item** (`IDITEM`, W1 line 589): a Bishop succeeds when a roll of 0 to 99 is below 10 plus 5 per level. Then, whatever the result, a roll of 0 to 99 below 35 less 3 per level curses the Bishop with the item.
 - **Dispelling** (`DODISPEL`, W1 line 6434): a Priest at any level, a Lord above level 8, and a Bishop above level 3 can dispel (W1 line 4415). Each undead monster of the group dissolves when a roll of 0 to 99 is below 50 plus 5 per level, less 10 per monster level, less 40 for a Lord or 20 for a Bishop.
 - **Raising the dead** (`DIKADORT`, W1 line 8551): DI and KADORTO succeed when a roll of 0 to 99 is at most 4 times vitality; vitality then drops by 1, and a character at vitality 3 is lost.
-- **Not taken from the source**: the Wizardry II and III rules are assumed to match. The Level dialog applies the hit points from the plan's final Vitality, where the game rolls them after each level's attribute changes; for one level at a time, as the inn gains them, the two are the same.
+- **Not taken from the source**: the Wizardry II and III rules in this section are assumed to match, except the to-hit bonus and swings, which match characters the games wrote (R-014). The Level dialog applies the hit points from the plan's final Vitality, where the game rolls them after each level's attribute changes; for one level at a time, as the inn gains them, the two are the same.
 
 ## R-012: Spell table
 
@@ -129,3 +137,33 @@ These facts are from the p-code of the Apple II release and the records of a tes
 - **Return to town**: clears the words at 170 and 38, as the game does when a party returns to the castle. The status isn't changed.
 - **Join party**: copies the word at 170 and the bytes at 206 to 229 from the member, and clears the word at 38, as the game does when a party picks up a character, except that the game then sets 38. A restart lists the characters whose word at 170 equals the leader's.
 - **Open questions**: the priest offsets are from the code, as the test save has no Priest. A level made in the game hasn't been compared with the dialog. No save from level 2 or below has been read, so bits 11 to 13 of the location are from the code.
+
+## R-014: Combat fields
+
+The game computes these fields from the rest of the record when a party enters the maze, and an edit of the level, Strength, or Luck left them out of date until then.
+
+- **Source**: `EQUIPCHR` and `ARMORPOW` in the Wizardry I source, and `UTILITIE` procedure 15 in Wizardry V's p-code. The formulas were compared with the records on Wizardry I, II, and III disks and in the Wizardry V round trip. They match every character that had been in the maze since its last change.
+- **Saving throws**: five values of five bits each, three to a word, at 48 and 50. Each starts at 20, less level DIV 5, less Luck DIV 6, and at least 1. Wizardry V also limits this to 16. Then the class and the race each subtract from some of the five, numbered from 0, with a result of at least 1:
+
+| Class   | Subtracted                              | Race   | Subtracted |
+|---------|-----------------------------------------|--------|------------|
+| Fighter | 3 from 0                                | Human  | 1 from 0   |
+| Mage    | 3 from 4                                | Elf    | 2 from 2   |
+| Priest  | 3 from 1                                | Dwarf  | 4 from 3   |
+| Thief   | 3 from 3                                | Gnome  | 2 from 1   |
+| Bishop  | 2 from 1, 2, and 4 (3 from 4 in V)      | Hobbit | 3 from 4   |
+| Samurai | 2 from 0 and 4                          |        |            |
+| Lord    | 2 from 0 and 1                          |        |            |
+| Ninja   | 3 from 0, 2 from 1, 4 from 2, 3 from 3, 2 from 4 | |          |
+
+- **Wizardry I to III, with items**: an equipped item matches when it is unaligned or has the character's alignment.
+  - To-hit bonus (174): R-011's formula, plus the item's word at 64 for each match, and less 1 for each equipped item that doesn't match.
+  - Damage bonus (188): Strength over 15, plus the word at 70 of each matching weapon.
+  - Swings (182): the larger of R-011's formula and the word at 72 of each match.
+  - Armor class (176), for a Ninja with nothing equipped: 8 less level DIV 3.
+- **Wizardry V, with nothing equipped**: to-hit bonus (130) and swings (142) by R-013's formulas, and damage bonus (148) of Strength over 15. A Ninja also has armor class (132) of 8 less level DIV 2, damage dice sides (146) of 4 plus 2 for each 8 levels, at most 10, and range (150) of 1 over level 8.
+- **Not written for Wizardry V**:
+  - With an item equipped, the fields at 130, 132, and 142 to 150 depend on the item's record. It is Huffman-coded in `DRAGON.DATA`, and the editor doesn't decode it. The game computes them on entering the maze.
+  - The word at 162 is a count of kills, displayed as marks. It isn't computed from the other fields.
+  - The bytes at 206 to 229, which include 206 to 209 and 214, are the maze state saved with the party (R-013). They aren't computed from the character's fields.
+- **When written**: only after an edit of the level, Strength, or Luck. An edit of the alignment alone doesn't write them.

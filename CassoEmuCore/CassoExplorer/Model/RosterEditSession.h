@@ -4,6 +4,7 @@
 
 #include "CassoExplorer/Model/IRosterWriteTarget.h"
 #include "FileTypes/WizardryCharacter.h"
+#include "FileTypes/WizardryCombatFields.h"
 #include "FileTypes/WizardryLevelRules.h"
 #include "FileTypes/WizardryMaze.h"
 #include "FileTypes/WizardryScenario.h"
@@ -115,10 +116,13 @@ public:
     std::wstring           GetAlignmentName (int alignment) const;
 
     //  The statuses offered: Lost only for a character Lost when the editor
-    //  opened. The alignments offered are the class's.
+    //  opened. The alignments offered are the class's, and the one on the
+    //  disk, since the game can make a pair the Training Grounds don't allow.
     std::vector<int>       GetStatusChoices    (size_t edit) const;
     std::vector<int>       GetAlignmentChoices (size_t edit) const;
 
+    //  The password as the game reads it from the keyboard, in upper case in
+    //  Wizardry III and V.
     void                   SetPassword   (size_t edit, const std::wstring & password);
 
     //  A character that was Lost when the editor opened gets Restore's changes
@@ -176,9 +180,14 @@ public:
     int                        GetSwings         (size_t edit) const;
     std::vector<std::wstring>  GetAbilities      (size_t edit) const;
 
-    bool                         CanCommit  () const;
-    std::vector<Byte>            BuildBytes () const;
-    IRosterWriteTarget::Outcome  Commit     (IRosterWriteTarget & target) const;
+    //  The characters with unsaved changes, and the question to ask before
+    //  discarding them, empty when there are none.
+    int                          CountChanged       () const;
+    std::wstring                 GetDiscardQuestion () const;
+
+    bool                         CanCommit          () const;
+    std::vector<Byte>            BuildBytes         () const;
+    IRosterWriteTarget::Outcome  Commit             (IRosterWriteTarget & target) const;
 
     //  Digits, with the thousands separators of the user's locale.
     static bool  TryParseNumber (const std::wstring & text, uint64_t & outValue);
@@ -191,6 +200,8 @@ private:
     int   CountOnSquare         (size_t member) const;
     bool  MakeWizardry5PartyMap (const WizardryCharacter & member, Paragraph & outMap) const;
     void  AddItemWarnings       (const WizardryCharacter & character, std::vector<std::wstring> & ioWarnings) const;
+    bool  TryLocateItem         (int item, size_t & outAt) const;
+    bool  TryGetEquipment       (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const;
 
     std::vector<Byte>                     m_fileBytes;
     std::wstring                          m_fileName;

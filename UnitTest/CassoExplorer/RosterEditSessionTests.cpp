@@ -101,7 +101,7 @@ public:
     }
 
 
-static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int level)
+    static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int level)
     {
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 32,  1);
         WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (slot) + 200, x);
@@ -361,11 +361,120 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     }
 
 
-    TEST_METHOD (AnAlignmentTheClassDoesNotAllowIsInvalid)
+    TEST_METHOD (Wizardry3sPasswordIsStoredAsTheGameReadsIt)
+    {
+        RosterEditSession  first;
+        RosterEditSession  third;
+        std::vector<Byte>  after;
+
+        Open (first, MakeScenario());
+        Open (third, MakeScenario ("THE LEGACY OF LLYLGAMYN"));
+
+        first.SetPassword (kGandalf, L"Rune7");
+        third.SetPassword (kGandalf, L"Rune7");
+
+        Assert::AreEqual (std::wstring (L"Rune7"), first.GetEdit (kGandalf).edited.password);
+        Assert::AreEqual (std::wstring (L"RUNE7"), third.GetEdit (kGandalf).edited.password);
+
+        after = third.BuildBytes();
+
+        Assert::AreEqual (5,         (int) after[GetRecordAt (kGandalf) + 16]);
+        Assert::AreEqual ((int) 'U', (int) after[GetRecordAt (kGandalf) + 18]);
+    }
+
+
+    TEST_METHOD (TheDiscardQuestionHasTheCountOfChangedCharacters)
     {
         RosterEditSession  session;
 
         Open (session, MakeScenario());
+
+        Assert::AreEqual (0, session.CountChanged());
+        Assert::IsTrue   (session.GetDiscardQuestion().empty());
+
+        session.SetPassword (kGandalf, L"A");
+        Assert::AreEqual (std::wstring (L"Discard changes to 1 character?"), session.GetDiscardQuestion());
+
+        session.SetPassword (kArthur, L"B");
+        session.SetNumber   (kArthur, RosterField::Gold, -1, L"5");
+        Assert::AreEqual (2, session.CountChanged());
+        Assert::AreEqual (std::wstring (L"Discard changes to 2 characters?"), session.GetDiscardQuestion());
+
+        session.UndoChanges (kGandalf);
+        session.UndoChanges (kArthur);
+        Assert::AreEqual (0, session.CountChanged());
+    }
+
+
+    //  GANDALF, an Elf Mage with the LONG SWORD equipped, given a to-hit
+    //  bonus of 4, a damage bonus of 2 and 3 swings from it. The sword is
+    //  Good, so after a change to Evil it takes 1 from the to-hit bonus.
+    TEST_METHOD (AnAttributeEditSetsTheCombatFields)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes  = MakeScenario();
+        std::vector<Byte>  after;
+        std::string        sword  = "LONG SWORD";
+        size_t             at     = GetRecordAt (kGandalf);
+        size_t             itemAt = (size_t) (std::search (bytes.begin(), bytes.end(), sword.begin(), sword.end()) - bytes.begin()) - 1;
+
+        WizardryScenarioBuilder::PutWord (bytes, itemAt + 64, 4);
+        WizardryScenarioBuilder::PutWord (bytes, itemAt + 70, 2);
+        WizardryScenarioBuilder::PutWord (bytes, itemAt + 72, 3);
+        Open (session, bytes);
+
+        session.SetNumber    (kGandalf, RosterField::Attribute, WizardryCharacter::kStrength, L"18");
+        session.SetAlignment (kGandalf, WizardryCharacter::kAlignGood);
+        after = session.BuildBytes();
+
+        //  A level 13 Mage has 2, and Strength 18 adds 3.
+        Assert::AreEqual (2 + 3 + 4, WizardryScenario::ReadWord (after, at + 174));
+        Assert::AreEqual (3 + 2,     WizardryScenario::ReadWord (after, at + 188));
+        Assert::AreEqual (3,         WizardryScenario::ReadWord (after, at + 182));
+
+        session.SetAlignment (kGandalf, WizardryCharacter::kAlignEvil);
+        after = session.BuildBytes();
+
+        Assert::AreEqual (2 + 3 - 1, WizardryScenario::ReadWord (after, at + 174));
+        Assert::AreEqual (3,         WizardryScenario::ReadWord (after, at + 188));
+        Assert::AreEqual (1,         WizardryScenario::ReadWord (after, at + 182));
+    }
+
+
+    TEST_METHOD (AnAlignmentOnTheDiskIsValidForAnyClass)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur) + 36, WizardryCharacter::kClassNinja);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur) + 42, WizardryCharacter::kAlignGood);
+        Open (session, bytes);
+
+        Assert::IsTrue  (session.GetAlignmentChoices (kArthur) == std::vector<int> { WizardryCharacter::kAlignGood, WizardryCharacter::kAlignEvil });
+        Assert::IsFalse (HasProblem (session.GetEdit (kArthur), RosterField::Alignment));
+
+        session.SetPassword (kArthur, L"A");
+        Assert::IsFalse (HasProblem (session.GetEdit (kArthur), RosterField::Alignment));
+
+        session.SetAlignment (kArthur, WizardryCharacter::kAlignNeutral);
+        Assert::IsTrue  (HasProblem (session.GetEdit (kArthur), RosterField::Alignment));
+
+        session.SetAlignment (kArthur, WizardryCharacter::kAlignEvil);
+        Assert::IsFalse (HasProblem (session.GetEdit (kArthur), RosterField::Alignment));
+        Assert::IsTrue  (session.GetAlignmentChoices (kArthur) == std::vector<int> { WizardryCharacter::kAlignGood, WizardryCharacter::kAlignEvil });
+
+        session.SetAlignment (kArthur, WizardryCharacter::kAlignGood);
+        Assert::IsFalse (HasProblem (session.GetEdit (kArthur), RosterField::Alignment));
+    }
+
+
+    TEST_METHOD (AnAlignmentTheClassDoesNotAllowIsInvalid)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur) + 42, WizardryCharacter::kAlignGood);
+        Open (session, bytes);
 
         Assert::IsTrue (session.GetAlignmentChoices (kArthur) == std::vector<int> { WizardryCharacter::kAlignGood });
 
@@ -601,6 +710,35 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     }
 
 
+    //  The awards are the word at 206, after the location.
+    TEST_METHOD (ReturnRestoreAndJoinDoNotChangeTheAwards)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario ("THE LEGACY OF LLYLGAMYN");
+        std::vector<Byte>  after;
+
+        PutOut (bytes, kArthur, 2, 3, 1);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kGandalf) + 206, 0x0001);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kDeleted) + 206, 0x2000);
+        WizardryScenarioBuilder::PutWord (bytes, GetRecordAt (kArthur)  + 206, 0x2002);
+        Open (session, bytes);
+
+        Assert::AreEqual (std::wstring (L"In town"), session.DescribeLocation (kGandalf));
+
+        session.JoinParty    (kGandalf, kArthur);
+        session.ReturnToTown (kArthur);
+        session.Restore      (kDeleted);
+
+        after = session.BuildBytes();
+
+        Assert::AreEqual (1,      WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 204));
+        Assert::AreEqual (0,      WizardryScenario::ReadWord (after, GetRecordAt (kArthur)  + 204));
+        Assert::AreEqual (0x0001, WizardryScenario::ReadWord (after, GetRecordAt (kGandalf) + 206));
+        Assert::AreEqual (0x2000, WizardryScenario::ReadWord (after, GetRecordAt (kDeleted) + 206));
+        Assert::AreEqual (0x2002, WizardryScenario::ReadWord (after, GetRecordAt (kArthur)  + 206));
+    }
+
+
     TEST_METHOD (UndoChangesRestoresTheDiskValues)
     {
         RosterEditSession  session;
@@ -655,6 +793,45 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
         Assert::IsFalse  (session.CanJoinParty (kGandalf, kArthur, reason));
         Assert::IsFalse  (reason.empty());
         Assert::AreEqual (std::wstring (L"Unreachable"), session.DescribeLocation (kArthur));
+    }
+
+
+    //  The game was switched off with ARTHUR in the maze: the in-maze flag is
+    //  set and there is no square. Poison sets the first word.
+    TEST_METHOD (APartyWithNoSquareCanNotBeJoined)
+    {
+        for (int poison : { 0, 1 })
+        {
+            RosterEditSession  session;
+            std::vector<Byte>  bytes  = MakeScenario();
+            std::wstring       reason;
+
+            PutOut (bytes, kArthur, poison, 0, 0);
+            Open (session, bytes);
+
+            Assert::IsFalse  (session.CanJoinParty (kGandalf, kArthur, reason));
+            Assert::AreEqual (std::wstring (L"No square is saved for this party."), reason);
+            Assert::IsFalse  (session.CanJoinAnyParty (kGandalf));
+
+            session.JoinParty (kGandalf, kArthur);
+
+            Assert::IsFalse  (session.GetEdit (kGandalf).IsChanged());
+            Assert::AreEqual (std::wstring (L"Out"), session.DescribeLocation (kArthur));
+            Assert::IsTrue   (session.CanReturnToTown (kArthur));
+        }
+    }
+
+
+    TEST_METHOD (AnUnusedSlotIsNotListed)
+    {
+        RosterEditSession  session;
+        std::vector<Byte>  bytes = MakeScenario();
+
+        WizardryScenarioBuilder::PutString (bytes, GetRecordAt (3), "UNSET");
+        Open (session, bytes);
+
+        Assert::AreEqual ((size_t) 3, session.GetEditCount());
+        Assert::IsTrue   (session.GetLost() == std::vector<size_t> { kDeleted });
     }
 
 
@@ -719,12 +896,18 @@ static void PutOut (std::vector<Byte> & bytes, size_t slot, int x, int y, int le
     {
         RosterEditSession  first;
         RosterEditSession  second;
+        RosterEditSession  third;
+        RosterEditSession  fifth;
 
         Open (first,  MakeScenario());
         Open (second, MakeScenario ("THE KNIGHT OF DIAMONDS"));
+        Open (third,  MakeScenario ("THE LEGACY OF LLYLGAMYN"));
+        Open (fifth,  MakePlayer(), L"PLAYER.DATA");
 
-        Assert::IsTrue (first.GetJoinNote().find (L"next party") != std::wstring::npos);
-        Assert::IsTrue (second.GetJoinNote().find (L"restarts") != std::wstring::npos);
+        Assert::AreEqual (std::wstring (L"The next party to reach the square picks up the character."), first.GetJoinNote());
+        Assert::AreEqual (first.GetJoinNote(), second.GetJoinNote());
+        Assert::AreEqual (first.GetJoinNote(), third.GetJoinNote());
+        Assert::AreEqual (std::wstring (L"The character is in the party when the game restarts the out party."), fifth.GetJoinNote());
     }
 
 

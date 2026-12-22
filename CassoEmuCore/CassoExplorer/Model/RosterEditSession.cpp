@@ -11,16 +11,21 @@
 
 
 
-//  An item record's name and alignment, and the bias Wizardry III adds to
-//  the item number of some possessions.
+//  An item record's name, type, alignment, and what it adds to a character's
+//  hits, damage and swings, and the bias Wizardry III adds to the item number
+//  of some possessions.
 static constexpr size_t  s_kItemNameAt     = 0;
+static constexpr size_t  s_kItemTypeAt     = 32;
 static constexpr size_t  s_kItemAlignAt    = 34;
+static constexpr size_t  s_kItemToHitAt    = 64;
+static constexpr size_t  s_kItemDamageAt   = 70;
+static constexpr size_t  s_kItemSwingsAt   = 72;
 static constexpr size_t  s_kItemNameMax    = 15;
+static constexpr int     s_kItemWeapon     = 0;
 static constexpr int     s_kItemNumberBias = 1000;
 
 //  The location of an unreachable character: x, y and level -1.
 static constexpr int     s_kUnreachable    = -1;
-static constexpr int     s_kSquareWords    = 3;
 
 
 
@@ -31,7 +36,9 @@ static constexpr int     s_kSquareWords    = 3;
 //  CharacterEdit::Validate
 //
 //  Each field outside the game's range, with the message displayed beside
-//  it. Empty when the edit can be written.
+//  it. Empty when the edit can be written. The alignment on the disk is
+//  valid whatever the class: the Thieves Dagger makes a Ninja of any
+//  alignment, and a Good character can become Evil in a fight.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -62,7 +69,7 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
         problems.push_back ({ RosterField::Status, -1, L"Lost can be chosen only for a character that is lost now." });
     }
 
-    if (!W::IsAlignmentAllowed (edited.kind, edited.alignment))
+    if (edited.alignment != original.alignment && !W::IsAlignmentAllowed (edited.kind, edited.alignment))
     {
         problems.push_back ({ RosterField::Alignment, -1, L"The character's class doesn't allow this alignment." });
     }
@@ -117,7 +124,7 @@ std::vector<CharacterEdit::Problem> CharacterEdit::Validate() const
 //  RosterEditSession::Open
 //
 //  PLAYER.DATA is Wizardry V's; any other file is read as a SCENARIO.DATA.
-//  A record with no name, or a Wizardry V slot not in use, has no edit.
+//  A record with no name, or a slot not in use, has no edit.
 //  Wizardry V's experience table is read from the disk's sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -156,7 +163,7 @@ HRESULT RosterEditSession::Open (std::span<const Byte> fileBytes, const std::wst
     {
         CharacterEdit  edit;
 
-        if (!WizardryCharacter::IsListed (records[i], m_game))
+        if (!WizardryCharacter::IsListed (records[i]))
         {
             continue;
         }
@@ -376,7 +383,18 @@ std::vector<int> RosterEditSession::GetStatusChoices (size_t edit) const
 
 std::vector<int> RosterEditSession::GetAlignmentChoices (size_t edit) const
 {
-    return WizardryCharacter::GetAllowedAlignments (m_edits[edit].edited.kind);
+    std::vector<int>  choices = WizardryCharacter::GetAllowedAlignments (m_edits[edit].edited.kind);
+    int               onDisk  = m_edits[edit].original.alignment;
+
+
+
+    if (std::find (choices.begin(), choices.end(), onDisk) == choices.end())
+    {
+        choices.push_back (onDisk);
+        std::sort (choices.begin(), choices.end());
+    }
+
+    return choices;
 }
 
 
@@ -391,7 +409,7 @@ std::vector<int> RosterEditSession::GetAlignmentChoices (size_t edit) const
 
 void RosterEditSession::SetPassword (size_t edit, const std::wstring & password)
 {
-    m_edits[edit].edited.password = password;
+    m_edits[edit].edited.password = WizardryCharacter::GetTypedPassword (m_game, password);
 }
 
 
@@ -592,6 +610,76 @@ std::wstring RosterEditSession::GetNumberText (size_t edit, RosterField field, i
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::TryLocateItem
+//
+//  Where a possession's item record begins, in the scenario's item zone.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::TryLocateItem (int item, size_t & outAt) const
+{
+    int  number = (item >= s_kItemNumberBias) ? item - s_kItemNumberBias : item;
+
+
+
+    return number >= 0 && number < m_contents.count[WizardryScenario::kZoneItem]
+        && WizardryScenario::TryLocate (m_fileBytes, m_contents, WizardryScenario::kZoneItem, number, WizardryScenario::kItemBytes, outAt);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::TryGetEquipment
+//
+//  What each equipped item adds, by the character's alignment. False when an
+//  equipped item's record can't be read. Wizardry V's are in DRAGON.DATA,
+//  so for it only a character with nothing equipped returns true.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool RosterEditSession::TryGetEquipment (const WizardryCharacter & character, std::vector<WizardryCombatFields::Equipment> & outEquipment) const
+{
+    outEquipment.clear();
+
+    for (const WizardryCharacter::Item & item : character.items)
+    {
+        WizardryCombatFields::Equipment  equipment;
+        size_t                           at        = 0;
+        int                              alignment = 0;
+
+        if (!item.equipped)
+        {
+            continue;
+        }
+
+        if (m_game == Game::Wizardry5 || !TryLocateItem (item.item, at))
+        {
+            return false;
+        }
+
+        alignment = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemAlignAt);
+
+        equipment.isMatch     = alignment == WizardryCharacter::kAlignUnaligned || alignment == character.alignment;
+        equipment.isWeapon    = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemTypeAt) == s_kItemWeapon;
+        equipment.toHit       = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemToHitAt);
+        equipment.damageBonus = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemDamageAt);
+        equipment.swings      = WizardryScenario::ReadWord (m_fileBytes, at + s_kItemSwingsAt);
+
+        outEquipment.push_back (equipment);
+    }
+
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::AddItemWarnings
 //
 //  An equipped item with an alignment other than the character's, from the
@@ -608,11 +696,10 @@ void RosterEditSession::AddItemWarnings (const WizardryCharacter & character, st
 
     for (const WizardryCharacter::Item & item : character.items)
     {
-        int     number    = (item.item >= s_kItemNumberBias) ? item.item - s_kItemNumberBias : item.item;
         size_t  at        = 0;
         int     alignment = 0;
 
-        if (!item.equipped || !WizardryScenario::TryLocate (m_fileBytes, m_contents, WizardryScenario::kZoneItem, number, WizardryScenario::kItemBytes, at))
+        if (!item.equipped || !TryLocateItem (item.item, at))
         {
             continue;
         }
@@ -772,7 +859,7 @@ void RosterEditSession::ReturnToTown (size_t edit)
 bool RosterEditSession::IsOnSquare (const WizardryCharacter & character, const WizardryCharacter & member) const
 {
     return character.IsOut (m_game) && character.status != WizardryCharacter::kStatusLost
-        && std::equal (character.location, character.location + s_kSquareWords, member.location);
+        && std::equal (std::begin (character.location), std::end (character.location), member.location);
 }
 
 
@@ -838,7 +925,8 @@ std::vector<size_t> RosterEditSession::GetOutMembers() const
 //  RosterEditSession::CanJoinParty
 //
 //  A character in town joins a member out in the maze at a square the game
-//  can reach, with fewer than six characters on it.
+//  can reach, with fewer than six characters on it. A party in the maze when
+//  the game was switched off has the in-maze flag but no level.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -860,6 +948,12 @@ bool RosterEditSession::CanJoinParty (size_t edit, size_t member, std::wstring &
     if (m.GetMazeLevel (m_game) == s_kUnreachable)
     {
         outReason = L"This party is unreachable in the game.";
+        return false;
+    }
+
+    if (m.GetMazeLevel (m_game) < 1)
+    {
+        outReason = L"No square is saved for this party.";
         return false;
     }
 
@@ -940,15 +1034,15 @@ void RosterEditSession::JoinParty (size_t edit, size_t member)
 //
 //  RosterEditSession::GetJoinNote
 //
-//  Wizardry I has no restart of an out party: a party that reaches the
-//  square picks up the bodies there.
+//  Only Wizardry V has a restart of an out party. In Wizardry I, II and III,
+//  a party that reaches the square picks up the characters there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring RosterEditSession::GetJoinNote() const
 {
-    return (m_game == Game::Wizardry1) ? std::wstring (L"The next party to reach the square picks up the character.")
-                                       : std::wstring (L"The character is in the party when the game restarts the out party.");
+    return (m_game == Game::Wizardry5) ? std::wstring (L"The character is in the party when the game restarts the out party.")
+                                       : std::wstring (L"The next party to reach the square picks up the character.");
 }
 
 
@@ -1025,7 +1119,7 @@ std::vector<RosterEditSession::OutParty> RosterEditSession::GetOutParties (size_
         int                        secondLevel = second.GetMazeLevel (m_game);
 
         return (firstLevel != secondLevel) ? firstLevel < secondLevel
-                                           : std::lexicographical_compare (first.location, first.location + s_kSquareWords, second.location, second.location + s_kSquareWords);
+                                           : std::lexicographical_compare (std::begin (first.location), std::end (first.location), std::begin (second.location), std::end (second.location));
     });
 
     for (size_t member : members)
@@ -1295,6 +1389,45 @@ std::vector<std::wstring> RosterEditSession::GetAbilities (size_t edit) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  RosterEditSession::CountChanged
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int RosterEditSession::CountChanged() const
+{
+    return (int) std::count_if (m_edits.begin(), m_edits.end(), [] (const CharacterEdit & edit) { return edit.IsChanged(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RosterEditSession::GetDiscardQuestion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring RosterEditSession::GetDiscardQuestion() const
+{
+    int  changed = CountChanged();
+
+
+
+    if (changed == 0)
+    {
+        return std::wstring();
+    }
+
+    return std::format (L"Discard changes to {} {}?", changed, (changed == 1) ? L"character" : L"characters");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RosterEditSession::CanCommit
 //
 //  A character changed, and every changed character is valid.
@@ -1333,20 +1466,36 @@ bool RosterEditSession::CanCommit() const
 //
 //  RosterEditSession::BuildBytes
 //
+//  An edit of the level, strength or luck also sets the combat fields the
+//  game computes from them.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 std::vector<Byte> RosterEditSession::BuildBytes() const
 {
-    std::vector<Byte>  bytes  = m_fileBytes;
-    size_t             record = WizardryCharacter::GetRecordBytes (m_game);
+    std::vector<Byte>                             bytes  = m_fileBytes;
+    size_t                                        length = WizardryCharacter::GetRecordBytes (m_game);
+    std::vector<WizardryCombatFields::Equipment>  equipment;
 
 
 
     for (size_t i = 0; i < m_edits.size(); i++)
     {
-        if (m_edits[i].IsChanged())
+        const CharacterEdit  & edit    = m_edits[i];
+        std::span<Byte>        record  = std::span<Byte> (bytes).subspan (m_offsets[i], length);
+        bool                   isKnown = false;
+
+        if (!edit.IsChanged())
         {
-            WizardryCharacter::Encode (m_edits[i].original, m_edits[i].edited, m_game, std::span<Byte> (bytes).subspan (m_offsets[i], record));
+            continue;
+        }
+
+        WizardryCharacter::Encode (edit.original, edit.edited, m_game, record);
+
+        if (WizardryCombatFields::IsAffected (edit.original, edit.edited))
+        {
+            isKnown = TryGetEquipment (edit.edited, equipment);
+            WizardryCombatFields::Write (m_game, edit.edited, equipment, isKnown, record);
         }
     }
 

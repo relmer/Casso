@@ -183,6 +183,27 @@ public:
     }
 
 
+    //  The word at 206 is the awards, after the x, y and level at 200.
+    TEST_METHOD (AnAwardIsNotAMazeLocation)
+    {
+        std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
+        std::span<Byte>    record = std::span<Byte> (bytes).subspan (kCharacterAt, 208);
+        WizardryCharacter  gandalf;
+
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 32,  0);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 200, 0);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 202, 0);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 204, 0);
+        WizardryScenarioBuilder::PutWord (bytes, kCharacterAt + 206, 0x2001);
+
+        for (Game game : { Game::Wizardry1, Game::Wizardry2, Game::Wizardry3 })
+        {
+            WizardryCharacter::Decode (record, game, 0, gandalf);
+            Assert::IsFalse (gandalf.IsOut (game));
+        }
+    }
+
+
     TEST_METHOD (OneFieldChangesOnlyItsBytes)
     {
         std::vector<Byte>  bytes  = WizardryScenarioBuilder::MakeScenario();
@@ -245,6 +266,57 @@ public:
     }
 
 
+    //  Wizardry III and V subtract 32 from each key above 95.
+    TEST_METHOD (ATypedPasswordIsConvertedByTheGamesThatConvertIt)
+    {
+        using W = WizardryCharacter;
+
+        const std::wstring  text = L"Rune7 `{|}~_z";
+
+        Assert::AreEqual (text,                            W::GetTypedPassword (Game::Wizardry1, text));
+        Assert::AreEqual (text,                            W::GetTypedPassword (Game::Wizardry2, text));
+        Assert::AreEqual (std::wstring (L"RUNE7 @[\\]^_Z"), W::GetTypedPassword (Game::Wizardry3, text));
+        Assert::AreEqual (std::wstring (L"RUNE7 @[\\]^_Z"), W::GetTypedPassword (Game::Wizardry5, text));
+    }
+
+
+    TEST_METHOD (APasswordNotEditedIsNotConverted)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        WizardryCharacter  alpha;
+        WizardryCharacter  edited;
+
+        WizardryScenarioBuilder::PutString (bytes, 16, "Rune7");
+        alpha       = Decode (bytes, Game::Wizardry5);
+        edited      = alpha;
+        edited.gold = 5;
+
+        WizardryCharacter::Encode (alpha, edited, Game::Wizardry5, bytes);
+
+        Assert::AreEqual (std::wstring (L"Rune7"), Decode (bytes, Game::Wizardry5).password);
+    }
+
+
+    //  Wizardry V's possessions are an item number and a word of flags.
+    TEST_METHOD (Wizardry5sEquippedItemHasBit0OfItsFlags)
+    {
+        std::vector<Byte>  bytes = MakePlayer();
+        WizardryCharacter  alpha;
+
+        WizardryScenarioBuilder::PutWord (bytes, 58, 2);
+        WizardryScenarioBuilder::PutWord (bytes, 60, 7);
+        WizardryScenarioBuilder::PutWord (bytes, 62, 3);
+        WizardryScenarioBuilder::PutWord (bytes, 64, 8);
+        WizardryScenarioBuilder::PutWord (bytes, 66, 2);
+
+        alpha = Decode (bytes, Game::Wizardry5);
+
+        Assert::AreEqual ((size_t) 2, alpha.items.size());
+        Assert::IsTrue   (alpha.items[0].equipped);
+        Assert::IsFalse  (alpha.items[1].equipped);
+    }
+
+
     TEST_METHOD (AClearedPasswordHasNoLength)
     {
         std::vector<Byte>  bytes = MakePlayer();
@@ -275,6 +347,10 @@ public:
         Assert::AreEqual (kCharacterAt, offsets[0]);
         Assert::AreEqual (kCharacterAt + 208, offsets[1]);
         Assert::AreEqual (2, WizardryCharacter::CountListed (bytes, false));
+
+        WizardryScenarioBuilder::PutString (bytes, kCharacterAt + 208, "UNSET");
+        WizardryScenarioBuilder::PutWord   (bytes, kCharacterAt + 208 + 40, 7);
+        Assert::AreEqual (1, WizardryCharacter::CountListed (bytes, false));
 
         player.resize (2 * kPlayerBytes, 0);
         WizardryScenarioBuilder::PutString (player, kPlayerBytes + 0,  "UNSET");

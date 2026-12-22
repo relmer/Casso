@@ -39,7 +39,7 @@ An owner of an old Wizardry scenario disk has characters whose passwords they no
 1. **Given** a character with a password, **When** the editor opens, **Then** the password field shows masked characters, not the password.
 2. **Given** a masked password, **When** the user turns on Show, **Then** the field shows the password as stored on the disk.
 3. **Given** a character with a password, **When** the user chooses Clear and then OK, **Then** the record on the disk image has an empty password and every other byte of the file is identical to the original.
-4. **Given** a typed new password, **When** the user chooses OK, **Then** the record contains the new password as typed, at most 15 characters.
+4. **Given** a typed new password, **When** the user chooses OK, **Then** the record contains the new password as the game reads it from the keyboard, at most 15 characters.
 
 ---
 
@@ -57,7 +57,9 @@ The user revives a dead character, gives one more gold, raises an attribute, or 
 2. **Given** hit points left greater than the new most, **When** the user tries to choose OK, **Then** the dialog marks the field as invalid and doesn't write.
 3. **Given** a Lord, **When** the user opens the alignment list, **Then** Good is the only choice.
 4. **Given** an equipped item restricted by alignment, **When** the user changes the alignment, **Then** the dialog shows a warning that names the item.
-5. **Given** changes to several characters, **When** the user chooses Cancel, **Then** the disk image is not modified.
+5. **Given** changes to several characters, **When** the user chooses Cancel and then Discard, **Then** the disk image is not modified.
+6. **Given** changes to three characters, **When** the user presses Esc, **Then** a message box appears with the text "Discard changes to 3 characters?", and Keep editing returns to the dialog with the changes in place.
+7. **Given** a Good Ninja on the disk, **When** the user changes the password and chooses OK, **Then** the record is written and the alignment is Good.
 
 ---
 
@@ -83,7 +85,7 @@ A party died or never returned, and its members show as out in the maze. The use
 
 **Why this priority**: Rescue otherwise means a second party trip to the bodies, but it depends on in-game verification of what the game expects.
 
-**Independent Test**: Return an out character to town and confirm the game lists it in the Castle as in town. Join a town character to an out party and confirm the game's restart of that party includes it.
+**Independent Test**: Return an out character to town and confirm the game lists it in the Castle as in town. Join a town character to an out party and confirm the game puts it in a party: by a restart of that party in Wizardry V, or when the next party reaches the square in Wizardry I, II, and III.
 
 **Acceptance Scenarios**:
 
@@ -166,11 +168,11 @@ A player has changed several characters and wants to discard the changes to one 
 
 - A roster with no character records with a name, active or Lost: the button is disabled, with a tooltip stating that the disk has no characters.
 - A typed password with characters outside printable ASCII: rejected, since the game reads only keys the keyboard can type.
-- A character's class makes its current alignment invalid (a record edited elsewhere): the dialog shows the alignment as invalid until a valid one is chosen.
+- A character has an alignment that the Training Grounds don't allow for the class, such as a Good Ninja made by the Thieves Dagger: the pair on the disk is valid, and the alignment list has the class's alignments and the current one.
 - Join party when the selected party has a full six characters: OK is disabled in the Join party dialog, and a line under the list states that the party is full.
 - The image changes on disk while the dialog is open: OK reports that the file changed and doesn't write.
 - The write fails partway: the user sees an error. The image is left as it was before OK.
-- A Wizardry V slot not in use: the game fills it with the name `UNSET`, password `UNSET`, and status Lost. It isn't listed, in either group.
+- A slot not in use: the game fills it with the name `UNSET` and status Lost. It isn't listed, in either group.
 - Wizardry V saves the maze location in one word: Return to town clears it, and Join party copies it with the saved party counters (R-013). The location is displayed as the game prints it, the level and the distance east or west and north or south of the castle stairs.
 - A Wizardry V level's map and distances are on that level's disk side. When its image isn't in the saved game's folder, the location has the level only, the preview omits that level, and the Join party dialog has a line of text in place of the map.
 - Wizardry IV `WERDNA.DATA`: no button in the first release.
@@ -184,24 +186,24 @@ A player has changed several characters and wants to discard the changes to one 
 
 - **FR-001**: The preview of a Wizardry I, II, or III `SCENARIO.DATA` file, or a Wizardry V `PLAYER.DATA` file, MUST show an "Edit characters..." button at the top right of the preview.
 - **FR-002**: The button MUST be disabled, with a tooltip stating the reason, when the image is write-protected, the file can't be written, the drive is reached through CassoLink, or no character record has a name.
-- **FR-003**: The dialog MUST list every character in use, in disk order, by name, level, and class. Lost records with a name MUST appear in a separate Lost characters group. Wizardry V `UNSET` slots MUST NOT be listed.
+- **FR-003**: The dialog MUST list every character in use, in disk order, by name, level, and class. Lost records with a name MUST appear in a separate Lost characters group. `UNSET` slots MUST NOT be listed.
 - **FR-004**: For the selected character, the dialog MUST edit the password, status, alignment, gold, hit points left, hit points most, age in years, and the six attributes. Race, class, level, and experience MUST be shown read-only; level and experience change through the Level dialog (FR-025).
 - **FR-005**: The password MUST be masked by default. A Show toggle MUST reveal it, and a Clear button MUST empty it.
-- **FR-006**: The password MUST accept at most 15 printable ASCII characters. It MUST be stored as typed for Wizardry I, II, and III, and in upper case for Wizardry V, as each game stores it.
+- **FR-006**: The password MUST accept at most 15 printable ASCII characters. A new password MUST be stored as the game reads it from the keyboard: as typed for Wizardry I and II, and with letters in upper case for Wizardry III and V (research.md R-002). The field MUST show the converted text as the user types. A password that wasn't edited MUST NOT be converted.
 - **FR-007**: Status MUST be chosen from the game's status names read from the scenario file. Lost MUST be a choice only for a character that was Lost when the editor opened. A line under the status MUST state what the status does in the game and what ends it, and it is empty for OK. The dialog MUST be the same size for every status.
 - **FR-007a**: Choosing any status except Dead, Ashes, and Lost for a character that was Lost MUST write the same fields as Restore, with the chosen status. The list MUST show a character under Lost characters only while its status is Lost.
-- **FR-008**: Alignment MUST be chosen only from those valid for the class: Lord Good; Samurai Good or Neutral; Ninja Evil; Thief Neutral or Evil; Bishop Good or Evil; Priest Good or Evil; Fighter and Mage any.
+- **FR-008**: Alignment MUST be chosen only from those valid for the class: Lord Good; Samurai Good or Neutral; Ninja Evil; Thief Neutral or Evil; Bishop Good or Evil; Priest Good or Evil; Fighter and Mage any. The alignment on the disk MUST also be offered, and MUST be valid whatever the class, since the game can make other pairs (research.md R-003).
 - **FR-009**: Changing the alignment MUST show a warning that lists each equipped item whose alignment doesn't match, and a warning when the character's out party would then mix Good and Evil. On Wizardry III, the warning MUST also state that alignment decides which parts of the quest the character can reach.
 - **FR-010**: Gold and experience MUST accept 0 to 999,999,999,999, the range of the game's three-word amount.
 - **FR-011**: Hit points left MUST be 0 to hit points most; hit points most MUST be 1 to 9,999. Level MUST be 1 to 9,999 in the Level dialog.
 - **FR-012**: Each attribute MUST accept 3 to 18, the range the game rolls and allows.
 - **FR-013**: Age MUST be edited in whole years from 14 to 99. The weeks past the last whole year MUST be kept.
 - **FR-014**: Return to town MUST clear the in-maze flag and the maze location of a character out in the maze, since the game treats either one as out.
-- **FR-015**: Join party MUST copy the in-maze flag and the maze location of a party out in the maze to a character in town. The party MUST be chosen in a dialog that lists each party's members and location and has a map of the selected party's level with its square marked. The dialog MUST state how that game picks the character up: by restarting the out party, or, in Wizardry I, when the next party reaches the square.
+- **FR-015**: Join party MUST copy the in-maze flag and the maze location of a party out in the maze to a character in town. The party MUST be chosen in a dialog that lists each party's members and location and has a map of the selected party's level with its square marked. The dialog MUST state how that game picks the character up: by restarting the out party in Wizardry V, or, in Wizardry I, II, and III, when the next party reaches the square.
 - **FR-016**: Any other field the game requires for FR-014 and FR-015 MUST be determined by testing in the game before release, and set by the same actions.
 - **FR-017**: The dialog MUST show an invalid field in red with a message, and OK MUST be disabled while any field is invalid.
-- **FR-018**: OK MUST write all changed records to the file in one operation. The file MUST stay the same size, and bytes outside the edited fields MUST stay the same.
-- **FR-019**: Cancel, Esc, and closing the dialog MUST discard every change without writing.
+- **FR-018**: OK MUST write all changed records to the file in one operation. The file MUST stay the same size, and bytes outside the edited fields MUST stay the same, except the combat fields in FR-037.
+- **FR-019**: Cancel, Esc, and the close box MUST NOT write. With no unsaved changes, they MUST close the dialog. With unsaved changes, a message box MUST appear first, with the text "Discard changes to 3 characters?", where the number is the count of changed characters, or "Discard changes to 1 character?". Its buttons are Discard, and Keep editing, which is the default and what Esc does.
 - **FR-020**: After a successful write, the preview MUST decode the file again and show the new values.
 - **FR-021**: If the file changed after the dialog opened, OK MUST report the change and not write.
 - **FR-022**: A failed write MUST leave the image as it was before OK and MUST show the error.
@@ -220,6 +222,8 @@ A player has changed several characters and wants to discard the changes to one 
 - **FR-035**: Before the first write of a dialog session, a copy of the whole image file MUST be saved beside it, named `<name> backup <date> <time>.<extension>`. If the copy fails, the image MUST NOT be written.
 
 - **FR-036**: The preview of a Wizardry V disk image MUST appear in under half a second in a Debug build once its folder's images are decoded. Those images MUST be decoded on a background thread, once each until a file's size or modification time changes. The roster, the party's line, the legend and the level headings MUST appear before any map is drawn, without waiting for those images. The maps MUST be drawn on a background thread and added level by level under their headings, for Wizardry I to III as well. Once a map's size is known, its space MUST be the size of the map, so the text below doesn't move when the map is added. Selecting another file MUST discard maps not drawn yet, and a map MUST NOT be added to another file's preview. The finished preview MUST have the text, the maps and the tooltips of one made in a single pass.
+- **FR-037**: After an edit of the level, Strength, or Luck, OK MUST also write the combat fields the game computes from them: the saving throws, the to-hit bonus, the damage bonus, the swings, and a bare-handed Ninja's armor class (research.md R-014). For a Wizardry V character with an equipped item, only the saving throws are written.
+- **FR-038**: The preview of a Wizardry I, II, or III roster MUST show each character's age in years, as Wizardry V's does.
 
 ### Key Entities
 
@@ -235,7 +239,7 @@ A player has changed several characters and wants to discard the changes to one 
 
 - **SC-001**: A user recovers a character's password in under 30 seconds from selecting `SCENARIO.DATA`.
 - **SC-002**: After a cleared password, the game accepts the character with no password prompt on the first try.
-- **SC-003**: After any edit, every byte outside the edited fields of the edited records is identical to the original file.
+- **SC-003**: After any edit, every byte outside the edited fields of the edited records, and the combat fields in FR-037, is identical to the original file.
 - **SC-004**: A restored Lost character and a character returned to town appear in the game's Training Grounds roster on the first boot after the edit.
 - **SC-005**: Every dialog action can be done without a mouse.
 - **SC-006**: No write occurs on Cancel, on invalid input, or when the file changed underneath the dialog.
@@ -244,7 +248,7 @@ A player has changed several characters and wants to discard the changes to one 
 ## Assumptions
 
 - Passwords are stored as plain Pascal strings at offset 16 of each record. This was confirmed on Wizardry I and II captures and a Wizardry V test save; Wizardry III uses the same record as I.
-- The game's password entry takes any key, case as typed; an Apple II Plus keyboard types only upper case.
+- The password entry of Wizardry I and II takes any key as typed. Wizardry III and V convert letters to upper case. An Apple II Plus keyboard types only upper case.
 - A deleted character's record keeps its name and stats until a new character reuses the slot, so restoring it brings back the character as it was.
 - The class and alignment rules in FR-008 are from the Wizardry I source (research.md R-003). Wizardry II and III are checked in the game during testing.
 - Writing goes through the existing Apple Pascal file writer as a same-size rewrite. Copy-protected WOZ images accept the write, since only the file's data sectors change; this is checked on a copy before release.

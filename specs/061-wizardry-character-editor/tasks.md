@@ -186,6 +186,15 @@ These tasks block every story.
 - [x] T083 Decode only the tracks a maze side needs with `VolumeImage::LoadTracks`, and store the sides in `CassoEmuCore/FileTypes/WizardrySideCache.cpp`. Add tests (FR-036)
 - [x] T084 Decode the maze sides on a background thread in `CassoEmuCore/CassoExplorer/Browser/Preview/DiskImagePreviewer.cpp`, and draw the maps faster in `CassoEmuCore/FileTypes/WizardryScenario.cpp`. The save summary skips the maps (FR-036)
 - [x] T085 Preview a Wizardry disk's text first, and draw its maps on a background thread in `CassoEmuCore/CassoExplorer/Browser/Preview/PreviewMaps.cpp`. Add each level's maps to the preview as they arrive. Add tests (FR-036)
+- [x] T086 [US1] Convert a new password as Wizardry III and V read it, in `CassoEmuCore/FileTypes/WizardryCharacter.cpp`, and show the converted text in the dialog as the user types. Add tests (FR-006)
+- [x] T087 [US4] Correct the Join party note for Wizardry II and III in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`, with a test for each game (FR-015)
+- [x] T088 [US2] Accept the alignment on the disk for any class, and offer it with the class's alignments, in `CassoEmuCore/CassoExplorer/Model/RosterEditSession.cpp`. Add tests (FR-008)
+- [x] T089 [US2] Write the combat fields after an edit of the level, Strength, or Luck, in `CassoEmuCore/FileTypes/WizardryCombatFields.cpp`. Test them against records the games wrote (FR-037)
+- [x] T090 [US2] Ask before discarding unsaved changes in `CassoEmuCore/CassoExplorer/WizardryCharacterDialog.cpp`. Test the count and the question (FR-019)
+- [x] T091 [P] Show the age in the Wizardry I to III roster in `CassoEmuCore/FileTypes/WizardryScenario.cpp`, with tests (FR-038)
+- [x] T092 [P] End long status bar text before the zoom slider in `Dxui/Widgets/DxuiStatusBar.cpp`, with a test
+- [x] T093 [P] Accept directory entries for files on another side of the disk in `CassoEmuCore/Machines/Apple2/Common/PascalVolume.cpp`, and report invalid entries once with their count. Add tests
+- [x] T094 [P] Move the large locals in `UnitTest/CassoExplorer/PreviewMapsTests.cpp` to the heap for the code analysis build, and match the toolbar's "Edit characters..." text to FR-001
 - [ ] T066 Raise a Wizardry V character's level in the game and compare it with the Level dialog, and check the priest spells and spell points of a Priest's record against the game. Quit in the maze on level 2 or below and confirm the location word, then use Return to town and Join party on that save.
 
 ## Dependencies

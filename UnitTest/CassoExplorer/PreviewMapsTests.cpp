@@ -207,22 +207,23 @@ public:
     //  the one made in a single pass.
     TEST_METHOD (Scenario_Finished_EqualsTheSinglePass)
     {
-        Host                 host   { true };
-        Host                 single { false };
-        std::vector<Byte>    disk   = MakeDisk ("SCENARIO.DATA", WizardryScenarioBuilder::MakeScenarioWithLevels (3));
-        PreviewMaps::Change  change = PreviewMaps::Change::None;
+        //  On the heap, since a host is too large for the stack.
+        std::unique_ptr<Host>  host   = std::make_unique<Host> (true);
+        std::unique_ptr<Host>  single = std::make_unique<Host> (false);
+        std::vector<Byte>      disk   = MakeDisk ("SCENARIO.DATA", WizardryScenarioBuilder::MakeScenarioWithLevels (3));
+        PreviewMaps::Change    change = PreviewMaps::Change::None;
 
 
 
-        host.fixture.Seed   (kScenarioPath, disk);
-        single.fixture.Seed (kScenarioPath, disk);
+        host->fixture.Seed   (kScenarioPath, disk);
+        single->fixture.Seed (kScenarioPath, disk);
 
-        host.Select (kScenarioPath);
-        change = host.Finish();
+        host->Select (kScenarioPath);
+        change = host->Finish();
 
         Assert::IsTrue   (change == PreviewMaps::Change::Pictures, L"The text isn't laid out again");
-        Assert::AreEqual ((size_t) 3, CountPictures (single.Select (kScenarioPath)));
-        AssertSame       (single.fixture.preview, host.fixture.preview);
+        Assert::AreEqual ((size_t) 3, CountPictures (single->Select (kScenarioPath)));
+        AssertSame       (single->fixture.preview, host->fixture.preview);
     }
 
 
@@ -314,8 +315,9 @@ public:
     //  reference to its token.
     TEST_METHOD (LateMaps_AreNotAddedToAnotherPreview)
     {
-        Host                      host     { true };
-        Host                      single   { false };
+        //  On the heap, since a host is too large for the stack.
+        std::unique_ptr<Host>     host     = std::make_unique<Host> (true);
+        std::unique_ptr<Host>     single   = std::make_unique<Host> (false);
         std::vector<Byte>         other    = MakeDisk ("SCENARIO.DATA", WizardryScenarioBuilder::MakeScenarioWithLevels (2));
         std::promise<void>        release;
         std::shared_future<void>  released = release.get_future().share();
@@ -325,20 +327,20 @@ public:
 
 
 
-        host.fixture.Seed   (kRosterPath, MakeRosterDisk());
-        host.fixture.Seed   (kSidePath,   std::vector<Byte> (kDiskBytes, 1));
-        host.fixture.Seed   (kOtherPath,  other);
-        single.fixture.Seed (kOtherPath,  other);
-        host.previewer.GetMaps().SetSideReader ([released, token] (const std::wstring &, Sides & outSides)
+        host->fixture.Seed   (kRosterPath, MakeRosterDisk());
+        host->fixture.Seed   (kSidePath,   std::vector<Byte> (kDiskBytes, 1));
+        host->fixture.Seed   (kOtherPath,  other);
+        single->fixture.Seed (kOtherPath,  other);
+        host->previewer.GetMaps().SetSideReader ([released, token] (const std::wstring &, Sides & outSides)
         {
             released.wait_for (std::chrono::milliseconds (kWaitMs));
             outSides = { WizardryMazeBuilder::MakeSide (1) };
         });
         token.reset();
 
-        host.Select (kRosterPath);
-        host.previewer.GetMaps().SetSideReader (nullptr);
-        host.Select (kOtherPath);
+        host->Select (kRosterPath);
+        host->previewer.GetMaps().SetSideReader (nullptr);
+        host->Select (kOtherPath);
         release.set_value();
 
         while (!drawing.expired() && GetTickCount64() - start < kWaitMs)
@@ -348,9 +350,9 @@ public:
 
         Assert::IsTrue (drawing.expired(), L"The first disk's drawing is over");
 
-        host.Finish();
-        AssertSame (single.Select (kOtherPath), host.fixture.preview);
-        Assert::IsTrue (host.previewer.GetMaps().TakeArrived (host.fixture.preview) == PreviewMaps::Change::None);
+        host->Finish();
+        AssertSame (single->Select (kOtherPath), host->fixture.preview);
+        Assert::IsTrue (host->previewer.GetMaps().TakeArrived (host->fixture.preview) == PreviewMaps::Change::None);
     }
 
 

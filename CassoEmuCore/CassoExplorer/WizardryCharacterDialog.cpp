@@ -489,7 +489,7 @@ void WizardryCharacterDialog::OnCreate()
 
     m_ok = AddDialogButton (L"OK", IDOK);
     m_ok->SetOnClick ([this]() { if (Commit()) { EndDialog (IDOK); } });
-    AddDialogButton (L"Cancel", IDCANCEL);
+    AddDialogButton (L"Cancel", IDCANCEL)->SetOnClick ([this]() { Cancel(); });
 
     FillList();
     SelectEdit ((m_rowEdits.size() < 2) ? 0 : m_rowEdits[1]);
@@ -634,7 +634,7 @@ void WizardryCharacterDialog::CreateFields()
     }
 
     m_password.SetMaxLength (WizardryCharacter::kPasswordMax);
-    m_password.SetOnChange  ([this] (const std::wstring & text) { if (!m_loading && m_show.IsChecked()) { m_session->SetPassword (m_current, text); UpdateState(); } });
+    m_password.SetOnChange  ([this] (const std::wstring & text) { OnPassword (text); });
     m_show.SetSingleLineLabel (true);
     m_show.SetOnChange  ([this] (bool) { LoadPassword(); Invalidate(); });
     m_clear.SetOnClick  ([this]() { m_session->SetPassword (m_current, L""); LoadPassword(); UpdateState(); });
@@ -1044,6 +1044,42 @@ void WizardryCharacterDialog::LoadPassword()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WizardryCharacterDialog::OnPassword
+//
+//  A letter typed in lower case is replaced by the one the game reads, with
+//  the caret in the same place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::OnPassword (const std::wstring & text)
+{
+    std::wstring  typed = text;
+    size_t        caret = m_password.GetCaret();
+
+
+
+    if (m_loading || !m_show.IsChecked())
+    {
+        return;
+    }
+
+    m_session->SetPassword (m_current, typed);
+
+    if (m_session->GetEdit (m_current).edited.password != typed)
+    {
+        LoadPassword();
+        m_password.SetSelection (caret, caret);
+    }
+
+    UpdateState();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WizardryCharacterDialog::LoadFields
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1063,15 +1099,8 @@ void WizardryCharacterDialog::LoadFields()
     LoadPassword();
     m_loading = true;
 
-    //  The statuses offered, and the alignments the class allows, with the
-    //  saved one added when the class doesn't allow it.
     m_statusShown = m_session->GetStatusChoices (m_current);
     m_alignShown  = m_session->GetAlignmentChoices (m_current);
-
-    if (std::find (m_alignShown.begin(), m_alignShown.end(), c.alignment) == m_alignShown.end())
-    {
-        m_alignShown.push_back (c.alignment);
-    }
 
     for (int status : m_statusShown)
     {
@@ -1513,6 +1542,37 @@ bool WizardryCharacterDialog::Commit()
     }
 
     return outcome.succeeded;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacterDialog::Cancel
+//
+//  Cancel, Esc and the close box. Unsaved changes are discarded only after
+//  the message box, where Enter and Esc go back to the editor.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void WizardryCharacterDialog::Cancel()
+{
+    std::wstring  question = m_session->GetDiscardQuestion();
+    int           choice   = IDOK;
+
+
+
+    if (!question.empty())
+    {
+        choice = DxuiMessageBox (GetHwnd(), m_theme, question.c_str(), L"Edit characters", MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2, { L"Discard", L"Keep editing" });
+    }
+
+    if (choice == IDOK)
+    {
+        EndDialog (IDCANCEL);
+    }
 }
 
 

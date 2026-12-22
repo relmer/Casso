@@ -399,6 +399,58 @@ public:
 
         Assert::AreEqual ((size_t) 2, listing.entries.size());
         Assert::AreEqual ((size_t) 1, listing.damage.size());
+        Assert::AreEqual (std::string ("1 directory entry isn't a valid file entry"), listing.damage[0]);
+    }
+
+
+
+    TEST_METHOD (DamagedEntriesAreReportedOnceWithTheirCount)
+    {
+        std::vector<Byte>  image = BuildSample();
+        PascalVolume       volume (image);
+        VolumeListing      listing;
+
+        PutWord (image, 2, 2 * kEntryBytes + 2, 400);
+        PutWord (image, 2, 3 * kEntryBytes + 2, 3);
+
+        AssertSucceeded (volume.Enumerate (listing));
+
+        Assert::AreEqual ((size_t) 1, listing.entries.size());
+        Assert::AreEqual ((size_t) 1, listing.damage.size());
+        Assert::AreEqual (std::string ("2 directory entries aren't valid file entries"), listing.damage[0]);
+    }
+
+
+
+    //  A volume of 1,600 blocks over several disk sides, as Wizardry V's is.
+    //  The files past this side's 280 blocks are on the others.
+    TEST_METHOD (AFileOnAnotherSideIsNotDamage)
+    {
+        std::vector<Byte>  image = BuildEmpty();
+        PascalVolume       volume (image);
+        VolumeListing      listing;
+
+        AddFile (image, 1, "SYSTEM.RELOC", 6,  8,  PascalVolume::kKindData, 512, 0, 1);
+        AddFile (image, 2, "PLAYER.DATA",  8,  12, PascalVolume::kKindData, 512, 0, 2);
+        AddFile (image, 3, "SYSTEM.PASCAL", 12, 13, PascalVolume::kKindCode, 512, 0, 3);
+        AddFile (image, 4, "DRAGON.DATA",  13, 14, PascalVolume::kKindData, 512, 0, 4);
+        PutWord (image, 2, 14, 1600);
+        PutWord (image, 2, 3 * kEntryBytes + 0, 46);
+        PutWord (image, 2, 3 * kEntryBytes + 2, 294);
+        PutWord (image, 2, 4 * kEntryBytes + 0, 294);
+        PutWord (image, 2, 4 * kEntryBytes + 2, 400);
+
+        AssertSucceeded (volume.Enumerate (listing));
+
+        Assert::AreEqual ((size_t) 2, listing.entries.size());
+        Assert::IsTrue   (listing.damage.empty());
+
+        //  Without the map of the sides, the image is short.
+        PutBlockBytes (image, 2, kEntryBytes + 7, std::vector<Byte> { 'X' });
+        AssertSucceeded (volume.Enumerate (listing));
+
+        Assert::AreEqual ((size_t) 1, listing.damage.size());
+        Assert::AreEqual (std::string ("2 files have blocks past the end of the disk"), listing.damage[0]);
     }
 
 

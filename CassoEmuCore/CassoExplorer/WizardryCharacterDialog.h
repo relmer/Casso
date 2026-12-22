@@ -131,6 +131,7 @@ private:
     void                      SelectEdit      (size_t edit);
     void                      LoadFields      ();
     void                      LoadPassword    ();
+    void                      OnPassword      (const std::wstring & text);
     void                      UpdateState     ();
     void                      Relayout        ();
     void                      OnNumberChanged (RosterField field, int attribute, const std::wstring & text);
@@ -140,6 +141,7 @@ private:
     void                      ShowSpellBook   ();
     void                      LoadSpells      ();
     bool                      Commit          ();
+    void                      Cancel          ();
 
     static constexpr int    s_kWidthDip         = 800;
     static constexpr int    s_kHeightDip        = 904;

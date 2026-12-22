@@ -16,7 +16,8 @@
 //  spells known are a packed array of 50 bits in four words after the most
 //  hit points, then the mage's and the priest's spell points, seven words
 //  each. Wizardry V's has the race, class and alignment two bytes earlier,
-//  the age after the status, four-byte possessions, 64 bits of spells known,
+//  the age after the status, possessions of an item number and a word of
+//  flags, where bit 0 is set for an equipped item, 64 bits of spells known,
 //  and spell points of a byte each. The word at 38 is set for a character in
 //  the active party, the maze location is one packed word, and the level's
 //  flags and the party's counters are saved at 206. The byte at 192 is the
@@ -29,7 +30,7 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kScenario =
     {
         .recordBytes = 208, .inMaze = 32, .race = 34, .kind = 36, .alignment = 42, .status = 40, .age = 38,
-        .itemBytes = 8, .itemEquipped = 0, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
+        .itemBytes = 8, .itemEquipped = 0, .itemEquippedMask = 0xFFFF, .itemNumber = 6, .experience = 124, .maxLevel = 130, .level = 132,
         .hpLeft = 134, .hpMost = 136, .location = 200, .locationWords = kLocationWords, .inParty = kNone, .mazeState = kNone,
         .swim = kNone,
         .spellsKnown = 138, .mageSp = 146, .priestSp = 160, .spBytes = 2,
@@ -37,7 +38,7 @@ const WizardryCharacter::Layout & WizardryCharacter::GetLayout (Game game)
     static constexpr Layout  kPlayer =
     {
         .recordBytes = 246, .inMaze = kNone, .race = 32, .kind = 34, .alignment = 36, .status = 40, .age = 42,
-        .itemBytes = 4, .itemEquipped = kNone, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
+        .itemBytes = 4, .itemEquipped = 2, .itemEquippedMask = 1, .itemNumber = 0, .experience = 92, .maxLevel = 98, .level = 100,
         .hpLeft = 102, .hpMost = 104, .location = 170, .locationWords = 1, .inParty = 38, .mazeState = 206,
         .swim = 192,
         .spellsKnown = 106, .mageSp = 114, .priestSp = 122, .spBytes = 1,
@@ -226,7 +227,7 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
         Item    item;
 
         item.item     = WizardryScenario::ReadWord (record, at + layout.itemNumber);
-        item.equipped = layout.itemEquipped != kNone && WizardryScenario::ReadWord (record, at + layout.itemEquipped) != 0;
+        item.equipped = (WizardryScenario::ReadWord (record, at + layout.itemEquipped) & layout.itemEquippedMask) != 0;
 
         outCharacter.items.push_back (item);
     }
@@ -241,25 +242,20 @@ void WizardryCharacter::Decode (std::span<const Byte> record, Game game, int ind
 //  WizardryCharacter::Encode
 //
 //  Each field that differs between `original` and `edited`, into the record
-//  `original` was decoded from. Wizardry V stores the password in upper
-//  case, as the game converts it. The name, race, class, items and
-//  swimming skill are not written.
+//  `original` was decoded from. A new password is stored as the game reads
+//  it from the keyboard. The name, race, class, items and swimming skill are
+//  not written.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void WizardryCharacter::Encode (const WizardryCharacter & original, const WizardryCharacter & edited, Game game, std::span<Byte> ioRecord)
 {
     const Layout  & layout   = GetLayout (game);
-    std::wstring    password = edited.password;
+    std::wstring    password = GetTypedPassword (game, edited.password);
 
 
 
-    if (game == Game::Wizardry5)
-    {
-        std::transform (password.begin(), password.end(), password.begin(), [] (wchar_t ch) { return (wchar_t) towupper (ch); });
-    }
-
-    if (password != original.password)
+    if (edited.password != original.password && password != original.password)
     {
         WizardryScenario::WriteString (ioRecord, kPasswordAt, kPasswordMax, password);
     }
@@ -491,13 +487,13 @@ bool WizardryCharacter::DecodeFile (std::span<const Byte> file, bool isPlayerDat
 //
 //  WizardryCharacter::IsListed
 //
-//  Wizardry V fills a slot not in use with the name UNSET.
+//  Each game fills a slot not in use with the name UNSET and status Lost.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool WizardryCharacter::IsListed (const WizardryCharacter & character, Game game)
+bool WizardryCharacter::IsListed (const WizardryCharacter & character)
 {
-    bool  isUnset = game == Game::Wizardry5 && character.name == L"UNSET" && character.status == kStatusLost;
+    bool  isUnset = character.name == L"UNSET" && character.status == kStatusLost;
 
 
 
@@ -527,7 +523,7 @@ int WizardryCharacter::CountListed (std::span<const Byte> file, bool isPlayerDat
         return 0;
     }
 
-    return (int) std::count_if (records.begin(), records.end(), [game] (const WizardryCharacter & c) { return IsListed (c, game); });
+    return (int) std::count_if (records.begin(), records.end(), IsListed);
 }
 
 
@@ -537,6 +533,9 @@ int WizardryCharacter::CountListed (std::span<const Byte> file, bool isPlayerDat
 ////////////////////////////////////////////////////////////////////////////////
 //
 //  WizardryCharacter::IsOut
+//
+//  In Wizardry I, II and III, the word at 206, after the location, is the
+//  awards on the character's sheet and isn't part of the location.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -657,6 +656,45 @@ bool WizardryCharacter::IsValidPassword (const std::wstring & password)
 {
     return password.size() <= kPasswordMax
         && std::all_of (password.begin(), password.end(), [] (wchar_t ch) { return ch >= L' ' && ch <= L'~'; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WizardryCharacter::GetTypedPassword
+//
+//  Wizardry III and V subtract 32 from each key above 95, so a letter is read
+//  in upper case, and a password stored with a lower case letter can never be
+//  typed. The keys ` { | } ~ are read as @ [ \ ] ^. Wizardry I and II read
+//  each key as typed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring WizardryCharacter::GetTypedPassword (Game game, const std::wstring & password)
+{
+    constexpr wchar_t  kLastUnchanged = 95;
+    constexpr wchar_t  kCaseOffset    = 32;
+    std::wstring       typed          = password;
+
+
+
+    if (game != Game::Wizardry3 && game != Game::Wizardry5)
+    {
+        return typed;
+    }
+
+    for (wchar_t & ch : typed)
+    {
+        if (ch > kLastUnchanged && ch <= L'~')
+        {
+            ch = (wchar_t) (ch - kCaseOffset);
+        }
+    }
+
+    return typed;
 }
 
 

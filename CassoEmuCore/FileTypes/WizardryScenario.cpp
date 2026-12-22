@@ -16,6 +16,7 @@ static constexpr size_t  s_kCharNameAt         = 0;
 static constexpr size_t  s_kCharInMazeAt       = 32;
 static constexpr size_t  s_kCharRaceAt         = 34;
 static constexpr size_t  s_kCharClassAt        = 36;
+static constexpr size_t  s_kCharAgeAt          = 38;
 static constexpr size_t  s_kCharStatusAt       = 40;
 static constexpr size_t  s_kCharAlignAt        = 42;
 static constexpr size_t  s_kCharGoldAt         = 52;
@@ -405,12 +406,12 @@ std::wstring WizardryScenario::GetItemName (std::span<const Byte> bytes, const C
 //
 //  Each character with a slot in use as a short block, which reads in a
 //  narrow pane: the name in bold and the level, race, class and alignment;
-//  the status, hit points, gold and experience; and a line for each item
-//  in its inventory, its name followed by its states in parentheses: a
-//  green check for equipped, a red skull for cursed, and a question mark
-//  for unidentified, with the unknown name in gray italics. A character in
-//  the maze has the game's status OUT, and one with a status other than OK
-//  is in red.
+//  the status, hit points, age in years, gold and experience; and a line for
+//  each item in its inventory, its name followed by its states in
+//  parentheses: a green check for equipped, a red skull for cursed, and a
+//  question mark for unidentified, with the unknown name in gray italics. A
+//  character in the maze has the game's status OUT, and one with a status
+//  other than OK is in red.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -421,7 +422,7 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
 
 
 
-    roster->headings = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Gold", L"Experience" };
+    roster->headings = { L"Name", L"Level", L"Race", L"Class", L"Alignment", L"Status", L"Hit points", L"Age", L"Gold", L"Experience" };
 
 
 
@@ -466,13 +467,14 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
 
         std::wstring  level   = std::format (L"{}", ReadWord (bytes, at + s_kCharLevelAt));
         std::wstring  hits    = std::format (L"{}/{}", ReadWord (bytes, at + s_kCharHpLeftAt), ReadWord (bytes, at + s_kCharHpMaxAt));
+        std::wstring  age     = std::format (L"{}", ReadWord (bytes, at + s_kCharAgeAt) / WizardryCharacter::kWeeksPerYear);
         std::wstring  gold    = NumberFormat::FormatInteger ((int64_t) ReadAmount (bytes, at + s_kCharGoldAt));
         std::wstring  exp     = NumberFormat::FormatInteger ((int64_t) ReadAmount (bytes, at + s_kCharExperienceAt));
         RunColor      hpColor = GetHpColor (ReadWord (bytes, at + s_kCharHpLeftAt), ReadWord (bytes, at + s_kCharHpMaxAt));
 
         record.cells = { Run { name, true, false, false, nameColor }, Run { level }, Run { race, false, true, false, RunColor::Muted },
                          Run { kind, false, true, false, RunColor::Muted }, Run { align, false, true, false, RunColor::Muted },
-                         Run { shown, true, false, false, color }, Run { hits, true, false, false, hpColor }, Run { gold }, Run { exp } };
+                         Run { shown, true, false, false, color }, Run { hits, true, false, false, hpColor }, Run { age }, Run { gold }, Run { exp } };
 
         record.card.push_back (MakeParagraph ({ Run { name, true, false, false, nameColor },
                                                 Run { L"   Level ", false, false, false, RunColor::Muted },
@@ -482,6 +484,8 @@ void WizardryScenario::ListRoster (std::span<const Byte> bytes, const Contents &
                                                 Run { shown, true, false, false, color },
                                                 Run { L"   HP ", false, false, false, RunColor::Muted },
                                                 Run { hits, true, false, false, hpColor },
+                                                Run { L"   Age ", false, false, false, RunColor::Muted },
+                                                Run { age, true, false, false, RunColor::Keyword },
                                                 Run { L"   Gold ", false, false, false, RunColor::Muted },
                                                 Run { gold, true, false, false, RunColor::Keyword },
                                                 Run { L"   Exp ", false, false, false, RunColor::Muted },

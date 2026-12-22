@@ -26,7 +26,7 @@ public:
     enum class Game { Wizardry1, Wizardry2, Wizardry3, Wizardry5 };
 
     static constexpr int  kAttributeCount = 6;
-    static constexpr int  kLocationWords  = 4;
+    static constexpr int  kLocationWords  = 3;
     static constexpr int  kSpellLevels    = 7;
     static constexpr int  kStateBytes     = 24;
 
@@ -82,8 +82,8 @@ public:
     //  unknown name is read as Wizardry I.
     static Game    GetScenarioGame (const std::wstring & name);
 
-    //  A record with a name, other than a Wizardry V slot not in use.
-    static bool    IsListed        (const WizardryCharacter & character, Game game);
+    //  A record with a name, other than a slot not in use.
+    static bool    IsListed        (const WizardryCharacter & character);
     static int     CountListed     (std::span<const Byte> file, bool isPlayerData);
 
     //  Out in the maze: the in-maze flag or a maze location, or in Wizardry
@@ -97,6 +97,9 @@ public:
 
     //  0 to 15 printable ASCII characters.
     static bool              IsValidPassword       (const std::wstring & password);
+
+    //  The password as the game reads it from the keyboard.
+    static std::wstring      GetTypedPassword      (Game game, const std::wstring & password);
 
     static constexpr int       kClassFighter    = 0;
     static constexpr int       kClassMage       = 1;
@@ -153,6 +156,7 @@ private:
         size_t  age;
         size_t  itemBytes;
         size_t  itemEquipped;
+        int     itemEquippedMask;
         size_t  itemNumber;
         size_t  experience;
         size_t  maxLevel;

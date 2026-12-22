@@ -131,6 +131,7 @@ public:
         PutString (bytes, character + 0,   "GANDALF");
         PutWord   (bytes, character + 34,  2);
         PutWord   (bytes, character + 36,  1);
+        PutWord   (bytes, character + 38,  1000);
         PutWord   (bytes, character + 40,  0);
         PutWord   (bytes, character + 42,  3);
         PutWord   (bytes, character + 52,  4321);

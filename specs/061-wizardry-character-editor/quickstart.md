@@ -25,4 +25,4 @@ Run `scripts/RunTests.ps1` with a filter for `WizardryCharacter*` and `RosterEdi
 1. Boot the edited copy. At Gilgamesh's Tavern, add ARNOLD and press Return at the password prompt. ARNOLD joins.
 2. Restore a Lost character, boot, and confirm it is listed at the Training Grounds.
 3. Return an out character to town, boot, and confirm the roster doesn't show OUT for it.
-4. On Wizardry II: quit a party in the maze if this release allows it, then Join party with a town character. Confirm the restart lists it. Record the result in research.md R-005.
+4. On Wizardry II: use Join party to add a town character to a party out in the maze, then take another party to the square. Confirm it picks up the character. Record the result in research.md R-005.

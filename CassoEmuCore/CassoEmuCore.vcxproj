@@ -809,6 +809,7 @@
     <ClCompile Include="FileTypes\SaveSummary.cpp" />
     <ClCompile Include="FileTypes\WizardryScenario.cpp" />
     <ClCompile Include="FileTypes\WizardryCharacter.cpp" />
+    <ClCompile Include="FileTypes\WizardryCombatFields.cpp" />
     <ClCompile Include="FileTypes\WizardryLevelRules.cpp" />
     <ClCompile Include="FileTypes\WizardrySideCache.cpp" />
     <ClCompile Include="FileTypes\WizardrySpells.cpp" />
@@ -2305,6 +2306,7 @@
     <ClInclude Include="FileTypes\SaveSummary.h" />
     <ClInclude Include="FileTypes\WizardryScenario.h" />
     <ClInclude Include="FileTypes\WizardryCharacter.h" />
+    <ClInclude Include="FileTypes\WizardryCombatFields.h" />
     <ClInclude Include="FileTypes\WizardryLevelRules.h" />
     <ClInclude Include="FileTypes\WizardrySideCache.h" />
     <ClInclude Include="FileTypes\WizardrySpells.h" />
