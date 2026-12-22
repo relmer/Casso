@@ -221,6 +221,11 @@ public:
     //  windows before and after it are (AnchorRead).
     static void     DropLoneHits        (size_t length, std::vector<std::pair<size_t, size_t>> & ioHits);
 
+    //  Removes from the windows of one revolution of a read, in the read's
+    //  order, those that can't be at their place in the revolution
+    //  (AnchorRead).
+    static void     DropMisplacedHits   (std::vector<std::pair<size_t, size_t>> & ioHits);
+
     //  The drive's revolution in the Apple's cycles, timed on track 0 by the
     //  capture module. 0 when track 0 has no marker to time it by, as a blank
     //  disk's hasn't, or the drive has no disk.
@@ -351,6 +356,7 @@ private:
     static bool                 FindNoisyStart    (std::span<const Byte> read, size_t & outStart, size_t & outLength);
     static void                 AnchorRead        (std::span<const Byte> ring, const std::unordered_map<uint64_t, size_t> & places, size_t read,
                                                    std::span<const Byte> bytes, bool allowPart, std::vector<Alignment> & ioAlignments);
+    static bool                 CanFollow         (const std::pair<size_t, size_t> & before, const std::pair<size_t, size_t> & after);
     static bool                 MapAnchored       (std::span<const Byte> ring, std::span<const Byte> bytes, const std::vector<std::pair<size_t, size_t>> & hits, Alignment & outAlignment);
     static void                 MapGap            (std::span<const Byte> ring, std::span<const Byte> bytes, size_t first, size_t end, Alignment & ioAlignment);
     static bool                 TryMapInside      (std::span<const Byte> ring, std::span<const Byte> bytes, size_t from, size_t to, int after, Alignment & ioAlignment, size_t & outSplit);
@@ -583,6 +589,7 @@ private:
     static constexpr double   s_kMissOdds      = 0.02;        // a mark that no moment of a catch fits
     static constexpr size_t   s_kCoveredNeeded = 3;           // the bytes of every s_kCoveredOf in a revolution that a read's widest part must span
     static constexpr size_t   s_kCoveredOf     = 4;
+    static constexpr size_t   s_kGapRatio      = 2;           // how many times as many bytes one read can have between two windows as another (CanFollow)
     static constexpr size_t   s_kLoneFarOf     = 4;           // a lone window is dropped when its offset is this part of a revolution from its neighbors'
 
     //  A field's marks: D5 AA, then 96 for a 16-sector address field, B5 for

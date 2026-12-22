@@ -3063,6 +3063,39 @@ public:
     }
 
 
+    //  A window at a second place in a read, nearer than a quarter of a
+    //  revolution, is out of order among the windows around it, or has a gap
+    //  beside it with far fewer bytes in the read than in the revolution, and
+    //  is removed. Windows on the two sides of a stretch with no flux,
+    //  which each pass reads in more or fewer bytes, are left in.
+    TEST_METHOD (WindowsThatCannotBeAtTheirPlace_AreDropped)
+    {
+        using Hits = std::vector<std::pair<size_t, size_t>>;
+
+        Hits  early  = { { 100, 100 }, { 101, 101 }, { 300, 900 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  late   = { { 100, 100 }, { 101, 101 }, { 500, 500 }, { 501, 501 }, { 600, 200 }, { 601, 201 }, { 700, 700 } };
+        Hits  sector = { { 100, 100 }, { 101, 101 }, { 102, 492 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  left   = { { 100, 100 }, { 101, 101 }, { 500, 500 }, { 501, 501 }, { 700, 700 } };
+        Hits  drift  = { { 100, 100 }, { 1100, 1000 }, { 1101, 1001 }, { 1500, 1300 }, { 1800, 1700 } };
+        Hits  noise  = drift;
+        Hits  none;
+
+
+
+        CassoLinkCapture::DropMisplacedHits (early);
+        CassoLinkCapture::DropMisplacedHits (late);
+        CassoLinkCapture::DropMisplacedHits (sector);
+        CassoLinkCapture::DropMisplacedHits (noise);
+        CassoLinkCapture::DropMisplacedHits (none);
+
+        Assert::IsTrue (early  == left,  L"A window too far into the revolution is removed");
+        Assert::IsTrue (late   == left,  L"Windows too near its start are removed");
+        Assert::IsTrue (sector == left,  L"A window a sector on, right after the last, is removed");
+        Assert::IsTrue (noise  == drift, L"Windows around a stretch with no flux are left in");
+        Assert::IsTrue (none.empty(),    L"No windows are none");
+    }
+
+
     //  The bytes a drive's latch frames from a track's bits, each from the
     //  first one bit after the byte before.
     static std::vector<Byte>  LatchBits (const std::vector<uint8_t> & bits)
@@ -3089,10 +3122,12 @@ public:
 
     //  The bits at each place where the passes of MakeNoisyPosition differ:
     //  those of the first read's first pass, and those of every other pass.
+    //  With isSwapped, each has the other's at the second place.
     struct NoisyMarks
     {
         std::vector<uint8_t>  first;
         std::vector<uint8_t>  others;
+        bool                  isSwapped = false;
     };
 
 
@@ -3153,7 +3188,8 @@ public:
 
             for (int turn = 0; turn < kNoisyPasses; turn++, pass++)
             {
-                const std::vector<uint8_t>  & here = pass == 0 ? marks.first : marks.others;
+                const std::vector<uint8_t>  & here  = pass == 0 ? marks.first : marks.others;
+                const std::vector<uint8_t>  & again = (pass == 0) != marks.isSwapped ? marks.first : marks.others;
 
                 for (size_t sync = 0; sync < kNoisySyncs; sync++)
                 {
@@ -3180,7 +3216,9 @@ public:
                 {
                     if (at == kNoisyDiffers || at == kNoisyDiffers + apart)
                     {
-                        bits.insert (bits.end(), here.begin(), here.end());
+                        const std::vector<uint8_t>  & mark = at == kNoisyDiffers ? here : again;
+
+                        bits.insert (bits.end(), mark.begin(), mark.end());
                     }
 
                     add (after[at], 0);
@@ -3256,6 +3294,38 @@ public:
 
 
         AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kLonger, kNoisyApart) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        Assert::IsTrue (HasNoisyTrackBytes (result.woz, between));
+    }
+
+
+    //  A run of sectors alike, with a byte the first pass reads one way in the
+    //  second sector and every other pass reads that way in the third. The
+    //  windows with that byte are in the read a sector from their place in the
+    //  revolution, and the bytes between the two are written.
+    TEST_METHOD (BytesBetweenTwoSectorsAlike_OnANoisyTrack_AreWritten)
+    {
+        static constexpr size_t  kSector  = 200;
+        static constexpr size_t  kSectors = 4;
+        static constexpr size_t  kStart   = kNoisyDiffers - kSector * 3 / 2;
+
+        static const NoisyMarks  kSwapped = { { 1, 0, 1, 0, 1, 0, 1, 1 }, { 1, 1, 0, 1, 0, 1, 1, 0 }, true };
+        std::vector<Byte>        before   = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after    = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        between  = { 0xAB };
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t at = kSector; at < kSectors * kSector; at++)
+        {
+            after[kStart + at] = after[kStart + at - kSector];
+        }
+
+        between.insert (between.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kSector));
+        between.push_back (0xD6);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, kSwapped, kSector) }, 0, "2026-12-22T00:00:00Z", 1, result));
 
         Assert::IsTrue (HasNoisyTrackBytes (result.woz, between));
     }

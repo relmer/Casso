@@ -391,7 +391,8 @@ bool CassoLinkCapture::FindNoisyStart (std::span<const Byte> read, size_t & outS
 //  Each whole revolution of a read aligned to the revolution in `ring`: the
 //  read's windows found in `places` put each byte of the read at its place
 //  in the revolution, and a window more than half a revolution from the
-//  place of the one before it begins another revolution (MapAnchored). A
+//  place of the one before it begins another revolution (MapAnchored). The
+//  windows at a wrong place are dropped (DropLoneHits, DropMisplacedHits). A
 //  track with no sync bytes is framed anew after each stretch of noise, so a
 //  pass can frame the bytes at the revolution's start otherwise than the
 //  first read did. With allowPart, for a track read more than kWholeReads
@@ -420,6 +421,8 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
         size_t     high      = 0;
 
         alignment.read = read;
+
+        DropMisplacedHits (hits);
 
         for (const auto & [at, place] : hits)
         {
@@ -540,6 +543,116 @@ void CassoLinkCapture::DropLoneHits (size_t length, std::vector<std::pair<size_t
     }
 
     ioHits = std::move (remaining);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::DropMisplacedHits
+//
+//  The windows of one revolution of a read, less those that can't be where
+//  they were found. They are taken as runs, each of windows with one offset,
+//  and the runs left are the series with the most windows in which each run
+//  can follow the one before it (CanFollow). A window that occurs once in the
+//  revolution can occur elsewhere in the read, nearer than DropLoneHits
+//  looks: on a track of empty sectors, a sector read with a wrong bit in the
+//  first read is like no other in the revolution, and like the wrong ones in
+//  the next read. With such a window left in, the read has no bytes for the
+//  gap beside it, or a sector or more of bytes from another place, and all of
+//  the gap is taken as a stretch that differs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::DropMisplacedHits (std::vector<std::pair<size_t, size_t>> & ioHits)
+{
+    struct HitRun
+    {
+        size_t  first  = 0;
+        size_t  end    = 0;
+        size_t  most   = 0;           // the windows of the best series that ends with this run
+        size_t  before = SIZE_MAX;    // and the run before it there
+    };
+
+    std::vector<HitRun>                     runs;
+    std::vector<std::pair<size_t, size_t>>  remaining;
+    size_t                                  best = SIZE_MAX;
+
+
+
+    for (size_t first = 0; first < ioHits.size(); )
+    {
+        size_t  end = first + 1;
+
+        while (end < ioHits.size() && ioHits[end].second > ioHits[end - 1].second && ioHits[end].first - ioHits[end - 1].first == ioHits[end].second - ioHits[end - 1].second)
+        {
+            end++;
+        }
+
+        runs.push_back ({ first, end, end - first, SIZE_MAX });
+        first = end;
+    }
+
+    for (size_t at = 0; at < runs.size(); at++)
+    {
+        size_t  windows = runs[at].end - runs[at].first;
+
+        for (size_t earlier = 0; earlier < at; earlier++)
+        {
+            if (runs[earlier].most + windows > runs[at].most && CanFollow (ioHits[runs[earlier].end - 1], ioHits[runs[at].first]))
+            {
+                runs[at].most   = runs[earlier].most + windows;
+                runs[at].before = earlier;
+            }
+        }
+
+        best = (best == SIZE_MAX || runs[at].most > runs[best].most) ? at : best;
+    }
+
+    for (size_t at = best; at != SIZE_MAX; at = runs[at].before)
+    {
+        for (size_t hit = runs[at].end; hit > runs[at].first; hit--)
+        {
+            remaining.push_back (ioHits[hit - 1]);
+        }
+    }
+
+    std::reverse (remaining.begin(), remaining.end());
+
+    ioHits = std::move (remaining);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CanFollow
+//
+//  Whether a window of a read can be the next after another in the same
+//  revolution: it is after it in both, and the counts of bytes between them
+//  are within kAlignBytes of each other, or neither is more than s_kGapRatio
+//  times the other. A stretch with no flux is read in another count of bytes
+//  on each pass, and in captured disks the counts were within an eighth of
+//  each other. Between two windows with one at the wrong place, one count was
+//  less than half the other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::CanFollow (const std::pair<size_t, size_t> & before, const std::pair<size_t, size_t> & after)
+{
+    bool    inOrder    = after.first > before.first && after.second > before.second;
+    size_t  read       = inOrder && after.first  > before.first  + kAlignBytes ? after.first  - before.first  - kAlignBytes : 0;
+    size_t  revolution = inOrder && after.second > before.second + kAlignBytes ? after.second - before.second - kAlignBytes : 0;
+    size_t  fewer      = std::min (read, revolution);
+    size_t  more       = std::max (read, revolution);
+
+
+
+    return inOrder && (more - fewer <= kAlignBytes || more <= fewer * s_kGapRatio);
 }
 
 
