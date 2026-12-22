@@ -577,6 +577,21 @@ public:
     }
 
 
+    TEST_METHOD (Replay_DoesNotApplyAClockCardsTime)
+    {
+        HostTime     host  = MakeHostTime();
+        NoSlotClock  clock ([&] { return host; });
+        InputRecord  record;
+
+
+
+        record.kind   = InputKind::ClockRead;
+        record.detail = 4;
+
+        Assert::IsFalse (clock.ApplyInput (record));
+    }
+
+
     TEST_METHOD (Live_DropsJournaledTimesAReplayLeftUnread)
     {
         HostTime       host  = MakeHostTime();

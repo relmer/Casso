@@ -1348,7 +1348,9 @@
     <ClCompile Include="EmuTests\HistoryTraceTests.cpp" />
     <ClCompile Include="EmuTests\ReverseDebuggerEditTests.cpp" />
     <ClCompile Include="EmuTests\ReverseReplayTests.cpp" />
+    <ClCompile Include="EmuTests\MemoryExpansionStateTests.cpp" />
     <ClCompile Include="EmuTests\ReverseClockTests.cpp" />
+    <ClCompile Include="EmuTests\ReverseThunderClockTests.cpp" />
     <ClCompile Include="EmuTests\ReverseSerialTests.cpp" />
     <ClCompile Include="EmuTests\SharedCheckpointTests.cpp" />
     <ClCompile Include="EmuTests\StateWriterReuseTests.cpp" />

@@ -84,7 +84,8 @@ enum class InputLine : uint16_t
 //  applied it, what it was, and its arguments. Only a disk mount carries text
 //  (the image path), so the payload is empty on nearly every record. Data
 //  holds what does not fit a byte: both mouse deltas, a mouse target, a
-//  Joyport jack's switches, or the host time a no-slot clock read.
+//  Joyport jack's switches, or the host time a clock read, whose
+//  detail is the clock's id (see HostTimeInput).
 //
 //  An observed record was made by a device during the instruction at its
 //  position; any other was applied at the boundary before that instruction.

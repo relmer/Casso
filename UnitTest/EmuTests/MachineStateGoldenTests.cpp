@@ -2,6 +2,7 @@
 
 #include "TestMachine.h"
 #include "HResultAssert.h"
+#include "Core/MachineConfig.h"
 #include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Debugger/Reverse/KeyframeCodec.h"
@@ -12,6 +13,7 @@
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "FakeDiskFileIo.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Machines/Apple2/Common/ThunderClockCard.h"
 #include "Shell/MachineStateStream.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -25,7 +27,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  MachineStateGoldenTests
 //
 //  The saved-state bytes of every shipped machine, and of an enhanced //e
-//  with every storage card, at fixed points of a fixed run: a power-on with a
+//  with every storage card, a memory expansion card and a ThunderClock, at
+//  fixed points of a fixed run: a power-on with a
 //  pattern disk spinning, a reset and a power cycle. Each state's checksum is
 //  compared with a constant, so a change to the layout of any part's state
 //  fails here. A change that is meant to alter the layout updates the
@@ -60,7 +63,7 @@ public:
         { "Apple2cPlus",     { 0xB795C266FF15CB82, 0xDA50948CC7E1D78C, 0x3E55EFA175D42CC6 } },
     };
 
-    static constexpr uint64_t  kEveryCard[kPoints] = { 0x18980FE597F1DDC4, 0xA0B62B9492EE1CC0, 0xB7EFBE9B3881BC3F };
+    static constexpr uint64_t  kEveryCard[kPoints] = { 0xFEB32438D3C4F4EC, 0x53EE55077F7D8772, 0x8E858358BCF31038 };
 
 
     TEST_METHOD (EachShippedMachineSavesTheSameBytes)
@@ -83,6 +86,7 @@ public:
     }
 
 
+    //  The ThunderClock's text is a fixed time, copied after the power on.
     TEST_METHOD (AMachineWithEveryStorageCardSavesTheSameBytes)
     {
         FakeDiskFileIo                       io;
@@ -113,14 +117,36 @@ public:
         cards[2].ports[0].device = kpszApple35DriveDevice;
         cards[3].ports[0].device = kpszProFile5Device;
 
-        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io);
+        TestMachine  machine ("Apple2eEnhanced", TestMachine::Slots::Empty, cards, io, AddMemoryAndClock);
 
         machine.PowerCycle();
+
+        Assert::AreEqual<size_t> (1, machine.GetRefs().thunderClocks.size());
+        machine.GetRefs().thunderClocks[0]->SetTimeSource ([] { return HostTime(); });
+        machine.GetMemoryBus().WriteByte (machine.GetRefs().thunderClocks[0]->GetStart(), 0);
 
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "unidisk.po", diagnosis, error), L"the UniDisk 3.5's disk");
         AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "apple35.po", diagnosis, error), L"the 3.5 drive's disk");
 
         Assert::AreEqual (std::wstring(), CheckRun (machine, kEveryCard, L"every storage card"));
+    }
+
+
+    static void AddMemoryAndClock (MachineConfig & config, MachineBuildServices &)
+    {
+        SlotConfig  memory;
+        SlotConfig  clock;
+
+
+
+        memory.slot     = 6;
+        memory.device   = kpszMemoryExpansionDevice;
+        memory.memoryKB = 256;
+        clock.slot      = 1;
+        clock.device    = kpszThunderClockDevice;
+
+        config.slots.push_back (memory);
+        config.slots.push_back (clock);
     }
 
 

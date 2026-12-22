@@ -1643,6 +1643,7 @@
     <ClCompile Include="Machines\Apple2\Apple2e\Apple2eMmu.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CxxxRomRouter.cpp" />
     <ClCompile Include="Machines\Apple2\Common\HostClock.cpp" />
+    <ClCompile Include="Machines\Apple2\Common\HostTimeInput.cpp" />
     <ClCompile Include="Machines\Apple2\Common\CassoNscInstaller.cpp" />
     <ClCompile Include="Machines\Apple2\Common\NoSlotClock.cpp" />
     <ClCompile Include="Machines\Apple2\Common\ThunderClockCard.cpp" />
@@ -3440,6 +3441,7 @@
     <ClInclude Include="Machines\Apple2\Apple2e\Apple2eMmu.h" />
     <ClInclude Include="Machines\Apple2\Common\CxxxRomRouter.h" />
     <ClInclude Include="Machines\Apple2\Common\HostClock.h" />
+    <ClInclude Include="Machines\Apple2\Common\HostTimeInput.h" />
     <ClInclude Include="Machines\Apple2\Common\CassoNscInstaller.h" />
     <ClInclude Include="Machines\Apple2\Common\NoSlotClock.h" />
     <ClInclude Include="Machines\Apple2\Common\ThunderClockCard.h" />
