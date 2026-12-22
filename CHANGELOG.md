@@ -59,6 +59,8 @@ Entries before versioning was introduced use dates only.
 #### Casso
 
 - Start new setups on the Apple //e Enhanced.
+- GH #187: Install a Language Card in the ][+ by default, so ProDOS boots on it.
+  To remove it, set slot 0 to Empty in Settings, on the Slots tab.
 - Replace the printer window's text buttons with an icon toolbar, and add a
   status bar with the printer state, page number, and zoom.
 - Draw the printer as a lit ImageWriter II with a clear cover, a color ribbon

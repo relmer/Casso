@@ -25,7 +25,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //       remain byte-identical to their pre-feature shape; their device
 //       lists contain ONLY the original ][/][+ device types and explicitly
 //       NONE of the //e-specific types (apple2e-keyboard,
-//       apple2e-softswitches, apple2e-mmu, language-card). Their RAM map
+//       apple2e-softswitches, apple2e-mmu). The ][+ has the Language Card
+//       in slot 0. The ][ has no card. Their RAM map
 //       is single-bank ($0000-$BFFF) with no `aux` bank. Their video-mode
 //       list contains exactly text40/lores/hires (no text80/dhgr).
 //
@@ -365,7 +366,7 @@ public:
         Assert::IsFalse (HasInternalDeviceType (config, "apple2e-family-softswitches"),
             L"Apple2.json must NOT include apple2e-softswitches");
         Assert::IsFalse (HasInternalDeviceType (config, "language-card"),
-            L"Apple2.json must NOT include language-card (//e-only here)");
+            L"Apple2.json must NOT include language-card");
     }
 
 
@@ -397,8 +398,10 @@ public:
             L"Apple2Plus.json must NOT include apple2e-keyboard");
         Assert::IsFalse (HasInternalDeviceType (config, "apple2e-family-softswitches"),
             L"Apple2Plus.json must NOT include apple2e-softswitches");
-        Assert::IsFalse (HasInternalDeviceType (config, "language-card"),
-            L"Apple2Plus.json must NOT include language-card");
+        Assert::IsTrue  (HasInternalDeviceType (config, "language-card"),
+            L"Apple2Plus.json must include the Language Card in slot 0");
+        Assert::AreEqual (64u, config.GetTotalRamK(),
+            L"48K on the main board and 16K on the card");
     }
 
 
@@ -617,8 +620,8 @@ public:
         Assert::IsTrue (HasInternalDeviceType (config, "apple2-family-cassette"),
             L"Apple2Plus.json must include apple2-family-cassette");
 
-        Assert::AreEqual (size_t (5), config.internalDevices.size(),
-            L"Apple2Plus.json internalDevices count must remain exactly 5");
+        Assert::AreEqual (size_t (6), config.internalDevices.size(),
+            L"Apple2Plus.json has the ][+'s main board devices and the Language Card");
         Assert::AreEqual (size_t (6), config.slots.size(),
             L"Apple2Plus.json has a parallel printer (slot 1), Super Serial Card (slot 2), Uthernet II (slot 3, disabled), Mockingboard (slot 4), UniDisk 3.5 card (slot 5) and Disk II (slot 6)");
         Assert::IsTrue (HasSlotDevice (config, 5, "liron-card"),
