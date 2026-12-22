@@ -550,7 +550,9 @@ bwask:  ldx p_index
         jsr p_sendack
         jsr getblk
         bcc bwgot
+        ifdef p_CASSETTE
         jsr p_drain
+        endif
         dec btry
         beq bwlink
         lda #p_NAK
@@ -1272,22 +1274,26 @@ srtoo:  ldx rsp
         txs
         jmp sendblk
 
-; getblk: the host's Block data for bblk into BLKBUF. C is set on a
-; timeout, a packet that isn't Block data, another block or a failed CRC. The
-; bytes are stored as they arrive and checked after, as at the line's speed there are too
-; few cycles a byte for the CRC as well.
+; getblk: the host's Block data for bblk into BLKBUF. C is set on a failed
+; CRC, and in the cassette build on a timeout. Any other packet, or one for
+; another block, is dropped. The bytes are stored as they arrive and checked
+; after, as at the line's speed there are too few cycles a byte for the CRC as
+; well.
 getblk: jsr p_getenvt
+        ifdef p_CASSETTE
         bcs gbfail
         cmp #CMDCANCEL
         bne gbcmd
         jmp p_cancel
-gbcmd:  cmp #CMDBLKDATA
-        bne gbfail
+gbcmd:
+        endif
+        cmp #CMDBLKDATA
+        bne gbother
         ldx #0
 gbnum:  jsr p_getbtq
         bcs gbfail
         cmp bblk,x
-        bne gbfail
+        bne gbother
         inx
         cpx #3
         bne gbnum
@@ -1330,6 +1336,10 @@ gbchi:  lda BLKBUF+256,y
         bne gbfail
         clc
         rts
+gbother:
+        ifndef p_CASSETTE
+        jmp getblk
+        endif
 gbfail: sec
         rts
 
@@ -1387,19 +1397,14 @@ wdchar: ldx p_left
         jmp wdchar
 wdnext: inc p_sbyte
         jmp wdline
-wdround: lda #50
-        sta btry
-wdpoll: lda $C000
-        bpl wdtick
-        sta $C010
+wdround: lda #p_WKROUNDS / 2
+        sta p_tries
+wdpoll: jsr p_wkwait
+        bcc wdtick
         jsr keymap
         bne wdsend
-wdtick: jsr p_pollcancel
-        lda #10
-        jsr p_delayms
-        dec btry
-        bne wdpoll
-        jsr hasdisk
+        jmp wdpoll
+wdtick: jsr hasdisk
         bcc wdsend
         lda #0
         jsr p_sendkey

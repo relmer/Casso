@@ -87,19 +87,19 @@
 
 ### Program tests and code
 
-- [ ] T038 [P] [US1] Add program tests on the in-memory rig in `UnitTest/CassoLink/ProgramWaitTests.cpp`, added to `UnitTest/UnitTest.vcxproj`: unescaping in and outside packets, heartbeats consumed, resync at each point the contract lists, no poll limit inside a packet, one Ready per return to `main`, a stale resync discarded before a Ready and an Acknowledge with a Cancel acted on, and the silence measure after a speed change, a new wait, and a Hello (FR-002, FR-003, FR-004, FR-006)
-- [ ] T039 [P] [US1] Add tests for F, V, Q, and Escape in the wait at `main` in `UnitTest/CassoLink/ProgramKeyTests.cpp`: one Key packet at once, no Ready after it, and the same conditions for each key (FR-016)
-- [ ] T040 [P] [US1] Add tests for the motor run-on (40 heartbeats, restarted by an operation, stopped by an Idle with a payload byte), the label clear, and `$DF` as the one Cancel in `UnitTest/CassoLink/ProgramDriveTests.cpp` and `ProgramScreenTests.cpp` (FR-010, FR-017, FR-018)
-- [ ] T041 [US1] Move Measure track to a module, `CassoEmuCore/CassoLink/Apple/Modules/Measure.s`, loaded with `CassoLinkHost::EnsureModule` before each `CassoLinkHost::MeasureTrack` (R14). Then write the new reader in `CassoEmuCore/CassoLink/Apple/Program.s`: `getbt` unescapes, consumes heartbeats, and unwinds to `main` on a resync, for the 6551, firmware card, IIgs, W5100, and network builds. Replace `getbtq` with `getbt`, and remove `drain`. Select the cassette build's existing reader with `CASSETTE` (FR-003, FR-004, FR-023)
-- [ ] T042 [US1] Add the silence measure to `CassoEmuCore/CassoLink/Apple/Program.s`: the polls of the most recent measured gap, times 20, with a floor in each build's polls, and the starting value set at startup and after each Hello (FR-002, R2)
-- [ ] T043 [US1] Send Ready once per return to `main` in `CassoEmuCore/CassoLink/Apple/Program.s`, and add Hello to its command table with the new connection's work from `pcok`. Remove the timed Ready and the delay after an Idle, and discard received bytes before a Ready and before an Acknowledge that requests a packet (FR-006)
-- [ ] T044 [US1] Move the poll of Escape, F, V, and Q from the top of `main` into its wait for a packet in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-016)
-- [ ] T045 [US1] Count the motor run-on in heartbeats in place of `IDLEOFF`, and add the PC-at-work flag set and cleared by Idle, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-017, FR-018)
-- [ ] T046 [US1] Compare with `$DF` in `pollcancel`, drop other bytes, and end `dowaitkey` on a resync or a packet start, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-010)
-- [ ] T047 [US1] Use the new reader in the modules that read packets: `CassoEmuCore/CassoLink/Apple/Modules/Block.s` (with its wait for a disk), `RawWrite.s`, and `ThirteenSector.s`. Remove their `p_getbtq` and `p_drain` calls, and check `Capture.s` and `Sider.s` for the same (FR-003)
-- [ ] T048 [US1] Write the same reader, silence, Ready, Hello, Idle, and Cancel rules in `CassoEmuCore/CassoLink/Apple/SosInterp.s` (R7)
-- [ ] T049 [US1] Raise `LinkProgram::kProgramVersion` from 126 to 127 in `CassoEmuCore/CassoLink/LinkProgram.h`, or higher if master has used 127. `LinkProgram::kShimVersion` is 14 (FR-012)
-- [ ] T050 [US1] Run `TheProgram_EndsBelowItsPageBuffer`, `ModuleFitTests`, and `LinkProgramTests` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
+- [x] T038 [P] [US1] Add program tests on the in-memory rig in `UnitTest/CassoLink/ProgramWaitTests.cpp`, added to `UnitTest/UnitTest.vcxproj`: unescaping in and outside packets, heartbeats consumed, resync at each point the contract lists, no poll limit inside a packet, one Ready per return to `main`, a stale resync discarded before a Ready and an Acknowledge with a Cancel acted on, and the silence measure after a speed change, a new wait, and a Hello (FR-002, FR-003, FR-004, FR-006)
+- [x] T039 [P] [US1] Add tests for F, V, Q, and Escape in the wait at `main` in `UnitTest/CassoLink/ProgramKeyTests.cpp`: one Key packet at once, no Ready after it, and the same conditions for each key (FR-016)
+- [x] T040 [P] [US1] Add tests for the motor run-on (40 heartbeats, restarted by an operation, stopped by an Idle with a payload byte), the label clear, and `$DF` as the one Cancel in `UnitTest/CassoLink/ProgramDriveTests.cpp` and `ProgramScreenTests.cpp` (FR-010, FR-017, FR-018)
+- [x] T041 [US1] Move Measure track to a module, `CassoEmuCore/CassoLink/Apple/Modules/Measure.s`, loaded with `CassoLinkHost::EnsureModule` before each `CassoLinkHost::MeasureTrack` (R14). Then write the new reader in `CassoEmuCore/CassoLink/Apple/Program.s`: `getbt` unescapes, consumes heartbeats, and unwinds to `main` on a resync, for the 6551, firmware card, IIgs, W5100, and network builds. Replace `getbtq` with `getbt`, and remove `drain`. Select the cassette build's existing reader with `CASSETTE` (FR-003, FR-004, FR-023)
+- [x] T042 [US1] Add the silence measure to `CassoEmuCore/CassoLink/Apple/Program.s`: the polls of the most recent measured gap, times 20, with a floor in each build's polls, and the starting value set at startup and after each Hello (FR-002, R2)
+- [x] T043 [US1] Send Ready once per return to `main` in `CassoEmuCore/CassoLink/Apple/Program.s`, and add Hello to its command table with the new connection's work from `pcok`. Remove the timed Ready and the delay after an Idle, and discard received bytes before a Ready and before an Acknowledge that requests a packet (FR-006)
+- [x] T044 [US1] Move the poll of Escape, F, V, and Q from the top of `main` into its wait for a packet in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-016)
+- [x] T045 [US1] Count the motor run-on in heartbeats in place of `IDLEOFF`, and add the PC-at-work flag set and cleared by Idle, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-017, FR-018)
+- [x] T046 [US1] Compare with `$DF` in `pollcancel`, drop other bytes, and end `dowaitkey` on a resync or a packet start, in `CassoEmuCore/CassoLink/Apple/Program.s` (FR-010)
+- [x] T047 [US1] Use the new reader in the modules that read packets: `CassoEmuCore/CassoLink/Apple/Modules/Block.s` (with its wait for a disk), `RawWrite.s`, and `ThirteenSector.s`. Remove their `p_getbtq` and `p_drain` calls, and check `Capture.s` and `Sider.s` for the same (FR-003)
+- [x] T048 [US1] Write the same reader, silence, Ready, Hello, Idle, and Cancel rules in `CassoEmuCore/CassoLink/Apple/SosInterp.s` (R7)
+- [x] T049 [US1] Raise `LinkProgram::kProgramVersion` from 126 to 129 in `CassoEmuCore/CassoLink/LinkProgram.h`, as master has used 127 and 128. `LinkProgram::kShimVersion` is 14 (FR-012)
+- [x] T050 [US1] Run `TheProgram_EndsBelowItsPageBuffer`, `ModuleFitTests`, and `LinkProgramTests` again, and update `CassoEmuCore/CassoLink/Apple/MemoryMap.md` for any address that moved
 
 ### Scenarios
 
@@ -117,7 +117,7 @@
 
 **Independent test**: boot a disk from a released Casso, connect, and read a disk.
 
-- [ ] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 127's Ready (FR-013)
+- [ ] T056 [P] [US4] Add tests for the version check in `UnitTest/CassoLink/CassoLinkHostTests.cpp`: a timed Ready from version 126 or earlier gets the new program and no heartbeat, escape, or resync before version 129's Ready (FR-013)
 - [ ] T057 [US4] Load the program on a Ready of another version, from the shim or a timed program, and send Hello after Load program, in `CassoEmuCore/CassoLink/CassoLinkHostProgram.cpp` and `CassoEmuCore/CassoLink/Session/CassoLinkConnector.cpp` (FR-013)
 - [ ] T058 [US4] Add a scenario to `ScenarioTests/CassoLinkSuperSerialTests.cpp`: boot a CassoLink disk saved by the released Casso, and `UnitTest/Fixtures/CassoLink/link-shim11-19200.dsk`, connect, and read a disk (SC-005)
 - [ ] T059 [US4] Add a scenario to `ScenarioTests/CassoLinkSessionScenarioTests.cpp`: a version 126 program running on the Apple is replaced on connect (FR-013)

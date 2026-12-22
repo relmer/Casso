@@ -103,14 +103,13 @@ struct LinkShimOptions
 class LinkProgram
 {
 public:
-    static constexpr Word    kProgramVersion    = 126;
+    static constexpr Word    kProgramVersion    = 129;
     static constexpr Byte    kShimVersion       = 14;
     static constexpr Word    kShimAddress       = 0x3A00;
 
     //  The first program version with the stream rules: heartbeats, escaped
-    //  bytes, and one Ready for each return to its command loop. They take
-    //  effect once kProgramVersion is this or higher.
-    static constexpr Word    kStreamRulesVersion = 127;
+    //  bytes, and one Ready for each return to its command loop.
+    static constexpr Word    kStreamRulesVersion = 129;
 
     //  No interface runs at kIIgsBaud: the program sends a NAK for it, and
     //  the link runs at kFallbackBaud. A IIgs's 8530 at 1 MHz can't be read
@@ -167,6 +166,10 @@ public:
     //  The Sider module's id and version in its header (Sider.s).
     static constexpr Byte    kSiderModuleId      = 5;
     static constexpr Byte    kSiderModuleVersion = 1;
+
+    //  The measure module's id and version in its header (Measure.s).
+    static constexpr Byte    kMeasureModuleId      = 6;
+    static constexpr Byte    kMeasureModuleVersion = 1;
 
     //  The capture module's id and version in its header (Capture.s), which
     //  selects how the PC decodes its marks. The build for a language card
@@ -240,6 +243,7 @@ public:
     static HRESULT      BuildRawWriteModule       (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
     //  ERROR_NOT_SUPPORTED for LinkChip::Sos, whose build has no Sider module.
     static HRESULT      BuildSiderModule          (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
+    static HRESULT      BuildMeasureModule        (std::vector<Byte> & outModule, LinkChip chip = LinkChip::Acia, bool faults = false);
 
     //  The CassoLink ProDOS disk's CASSOLINK file, loaded and run at
     //  kInstallerAddress: the installer, then the driver as assembled at
@@ -320,6 +324,7 @@ public:
     static std::string  GetThirteenSectorModuleSource ();
     static std::string  GetRawWriteModuleSource       ();
     static std::string  GetSiderModuleSource          ();
+    static std::string  GetMeasureModuleSource        ();
     static std::string  GetVirtualDriveSource         ();
     static std::string  GetSosInterpSource            ();
 

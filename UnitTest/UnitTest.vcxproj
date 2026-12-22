@@ -671,6 +671,7 @@
     <ClCompile Include="CassoLink\ProgramKeyTests.cpp" />
     <ClCompile Include="CassoLink\ProgramKrunchMapTests.cpp" />
     <ClCompile Include="CassoLink\ProgramScreenTests.cpp" />
+    <ClCompile Include="CassoLink\ProgramWaitTests.cpp" />
     <ClCompile Include="CassoLink\PromptProbeTests.cpp" />
     <ClCompile Include="CassoLink\SerialLoaderTests.cpp" />
     <ClCompile Include="CassoLink\SessionDeadlineTests.cpp" />
@@ -1255,6 +1256,7 @@
     <ClInclude Include="CassoLink\IigsTestCpu.h" />
     <ClInclude Include="CassoLink\FullSendRig.h" />
     <ClInclude Include="CassoLink\FullSendTestDisks.h" />
+    <ClInclude Include="CassoLink\ProgramLine.h" />
     <ClInclude Include="CassoLink\ProgramRig.h" />
     <ClInclude Include="CassoLink\EmulatedCassetteAudio.h" />
     <ClInclude Include="CassoLink\MachineSocketStream.h" />

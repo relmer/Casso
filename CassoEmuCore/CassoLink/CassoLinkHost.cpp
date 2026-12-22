@@ -763,11 +763,56 @@ Error:
 //
 //  CassoLinkHost::MeasureTrack
 //
+//  A track read overwrites the measure module on the Apple, so it is loaded
+//  again when needed before each request.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CassoLinkHost::MeasureTrack (Byte drive, Byte track, TrackMeasure & outMeasure, CassoLinkStatus & outStatus)
 {
-    return Resend ([&] () { return MeasureTrackOnce (drive, track, outMeasure, outStatus); });
+    HRESULT  hr = S_OK;
+
+
+
+    hr = EnsureMeasure();
+    CHR (hr);
+
+    hr = Resend ([&] () { return MeasureTrackOnce (drive, track, outMeasure, outStatus); });
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::EnsureMeasure
+//
+//  The SOS build doesn't take modules, and replies to Measure track itself.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::EnsureMeasure()
+{
+    HRESULT            hr     = S_OK;
+    std::vector<Byte>  module;
+
+
+
+    BAIL_OUT_IF (m_programChip == LinkChip::Sos, S_OK);
+
+    hr = LinkProgram::BuildMeasureModule (module, m_programChip, m_faultProgram);
+    CHR (hr);
+
+    hr = EnsureModule (module);
+    CHR (hr);
+
+Error:
+    return hr;
 }
 
 

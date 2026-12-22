@@ -18,8 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  SessionDeadlineTests
 //
 //  The PC's deadlines against the time the Apple's code takes, measured in
-//  the machine's cycles on an emulated //c: the session's silence limit
-//  against the idle program's longest gap, the search's reply time against
+//  the machine's cycles on an emulated //c: the time between resyncs
+//  against the idle program's Ready after one, the search's reply time against
 //  the shim's answer to Hello, and the connect timeout against the link
 //  disk's boot. Each failure has both numbers. The bootstrap's pace, the
 //  prompt probe's wait and the loader's wait are checked by the tests that
@@ -33,7 +33,6 @@ public:
 
     static constexpr double    kCyclesPerMs = CassoLinkHost::kCpuCyclesPerMs;
     static constexpr uint64_t  kStepCycles  = 1'000;
-    static constexpr uint64_t  kIdleCycles  = 5'000'000;
     static constexpr Byte      kFastControl = 0x10;     // 115,200 baud
 
     static uint64_t  ToCycles (DWORD ms)
@@ -68,30 +67,26 @@ public:
 
 
 
-    //  The session counts an Apple silent for kSilenceMs as gone. With no Idle
-    //  from the PC, the program sends Ready once a second, the longest it is
-    //  silent; the session's polls only shorten that.
-    TEST_METHOD (TheIdleProgramsLongestGap_IsUnderHalfTheSessionsSilenceLimit)
+    //  An idle link is checked with a resync, and the next one is kResyncMs
+    //  later: the idle program's Ready arrives well before it.
+    TEST_METHOD (TheIdleProgramsReadyAfterAResync_IsWithinHalfTheTimeToTheNext)
     {
+        const Byte  resync = CassoLinkCodec::kStreamResync;
         ProgramRig  rig ({});
-        uint64_t    limit   = ToCycles (CassoLinkSession::kSilenceMs);
-        uint64_t    longest = 0;
-        uint64_t    spent   = 0;
+        uint64_t    limit  = ToCycles (CassoLinkHost::kResyncMs);
+        uint64_t    taken  = 0;
 
 
 
         AssertSucceeded (rig.host->SetSpeed (kFastControl));
 
-        while (spent < kIdleCycles)
-        {
-            uint64_t  gap = CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
+        rig.machine.RunCycles (limit);
+        CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
 
-            longest = std::max (longest, gap);
-            spent  += std::max (gap, kStepCycles);
-        }
+        AssertSucceeded (rig.pcEnd->Write (&resync, 1));
+        taken = CyclesToNextByte (rig.machine, *rig.pcEnd, limit);
 
-        Logger::WriteMessage (Measured (L"longest idle gap", longest, limit).c_str());
-        Assert::IsTrue (longest * 2 < limit, Measured (L"the longest gap, under half the limit", longest, limit).c_str());
+        Assert::IsTrue (taken < limit / 2, Measured (L"the program's Ready after a resync, under half the limit", taken, limit).c_str());
     }
 
 

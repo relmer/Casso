@@ -98,7 +98,7 @@ program.
 - **Cassette build**: its reader, timed Ready, and Cancel packet stay, selected
   by the `CASSETTE` conditional.
 - **SOS interpreter**: the same reader, silence, and Ready rules.
-- **Version**: `LinkProgram::kProgramVersion` from 126 to 127, which is the
+- **Version**: `LinkProgram::kProgramVersion` from 126 to 129, which is the
   `PROGVER` of every build and of the SOS interpreter.
 
 ### PC side

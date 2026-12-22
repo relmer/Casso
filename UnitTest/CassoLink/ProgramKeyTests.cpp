@@ -6,7 +6,7 @@
 #include "CassoLink/FullSend/FullSendScreen.h"
 #include "Core/TextEncoding.h"
 #include "Devices/RamDevice.h"
-#include "ProgramRig.h"
+#include "ProgramLine.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -82,6 +82,81 @@ public:
         AssertSucceeded (rig.host->SetColumns (false));
 
         Assert::IsTrue (rig.host->TakeFullSendRequest(), L"F is reported");
+    }
+
+
+
+    //  Pressed while the PC sends heartbeats, a key is sent at once, and the
+    //  PC's turn goes on: no Ready follows. Each key is sent on one screen
+    //  alone.
+    TEST_METHOD (AKeyAtMain_IsSentAtOnce_WithNoReady)
+    {
+        struct Case { Byte pressed; bool isFullSend; Byte sent; };
+
+        static constexpr Case  kCases[] = { { 'F', false, CassoLinkCodec::kKeyFullSend },
+                                            { 'f', false, CassoLinkCodec::kKeyFullSend },
+                                            { 'V', false, CassoLinkCodec::kKeyNone },
+                                            { 'Q', false, CassoLinkCodec::kKeyNone },
+                                            { ';', false, CassoLinkCodec::kKeyNone },
+                                            { 'V', true,  CassoLinkCodec::kKeyVerify },
+                                            { 'v', true,  CassoLinkCodec::kKeyVerify },
+                                            { 'Q', true,  CassoLinkCodec::kKeyQuit },
+                                            { 'q', true,  CassoLinkCodec::kKeyQuit },
+                                            { 'F', true,  CassoLinkCodec::kKeyNone },
+                                            { 0x1B, true, CassoLinkCodec::kKeyNone } };
+
+        std::vector<CassoLinkPacket>  packets;
+        std::wstring                  what;
+
+
+
+        for (const Case & c : kCases)
+        {
+            ProgramLine  line;
+
+            what = std::format (L"key ${:02X}, {}", c.pressed, c.isFullSend ? L"during a Full Send" : L"on the standard screen");
+
+            if (c.isFullSend)
+            {
+                line.StartFullSend();
+            }
+
+            line.Beat (3);
+            line.rig.Press (c.pressed);
+            line.Beat (3);
+            packets = line.TakePackets();
+
+            Assert::AreEqual<size_t> (c.sent != CassoLinkCodec::kKeyNone ? 1 : 0, packets.size(), what.c_str());
+
+            if (!packets.empty())
+            {
+                Assert::AreEqual<int> (CassoLinkCodec::kWaitForKey, packets[0].command, what.c_str());
+                Assert::AreEqual<int> (c.sent, packets[0].payload[0], what.c_str());
+            }
+
+            line.Beat (40);
+            line.AssertReceived ({}, (what + L": sent once").c_str());
+
+            line.SendRaw ({ CassoLinkCodec::kStreamResync });
+            line.Run (ProgramLine::kSettleCycles);
+            line.AssertReceived ({ CassoLinkCodec::kReady }, (what + L": CassoLink runs on").c_str());
+        }
+    }
+
+
+
+    TEST_METHOD (EscapeOnTheStandardScreen_EndsCassoLink)
+    {
+        ProgramLine  line;
+
+
+
+        line.Beat (3);
+        line.rig.Press (0x1B);
+        line.Beat (3);
+        line.SendRaw ({ CassoLinkCodec::kStreamResync });
+        line.Run (ProgramLine::kSettleCycles);
+        line.AssertReceived ({}, L"no program to reply");
     }
 
 

@@ -45,7 +45,13 @@ public:
         while (m_state->sent.empty() && !IsClosed() && spent < budget)
         {
             m_machine.RunCycles (kStepCycles);
-            spent += kStepCycles;
+            spent   += kStepCycles;
+            m_total += kStepCycles;
+
+            if (m_hook)
+            {
+                m_hook();
+            }
         }
 
         outRead = std::min (capacity, m_state->sent.size());
@@ -58,7 +64,16 @@ public:
     bool    IsClosed         () const override   { return m_state->destroyed || m_state->shutdownSent; }
     void    Close            () override         { m_state->inboundEof = true; }
 
+    //  The machine's time, from the cycles it has run through this stream.
+    uint64_t  GetTickMs      () override         { return (uint64_t) ((double) m_total / CassoLinkHost::kCpuCyclesPerMs); }
+    uint64_t  GetCycles      () const            { return m_total; }
+
+    //  Called after each step, as a test's way to act partway through a wait.
+    void    SetStepHook      (std::function<void()> hook) { m_hook = std::move (hook); }
+
 private:
     TestMachine                       & m_machine;
     std::shared_ptr<FakeSocketState>    m_state;
+    uint64_t                            m_total = 0;
+    std::function<void()>               m_hook;
 };

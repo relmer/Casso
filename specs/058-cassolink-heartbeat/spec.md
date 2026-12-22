@@ -265,8 +265,9 @@ read a disk. Repeat with the typed and audio bootstraps.
   the gap, and it MUST be set to a safe value at startup and after each Hello. The program
   MUST NOT end a wait on silence alone.
 - **FR-003**: The program MUST read the rest of a packet with no poll-count
-  timeout. On resync it MUST drop a partial packet, return to `main`, and send
-  Ready.
+  timeout, except that with no byte for five silence periods the PC is gone. On
+  resync, or with the PC gone, it MUST drop a partial packet, return to `main`,
+  and send Ready.
 - **FR-004**: The PC stream to the program MUST escape the four reserved
   values; the program MUST unescape them, inside and outside packets.
 - **FR-005**: The PC MUST time each reply in real time and send resync on

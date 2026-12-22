@@ -1595,10 +1595,11 @@ public:
             std::vector<Byte>    payload;
         };
 
-        const Case  cases[] = { { L"the shim",                CassoLinkCodec::kReady,        { 0, 0, LinkProgram::kShimVersion, 0x03 } },
-                                { L"another program version", CassoLinkCodec::kReady,        { 1, 0, LinkProgram::kShimVersion, 0x03 } },
-                                { L"the virtual drive driver", CassoLinkCodec::kVirtualBlock, { 1, CassoLinkCodec::kVirtualStatus, 0, 0 } },
-                                { L"ADTPro's client",         CassoLinkCodec::kSize,         Name ("NONE.PO") } };
+        auto        isReserved = [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; };
+        const Case  cases[]    = { { L"the shim",                CassoLinkCodec::kReady,        { 0, 0, LinkProgram::kShimVersion, 0x03 } },
+                                   { L"another program version", CassoLinkCodec::kReady,        { 1, 0, LinkProgram::kShimVersion, 0x03 } },
+                                   { L"the virtual drive driver", CassoLinkCodec::kVirtualBlock, { 1, CassoLinkCodec::kVirtualStatus, 0, 0 } },
+                                   { L"ADTPro's client",         CassoLinkCodec::kSize,         Name ("NONE.PO") } };
 
         for (const Case & each : cases)
         {
@@ -1615,9 +1616,13 @@ public:
             Assert::IsFalse (line.host->HasStreamRules(), each.what);
             Assert::IsFalse (line.recorder->writes.empty(), each.what);
 
+            Assert::IsTrue (std::none_of (line.recorder->writes[0].begin(), line.recorder->writes[0].end(), isReserved), each.what);
+
+            //  The program's pages, which follow for a shim or another program,
+            //  have bytes of any value.
             for (const std::vector<Byte> & write : line.recorder->writes)
             {
-                Assert::IsTrue (std::none_of (write.begin(), write.end(), [] (Byte b) { return b >= CassoLinkCodec::kStreamEscape && b <= CassoLinkCodec::kStreamCancel; }), each.what);
+                Assert::IsFalse (write.size() == 1 && isReserved (write[0]), each.what);
             }
         }
     }

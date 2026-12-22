@@ -1,4 +1,4 @@
-# Contract: CassoLink Stream Rules, Program Version 127
+# Contract: CassoLink Stream Rules, Program Version 129
 
 These rules apply between the PC and the program on a serial, W5100, or network
 link, and to the SOS interpreter. The cassette link is excluded (see "Cassette
@@ -11,7 +11,7 @@ link"), and so are the other receivers on a link (see "Other receivers").
 | `$DC` | Escape: the next byte EOR `$20` is a packet byte |
 | `$DD` | Heartbeat, about every 50 ms while the next packet is the PC's to send |
 | `$DE` | Resync: drop any partial packet, return to `main`, send Ready |
-| `$DF` | Cancel the current operation; at `main`, with no operation, it is dropped |
+| `$DF` | Cancel the current operation; at `main`, with no operation, it is dropped, and no Ready is sent |
 | other | Packet bytes, framed as today: `$C1`, length low, length high, command, header EOR, payload, payload EOR |
 
 An escaped byte is `$FC` to `$FF`, so a byte in `$DC`..`$DF` is always a reserved
@@ -47,7 +47,8 @@ program, both of which send Ready after a command they don't have.
 
 A Hello indicates a new connection: the program ends a Full Send's session,
 clears the label, the bars, and the error row, and sets the silence measure to
-its starting value.
+its starting value. It is taken at any wait for a packet, including a write's
+wait for a sector, and it ends that operation with no Status.
 
 ## Ready
 
@@ -67,6 +68,10 @@ the wait that follows. It returns to `main`:
 A damaged packet at `main` is dropped without a Ready. The PC's timeout and
 resync recover it.
 
+In a write's wait for a sector, a block, or a piece of a track, a packet that
+fails its CRC gets a NAK at once. A packet with a damaged header, another command,
+or another sector's or block's number is dropped, and the wait goes on.
+
 Directly before a Ready, and before an Acknowledge that requests a packet, the
 program discards the bytes already received, except that a Cancel among them is
 acted on. The PC doesn't send a packet before either one, so those bytes can only be
@@ -82,16 +87,17 @@ The PC sends Idle only when its state changes, not in answer to each Ready:
 | With a payload byte | The PC's work between an operation's requests starts | The label and the motor stay on, with no run-on limit |
 | Without a payload | The user's operation ends | The label is cleared and the motor run-on starts |
 
-An Idle with a payload byte is in effect until the next Idle or the next request
-of the PC's, whichever is first. The PC sends another when more work follows that
+An Idle with a payload byte is in effect until the next Idle, the next request
+of the PC's, or a Hello, whichever is first. The PC sends another when more work follows that
 request.
 
 Ready follows either one, as after Label, because clearing a row takes longer
 than a byte on the line.
 
 The motor run-on is 40 heartbeats, about two seconds, counted in the wait at
-`main` from the end of the last operation. The motor goes off at the last of
-them unless an Idle with a payload byte is in effect.
+`main` from the end of the last operation. An Idle without a payload starts the
+count again. The motor goes off at the last of them unless an Idle with a
+payload byte is in effect.
 
 ## Keys
 
@@ -115,7 +121,12 @@ polls in 50 ms at the fastest guest supported, at startup and after each Hello.
   reads that it ended incomplete, and the history gets its link-lost line. The
   label and the bars are not cleared.
 
-Neither ends the wait. The row can read "PC not answering" for about a second
+Neither ends the wait, with one exception. Inside a partial packet no heartbeat
+arrives, so when no byte arrives for the Gone time, the program drops the
+partial packet, returns to `main`, and sends Ready. This is the one poll-counted
+limit inside a packet, and a resync ends the packet long before it.
+
+The row can read "PC not answering" for about a second
 after a damaged packet, as heartbeats stop while a reply is due.
 
 ## Resync on the Apple
@@ -130,7 +141,8 @@ after a damaged packet, as heartbeats stop while a reply is due.
   normally.
 - **In Wait for key or Wait for a disk or key**: the pause ends and Ready is
   sent. A `$C1` there does the same, as it can only be a new connection's
-  packet, and ends the session as a Hello does. Heartbeats are dropped.
+  packet, and ends the session as a Hello does. A Cancel ends the pause too.
+  Heartbeats and other bytes are dropped.
 
 ## PC timeouts and resends
 
@@ -168,8 +180,9 @@ after a damaged packet, as heartbeats stop while a reply is due.
 | Krunch | 2 s | 60 s |
 | Any other | 2 s | 3 s |
 
-Wait for key and Wait for a disk or key send a Key packet of 0 each second, so
-no resync is sent during their pauses.
+Wait for key sends a Key packet of 0 about each second at 1 MHz, and Wait for a
+disk or key about each half second, so no resync is sent during their pauses.
+The period is counted in polls, so a faster Apple sends them more often.
 
 ## Idle link
 
@@ -196,6 +209,10 @@ not count as a packet for this measure.
 | Eject | Ejects a drive that is already empty |
 | Wait for key, Wait for a disk or key | Draws the prompt again; a key whose Key packet was lost must be pressed again |
 | Load program, Exit | Not resent; Hello finds what is running |
+
+Measure track is a request of the measure module, which the PC loads before it
+when a track read or write has overwritten it. The SOS interpreter doesn't
+take modules, and replies to Measure track with a Status of no drive.
 
 ## Cassette link
 
@@ -227,6 +244,7 @@ block request or a new connection ends them.
 
 ## Versions
 
-`LinkProgram::kProgramVersion` goes up by one, from 126 to 127, or higher if
-master has used 127 first. It is the `PROGVER` of every build and of the SOS
+`LinkProgram::kProgramVersion` goes up from 126 to 129, as master has used 127
+and 128 for programs without these rules. `LinkProgram::kStreamRulesVersion` is
+129 as well. The version is the `PROGVER` of every build and of the SOS
 interpreter. `LinkProgram::kShimVersion` stays at 14.

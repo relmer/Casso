@@ -14,7 +14,7 @@
 ;   Ready           the version, SOSFLAG in the shim version's byte, no
 ;                   Disk II drives, five zero bytes for the ROM's
 ;                   identification, and the CRC of the program up to progend
-;   Idle            Ready again after 100 ms
+;   Hello, Idle     Ready again
 ;   Set speed       a 6551 control byte: ACK, then .RS232 at its rate, or
 ;                   for rate 0 the 6551 run directly
 ;   Label, Log      a line on the console, and Ready again
@@ -22,6 +22,10 @@
 ;   Exit            .RS232 closed, and TERMINATE
 ;   Load module     the block module's id and version: the block requests
 ;                   are in this program, so no module is loaded
+;
+; The reserved bytes from the PC are Program.s's: $DC before a packet's byte
+; that has one of their values, $DD for a heartbeat, $DE for a resync and $DF
+; for a Cancel. Ready is sent once for each return to main.
 ;
 ; The block requests, as Block.s documents them, with three differences: a
 ; device's slot byte is its SOS device number and its unit SOS's unit
@@ -135,7 +139,9 @@ ATTEMPTS = 8
 RXMAX    = 255                  ; .RS232's input buffer
 TXMAX    = 240                  ; bytes put before they are written
 RXGAP    = 24                   ; polls with no byte that end a fill
-POLLS    = 1000                 ; polls in a second, a poll READ and half a millisecond
+FLOOR    = 50                   ; polls in 50 ms, a poll READ and half a millisecond
+FASTEST  = 100                  ; the fastest Apple, as a multiple of the real one
+GONE     = 100                  ; the gaps with no byte before the PC is gone
 
 ; Buffers, after the code, page-aligned so indexed loads never cross a page.
 ; SOS.INTERP's code length covers them, so SOS loads zeros over them.
@@ -172,9 +178,7 @@ tmp3     = $1F
 rxn      = $20                  ; bytes in RXBUF
 rxpos    = $21                  ; and the next one to take
 txn      = $22                  ; bytes in TXBUF
-tmolen   = $23                  ; a wait's seconds
-pollo    = $24                  ; and its polls left in the second
-polhi    = $25
+pollo    = $24                  ; getfast: its polls
 savex    = $26
 savey    = $27
 bblk     = $28                  ; and $29, $2A: the block
@@ -190,6 +194,12 @@ flushx   = $33                  ; flush: X and Y as they came
 flushy   = $34
 rxmark   = $35                  ; fill: rxn at the last byte
 gfy      = $36                  ; getfast: Y as it came
+el       = $37                  ; and $38: gbquiet: the polls of the gap being counted
+periods  = $39                  ; and the gaps before it with no byte
+gap      = $3A                  ; and $3B: the polls between two heartbeats, measured
+quietn   = $3C                  ; and $3D: the polls since the last byte
+beat     = $3E                  ; nonzero after a heartbeat of this wait
+inpkt    = $3F                  ; nonzero from a packet's first byte to its last
 
         .org SOSORG
 
@@ -202,6 +212,7 @@ entry:  cld
         sta txn
         sta op
         sta direct
+        jsr setgap
         jsr mktables
         jsr selfcrc
         jsr opencons
@@ -217,22 +228,13 @@ rsok:   ldx #msgwait-msgs
 
 main:   lda #OPIDLE
         sta op
+        jsr pollcancel          ; stale resyncs dropped
         jsr sendready
-        lda #1                  ; a second for the reply
-        sta tmolen
-        jsr getenvt
-        lda #3                  ; and three for each byte of an operation
-        sta tmolen
-        bcs main
+mnwait: jsr getenvt
         jsr getpayload
-        bcs main
+        bcs mnwait              ; damaged: the PC sends a resync
         lda envcmd
-        cmp #CMDIDLE
-        bne notidle
-        lda #100
-        jsr delayms
-        jmp main
-notidle: cmp #CMDSPEED
+        cmp #CMDSPEED
         bne notspeed
         jmp dospeed
 notspeed: cmp #CMDLABEL
@@ -261,7 +263,7 @@ ndfind: cmp nodrv,x
         beq ndstat
         dex
         bpl ndfind
-        jmp main                ; Load program, Cancel and the screen's requests
+        jmp main                ; Idle, Load program and the screen's requests
 ndstat: lda #OPREAD
         sta op
         lda PKTBUF
@@ -279,8 +281,12 @@ nodrv:  .byte CMDREAD, CMDWRITE, CMDFORMAT, CMDWTRACK, CMDTIME, CMDMEASURE
         .byte CMDREADCRC, CMDKRUNCH, CMDCAPTURE, CMDWNIBS, CMDRD13
 nodrvend:
 
-; cancel: the operation stops where it is, and the loop starts again.
-cancel: ldx stack
+; dohello: a new connection.
+dohello: jsr setgap
+; cancel and resync: the operation or the wait stops where it is, and the loop
+; starts again.
+cancel:
+resync: ldx stack
         txs
         jmp main
 
@@ -572,7 +578,6 @@ bwask:  ldx index
         jsr sendack
         jsr getblk
         bcc bwgot
-        jsr drain
         dec btry
         beq bwlink
         lda #NAK
@@ -725,46 +730,34 @@ sbhi:   lda BLKBUF+256,y
 
 blkhdr: .byte $C1, <517, >517, CMDBLKDATA, $C1 ^ <517 ^ >517 ^ CMDBLKDATA
 
-; getblk: the host's Block data for bblk into BLKBUF. C is set on a
-; timeout, a packet that isn't Block data, another block or a failed CRC.
+; getblk: the host's Block data for bblk into BLKBUF. C is set on a failed
+; CRC. Any other packet, or one for another block, is dropped.
 getblk: jsr getenvt
-        bcs gbfail
-        cmp #CMDCANCEL
-        bne gbcmd
-        jmp cancel
-gbcmd:  cmp #CMDBLKDATA
-        bne gbfail
+        cmp #CMDBLKDATA
+        bne getblk
         jsr getbq
-        bcs gbfail
         cmp bblk
-        bne gbfail
+        bne getblk
         jsr getbq
-        bcs gbfail
         cmp bblk+1
-        bne gbfail
+        bne getblk
         jsr getbq
-        bcs gbfail
         cmp #0
-        bne gbfail
+        bne getblk
         ldy #0
 gblo:   jsr getbq
-        bcs gbfail
         sta BLKBUF,y
         iny
         bne gblo
 gbhi:   jsr getbq
-        bcs gbfail
         sta BLKBUF+256,y
         iny
         bne gbhi
         jsr getbq
-        bcs gbfail
         sta tmp
         jsr getbq
-        bcs gbfail
         sta tmp2
         jsr getbq                ; the payload's EOR; the CRC checks the block
-        bcs gbfail
         lda #0
         sta crclo
         sta crchi
@@ -788,15 +781,24 @@ gbchi:  lda BLKBUF+256,y
 gbfail: sec
         rts
 
-; pollcancel: a Cancel the host sent during a read. The host sends nothing
-; else then, so any byte is taken as Cancel.
-pollcancel: lda rxpos
-        cmp rxn
-        bne pcany
+; pollcancel: the bytes received so far. A Cancel ends the operation, and with
+; none it is dropped, as is any other byte: a resync here is for a reply that
+; follows. X and Y are changed.
+pollcancel: ldx rxpos
+        cpx rxn
+        bne pctake
         jsr fill
-        lda rxn
+        ldx #0
+        cpx rxn
         beq pcdone
-pcany:  jmp cancel
+pctake: lda RXBUF,x
+        inx
+        stx rxpos
+        cmp #$DF
+        bne pollcancel
+        lda op
+        beq pollcancel
+        jmp cancel
 pcdone: rts
 
 ; ---------------------------------------------------------------------------
@@ -820,10 +822,12 @@ readycrc: .byte 0, 0                ; selfcrc sets it, low byte first
 readychk: .byte 0                   ; and the payload's EOR
 readyend:
 
-; sendack: Acknowledge with the kind in A, then X and Y.
+; sendack: Acknowledge with the kind in A, then X and Y. The PC doesn't send a
+; packet before it, so the bytes already received are stale resyncs or a Cancel.
 sendack: sta tmp
         stx tmp2
         sty tmp3
+        jsr pollcancel
         ldx #0
 saloop: lda ackhdr,x
         jsr putb
@@ -868,70 +872,60 @@ ssloop: lda stathdr,x
 
 stathdr: .byte $C1, $05, $00, CMDSTATUS, $C1 ^ $05 ^ $00 ^ CMDSTATUS
 
-; getenvt: an envelope, waiting tmolen seconds for its first byte. A and
-; envcmd are the command and lenlo and lenhi the payload's length, with C
-; clear; C is set on a timeout or a bad check.
-getenvt: jsr getbt
-        bcs gefail
-geskip: cmp #$C1
-        beq gestart
-        jsr getbtq
-        bcs gefail
-        jmp geskip
-gestart: sta tmp
-        jsr getbtq
-        bcs gefail
+; getenvt: an envelope, however long it takes to arrive. A and envcmd are the
+; command and lenlo and lenhi the payload's length. Bytes that aren't an
+; envelope with a good check are dropped. A Hello is taken here, as a new
+; connection can start at any wait for a packet.
+getenvt: lda #0
+        sta inpkt
+        sta beat
+geskip: jsr getbt
+        cmp #$C1
+        bne geskip
+        sta inpkt
+        sta tmp
+        jsr getbt
         sta lenlo
         eor tmp
         sta tmp
-        jsr getbtq
-        bcs gefail
+        jsr getbt
         sta lenhi
         eor tmp
         sta tmp
-        jsr getbtq
-        bcs gefail
+        jsr getbt
         sta envcmd
         eor tmp
         sta tmp
-        jsr getbtq
-        bcs gefail
+        jsr getbt
         cmp tmp
-        bne gefail
+        bne getenvt
         lda envcmd
-        clc
-        rts
-gefail: sec
-        rts
+        cmp #CMDHELLO
+        bne gedone
+        jmp dohello
+gedone: rts
 
 ; getpayload: a request's payload, at most 255 bytes, into PKTBUF, and its
-; EOR checked. C is set on a timeout, a bad EOR or a longer payload.
+; EOR checked. C is set on a bad EOR or a longer payload.
 getpayload: lda lenhi
         bne gpfail
         lda lenlo
         beq gpdone
         ldy #0
         sty peor
-gploop: jsr getbtq
-        bcs gpfail
+gploop: jsr getbt
         sta PKTBUF,y
         eor peor
         sta peor
         iny
         cpy lenlo
         bne gploop
-        jsr getbtq
-        bcs gpfail
+        jsr getbt
         cmp peor
         bne gpfail
 gpdone: clc
         rts
 gpfail: sec
-        rts
-
-; drain: arriving bytes dropped, until a second passes with none.
-drain:  jsr getbtq
-        bcc drain
         rts
 
 ; putpe: putb, adding A into peor.
@@ -1036,14 +1030,14 @@ fdnone: dex
         bne fdloop
         rts
 
-; getbq: getbtq, or getfast for the 6551 run directly.
+; getbq: getbt, or getfast for the 6551 run directly.
 getbq:  bit direct
         bmi getfast
-        jmp getbtq
+        jmp getbt
 
-; getfast: the next byte, from RXBUF or polled from the 6551 for about a
-; second, in a loop short enough for 115,200 baud. C is set on a timeout.
-; Y is saved and restored.
+; getfast: getbt in a path short enough for 115,200 baud, with the byte from
+; RXBUF or the 6551. After 256 polls with none, getbt waits for it. X and Y are
+; saved and restored.
 getfast: sty gfy
         ldy rxpos
         cpy rxn
@@ -1054,26 +1048,29 @@ getfast: sty gfy
         sta tmp3
         jsr rxpoll
         lda tmp3
-        ldy gfy
-        clc
-        rts
+        jmp gfgot
 gfpoll: lda #0
         sta pollo
-        sta polhi
 gfwait: lda ACIASTAT
         and #ACIARDRF
         bne gfread
         inc pollo
         bne gfwait
-        inc polhi
-        bne gfwait
         ldy gfy
-        sec
-        rts
+        jmp getbt
 gfread: lda ACIADATA
-        ldy gfy
-        clc
-        rts
+gfgot:  ldy gfy
+        cmp #$DC
+        bcc gfdone
+        beq gfesc
+        cmp #$E0
+        bcs gfdone
+        stx savex
+        sty savey
+        jmp gbres
+gfesc:  jsr getfast
+        eor #$20
+gfdone: rts
 
 ; rxpoll: a byte the 6551 run directly has received put in RXBUF at rxn,
 ; unless RXBUF is full. A and Y are changed.
@@ -1089,30 +1086,22 @@ rxpoll: lda ACIASTAT
         sty rxn
 rpdone: rts
 
-; getbt: the next byte received, the bytes put written first, waiting
-; tmolen seconds; getbtq waits a second. C is set on a timeout. X and Y
-; are saved and restored.
-getbtq: lda tmolen
-        pha
-        lda #1
-        sta tmolen
-        jsr getbt
-        pla
-        sta tmolen
-        lda tmp3                ; getbt's byte, as the PLA changed A
-        rts
+; getbt: the next byte of a packet, however long it takes to arrive, with the
+; bytes put written first. The PC's reserved bytes are handled here: an
+; escaped byte is put back as it was, a heartbeat is counted, and a resync or a
+; Cancel ends the wait and what it is for. X and Y are saved and restored.
 getbt:  stx savex
         sty savey
+        lda #0
+        sta quietn
+        sta quietn+1
         ldx rxpos
         cpx rxn
         bne gbtake
+        sta el
+        sta el+1
+        sta periods
         jsr flush
-        lda tmolen
-        sta tmp3
-gbsec:  lda #<POLLS
-        sta pollo
-        lda #>POLLS
-        sta polhi
 gbpoll: jsr fill
         ldx rxn
         bne gbtake0
@@ -1124,19 +1113,8 @@ gbwait: bit direct              ; 6551 run directly has a byte
         bne gbpoll
 gbdelay: dex
         bne gbwait
-        lda pollo
-        bne gbdec
-        dec polhi
-gbdec:  dec pollo
-        lda pollo
-        ora polhi
-        bne gbpoll
-        dec tmp3
-        bne gbsec
-        ldx savex
-        ldy savey
-        sec
-        rts
+        jsr gbquiet
+        jmp gbpoll
 gbtake0: ldx #0
 gbtake: lda RXBUF,x
         sta tmp3
@@ -1148,8 +1126,83 @@ gbtake: lda RXBUF,x
 gbret:  lda tmp3
         ldx savex
         ldy savey
-        clc
+        cmp #$DC
+        bcc gbdone
+        cmp #$E0
+        bcc gbres
+gbdone: rts
+
+; gbres: a reserved byte, with X and Y as getbt was given them. A heartbeat
+; ends a gap, and the first of a wait starts one. A heartbeat that was received
+; before getbt looked for it is not used, as part of its time was not counted.
+gbres:  cmp #$DD
+        beq gbbeat
+        bcc gbesc
+        cmp #$DF
+        bne gbsync
+        lda op                  ; with no operation, a Cancel is dropped
+        beq gbagain
+        jmp cancel
+gbsync: jmp resync
+gbesc:  jsr getbt
+        eor #$20
         rts
+gbbeat: lda beat
+        beq gbfirst
+        lda quietn
+        ora quietn+1
+        beq gbagain
+        lda quietn+1
+        sta gap+1
+        bne gblong
+        lda quietn
+        cmp #FLOOR
+        bcs gbgap
+        lda #FLOOR
+        bne gbgap               ; always
+gblong: lda quietn
+gbgap:  sta gap
+gbfirst: lda #1
+        sta beat
+gbagain: ldx savex
+        ldy savey
+        jmp getbt
+
+; setgap: the measure's starting value, 50 ms on the fastest Apple. Too long
+; is safe, as silence is then found late.
+setgap: lda #<(FLOOR * FASTEST)
+        sta gap
+        lda #>(FLOOR * FASTEST)
+        sta gap+1
+        rts
+
+; gbquiet: a poll with no byte. A PC gone at main ends nothing, but a packet
+; cut off has no resync coming, so it is dropped, and Ready follows.
+gbquiet: inc quietn
+        bne gqgap
+        inc quietn+1
+        bne gqgap
+        dec quietn+1            ; the most it counts
+gqgap:  inc el
+        bne gqcmp
+        inc el+1
+gqcmp:  lda el
+        cmp gap
+        bne gqdone
+        lda el+1
+        cmp gap+1
+        bne gqdone
+        lda #0
+        sta el
+        sta el+1
+        inc periods
+        lda periods
+        cmp #GONE
+        bne gqdone
+        lda inpkt
+        beq gqdone
+        jmp resync
+gqdone: rts
 
 ; openrs: .RS232 opened and set up: 8 data bits, no parity, no protocol, no
 ; hardware handshake, immediate read, newline mode off, and the rate in the

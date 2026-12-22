@@ -43,7 +43,8 @@ them, and ProDOS uses both.
 A module (`Modules/*.s`) is loaded at `MODBASE` by the PC. One module is
 loaded at a time. The area is also the disk buffers, so a floppy read or
 write clears `modok`, and the PC loads the module again before its next
-request. A module's buffers follow its code in the area.
+request. A module's buffers follow its code in the area. Measure track is a
+module, so the program has room for the link's waits.
 
 ## The overlay area, `$4400-$46FF`
 

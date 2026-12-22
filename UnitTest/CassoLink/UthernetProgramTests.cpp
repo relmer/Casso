@@ -64,6 +64,7 @@ public:
         InMemoryCassoLinkFolder           folder;
         std::vector<Byte>                 dos;
         std::shared_ptr<FakeSocketState>  connection;
+        std::shared_ptr<SocketStream>     stream;
         std::unique_ptr<CassoLinkHost>    host;
         std::vector<std::string>          sent;   // the host's packets, as text
 
@@ -120,14 +121,17 @@ public:
             return listener;
         }
 
-        //  A connection from the PC to the card's listener, and a host on it.
+        //  A connection from the PC to the card's listener, and a host on it. The
+        //  Hello is sent as a session's connector sends it.
         void  Connect (uint16_t port = kPort)
         {
             static constexpr uint16_t  kPcPort = 50000;
 
             connection = network.OfferConnection (AwaitListener (port), HostEndpoint { FakeHostNetwork::kLoopback, kPcPort });
-            host       = std::make_unique<CassoLinkHost> (std::make_shared<SocketStream> (machine, connection), folder, [] () { return std::array<Byte, 4> {}; });
+            stream     = std::make_shared<SocketStream> (machine, connection);
+            host       = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
             host->SetTraceSink ([this] (bool isSent, const std::string & text) { if (isSent) { sent.push_back (text); } });
+            AssertSucceeded (host->PromptReady());
         }
 
         //  The PC's end closed, and the machine run until the card's socket
@@ -377,6 +381,39 @@ public:
 
         Assert::IsTrue (rig.ReadTrack (2, kTrack) == rig.ImageTrack (kTrack));
         Assert::IsFalse (AnyLoad (rig.sent), L"the program served the connection as it is");
+    }
+
+
+
+    //  In a long pause for a key, Key with 0 comes often enough that the PC
+    //  doesn't send a resync, which would end the pause.
+    TEST_METHOD (ALongPause_IsEndedByItsKeyAlone)
+    {
+        static constexpr uint64_t  kPressAt = 6'000'000;
+        Rig                        rig (LinkDisk());
+        Byte                       key      = 0;
+        bool                       pressed  = false;
+
+
+
+        rig.Connect();
+        rig.ReadTrack (2, kTrack);
+        rig.sent.clear();
+
+        rig.stream->SetStepHook ([&rig, &pressed, at = rig.stream->GetCycles() + kPressAt] ()
+        {
+            if (!pressed && rig.stream->GetCycles() >= at)
+            {
+                pressed = true;
+                rig.machine.GetRefs().iieKeyboard->PressKey (' ');
+            }
+        });
+
+        AssertSucceeded (rig.host->WaitForKey ({ "PRESS SPACE" }, key));
+
+        Assert::IsTrue (pressed, L"the pause lasts until the key");
+        Assert::AreEqual<int> (CassoLinkCodec::kKeySpace, key);
+        Assert::IsFalse (std::any_of (rig.sent.begin(), rig.sent.end(), [] (const std::string & text) { return text == "Resync"; }), L"no resync");
     }
 
 

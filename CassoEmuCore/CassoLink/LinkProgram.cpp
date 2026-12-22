@@ -17,6 +17,7 @@
 #include "RawWrite.s.h"
 #include "ThirteenSector.s.h"
 #include "Sider.s.h"
+#include "Measure.s.h"
 #include "VirtualDrive.s.h"
 #include "SosInterp.s.h"
 #include "NetStack.s.h"
@@ -763,6 +764,40 @@ HRESULT LinkProgram::BuildRawWriteModule (std::vector<Byte> & outModule, LinkChi
 
 
     return AssembleModule (GetRawWriteModuleSource(), outModule, errors, chip, faults);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::GetMeasureModuleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string LinkProgram::GetMeasureModuleSource()
+{
+    return std::string (reinterpret_cast<const char *> (s_kMeasureModuleSource), sizeof (s_kMeasureModuleSource) - 1);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LinkProgram::BuildMeasureModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT LinkProgram::BuildMeasureModule (std::vector<Byte> & outModule, LinkChip chip, bool faults)
+{
+    std::string  errors;
+
+
+
+    return AssembleModule (GetMeasureModuleSource(), outModule, errors, chip, faults);
 }
 
 

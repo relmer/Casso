@@ -524,9 +524,9 @@ public:
 
 
 
-    //  A byte of a raw track's stream left out: the Apple requests that
-    //  piece of the stream again, and the track is written.
-    TEST_METHOD (PcDrop_InARawTracksStream_ResendsThePiece)
+    //  A byte of a raw track's stream left out: the Apple waits for the rest
+    //  of that piece until the PC's resync, and the write is sent again.
+    TEST_METHOD (PcDrop_InARawTracksStream_SendsTheWriteAgain)
     {
         static constexpr size_t  kBytes    = 6000;
         static constexpr Byte    kPosition = 20;
@@ -560,7 +560,7 @@ public:
         Assert::AreEqual (S_OK, rig.Run ([&] () { return rig.host->WriteRawTrack (1, kPosition, stream, CassoLinkHost::GetTrackPercents (kPosition / 4), status); }));
         Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
 
-        Assert::IsTrue (rig.HasActivity (": damaged on the Apple"), L"the resend is in the log");
+        Assert::IsTrue (rig.HasActivity ("Resent a request"), L"the resend is in the log");
         rig.AssertApplied();
     }
 

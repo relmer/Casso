@@ -134,16 +134,23 @@ nstrack: lda nhalf
         jmp p_stepto
 
 ; getnib: a piece of the stream, RPIECE pages of Nibble data, at its place in
-; NBUF. C is set on a timeout, a packet that isn't Nibble data or a failed
-; CRC. At 115,200 baud a byte comes every 89 cycles, too few for the CRC as
-; well, so the bytes are stored as they arrive and checked after.
+; NBUF. C is set on a failed CRC, and in the cassette build on a timeout. Any
+; other packet is dropped. At 115,200 baud a byte comes every 89 cycles, too
+; few for the CRC as well, so the bytes are stored as they arrive and checked
+; after.
 getnib: jsr p_getenvt
+        ifdef p_CASSETTE
         bcs gnlost
         cmp #CMDCANCEL
         bne gncmd
         jmp p_cancel
-gncmd:  cmp #CMDNIBDATA
+gncmd:
+        endif
+        cmp #CMDNIBDATA
         beq gnread
+        ifndef p_CASSETTE
+        jmp getnib
+        endif
 gnlost: sec
         rts
 gnread: jsr gnstart
@@ -210,7 +217,9 @@ naloop: ldx npiece
         jsr p_sendack
         jsr getnib
         bcc nagot
+        ifdef p_CASSETTE
         jsr p_drain
+        endif
         dec ntry
         beq nafail
         lda #p_NAK
