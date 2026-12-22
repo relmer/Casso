@@ -51,6 +51,7 @@ Entries before versioning was introduced use dates only.
 - Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
 - Save every change to a `.nib` or `.app` image when it is saved more than
   once.
+- Boot a 3.5-inch WOZ image opened from File Explorer.
 
 #### Casso Explorer
 
