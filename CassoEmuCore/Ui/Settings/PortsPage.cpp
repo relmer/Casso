@@ -65,6 +65,10 @@ PortsPage::PortsPage (std::wstring title)
         m_detailGroup.Adopt (m_portPanels[(size_t) row]);
     }
 
+    // The //c firmware adds a line feed after a carriage return on port 1 and
+    // not on port 2.
+    m_port2.SetPrinterNote (L"Port 2 doesn't add a line feed after each line, so lines print over each other unless your software turns line feeds on.");
+
     m_diskPort.SetVisible  (m_selectedRow == kDiskRow);
     m_diskPort.SetOnChange ([this] () { OnDiskPortChanged(); });
     m_detailGroup.Adopt (m_diskPort);
