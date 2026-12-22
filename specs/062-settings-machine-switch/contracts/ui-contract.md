@@ -6,10 +6,12 @@ New and changed user-facing text and behavior. The owner approves the text befor
 
 | Item state | Text |
 |---|---|
-| No unsaved edits | `Apple //e` |
+| Not running, no unsaved edits | `Apple //e` |
 | Unsaved edits | `Apple //e (unsaved)` |
+| The running machine | `Apple //e (running)` |
+| The running machine, with unsaved edits | `Apple //e (running, unsaved)` |
 
-- The mark is a space and `(unsaved)` after the display name.
+- The mark is a space and the text in parentheses after the display name.
 - The confirmation, the pending notice, and every other place the machine's name appears use the unmarked name.
 - Picking an item, by mouse or by the arrow keys with the dropdown open or closed, is a pick. Focus stays on the dropdown.
 

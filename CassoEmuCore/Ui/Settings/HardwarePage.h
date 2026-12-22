@@ -71,9 +71,9 @@ public:
     // clear the mark from the rest.
     void  SetEditedMachines    (const std::set<std::string> & machineIds);
 
-    // A machine's dropdown text: its display name, then a space and an
-    // asterisk when it has unsaved edits.
-    static std::wstring  MakeMachineListLabel (const std::wstring & displayName, bool isEdited);
+    // A machine's dropdown text: its display name, then whether it is the
+    // running machine and whether it has unsaved edits.
+    static std::wstring  MakeMachineListLabel (const std::wstring & displayName, bool isRunning, bool isEdited);
 
 
     // Routes the machine + speed dropdown menus through the supplied host's
@@ -115,7 +115,7 @@ public:
     int                               GetActiveMachineIndex () const { return m_activeMachineIndex; }
 
     // Display name of the machine selected in the dropdown (e.g. "Apple ]["),
-    // without the unsaved-edits mark. Empty if none.
+    // without the running and unsaved marks. Empty if none.
     std::wstring GetSelectedMachineDisplayName () const
     {
         int  idx = m_machineDropdown.GetSelectedIndex();
@@ -153,6 +153,7 @@ private:
     static RECT                    MakeRect            (int l, int t, int w, int h);
     static DxuiTreeCapabilityFlag  MapFlag             (CapabilityFlag flag);
     static std::wstring            Widen               (const std::string & narrow);
+    void                           RefreshMachineItems ();
     void                           RebuildRunningCards ();
     int                            LayoutRunningNotice (int x, int y, int right);
     int                            LayoutRunningCards  (int x, int y, int right);

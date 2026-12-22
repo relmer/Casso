@@ -509,10 +509,34 @@ public:
         }
     }
 
-    TEST_METHOD (MakeMachineListLabel_MarksAnEditedMachine)
+    TEST_METHOD (MakeMachineListLabel_MarksTheRunningAndEditedMachines)
     {
-        Assert::AreEqual (std::wstring (L"Apple //e (unsaved)"), HardwarePage::MakeMachineListLabel (L"Apple //e", true));
-        Assert::AreEqual (std::wstring (L"Apple //e"),   HardwarePage::MakeMachineListLabel (L"Apple //e", false));
+        Assert::AreEqual (std::wstring (L"Apple //e"),                    HardwarePage::MakeMachineListLabel (L"Apple //e", false, false));
+        Assert::AreEqual (std::wstring (L"Apple //e (unsaved)"),          HardwarePage::MakeMachineListLabel (L"Apple //e", false, true));
+        Assert::AreEqual (std::wstring (L"Apple //e (running)"),          HardwarePage::MakeMachineListLabel (L"Apple //e", true,  false));
+        Assert::AreEqual (std::wstring (L"Apple //e (running, unsaved)"), HardwarePage::MakeMachineListLabel (L"Apple //e", true,  true));
+    }
+
+    //  The running mark stays on the running machine through a pick of
+    //  another machine and an edit.
+    TEST_METHOD (MachineList_MarksTheRunningMachine)
+    {
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", {});
+        page.SetMachineList        ({ "Apple2e", "Apple2c" }, { L"Apple //e", L"Apple //c" }, 0);
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (running)", L"Apple //c" });
+        Assert::AreEqual (std::wstring (L"Apple //e"), page.GetSelectedMachineDisplayName());
+
+        page.SelectMachine     ("Apple2c");
+        page.SetEditedMachines ({ "Apple2e", "Apple2c" });
+
+        Assert::IsTrue   (page.GetMachineDropdown().GetItems() == std::vector<std::wstring> { L"Apple //e (running, unsaved)", L"Apple //c (unsaved)" });
+        Assert::AreEqual (1, page.GetMachineDropdown().GetSelectedIndex());
     }
 
     //  Only the listed machines are marked, a machine left out loses its
