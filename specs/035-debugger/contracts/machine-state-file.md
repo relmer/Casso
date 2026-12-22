@@ -27,13 +27,14 @@ that size, is a damaged file.
 ## Payload: one `SFIL` section
 
 Section header: tag `SFIL` (u32), version (u16), size (u32). Version 2 adds
-the last two fields; a version 1 section ends after the machine state.
+the last two fields; a version 1 section ends after the machine state. Version
+3 adds four fields to the end of each disk.
 
 | Field | Encoding |
 |---|---|
 | machine name | u32 length, then that many UTF-16 code units |
 | ROM identity | u64 |
-| disk count | u32, then per disk: slot u8, drive u8, format u8, path (u32 length + bytes), image (u32 length + bytes) |
+| disk count | u32, then per disk: slot u8, drive u8, format u8, path (u32 length + bytes), image (u32 length + bytes), then from v3: has file identity u8, file size u64, file modified time u64, unflushed writes u8 |
 | machine state | u32 length + bytes (`MachineStateStream::SaveState`) |
 | saved at (v2) | u64 `FILETIME`, UTC |
 | thumbnail (v2) | u32 length + PNG bytes, 280 by 192; length 0 for none |

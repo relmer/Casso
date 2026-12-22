@@ -492,6 +492,129 @@ public:
     }
 
 
+    //  Every bay's file identity and unflushed flag, with Disk II cards in two
+    //  slots, are read back as they were at the save.
+    TEST_METHOD (EachDiskIsSavedWithItsFileIdentity)
+    {
+        constexpr int          kOtherSlot = 5;
+        constexpr int64_t      kModified  = 1234567890123;
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        ImageIdentity          first;
+        ImageIdentity          second;
+        std::vector<Byte>      bytes;
+        std::vector<Byte>      raw (NibbleFormat::kImageByteSize, 0);
+        MachineStateContents   contents;
+        MachineStateError      error;
+        HRESULT                hr         = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        first.recorded           = true;
+        first.stamp.sizeBytes    = raw.size();
+        first.stamp.modifiedUnix = kModified;
+
+        second                    = first;
+        second.stamp.modifiedUnix = kModified + 1;
+
+        hr = machine.GetDiskStore().MountFromBytes (kOtherSlot, 1, "C:\\Disks\\other.dsk", DiskFormat::Dsk, raw);
+        AssertSucceeded (hr, L"MountFromBytes");
+
+        machine.GetDiskStore().GetSharedState (kOtherSlot, 1)->Mount (first);
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (second);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+        machine.GetDiskStore().GetImage (kOtherSlot, 1)->MarkDirty();
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+
+        Assert::AreEqual<size_t> (2, contents.disks.size(), L"a disk in each of two slots");
+        Assert::AreEqual (kOtherSlot, contents.disks[0].slot);
+        Assert::IsTrue   (contents.disks[0].identity.Matches (first), L"slot 5's file identity");
+        Assert::IsTrue   (contents.disks[0].hasUnflushedWrites, L"slot 5 had writes not in its file");
+        Assert::AreEqual (6, contents.disks[1].slot);
+        Assert::IsTrue   (contents.disks[1].identity.Matches (second), L"slot 6's file identity");
+        Assert::IsFalse  (contents.disks[1].hasUnflushedWrites, L"slot 6 had none");
+    }
+
+
+    //  A payload section from before the identity fields loads, with no
+    //  identity for its disk.
+    TEST_METHOD (AVersionTwoPayloadLoadsWithNoFileIdentity)
+    {
+        constexpr uint16_t     kVersionTwo = 2;
+        TestMachine            machine ("Apple2e");
+        FileLog                log;
+        ImageIdentity          identity;
+        std::vector<Byte>      bytes;
+        std::vector<Byte>      versionTwo;
+        MachineStateContents   contents;
+        MachineStateError      error;
+        HRESULT                hr          = S_OK;
+
+
+
+        Prepare (machine, log, true);
+
+        identity.recorded = true;
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (identity);
+
+        bytes = Build (machine);
+
+        hr = MachineStateFile::Parse (bytes, contents, error);
+        AssertSucceeded (hr, L"Parse");
+        Assert::IsTrue (contents.disks[0].identity.recorded);
+
+        versionTwo = Assemble (MachineStateFile::kFormatVersion, kVersionTwo, contents);
+
+        hr = MachineStateFile::Parse (versionTwo, contents, error);
+        AssertSucceeded (hr, L"a version 2 payload parses");
+        Assert::AreEqual<size_t> (1, contents.disks.size());
+        Assert::IsFalse (contents.disks[0].identity.recorded,  L"with no file identity");
+        Assert::IsFalse (contents.disks[0].hasUnflushedWrites, L"and no unflushed flag");
+
+        Load (machine, versionTwo);
+    }
+
+
+    //  The guest's writes were flushed before the save, so the loaded disk has
+    //  nothing to flush, although its bits differ from the ones a mount of the
+    //  same bytes makes.
+    TEST_METHOD (AFlushedDiskHasNothingToFlushAfterALoad)
+    {
+        TestMachine           machine ("Apple2e");
+        FileLog               log;
+        ImageIdentity         identity;
+        std::vector<Byte>     bytes;
+
+
+
+        Prepare (machine, log, true);
+        machine.GetRunner().RunCycles (s_kStateWarmupCycles);
+
+        identity.recorded = true;
+
+        machine.GetDiskStore().SetIdentityReader ([identity] (const std::string &) { return identity; });
+        machine.GetDiskStore().GetSharedState (6, 0)->Mount (identity);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+
+        bytes = Build (machine);
+        Load (machine, bytes);
+        Assert::IsFalse (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"every write was in the file at the save");
+
+        machine.GetDiskStore().GetImage (6, 0)->MarkDirty();
+
+        bytes = Build (machine);
+        machine.GetDiskStore().GetImage (6, 0)->ClearDirty();
+        Load (machine, bytes);
+        Assert::IsTrue (machine.GetDiskStore().GetImage (6, 0)->IsDirty(), L"a write was missing from the file at the save");
+    }
+
+
     //  A payload section newer than this build reads is a newer format, not a
     //  damaged file.
     TEST_METHOD (ANewerPayloadSectionIsANewerFormat)
@@ -886,11 +1009,13 @@ private:
 
     //  A state file built field by field from contents, at the given format
     //  and section versions: from section version 2 on, with the save time
-    //  and thumbnail, and from format version 3 on, compressed, as
+    //  and thumbnail, from section version 3 on, with each disk's file identity
+    //  and unflushed flag, and from format version 3 on, compressed, as
     //  contracts/machine-state-file.md lays them out.
     static std::vector<Byte> Assemble (uint16_t formatVersion, uint16_t payloadVersion, const MachineStateContents & contents)
     {
         constexpr uint16_t  kFirstWithThumbnail = 2;
+        constexpr uint16_t  kFirstWithIdentity  = 3;
         constexpr uint16_t  kFirstCompressed    = 3;
         StateWriter         payload;
         SnapshotCompressor  compressor (COMPRESS_ALGORITHM_MSZIP);
@@ -920,6 +1045,14 @@ private:
             payload.WriteBytes  (reinterpret_cast<const Byte *> (disk.path.data()), disk.path.size());
             payload.WriteUInt32 (static_cast<uint32_t> (disk.image.size()));
             payload.WriteBytes  (disk.image.data(), disk.image.size());
+
+            if (payloadVersion >= kFirstWithIdentity)
+            {
+                payload.WriteBool   (disk.identity.recorded);
+                payload.WriteUInt64 (disk.identity.stamp.sizeBytes);
+                payload.WriteUInt64 (static_cast<uint64_t> (disk.identity.stamp.modifiedUnix));
+                payload.WriteBool   (disk.hasUnflushedWrites);
+            }
         }
 
         payload.WriteUInt32 (static_cast<uint32_t> (contents.machineState.size()));
