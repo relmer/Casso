@@ -54,6 +54,7 @@ public:
     void          GetMemorySpaces        (std::vector<DebugMemorySpace> & spaces) const override { m_view.GetSpaces (spaces); }
     bool          TrySelectMemorySpace   (const std::string & word) override                   { return m_view.TrySelectSpace (word); }
     void          TakeMemoryImage        (DebugMemoryImage & image) const override;
+    void          TakeSpaceImages        (std::vector<DebugSpaceImage> & images) const override { m_view.CopySpaces (images); }
     Byte          ReadIo                 (Word address) override;
     void          WriteIo                (Word address, Byte value) override;
     void          GetSoftSwitches        (std::vector<SoftSwitch> & switches) const override;

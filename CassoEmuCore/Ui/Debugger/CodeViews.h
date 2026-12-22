@@ -45,7 +45,7 @@ public:
     //  to make, so it is made only after a find request: the next build
     //  of a paused machine's views makes it. A step does not make it again
     //  until the next request.
-    void  RequestFindText     ()       { m_isFindAsked = true; }
+    void  RequestFindText     ()       { m_isFindAsked = true; m_isSpaceFindAsked = true; }
     bool  IsFindTextRequested () const { return m_isFindAsked; }
 
     //  How many lines' text the last find text made again, rather than reused.
@@ -58,11 +58,21 @@ public:
     //  the user moved it.
     void  SetCodeAddress   (std::optional<Word> address, int view = 0) { CodeView & v = m_code[(size_t) view]; v.address = address; v.centerOn.reset(); v.scrollLines = 0; }
 
+    //  Moves a view into a memory space, such as BANK2, with `address` on its
+    //  middle line, or on its top line with isTop set. An empty space is the
+    //  current view.
+    void         SetCodeSpace  (const std::string & space, Word address, bool isTop, int view = 0);
+    std::string  GetCodeSpace  (int view = 0) const { return m_code[(size_t) view].space; }
+    bool         HasCodeSpace  () const;
+
     //  Moves a code view so `address` is on its middle line, or as near the
     //  middle as the top of memory allows. Every navigation goes through
     //  here, so what was asked for is never on an edge.
-    void  CenterCodeOn     (Word address, int view = 0) { m_code[(size_t) view].centerOn = address; m_code[(size_t) view].navigatedTo = address; m_code[(size_t) view].scrollLines = 0; }
-    void  SelectCodeAt     (Word address, int view = 0) { CenterCodeOn (address, view); m_code[(size_t) view].selectOn = address; m_code[(size_t) view].selectSerial++; }
+    void  CenterCodeOn     (Word address, int view = 0) { SetCodeSpace (std::string(), address, false, view); }
+
+    //  The same with the instruction there selected; with isInSpace, the
+    //  view's memory space doesn't change, for a find's match.
+    void  SelectCodeAt     (Word address, int view = 0, bool isInSpace = false) { SetCodeSpace (isInSpace ? GetCodeSpace (view) : std::string(), address, false, view); m_code[(size_t) view].selectOn = address; m_code[(size_t) view].selectSerial++; }
 
     //  The line list's known starts besides the debug file's and the fetch
     //  bits: the PC, and each call frame's JSR where memory has it.
@@ -81,7 +91,7 @@ public:
     //  Show next statement: the view follows the PC again AND brings it to
     //  the middle, where following alone would leave a PC already on screen
     //  wherever it sat.
-    void  ShowPcIn         (int view) const             { CodeView & v = m_code[(size_t) view]; v.address.reset(); v.pinnedAtPc.reset(); v.navigatedTo.reset(); v.scrollLines = 0; v.scrolledAtMs.reset(); v.centerOnPc = true; }
+    void  ShowPcIn         (int view) const             { CodeView & v = m_code[(size_t) view]; v.space.clear(); v.address.reset(); v.pinnedAtPc.reset(); v.navigatedTo.reset(); v.scrollLines = 0; v.scrolledAtMs.reset(); v.centerOnPc = true; }
 
     //  A C program loaded since the last build puts the PC in the middle of
     //  the view that follows it.
@@ -138,6 +148,7 @@ private:
     //  what it learned while running.
     struct CodeView
     {
+        std::string              space;         // the memory space's word, empty for the current view
         std::optional<Word>      address;
         std::optional<Word>      pinnedAtPc;
         bool                     centerOnPc   = false;
@@ -160,19 +171,30 @@ private:
     //  anchor that puts the PC in the middle.
     Word                                         ChooseCodeStart (DebugSession & session, Word pc, int view, bool isRunning) const;
     std::vector<DebuggerViewSnapshot::CodeLine>  BuildCode       (DebugSession & session, const DebuggerViewSnapshot & snapshot, int view) const;
+    static bool                                  TrySelectSpace  (DebugSession & session, const std::string & space);
+    static bool                                  IsBreakpointInLine (const DebuggerViewSnapshot::BreakpointLine & breakpoint, const DebuggerViewSnapshot::CodeLine & line);
+
+    using FindLinesPtr = std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>;
+
+    //  The lines of the whole of a view's space for a find, made after a
+    //  find request on a paused machine, and again only when the space, its
+    //  bytes or the symbols change.
+    FindLinesPtr  BuildSpaceFindLines (DebugSession & session, const std::string & space) const;
 
     //  An address to disassemble from so that `pc` lands `before` lines in,
     //  or `pc` itself when no such address is found. The 6502 cannot be
     //  disassembled backwards -- an instruction is only where the one before
     //  it ended -- so this walks forward from far enough back and takes the
     //  alignment that reaches `pc` exactly.
-    Word  FindStartAbove (DebugSession & session, Word pc, int before) const;
+    //  The line list is the current view's, so a view of a memory space
+    //  walks its lines with isFixed set.
+    Word  FindStartAbove (DebugSession & session, Word pc, int before, bool isFixed) const;
 
     //  The top line of a pane of `lines` lines moved `count` instructions,
     //  kept within the ends of memory so the pane fills.
-    Word  ScrollCodeTop  (DebugSession & session, Word top, int lines, int count) const;
+    Word  ScrollCodeTop  (DebugSession & session, Word top, int lines, int count, bool isFixed) const;
 
-    std::optional<Word>                                                        StepLineList            (Word address, int count) const;
+    std::optional<Word>                                                        StepLineList            (Word address, int count, bool isFixed) const;
     void                                                                       MakeFindTextIfRequested (DebugSession & session, const DebugMemoryImage & image, std::unique_lock<std::mutex> & held) const;
     static uint64_t                                                            GetFindKey              (const DisassemblyLineList::Line & line, const DebugMemoryImage & image);
     static bool                                                                MakeFindLine            (DebugSession & session, const DisassemblyLineList::Line & each, DebuggerViewSnapshot::CodeLine & row);
@@ -195,6 +217,10 @@ private:
     mutable std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>>  m_findLines;
     mutable uint64_t                                                            m_findLinesVersion = UINT64_MAX;  // the list's version m_findLines was made from
     mutable std::atomic<bool>                                                   m_isFindAsked      = false;
+    mutable std::atomic<bool>                                                   m_isSpaceFindAsked = false;
+    mutable std::string                                                         m_spaceFindWord;            // the space m_spaceFindLines are in
+    mutable uint64_t                                                            m_spaceFindKey     = 0;     // what they were made from
+    mutable FindLinesPtr                                                        m_spaceFindLines;
     mutable std::unordered_map<Word, FindCacheEntry>                            m_findCache;
     mutable uint64_t                                                            m_findRevision     = UINT64_MAX;
     mutable size_t                                                              m_findLinesMade    = 0;

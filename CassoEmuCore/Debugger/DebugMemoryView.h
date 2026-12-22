@@ -4,6 +4,7 @@
 #include "Debugger/Reply.h"
 
 struct DebugMemorySpace;
+struct DebugSpaceImage;
 
 class MachineHost;
 struct DebugMemoryImage;
@@ -35,6 +36,7 @@ public:
     MemoryRegion  GetRegion      (Word address) const;
     void          CopyAll        (DebugMemoryImage & image) const;
     void          GetSpaces      (std::vector<DebugMemorySpace> & spaces) const;
+    void          CopySpaces     (std::vector<DebugSpaceImage> & images) const;
     bool          TrySelectSpace (const std::string & word);
 
     //  An address in a given space, read and written without side effects.

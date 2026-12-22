@@ -96,7 +96,9 @@ DebuggerViewSnapshot DebuggerViewState::Build (DebugSession & session, bool isPa
 //  Every read is a direct call on the session and its target, never a
 //  command, so the session may be one over a capture on another thread. The
 //  panes that only read are built at once on the runner given, or one after
-//  another without one.
+//  another without one. A pane reading a memory space selects it on the
+//  target, which the panes share, so they are built one after another while
+//  any of them does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -111,7 +113,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     BreakpointListData        breakpoints;
     DebugDiskState            diskState;
     InlineParallelRunner      inlineRunner;
-    IParallelRunner         & run          = (runner != nullptr) ? *runner : inlineRunner;
+    bool                      isShared     = m_codeViews.HasCodeSpace() || m_memoryWindows.HasSpace();
+    IParallelRunner         & run          = (runner != nullptr && !isShared) ? *runner : inlineRunner;
     const IParallelRunner::Job    jobs[]         = { [this, &session, &snapshot] { m_codeViews.BuildCodeViews       (session, snapshot); },
                                                      [this, &session, &snapshot] { m_memoryWindows.BuildMemoryPanes (session, snapshot); },
                                                      [this, &session, &snapshot] { BuildTrace                       (session, snapshot); } };
@@ -235,6 +238,11 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.instructionSet   = session.GetTarget().GetInstructionSet();
     snapshot.instructionTable = session.GetTarget().GetInstructionTable();
     snapshot.hasBanks         = HasBanks (session);
+
+    if (snapshot.hasBanks)
+    {
+        session.GetTarget().GetMemorySpaces (snapshot.spaces);
+    }
 
     snapshot.searchHits    = session.GetSearchResults();
     snapshot.searchSerial  = session.GetSearchSerial();
@@ -873,13 +881,16 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
     state.lineOperands = snapshot.isPaused ? m_lineOperands : nullptr;
 
     //  Every view's rows, as the window paints them, and the copy in `code`.
+    //  A file bound to a bank has the source of that bank's rows alone.
     for (int view = -1; view < kMaxCodeViews; view++)
     {
         for (DebuggerViewSnapshot::CodeLine & row : view < 0 ? snapshot.code : snapshot.codeViews[(size_t) view])
         {
-            const std::vector<SourcePosition> & at = table.GetPositionsAt (row.address);
+            const std::vector<SourcePosition>  & at       = table.GetPositionsAt (row.address);
+            bool                                 isInFile = row.isMapped ? session.GetFiles().IsInDebugFileBank (row.address)
+                                                                         : row.space.IsSameSpace (session.GetFiles().GetDebugFileBank());
 
-            if (!at.empty())
+            if (!at.empty() && isInFile)
             {
                 row.sourceFileId = at.front().file;
                 row.sourceLine   = at.front().line;

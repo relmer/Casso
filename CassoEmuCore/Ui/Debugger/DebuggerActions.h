@@ -112,4 +112,8 @@ public:
     //  mode. RunActions, BreakpointActions, WatchActions, MemoryActions,
     //  SymbolActions and SessionActions build every action through here.
     static DebuggerAction  Make (DebugVerb verb, const std::string & appleWinLine, CommandMode mode);
+
+    //  The action on an address in a memory space, by the space's word, as
+    //  BANK2; the action as it is for an empty word.
+    static DebuggerAction  InSpace (DebuggerAction action, const std::string & space, CommandMode mode);
 };

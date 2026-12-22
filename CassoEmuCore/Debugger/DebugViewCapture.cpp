@@ -45,6 +45,19 @@ void DebugViewCapture::Take (
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);
+    target.TakeSpaceImages (out.spaces);
+
+    out.currentView.clear();
+
+    if (!out.spaces.empty())
+    {
+        out.currentView.reserve (DebugMemoryImage::kBytes / kViewBlockBytes);
+
+        for (size_t address = 0; address < DebugMemoryImage::kBytes; address += kViewBlockBytes)
+        {
+            out.currentView.push_back (target.ResolveCurrentView ((Word) address));
+        }
+    }
 
     out.isTraceOn  = target.IsTraceOn();
     out.traceSize  = target.GetTraceSize();

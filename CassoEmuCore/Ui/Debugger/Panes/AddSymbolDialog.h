@@ -24,5 +24,5 @@ class IPaneDialogs;
 class AddSymbolDialog
 {
 public:
-    static void  Run (IPaneDialogs & dialogs, IPaneCommands & commands, CommandMode mode, Word address);
+    static void  Run (IPaneDialogs & dialogs, IPaneCommands & commands, CommandMode mode, Word address, const std::string & space = {});
 };

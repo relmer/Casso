@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/GoToAddressText.h"
+#include "Ui/Debugger/BankList.h"
+#include "Ui/Debugger/MemoryGoTo.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
 #include "Core/TextEncoding.h"
 
@@ -61,4 +63,46 @@ bool GoToAddressText::TryParseGoTo (const std::wstring & text, const DebuggerVie
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GoToAddressText::TryParseSpaceGoTo
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool GoToAddressText::TryParseSpaceGoTo (
+    const std::wstring          & text,
+    const DebuggerViewSnapshot  * snapshot,
+    std::string                 & outSpace,
+    Word                        & outAddress,
+    std::wstring                & outError)
+{
+    std::string  rest  = TextEncoding::WideToNarrow (text);
+    std::string  error;
+    bool         isOk  = true;
+
+
+
+    outSpace.clear();
+    outError.clear();
+
+    if (snapshot != nullptr && snapshot->hasBanks)
+    {
+        isOk = MemoryGoTo::TryTakeSpace (snapshot->spaces, BankList::GetSeparator (snapshot->mode), rest, outSpace, error);
+    }
+
+    isOk = isOk && TryParseGoTo (TextEncoding::NarrowToWide (rest), snapshot, outAddress);
+
+    if (isOk && !outSpace.empty())
+    {
+        isOk = MemoryGoTo::IsInSpace (snapshot->spaces, outSpace, outAddress, error);
+    }
+
+    outError = TextEncoding::NarrowToWide (error);
+    return isOk;
 }

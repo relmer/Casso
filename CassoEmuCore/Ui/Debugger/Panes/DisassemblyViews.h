@@ -98,8 +98,14 @@ public:
 
     //  The view last used moved to an address another pane chose, marking
     //  the row as the one brought into view; no address follows the PC
-    //  again, which marks nothing.
-    void                             ShowCode       (std::optional<Word> address);
+    //  again, which marks nothing. With a space's word, the view moves into
+    //  that memory space.
+    void                             ShowCode       (std::optional<Word> address, const std::string & space = {});
+
+    //  A view put in a memory space by its word, or in the current view for
+    //  an empty one, from the line it starts at.
+    void                             SetSpace       (int view, const std::string & space);
+    std::string                      GetSpace       (int view) const;
 
     //  A code row selected: the view becomes the one last used, and the
     //  row's source line is selected in its document.
@@ -199,6 +205,7 @@ private:
     std::array<std::optional<bool>, DebuggerViewState::kMaxCodeViews>      m_edgeAfterScroll;   // true for the top row
     std::array<std::optional<Word>, DebuggerViewState::kMaxCodeViews>      m_edgeScrolledFrom;   // the first line when the key scrolled
     std::optional<Word>                                                    m_navigatedTo;
+    std::string                                                            m_navigatedSpace;
     int                                                                    m_navigatedView    = 0;
     ByteChanges                                                            m_changes;
     DisassemblySourceText                                                  m_sourceText;

@@ -110,6 +110,7 @@ private:
 
     static constexpr int  kEditMaxChars     = 64;
     static constexpr int  kFirstFieldColumn = 1;      // the ID cell comes before the watch's cells as rows are built
+    static constexpr int  kBankColumn       = 5;      // the list's column after Type, in the Watches pane alone; the gripper's is 0
     static constexpr int  kAddedWaitMs      = 2000;   // the milliseconds after a Tab's add before its value edit is dropped
     static constexpr int  kDeleteId         = 3;      // the bar's Delete, after UndoBarCommands' ids
 

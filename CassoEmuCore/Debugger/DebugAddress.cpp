@@ -305,6 +305,27 @@ std::string DebugAddress::FormatPrefix (char separator) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GetWord
+//
+//  The space word alone, as in `BANK2`; empty in the current view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DebugAddress::GetWord() const
+{
+    std::string  prefix = FormatPrefix (kColon);
+
+
+
+    return prefix.substr (0, prefix.find (kColon));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Validate
 //
 //  A bank is allowed only on an address in $2000-$9FFF, and only a bank the

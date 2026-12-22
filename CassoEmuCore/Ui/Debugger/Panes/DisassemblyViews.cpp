@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
+#include "Ui/Debugger/BankList.h"
 
 #include "Core/TextEncoding.h"
 #include "Core/UnicodeSymbols.h"
@@ -534,6 +535,7 @@ void DisassemblyGroup::Apply()
 
         if (m_views[(size_t) view] != nullptr)
         {
+            m_views[(size_t) view]->ApplyBanks (snapshot);
             m_views[(size_t) view]->ApplyFind();
         }
     }
@@ -549,7 +551,8 @@ void DisassemblyGroup::Apply()
 //
 //  The bytes on every view's rows, by address, so a view that scrolls
 //  compares a byte with the last one any view had there. Another machine's bytes did
-//  not change; they are someone else's.
+//  not change; they are someone else's. A bank that isn't mapped has other
+//  bytes at the same addresses, so its rows are left out.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -569,7 +572,7 @@ void DisassemblyGroup::UpdateChanges (const DebuggerViewSnapshot & snapshot)
     {
         for (const DebuggerViewSnapshot::CodeLine & line : lines)
         {
-            ByteChanges::Seen  row = ByteChanges::ParseRowBytes (line.address, line.bytes);
+            ByteChanges::Seen  row = line.isMapped ? ByteChanges::ParseRowBytes (line.address, line.bytes) : ByteChanges::Seen();
 
             seen.insert (seen.end(), row.begin(), row.end());
         }
@@ -654,7 +657,7 @@ DisassemblyGroup::RowContext DisassemblyGroup::MakeRowContext (int view)
     context.source     = m_options.IsOn (DisassemblyOptions::Option::Source) && IsOptionEnabled (DisassemblyOptions::Option::Source);
     context.numbers    = m_options.IsOn (DisassemblyOptions::Option::LineNumbers) && IsOptionEnabled (DisassemblyOptions::Option::LineNumbers);
 
-    DisassemblyCells::ShowColumns (*context.list, m_options);
+    DisassemblyCells::ShowColumns (*context.list, m_options, context.snapshot->hasBanks);
 
     if (m_options.IsOn (DisassemblyOptions::Option::Heat))
     {
@@ -795,7 +798,7 @@ DisassemblyCells::SourceParts DisassemblyGroup::FillSourceRow (
                                              (context.theme != nullptr) ? context.theme->ForegroundMuted() : 0u,
                                              outOperandMoved ? &scratch[DisassemblyCells::kOperandColumn] : nullptr);
 
-    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr &&
+    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr && gutter >= 0 && context.lines[(size_t) gutter].isMapped &&
         DisassemblyCells::TryGetSourceRowSpan (context.built, (size_t) at, context.lines, first, count))
     {
         cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->heatColumns, first, count, *context.heatPalette, false);
@@ -848,7 +851,7 @@ bool DisassemblyGroup::FillCodeRow (
         cells[DisassemblyCells::kOperandColumn] = DxuiListView::Cell();
     }
 
-    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr)
+    if (context.heatPalette.has_value() && context.snapshot->heatColumns != nullptr && line.isMapped)
     {
         cells[DisassemblyCells::kHeatColumn] = HeatStrip::GetCell (*context.snapshot->heatColumns, line.address, std::max<size_t> (1, HeatStrip::CountBytes (line.bytes)), *context.heatPalette, false);
     }
@@ -858,7 +861,7 @@ bool DisassemblyGroup::FillCodeRow (
         DisassemblyCells::DimRow (cells, context.theme->Foreground(), context.theme->TextViewBackground());
     }
 
-    for (const auto & [changedFirst, changedLast] : m_changes.GetChangedRanges (line.address, line.bytes))
+    for (const auto & [changedFirst, changedLast] : line.isMapped ? m_changes.GetChangedRanges (line.address, line.bytes) : decltype (m_changes.GetChangedRanges (0, line.bytes))())
     {
         cells[DisassemblyCells::kBytesColumn].colorRanges.push_back ({ changedFirst, changedLast, DebuggerTextColors::GetChangedOn (context.textColors, fill) });
     }
@@ -886,6 +889,7 @@ void DisassemblyGroup::SetRowTips (
     const DebuggerViewSnapshot::CodeLine   * line,
     const std::wstring                     & rowTip)
 {
+    cells[DisassemblyCells::kBankColumn].tip        = rowTip;
     cells[DisassemblyCells::kAddressColumn].tip     = rowTip;
     cells[DisassemblyCells::kLabelColumn].tip       = rowTip;
     cells[DisassemblyCells::kInstructionColumn].tip = (line != nullptr && line->dataOrigin != DataOrigin::None)
@@ -982,7 +986,7 @@ void DisassemblyGroup::MarkRow (int view, int row, const DebuggerViewSnapshot::C
     //  A bookmark's outline goes around the dot's place, so a breakpoint on
     //  the line is seen inside it.
     if (m_latest.Get() != nullptr &&
-        std::ranges::any_of (m_latest.Get()->bookmarks, [&line] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == line.address; }))
+        std::ranges::any_of (m_latest.Get()->bookmarks, [&line] (const DebuggerViewSnapshot::WatchLine & each) { return each.address == line.address && each.space.IsInScope (line.space); }))
     {
         gutter.icon = m_look.GetBookmarkMark (gutter.icon);
         gutter.tip  = ColorLegend::JoinLines ({ gutter.tip, L"Bookmark" });
@@ -995,12 +999,12 @@ void DisassemblyGroup::MarkRow (int view, int row, const DebuggerViewSnapshot::C
         fill        = m_look.GetTextColors().pcRow;
         rowTip      = ColorLegend::GetText (ColorLegend::Meaning::PcRow);
     }
-    else if (view == m_navigatedView && m_navigatedTo.has_value() && *m_navigatedTo == line.address)
+    else if (view == m_navigatedView && m_navigatedTo.has_value() && *m_navigatedTo == line.address && m_navigatedSpace == line.commandSpace)
     {
         fill   = m_look.GetTextColors().navigatedRow;
         rowTip = ColorLegend::GetText (ColorLegend::Meaning::NavigatedRow);
     }
-    else if (target.has_value() && *target == line.address)
+    else if (target.has_value() && *target == line.address && line.isMapped)
     {
         fill   = m_look.GetTextColors().targetRow;
         rowTip = ColorLegend::GetText (ColorLegend::Meaning::TargetRow);
@@ -1108,6 +1112,7 @@ void DisassemblyGroup::SetAddressScroll (int view, const std::vector<DebuggerVie
     list->SetVertScrollModel (model, [this, view, shown, page = (int) model.nPage] (int code, int pos)
     {
         IDebuggerWindowHost  * host = m_windowHost;
+        std::optional<Word>    at;
 
 
 
@@ -1122,8 +1127,17 @@ void DisassemblyGroup::SetAddressScroll (int view, const std::vector<DebuggerVie
         case SB_LINEDOWN:   host->ScrollDebuggerCode (1, view);      break;
         case SB_PAGEUP:     host->ScrollDebuggerCode (-shown, view); break;
         case SB_PAGEDOWN:   host->ScrollDebuggerCode (shown, view);  break;
-        case SB_THUMBTRACK: host->SetDebuggerCodeAddress ((Word) (std::min) (pos + page / 2, kAddressSpace - 1), view); break;
+        case SB_THUMBTRACK: at = (Word) (std::min) (pos + page / 2, kAddressSpace - 1); break;
         default:                                                     break;
+        }
+
+        if (at.has_value() && !GetSpace (view).empty())
+        {
+            host->SetDebuggerCodeSpace (GetSpace (view), *at, false, view);
+        }
+        else if (at.has_value())
+        {
+            host->SetDebuggerCodeAddress (*at, view);
         }
     });
 }
@@ -1175,7 +1189,7 @@ void DisassemblyGroup::UpdateLines()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DisassemblyGroup::ShowCode (std::optional<Word> address)
+void DisassemblyGroup::ShowCode (std::optional<Word> address, const std::string & space)
 {
     const DebuggerViewSnapshot  * snapshot = m_latest.Get();
     IDebuggerWindowHost         * host     = m_windowHost;
@@ -1183,8 +1197,9 @@ void DisassemblyGroup::ShowCode (std::optional<Word> address)
 
 
 
-    m_navigatedTo   = address;
-    m_navigatedView = view;
+    m_navigatedTo    = address;
+    m_navigatedSpace = space;
+    m_navigatedView  = view;
 
     //  A view brought forward from behind another tab sends its line count
     //  ahead of the address, which is centered for the count the view has.
@@ -1195,10 +1210,64 @@ void DisassemblyGroup::ShowCode (std::optional<Word> address)
         UpdateLines();
     }
 
-    if (host != nullptr)
+    if (host != nullptr && address.has_value() && !space.empty())
+    {
+        host->SetDebuggerCodeSpace (space, *address, false, view);
+    }
+    else if (host != nullptr)
     {
         host->SetDebuggerCodeAddress (address, view);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyGroup::SetSpace
+//
+//  The view starts at the same address where the space has it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyGroup::SetSpace (int view, const std::string & space)
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    IDebuggerWindowHost         * host     = m_windowHost;
+    Word                          top      = 0;
+
+
+
+    if (snapshot == nullptr || host == nullptr || space == GetSpace (view))
+    {
+        return;
+    }
+
+    top      = GetCodeLines (view).empty() ? snapshot->pc : GetCodeLines (view).front().address;
+    m_active = view;
+
+    host->SetDebuggerCodeSpace (space, BankList::GetAddressIn (snapshot->spaces, space, top), true, view);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyGroup::GetSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DisassemblyGroup::GetSpace (int view) const
+{
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+
+
+
+    return (snapshot != nullptr) ? snapshot->codeSpace[(size_t) view] : std::string();
 }
 
 

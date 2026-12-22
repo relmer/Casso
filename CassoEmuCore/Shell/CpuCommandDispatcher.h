@@ -111,6 +111,7 @@ public:
     //  A memory window's Go to, as typed, to resolve against the machine.
     virtual void     GoToDebugMemory          (int window, const std::string & text)           = 0;
     virtual void     SelectDebugCode          (int view, Word address)                         = 0;
+    virtual void     SetDebugCodeSpace        (int view, const std::string & space, Word address, bool isTop) = 0;
 
     //  A code view's find requested every line's text, which the next build
     //  of a paused machine's views makes.

@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/MemoryBarCommands.h"
+#include "Ui/Debugger/BankList.h"
 #include "Core/UnicodeSymbols.h"
 #include "Ui/Debugger/DebuggerIcons.h"
 
@@ -32,6 +33,7 @@ const std::vector<MemoryBarCommands::Row> & MemoryBarCommands::GetRows()
         { kUndo,      L"Undo",              s_kGlyphUndo,       L"Undo the last change made in this window",                                     DxuiToolbar::Kind::Command,  0, true  },
         { kRedo,      L"Redo",              s_kGlyphRedo,       L"Redo the change just undone",                                                  DxuiToolbar::Kind::Command,  0, true  },
         { kAddress,   L"Address",           nullptr,            L"Address: a hex address, a register, a symbol or an expression such as (3E),Y", DxuiToolbar::Kind::DropDown, 1, false },
+        { kBank,      L"Bank",              nullptr,            L"Show the memory mapped now, or one bank by itself",                            DxuiToolbar::Kind::DropDown, 1, false },
         { kHeat,      L"Heat",              nullptr,            L"Tint each byte by its heat, in the heat map's colors",                         DxuiToolbar::Kind::Toggle,   2, true  },
         { kRefresh,   L"Refresh",           s_kGlyphRefresh,    L"Read this window's bytes again",                                               DxuiToolbar::Kind::Command,  3, true  },
     };
@@ -92,6 +94,12 @@ MemoryBarCommands::MemoryBarCommands (Handlers handlers)
             return text.empty() ? tip : text;
         };
 
+        //  The bank list is as wide with any bank chosen.
+        if (row.id == kBank)
+        {
+            command->widestLabelText = [] { return BankList::GetLabel (std::string()); };
+        }
+
         if (row.kind == DxuiToolbar::Kind::Toggle)
         {
             command->isChecked = [this, id] { return m_handlers.isChecked && m_handlers.isChecked (id); };
@@ -111,7 +119,7 @@ MemoryBarCommands::MemoryBarCommands (Handlers handlers)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::vector<DxuiToolbar::Entry> MemoryBarCommands::BuildEntries (IDxuiToolbarCustomEntry * address) const
+std::vector<DxuiToolbar::Entry> MemoryBarCommands::BuildEntries (IDxuiToolbarCustomEntry * address, bool hasBanks) const
 {
     std::vector<DxuiToolbar::Entry>  entries;
 
@@ -120,6 +128,11 @@ std::vector<DxuiToolbar::Entry> MemoryBarCommands::BuildEntries (IDxuiToolbarCus
     for (const Row & row : GetRows())
     {
         DxuiToolbar::Entry  entry;
+
+        if (row.id == kBank && !hasBanks)
+        {
+            continue;
+        }
 
         entry.command  = Find (row.id);
         entry.kind     = row.kind;

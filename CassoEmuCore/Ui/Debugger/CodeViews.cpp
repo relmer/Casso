@@ -32,10 +32,172 @@ void CodeViews::BuildCodeViews (DebugSession & session, DebuggerViewSnapshot & s
         {
             snapshot.codeViews[(size_t) view]  = BuildCode (session, snapshot, view);
             snapshot.codeOpen[(size_t) view]   = true;
+            snapshot.codeSpace[(size_t) view]  = m_code[(size_t) view].space;
             snapshot.codeSelect[(size_t) view]       = m_code[(size_t) view].selectOn;
             snapshot.codeSelectSerial[(size_t) view] = m_code[(size_t) view].selectSerial;
+
+            if (snapshot.isPaused && !snapshot.codeSpace[(size_t) view].empty())
+            {
+                snapshot.codeSpaceFind[(size_t) view] = BuildSpaceFindLines (session, snapshot.codeSpace[(size_t) view]);
+            }
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::SetCodeSpace
+//
+//  A view moved by its top line stays where it is when the space has its
+//  addresses, so the same rows change to another bank's bytes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViews::SetCodeSpace (const std::string & space, Word address, bool isTop, int view)
+{
+    CodeView  & v = m_code[(size_t) view];
+
+
+
+    v.space        = space;
+    v.scrollLines  = 0;
+    v.scrolledAtMs = (isTop || !space.empty()) ? std::optional<uint64_t> (m_clock()) : v.scrolledAtMs;
+
+    if (isTop)
+    {
+        v.address    = address;
+        v.centerOnPc = false;
+        v.centerOn.reset();
+        v.navigatedTo.reset();
+        v.pinnedAtPc.reset();
+        return;
+    }
+
+    v.centerOn    = address;
+    v.navigatedTo = address;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::HasCodeSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViews::HasCodeSpace() const
+{
+    return std::ranges::any_of (m_code, [] (const CodeView & view) { return !view.space.empty(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::TrySelectSpace
+//
+//  Selects a view's space on the target, or returns it to the current view
+//  for an empty one. False for a space the machine doesn't have.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViews::TrySelectSpace (DebugSession & session, const std::string & space)
+{
+    return session.GetTarget().TrySelectMemorySpace (space) && !space.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::BuildSpaceFindLines
+//
+//  The space's lines from the start of each of its ranges, each range
+//  decoded forward with its symbols as the view decodes it. The key is a
+//  hash of the bytes and of the symbol, debug file and data revisions.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+CodeViews::FindLinesPtr CodeViews::BuildSpaceFindLines (DebugSession & session, const std::string & space) const
+{
+    static constexpr uint64_t      kFnvOffset = 1469598103934665603ull;
+    static constexpr uint64_t      kFnvPrime  = 1099511628211ull;
+    std::vector<DebugMemorySpace>  spaces;
+    auto                           made       = std::make_shared<std::vector<DebuggerViewSnapshot::CodeLine>>();
+    uint64_t                       key        = kFnvOffset;
+
+
+
+    if ((!m_isSpaceFindAsked && (m_spaceFindLines == nullptr || m_spaceFindWord != space)) || !TrySelectSpace (session, space))
+    {
+        return nullptr;
+    }
+
+    session.GetTarget().GetMemorySpaces (spaces);
+    std::erase_if (spaces, [&space] (const DebugMemorySpace & each) { return each.word != space; });
+
+    for (const DebugMemorySpace & range : spaces)
+    {
+        for (uint32_t at = range.first; at <= range.last; at++)
+        {
+            Byte  value = 0;
+
+            (void) session.GetTarget().TryPeek ((Word) at, value);
+            key = (key ^ value) * kFnvPrime;
+        }
+    }
+
+    key = (key ^ session.GetSymbols().GetRevision()) * kFnvPrime;
+    key = (key ^ session.GetFiles().GetFilesRevision()) * kFnvPrime;
+    key = (key ^ session.GetDataBlocks().GetAll().size()) * kFnvPrime;
+
+    if (m_spaceFindLines != nullptr && m_spaceFindWord == space && m_spaceFindKey == key)
+    {
+        (void) TrySelectSpace (session, std::string());
+        return m_spaceFindLines;
+    }
+
+    for (const DebugMemorySpace & range : spaces)
+    {
+        for (uint32_t at = range.first; m_isSpaceFindAsked && at <= range.last; )
+        {
+            DisassemblyLineList::Line       line;
+            DebuggerViewSnapshot::CodeLine  row;
+
+            line.address = (Word) at;
+            line.length  = (decltype (line.length)) std::max<Word> (1, InstructionLookup::GetInstructionLength (session, (Word) at));
+
+            if (MakeFindLine (session, line, row))
+            {
+                made->push_back (std::move (row));
+            }
+
+            at += line.length;
+        }
+    }
+
+    (void) TrySelectSpace (session, std::string());
+
+    if (!m_isSpaceFindAsked)
+    {
+        return nullptr;
+    }
+
+    m_isSpaceFindAsked = false;
+    m_spaceFindWord    = space;
+    m_spaceFindKey     = key;
+    m_spaceFindLines   = std::move (made);
+    return m_spaceFindLines;
 }
 
 
@@ -68,7 +230,12 @@ std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>> CodeViews::Ge
 //
 //  CodeViews::BuildCode
 //
-//  One disassembly view's lines, from where ChooseCodeStart puts it.
+//  One disassembly view's lines, from where ChooseCodeStart puts it. A view
+//  of a memory space is disassembled with the target reading that space, and
+//  a space the machine doesn't have, such as one set before the machine
+//  changed, is dropped. The PC's marker, the breakpoints and the values are
+//  the CPU's, so a line has them only where the CPU accesses the line's
+//  memory.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -78,13 +245,39 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
     std::vector<DebuggerViewSnapshot::CodeLine>    lines;
     DisassemblyData                                code;
     std::vector<DisassemblyLine>                 & listed    = code.lines;
+    IDebugTarget                                 & target    = session.GetTarget();
+    DebugAddress                                   space;
+    Word                                           start     = 0;
+    MemoryRegion                                   region    = MemoryRegion::MainRam;
+    bool                                           isPcShown = false;
+    HRESULT                                        hr        = S_OK;
 
 
+
+    if (!v.space.empty())
+    {
+        hr = DebugAddress::Parse (v.space + DebugAddress::kColon + '0', DebugAddress::kColon, space);
+    }
+
+    if (!v.space.empty() && (FAILED (hr) || !TrySelectSpace (session, v.space)))
+    {
+        v.space.clear();
+    }
+
+    start     = ChooseCodeStart (session, snapshot.pc, view, !snapshot.isPaused);
+    space     = v.space.empty() ? DebugAddress() : space;
+    isPcShown = snapshot.isPaused && (space.IsCurrentView() || !target.TryGetRegion (DebugAddress::MakeInSpace (space, snapshot.pc), region) ||
+                                      space.IsSameSpace (target.ResolveCurrentView (snapshot.pc)));
 
     //  As many lines as the pane has room for, stopping at $FFFF rather than
     //  wrapping below the start.
-    (void) DataDirectiveHandlers::Disassemble (session, ChooseCodeStart (session, snapshot.pc, view, !snapshot.isPaused), std::nullopt, v.lines, code,
-                                               snapshot.isPaused ? std::optional<Word> (snapshot.pc) : std::nullopt, v.navigatedTo);
+    (void) DataDirectiveHandlers::Disassemble (session, start, std::nullopt, v.lines, code,
+                                               isPcShown ? std::optional<Word> (snapshot.pc) : std::nullopt, v.navigatedTo);
+
+    if (!space.IsCurrentView())
+    {
+        (void) TrySelectSpace (session, std::string());
+    }
 
     v.shown.clear();
 
@@ -106,10 +299,25 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
                                                              : line.instruction.mnemonic + " " + line.GetShownOperand();
         row.label         = line.label;
         row.dataOrigin    = line.dataOrigin;
-        row.isCurrent     = row.address == snapshot.pc;
-        row.isBranchedFrom = snapshot.branchedFrom == row.address;
-        row.isRom          = session.GetTarget().GetRegion (row.address) == MemoryRegion::Rom ||
-                             session.GetTarget().GetRegion (row.address) == MemoryRegion::SlotRom;
+        row.space         = target.ResolveCurrentView (row.address);
+
+        //  A fixed space has the line's address, or the line is outside it
+        //  and in the current view.
+        if (!space.IsCurrentView() && target.TryGetRegion (DebugAddress::MakeInSpace (space, row.address), region))
+        {
+            row.isMapped = row.space == DebugAddress::MakeInSpace (space, row.address);
+            row.space    = DebugAddress::MakeInSpace (space, row.address);
+
+            row.commandSpace = v.space;
+        }
+        else
+        {
+            region = target.GetRegion (row.address);
+        }
+
+        row.isCurrent      = row.isMapped && row.address == snapshot.pc;
+        row.isBranchedFrom = row.isMapped && snapshot.branchedFrom == row.address;
+        row.isRom          = region == MemoryRegion::Rom || region == MemoryRegion::SlotRom;
         row.target        = line.instruction.hasTarget ? std::optional<Word> (line.instruction.target) : std::nullopt;
         //  Only while the machine is paused (FR-110): a running machine
         //  is somewhere else by the time these are drawn. A data line isn't
@@ -118,7 +326,7 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
         //  ONE RUN ANSWERS BOTH COLUMNS. What the instruction reads is
         //  the left annotation and what it leaves is the right one, and
         //  both come from the same trip through the core.
-        if (snapshot.isPaused && line.dataOrigin == DataOrigin::None)
+        if (snapshot.isPaused && row.isMapped && line.dataOrigin == DataOrigin::None)
         {
             const Cpu6502Registers    & now     = session.GetTarget().GetRegisters();
             InstructionTouches::Result  touches = InstructionTouches::Find (session, session.GetTarget().GetInstructionSet(),
@@ -146,7 +354,8 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 
         for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
         {
-            if (DebuggerCommandLines::IsCodeBreakpointAt (bp, row.address) || DebuggerCommandLines::IsDiskRoutineAt (bp, row.address))
+            if ((DebuggerCommandLines::IsCodeBreakpointAt (bp, row.address) && IsBreakpointInLine (bp, row)) ||
+                (DebuggerCommandLines::IsDiskRoutineAt (bp, row.address) && row.isMapped))
             {
                 row.isEnabled     = row.hasBreakpoint ? (row.isEnabled || bp.enabled) : bp.enabled;
                 row.hasBreakpoint = true;
@@ -165,6 +374,25 @@ std::vector<DebuggerViewSnapshot::CodeLine> CodeViews::BuildCode (DebugSession &
 
 
     return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViews::IsBreakpointInLine
+//
+//  Whether a breakpoint at a line's address stops in the line's memory: one
+//  set for every bank stops wherever the address is mapped, so it is marked
+//  in every bank's view.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViews::IsBreakpointInLine (const DebuggerViewSnapshot::BreakpointLine & breakpoint, const DebuggerViewSnapshot::CodeLine & line)
+{
+    return breakpoint.info.space.IsInScope (line.space);
 }
 
 
@@ -207,6 +435,7 @@ void CodeViews::OpenCodeViewAt (int view, Word top)
     }
 
     m_code[(size_t) view].open = true;
+    m_code[(size_t) view].space.clear();
     SetCodeAddress (top, view);
 }
 
@@ -228,6 +457,7 @@ void CodeViews::CloseCodeView (int view)
     }
 
     m_code[(size_t) view].open = false;
+    m_code[(size_t) view].space.clear();
 
     if (m_follow == view)
     {
@@ -402,7 +632,16 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
     //  that runs out while the machine runs puts the PC in the middle.
     if (view == m_follow && v.address.has_value() && v.pinnedAtPc.has_value() && (*v.pinnedAtPc != pc || hasHold) && !isHeld)
     {
-        v.followAnchor = hasHold ? FindStartAbove (session, pc, half) : *v.address;
+        //  The PC is followed in the current view.
+        if (!v.space.empty())
+        {
+            v.space.clear();
+            (void) TrySelectSpace (session, std::string());
+            shown   = false;
+            hasHold = true;
+        }
+
+        v.followAnchor = hasHold ? FindStartAbove (session, pc, half, false) : *v.address;
         v.address.reset();
         v.pinnedAtPc.reset();
         v.scrolledAtMs.reset();
@@ -423,7 +662,7 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
 
         for (int above = half; above > 0 && top == *v.centerOn; above--)
         {
-            top = FindStartAbove (session, *v.centerOn, above);
+            top = FindStartAbove (session, *v.centerOn, above, !v.space.empty());
         }
 
         v.address = top;
@@ -432,9 +671,9 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
 
     if (v.scrollLines != 0)
     {
-        top = v.address.value_or (shown ? v.followAnchor : FindStartAbove (session, pc, half));
+        top = v.address.value_or (shown ? v.followAnchor : FindStartAbove (session, pc, half, !v.space.empty()));
 
-        v.address     = ScrollCodeTop (session, top, v.lines, v.scrollLines);
+        v.address     = ScrollCodeTop (session, top, v.lines, v.scrollLines, !v.space.empty());
         v.scrollLines = 0;
     }
 
@@ -452,7 +691,7 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
 
     if (!shown)
     {
-        v.followAnchor = FindStartAbove (session, pc, half);
+        v.followAnchor = FindStartAbove (session, pc, half, !v.space.empty());
     }
 
     return v.followAnchor;
@@ -472,7 +711,7 @@ Word CodeViews::ChooseCodeStart (DebugSession & session, Word pc, int view, bool
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word CodeViews::ScrollCodeTop (DebugSession & session, Word top, int lines, int count) const
+Word CodeViews::ScrollCodeTop (DebugSession & session, Word top, int lines, int count, bool isFixed) const
 {
     Word            from   = top;
     Word            last   = 0;
@@ -484,13 +723,13 @@ Word CodeViews::ScrollCodeTop (DebugSession & session, Word top, int lines, int 
 
     //  While the line list is built, a scroll is its lines after the top
     //  line or before it, with the pane's lines filled at the end of memory.
-    if (StepLineList (top, count).has_value())
+    if (StepLineList (top, count, isFixed).has_value())
     {
-        Word  lowest = *StepLineList (0xFFFF, -(std::max) (0, lines - 1));
+        Word  lowest = *StepLineList (0xFFFF, -(std::max) (0, lines - 1), isFixed);
 
 
 
-        return (std::min) (*StepLineList (top, count), lowest);
+        return (std::min) (*StepLineList (top, count, isFixed), lowest);
     }
 
     for (int i = 0; i < count && top < 0xFFFF; i++)
@@ -519,7 +758,7 @@ Word CodeViews::ScrollCodeTop (DebugSession & session, Word top, int lines, int 
 
         if (shown < lines)
         {
-            top = FindStartAbove (session, last, lines - 1);
+            top = FindStartAbove (session, last, lines - 1, isFixed);
         }
     }
 
@@ -538,7 +777,7 @@ Word CodeViews::ScrollCodeTop (DebugSession & session, Word top, int lines, int 
 
         for (int above = -count; above > 0 && top == from; above--)
         {
-            top = FindStartAbove (session, from, above);
+            top = FindStartAbove (session, from, above, isFixed);
         }
 
         if (top == from && from > 0 && count < 0)
@@ -710,7 +949,7 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     {
         const std::optional<Word> & navigatedTo = m_code[(size_t) view].navigatedTo;
 
-        if (IsCodeViewOpen (view) && navigatedTo.has_value() && !std::ranges::contains (inputs.starts, *navigatedTo))
+        if (IsCodeViewOpen (view) && m_code[(size_t) view].space.empty() && navigatedTo.has_value() && !std::ranges::contains (inputs.starts, *navigatedTo))
         {
             inputs.starts.push_back (*navigatedTo);
         }
@@ -1031,17 +1270,18 @@ std::vector<Word> CodeViews::GetKnownStarts (const CallStackData & calls, Word p
 //  CodeViews::StepLineList
 //
 //  The address `count` lines from the line holding an address, while the
-//  machine is paused and the list is built; none otherwise.
+//  machine is paused and the list is built; none otherwise, nor for a view
+//  of a fixed memory space.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<Word> CodeViews::StepLineList (Word address, int count) const
+std::optional<Word> CodeViews::StepLineList (Word address, int count, bool isFixed) const
 {
     std::lock_guard<std::mutex>  held (m_lineListMutex);
 
 
 
-    if (!m_isLineListLive || !m_lineList.IsBuilt())
+    if (isFixed || !m_isLineListLive || !m_lineList.IsBuilt())
     {
         return std::nullopt;
     }
@@ -1067,7 +1307,7 @@ std::optional<Word> CodeViews::StepLineList (Word address, int count) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before) const
+Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before, bool isFixed) const
 {
     Word             first = 0;
     DisassemblyData  data;
@@ -1076,9 +1316,9 @@ Word CodeViews::FindStartAbove (DebugSession & session, Word pc, int before) con
 
 
     //  The line list's lines above, where it is built: no guessed alignment.
-    if (StepLineList (pc, -before).has_value())
+    if (StepLineList (pc, -before, isFixed).has_value())
     {
-        return *StepLineList (pc, -before);
+        return *StepLineList (pc, -before, isFixed);
     }
 
     if (before <= 0 || pc < (Word) (before * 3))
@@ -1160,7 +1400,9 @@ void CodeViews::MoveCodePane (DebugSession & session, const std::string & name, 
     {
         count   = (name == "^" || name == "V") ? 1 : v.lines;
         count   = (name == "^" || name == "PAGEUP") ? -count : count;
-        *target = ScrollCodeTop (session, start, v.lines, count);
+        (void) TrySelectSpace (session, v.space);
+        *target = ScrollCodeTop (session, start, v.lines, count, !v.space.empty());
+        (void) TrySelectSpace (session, std::string());
     }
     else if (name == "PAGEUP256")   { *target = (Word) (start - 0x0100); }
     else if (name == "PAGEUP4K")    { *target = (Word) (start - 0x1000); }

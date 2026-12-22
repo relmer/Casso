@@ -1971,10 +1971,13 @@ LPCWSTR DebuggerWindow::GetCursorForPoint (POINT clientPx) const
 
 bool DebuggerWindow::GoToAddressInPane()
 {
-    std::wstring                 pane    = GetFocusPane();
-    bool                         isCode  = false;
+    std::wstring                 pane     = GetFocusPane();
+    bool                         isCode   = false;
     std::optional<std::wstring>  text;
-    Word                         address = 0;
+    std::string                  space;
+    std::wstring                 problem;
+    Word                         address  = 0;
+    bool                         hasBanks = m_latest.Get() != nullptr && m_latest.Get()->hasBanks;
 
 
 
@@ -1988,19 +1991,26 @@ bool DebuggerWindow::GoToAddressInPane()
         return FindPane (pane) != nullptr && FindPane (pane)->OnGoToKey();
     }
 
-    text = RunTextDialog (L"Go to", L"Address", L"A hex address, PC or a symbol", [this] (const std::wstring & typed, std::wstring & error)
+    text = RunTextDialog (L"Go to", L"Address", hasBanks ? L"A hex address, PC, a symbol or BANK2:3000" : L"A hex address, PC or a symbol",
+                          [this, hasBanks] (const std::wstring & typed, std::wstring & error)
     {
-        Word  ignored = 0;
+        std::string  ignoredSpace;
+        Word         ignored = 0;
+        bool         isOk    = GoToAddressText::TryParseSpaceGoTo (typed, m_latest.Get(), ignoredSpace, ignored, error);
 
 
 
-        error = L"Type a hex address such as 0300, PC, or a symbol's name.";
-        return GoToAddressText::TryParseGoTo (typed, m_latest.Get(), ignored);
+        if (error.empty())
+        {
+            error = hasBanks ? L"Type a hex address such as 0300 or BANK2:3000, PC, or a symbol's name." : L"Type a hex address such as 0300, PC, or a symbol's name.";
+        }
+
+        return isOk;
     });
 
-    if (text.has_value() && GoToAddressText::TryParseGoTo (*text, m_latest.Get(), address))
+    if (text.has_value() && GoToAddressText::TryParseSpaceGoTo (*text, m_latest.Get(), space, address, problem))
     {
-        ShowCode (address);
+        m_code->ShowCode (address, space);
     }
 
     return true;

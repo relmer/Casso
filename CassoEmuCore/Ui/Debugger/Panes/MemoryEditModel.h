@@ -89,6 +89,10 @@ public:
     //  ByteChanges says, whether the machine or an edit changed it.
     void  SetContents (Word first, std::vector<std::optional<Byte>> bytes, std::vector<MemoryRegion> regions);
 
+    //  Every byte read, edit and comparison dropped, as the window moves to
+    //  another memory space with other bytes at the same addresses.
+    void  Clear       ();
+
     //  Whether the machine is stopped, which holds the changed marks.
     void  SetPaused   (bool isPaused) { m_isPaused = isPaused; }
 

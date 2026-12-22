@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/Panes/HeatMapPane.h"
 #include "Ui/Debugger/Panes/PaneMenuRows.h"
+#include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/MemoryActions.h"
 #include "Ui/Debugger/WatchActions.h"
 
@@ -82,6 +83,26 @@ const std::wstring & MemoryWindowPane::GetId() const
 std::wstring MemoryWindowPane::GetTitle() const
 {
     return std::format (L"Memory {}", m_windowId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowPane::GetTabTitle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring MemoryWindowPane::GetTabTitle() const
+{
+    if (m_model == nullptr || m_model->GetSpace().empty())
+    {
+        return GetTitle();
+    }
+
+    return std::format (L"{}: {}", GetTitle(), BankList::GetLabel (m_model->GetSpace()));
 }
 
 
@@ -602,8 +623,9 @@ void MemoryWindowGroup::Configure()
 //
 //  MemoryWindowGroup::SetBarMenus
 //
-//  The Address box's history, newest first. Built again whenever it
-//  changes, since the rows have the state they were built with.
+//  The Address box's history, newest first, and the machine's banks. Built
+//  again whenever the history changes, since the rows have the state they
+//  were built with.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -623,6 +645,13 @@ void MemoryWindowGroup::SetBarMenus()
     }
 
     m_bar->SetDropDownItems (MemoryBarCommands::kAddress, std::move (history));
+
+    if (m_hasBanks && m_latest.Get() != nullptr)
+    {
+        m_bar->SetDropDownItems (MemoryBarCommands::kBank, BankList::BuildItems (m_latest.Get()->spaces,
+                                                                                 [this] { return GetActive()->GetModel().GetSpace(); },
+                                                                                 [this] (const std::string & word) { ChooseSpace (word); }));
+    }
 }
 
 
@@ -633,15 +662,14 @@ void MemoryWindowGroup::SetBarMenus()
 //
 //  MemoryWindowGroup::GetBarLabel
 //
-//  Every entry has its label from the bar's rows, so none is replaced.
+//  The bank list has the active window's bank; every other entry has its
+//  label from the bar's rows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::wstring MemoryWindowGroup::GetBarLabel (int id) const
 {
-    (void) id;
-
-    return std::wstring();
+    return (id == MemoryBarCommands::kBank) ? BankList::GetLabel (GetActive()->GetModel().GetSpace()) : std::wstring();
 }
 
 
@@ -773,6 +801,57 @@ void MemoryWindowGroup::ChooseColumns (int columns)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryWindowGroup::ChooseSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::ChooseSpace (const std::string & space)
+{
+    MemoryWindowPane            * window   = GetActive();
+    const DebuggerViewSnapshot  * snapshot = m_latest.Get();
+    Word                          address  = 0;
+
+
+
+    if (snapshot == nullptr || m_windowHost == nullptr || space == window->GetModel().GetSpace())
+    {
+        return;
+    }
+
+    address = BankList::GetAddressIn (snapshot->spaces, space, window->GetModel().GetTopAddress());
+    m_windowHost->GoToDebuggerMemory (window->GetWindowId(), BankList::GetAddressText (space, address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowGroup::GoToCurrentView
+//
+//  A window in a memory space goes through the machine's thread, which moves
+//  it out of the space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::GoToCurrentView (MemoryWindowPane & window, Word address)
+{
+    if (window.GetModel().GetSpace().empty() || m_windowHost == nullptr)
+    {
+        window.GetModel().GoTo (address);
+        return;
+    }
+
+    m_windowHost->GoToDebuggerMemory (window.GetWindowId(), BankList::GetAddressText (std::string(), address));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryWindowGroup::AddHistory
 //
 //  Newest first, each address once, as Visual Studio's Address box lists it.
@@ -836,7 +915,7 @@ void MemoryWindowGroup::SubmitBox()
 
     if (upper != L"A" && TextDialog::TryParseHexWord (text, address))
     {
-        GetActive()->GetModel().GoTo (address);
+        GoToCurrentView (*GetActive(), address);
     }
     else if (m_windowHost != nullptr)
     {
@@ -921,6 +1000,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 {
     std::array<bool, DebuggerViewState::kMaxMemoryWindows>  open    = {};
     bool                                                    changed = false;
+    bool                                                    isMoved = false;
 
 
 
@@ -945,6 +1025,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
     m_hasSnapshot = true;
 
     ApplyResults (snapshot);
+    ApplyBanks   (snapshot);
 
     for (const DebuggerViewSnapshot::MemoryWindow & window : snapshot.memoryWindows)
     {
@@ -964,9 +1045,12 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
         each->GetModel().SetCycles     (snapshot.cycles);
         each->GetModel().SetSlotCards  (snapshot.slotCards);
         each->GetModel().SetMachineId  (snapshot.machineId);
-        each->GetModel().SetMemoryImage (snapshot.memoryImage);
+        each->GetModel().SetMemoryImage (window.space.empty() ? snapshot.memoryImage : window.image);
         each->GetModel().SetSymbols    (snapshot.symbols == nullptr ? nullptr : std::shared_ptr<const std::vector<SymbolInfo>> (snapshot.symbols, &snapshot.symbols->symbols));
-        each->GetModel().SetHeat       (snapshot.heatColumns, m_look.GetHeatPalette());
+
+        //  The heat is counted by the CPU's addresses, so a window in a bank
+        //  has none.
+        each->GetModel().SetHeat (window.space.empty() ? snapshot.heatColumns : nullptr, m_look.GetHeatPalette());
 
         //  Bytes are edited while the machine is stopped, as Visual Studio's
         //  memory window allows: a running machine would overwrite the edit,
@@ -976,7 +1060,13 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
             each->GetView()->GetSourceEdit().SetEditable (snapshot.isPaused);
         }
 
+        isMoved = each->GetModel().GetSpace() != window.space;
         each->GetModel().Apply (window);
+
+        if (isMoved)
+        {
+            m_paneTabs.SetPaneTitle (each->GetId(), each->GetTabTitle());
+        }
     }
 
     for (size_t i = 0; i < m_windows.size(); i++)
@@ -1532,6 +1622,8 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
     std::vector<DxuiPopupMenuItem>    displayItems;
     PaneMenuItems                     access;
     bool                              isPaused = m_isPaused;
+    std::string                       space    = model.GetSpace();
+    DebugAddress                      fixed;
 
 
 
@@ -1542,6 +1634,14 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
     }
 
     m_active = each;
+
+    //  The bytes, the actions and the byte's last access are the window's
+    //  bank's. What the CPU reads by an address alone, as a pointer, is left
+    //  out of a window in a bank.
+    if (!space.empty())
+    {
+        (void) DebugAddress::Parse (space + DebugAddress::kColon + '0', DebugAddress::kColon, fixed);
+    }
 
     window.GetView()->SetOnSettingsChanged ([this, each]
     {
@@ -1578,7 +1678,7 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
 
     //  The word the byte and the one after it make, as a pointer: the window
     //  goes to where it points.
-    if (byte.has_value() && m_latest.Get() != nullptr && m_latest.Get()->memoryImage != nullptr)
+    if (byte.has_value() && space.empty() && m_latest.Get() != nullptr && m_latest.Get()->memoryImage != nullptr)
     {
         std::optional<Word>  target = MemoryPane::GetWordAt (*m_latest.Get()->memoryImage, *byte);
 
@@ -1588,9 +1688,9 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
         }
     }
 
-    if (byte.has_value())
+    if (byte.has_value() && (space.empty() || fixed.GetSpace() == DebugAddressSpace::Bank))
     {
-        m_heatMap.AddAccessItems (*byte, HeatMapOptions::Bank::Cpu, access);
+        m_heatMap.AddAccessItems (*byte, space.empty() ? HeatMapOptions::Bank::Cpu : HeatMapOptions::MakeNumberedBank (fixed.GetBank()), access);
 
         for (auto & [label, action] : access)
         {
@@ -1624,14 +1724,14 @@ void MemoryWindowGroup::AddWindowMenuItems (MemoryWindowPane & window, POINT cli
     items.push_back (PaneMenu::MakeSeparator());
     AppendViewItems (displayItems, L"Display", items);
 
-    if (byte.has_value() && *byte < 0x100)
+    if (byte.has_value() && *byte < 0x100 && space.empty())
     {
         items.push_back ({ L"Add as pointer watch", [this, at = (Byte) *byte] { m_paneCommands.RunAction (WatchActions::GetAddZeroPagePointer (at, m_latest.GetMode())); } });
     }
 
     if (byte.has_value())
     {
-        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *byte, items);
+        PaneMenuRows::AddBookmark (m_latest, m_paneCommands, *byte, items, space);
     }
 }
 
@@ -1688,13 +1788,37 @@ void MemoryWindowGroup::AppendViewItems (const std::vector<DxuiPopupMenuItem> & 
 //
 //  MemoryWindowGroup::SetBarEntries
 //
-//  The bar's commands.
+//  The bar's commands, with the bank list on a machine with banks.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MemoryWindowGroup::SetBarEntries()
 {
-    m_bar->SetEntries (m_commands->BuildEntries (m_addressEntry.get()));
+    m_bar->SetEntries (m_commands->BuildEntries (m_addressEntry.get(), m_hasBanks));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowGroup::ApplyBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryWindowGroup::ApplyBanks (const DebuggerViewSnapshot & snapshot)
+{
+    if (snapshot.hasBanks == m_hasBanks)
+    {
+        return;
+    }
+
+    m_hasBanks = snapshot.hasBanks;
+
+    SetBarEntries();
+    SetBarMenus();
+    m_paneLayout.RelayoutDock();
 }
 
 
@@ -1732,7 +1856,7 @@ void MemoryWindowGroup::FillSelection (MemoryWindowPane * window)
 
     if (typed.has_value() && TextDialog::TryParseBytes (*typed, bytes))
     {
-        m_paneCommands.RunAction (MemoryActions::GetFillMemory (range->first, range->second, bytes, m_latest.GetMode()));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (MemoryActions::GetFillMemory (range->first, range->second, bytes, m_latest.GetMode()), window->GetModel().GetSpace(), m_latest.GetMode()));
     }
 }
 
@@ -1769,7 +1893,7 @@ void MemoryWindowGroup::CopySelection (MemoryWindowPane * window)
 
     if (typed.has_value() && TextDialog::TryParseAddress (*typed, to))
     {
-        m_paneCommands.RunAction (MemoryActions::GetMoveMemory (to, range->first, range->second, m_latest.GetMode()));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (MemoryActions::GetMoveMemory (to, range->first, range->second, m_latest.GetMode()), window->GetModel().GetSpace(), m_latest.GetMode()));
     }
 }
 
@@ -1810,7 +1934,7 @@ void MemoryWindowGroup::CompareSelection (MemoryWindowPane * window)
     if (typed.has_value() && TextDialog::TryParseAddress (*typed, other))
     {
         m_compare = Compare { window->GetWindowId(), m_compareSerial, true };
-        m_paneCommands.RunAction (MemoryActions::GetCompareMemory (other, range->first, range->second, m_latest.GetMode()));
+        m_paneCommands.RunAction (DebuggerActions::InSpace (MemoryActions::GetCompareMemory (other, range->first, range->second, m_latest.GetMode()), window->GetModel().GetSpace(), m_latest.GetMode()));
     }
 }
 
@@ -1847,7 +1971,7 @@ void MemoryWindowGroup::ShowAddress (Word address)
         }
     }
 
-    pane->GetModel().GoTo (address);
+    GoToCurrentView (*pane, address);
 
     if (!pane->GetView()->IsVisible())
     {

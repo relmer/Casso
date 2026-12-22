@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/DisassemblyCells.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/CodeAnnotations.h"
 #include "Core/TextEncoding.h"
 #include "Ui/Debugger/CodeMargins.h"
@@ -31,6 +32,7 @@ void DisassemblyCells::Configure (DxuiListView & list)
 {
     std::vector<DxuiListView::Column>  columns = { { L"",                   CodeMargins::kGlyphDip, false, DxuiTextHAlign::Left },
                                                    { L"Heat",               CodeMargins::kHeatDip,  false, DxuiTextHAlign::Left },
+                                                   { L"Bank",               0,                      false, DxuiTextHAlign::Left, false },
                                                    { L"Address",            0,                      false, DxuiTextHAlign::Left },
                                                    { L"Bytes",              0,                      false, DxuiTextHAlign::Left },
                                                    { L"Label",              0,                      false, DxuiTextHAlign::Left },
@@ -49,6 +51,7 @@ void DisassemblyCells::Configure (DxuiListView & list)
     //  searched by a find, which covers every line while the machine is
     //  paused.
     columns[kOperandColumn].isSearched = false;
+    columns[kBankColumn].isSearched    = false;
 
     list.SetColumns         (std::move (columns));
     list.SetGlyphCenterDip  (CodeMargins::kGlyphCenterDip);
@@ -65,8 +68,9 @@ void DisassemblyCells::Configure (DxuiListView & list)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void DisassemblyCells::ShowColumns (DxuiListView & list, const DisassemblyOptions & options)
+void DisassemblyCells::ShowColumns (DxuiListView & list, const DisassemblyOptions & options, bool hasBanks)
 {
+    list.SetColumnVisible (kBankColumn,    hasBanks);
     list.SetColumnVisible (kHeatColumn,    options.IsOn (DisassemblyOptions::Option::Heat));
     list.SetColumnVisible (kAddressColumn, options.IsOn (DisassemblyOptions::Option::Addresses));
     list.SetColumnVisible (kBytesColumn,   options.IsOn (DisassemblyOptions::Option::CodeBytes));
@@ -339,6 +343,7 @@ std::string DisassemblyCells::FillCodeRow (std::vector<DxuiListView::Cell> & cel
 
 
 
+    cells[kBankColumn].text        = TextEncoding::NarrowToWide (BankColumnText::Format (line.space, line.address, line.address));
     cells[kAddressColumn].text     = std::format (L"{:04X}{}", line.address, colon ? L":" : L"");
     cells[kBytesColumn].text       = TextEncoding::NarrowToWide (line.bytes);
     cells[kLabelColumn].text       = TextEncoding::NarrowToWide (line.label);
@@ -348,6 +353,7 @@ std::string DisassemblyCells::FillCodeRow (std::vector<DxuiListView::Cell> & cel
 
     cells[kOperandColumn].argb     = colors.annotation;
     cells[kLabelColumn].argb       = colors.syntax.symbol;
+    cells[kBankColumn].argb        = colors.syntax.address;
     cells[kAddressColumn].argb     = colors.syntax.address;
     cells[kBytesColumn].argb       = colors.syntax.bytes;
     cells[kInstructionColumn].argb = colors.syntax.address;

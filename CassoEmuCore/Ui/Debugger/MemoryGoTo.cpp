@@ -289,13 +289,15 @@ bool MemoryGoTo::TryResolveMemoryAddress (DebugSession & session, const std::str
 
 bool MemoryGoTo::TryResolveSpaceAddress (DebugSession & session, const std::string & text, std::string & space, Word & address, std::string & error)
 {
-    std::string  rest = text;
+    std::string                    rest = text;
+    std::vector<DebugMemorySpace>  spaces;
 
 
 
     space.clear();
+    session.GetTarget().GetMemorySpaces (spaces);
 
-    return TryTakeSpace (session, rest, space, error) && TryResolveMemoryAddress (session, rest, address, error) && IsInSpace (session, space, address, error);
+    return TryTakeSpace (spaces, session.GetSeparator(), rest, space, error) && TryResolveMemoryAddress (session, rest, address, error) && IsInSpace (spaces, space, address, error);
 }
 
 
@@ -313,27 +315,24 @@ bool MemoryGoTo::TryResolveSpaceAddress (DebugSession & session, const std::stri
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MemoryGoTo::TryTakeSpace (DebugSession & session, std::string & text, std::string & space, std::string & error)
+bool MemoryGoTo::TryTakeSpace (const std::vector<DebugMemorySpace> & spaces, char separator, std::string & text, std::string & space, std::string & error)
 {
-    static const std::regex         kWord   (R"(^\s*(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])([:/]))", std::regex::icase);
-    std::smatch                     match;
-    std::vector<DebugMemorySpace>   spaces;
-    std::string                     word;
-    bool                            isFound = false;
+    static const std::regex  kWord   (R"(^\s*(MAIN|AUXLC[12]|AUX|LC[12]|SYSTEM|ROM|BANK[0-9A-E])([:/]))", std::regex::icase);
+    std::smatch              match;
+    std::string              word;
+    bool                     isFound = false;
 
 
 
     isFound = std::regex_search (text, match, kWord);
 
-    if (!isFound || (match[2].str() == "/" && session.GetSeparator() != DebugAddress::kSlash))
+    if (!isFound || (match[2].str() == "/" && separator != DebugAddress::kSlash))
     {
         return true;
     }
 
     word = match[1].str();
     std::ranges::transform (word, word.begin(), [] (char ch) { return (char) toupper ((unsigned char) ch); });
-
-    session.GetTarget().GetMemorySpaces (spaces);
 
     if (std::ranges::none_of (spaces, [&word] (const DebugMemorySpace & entry) { return entry.word == word; }))
     {
@@ -358,10 +357,9 @@ bool MemoryGoTo::TryTakeSpace (DebugSession & session, std::string & text, std::
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MemoryGoTo::IsInSpace (DebugSession & session, const std::string & space, Word address, std::string & error)
+bool MemoryGoTo::IsInSpace (const std::vector<DebugMemorySpace> & spaces, const std::string & space, Word address, std::string & error)
 {
-    std::vector<DebugMemorySpace>  spaces;
-    std::string                    ranges;
+    std::string  ranges;
 
 
 
@@ -369,8 +367,6 @@ bool MemoryGoTo::IsInSpace (DebugSession & session, const std::string & space, W
     {
         return true;
     }
-
-    session.GetTarget().GetMemorySpaces (spaces);
 
     for (const DebugMemorySpace & entry : spaces)
     {

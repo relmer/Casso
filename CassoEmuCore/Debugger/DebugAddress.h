@@ -83,6 +83,7 @@ public:
     static HRESULT     Parse            (std::string_view text, char separator, DebugAddress & out);
     std::string        Format           (char separator) const;
     std::string        FormatPrefix     (char separator) const;
+    std::string        GetWord          () const;
     HRESULT            Validate         (size_t bankCount) const;
 
     static std::string FormatBankRule   (size_t bankCount);
