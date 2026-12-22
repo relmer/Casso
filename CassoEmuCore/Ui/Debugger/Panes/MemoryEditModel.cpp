@@ -596,6 +596,7 @@ bool MemoryEditModel::Undo (std::optional<Word> & outChanged)
 
     if (outChanged.has_value())
     {
+        m_history.pop_back();
         return false;
     }
 
@@ -639,6 +640,7 @@ bool MemoryEditModel::Redo (std::optional<Word> & outChanged)
 
     if (outChanged.has_value())
     {
+        m_redo.pop_back();
         return false;
     }
 
