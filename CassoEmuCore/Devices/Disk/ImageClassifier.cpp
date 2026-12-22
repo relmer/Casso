@@ -23,7 +23,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-static constexpr const wchar_t * s_kSectorExtensions[] = { L".dsk", L".do", L".po" };
+static constexpr const wchar_t * s_kSectorExtensions[] = { L".dsk", L".do", L".po", L".d13" };
 
 static constexpr const wchar_t * s_kNibbleExtensions[] = { L".nib", L".nb2", L".app" };
 
@@ -648,7 +648,7 @@ ImageClass ImageClassifier::ClassifyTrackstar (uint64_t fileBytes, std::span<con
 //
 //  A 5.25-inch disk's length under a Disk II's extension is a sector image.
 //  Any other length is blocks, which the 3.5-inch drives and the hard disks
-//  open under any extension.
+//  open under any extension. A .d13 has one length, 35 tracks of 13 sectors.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -657,6 +657,11 @@ ImageClass ImageClassifier::ClassifyRaw (std::wstring_view extension, uint64_t f
     constexpr uint32_t  k525Blocks = (uint32_t) (k525Bytes / BlockImageFile::kBlockBytes);
 
 
+
+    if (_wcsicmp (std::wstring (extension).c_str(), L".d13") == 0)
+    {
+        return (fileBytes == kD13Bytes) ? MakeClassified (ImageFormFactor::Floppy525, ImageLayout::Sector, kD13Bytes, 0) : MakeUnclassified();
+    }
 
     if (fileBytes == k525Bytes && IsExtensionIn (extension, s_kSectorExtensions))
     {

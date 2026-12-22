@@ -383,6 +383,7 @@
     <ClCompile Include="EmuTests\PhysicalCardsTests.cpp" />
     <ClCompile Include="EmuTests\RawDeviceTests.cpp" />
     <ClCompile Include="EmuTests\ThirteenSectorCodecTests.cpp" />
+    <ClCompile Include="EmuTests\ThirteenSectorMountTests.cpp" />
     <ClCompile Include="EmuTests\CrossVolumeCopyTests.cpp" />
     <ClCompile Include="EmuTests\NewPascalCpmDiskTests.cpp" />
     <ClCompile Include="EmuTests\NativeListingTests.cpp" />

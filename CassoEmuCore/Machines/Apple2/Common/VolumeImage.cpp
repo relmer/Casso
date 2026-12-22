@@ -206,7 +206,8 @@ HRESULT VolumeImage::Load (
     //  A .d13 file is the 13-sector buffer itself.
     if (thirteen)
     {
-        sized = size == ThirteenSectorCodec::kImageByteSize;
+        sized               = size == ThirteenSectorCodec::kImageByteSize;
+        outDiagnosis.format = DiskFormat::D13;
 
         CBRFEx (hasData, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH),
                 outDiagnosis.failure = MountFailure::EmptyFile);

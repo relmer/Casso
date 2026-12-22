@@ -361,7 +361,7 @@ void ComparisonPart::UpdateSectorsNote()
     {
         for (side = 0; side < 2; side++)
         {
-            isSector[side] = copies[side]->format == DiskFormat::Dsk || copies[side]->format == DiskFormat::Do || copies[side]->format == DiskFormat::Po;
+            isSector[side] = copies[side]->format == DiskFormat::Dsk || copies[side]->format == DiskFormat::Do || copies[side]->format == DiskFormat::Po || copies[side]->format == DiskFormat::D13;
         }
 
         m_isSectorsNoted = true;

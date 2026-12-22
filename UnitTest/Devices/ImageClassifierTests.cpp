@@ -199,9 +199,17 @@ public:
 
 
 
+    TEST_METHOD (AThirteenSectorImageIsA525FloppyOfItsSizeOnly)
+    {
+        AssertClass (B::ClassifyRaw (L".d13", ImageClassifier::kD13Bytes), ImageFormFactor::Floppy525, ImageLayout::Sector, ImageClassifier::kD13Bytes, L"13-sector .d13");
+        AssertUnclassified (B::ClassifyRaw (L".d13", B::k140K), L"140K .d13");
+    }
+
+
+
     TEST_METHOD (OtherFilesAreNotImages)
     {
-        for (const wchar_t * extension : { L".txt", L".d13", L".gz", L".zip", L".shk", L"" })
+        for (const wchar_t * extension : { L".txt", L".gz", L".zip", L".shk", L"" })
         {
             ImageClass  result = B::ClassifyRaw (extension, B::k140K);
 

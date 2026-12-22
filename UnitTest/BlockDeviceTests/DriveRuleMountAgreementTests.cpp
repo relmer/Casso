@@ -123,6 +123,8 @@ public:
             { "p.hdv",       std::vector<Byte> ((size_t) ((kProFileBlocks + 1) * kBlock), 0) },
             { "q.2mg",       MakeTwoImg (TwoImgHeader::kFormatProDosOrder, 20000 * kBlock) },
             { "r.dsk",       std::vector<Byte> (143000, 0) },
+            { "s.d13",       std::vector<Byte> ((size_t) ImageClassifier::kD13Bytes, 0) },
+            { "t.d13",       std::vector<Byte> ((size_t) ImageClassifier::k525Bytes, 0) },
         };
 
         return fixtures;

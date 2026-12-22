@@ -28,7 +28,7 @@ public:
 
     TEST_METHOD (A13SectorDisk_SwapsInThe13SectorRom_OnEachMachine)
     {
-        for (const char * id : { "Apple2Plus", "Apple2eEnhanced" })
+        for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
         {
             TestMachine        machine (id);
             std::vector<Byte>  rom16   = ReadSlotRom (machine);
@@ -57,6 +57,24 @@ public:
 
         machine.GetDiskStore().Eject (6, 0);
         Assert::IsTrue (ReadSlotRom (machine) == rom16, L"the //c's page is back at $C600");
+    }
+
+
+
+    TEST_METHOD (AD13Image_SwapsInThe13SectorRom_OnEachMachine)
+    {
+        for (const char * id : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced", "Apple2c" })
+        {
+            TestMachine        machine (id);
+            std::vector<Byte>  rom16   = ReadSlotRom (machine);
+            std::vector<Byte>  flat (ThirteenSectorCodec::kImageByteSize, 0x5A);
+
+            AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, "", DiskFormat::D13, flat));
+            Assert::IsTrue (ReadSlotRom (machine) != rom16, TextEncoding::NarrowToWide (id).c_str());
+
+            machine.GetDiskStore().Eject (6, 0);
+            Assert::IsTrue (ReadSlotRom (machine) == rom16, TextEncoding::NarrowToWide (id).c_str());
+        }
     }
 
 

@@ -5,7 +5,6 @@
 #include "CassoExplorer/Actions/ActionsCopy.h"
 #include "Devices/Disk/DiskImageStore.h"
 #include "CassoExplorer/Model/LinkImageDropRule.h"
-#include "Machines/Apple2/Common/ThirteenSectorCodec.h"
 #include "CassoExplorer/CassoExplorerDragOut.h"
 #include "CassoExplorer/CassoExplorerShell.h"
 #include "CassoExplorer/Model/HostFileNaming.h"
@@ -854,32 +853,22 @@ DWORD ExplorerDragDrop::GetDropEffect (IDataObject * data, int tag, POINT screen
 //
 //  One disk image dropped on a linked drive itself goes by its size against
 //  the drive's. Anything else is files copied in. A drive the connection
-//  hasn't listed yet is written, as the confirmation follows. A 13-sector
-//  image, which no emulated drive mounts, is a 5.25-inch disk to the link.
+//  hasn't listed yet is written, as the confirmation follows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 LinkImageDrop ExplorerDragDrop::GetImageDrop (const DropSource & source, const Location & drive) const
 {
-    bool                  single   = !source.fromImage && source.hostPaths.size() == 1 && drive.innerPath.empty();
-    bool                  thirteen = single && _wcsicmp (std::filesystem::path (source.hostPaths[0]).extension().c_str(), L".d13") == 0;
-    LinkImageDrop         drop     = LinkImageDrop::Files;
+    bool                  single = !source.fromImage && source.hostPaths.size() == 1 && drive.innerPath.empty();
+    LinkImageDrop         drop   = LinkImageDrop::Files;
     LinkTreeEntry::Drive  row;
     ImageClass            image;
 
 
 
-    if (thirteen)
+    if (single && ImageClassifier::IsImageExtension (std::filesystem::path (source.hostPaths[0]).extension().wstring()))
     {
-        image.status         = ImageStatus::Classified;
-        image.formFactor     = ImageFormFactor::Floppy525;
-        image.layout         = ImageLayout::Sector;
-        image.formattedBytes = ThirteenSectorCodec::kImageByteSize;
-    }
-
-    if (single && (thirteen || ImageClassifier::IsImageExtension (std::filesystem::path (source.hostPaths[0]).extension().wstring())))
-    {
-        image = thirteen ? image : ImageClassifier::Classify (m_context.browser.GetFileIo(), TextEncoding::WideToUtf8 (source.hostPaths[0]));
+        image = ImageClassifier::Classify (m_context.browser.GetFileIo(), TextEncoding::WideToUtf8 (source.hostPaths[0]));
         drop  = m_context.browser.GetTreeModel().TryGetLinkDrive (drive.path, row) ? LinkImageDropRule::GetDrop (image, row) : LinkImageDrop::Write;
     }
 
