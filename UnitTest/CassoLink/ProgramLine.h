@@ -148,6 +148,12 @@ struct ProgramLine
         return rig.machine.GetCpu()->ReadByte ((Word) (found->second + offset));
     }
 
+    void  PokeWord (const char * symbol, Word value)
+    {
+        rig.machine.GetCpu()->WriteByte (symbols.at (symbol),              (Byte) (value & 0xFF));
+        rig.machine.GetCpu()->WriteByte ((Word) (symbols.at (symbol) + 1), (Byte) (value >> 8));
+    }
+
     Word  PeekWord (const char * symbol) { return (Word) (Peek (symbol) | (Peek (symbol, 1) << 8)); }
 
     bool  IsMotorOn() { return rig.machine.GetRefs().diskController->IsMotorOn(); }

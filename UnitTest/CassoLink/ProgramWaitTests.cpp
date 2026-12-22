@@ -422,6 +422,52 @@ public:
 
 
 
+    //  A packet can arrive at any cycle of the wait's count: in its first
+    //  round, in one that counts past 255, and in the one that ends a gap. At
+    //  115,200 baud and 1 MHz its second byte replaces its first 88 cycles
+    //  later.
+    TEST_METHOD (APacketDuringTheCount_IsReadWhole)
+    {
+        static constexpr Word      kGap     = 400;       // as measured on a fast Apple
+        static constexpr uint64_t  kFind    = 20;
+        static constexpr uint64_t  kFrom    = 3850;      // before the round's 256 polls end
+        static constexpr uint64_t  kTo      = 4200;
+        static constexpr Word      kCases[] = { 0, 255, kGap - 1 };
+
+        ProgramLine  line;
+
+
+
+        line.PokeWord ("gap", kGap);
+
+        for (Word count : kCases)
+        {
+            for (uint64_t offset = kFrom; offset < kTo; offset++)
+            {
+                //  A byte that isn't a packet's starts the wait again.
+                line.SendRaw ({ 0 });
+                line.Run (kFind * 10);
+
+                while (count != 0 && line.Peek ("waited") == 0)
+                {
+                    line.Run (kFind);
+                }
+
+                if (count != 0)
+                {
+                    line.PokeWord ("el",     count);
+                    line.PokeWord ("quietn", count);
+                }
+
+                line.Run (offset);
+                line.Send (kLabel, { 'A' });
+                line.Run (ProgramLine::kBeatCycles);
+                line.AssertReceived ({ kReady }, std::format (L"count {}, {} cycles in", count, offset).c_str());
+            }
+        }
+    }
+
+
     //  An emulated Apple that runs faster for a while and then at its normal
     //  speed, in one wait: the PC is there throughout, and is found gone at the
     //  last speed's time.

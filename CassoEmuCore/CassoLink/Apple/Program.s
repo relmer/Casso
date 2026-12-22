@@ -3485,6 +3485,11 @@ setgap: lda #<(FLOOR * FASTEST)
 ; gbround: a round of 256 polls with no byte. The first of a wait clears the
 ; counts. X and Y are saved unless a key is sent or the PC is gone, which
 ; happen where getbt's caller needs neither.
+;
+; The 6551 stores one byte, and at 115,200 baud and 1 MHz the next replaces it
+; 88 cycles later. So with the 6551 read directly, the work is in parts of
+; about 50 cycles, and a byte received by the end of one ends the round. X is
+; slotx then.
 gbround: lda waited
         bne grcount
         sta el
@@ -3492,7 +3497,10 @@ gbround: lda waited
         sta periods
         sta quietn
         sta quietn+1
+        inc quietn
+        inc el
         inc waited
+        rts
 grcount: inc quietn
         bne grgap
         inc quietn+1
@@ -3501,7 +3509,16 @@ grcount: inc quietn
 grgap:  inc el
         bne grcmp
         inc el+1
-grcmp:  lda el
+grcmp:
+        ifndef BUFFERED
+        lda SHIMPAS
+        bne grtest
+        lda ACIASTAT,x
+        and #RDRF
+        bne grback
+grtest:
+        endif
+        lda el
         cmp gap
         bne grkey
         lda el+1
@@ -3514,6 +3531,13 @@ grcmp:  lda el
         lda periods
         cmp #GONE
         beq grgone
+        ifndef BUFFERED
+        lda SHIMPAS
+        bne grkey
+        lda ACIASTAT,x
+        and #RDRF
+        bne grback
+        endif
 grkey:
         ifdef W5100
         lda quietn              ; the socket checked about each second
