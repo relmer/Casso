@@ -164,6 +164,7 @@ public:
     void         WireJoyport         ();
     void         WireCassettePort    ();
     void         AttachSerialDevices (const MachineConfig & config);
+    HRESULT      WireMockingboards   ();
     HRESULT      WireUthernet        (const MachineConfig & config);
 
     Byte *   GetAuxRamBuffer      ();
@@ -180,6 +181,8 @@ private:
     void  InstallSlotFirmware   (int slot, std::vector<Byte> firmware);
     void  WireParallelPrinter   (const SlotConfig & slot, PrinterCard & card);
     void  WireDisk2Roms         (class RomDevice & device, const SlotConfig & slot);
+    void  WireSecondDiskAudio   ();
+    bool  IsOtherDiskMotorOn    (const class Disk2Controller * controller) const;
     void  WireMemoryExpansion   (const SlotConfig & slot, MemoryExpansionCard & card);
     void  WireSuperSerialCard   (const SlotConfig & slot, SuperSerialCard & card);
     void  AttachSerialEndpoint  (const SlotConfig & slot, SuperSerialCard & card);

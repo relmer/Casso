@@ -138,11 +138,11 @@ bool ComparisonSession::OfferReply (const InspectorReply & reply)
         }
         else if (reply.disk == nullptr || read.source.kind == ComparisonSourceKind::AsInserted)
         {
-            loaded.reason = std::format (L"There is no disk in drive {}.", read.source.drive + 1);
+            loaded.reason = std::format (L"There is no disk in {}.", read.driveName);
         }
         else if (read.source.kind == ComparisonSourceKind::ItsFile && reply.disk->fileName.empty())
         {
-            loaded.reason = std::format (L"The disk in drive {} has no file.", read.source.drive + 1);
+            loaded.reason = std::format (L"The disk in {} has no file.", read.driveName);
         }
         else if (read.source.kind == ComparisonSourceKind::ItsFile)
         {
@@ -381,9 +381,10 @@ void ComparisonSession::StartRead (int side, IDiskInspectorHost & host)
 
 
 
-    read          = Read();
-    read.source   = m_sources[side];
-    read.isActive = true;
+    read           = Read();
+    read.source    = m_sources[side];
+    read.driveName = host.GetDriveName (read.source.drive);
+    read.isActive  = true;
     m_errors[side].clear();
 
     switch (read.source.kind)

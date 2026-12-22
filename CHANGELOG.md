@@ -14,6 +14,8 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- Support a second Disk II card, for four 5.25-inch drives.
+- Support a second Mockingboard, and add the Mockingboard A to the slot choices.
 - Add a memory expansion card for the ][, ][+, and //e, from 256 KB to 8 MB.
   ProDOS uses it as a RAM disk.
 - Add memory expansion to the //c and //c Plus, from 256 KB to 1 MB. Turn it
@@ -65,6 +67,10 @@ Entries before versioning was introduced use dates only.
 
 #### Casso
 
+- Stop refilling an emptied slot, or moving a card back to its old slot, after
+  a restart.
+- Boot from a Disk II card in a slot other than 6.
+- Disable a second Super Serial Card in the slot choices.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.

@@ -162,7 +162,7 @@ Error:
 
 void EmulatorShell::OnCpuThreadStart()
 {
-    m_audio->Start (m_machine.GetRefs().mockingboard);
+    m_audio->Start (m_machine.GetRefs().mockingboards);
 }
 
 
@@ -837,7 +837,7 @@ void EmulatorShell::ExecuteCpuSlices()
     // is gone. Re-decode before this frame's samples are generated.
     if (audioActive && m_audio->HasDeviceRateChanged())
     {
-        m_audio->LoadAssetsForDeviceRate (m_machine.GetRefs().mockingboard);
+        m_audio->LoadAssetsForDeviceRate (m_machine.GetRefs().mockingboards);
     }
 
     if (speed == SpeedMode::Double)

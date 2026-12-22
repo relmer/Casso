@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Config/UserConfigStore.h"
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
 #include "Core/TextEncoding.h"
@@ -81,9 +82,13 @@ public:
 
 
 
-        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 6, onIIe.size(), L"no card, the Memory, Storage and Other headings, every storage card, and the memory and clock cards");
+        Assert::AreEqual (BlockDeviceCatalog::GetCards().size() + 8, onIIe.size(), L"no card, the Memory, Sound, Storage and Other headings, every storage card, and the memory, sound and clock cards");
         Assert::IsTrue (onIIe[0].device.empty());
         Assert::IsTrue (onIIe[1].isHeading);
+        Assert::AreEqual (std::string (kpszMemoryExpansionDevice), onIIe[2].device);
+        Assert::IsTrue (onIIe[3].isHeading);
+        Assert::AreEqual (std::string ("mockingboard"), onIIe[4].device);
+        Assert::IsTrue (onIIe[5].isHeading);
 
         for (const SlotCardChoice & choice : onIIe)
         {
@@ -283,14 +288,15 @@ public:
         Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "mockingboard-c"; }));
         Assert::IsTrue (std::any_of (choices.begin(), choices.end(), [] (const SlotCardChoice & c) { return c.device == "disk-ii"; }));
 
-        // Grouped: the memory expansion card under Memory, the Mockingboard
+        // Grouped: the memory expansion card under Memory, the Mockingboards
         // under Sound, then the Disk ][ under Storage.
-        Assert::AreEqual (std::wstring (L"Memory"),       choices[1].label);
+        Assert::AreEqual (std::wstring (L"Memory"),                choices[1].label);
         Assert::AreEqual (std::string (kpszMemoryExpansionDevice), choices[2].device);
-        Assert::AreEqual (std::wstring (L"Sound"),        choices[3].label);
-        Assert::AreEqual (std::string ("mockingboard-c"), choices[4].device);
-        Assert::AreEqual (std::wstring (L"Storage"),      choices[5].label);
-        Assert::AreEqual (std::string ("disk-ii"),        choices[6].device);
+        Assert::AreEqual (std::wstring (L"Sound"),                 choices[3].label);
+        Assert::AreEqual (std::string ("mockingboard-c"),          choices[4].device);
+        Assert::AreEqual (std::string ("mockingboard"),            choices[5].device);
+        Assert::AreEqual (std::wstring (L"Storage"),               choices[6].label);
+        Assert::AreEqual (std::string ("disk-ii"),                 choices[7].device);
 
         AssertSucceeded (st.SetSlotCard (4, "disk-ii", error));
         st.Apply (sink, out);
@@ -298,6 +304,122 @@ public:
 
         Assert::IsTrue (text.find (R"("slot":4,"device":"disk-ii","rom":"Disk2.rom")") != std::string::npos, L"the moved card's ROM");
         Assert::IsTrue (text.find (R"("ports":["disk-ii-drive","disk-ii-drive"])") != std::string::npos, L"its drives");
+    }
+
+
+    //  Saves the edits as changes to the machine, and loads them again.
+    static void SaveAndReload (const SettingsPanelState & edited, SettingsPanelState & outReloaded, const char * shipped = kMachineJson)
+    {
+        JsonValue  machine = Parse (shipped);
+        JsonValue  saved   = UserConfigStore::DiffJson (edited.BuildCurrentJson(), machine);
+
+
+
+        AssertSucceeded (outReloaded.LoadFromMachine ("Apple2e", machine, UserConfigStore::MergeJson (machine, saved)));
+    }
+
+
+    TEST_METHOD (EmptiedSlots_AreEmptyWhenReloaded)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        SettingsPanelState  refilled;
+        JsonValue           machine = Parse (kMachineJson);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (4, "", error));
+        AssertSucceeded (st.SetSlotCard (6, "", error));
+        SaveAndReload (st, reloaded);
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), SlotsPage::MakeSlotLabel (reloaded.GetHardware(), 4));
+        Assert::AreEqual (std::wstring (L"Slot 6: Empty"), SlotsPage::MakeSlotLabel (reloaded.GetHardware(), 6));
+
+        // The card can be put back.
+        AssertSucceeded (reloaded.SetSlotCard (6, "disk-ii", error));
+        SaveAndReload (reloaded, refilled);
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"),   SlotsPage::MakeSlotLabel (refilled.GetHardware(), 4));
+        Assert::AreEqual (std::wstring (L"Slot 6: Disk ]["), SlotsPage::MakeSlotLabel (refilled.GetHardware(), 6));
+    }
+
+
+    TEST_METHOD (CardMovedToAFilledSlot_IsThereWhenReloaded)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        JsonValue           machine = Parse (kMachineJson);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (4, "disk-ii", error));
+        AssertSucceeded (st.SetSlotCard (6, "", error));
+        SaveAndReload (st, reloaded);
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Disk ]["), SlotsPage::MakeSlotLabel (reloaded.GetHardware(), 4));
+        Assert::AreEqual (std::wstring (L"Slot 6: Empty"),   SlotsPage::MakeSlotLabel (reloaded.GetHardware(), 6));
+    }
+
+
+    //  A Uthernet II's and a Super Serial Card's settings go with the card.
+    TEST_METHOD (MovedCards_KeepTheirSettingsWhenReloaded)
+    {
+        static constexpr const char *  kShipped = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [
+                { "slot": 2, "device": "super-serial-card", "firmware": "341-0065-A.bin", "ports": [ "" ],
+                  "switches": { "sw1": "1110110", "sw2": "1101101" } },
+                { "slot": 3, "device": "uthernet2", "enabled": false }
+            ]
+        })JSON";
+
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        JsonValue           machine = Parse (kShipped);
+        std::wstring        error;
+        int                 serial  = -1;
+        int                 network = -1;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (2, "", error));
+        AssertSucceeded (st.SetSlotCard (1, kpszSuperSerialCardDevice, error));
+        AssertSucceeded (st.SetSlotCard (5, SettingsPanelState::kpszNetworkCardDevice, error));
+        AssertSucceeded (st.SetSerialCardSwitches ("0110110", "0101101"));
+        st.SetNetworkLanAccess (true);
+        SaveAndReload (st, reloaded, kShipped);
+
+        serial  = SlotCards::FindSlot (reloaded.GetHardware(), 1);
+        network = SlotCards::FindSlot (reloaded.GetHardware(), 5);
+        Assert::IsTrue (serial >= 0 && network >= 0);
+        Assert::AreEqual (std::string ("0110110"), reloaded.GetHardware()[(size_t) serial].switchesSw1);
+        Assert::AreEqual (std::string ("0101101"), reloaded.GetHardware()[(size_t) serial].switchesSw2);
+        Assert::IsTrue   (st.GetHardware()[(size_t) SlotCards::FindSlot (st.GetHardware(), 5)].network
+                          == reloaded.GetHardware()[(size_t) network].network, L"the MAC address and LAN access");
+    }
+
+
+    //  The Mockingboard A replaces the stock Mockingboard C, and is saved.
+    TEST_METHOD (MockingboardA_IsInItsSlotWhenReloaded)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        JsonValue           machine = Parse (kMachineJson);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        AssertSucceeded (st.SetSlotCard (4, "mockingboard", error));
+        SaveAndReload (st, reloaded);
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Mockingboard A (sound)"), SlotsPage::MakeSlotLabel (reloaded.GetHardware(), 4));
     }
 
 
@@ -795,5 +917,36 @@ public:
 
         Assert::IsFalse (st.IsSlotFilled (7), L"slot 7 stays empty");
         Assert::IsTrue  (page.GetPromptText().find (L"slot 3") != std::wstring::npos, page.GetPromptText().c_str());
+    }
+
+
+    //  A second Super Serial Card is listed but can't be picked, and the
+    //  card's slot has it as a choice.
+    TEST_METHOD (Page_OneSuperSerialCard)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "Apple //e",
+            "slots": [ { "slot": 2, "device": "super-serial-card" } ]
+        })JSON");
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SelectSlot (1);
+
+        for (int i = 0; i < (int) page.GetSlotDropdown (1).GetItems().size(); i++)
+        {
+            if (page.GetSlotDropdown (1).GetItems()[(size_t) i].starts_with (L"Super Serial Card"))
+            {
+                page.ChooseCard (i);
+            }
+        }
+
+        Assert::IsFalse (st.IsSlotFilled (1), L"slot 1 stays empty");
+        Assert::AreEqual (std::wstring (L"Settings has options for one Super Serial Card, and it's in slot 2."), page.GetPromptText());
     }
 };

@@ -90,7 +90,7 @@ void ShellAudio::AttachTape (const TapeDeck * deck, TapeAudioSource::NowFn busCy
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellAudio::Start (MockingboardCard * mockingboard)
+void ShellAudio::Start (const std::vector<MockingboardCard *> & mockingboards)
 {
     HRESULT  hr = S_OK;
 
@@ -100,7 +100,7 @@ void ShellAudio::Start (MockingboardCard * mockingboard)
     hr = m_wasapiAudio.Initialize();
     IGNORE_RETURN_VALUE (hr, S_OK);
 
-    LoadAssetsForDeviceRate (mockingboard);
+    LoadAssetsForDeviceRate (mockingboards);
 }
 
 
@@ -151,7 +151,7 @@ void ShellAudio::Stop()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellAudio::LoadAssetsForDeviceRate (MockingboardCard * mockingboard)
+void ShellAudio::LoadAssetsForDeviceRate (const std::vector<MockingboardCard *> & mockingboards)
 {
     HRESULT   hr          = S_OK;
     bool      isAudioUp   = false;
@@ -200,7 +200,7 @@ void ShellAudio::LoadAssetsForDeviceRate (MockingboardCard * mockingboard)
         }
     }
 
-    if (mockingboard != nullptr)
+    for (MockingboardCard * mockingboard : mockingboards)
     {
         mockingboard->SetSampleRate (sampleRate);
     }
