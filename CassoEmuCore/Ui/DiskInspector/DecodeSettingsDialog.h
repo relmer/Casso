@@ -13,7 +13,8 @@
 //  DecodeSettingsDialog
 //
 //  "Decode settings" (FR-019): the tracks the settings cover, the five marks
-//  with ?? for any byte, "Match standard marks too", and the three checks.
+//  with ?? for any byte, "Match standard marks too", the three checks, and
+//  "Decode RW18 tracks".
 //  OK adds the range to the settings; "Reset to standard" puts the standard
 //  settings back. A form that cannot be read says why and stays open. A
 //  range made from the disk's format stamp shows a note in the same place.
@@ -35,7 +36,7 @@ public:
     Outcome                 GetOutcome  () const { return m_outcome; }
     const DecodeSettings &  GetSettings () const { return m_settings; }
 
-    static constexpr SIZE  kSizeDip = { 460, 470 };
+    static constexpr SIZE  kSizeDip = { 460, 502 };
 
 protected:
     void  OnCreate () override;
@@ -56,5 +57,6 @@ private:
     DxuiCheckbox                  m_checkAddress  { L"Check address checksums" };
     DxuiCheckbox                  m_checkData     { L"Check data checksums" };
     DxuiCheckbox                  m_checkEpilogue { L"Check epilogues" };
+    DxuiCheckbox                  m_decodeRw18    { L"Decode RW18 tracks" };
     DxuiLabel                     m_error;
 };

@@ -43,6 +43,7 @@ private:
     static void  BuildEntries          (DiskAnalysis & inOut);
     static void  AddTrackFindings      (DiskAnalysis & inOut);
     static void  AddVolumeFindings     (DiskAnalysis & inOut);
+    static void  AddRw18IdFindings     (DiskAnalysis & inOut);
     static void  AddLayoutFindings     (DiskAnalysis & inOut);
     static void  AddLengthFindings     (DiskAnalysis & inOut);
     static void  AddDamageFindings     (DiskAnalysis & inOut);

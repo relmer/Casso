@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/DiskInspector/OrphanFields.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Devices/Disk/Inspector/TrackAnalysis.h"
 
 
@@ -102,7 +103,7 @@ int OrphanFields::GuessSector (const TrackAnalysis & track, int field)
         int  back  = ((at - start) % total + total) % total;
         int  ahead = ((start - at) % total + total) % total;
 
-        count = (sector.kind == DiskFieldKind::Sixteen) ? 16 : 13;
+        count = (sector.kind == DiskFieldKind::Rw18) ? Rw18Format::kSectors : (sector.kind == DiskFieldKind::Sixteen) ? 16 : 13;
 
         if (back < nearest)
         {

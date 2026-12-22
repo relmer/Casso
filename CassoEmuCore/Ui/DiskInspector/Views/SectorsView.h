@@ -120,6 +120,7 @@ private:
     void   ShowBytes               (const TrackAnalysis & track);
     void   ScrollToSelectedIfMoved ();
     void   BuildSlots              (const TrackAnalysis & track);
+    size_t GetUnitBytes            (const TrackAnalysis & track) const;
     void   AddSectorsOnlyInB       (const TrackAnalysis & track);
 
     std::span<const Byte>  GetLooseBBytes  (const TrackAnalysis & track, size_t slot, int & outSectorB) const;
@@ -179,6 +180,7 @@ private:
     uint64_t        m_keptScreenRow   = 0;     // and the row of the view it was on
     int             m_shownSide       = -1;    // 1 with B's view beside A's when last scrolled, 0 below it, -1 with no B
     size_t          m_slotLen         = DiskFieldFormat::kSectorBytes;  // a sector's slot: its bytes, then padding to the end of the row
+    size_t          m_unitBytes       = DiskFieldFormat::kSectorBytes;  // the bytes of the track's largest sector: 768 on an RW18 track
     DxuiHexView   * m_dragView        = nullptr;
     int             m_activeSide      = 0;     // the view last clicked, 0 for A and 1 for B
     float           m_headerReservePx = 0.0f;

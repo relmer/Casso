@@ -339,7 +339,7 @@ void SelectionPart::ExtendSelection (WPARAM vk)
     int                    first  = isByte ? m_session.model.GetFirstByte()  : m_session.model.GetFirstNibble();
     int                    count  = isByte ? m_session.model.GetByteCount()  : m_session.model.GetNibbleCount();
     int                    anchor = isByte ? m_session.model.GetByteAnchor() : m_session.model.GetNibbleAnchor();
-    int                    last   = isByte ? DiskFieldFormat::kSectorBytes - 1 : (track != nullptr ? static_cast<int> (track->framed.nibbles.size()) - 1 : -1);
+    int                    last   = isByte ? m_session.model.GetSectorSize() - 1 : (track != nullptr ? static_cast<int> (track->framed.nibbles.size()) - 1 : -1);
     int                    end    = (first == anchor) ? first + count - 1 : first;
     int                    step   = (vk == VK_LEFT) ? -1 : (vk == VK_RIGHT) ? 1 : (vk == VK_UP) ? -row : row;
 
@@ -402,7 +402,7 @@ void SelectionPart::Copy()
         case KeyTarget::SectorData:
             if (track != nullptr && sector != nullptr && sector->dataField >= 0 && m_session.model.GetByteCount() > 0)
             {
-                std::span<const Byte>  bytes = std::span<const Byte> (track->fields[sector->dataField].data.bytes).subspan (m_session.model.GetFirstByte(), m_session.model.GetByteCount());
+                std::span<const Byte>  bytes = track->fields[sector->dataField].GetSectorBytes().subspan (m_session.model.GetFirstByte(), m_session.model.GetByteCount());
 
                 text = m_session.model.IsTextColumn() ? InspectorClipboard::FormatText (bytes) : InspectorClipboard::FormatHex (bytes);
             }
@@ -444,7 +444,7 @@ void SelectionPart::CopySector()
 
     if (track != nullptr && sector != nullptr && sector->dataField >= 0)
     {
-        (void) m_session.clipboard.SetText (m_host.GetOwnerHwnd(), InspectorClipboard::FormatHexDump (track->fields[sector->dataField].data.bytes));
+        (void) m_session.clipboard.SetText (m_host.GetOwnerHwnd(), InspectorClipboard::FormatHexDump (track->fields[sector->dataField].GetSectorBytes()));
     }
 }
 

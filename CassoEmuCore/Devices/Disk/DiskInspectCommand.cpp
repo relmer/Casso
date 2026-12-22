@@ -286,6 +286,7 @@ std::string DiskInspectCommand::FormatSummary (const DiskAnalysis & analysis)
         case DiskFormatClass::ThirteenAndSixteen: add ("13- and 16-sector"); break;
         case DiskFormatClass::Sixteen:            add ("16-sector");         break;
         case DiskFormatClass::Thirteen:           add ("13-sector");         break;
+        case DiskFormatClass::Rw18:               add ("RW18");              break;
         case DiskFormatClass::Nonstandard:        add ("nonstandard");       break;
         case DiskFormatClass::Unformatted:        add ("unformatted");       break;
         default:                                  add ("damaged");           break;
@@ -304,6 +305,12 @@ std::string DiskInspectCommand::FormatSummary (const DiskAnalysis & analysis)
     if (summary.badSectors > 0)
     {
         add (std::format ("{} bad sectors", summary.badSectors));
+    }
+
+    if (summary.rw18Found > 0)
+    {
+        add (std::format ("{} RW18 tracks", summary.rw18Tracks));
+        add (std::format ("{} of {} RW18 sectors good", summary.rw18Good, summary.rw18Found));
     }
 
     if (summary.nonstandardTracks > 0)

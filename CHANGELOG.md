@@ -20,6 +20,8 @@ Entries before versioning was introduced use dates only.
 - Decode each address field's volume, track, sector, and checksum in the disk
   inspector's platter and track strip, and mark a wrong value in red there,
   in the Nibbles view, the sector header, and the fields table.
+- Decode Broderbund RW18 tracks in the disk inspector, as on Prince of
+  Persia: six sectors of three pages each, checked by checksum.
 
 ### Changed
 

@@ -77,7 +77,8 @@ int PendingEdit::CountChanged() const
 //
 //  EditController::GetUneditableReason
 //
-//  In the order a user would fix them: a sector with no data field first,
+//  A custom track format's sector first, since none can be edited. Then in
+//  the order a user would fix them: a sector with no data field first,
 //  then its address field, then what is wrong inside the data field, and a
 //  damaged record last, since nothing on it can be read reliably.
 //
@@ -97,7 +98,11 @@ std::wstring EditController::GetUneditableReason (const TrackAnalysis & track, i
     {
         const AnalyzedSector &  sector = track.sectors[sectorIndex];
 
-        if (sector.dataField < 0)
+        if (sector.kind == DiskFieldKind::Rw18)
+        {
+            reason = L"Custom track format";
+        }
+        else if (sector.dataField < 0)
         {
             reason = L"No data field";
         }

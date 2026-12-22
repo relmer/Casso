@@ -74,6 +74,13 @@ struct LocatedField
     DataFieldDecode                                 data;
     bool                                            hasNoise              = false;
     int                                             pairedField           = -1;
+
+    //  A custom format's sector bytes, when they are not the 256 in data, and
+    //  the body indexes of its nibbles outside the table.
+    vector<Byte>                                    wideBytes;
+    vector<int>                                     invalidBody;
+
+    std::span<const Byte>  GetSectorBytes() const { return wideBytes.empty() ? std::span<const Byte> (data.bytes) : std::span<const Byte> (wideBytes); }
 };
 
 
