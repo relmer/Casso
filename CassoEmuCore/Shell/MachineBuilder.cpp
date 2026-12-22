@@ -585,7 +585,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 m_host.GetMemoryBus().AddDevice (device.get());
             }
 
-            if (slot.slot == 6 && slot.device == kpszDiskIiDevice)
+            if (slot.device == kpszDiskIiDevice && slot.slot == config.GetDiskIiSlot())
             {
                 WireDisk2Roms (*static_cast<RomDevice *> (device.get()), slot);
             }
@@ -839,13 +839,45 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
         StartPrinterDrain (m_host, m_services.printerWorker, m_services.printerAutoOpenActivity);
     }
 
-    // Mockingboard wiring. Cache the card (if the active config installs
-    // one), attach both VIA timer-IRQ sources to the shared controller,
-    // and register the two PSG audio sources (PSG #1 hard-left, PSG #2
-    // hard-right) with the dedicated Mockingboard mixer. The card owns
-    // the sources; the mixer holds borrowed pointers, dropped on the next
-    // teardown.
-    m_host.GetRefs().mockingboard = nullptr;
+    hr = WireMockingboards();
+    CHR (hr);
+
+    hr = WireUthernet (config);
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireMockingboards
+//
+//  Attaches each Mockingboard's two VIA timer interrupts to the shared
+//  controller, and registers its two PSG audio sources (PSG #1 hard left, PSG
+//  #2 hard right) and its voice source with the Mockingboard mixer. The mixer
+//  has pointers to the cards' sources, which are dropped on the next teardown.
+//
+//  On the //e the Apple2eMmu's CxxxRomRouter owns $C100-$CFFF, so a bus device
+//  at $Cn00 would be shadowed. Each card is registered as its slot's active
+//  I/O device, and the router delegates that page to it (INTCXROM=0). On the
+//  ][ and ][+ there is no MMU and the card is bus-resident.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineBuilder::WireMockingboards()
+{
+    HRESULT       hr   = S_OK;
+    MachineRefs & refs = m_host.GetRefs();
+
+
+
+    refs.mockingboard = nullptr;
+    refs.mockingboards.clear();
 
     if (m_services.mockingboardAudioMixer != nullptr)
     {
@@ -858,51 +890,39 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
         if (mb != nullptr)
         {
-            m_host.GetRefs().mockingboard = mb;
-            break;
+            refs.mockingboards.push_back (mb);
         }
     }
 
-    if (m_host.GetRefs().mockingboard != nullptr)
+    for (MockingboardCard * mb : refs.mockingboards)
     {
-        hr = m_host.GetRefs().mockingboard->AttachInterruptController (&m_host.GetInterruptController());
+        hr = mb->AttachInterruptController (&m_host.GetInterruptController());
         CHR (hr);
 
         if (m_services.mockingboardAudioMixer != nullptr)
         {
-            m_services.mockingboardAudioMixer->RegisterSource (m_host.GetRefs().mockingboard->GetAudioSource (0));
-            m_services.mockingboardAudioMixer->RegisterSource (m_host.GetRefs().mockingboard->GetAudioSource (1));
+            m_services.mockingboardAudioMixer->RegisterSource (mb->GetAudioSource (0));
+            m_services.mockingboardAudioMixer->RegisterSource (mb->GetAudioSource (1));
 
-            // The sound+speech variant adds its center-panned voice source;
-            // the sound-only card has no chip and the source stays silent
-            // anyway.
-            if (m_host.GetRefs().mockingboard->GetSpeech() != nullptr)
+            // Only the sound and speech card has a speech chip.
+            if (mb->GetSpeech() != nullptr)
             {
-                m_services.mockingboardAudioMixer->RegisterSource (
-                    m_host.GetRefs().mockingboard->GetSpeechAudioSource());
+                m_services.mockingboardAudioMixer->RegisterSource (mb->GetSpeechAudioSource());
             }
         }
 
         if (m_services.wasapiAudio != nullptr)
         {
-            m_host.GetRefs().mockingboard->SetSampleRate (m_services.wasapiAudio->GetSampleRate());
+            mb->SetSampleRate (m_services.wasapiAudio->GetSampleRate());
         }
 
-        // On the //e the Apple2eMmu's CxxxRomRouter owns $C100-$CFFF, so a
-        // bus device at $Cn00 would be shadowed. Register the card as the
-        // slot's active I/O device so the router delegates that page to it
-        // (INTCXROM=0). On ][/][+ there is no MMU and the card is
-        // bus-resident.
         if (m_host.GetMmu() != nullptr)
         {
-            m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (
-                m_host.GetRefs().mockingboard->GetSlot(),
-                m_host.GetRefs().mockingboard);
+            m_host.GetMmu()->GetCxxxRouter()->SetSlotIoDevice (mb->GetSlot(), mb);
         }
     }
 
-    hr = WireUthernet (config);
-    CHR (hr);
+    refs.mockingboard = refs.mockingboards.empty() ? nullptr : refs.mockingboards.front();
 
 Error:
     return hr;
@@ -2324,8 +2344,8 @@ void MachineBuilder::AttachSerialEndpoint (const SlotConfig & slot, SuperSerialC
 //
 //  WireDisk2Roms
 //
-//  The slot 6 Disk II card's ROM and the other of the 16-sector and 13-sector
-//  ROMs from the same folder, so the host can swap them with the disk.
+//  The Disk II card's ROM and the other of the 16-sector and 13-sector ROMs
+//  from the same folder, so the host can swap them with the disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

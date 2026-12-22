@@ -453,6 +453,11 @@ public:
         Assert::IsTrue  (config.SetDiskIiPortAttached (1, false));
         Assert::IsTrue  (config.IsDiskDriveAttached (6, 0));
         Assert::IsFalse (config.IsDiskDriveAttached (6, 1));
+
+        // The store has the drives in bay 6 whichever slot the card is in.
+        config.slots[0].slot = 5;
+        Assert::IsTrue  (config.IsDiskDriveAttached (6, 0));
+        Assert::IsFalse (config.IsDiskDriveAttached (6, 1), L"a card in slot 5");
     }
 
 

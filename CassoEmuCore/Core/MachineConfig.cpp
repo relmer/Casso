@@ -850,7 +850,8 @@ int MachineConfig::CountDiskPortFloppies() const
 //
 //  MachineConfig::IsDiskDriveAttached
 //
-//  A Disk ][ card with no declared ports has both drives. The //c family has
+//  A Disk ][ card with no declared ports has both drives. The store has the
+//  drives in bay 6 whichever slot the card is in. The //c family has
 //  a banked system ROM and its drives at slot 6: the //c's internal drive is
 //  drive 1, and the //c Plus, whose internal drive is a 3.5-inch one, has
 //  only the disk port's 5.25-inch drives.
@@ -860,6 +861,7 @@ int MachineConfig::CountDiskPortFloppies() const
 bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
 {
     constexpr int  kDiskPortSlot = 6;
+    int            cardSlot      = (slot == kDiskPortSlot) ? GetDiskIiSlot() : slot;
     bool           attached      = true;
 
 
@@ -878,13 +880,41 @@ bool MachineConfig::IsDiskDriveAttached (int slot, int drive) const
 
     for (const SlotConfig & entry : slots)
     {
-        if (entry.enabled && entry.slot == slot && entry.device == kpszDiskIiDevice && !entry.ports.empty())
+        if (entry.enabled && entry.slot == cardSlot && entry.device == kpszDiskIiDevice && !entry.ports.empty())
         {
             attached = drive < (int) entry.ports.size() && !entry.ports[(size_t) drive].device.empty();
         }
     }
 
     return attached;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineConfig::GetDiskIiSlot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int MachineConfig::GetDiskIiSlot() const
+{
+    constexpr int  kStandardSlot = 6;
+    int            found         = 0;
+
+
+
+    for (const SlotConfig & entry : slots)
+    {
+        if (entry.enabled && entry.device == kpszDiskIiDevice && (found == 0 || entry.slot == kStandardSlot))
+        {
+            found = entry.slot;
+        }
+    }
+
+    return found;
 }
 
 

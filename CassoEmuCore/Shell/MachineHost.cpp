@@ -429,9 +429,9 @@ Byte MachineHost::StepOne()
         m_refs.diskController->Tick (cycles);
     }
 
-    if (m_refs.mockingboard != nullptr)
+    for (MockingboardCard * mockingboard : m_refs.mockingboards)
     {
-        m_refs.mockingboard->Tick (cycles);
+        mockingboard->Tick (cycles);
     }
 
     for (Acia6551 * acia : m_refs.serialChips)
@@ -1354,9 +1354,9 @@ void MachineHost::AttachObservers (const MachineObservers & observers)
 //
 //  MachineHost::ConnectDiskToController
 //
-//  Points the slot 6 controller's drive at the store's image for that bay. A
-//  null image, on an eject, selects the controller's own empty disk. Only
-//  slot 6 has a controller in the machine references.
+//  Points the controller's drive at the store's image for that bay. A null
+//  image, on an eject, selects the controller's empty disk. The store has
+//  the drives in bay 6, whichever slot the card is in.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1434,7 +1434,7 @@ void MachineHost::MatchDisk2Rom()
     }
     else if (m_mmu != nullptr)
     {
-        m_mmu->PatchSlotRom (6, want13 ? m_disk2Rom13 : m_disk2Rom16);
+        m_mmu->PatchSlotRom (m_config->GetDiskIiSlot(), want13 ? m_disk2Rom13 : m_disk2Rom16);
     }
 
     m_isDisk2Rom13 = want13;

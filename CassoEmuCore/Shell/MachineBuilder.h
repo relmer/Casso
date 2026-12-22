@@ -163,6 +163,7 @@ public:
     void         WireJoyport         ();
     void         WireCassettePort    ();
     void         AttachSerialDevices (const MachineConfig & config);
+    HRESULT      WireMockingboards   ();
     HRESULT      WireUthernet        (const MachineConfig & config);
 
     Byte *   GetAuxRamBuffer      ();

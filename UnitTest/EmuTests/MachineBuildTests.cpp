@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Devices/RamDevice.h"
@@ -10,6 +11,7 @@
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
 #include "Machines/Apple2/Common/AppleTextMode.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/MachineDefinitions.h"
 
@@ -398,5 +400,65 @@ public:
 
         Assert::IsNotNull (machine.GetRefs().diskController);
         Assert::AreEqual (6, machine.GetRefs().diskController->GetSlot());
+    }
+
+
+    //  A Mockingboard C in slot 4 and an A in slot 5. Each one's registers are
+    //  at its slot's page, its timer runs with the CPU and interrupts it, and
+    //  its sound goes to the mixer.
+    TEST_METHOD (TwoMockingboards_BothWork)
+    {
+        static constexpr Byte  kTimerLatch = 0x55;
+        static constexpr Word  kProgram    = 0x0300;
+        static constexpr Byte  kLoop[]     = { 0x78, 0x4C, 0x01, 0x03 };     // SEI, then a jump to itself
+
+        for (const char * id : { "Apple2Plus", "Apple2eEnhanced" })
+        {
+            DriveAudioMixer  mixer;
+            std::wstring     where = TextEncoding::NarrowToWide (id);
+            TestMachine      machine (id, TestMachine::Slots::Empty, [&] (MachineConfig & config, MachineBuildServices & services)
+            {
+                SlotConfig  card;
+
+                for (const char * device : { "mockingboard-c", "mockingboard" })
+                {
+                    card.slot   = config.slots.empty() ? 4 : 5;
+                    card.device = device;
+                    config.slots.push_back (card);
+                }
+
+                services.mockingboardAudioMixer = &mixer;
+            });
+            MemoryBus  & bus = machine.GetMemoryBus();
+
+
+
+            Assert::AreEqual ((size_t) 2, machine.GetRefs().mockingboards.size(), where.c_str());
+            Assert::AreEqual ((size_t) 5, mixer.GetRegisteredSourceCount(), (where + L": two PSGs a card and one voice").c_str());
+
+            for (size_t i = 0; i < std::size (kLoop); i++)
+            {
+                bus.WriteByte ((Word) (kProgram + i), kLoop[i]);
+            }
+
+            machine.GetCpu()->SetPC (kProgram);
+
+            for (int slot : { 4, 5 })
+            {
+                Word  base = (Word) (0xC000 + slot * 0x100);
+
+                bus.WriteByte ((Word) (base + Via6522::kRegT1LL), (Byte) (kTimerLatch + slot));
+                bus.WriteByte ((Word) (base + Via6522::kRegIer), (Byte) (Via6522::kIerSetClear | Via6522::kIrqTimer1));
+                bus.WriteByte ((Word) (base + Via6522::kRegT1CH), 0);
+                Assert::AreEqual ((Byte) (kTimerLatch + slot), bus.ReadByte ((Word) (base + Via6522::kRegT1LL)), where.c_str());
+                Assert::IsFalse  (machine.GetInterruptController().IsAnyAsserted(), where.c_str());
+
+                machine.RunCycles (0x100);
+                Assert::IsTrue   (machine.GetInterruptController().IsAnyAsserted(), where.c_str());
+
+                bus.ReadByte ((Word) (base + Via6522::kRegT1CL));
+                Assert::IsFalse  (machine.GetInterruptController().IsAnyAsserted(), where.c_str());
+            }
+        }
     }
 };

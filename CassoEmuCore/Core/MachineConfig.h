@@ -511,6 +511,10 @@ struct MachineConfig
     // Plus, the disk port's 5.25-inch drives.
     bool  IsDiskDriveAttached (int slot, int drive) const;
 
+    // The slot of the Disk ][ card the disk store's drives are connected to:
+    // slot 6's, else the first turned-on one, or 0 without one.
+    int   GetDiskIiSlot () const;
+
 
     // Every byte of RAM the machine has, in K: its regions, plus a language
     // card's 16K for each bank -- main, and aux on a machine that has one.

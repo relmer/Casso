@@ -1349,6 +1349,49 @@ void SettingsJson::AddCardFiles (const HardwareEntry & entry, std::vector<std::p
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AddCardSettings
+//
+//  The card's network settings, connectors and switches. Default network
+//  settings are not written unless the source had some, so looking at the
+//  card does not put a `network` object into the user's file.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsJson::AddCardSettings (const HardwareEntry & entry, bool hadNetwork, std::vector<std::pair<std::string, JsonValue>> & out)
+{
+    if (entry.type == SettingsPanelState::kpszNetworkCardDevice
+        && (hadNetwork || !(entry.network == NetworkCardSettings {})))
+    {
+        out.emplace_back (NetworkCardSettings::kpszJsonKey, entry.network.ToJson());
+    }
+
+    if (!entry.ports.empty())
+    {
+        out.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (entry));
+    }
+
+    if (!entry.switchesSw1.empty())
+    {
+        std::vector<std::pair<std::string, JsonValue>>  switches;
+
+        switches.emplace_back (SettingsPanelState::kpszSw1Key, JsonValue (entry.switchesSw1));
+        switches.emplace_back (SettingsPanelState::kpszSw2Key, JsonValue (entry.switchesSw2));
+
+        if (!entry.switchesSw1BeforePrinter.empty())
+        {
+            switches.emplace_back (SettingsPanelState::kpszSw1BeforeKey, JsonValue (entry.switchesSw1BeforePrinter));
+        }
+
+        out.emplace_back (SettingsPanelState::kpszSwitchesKey, JsonValue (std::move (switches)));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BuildJson
 //
 //  Returns a brand-new object with:
@@ -1372,9 +1415,10 @@ JsonValue SettingsJson::BuildJson (
     std::vector<JsonValue>                                  wpArr;
     std::vector<JsonValue>                                  devArr;
     std::vector<JsonValue>                                  slotArr;
-    const std::vector<std::pair<std::string, JsonValue>>  * entries = nullptr;
-    HRESULT                                                 hr      = S_OK;
-    size_t                                                  i       = 0;
+    const std::vector<std::pair<std::string, JsonValue>>  * entries  = nullptr;
+    HRESULT                                                 hr       = S_OK;
+    size_t                                                  i        = 0;
+    bool                                                    hadSlots = false;
     // Default-constructed, so a non-object input yields a NULL value -- not an
     // empty object, which is what returning JsonValue (std::move (root)) early
     // would have produced.
@@ -1468,6 +1512,8 @@ JsonValue SettingsJson::BuildJson (
 
         if (mergedJson.HasArray ("slots", slotSrc))
         {
+            hadSlots = slotSrc->GetArraySize() > 0;
+
             for (i = 0; i < slotSrc->GetArraySize(); ++i)
             {
                 // Same accessor-before-type-test shape as the
@@ -1570,33 +1616,9 @@ JsonValue SettingsJson::BuildJson (
                         rebuilt.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
                     }
 
-                    // Default settings are not written, so looking at the card
-                    // does not put a `network` object into the user's file.
-                    if (staged != nullptr
-                        && staged->type == SettingsPanelState::kpszNetworkCardDevice
-                        && (hadNetwork || !(staged->network == NetworkCardSettings {})))
+                    if (staged != nullptr)
                     {
-                        rebuilt.emplace_back (NetworkCardSettings::kpszJsonKey, staged->network.ToJson());
-                    }
-
-                    if (staged != nullptr && !staged->ports.empty())
-                    {
-                        rebuilt.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (*staged));
-                    }
-
-                    if (staged != nullptr && !staged->switchesSw1.empty())
-                    {
-                        std::vector<std::pair<std::string, JsonValue>>  switches;
-
-                        switches.emplace_back (SettingsPanelState::kpszSw1Key, JsonValue (staged->switchesSw1));
-                        switches.emplace_back (SettingsPanelState::kpszSw2Key, JsonValue (staged->switchesSw2));
-
-                        if (!staged->switchesSw1BeforePrinter.empty())
-                        {
-                            switches.emplace_back (SettingsPanelState::kpszSw1BeforeKey, JsonValue (staged->switchesSw1BeforePrinter));
-                        }
-
-                        rebuilt.emplace_back (SettingsPanelState::kpszSwitchesKey, JsonValue (std::move (switches)));
+                        AddCardSettings (*staged, hadNetwork, rebuilt);
                     }
                 }
 
@@ -1627,11 +1649,7 @@ JsonValue SettingsJson::BuildJson (
                 added.emplace_back (SettingsPanelState::kpszCassoFirmwareKey, JsonValue (true));
             }
 
-            if (!hwEntry.ports.empty())
-            {
-                added.emplace_back (SettingsPanelState::kpszPortsKey, MakePortArray (hwEntry));
-            }
-
+            AddCardSettings (hwEntry, false, added);
             slotArr.emplace_back (JsonValue (std::move (added)));
         }
     }
@@ -1641,7 +1659,9 @@ JsonValue SettingsJson::BuildJson (
         root.emplace_back ("internalDevices", JsonValue (std::move (devArr)));
     }
 
-    if (! slotArr.empty())
+    // With every card taken out, the list is written empty. Without the list,
+    // the shipped cards would load again.
+    if (hadSlots || !slotArr.empty())
     {
         root.emplace_back ("slots", JsonValue (std::move (slotArr)));
     }
