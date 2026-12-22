@@ -174,9 +174,15 @@ build machine once per clone with `git config casso.buildHost <ssh host>`.
 | Job | Where it runs |
 |---|---|
 | `debug`, or any filtered test run | here, or on the build machine when this one is busy or short of memory |
-| everything else | the build machine |
+| `release`, `analysis`, `unit`, `asan` | the build machine, or here when its wait is long and this machine is idle |
+| `scenario`, `gate` | the build machine |
 | any job that ran out of memory here | again on the build machine |
 | any job, when the build machine is unavailable | here |
+
+A long wait is about 10 minutes, estimated from the jobs in the queue. Idle means
+the CPU is at 50% or less, with 24 GB of memory and 60 GB of commit memory free.
+Only one of these jobs runs here at a time, and only if no program is running from
+the worktree. The choice is made once, when the job starts.
 
 Only an out-of-memory error from the compiler or linker causes a second run. Any
 other failure is the job's result. `-Where Here` or `-Where Remote` overrides the
