@@ -4434,7 +4434,8 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
         {
             hr = ParseDecimal (argv[++argIndex], debug.timeoutSeconds);
 
-            if (FAILED (hr))
+            //  With zero seconds each reply would time out before it came.
+            if (FAILED (hr) || debug.timeoutSeconds == 0)
             {
                 Refusal (options) << "Error: invalid timeout value\n";
                 options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
@@ -4516,6 +4517,15 @@ void CommandLineParser::ParseDebugOptions (int argc, char * argv[], int argIndex
     {
         Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " and "
                           << FormatLongOption ("--output", options.flagPrefix) << " cannot be used together\n";
+        options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
+    }
+    else if (debug.isAttach && (!debug.disk1.empty() || !debug.disk2.empty() || !debug.tape.empty() || debug.writeDisks))
+    {
+        //  These set up a machine built here. The running Casso has its
+        //  disks and tape already; DISK INSERT in a command changes them.
+        Refusal (options) << "Error: " << FormatLongOption ("--attach", options.flagPrefix) << " cannot be used with "
+                          << FormatLongOption ("--disk1", options.flagPrefix) << ", " << FormatLongOption ("--disk2", options.flagPrefix) << ", "
+                          << FormatLongOption ("--tape", options.flagPrefix) << " or " << FormatLongOption ("--write-disks", options.flagPrefix) << "\n";
         options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
     }
     else if (!debug.isAttach && debug.machine.empty())
