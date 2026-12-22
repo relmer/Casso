@@ -4,7 +4,6 @@
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
 #include "Devices/Disk/DiskImageStore.h"
-#include "Devices/Disk/Store/DiskSourceFormat.h"
 #include "Devices/Disk/DriveImageRule.h"
 #include "Devices/Disk/ImageClassifier.h"
 #include "Devices/Floppy35/Sony35Drive.h"
@@ -40,17 +39,17 @@ public:
     static bool MountsOnDiskII (const std::string & path, const std::vector<Byte> & bytes)
     {
         DiskImageStore  store;
-        DiskFormat      format = DiskFormat::Dsk;
-        HRESULT         hr     = DiskSourceFormat::GetSourceFormatByExtension (path, format);
+        HRESULT         hr = S_OK;
 
 
 
-        if (FAILED (hr))
-        {
-            return false;
-        }
+        store.SetImageReader ([&bytes] (const std::string &, std::vector<Byte> & out) -> HRESULT
+                              {
+                                  out = bytes;
+                                  return S_OK;
+                              });
 
-        hr = store.MountFromBytes (6, 0, path, format, bytes);
+        hr = store.Mount (6, 0, path);
 
         return SUCCEEDED (hr);
     }

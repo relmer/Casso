@@ -234,6 +234,7 @@ public:
                                            int   barLeftPx,
                                            int   barWidthPx,
                                            float coreHalfPx);
+    static float       GetHeadFraction    (int   quarterTrack);
 
     // The lit core on a 2D drive's rail: bright while the drive is active,
     // fading to a dim idle glow after lastActiveMs.

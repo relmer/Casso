@@ -289,6 +289,35 @@ public:
     }
 
 
+    TEST_METHOD (ApplyEdits_OnALocked2ImgImage_WritesNothing)
+    {
+        FakeDiskFileIo       io;
+        BlockInspectorModel  model;
+        std::wstring         error;
+        vector<Byte>         file;
+        TwoImgHeader         header;
+
+
+
+        header.flags      = TwoImgHeader::kFlagLocked;
+        header.format     = TwoImgHeader::kFormatProDosOrder;
+        header.blockCount = (uint32_t) k800KBlocks;
+        TwoImgContainer::Build (header, MakeProDos(), file);
+
+        Seed (io, "vol.2mg", file);
+        OpenModel (io, "vol.2mg", model);
+
+        model.SelectBlock (300);
+        Assert::IsTrue (model.TypeCharacter (0, L'Q'));
+
+        AssertFailed (model.ApplyEdits (error));
+
+        Assert::IsTrue  (error.find (L"write-protected") != std::wstring::npos, error.c_str());
+        Assert::IsTrue  (io.files["vol.2mg"] == file);
+        Assert::IsFalse (model.GetEdits().IsEmpty(), L"the edits stay pending");
+    }
+
+
     TEST_METHOD (UndoApplied_PutsTheBlocksBackAndTheEditsAreUnsavedAgain)
     {
         FakeDiskFileIo       io;

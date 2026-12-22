@@ -11,8 +11,9 @@
 //
 //  DriveImageRule::Accepts
 //
-//  A Disk II loads sector, nibble and WOZ images, and nothing in a 2IMG or
-//  Disk Copy container. The 3.5-inch drives are one mechanism, which takes
+//  A Disk II loads sector, nibble and WOZ images, and a 2IMG file of any of
+//  its payload formats, but no Disk Copy container and no block image with
+//  neither. The 3.5-inch drives are one mechanism, which takes
 //  a 3.5-inch WOZ and an 800- or 1,600-block image in any block container.
 //  A hard disk takes blocks up to its capacity, except a floppy's size,
 //  which the classifier has already made a floppy.
@@ -22,7 +23,7 @@
 bool DriveImageRule::Accepts (const ReceivingDrive & drive, const ImageClass & imageClass)
 {
     ImageLayout  layout   = imageClass.layout;
-    bool         isSector = layout == ImageLayout::Sector || layout == ImageLayout::Nibble || layout == ImageLayout::Woz;
+    bool         isDiskII = layout == ImageLayout::Sector || layout == ImageLayout::Nibble || layout == ImageLayout::Woz || layout == ImageLayout::TwoImg;
     bool         isBlocks = layout == ImageLayout::Raw || layout == ImageLayout::TwoImg || layout == ImageLayout::DiskCopy42;
 
 
@@ -36,7 +37,7 @@ bool DriveImageRule::Accepts (const ReceivingDrive & drive, const ImageClass & i
     {
         case ReceivingDriveKind::Floppy525:
         {
-            return imageClass.formFactor == ImageFormFactor::Floppy525 && isSector;
+            return imageClass.formFactor == ImageFormFactor::Floppy525 && isDiskII;
         }
 
         case ReceivingDriveKind::Apple35:

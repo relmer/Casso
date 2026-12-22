@@ -210,6 +210,45 @@ public:
     }
 
 
+    //  New data in one sector, whose 12 tag bytes and the rest of the track
+    //  stay as they were.
+    TEST_METHOD (ReplaceSectorData_ChangesOneDataField)
+    {
+        constexpr size_t  kSector   = 4;
+        constexpr size_t  kTagBytes = 12;
+
+        std::vector<Byte>         data (12 * Gcr35Track::kDataBytes, 0x5A);
+        std::vector<Byte>         edited = data;
+        std::vector<Byte>         bits;
+        std::vector<Byte>         changed;
+        std::vector<Byte>         decoded;
+        std::vector<bool>         found;
+        std::vector<Gcr35Sector>  before;
+        std::vector<Gcr35Sector>  after;
+
+
+
+        for (size_t i = 0; i < (size_t) Gcr35Track::kDataBytes; i++)
+        {
+            edited[kSector * Gcr35Track::kDataBytes + i] = (Byte) (i * 7);
+        }
+
+        Gcr35Track::BuildTrack  (0, 0, Gcr35Track::kFormatTwoSides, data, bits);
+        Gcr35Track::FindSectors (0, 0, bits, before);
+
+        changed = bits;
+        Gcr35Track::ReplaceSectorData (before[kSector], std::span<const Byte> (edited).subspan (kSector * Gcr35Track::kDataBytes, Gcr35Track::kDataBytes), changed);
+
+        Gcr35Track::DecodeTrack (0, 0, changed, decoded, found);
+        Gcr35Track::FindSectors (0, 0, changed, after);
+
+        Assert::AreEqual (bits.size(), changed.size());
+        Assert::AreEqual ((size_t) 0, (size_t) std::count (found.begin(), found.end(), false));
+        Assert::IsTrue   (decoded == edited);
+        Assert::IsTrue   (std::equal (before[kSector].bytes.begin(), before[kSector].bytes.begin() + kTagBytes, after[kSector].bytes.begin()));
+    }
+
+
     //  The other side's track has its sectors' address fields marked side 1,
     //  so it doesn't decode as side 0.
     TEST_METHOD (Track_WrongSideFindsNothing)

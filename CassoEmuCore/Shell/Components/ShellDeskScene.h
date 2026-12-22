@@ -93,11 +93,12 @@ public:
     // disk, so it returns false.
     bool  HasDiskIn   (const DeskDrive & drive) const;
 
-    // A 3.5-inch drive or hard disk on the desk, by its index among the
-    // desk's extra drives: a click opens the file dialog and inserts or
-    // attaches the chosen image, as a dropped image is.
+    // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk,
+    // by its index among the desk's extra drives: a click opens the file
+    // dialog and inserts or attaches the chosen image, as a dropped image is.
     static bool  IsFloppy35         (const DeskDrive & drive);
     static bool  IsHardDisk         (const DeskDrive & drive);
+    static bool  IsSecondDiskII     (const DeskDrive & drive);
     static bool  TakesImage         (const DeskDrive & drive);
     void         BrowseExtraDrive   (int index);
     void         BrowseDeskDrive    (const DeskDrive & drive);
@@ -575,6 +576,10 @@ private:
     // re-hang it without a layout pass and an unchanged frame does no
     // filesystem parsing or text measurement.
     std::array<std::string, 2>  m_sceneLabelPath;
+
+    // The same for a second Disk II card's drives, by their index among the
+    // desk's extra drives, with "*" after a write-protected disk's path.
+    std::array<std::string, kMaxDeskExtras>  m_sceneExtraPath;
 
     DxuiShadowedText           m_sceneViewReadout;
 
