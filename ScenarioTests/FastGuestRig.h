@@ -17,7 +17,9 @@
 #include "Core/PathResolver.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
+#include "Seams/FaultInjectingByteStream.h"
 #include "Seams/IByteStreamFactory.h"
 #include "Seams/Win32HostNetwork.h"
 #include "Seams/Win32TcpStream.h"
@@ -49,6 +51,10 @@
 //  a Liron card in slot 5 of a //e and on the disk port of a //c, and a
 //  //c Plus's internal drive. The machine's 5.25-inch disk is then `disk`, in
 //  drive 1.
+//
+//  LineFaults damages a packet the PC sends, or delays the reply to one, and
+//  the sink has the session's trace and activity lines, so a test can count
+//  the resyncs and resends that follow.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -130,6 +136,63 @@ struct FastGuestRig
         std::atomic<DWORD>  splitMs { 0 };
     };
 
+    //  A fault for the next packet of a command: a byte of it damaged or left
+    //  out, or the replies to it not read for a time. Each is used once.
+    struct LineFaults
+    {
+        static constexpr size_t  kCommandAt = 3;
+
+        std::mutex                lock;
+        std::optional<LinkFault>  fault;
+        Byte                      command = 0;
+        DWORD                     delayMs = 0;
+        std::atomic<ULONGLONG>    readsAt { 0 };
+        std::atomic<int>          applied { 0 };
+
+        void  Damage (Byte onCommand, const char * text)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+            LinkFault                    parsed;
+
+
+
+            AssertSucceeded (LinkFault::ParseOne (text, parsed));
+            fault   = parsed;
+            command = onCommand;
+            delayMs = 0;
+        }
+
+        void  DelayReply (Byte onCommand, DWORD ms)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            fault.reset();
+            command = onCommand;
+            delayMs = ms;
+        }
+
+        //  The fault for this write, when it is a packet of the command.
+        std::optional<LinkFault>  Take (const Byte * data, size_t count)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+            std::optional<LinkFault>     taken;
+
+
+
+            if ((!fault && delayMs == 0) || count <= kCommandAt || data[0] != CassoLinkCodec::kStart || data[kCommandAt] != command)
+            {
+                return taken;
+            }
+
+            readsAt = (delayMs == 0) ? 0 : GetTickCount64() + delayMs;
+            delayMs = 0;
+            applied++;
+
+            taken.swap (fault);
+            return taken;
+        }
+    };
+
     //  The PC's end of the TCP line, as Casso Explorer opens it, with the
     //  pauses. A serial line's Close has no effect, so the session can open the
     //  line again; the rig closes the socket.
@@ -138,6 +201,7 @@ struct FastGuestRig
         std::shared_ptr<Win32TcpStream>  inner;
         std::shared_ptr<Delays>          delays;
         std::shared_ptr<WriteLog>        log;
+        std::shared_ptr<LineFaults>      faults;
         std::function<void (uint64_t)>   awaitMachine;
         std::function<uint64_t()>        getCycles;
         bool                             wasRead   = false;
@@ -145,10 +209,11 @@ struct FastGuestRig
 
         HRESULT  Write (const Byte * data, size_t count) override
         {
-            HRESULT  hr      = S_OK;
-            size_t   half    = count / 2;
-            DWORD    replyMs = delays->replyMs.load();
-            DWORD    splitMs = delays->splitMs.load();
+            HRESULT                    hr      = S_OK;
+            size_t                     half    = count / 2;
+            DWORD                      replyMs = delays->replyMs.load();
+            DWORD                      splitMs = delays->splitMs.load();
+            std::optional<LinkFault>   fault;
 
 
 
@@ -159,6 +224,13 @@ struct FastGuestRig
 
             wasRead = false;
             log->Add (data, count, getCycles());
+
+            fault = faults->Take (data, count);
+
+            if (fault)
+            {
+                return FaultInjectingByteStream (*inner, *fault, nullptr).Write (data, count);
+            }
 
             if (splitMs == 0 || half == 0)
             {
@@ -178,10 +250,28 @@ struct FastGuestRig
 
         HRESULT  Read (Byte * buffer, size_t capacity, DWORD timeoutMs, size_t & outRead) override
         {
-            HRESULT  hr = inner->Read (buffer, capacity, timeoutMs, outRead);
+            HRESULT    hr      = S_OK;
+            ULONGLONG  now     = GetTickCount64();
+            ULONGLONG  readsAt = faults->readsAt.load();
+            DWORD      wait    = (now < readsAt) ? (DWORD) (std::min<ULONGLONG>) (timeoutMs, readsAt - now) : 0;
 
 
 
+            outRead = 0;
+
+            //  The reply is in the socket, and the read finds nothing until
+            //  its time.
+            if (now < readsAt)
+            {
+                Sleep (wait);
+
+                if (GetTickCount64() < readsAt)
+                {
+                    return S_OK;
+                }
+            }
+
+            hr      = inner->Read (buffer, capacity, timeoutMs - wait, outRead);
             wasRead = wasRead || (SUCCEEDED (hr) && outRead != 0);
             return hr;
         }
@@ -213,6 +303,7 @@ struct FastGuestRig
         std::shared_ptr<Win32TcpStream>  client;
         std::shared_ptr<Delays>          delays  = std::make_shared<Delays>();
         std::shared_ptr<WriteLog>        log     = std::make_shared<WriteLog>();
+        std::shared_ptr<LineFaults>      faults  = std::make_shared<LineFaults>();
         std::function<void (uint64_t)>   awaitMachine;
         std::function<uint64_t()>        getCycles;
         std::atomic<int>                 attempts    { 0 };
@@ -232,6 +323,7 @@ struct FastGuestRig
             line->inner        = std::make_shared<Win32TcpStream>();
             line->delays       = delays;
             line->log          = log;
+            line->faults       = faults;
             line->awaitMachine = awaitMachine;
             line->getCycles    = getCycles;
             line->closesTcp    = true;
@@ -258,6 +350,7 @@ struct FastGuestRig
             line->inner        = client;
             line->delays       = delays;
             line->log          = log;
+            line->faults       = faults;
             line->awaitMachine = awaitMachine;
             line->getCycles    = getCycles;
             outStream          = std::move (line);
@@ -265,10 +358,84 @@ struct FastGuestRig
         }
     };
 
-    //  A session sink with each operation's throughput line.
-    struct ThroughputSink : EmulatorLink::Sink
+    //  A session sink with each operation's throughput line, the link's
+    //  packets and activity as they come, and a folder for a Full Send that F
+    //  starts on the Apple.
+    struct RigSink : EmulatorLink::Sink
     {
-        std::string  throughput;
+        static constexpr const char *  kFullSendFolder = "C:\\Box";
+
+        std::string                                   throughput;
+        std::vector<std::string>                      lines;
+        std::vector<ULONGLONG>                        times;    // when each line came
+        std::vector<std::shared_ptr<LinkOperation>>   queued;
+
+        void  AddLine (const std::string & text)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            lines.push_back (text);
+            times.push_back (GetTickCount64());
+            changed.notify_all();
+        }
+
+        void  OnTrace    (bool sent, const std::string & text) override { AddLine ((sent ? "> " : "< ") + text); }
+        void  OnActivity (const std::string & text) override            { AddLine ("* " + text); }
+
+        bool  TryGetFullSendTarget (std::string & outFolder, std::string & outExtension) override
+        {
+            outFolder    = kFullSendFolder;
+            outExtension = "";
+            return true;
+        }
+
+        void  OnOperationQueued (const std::shared_ptr<LinkOperation> & operation) override
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            queued.push_back (operation);
+            changed.notify_all();
+        }
+
+        size_t  GetLineCount()
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return lines.size();
+        }
+
+        std::vector<std::string>  GetLines (size_t from)
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return std::vector<std::string> (lines.begin() + (ptrdiff_t) std::min (from, lines.size()), lines.end());
+        }
+
+        size_t  CountLines (size_t from, const std::string & start)
+        {
+            std::vector<std::string>  after = GetLines (from);
+
+
+
+            return (size_t) std::ranges::count_if (after, [&start] (const std::string & line) { return line.starts_with (start); });
+        }
+
+        bool  WaitForLine (size_t from, const std::string & start, DWORD timeoutMs)
+        {
+            std::unique_lock<std::mutex>  guard (lock);
+
+            return changed.wait_for (guard, std::chrono::milliseconds (timeoutMs), [&] ()
+            {
+                return std::any_of (lines.begin() + (ptrdiff_t) std::min (from, lines.size()), lines.end(), [&start] (const std::string & line) { return line.starts_with (start); });
+            });
+        }
+
+        std::shared_ptr<LinkOperation>  GetLastQueued()
+        {
+            std::lock_guard<std::mutex>  guard (lock);
+
+            return queued.empty() ? nullptr : queued.back();
+        }
 
         void  OnThroughput (const std::string & text) override
         {
@@ -307,12 +474,13 @@ struct FastGuestRig
     HostStreams                          streams;
     InMemoryCassoLinkFolder              folder;
     FakeDiskFileIo                       fileIo;
-    ThroughputSink                       sink;
+    RigSink                              sink;
     std::unique_ptr<CassoLinkSession>    session;
     std::jthread                         runner;
     std::atomic<uint64_t>                cycles      { 0 };
     std::atomic<uint64_t>                turboCycles { 0 };
     std::atomic<bool>                    isPacing    { false };
+    std::atomic<Byte>                    pressedKey  { 0 };
     FloppyTurboGovernor                  turbo;
     ULONGLONG                            startedMs   = 0;
     std::vector<Step>                    steps;
@@ -608,6 +776,13 @@ struct FastGuestRig
 
         while (!stop.stop_requested())
         {
+            Byte  key = pressedKey.exchange (0);
+
+            if (key != 0)
+            {
+                machine.GetRefs().keyboard->PressKey (key);
+            }
+
             machine.RunCycles (kSliceCycles);
             cycles.fetch_add (kSliceCycles, std::memory_order_relaxed);
 

@@ -222,7 +222,7 @@ public:
     }
 
     //  An operation on MAME's IIgs waited on and its line logged.
-    static void  MeasureMame (Run & run, FastGuestRig::ThroughputSink & sink, FakeDiskFileIo & fileIo, const std::string & operation, const std::shared_ptr<LinkOperation> & pending,
+    static void  MeasureMame (Run & run, FastGuestRig::RigSink & sink, FakeDiskFileIo & fileIo, const std::string & operation, const std::shared_ptr<LinkOperation> & pending,
                               const char * readPath = nullptr, const std::vector<Byte> * original = nullptr)
     {
         HRESULT  result = S_OK;
@@ -257,7 +257,7 @@ public:
         Win32ByteStreamFactory             factory;
         InMemoryCassoLinkFolder            linkFolder;
         FakeDiskFileIo                     fileIo;
-        FastGuestRig::ThroughputSink       sink;
+        FastGuestRig::RigSink              sink;
         std::unique_ptr<CassoLinkSession>  session;
         EmulatorLink::Process              emulator;
         int                                drive    = -1;

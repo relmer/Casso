@@ -146,6 +146,20 @@ public:
     static constexpr int       kDiskSlot  = 6;
     static constexpr int       kSectors   = 16;
 
+    //  The PC's cassette stream, with the bytes written to it.
+    struct LoggedStream : CassetteByteStream
+    {
+        using CassetteByteStream::CassetteByteStream;
+
+        std::vector<Byte>  written;
+
+        HRESULT  Write (const Byte * data, size_t count) override
+        {
+            written.insert (written.end(), data, data + count);
+            return CassetteByteStream::Write (data, count);
+        }
+    };
+
     enum class Start
     {
         Placed,
@@ -157,7 +171,7 @@ public:
     {
         TestMachine                             machine;
         std::shared_ptr<EmulatedCassetteAudio>  audio;
-        std::shared_ptr<CassetteByteStream>     stream;
+        std::shared_ptr<LoggedStream>           stream;
         InMemoryCassoLinkFolder                 folder;
         std::unique_ptr<CassoLinkHost>          host;
         std::vector<Byte>                       disk;
@@ -193,7 +207,7 @@ public:
             }
 
             audio  = std::make_shared<EmulatedCassetteAudio> (machine, rate, faults);
-            stream = std::make_shared<CassetteByteStream> (audio);
+            stream = std::make_shared<LoggedStream> (audio);
             host   = std::make_unique<CassoLinkHost> (stream, folder, [] () { return std::array<Byte, 4> {}; });
             host->SetProgramChip (LinkChip::Cassette);
         }
@@ -313,6 +327,61 @@ public:
 
 
         Assert::IsTrue (rig.ReadTrack (17) == rig.ImageTrack (17), TextEncoding::NarrowToWide (rig.Screen()).c_str());
+    }
+
+
+    //  Every byte the PC sends is in a plain packet: with no heartbeat,
+    //  resync, or Cancel byte between packets, and none of a packet's bytes
+    //  escaped. The data has every value, and the link is quiet for a time
+    //  after the write. No Hello is sent, as each prompt is a burst of sound.
+    TEST_METHOD (ThePcsBursts_HavePlainPacketsAlone)
+    {
+        static constexpr Byte   kTrack    = 3;
+        static constexpr DWORD  kQuietMs  = 5000;
+        static constexpr DWORD  kServeMs  = 500;
+
+        Rig                 rig       ("Apple2e");
+        const Byte          sectors[] = { 0, 7 };
+        std::vector<Byte>   data      (2 * CassoLinkHost::kSectorSize);
+        CassoLinkStatus     status;
+        CassoLinkPacket     packet;
+        std::vector<Byte>   left;
+        size_t              consumed  = 0;
+        size_t              nibbles   = 0;
+        bool                complete  = true;
+
+
+
+        for (size_t i = 0; i < data.size(); i++)
+        {
+            data[i] = (Byte) (i * 7);
+        }
+
+        AssertSucceeded (rig.host->PromptReady());
+        AssertSucceeded (rig.host->WriteSectors (1, kTrack, sectors, data, status));
+        Assert::AreEqual<int> (CassoLinkHost::kErrorNone, status.error);
+
+        for (DWORD at = 0; at < kQuietMs; at += kServeMs)
+        {
+            AssertSucceeded (rig.host->ServeOne (kServeMs));
+        }
+
+        Assert::IsFalse (rig.host->HasStreamRules());
+
+        left = rig.stream->written;
+
+        while (complete && !left.empty())
+        {
+            Assert::AreEqual<int> (CassoLinkCodec::kStart, left[0], L"a packet starts where the last one ends");
+            AssertSucceeded (CassoLinkCodec::Decode (left, consumed, packet, complete));
+            Assert::IsTrue (complete, L"each packet is whole");
+            Assert::AreNotEqual<int> (CassoLinkCodec::kHello, packet.command);
+
+            nibbles += (packet.command == CassoLinkCodec::kSectorNibbles) ? 1 : 0;
+            left.erase (left.begin(), left.begin() + (ptrdiff_t) consumed);
+        }
+
+        Assert::IsTrue (nibbles >= std::size (sectors), L"both sectors are sent");
     }
 
 
