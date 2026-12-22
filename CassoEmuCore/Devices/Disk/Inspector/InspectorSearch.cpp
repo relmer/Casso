@@ -330,7 +330,7 @@ void InspectorSearch::FindInSectors (const TrackAnalysis & track, int quarterTra
             continue;
         }
 
-        const auto &  bytes = track.fields[track.sectors[s].dataField].data.bytes;
+        std::span<const Byte>  bytes = track.fields[track.sectors[s].dataField].GetSectorBytes();
 
         for (i = 0; i + items.size() <= bytes.size(); i++)
         {

@@ -1384,10 +1384,11 @@ JsonValue SettingsJson::BuildJson (
     std::vector<JsonValue>                                  wpArr;
     std::vector<JsonValue>                                  devArr;
     std::vector<JsonValue>                                  slotArr;
-    const std::vector<std::pair<std::string, JsonValue>>  * entries  = nullptr;
-    HRESULT                                                 hr       = S_OK;
-    size_t                                                  i        = 0;
-    bool                                                    hadSlots = false;
+    const std::vector<std::pair<std::string, JsonValue>>  * entries         = nullptr;
+    HRESULT                                                 hr              = S_OK;
+    size_t                                                  i               = 0;
+    bool                                                    hadSlots        = false;
+    bool                                                    hadLanguageCard = false;
     // Default-constructed, so a non-object input yields a NULL value -- not an
     // empty object, which is what returning JsonValue (std::move (root)) early
     // would have produced.
@@ -1717,9 +1718,11 @@ JsonValue SettingsJson::BuildJson (
 
     CarryUnmanagedUiPrefs (uiObj, mergedJson);
 
-    if (prefs.languageCard)
+    // A machine that ships with the card has the key, so turning the card off
+    // is saved as false. An absent key would load as the shipped true.
+    if (prefs.languageCard || mergedJson.HasBool (kpszLanguageCardKey, hadLanguageCard))
     {
-        root.emplace_back (kpszLanguageCardKey, JsonValue (true));
+        root.emplace_back (kpszLanguageCardKey, JsonValue (prefs.languageCard));
     }
 
     if (!prefs.noSlotClock)

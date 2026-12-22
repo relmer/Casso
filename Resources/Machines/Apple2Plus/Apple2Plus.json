@@ -3,7 +3,7 @@
 // To customize, copy it to Machines/<Name>/<Name>.json (any name
 // other than the three embedded defaults) and edit that copy.
 {
-    "$cassoMachineVersion": 17,
+    "$cassoMachineVersion": 18,
     "name": "Apple ][ plus",
     "releaseYear": 1979,
     "timing": {
@@ -18,6 +18,8 @@
     "characterRom": {
         "file": "Apple2_Video.rom"
     },
+    // Apple's 16K Language Card in slot 0, for 64K in all.
+    "languageCard": true,
     "slots": [
         { "slot": 1, "device": "parallel-printer", "capabilityFlag": "optional" },
         { "slot": 2, "device": "super-serial-card", "firmware": "SSC.rom" },

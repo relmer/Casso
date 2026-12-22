@@ -1272,7 +1272,7 @@ namespace DebuggerTests
         {
             TestMachine               iie  ("Apple2eEnhanced", TestMachine::Slots::AsShipped);
             TestMachine               iic  ("Apple2c",         TestMachine::Slots::AsShipped);
-            TestMachine               plus ("Apple2Plus",      [] (MachineConfig & config) { config.internalDevices.push_back (InternalDevice { .type = kpszLanguageCardDevice }); });
+            TestMachine               plus ("Apple2Plus",      TestMachine::Slots::AsShipped);
             std::vector<std::string>  iieIds = GetIds (iie);
 
 

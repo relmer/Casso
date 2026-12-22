@@ -585,3 +585,14 @@ compared byte for byte with the image before the damage.
 - [X] T792 [US18] One set of caption buttons on a window drawn over Mica, restored and maximized Done 2026-11-15: such a window is created without `WS_SYSMENU`, so Windows doesn't draw buttons under the see-through caption. It's created with the style and its menu is taken before the style is dropped, since `GetSystemMenu` returns null for a window created without it. `DxuiHwndSource` opens that menu for Alt+Space and a right-click on the caption.
 - [X] T793 [US18] The preview's catalog in place while the next damaged image is read, not moved down when its infobar arrives Done 2026-11-15: `PreviewDiskThumbnail` reserves the last image's infobar space, empty, until the next image's read finishes.
 
+---
+
+## Phase 23: RW18 decoder (Story 15)
+
+- [X] T794 [US15] `Rw18Format`: the marks, the page of each sector part, and the decode of a data field's nibbles into three pages with the checksum (FR-142) Done 2026-12-21.
+- [X] T795 [US15] `Rw18TrackDecoder` after the standard decoder, and RW18 fields in `TrackAnalyzer`: `TrackClass::Rw18`, sectors counted apart, edits blocked (FR-141, FR-144) Done 2026-12-21.
+- [X] T796 [US15] RW18 findings: a failed checksum with its pages, nibbles outside the table with the bytes they affect, missing and repeated sectors, and an ID nibble that differs from the disk's (FR-144) Done 2026-12-21.
+- [X] T797 [US15] The disk summary, `CassoCli disk inspect`, the chips, the Tracks table, the sector header and the Sectors view's three pages for RW18 (FR-018, FR-143) Done 2026-12-21.
+- [X] T798 [US15] "Decode RW18 tracks" in Decode settings (FR-141) Done 2026-12-21.
+- [X] T799 [US15] Unit tests with a test-only encoder written from the format's description: every byte value, each planted fault found once, rotated starts and other sync lengths (SC-028) Done 2026-12-21.
+- [X] T800 [US15] Scenario test over local copies of both sides of *Prince of Persia* (SC-028) Done 2026-12-21: `Rw18RealDiskTests` reads them from `CASSO_RW18_DISKS` or the References folder under Downloads and fails when they are absent.

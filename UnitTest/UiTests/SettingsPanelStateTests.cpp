@@ -1645,6 +1645,76 @@ public:
     }
 
 
+    // Without its Disk ][, a machine with a cassette port has the Storage
+    // tab for the tape settings.
+    TEST_METHOD (HasStorageSettings_TrueForACassettePortWithoutADiskII)
+    {
+        const char * j = R"JSON({
+            "$cassoMachineVersion": 1,
+            "name": "TestMachine",
+            "internalDevices": [ { "type": "apple2-family-cassette" } ],
+            "slots": [ { "slot": 6, "device": "disk-ii" } ]
+        })JSON";
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (j);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("X", v, v));
+        Assert::IsTrue  (st.HasCassettePort());
+        Assert::IsTrue  (st.HasStorageSettings());
+
+        AssertSucceeded (st.SetSlotCard (6, "", error));
+        Assert::IsFalse (st.HasDiskIIController());
+        Assert::IsTrue  (st.HasStorageSettings(), L"the cassette port is enough");
+    }
+
+
+    TEST_METHOD (HasStorageSettings_FalseWithoutADiskIIOrACassettePort)
+    {
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+        std::wstring        error;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("X", v, v));
+        Assert::IsFalse (st.HasCassettePort());
+        Assert::IsTrue  (st.HasStorageSettings(), L"the Disk ][ is enough");
+
+        AssertSucceeded (st.SetSlotCard (6, "", error));
+        Assert::IsFalse (st.HasStorageSettings());
+    }
+
+
+    // The shipped machines' device lists come from their definitions. A
+    // machine switch reloads the state, so the answer changes with it.
+    TEST_METHOD (HasCassettePort_FollowsTheShippedMachine)
+    {
+        static constexpr struct { const char * machine; bool hasPort; }  kMachines[] =
+        {
+            { "Apple2",          true  },
+            { "Apple2Plus",      true  },
+            { "Apple2e",         true  },
+            { "Apple2eEnhanced", true  },
+            { "Apple2c",         false },
+            { "Apple2cPlus",     false },
+        };
+        SettingsPanelState  st;
+        JsonValue           doc = ParseOrFail (R"JSON({ "$cassoMachineVersion": 1, "name": "M" })JSON");
+
+
+
+        for (const auto & entry : kMachines)
+        {
+            AssertSucceeded  (st.LoadFromMachine (entry.machine, doc, doc));
+            Assert::IsFalse  (st.GetHardware().empty(), L"the machine has a definition");
+            Assert::AreEqual (entry.hasPort, st.HasCassettePort(), TextEncoding::NarrowToWide (entry.machine).c_str());
+        }
+    }
+
+
     //  A HARD DISK'S IMAGE AND REAL TIMING SWITCH, AND A //C DISK PORT'S CHAIN,
     //  SURVIVE A SAVE of an unrelated change.
     TEST_METHOD (BuildJson_KeepsDriveImagesAndChains)

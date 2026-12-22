@@ -34,4 +34,6 @@ private:
     static std::wstring  FormatFieldFinding (const Finding & finding);
     static std::wstring  FormatTrackFinding (const Finding & finding);
     static std::wstring  FormatImageFinding (const Finding & finding);
+    static std::wstring  FormatRw18Pages    (int sector);
+    static std::wstring  FormatRw18Bytes    (int sector, const vector<int> & byteOffsets);
 };

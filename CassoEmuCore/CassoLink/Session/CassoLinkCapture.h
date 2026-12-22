@@ -166,6 +166,11 @@ public:
     //  checksum right.
     static bool     IsStandardTrack (const Position & position);
 
+    //  The RW18 sectors of a revolution whose address field's check value is
+    //  right and whose data field decodes with a good checksum, each sector
+    //  number counted once.
+    static int      CountRw18Sectors (std::span<const Byte> revolution);
+
     //  Whether a whole track's stream decodes fewer sectors than one
     //  revolution of the track's first read.
     static bool     HasLostSectors  (const Position & position, std::span<const Byte> stream);
@@ -383,6 +388,7 @@ private:
     static void               KeepSteadyBytes      (const Position & position, const std::vector<Alignment> & alignments, std::vector<Byte> & ioBytes, std::vector<bool> & ioWeak);
     static void               CountEndingZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, std::vector<uint8_t> & ioZeros);
     static int                CountSectors         (std::span<const Byte> revolution, int track, bool & outThirteen, int & outAddressed);
+    static bool               HasEverySector       (std::span<const Byte> revolution, int track);
     static bool               IsCrosstalk          (std::span<const Byte> revolution, int position);
     static void                 CountZeros     (const std::vector<Byte> & bytes, const std::vector<bool> & weak, const Marks & marks, const std::vector<int> & timed, bool fine,
                                                 std::vector<uint8_t> & outZeros, size_t & outUnsure, size_t & outUnsureData);

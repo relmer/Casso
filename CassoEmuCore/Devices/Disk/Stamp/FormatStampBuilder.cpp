@@ -285,6 +285,7 @@ bool FormatStampBuilder::IsUnverified (const TrackAnalysis & analysis)
 
     return hasOrphan
         || analysis.trackClass == TrackClass::Nonstandard
+        || analysis.trackClass == TrackClass::Rw18
         || analysis.trackClass == TrackClass::Unformatted
         || analysis.sectorsGood < analysis.sectorsFound;
 }
@@ -364,6 +365,7 @@ StampEncoding FormatStampBuilder::GetEncoding (const TrackAnalysis & analysis)
         case TrackClass::Unformatted:        encoding = StampEncoding::Unformatted; break;
         case TrackClass::Damaged:            encoding = StampEncoding::Nonstandard; break;
         case TrackClass::Nonstandard:        encoding = StampEncoding::Nonstandard; break;
+        case TrackClass::Rw18:               encoding = StampEncoding::Nonstandard; break;
     }
 
     //  A track whose every sector decodes with marks the analysis was given

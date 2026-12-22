@@ -578,6 +578,8 @@
     <ClCompile Include="EmuTests\StripHitTestTests.cpp" />
     <ClCompile Include="EmuTests\PlatterRendererTests.cpp" />
     <ClCompile Include="EmuTests\InspectorTrackBuilder.cpp" />
+    <ClCompile Include="EmuTests\Rw18TestEncoder.cpp" />
+    <ClCompile Include="EmuTests\Rw18DecoderTests.cpp" />
     <ClCompile Include="EmuTests\LatchFramerTests.cpp" />
     <ClCompile Include="EmuTests\SectorFieldWriterTests.cpp" />
     <ClCompile Include="EmuTests\VolumeLabelTests.cpp" />

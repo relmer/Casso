@@ -199,6 +199,7 @@
     <ClCompile Include="FileMapStockDiskTests.cpp" />
     <ClCompile Include="FormatStampRealDiskTests.cpp" />
     <ClCompile Include="FileSystemVerdictTests.cpp" />
+    <ClCompile Include="Rw18RealDiskTests.cpp" />
     <ClCompile Include="FullSendFileSystemCheckTests.cpp" />
     <ClCompile Include="GuestVisibleBasicTests.cpp" />
     <ClCompile Include="GuestVisibleBasicToolsTests.cpp" />
@@ -320,6 +321,7 @@
     <ClCompile Include="SiderInstallTests.cpp" />
     <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
+    <ClCompile Include="LanguageCardBootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
     <ClCompile Include="Apple2cPlusTests.cpp" />

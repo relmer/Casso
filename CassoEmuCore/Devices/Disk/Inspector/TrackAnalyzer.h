@@ -34,6 +34,7 @@ public:
     static double  GetAngle (const TrackAnalysis & analysis, uint32_t cell);
 
 private:
+    static void  OrderFields      (TrackAnalysis & inOut);
     static void  KindNibbles      (TrackAnalysis & inOut, const DecodeChecks & checks);
     static void  KindField        (TrackAnalysis & inOut, int fieldIndex, const DecodeChecks & checks);
     static void  BuildSectors     (TrackAnalysis & inOut, const DecodeChecks & checks);
@@ -46,5 +47,6 @@ private:
     static void  FindFieldIssues  (TrackAnalysis & inOut, const DecodeChecks & checks);
     static void  FindSectorIssues (TrackAnalysis & inOut);
     static void  FindStrayMarks   (TrackAnalysis & inOut);
+    static void  FindRw18Issues   (TrackAnalysis & inOut, const DecodeChecks & checks);
     static void  AddFinding       (TrackAnalysis & inOut, FindingCategory category, FindingKind kind, int field, int value, int value2);
 };
