@@ -272,6 +272,7 @@ const std::vector<BreakpointDialog::TypeRow> & BreakpointDialog::GetTypeRows()
         { L"Opcode",                       Type::Opcode              },
         { L"BRK",                          Type::Brk                 },
         { L"BRK on interrupt",             Type::Interrupt           },
+        { L"Unstable opcodes",             Type::UnstableOpcode      },
         { L"Memory",                       std::nullopt              },
         { L"Address",                      Type::ReadWrite           },
         { L"Value",                        Type::Value               },
@@ -726,9 +727,9 @@ BreakpointDialog::VisibleFields BreakpointDialog::GetVisibleFields (Type type)
     shown.mode      = isWatched;
     shown.access    = isWatched;
     shown.value     = type == Type::Value || type == Type::Opcode || type == Type::Beam;
-    shown.condition = type != Type::UnwrittenRead && type != Type::VideoLine && type != Type::Beam;
+    shown.condition = type != Type::UnwrittenRead && type != Type::UnstableOpcode && type != Type::VideoLine && type != Type::Beam;
     shown.file      = type == Type::SourceLine;
-    shown.log       = type != Type::UnwrittenRead;
+    shown.log       = type != Type::UnwrittenRead && type != Type::UnstableOpcode;
     shown.address   = type == Type::Execute || type == Type::SourceLine || isWatched || type == Type::Value || type == Type::BasicLine ||
                       type == Type::BasicVariable || type == Type::VideoLine || type == Type::Beam;
 
@@ -881,23 +882,24 @@ BreakpointDialog::Type BreakpointDialog::GetType (const BreakpointInfo & info)
 {
     switch (info.kind)
     {
-    case BreakpointKind::Register:      return Type::Condition;
-    case BreakpointKind::Opcode:        return Type::Opcode;
-    case BreakpointKind::MemoryValue:   return Type::Value;
-    case BreakpointKind::Brk:           return Type::Brk;
-    case BreakpointKind::Interrupt:     return Type::Interrupt;
-    case BreakpointKind::Disk:          return Type::Disk;
-    case BreakpointKind::BasicLine:     return Type::BasicLine;
-    case BreakpointKind::BasicVariable: return Type::BasicVariable;
-    case BreakpointKind::BasicError:    return Type::BasicError;
-    case BreakpointKind::UnwrittenRead: return Type::UnwrittenRead;
-    case BreakpointKind::VideoLine:     return Type::VideoLine;
-    case BreakpointKind::Beam:          return Type::Beam;
+    case BreakpointKind::Register:       return Type::Condition;
+    case BreakpointKind::Opcode:         return Type::Opcode;
+    case BreakpointKind::MemoryValue:    return Type::Value;
+    case BreakpointKind::Brk:            return Type::Brk;
+    case BreakpointKind::Interrupt:      return Type::Interrupt;
+    case BreakpointKind::Disk:           return Type::Disk;
+    case BreakpointKind::BasicLine:      return Type::BasicLine;
+    case BreakpointKind::BasicVariable:  return Type::BasicVariable;
+    case BreakpointKind::BasicError:     return Type::BasicError;
+    case BreakpointKind::UnwrittenRead:  return Type::UnwrittenRead;
+    case BreakpointKind::VideoLine:      return Type::VideoLine;
+    case BreakpointKind::Beam:           return Type::Beam;
+    case BreakpointKind::UnstableOpcode: return Type::UnstableOpcode;
     case BreakpointKind::Memory:
         return (info.access == WatchAccess::Read)  ? Type::Read
              : (info.access == WatchAccess::Write) ? Type::Write
                                                    : Type::ReadWrite;
-    default:                            return Type::Execute;
+    default:                             return Type::Execute;
     }
 }
 

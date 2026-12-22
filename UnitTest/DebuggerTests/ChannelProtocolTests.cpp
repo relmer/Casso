@@ -479,6 +479,30 @@ namespace DebuggerTests
 
 
 
+        //  A stop on an unstable opcode has the opcode's mnemonic, which no
+        //  other stop has.
+        TEST_METHOD (AnUnstableOpcodeStopHasItsMnemonic)
+        {
+            StopEvent    stop;
+            JsonValue    record;
+            std::string  absent;
+
+
+
+            stop.reason   = StopReason::UnstableOpcode;
+            stop.mnemonic = "SHX";
+            record        = Parsed (ReplyJson::WriteStopped (stop, std::nullopt));
+
+            Assert::AreEqual (std::string ("unstableOpcode"), Field (record, "reason"));
+            Assert::AreEqual (std::string ("SHX"),            Field (record, "mnemonic"));
+
+            stop   = StopEvent();
+            record = Parsed (ReplyJson::WriteStopped (stop, std::nullopt));
+            Assert::IsFalse (record.HasString ("mnemonic", absent));
+        }
+
+
+
         //  The client's folders and scripts setting go out with its hello and
         //  come back as they were, a folder outside ASCII included.
         TEST_METHOD (AHellosFoldersAndScriptsSetting_RoundTrip)

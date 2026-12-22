@@ -238,6 +238,7 @@ Notifications have no `id` and go to every connected client.
 | `budget` | the run's cycle budget ran out |
 | `pause` | a `pause` request, or someone paused Casso itself |
 | `brk`, `invalidOpcode` | a `BRK` or an invalid opcode, when those stops are on |
+| `unstableOpcode` | the instruction at `pc`, not yet run, is an unstable undocumented opcode, with `BRKUNSTABLE ON`; `mnemonic` is its mnemonic, and there is no `breakpointId` |
 | `disk` | a disk breakpoint (`BPDISK`) fired. `breakpointId` is the lowest id that matched, and `disk` is the report (below). `pc` is the next instruction, or for an RWTS or driver call the routine's first instruction, not yet run. When a breakpoint or watchpoint matches at the same stop, the reason is theirs and the stop has the `disk` object as well |
 | `basicStep` | `BASICSTEP`, `BASICLINE` or `BASICOUT` ended; `basic` has the line |
 | `basicError` | an Applesoft error, with `BRKBASIC ON`; `breakpointId` is its entry, and `basic` has the error's `code`, its message and the line |

@@ -4485,7 +4485,7 @@ either again.
   or `TAS` ($9B). The stop's reason MUST contain the opcode's mnemonic and
   address. The option MUST be unavailable on a 65C02 machine, and MUST be
   saved with the debug project as the other stop options are. The stable
-  undocumented opcodes MUST NOT stop. Not yet built (T1616).
+  undocumented opcodes MUST NOT stop.
 
 ### Key Entities
 

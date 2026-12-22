@@ -69,6 +69,7 @@ static constexpr AppleWinCommand s_kAppleWinCommands[] =
     { "BRKOP",       V::BreakOnOpcode,            F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BRKINT",      V::BreakOnInterrupt,         F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BRKUNINIT",   V::BreakOnUnwrittenRead,     F::Breakpoints, A::Headless,     nullptr,     nullptr },
+    { "BRKUNSTABLE", V::BreakOnUnstableOpcode,    F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPDISK",      V::SetDiskBreakpoint,        F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPBASIC",     V::SetBasicLineBreakpoint,   F::Breakpoints, A::Headless,     nullptr,     nullptr },
     { "BPBASICVAR",  V::SetBasicVariableBreakpoint, F::Breakpoints, A::Headless,   nullptr,     nullptr },

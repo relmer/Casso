@@ -45,6 +45,24 @@ bool DebugProjectMerge::HasItems (const DebugProject & project)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugProjectMerge::IsSettingLine
+//
+//  A line among the breakpoints that turns on a stop with no id, so it adds
+//  no item.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProjectMerge::IsSettingLine (const std::string & line)
+{
+    return line == "BRKUNINIT ON" || line == "BRKUNSTABLE ON";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugProjectMerge::Offer
 //
 //  The old project's breakpoint, watch, zero-page pointer and bookmark
@@ -79,7 +97,7 @@ void DebugProjectMerge::Offer (const DebugProject & old, const std::string & int
         }
 
         lines.push_back (line);
-        hasItem = hasItem || (!isClear && !isFlag && line != "BRKUNINIT ON" && !present.contains (line));
+        hasItem = hasItem || (!isClear && !isFlag && !IsSettingLine (line) && !present.contains (line));
     }
 
     if (!hasItem)
@@ -259,7 +277,7 @@ void DebugProjectMerge::RunLines()
 
                 run = std::format ("{}{}{}", *verb, mergedIds[index], numberTo == std::string::npos ? std::string() : line.substr (numberTo));
             }
-            else if (verb == std::end (kFlagVerbs) && line != "BRKUNINIT ON" && present.contains (line))
+            else if (verb == std::end (kFlagVerbs) && !IsSettingLine (line) && present.contains (line))
             {
                 place++;
                 continue;
@@ -272,7 +290,7 @@ void DebugProjectMerge::RunLines()
                 lines.push_back ("Not added: " + line);
             }
 
-            if (verb == std::end (kFlagVerbs) && line != "BRKUNINIT ON")
+            if (verb == std::end (kFlagVerbs) && !IsSettingLine (line))
             {
                 std::optional<int>  id = (reply.status == CommandStatus::Ok) ? GetMergedId (reply) : std::nullopt;
 

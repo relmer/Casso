@@ -167,3 +167,23 @@ bool InstructionSemantics::IsRegisterOperation (Microcode::Operation operation)
 {
     return std::find (std::begin (s_kRegisterOperations), std::end (s_kRegisterOperations), operation) != std::end (s_kRegisterOperations);
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  InstructionSemantics::IsUnstable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool InstructionSemantics::IsUnstable (Microcode::Operation operation)
+{
+    return operation == Microcode::AndXWithUnstableA
+        || operation == Microcode::LoadAXWithUnstableA
+        || operation == Microcode::StoreAXAndHighByte
+        || operation == Microcode::StoreXAndHighByte
+        || operation == Microcode::StoreYAndHighByte
+        || operation == Microcode::SetSpAndStore;
+}

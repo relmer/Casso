@@ -620,6 +620,47 @@ void BrkHandlers::SetUnwritten (DebugSession & session, const DebugCommand & com
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BrkHandlers::SetUnstable
+//
+//  BRKUNSTABLE [ON|OFF]: stop before an undocumented opcode of the NMOS 6502
+//  whose result varies between chips. Each form reports the setting. A 65C02
+//  doesn't have those opcodes, so ON is an error there.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BrkHandlers::SetUnstable (DebugSession & session, const DebugCommand & command, Reply & reply)
+{
+    bool  isOn  = command.text == "ON";
+    bool  isOff = command.text == "OFF";
+
+
+
+    if (!isOn && !isOff && !command.text.empty())
+    {
+        reply.SetError (CommandStatus::Error, "invalid arguments", "BRKUNSTABLE takes ON or OFF.");
+        return;
+    }
+
+    if (isOn && !session.GetStops().HasUnstableOpcodes())
+    {
+        reply.SetError (CommandStatus::Error, "not available", "This machine's CPU has no unstable opcodes. Only an NMOS 6502 does.");
+        return;
+    }
+
+    if (isOn || isOff)
+    {
+        session.SetUnstableBreak (isOn);
+    }
+
+    reply.data = MessageData { { std::string ("Break on unstable opcode: ") + (session.GetStops().HasUnstableBreak() ? "on" : "off") } };
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BrkHandlers::ReportUnwritten
 //
 //  The setting; whether the heat map knows which RAM has been written, which

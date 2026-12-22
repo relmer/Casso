@@ -63,6 +63,10 @@ public:
 
     static Effect  Find (Microcode::Operation operation);
 
+    //  Whether the operation's result varies between 6502 chips, or with what
+    //  the bus did before it: ANE, LXA, SHA, SHX, SHY and TAS.
+    static bool    IsUnstable (Microcode::Operation operation);
+
     //  Whether the operation works on the register its row points at rather
     //  than on memory -- INX and ASL A do, ASL $0400 does not, though both
     //  ASL rows carry the same pointer.

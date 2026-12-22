@@ -84,6 +84,7 @@ static constexpr CassoCommandReference::Entry  s_kEntries[] =
     { "BRKINT",      H::Breakpoints,        "BRKINT [ON|OFF] [IF expr]",                      "Stop on an interrupt"                                                                    },
     { "BRKOP",       H::Breakpoints,        "BRKOP [opcode | mnemonic ...] [IF expr]",        "Stop on an opcode or every opcode of a mnemonic, or list them"                           },
     { "BRKUNINIT",   H::Breakpoints,        "BRKUNINIT [ON|OFF]",                             "Stop on a read of RAM nothing has written since power-on"                                },
+    { "BRKUNSTABLE", H::Breakpoints,        "BRKUNSTABLE [ON|OFF]",                           "Stop before an opcode whose result varies between 6502 chips"                            },
 
     { "CALLS",       H::RegistersAndFlags,  "CALLS [MODE [RECORDED|WALK|HYBRID]]",            "Show the call stack, or choose how it is found"                                          },
     { "CL",          H::RegistersAndFlags,  "CL flag",                                        "Clear a flag: C, Z, I, D, B, R, V or N"                                                  },

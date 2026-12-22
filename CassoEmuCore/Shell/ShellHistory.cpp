@@ -534,8 +534,8 @@ void ShellHistory::RunCommand (
     stop.registers = cpu->GetCpu6502()->GetRegisters();
     stop.history   = result.outcome;
 
-    //  A reverse run that lands on a breakpoint was stopped by it, and is
-    //  reported as a run forward to it is.
+    //  A reverse run that lands on a breakpoint or an unstable opcode was
+    //  stopped by it, and is reported as a run forward to it is.
     if (command == ReverseCommand::ReverseContinue && m_context.GetDebugSession() != nullptr)
     {
         for (const Breakpoint & bp : m_context.GetDebugSession()->GetBreakpoints().GetAll())
@@ -546,6 +546,11 @@ void ShellHistory::RunCommand (
                 stop.breakpointId = bp.id;
                 break;
             }
+        }
+
+        if (stop.reason == StopReason::Step && m_context.GetDebugSession()->GetStops().TryGetUnstableStop (stop.pc, stop.mnemonic))
+        {
+            stop.reason = StopReason::UnstableOpcode;
         }
     }
 

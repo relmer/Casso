@@ -18,7 +18,7 @@ struct DebugSourceFile;
 //  BreakpointHandlers
 //
 //  Setting: BP, BPX, BPA, BPR, BPM, BPMR, BPMW, BPMV, BPIO, and through
-//  BrkHandlers BRK, BRKOP, BRKINT, BRKUNINIT. BP, BPX, BPM, BPMR, BPMW and BPMV
+//  BrkHandlers BRK, BRKOP, BRKINT, BRKUNINIT, BRKUNSTABLE. BP, BPX, BPM, BPMR, BPMW and BPMV
 //  take a trailing IF expression. Managing: BPC, BPD, BPE, BPL, BPEDIT,
 //  BPCHANGE, BPNAME, and through BreakpointGroupHandlers BPGROUP. Saving: BPSAVE,
 //  whose script has no name in it, as AppleWin's SAVE has none.

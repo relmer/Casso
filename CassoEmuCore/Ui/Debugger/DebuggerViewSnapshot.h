@@ -390,6 +390,10 @@ struct DebuggerViewSnapshot
     //  has; absent on a machine with none.
     std::optional<int>                    diskSlot;
 
+    //  Whether the machine's CPU has unstable opcodes for a breakpoint to
+    //  stop on: an NMOS 6502 does and a 65C02 doesn't.
+    bool                                  hasUnstableOpcodes = false;
+
     //  Whether the breakpoints pane has a step to undo or redo (FR-120).
     bool                                  canUndoBreakpoints = false;
     std::wstring                          undoBreakpointsText;        // the step Undo would act on, as "delete breakpoint #3"
