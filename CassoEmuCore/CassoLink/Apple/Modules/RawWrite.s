@@ -67,7 +67,7 @@ RMARKMAX   = 6                  ; the most nibbles of a marker
 RFTURNS    = 72                 ; rounds of 256 nibbles to look for it: about 3 turns
 
         .org $5000
-        .byte 'C', 'M', 4, 3    ; raw write, version 3
+        .byte 'C', 'M', 4, 4    ; raw write, version 4
         .word PROGVER
         .word modend - $5000
         .word 0                 ; the CRC, which the PC fills in
