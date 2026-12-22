@@ -168,6 +168,31 @@ void MemoryBusCpu::WriteByte (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WritePushed
+//
+//  While the call record watches the stack page's stores, a push is stored
+//  without going to the watch, which has no use for one.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBusCpu::WritePushed (Word address, Byte value)
+{
+    if (m_accessSink != nullptr)
+    {
+        WriteByte (address, value);
+        return;
+    }
+
+    UpdateBusCycle();
+    m_memoryBus.WritePushed (address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WriteReported
 //
 ////////////////////////////////////////////////////////////////////////////////

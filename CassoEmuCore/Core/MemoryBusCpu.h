@@ -34,6 +34,7 @@ public:
 
     Byte    ReadByteSlow     (Word address) override;
     void    WriteByte        (Word address, Byte value) override;
+    void    WritePushed      (Word address, Byte value) override;
     Word    ReadWord         (Word address) override;
     void    WriteWord        (Word address, Word value) override;
 

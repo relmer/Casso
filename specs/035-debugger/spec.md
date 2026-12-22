@@ -3118,9 +3118,11 @@ either again.
   before this feature, within measurement noise. The call-stack record is a
   hook in this sense: it runs while the debugger is attached or history is
   on (amended 2026-12-16), so a debugger opened mid-run gets every frame at
-  once. With history on, it costs about 0.5% of CPU time in ordinary code,
-  and a saved copy of the call list adds about 16 to 24 bytes to each
-  keyframe. One exception, added 2026-10-08 with User Story 20: the Disk II controller's
+  once. With history on, history and this record together take under 10%
+  more of the emulator's time in ordinary code, and up to half as much again
+  in a program that only calls and returns (R-049); a saved copy of the call
+  list adds about 16 to 24 bytes to each keyframe. One exception, added
+  2026-10-08 with User Story 20: the Disk II controller's
   record of recent nibbles (FR-158) is machine state, not a hook, so it is
   kept whether or not the debugger is open; it costs a few stores per nibble
   the CPU receives or writes and nothing while the drive is idle, and is held

@@ -181,6 +181,80 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (AStoreWatchedPageReportsItsStoresButNeitherReadsNorPushes)
+        {
+            MemoryBus          bus;
+            RecordingSink      sink;
+            std::vector<Byte>  first  (kPageSize, 0);
+            std::vector<Byte>  second (kPageSize, 0);
+
+
+
+            first[0x10] = 0x77;
+            bus.SetReadPage         (0x01, first.data());
+            bus.SetWritePage        (0x01, first.data());
+            bus.SetWatchSink        (&sink);
+            bus.SetStoreWatchedPage (0x01, true);
+
+            Assert::IsTrue   (bus.GetReadPageTable()[0x01] == first.data(), L"the CPU reads the page directly");
+            Assert::AreEqual (0,           bus.GetWatchedPageCount());
+            Assert::AreEqual ((Byte) 0x77, bus.ReadByte (0x0110));
+            bus.WritePushed (0x0111, 0x22);
+            Assert::AreEqual ((Byte) 0x22, first[0x11]);
+            Assert::AreEqual ((size_t) 0,  sink.accesses.size());
+
+            bus.WriteByte (0x0110, 0x99);
+            Assert::AreEqual ((Byte) 0x99,   first[0x10]);
+            Assert::AreEqual ((size_t) 1,    sink.accesses.size());
+            Assert::AreEqual ((Word) 0x0110, sink.accesses[0].address);
+            Assert::IsTrue   (sink.accesses[0].access   == BusAccess::Write);
+            Assert::IsTrue   (sink.accesses[0].previous == (Byte) 0x77);
+
+            bus.SetWritePage (0x01, second.data());
+            bus.WriteByte    (0x0112, 0x33);
+            Assert::AreEqual ((Byte) 0x33, second[0x12], L"the page mapped since");
+            Assert::AreEqual ((size_t) 2,  sink.accesses.size());
+
+            bus.SetStoreWatchedPage (0x01, false);
+            bus.WriteByte           (0x0112, 0x44);
+            Assert::AreEqual ((Byte) 0x44, second[0x12]);
+            Assert::AreEqual ((size_t) 2,  sink.accesses.size());
+            Assert::IsTrue   (bus.GetWritePage (0x0100) == second.data());
+        }
+
+
+
+        //  A page watched for both gets one report for each access, and the
+        //  store watch goes on when the other ends.
+        TEST_METHOD (AStoreWatchAndAFullWatchOfOnePageComeAndGoSeparately)
+        {
+            MemoryBus          bus;
+            RecordingSink      sink;
+            std::vector<Byte>  page (kPageSize, 0);
+
+
+
+            bus.SetReadPage         (0x01, page.data());
+            bus.SetWritePage        (0x01, page.data());
+            bus.SetWatchSink        (&sink);
+            bus.SetStoreWatchedPage (0x01, true);
+            bus.SetWatchedPage      (0x01, true);
+
+            bus.ReadByte    (0x0110);
+            bus.WriteByte   (0x0110, 0x01);
+            bus.WritePushed (0x0110, 0x02);
+            Assert::AreEqual ((size_t) 3, sink.accesses.size(), L"the full watch takes the read and the push too");
+
+            bus.SetWatchedPage (0x01, false);
+            bus.ReadByte    (0x0110);
+            bus.WriteByte   (0x0110, 0x03);
+            bus.WritePushed (0x0110, 0x04);
+            Assert::AreEqual ((size_t) 4, sink.accesses.size(), L"the store");
+            Assert::AreEqual ((Byte) 0x04, page[0x10]);
+        }
+
+
+
         TEST_METHOD (WatchedVideoPage_RaisesVideoDirty)
         {
             MemoryBus          bus;

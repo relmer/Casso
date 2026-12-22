@@ -4,6 +4,7 @@
 
 class DebugHook;
 class EmuCpu;
+class FetchBuffer;
 struct DebugHookFilter;
 class HistoryRecorder;
 class HeldInputWatch;
@@ -70,8 +71,9 @@ public:
 
     //  The opcodes, a 256-entry table read in place, whose fetches the CPU
     //  reports to the watcher; null for none. Applied to each CPU the machine
-    //  is rebuilt with (ApplyOpcodeWatch).
-    void              SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher);
+    //  is rebuilt with (ApplyOpcodeWatch). With a buffer, the fetches go to it
+    //  (IOpcodeWatcher).
+    void              SetOpcodeWatch   (const bool * opcodes, IOpcodeWatcher * watcher, FetchBuffer * buffer = nullptr);
     IOpcodeWatcher  * GetOpcodeWatcher () const { return m_watcher; }
     void              ApplyOpcodeWatch ();
 
@@ -108,6 +110,7 @@ private:
     HistoryRecorder            * m_historyRecorder = nullptr;
     const bool                 * m_watchOpcodes    = nullptr;
     IOpcodeWatcher             * m_watcher         = nullptr;
+    FetchBuffer                * m_fetchBuffer     = nullptr;
     const HeldInputWatch       * m_heldInputWatch  = nullptr;
     uint64_t                     m_position        = 0;
     int                          m_bootSlot        = 0;

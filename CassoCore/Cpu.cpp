@@ -893,7 +893,18 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const CpuOperandInfo 
 
 void Cpu::PushByte (Byte value)
 {
-    WriteByte (stackAddress + SP--, value);
+    Word  address = (Word) (stackAddress + SP--);
+
+
+
+    if (m_fetchObservers.IsPushAt ((Byte) address))
+    {
+        WritePushed (address, value);
+    }
+    else
+    {
+        WriteByte (address, value);
+    }
 }
 
 

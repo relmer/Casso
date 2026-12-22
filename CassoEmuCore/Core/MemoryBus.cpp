@@ -398,33 +398,9 @@ void MemoryBus::WriteByte (Word address, Byte value)
     {
         Byte * page = m_writePage[address >> 8];
 
-        // Written out rather than calling StoreToPage, for the reason ReadByte
-        // gives: this is the hottest write, and the call is measurable.
         if (page != nullptr)
         {
-            Byte             * cell  = &page[address & 0xFF];
-            const PageMarks  & marks = m_marks->write[address >> 8];
-
-            if (m_videoWatched[address >> 8]                           &&
-                (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
-                *cell != value)
-            {
-                m_videoDirty = true;
-                m_videoWrites++;
-            }
-
-            *cell          = value;
-            *marks.written = 1;
-
-            // Most stores are nowhere near code: no fetched byte is close
-            // enough before this one for its instruction to cover it.
-            marks.fetched[address & 0xFF] = 0;
-
-            if ((address & 0xFE) == 0 || (marks.fetched[(address & 0xFF) - 1] | marks.fetched[(address & 0xFF) - 2]) != 0)
-            {
-                ClearFetchOnWrite (address);
-            }
-
+            StoreInline (page, address, value);
             return;
         }
 
@@ -440,6 +416,76 @@ void MemoryBus::WriteByte (Word address, Byte value)
     else
     {
         WriteUnreported (address, value);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WritePushed
+//
+//  A CPU's push: into a page whose stores alone are watched, it is stored
+//  with no report; anywhere else it is a write like any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::WritePushed (Word address, Byte value)
+{
+    Byte  * page = m_shadowWritePage[address >> 8];
+
+
+
+    if (page == nullptr || m_pathWatched[address >> 8])
+    {
+        WriteByte (address, value);
+        return;
+    }
+
+    StoreInline (page, address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreInline
+//
+//  A store into a mapped page. Forced inline rather than calling StoreToPage:
+//  this is the hottest write, and the call is measurable, as it is in
+//  ReadByte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void MemoryBus::StoreInline (Byte * page, Word address, Byte value)
+{
+    Byte             * cell  = &page[address & 0xFF];
+    const PageMarks  & marks = m_marks->write[address >> 8];
+
+
+
+    if (m_videoWatched[address >> 8]                           &&
+        (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
+        *cell != value)
+    {
+        m_videoDirty = true;
+        m_videoWrites++;
+    }
+
+    *cell          = value;
+    *marks.written = 1;
+
+    // Most stores are nowhere near code: no fetched byte is close enough
+    // before this one for its instruction to cover it.
+    marks.fetched[address & 0xFF] = 0;
+
+    if ((address & 0xFE) == 0 || (marks.fetched[(address & 0xFF) - 1] | marks.fetched[(address & 0xFF) - 2]) != 0)
+    {
+        ClearFetchOnWrite (address);
     }
 }
 
@@ -527,7 +573,7 @@ __declspec (noinline) void MemoryBus::WriteToDevice (Word address, Byte value)
 
 __declspec (noinline) void MemoryBus::WriteReported (Word address, Byte value)
 {
-    if (m_pathWatched[address >> 8])
+    if (m_writesWatched[address >> 8])
     {
         WriteWatchedPage (address, value);
     }
@@ -664,7 +710,7 @@ void MemoryBus::ReportAccess (Word address, Byte value, BusAccess access, std::o
         m_traceSink->OnWatchedAccess (address, value, access, previous);
     }
 
-    if (m_watchSink != nullptr && m_debugWatched[address >> 8])
+    if (m_watchSink != nullptr && (m_debugWatched[address >> 8] || (access == BusAccess::Write && m_storeWatched[address >> 8])))
     {
         m_watchSink->OnWatchedAccess (address, value, access, previous);
     }
@@ -764,7 +810,7 @@ void MemoryBus::SetWritePage (int pageIndex, Byte * page)
     if (pageIndex >= 0 && pageIndex < 0x100 && m_shadowWritePage[pageIndex] != page)
     {
         m_shadowWritePage[pageIndex] = page;
-        m_writePage[pageIndex]       = m_pathWatched[pageIndex] ? nullptr : page;
+        m_writePage[pageIndex]       = m_writesWatched[pageIndex] ? nullptr : page;
         m_marks->write[pageIndex]    = FindMarks (pageIndex, page);
     }
 }
@@ -852,7 +898,7 @@ void MemoryBus::SetWritePages (int firstPage, int count, Byte * base)
         if (m_shadowWritePage[index] != page)
         {
             m_shadowWritePage[index] = page;
-            m_writePage[index]       = m_pathWatched[index] ? nullptr : page;
+            m_writePage[index]       = m_writesWatched[index] ? nullptr : page;
             m_marks->write[index]    = marks;
         }
 
@@ -1346,6 +1392,25 @@ void MemoryBus::SetWatchedPage (int pageIndex, bool watched)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetStoreWatchedPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetStoreWatchedPage (int pageIndex, bool watched)
+{
+    if (pageIndex >= 0 && pageIndex < 0x100)
+    {
+        m_storeWatched[pageIndex] = watched;
+        PublishPage (pageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetTraceAllPages
 //
 //  On, every page takes the watched path, so the trace sink sees every
@@ -1408,9 +1473,10 @@ void MemoryBus::PublishPage (int pageIndex)
 
 
     m_watchedPageCount      += (watched ? 1 : 0) - (m_pathWatched[pageIndex] ? 1 : 0);
-    m_pathWatched[pageIndex] = watched;
-    m_readPage[pageIndex]    = watched ? nullptr : m_shadowReadPage[pageIndex];
-    m_writePage[pageIndex]   = watched ? nullptr : m_shadowWritePage[pageIndex];
+    m_pathWatched[pageIndex]   = watched;
+    m_writesWatched[pageIndex] = watched || m_storeWatched[pageIndex];
+    m_readPage[pageIndex]      = watched ? nullptr : m_shadowReadPage[pageIndex];
+    m_writePage[pageIndex]     = m_writesWatched[pageIndex] ? nullptr : m_shadowWritePage[pageIndex];
 
     UpdateReporting (pageIndex);
 }
@@ -1429,12 +1495,8 @@ void MemoryBus::PublishPage (int pageIndex)
 
 void MemoryBus::UpdateReporting (int pageIndex)
 {
-    bool  watched = m_pathWatched[pageIndex];
-
-
-
-    m_areReadsReported [pageIndex] = watched || IoAccessFilter::HasAnyInPage (m_ioWanted.reads,  pageIndex);
-    m_areWritesReported[pageIndex] = watched || IoAccessFilter::HasAnyInPage (m_ioWanted.writes, pageIndex);
+    m_areReadsReported [pageIndex] = m_pathWatched  [pageIndex] || IoAccessFilter::HasAnyInPage (m_ioWanted.reads,  pageIndex);
+    m_areWritesReported[pageIndex] = m_writesWatched[pageIndex] || IoAccessFilter::HasAnyInPage (m_ioWanted.writes, pageIndex);
 }
 
 

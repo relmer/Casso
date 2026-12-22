@@ -73,6 +73,7 @@ void LiveCallRecord::Start (ReverseController & history)
     Stop();
 
     m_copies.Clear();
+    m_fetches.Clear();
 
     m_history      = &history;
     m_restoresSeen = GetRestoreCount();
@@ -164,6 +165,9 @@ void LiveCallRecord::OnReset (bool isPowerCycle)
         return;
     }
 
+    //  The reset ends every call the fetches not processed yet made.
+    m_fetches.Clear();
+
     pc = m_machine.GetCpu()->GetPC();
 
     m_recorder.OnReset (pc, PeekByte (pc), isPowerCycle);
@@ -233,6 +237,9 @@ void LiveCallRecord::Drop()
 //
 //  LiveCallRecord::OnWatchedFetch
 //
+//  A fetch the CPU doesn't buffer: the one after an interrupt or BRK, whose
+//  pushes the recorder reads from the stack page now.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void LiveCallRecord::OnWatchedFetch (
@@ -240,7 +247,34 @@ void LiveCallRecord::OnWatchedFetch (
     Byte  sp,
     Byte  opcode)
 {
-    m_recorder.OnInstruction (pc, sp, opcode);
+    WatchedFetch  fetch;
+
+
+
+    ProcessFetches();
+
+    fetch.cycle  = m_fetches.GetCycle();
+    fetch.pc     = pc;
+    fetch.sp     = sp;
+    fetch.opcode = opcode;
+    fetch.source = GetFetchSource (pc);
+    m_recorder.OnFetches ({ &fetch, 1 });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LiveCallRecord::ProcessFetches
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void LiveCallRecord::ProcessFetches()
+{
+    m_recorder.OnFetches (m_fetches.Get());
+    m_fetches.Clear();
 }
 
 
@@ -251,7 +285,10 @@ void LiveCallRecord::OnWatchedFetch (
 //
 //  LiveCallRecord::OnWatchedAccess
 //
-//  Only the stack page is watched, and only its writes go to the record.
+//  Only the stack page is watched, and only its stores go to the record. The
+//  calls up to this instruction are made into frames first, so the frame whose
+//  return address the store changes is there. A store of the byte already
+//  there changes nothing.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -261,8 +298,13 @@ void LiveCallRecord::OnWatchedAccess (
     BusAccess             access,
     std::optional<Byte>   previous)
 {
-    if (access == BusAccess::Write && (address >> kPageShift) == kStackPage)
+    bool  isStore = access == BusAccess::Write && (address >> kPageShift) == kStackPage;
+
+
+
+    if (isStore && previous != value)
     {
+        ProcessFetches();
         m_recorder.OnStackWrite (address, value, previous);
     }
 }
@@ -275,16 +317,16 @@ void LiveCallRecord::OnWatchedAccess (
 //
 //  LiveCallRecord::Arm
 //
-//  The CPU reports the record's opcodes, and the bus the stack page's
-//  accesses. No debugger exists, so both are free.
+//  The CPU buffers the record's opcodes, and the bus reports the stack page's
+//  stores. No debugger exists, so both are free.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void LiveCallRecord::Arm()
 {
-    m_machine.GetRunner().SetOpcodeWatch (m_opcodes.data(), this);
+    m_machine.GetRunner().SetOpcodeWatch (m_opcodes.data(), this, &m_fetches);
     m_machine.GetMemoryBus().SetWatchSink (this);
-    m_machine.GetMemoryBus().SetWatchedPage (kStackPage, true);
+    m_machine.GetMemoryBus().SetStoreWatchedPage (kStackPage, true);
 }
 
 
@@ -314,8 +356,11 @@ void LiveCallRecord::Disarm()
     if (bus.GetWatchSink() == this)
     {
         bus.SetWatchSink (nullptr);
-        bus.SetWatchedPage (kStackPage, false);
     }
+
+    //  The debugger watches the stack page's reads as well, so this mark is
+    //  only ever this record's.
+    bus.SetStoreWatchedPage (kStackPage, false);
 }
 
 
@@ -334,6 +379,7 @@ void LiveCallRecord::Settle()
 
 
 
+    ProcessFetches();
     m_recorder.Settle (registers.pc, registers.sp);
 }
 

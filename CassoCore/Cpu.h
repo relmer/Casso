@@ -132,6 +132,12 @@ protected:
     // slow path into memory[].
     virtual void WriteByte     (Word address, Byte value);
     virtual void WriteWord     (Word address, Word value);
+
+    // A push's write while the watched fetches go to a buffer, apart from
+    // WriteByte so that a derived CPU can store it without reporting it to
+    // a watch on the stack page that is for stores.
+    virtual void WritePushed   (Word address, Byte value) { WriteByte (address, value); }
+
     Byte         ReadByte      (Word address)
     {
         if (m_readPages != nullptr)

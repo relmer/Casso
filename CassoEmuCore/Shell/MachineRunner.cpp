@@ -485,10 +485,14 @@ void MachineRunner::UpdateInstrumented()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineRunner::SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watcher)
+void MachineRunner::SetOpcodeWatch (
+    const bool      * opcodes,
+    IOpcodeWatcher  * watcher,
+    FetchBuffer     * buffer)
 {
     m_watchOpcodes = opcodes;
     m_watcher      = watcher;
+    m_fetchBuffer  = buffer;
 
     ApplyOpcodeWatch();
 }
@@ -508,10 +512,21 @@ void MachineRunner::SetOpcodeWatch (const bool * opcodes, IOpcodeWatcher * watch
 
 void MachineRunner::ApplyOpcodeWatch()
 {
-    if (m_parts.cpu != nullptr)
+    Cpu6502  * cpu = (m_parts.cpu != nullptr) ? m_parts.cpu->GetCpu6502() : nullptr;
+
+
+
+    if (cpu == nullptr)
     {
-        m_parts.cpu->GetCpu6502()->GetFetchObservers().SetOpcodeWatch (m_watchOpcodes, m_watcher);
+        return;
     }
+
+    if (m_fetchBuffer != nullptr)
+    {
+        m_fetchBuffer->SetClock (cpu->GetCycleCounterPtr(), cpu->GetCycleBasePtr());
+    }
+
+    cpu->GetFetchObservers().SetOpcodeWatch (m_watchOpcodes, m_watcher, m_fetchBuffer);
 }
 
 

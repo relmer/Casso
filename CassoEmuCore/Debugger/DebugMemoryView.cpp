@@ -398,16 +398,18 @@ uint16_t DebugMemoryView::MakeSourceKey (MemoryRegion region, Word address, int 
 
 uint16_t DebugMemoryView::GetSourceKey (Word address) const
 {
-    int  slot = 0;
+    MemoryRegion  region = GetRegion (address);
+    int           slot   = 0;
 
 
 
-    if (!TryGetExpansionRomSlot (slot))
+    //  The slot is part of the key only for slot ROM.
+    if (region == MemoryRegion::SlotRom && !TryGetExpansionRomSlot (slot))
     {
         slot = 0;
     }
 
-    return MakeSourceKey (GetRegion (address), address, slot);
+    return MakeSourceKey (region, address, slot);
 }
 
 
