@@ -176,6 +176,28 @@ void Apple3ProFileCard::Write (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  IsDmaToMemory
+//
+//  The inverse of CRW is the bus's R/W line during a transfer, so a high CRW
+//  writes the RAM.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool Apple3ProFileCard::IsDmaToMemory() const
+{
+    constexpr Byte  kCrwLine = 0x02;
+
+
+
+    return (m_lines & kCrwLine) != 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Reset
 //
 //  The Apple's reset line clears the line latch and the drive's exchange.

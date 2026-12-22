@@ -27,13 +27,14 @@ static constexpr Word  s_kGraphicsBase = 0x2000;
 ////////////////////////////////////////////////////////////////////////////////
 
 Apple3System::Apple3System (MemoryBus & bus)
-    : m_bus   (bus),
-      m_vias  (m_mmu),
-      m_slots (bus, m_vias),
-      m_video  (m_characterSet),
-      m_analog (m_timeBase),
-      m_acia   (kAciaAddress),
-      m_io     (bus, m_mmu, m_keyboard, m_video, m_slots, m_disk, m_analog, m_acia, m_clock, m_sound)
+    : m_bus       (bus),
+      m_vias      (m_mmu),
+      m_slots     (bus, m_vias),
+      m_pseudoDma (bus, m_mmu, m_slots),
+      m_video     (m_characterSet),
+      m_analog    (m_timeBase),
+      m_acia      (kAciaAddress),
+      m_io        (bus, m_mmu, m_keyboard, m_video, m_slots, m_disk, m_analog, m_acia, m_clock, m_sound)
 {
     m_acia.SetDiagnosticsName ("apple3.serial", "Serial port");
 }
@@ -193,7 +194,8 @@ Apple3Access Apple3System::GetFetchAccess (Word pc) const
 //  OnInstruction
 //
 //  The cycles that accessed the VIAs, the 6551 or the clock chip run at
-//  1 MHz; the rest are charged as the instruction's fetch region.
+//  1 MHz; the rest are charged as the instruction's fetch region. An
+//  instruction in the ROM's page $F8 also moves its bytes of a block transfer.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -204,6 +206,8 @@ uint32_t Apple3System::OnInstruction (uint32_t cycles, Word pc)
     uint32_t  ticks       = 0;
 
 
+
+    m_pseudoDma.OnInstruction (pc, cycles);
 
     m_timeBase.SetOneMhz   ((environment & Apple3Mmu::kEnvSlowClock) != 0);
     m_disk.SetOneMhz       ((environment & Apple3Mmu::kEnvSlowClock) != 0);

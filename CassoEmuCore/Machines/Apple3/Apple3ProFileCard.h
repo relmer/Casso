@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Devices/BlockDevice/ProFileDrive.h"
+#include "IPseudoDmaCard.h"
 
 class MemoryBus;
 
@@ -28,17 +29,21 @@ class MemoryBus;
 //  Reads of $Cn00-$Cn0F set a latch of the card's lines: bits 0 and 1 of the
 //  offset select the line and bit 2 is its level, and with bit 3 set the
 //  offset is the drive's reset line instead. Line 0 is CMD: raising it
-//  starts a handshake and dropping it ends one. The direction and interrupt
-//  lines have no effect here, and the parity error bit is always 0.
+//  starts a handshake and dropping it ends one. Line 1 is CRW, the direction
+//  of the ROM's block transfer: high for drive to RAM. The drive cable's
+//  direction and interrupt lines have no effect here, and the parity error
+//  bit is always 0.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple3ProFileCard : public MemoryDevice, public IMachineState
+class Apple3ProFileCard : public MemoryDevice, public IMachineState, public IPseudoDmaCard
 {
 public:
     static constexpr Byte      kStatusIdle   = 0x80;
     static constexpr Byte      kCmdLow       = 0x00;
     static constexpr Byte      kCmdHigh      = 0x04;
+    static constexpr Byte      kCrwLow       = 0x01;
+    static constexpr Byte      kCrwHigh      = 0x05;
     static constexpr Byte      kResetHigh    = 0x0C;
     static constexpr Byte      kResetLow     = 0x08;
 
@@ -54,6 +59,11 @@ public:
     Word  GetEnd     () const override { return m_ioEnd; }
     void  Reset      () override;
     bool  TryPeekIo  (Word address, Byte & value) override;
+
+    // IPseudoDmaCard: the same data registers a byte at a time uses.
+    bool  IsDmaToMemory () const override;
+    Byte  ReadDmaByte   () override             { return m_drive->ReadData(); }
+    void  WriteDmaByte  (Byte value) override   { m_drive->WriteData (value); }
 
     void            SetDrive  (std::unique_ptr<ProFileDrive> drive) { m_drive = std::move (drive); }
     ProFileDrive  & GetDrive  () { return *m_drive; }

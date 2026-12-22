@@ -8,6 +8,7 @@
 #include "Core/StateReader.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Core/StateWriter.h"
+#include "IPseudoDmaCard.h"
 
 
 
@@ -48,7 +49,8 @@ void Apple3Slots::SetCard (int slot, MemoryDevice * card)
 {
     if (slot >= 1 && slot <= kSlotCount)
     {
-        m_cards[(size_t) (slot - 1)] = card;
+        m_cards[(size_t) (slot - 1)]    = card;
+        m_dmaCards[(size_t) (slot - 1)] = dynamic_cast<IPseudoDmaCard *> (card);
     }
 }
 
@@ -89,6 +91,24 @@ void Apple3Slots::SetInterrupt (int slot, bool asserted)
 bool Apple3Slots::IsRequesting (int slot) const
 {
     return slot >= 1 && slot <= kSlotCount && m_requests[(size_t) (slot - 1)];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSelectedDmaCard
+//
+//  A card's selection latch is set by an access to its memory space and
+//  cleared by $C020, as the shared space's selection is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+IPseudoDmaCard * Apple3Slots::GetSelectedDmaCard() const
+{
+    return (m_selected >= 1) ? m_dmaCards[(size_t) (m_selected - 1)] : nullptr;
 }
 
 
