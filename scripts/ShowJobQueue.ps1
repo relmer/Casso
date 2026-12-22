@@ -9,6 +9,9 @@
 .PARAMETER Recent
     How many finished jobs to list. Default: 5
 
+.PARAMETER PassThru
+    Return the jobs as objects, for a script, and print nothing.
+
 .EXAMPLE
     .\scripts\ShowJobQueue.ps1
 #>
@@ -17,7 +20,9 @@ param(
     [string]$BuildHost = '',
 
     [ValidateRange(0, 100)]
-    [int]$Recent = 5
+    [int]$Recent = 5,
+
+    [switch]$PassThru
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,6 +105,10 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $rows = @($json | ConvertFrom-Json)
+
+if ($PassThru) {
+    return $rows
+}
 
 if (-not ($rows | Where-Object State -notin 'passed', 'failed', 'canceled')) {
     Write-Host 'No jobs are running or waiting.'
