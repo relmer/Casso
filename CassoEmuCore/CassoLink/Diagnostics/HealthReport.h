@@ -81,13 +81,16 @@ private:
     static constexpr int     kMapLeft             = 30;
     static constexpr int     kMapTop              = 18;
     static constexpr int     kMapLabelStep        = 5;
-    static constexpr int     kAlignWidth          = 250;
-    static constexpr int     kAlignHeight         = 120;
-    static constexpr int     kAlignLeft           = 22;
-    static constexpr int     kAlignRight          = 10;
-    static constexpr int     kAlignTop            = 20;
-    static constexpr int     kAlignBottom         = 20;
-    static constexpr int     kAlignPointRadius    = 3;
+    static constexpr int     kAlignWidth          = 560;
+    static constexpr int     kAlignLeft           = 56;
+    static constexpr int     kAlignRight          = 12;
+    static constexpr int     kAlignTop            = 4;
+    static constexpr int     kAlignBottom         = 34;
+    static constexpr int     kAlignLabelStep      = 14;
+    static constexpr int     kAlignRowHeight      = 18;
+    static constexpr int     kAlignRange          = 2;      // quarter tracks to each side of center
+    static constexpr int     kAlignDotRadius      = 3;
+    static constexpr int     kAlignRingRadius     = 6;
 
     struct Latest
     {
@@ -109,7 +112,7 @@ private:
     static void  AppendVerification (std::string & out, const std::vector<DiagnosticRun> & runs);
 
     static void  AppendStepperMap     (std::string & out, const StepperRun & run);
-    static void  AppendAlignmentChart (std::string & out, const AlignmentRun & run, size_t index);
+    static void  AppendAlignmentChart (std::string & out, const AlignmentRun & run);
     static void  AppendRecent         (std::string & out, const std::vector<DiagnosticRun> & runs, const std::set<std::string> & listed);
     static void  AppendFooter         (std::string & out, size_t unreadableRuns, const std::string & madeAt, const std::string & version);
 

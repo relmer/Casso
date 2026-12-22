@@ -237,7 +237,7 @@ public:
         data.hasReadOnA = true;
         data.hasReadOnB = true;
         data.readOnA    = AlignmentFixtures::MakeRun (0.0, 0.0);
-        data.readOnB    = isAgreeing ? AlignmentFixtures::MakeRun (0.0, 0.0) : AlignmentFixtures::MakeRun (3.0, 3.0);
+        data.readOnB    = isAgreeing ? AlignmentFixtures::MakeRun (0.0, 0.0) : AlignmentFixtures::MakeRun (2.0, 2.0);
 
         CrossCheck::BuildResults (data, CrossCheckSide::A, (Byte) DiagnosticStatus::Complete, kSlot, kDrive, results);
 
@@ -757,7 +757,7 @@ public:
 
 
 
-    TEST_METHOD (Build_AnAlignmentRun_HasEachFindingWithItsHealthAndAChartForEveryTestTrack)
+    TEST_METHOD (Build_AnAlignmentRun_HasEachFindingWithItsHealthAndARowForEveryTestTrack)
     {
         std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
 
@@ -767,25 +767,25 @@ public:
         AssertHas (html, "<tr><th>Centering</th><td><span class=\"badge good\">Good</span> Head is centered</td></tr>");
         AssertHas (html, "<tr><th>Repeatability</th><td><span class=\"badge good\">Good</span> Stepper lands the same from both directions</td></tr>");
         AssertHas (html, "<tr><th>Track 0</th><td><span class=\"badge good\">Good</span> Track 0 reads the same every time</td></tr>");
-        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, Count (html, "aria-label=\"Read strength of track"));
+        Assert::AreEqual<size_t> (1, Count (html, "aria-label=\"Head position error by track\""));
 
         for (int track : AlignmentTest::kTestTracks)
         {
-            AssertHas (html, std::format ("<text x=\"22\" y=\"12\">Track {}</text>", track));
+            AssertHas (html, std::format (">Track {}</text>", track));
         }
 
-        AssertHas (html, "<text x=\"");
-        AssertHas (html, ">-1/2</text>");
-        AssertHas (html, ">+1/2</text>");
-        AssertHas (html, "<path class=\"below\"");
-        AssertHas (html, "<path class=\"above\"");
+        AssertHas (html, ">-2</text>");
+        AssertHas (html, ">0</text>");
+        AssertHas (html, ">+2</text>");
+        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, Count (html, "<circle class=\"movein\""),  L"a dot for each track");
+        Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, Count (html, "<circle class=\"moveout\""), L"a ring for each track");
     }
 
 
 
     TEST_METHOD (Build_AnOffCenterAlignmentRun_MarksTheCenteringFinding)
     {
-        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 3.0, 3.0), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
+        std::string  html = Build ({ MakeBuiltRun (DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 2.0, 2.0), DriveTestKind::Alignment, "r1", "2026-12-13T10:00:00Z") });
 
 
 

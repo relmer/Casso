@@ -315,16 +315,20 @@ void DriveVerifyGrid::Layout (const RECT & boundsPx, const DxuiDpiScaler & scale
 //
 //  DriveVerifyGrid::Paint
 //
-//  Track 0 on the left and sector 0 at the top.
+//  Track 0 on the left and sector 0 at the top. Each cell of the active
+//  track has a frame, so a failed cell there is marked too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme)
 {
-    Pitch     pitch  = GetPitch();
-    RECT      cell   = {};
-    float     radius = m_scaler.ToPxf (kRadiusDip);
-    uint32_t  fill   = 0;
+    Pitch     pitch    = GetPitch();
+    RECT      cell     = {};
+    float     radius   = m_scaler.ToPxf (kRadiusDip);
+    float     line     = m_scaler.ToPxf (kActiveLineDip);
+    uint32_t  active   = m_isWriting ? DriveTestTreeModel::GetWriteColor (theme) : DriveTestTreeModel::GetReadColor (theme);
+    uint32_t  fill     = 0;
+    bool      isTested = false;
 
 
 
@@ -337,22 +341,23 @@ void DriveVerifyGrid::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     {
         for (int sector = 0; sector < TrackVerifyTest::kSectorsPerTrack; sector++)
         {
-            cell = GetCellRect (pitch, track, sector);
+            cell     = GetCellRect (pitch, track, sector);
+            isTested = GetFill (track, sector, theme, fill);
+            fill     = isTested ? fill : theme.ControlBackground();
 
-            if (!GetFill (track, sector, theme, fill))
+            if (track == m_activeTrack)
             {
-                painter.FillRect    ((float) cell.left, (float) cell.top, (float) (cell.right - cell.left), (float) (cell.bottom - cell.top), theme.ControlBackground());
-                painter.OutlineRect ((float) cell.left, (float) cell.top, (float) (cell.right - cell.left), (float) (cell.bottom - cell.top), 1.0f, theme.Border());
-                continue;
+                DriveCellTips::PaintFramedCell (painter, cell, radius, line, active, fill);
             }
-
-            painter.FillRoundedRect ((float) cell.left, (float) cell.top, (float) (cell.right - cell.left), (float) (cell.bottom - cell.top), radius, fill);
+            else
+            {
+                DriveCellTips::PaintFramedCell (painter, cell, radius, 1.0f, isTested ? fill : theme.Border(), fill);
+            }
         }
     }
 
-    PaintLabels      (text, theme, pitch);
-    PaintLegend      (painter, text, theme);
-    PaintActiveTrack (painter, theme, pitch);
+    PaintLabels (text, theme, pitch);
+    PaintLegend (painter, text, theme);
     m_tips.PaintSelection (painter, theme);
 }
 
@@ -458,35 +463,4 @@ void DriveVerifyGrid::PaintLegend (IDxuiPainter & painter, IDxuiTextRenderer & t
                          DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         x += textW + spacing;
     }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DriveVerifyGrid::PaintActiveTrack
-//
-//  The column outlined over its cells.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DriveVerifyGrid::PaintActiveTrack (IDxuiPainter & painter, const IDxuiTheme & theme, const Pitch & pitch) const
-{
-    float     line   = m_scaler.ToPxf (kActiveLineDip);
-    uint32_t  color  = m_isWriting ? DriveTestTreeModel::GetWriteColor (theme) : DriveTestTreeModel::GetReadColor (theme);
-    RECT      first  = {};
-    RECT      last   = {};
-
-
-
-    if (m_activeTrack < 0)
-    {
-        return;
-    }
-
-    first = GetCellRect (pitch, m_activeTrack, 0);
-    last  = GetCellRect (pitch, m_activeTrack, TrackVerifyTest::kSectorsPerTrack - 1);
-    painter.OutlineRect ((float) first.left, (float) first.top, (float) (first.right - first.left), (float) (last.bottom - first.top), line, color);
 }

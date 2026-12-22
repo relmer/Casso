@@ -86,14 +86,12 @@ private:
         int  gap    = 0;
     };
 
-    Pitch     GetPitch         () const;
-    RECT      GetCellRect      (const Pitch & pitch, int track, int sector) const;
-    bool      IsEarlierPass    (int track) const;
-    bool      GetFill          (int track, int sector, const IDxuiTheme & theme, uint32_t & outFill) const;
-    void      PaintActiveTrack (IDxuiPainter & painter, const IDxuiTheme & theme, const Pitch & pitch) const;
-    void      PaintLabels      (IDxuiTextRenderer & text, const IDxuiTheme & theme, const Pitch & pitch) const;
-    void      PaintLegend      (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
-
+    Pitch  GetPitch      () const;
+    RECT   GetCellRect   (const Pitch & pitch, int track, int sector) const;
+    bool   IsEarlierPass (int track) const;
+    bool   GetFill       (int track, int sector, const IDxuiTheme & theme, uint32_t & outFill) const;
+    void   PaintLabels   (IDxuiTextRenderer & text, const IDxuiTheme & theme, const Pitch & pitch) const;
+    void   PaintLegend   (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) const;
 
     DxuiDpiScaler                                            m_scaler;
     std::array<VerifyResult, TrackVerifyTest::kSectorCount>  m_results     {};

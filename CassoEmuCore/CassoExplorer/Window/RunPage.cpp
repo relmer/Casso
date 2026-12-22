@@ -1,7 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/RunPage.h"
-#include "CassoExplorer/Window/DriveAlignmentCharts.h"
+#include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveTestPage.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
@@ -314,11 +314,11 @@ void RunPage::CreateAlignment (const RunSection & section, SectionView & view)
         view.lineTexts[index] = CreateLabel (section.alignmentLines[index].text);
     }
 
-    view.charts = m_panel->CreateChild<DriveAlignmentCharts>();
-    view.charts->SetRun (section.alignment);
-    view.charts->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+    view.alignment = m_panel->CreateChild<DriveAlignmentChart>();
+    view.alignment->SetRun (section.alignment);
+    view.alignment->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 
-    AddStop (*view.charts);
+    AddStop (*view.alignment);
 }
 
 
@@ -482,10 +482,10 @@ int RunPage::PlaceSection (const SectionView & view, int left, int right, int to
         top += rowH + gap;
     }
 
-    if (view.charts != nullptr)
+    if (view.alignment != nullptr)
     {
-        m_panel->PlaceChild (*view.charts, RECT { left, top, right, top + ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) });
-        top += ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip()));
+        m_panel->PlaceChild (*view.alignment, RECT { left, top, right, top + ToPx ((int) std::ceil (DriveAlignmentChart::GetHeightDip())) });
+        top += ToPx ((int) std::ceil (DriveAlignmentChart::GetHeightDip()));
     }
 
     if (view.summary != nullptr)

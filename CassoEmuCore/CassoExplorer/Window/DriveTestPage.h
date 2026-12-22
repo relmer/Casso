@@ -12,7 +12,7 @@
 class CassoLinkHost;
 class DriveSpeedFeed;
 class DriveSpeedGauge;
-class DriveAlignmentCharts;
+class DriveAlignmentChart;
 class DriveStepperMap;
 class DriveTestPrompt;
 class DriveVerifyGrid;
@@ -271,7 +271,7 @@ private:
     AlignDots               m_alignDots      = {};
     AlignLabels             m_alignWords     = {};
     AlignLabels             m_alignTexts     = {};
-    DriveAlignmentCharts  * m_alignCharts    = nullptr;
+    DriveAlignmentChart   * m_alignChart     = nullptr;
     DxuiLabel             * m_scanHeading    = nullptr;
     DxuiButton            * m_scan           = nullptr;
     DxuiButton            * m_scanStop       = nullptr;

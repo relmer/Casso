@@ -76,7 +76,7 @@ public:
     static constexpr size_t  kMoveToA = 6;
     static constexpr size_t  kReadA   = 7;
 
-    static constexpr double  kOffCenterQuarterSteps = 3.0;
+    static constexpr double  kOffCenterQuarterSteps = 2.0;
 
 
     static std::function<bool()>  Never()

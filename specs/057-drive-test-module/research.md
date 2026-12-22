@@ -287,9 +287,14 @@ away covers about 60% of the written strip. With the strips beyond it erased,
 the other 40% is silence and not older data. The position byte makes a missed
 step visible as a wrong value.
 
-**Open**: The pass counts for the quarter-step reads are set from runs on the
-owner's //c (T119). The emulator's drive reads one position at a time, so the
-scenario tests check the logic with injected faults (R21).
+**Measured** (2026-12-22, the owner's //c, external Disk II, scratch disk): 5
+runs of 5 had no findings (SC-008). All 140 positions were good in each run,
+and no read had fewer than 17 good address fields. A read is a little longer
+than one turn of 16 sectors, so 17 is a full read. The limit of 12 good fields
+(`StepperTest::kMinGoodFields`) is well below that and stays.
+
+The emulator's drive reads one position at a time, so the scenario tests check
+the logic with injected faults (R21).
 
 ## R15. Sector places across passes
 
@@ -334,14 +339,29 @@ the final pass's data. Block 0 is Casso's boot block, which prints a message.
 
 **Decision**: On tracks 0, 1, 2, 16, 17, 32, 33, and 34, read at offsets −2,
 −1, 0, +1, and +2 quarter steps, from each direction, 4 revolutions each. At
-±2, count address fields by track number. Centering is the difference between
-the share read from the lower track at +2 and the share read from the higher
-track at −2. `QuarterTrackScan`'s strength measure is reused for the chart.
+±2, count address fields by track number. At each edge of a track, add the
+neighbor's shares of the reads at 1 and 2 quarter steps, with the fields
+missing from a full read counted half to each track. A centered head has a
+total of a half, and each quarter step of offset adds or removes one. Track 0's
+outside edge and track 34's inside edge have no neighbor and don't count.
+The chart has the same estimate for each test track and direction.
 
 **Rationale**: On a healthy drive both quarter-step reads return all 16
 sectors, so they don't separate a centered head from a slightly offset one.
 Halfway between tracks the two signals compete, and a small offset determines
 which one is read.
+
+**Measured 2026-12-21**: The owner's external Disk ][ on a disk it had just
+formatted, so its head is centered by definition. Every read at ±1 was full.
+Coming up, the reads at ±2 had almost no fields of either track. Coming down,
+they had the higher track's fields, all of them on tracks 0 to 2 and fewer
+toward track 34. The first version of the estimate took the share as linear
+across a whole track and discarded reads with few fields, and reported 0.35 of
+a track off center, in red. With the version above, the head is 0.14 of a
+quarter step off center and 0.28 between directions.
+
+**Open**: The limits (0.5 and 1.0 quarter steps) need a run on a commercial
+disk (T119).
 
 ## R19. Verified drives
 

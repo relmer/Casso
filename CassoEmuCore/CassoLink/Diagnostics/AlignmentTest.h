@@ -47,10 +47,12 @@ struct AlignTrack
 {
     static constexpr size_t  kOffsetCount = 5;
 
-    int                                  track     = 0;
-    bool                                 isTested  = false;
-    std::array<AlignRead, kOffsetCount>  fromBelow {};
-    std::array<AlignRead, kOffsetCount>  fromAbove {};
+    using Reads = std::array<AlignRead, kOffsetCount>;
+
+    int    track     = 0;
+    bool   isTested  = false;
+    Reads  fromBelow {};
+    Reads  fromAbove {};
 };
 
 
@@ -153,16 +155,16 @@ struct AlignmentResult
 //  other fields, and prologues; 0xFF in all 5 is a read not made.
 //  CMDSTALIGNR is a track and its 50 bytes, or kEndTrack and one read.
 //
-//  The centering estimate comes from the reads halfway between two tracks.
-//  At 2 quarter steps above a track, the share of fields read from the
-//  track itself, the lower of the two, falls as the head sits higher; at 2
-//  quarter steps below it, the share read from the track, now the higher of
-//  the two, rises. A centered head reads each half the time. Taking the
-//  share as linear in the head's offset, from 1 on one track to 0 on the
-//  other, the offset from one read is 4 (0.5 - share) quarter steps above
-//  a track and 4 (share - 0.5) below one, and the estimate is their mean.
+//  The centering estimate is where the reads change from a track to its
+//  neighbor. A real head reads only the track at a quarter step from it, and
+//  changes to the neighbor within about a quarter step of halfway, where a
+//  centered head reads few fields of either. So at each edge of a track the
+//  neighbor's shares of the reads at 1 and 2 quarter steps are added: a half
+//  for a centered head, and one more for each quarter step toward that
+//  neighbor.
 //
-//  The thresholds are provisional until the test runs on real drives.
+//  The thresholds are provisional until the test runs on a disk from another
+//  drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -185,7 +187,11 @@ public:
     static constexpr Byte    kNotRead           = 0xFF;
     static constexpr size_t  kAtTrack           = 2;
     static constexpr size_t  kBelowHalfway      = 0;
+    static constexpr size_t  kBelowQuarter      = 1;
+    static constexpr size_t  kAboveQuarter      = 3;
     static constexpr size_t  kAboveHalfway      = 4;
+    static constexpr int     kSectorsPerTrack   = 16;
+    static constexpr int     kFullFields        = kRevolutions * kSectorsPerTrack;
 
     static constexpr std::array<int, kTrackCount>  kTestTracks = { 0, 1, 2, 16, 17, 32, 33, 34 };
 
@@ -194,11 +200,6 @@ public:
     //  stops at a track with fewer (ALUSE in StepTest.s).
     static constexpr int     kMinUsableFields   = 16;
 
-    //  A read halfway between two tracks counts toward the estimate when it
-    //  has this many fields of the two. Provisional, until the test runs on
-    //  real drives.
-    static constexpr int     kMinHalfwayFields  = 8;
-
     //  The head is centered within this many quarter steps, and off center
     //  in red from the second limit. Provisional, until the test runs on
     //  real drives.
@@ -206,8 +207,8 @@ public:
     static constexpr double  kOffCenterRedLimit = 1.0;
 
     //  The offsets from the two directions are green within this many
-    //  quarter steps of each other, and red from the second limit. Provisional, until the test runs on
-    //  real drives.
+    //  quarter steps of each other, and red from the second limit.
+    //  Provisional, until the test runs on real drives.
     static constexpr double  kRepeatLimit       = 0.5;
     static constexpr double  kRepeatRedLimit    = 1.0;
 
@@ -232,11 +233,10 @@ public:
     static bool        IsUsable            (const AlignmentRun & run);
     static bool        TryGetCentering     (const AlignmentRun & run, double & outQuarterSteps);
     static bool        TryGetRepeatability (const AlignmentRun & run, double & outQuarterSteps);
-    static bool        TryGetOffset        (const AlignRead & read, size_t offset, double & outQuarterSteps);
+    static bool        TryGetTrackOffset   (const AlignTrack & track, bool isFromBelow, double & outQuarterSteps);
     static AlignLevel  GetTrackZeroLevel   (const AlignmentRun & run);
     static AlignLevel  GetWorstLevel       (const AlignmentResult & result);
     static int         GetGoodFields       (const AlignRead & read);
-    static float       GetStrength         (const AlignRead & read);
 
     static std::string  GetFindingText  (const AlignFinding & finding);
     static std::string  GetUnusableText ();
@@ -247,8 +247,22 @@ private:
     static constexpr size_t  kOffsetSlot   = 2;
     static constexpr size_t  kOffsetDrive  = 3;
 
-    static AlignRead   ReadRead  (std::span<const Byte> bytes);
-    static void        ReadTrack (std::span<const Byte> bytes, AlignTrack & outTrack);
-    static void        WriteRead (const AlignRead & read, std::vector<Byte> & ioResults, size_t at);
-    static AlignLevel  GetLevel  (double quarterSteps, double limit, double redLimit);
+    using AlignReads = AlignTrack::Reads;
+
+    //  The offsets at the lower and upper edges of one or more tracks.
+    struct EdgeSums
+    {
+        double  sums[2]   = {};
+        int     counts[2] = {};
+    };
+
+    static AlignRead   ReadRead              (std::span<const Byte> bytes);
+    static void        ReadTrack             (std::span<const Byte> bytes, AlignTrack & outTrack);
+    static void        WriteRead             (const AlignRead & read, std::vector<Byte> & ioResults, size_t at);
+    static AlignLevel  GetLevel              (double quarterSteps, double limit, double redLimit);
+    static double      GetNeighborShare      (int neighborFields, int trackFields);
+    static bool        TryGetEdgeOffset      (const AlignTrack & track, const AlignReads & reads, bool isUpperEdge, double & outQuarterSteps);
+    static bool        TryJoinEdges          (const EdgeSums & edges, double & outQuarterSteps);
+    static void        AddEdges              (const AlignTrack & track, bool isFromBelow, EdgeSums & ioEdges);
+    static bool        TryGetDirectionOffset (const AlignmentRun & run, bool isFromBelow, double & outQuarterSteps);
 };

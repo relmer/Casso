@@ -80,8 +80,39 @@ void DriveCellTips::PaintSelection (IDxuiPainter & painter, const IDxuiTheme & t
     {
         cell = m_cells.GetTipRect (m_selectedCol, m_selectedRow);
 
-        painter.OutlineRect ((float) cell.left, (float) cell.top, (float) (cell.right - cell.left), (float) (cell.bottom - cell.top),
-                             m_scaler.ToPxf (kSelectionDip), theme.FocusRing());
+        painter.OutlineRoundedRect ((float) cell.left, (float) cell.top, (float) (cell.right - cell.left), (float) (cell.bottom - cell.top),
+                                    m_scaler.ToPxf (kSelectionRadiusDip), m_scaler.ToPxf (kSelectionDip), theme.FocusRing());
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveCellTips::PaintFramedCell
+//
+//  A rounded cell with a frame `linePx` wide. The frame is a fill with the
+//  cell's fill inside it, because an outline drawn over a fill covers the
+//  corners twice and makes them square.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DriveCellTips::PaintFramedCell (IDxuiPainter & painter, const RECT & cell, float radiusPx, float linePx, uint32_t frame, uint32_t fill)
+{
+    float  x      = (float) cell.left;
+    float  y      = (float) cell.top;
+    float  width  = (float) (cell.right - cell.left);
+    float  height = (float) (cell.bottom - cell.top);
+
+
+
+    painter.FillRoundedRect (x, y, width, height, radiusPx, frame);
+
+    if (fill != frame)
+    {
+        painter.FillRoundedRect (x + linePx, y + linePx, width - 2.0f * linePx, height - 2.0f * linePx, (std::max) (radiusPx - linePx, 0.0f), fill);
     }
 }
 

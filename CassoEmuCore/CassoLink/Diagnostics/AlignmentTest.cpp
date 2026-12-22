@@ -2,7 +2,6 @@
 
 #include "CassoLink/Diagnostics/AlignmentTest.h"
 #include "CassoLink/Diagnostics/DiagnosticReport.h"
-#include "CassoLink/Diagnostics/QuarterTrackScan.h"
 
 
 
@@ -262,29 +261,23 @@ int AlignmentTest::GetGoodFields (const AlignRead & read)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AlignmentTest::GetStrength
+//  AlignmentTest::GetNeighborShare
 //
-//  QuarterTrackScan's strength measure for one revolution of the read: its
-//  prologues and good fields over the revolutions read. The read doesn't
-//  count valid nibbles, so a read with any prologue counts as full of them.
+//  The share of a full read that comes from a track's neighbor, from 0 to 1.
+//  Where the two tracks are equally strong, a head reads few fields of
+//  either, so the fields missing from a full read count half to each.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-float AlignmentTest::GetStrength (const AlignRead & read)
+double AlignmentTest::GetNeighborShare (int neighborFields, int trackFields)
 {
-    bool  hasSync = read.prologues > 0;
+    constexpr double  kEvenShare = 0.5;
+    int               missing    = std::max (kFullFields - neighborFields - trackFields, 0);
+    int               total      = neighborFields + trackFields + missing;
 
 
 
-    if (!read.isMade)
-    {
-        return 0.0f;
-    }
-
-    return QuarterTrackScan::ComputeStrength (hasSync ? QuarterTrackScan::kFullNibbleUnits : 0,
-                                              read.prologues / kRevolutions,
-                                              GetGoodFields (read) / kRevolutions,
-                                              !hasSync);
+    return (neighborFields + kEvenShare * missing) / total;
 }
 
 
@@ -293,34 +286,39 @@ float AlignmentTest::GetStrength (const AlignRead & read)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AlignmentTest::TryGetOffset
+//  AlignmentTest::TryGetEdgeOffset
 //
-//  The head's offset in quarter steps from one read halfway between two
-//  tracks: kAboveHalfway, between the test track and the next, or
-//  kBelowHalfway, between the one before and the test track. The share of
-//  the lower of the two is taken as linear in the offset, 1 a half track
-//  below the read and 0 a half track above it. False for a read not made
-//  or with fewer than kMinHalfwayFields fields of the two tracks.
+//  The head's offset in quarter steps at one edge of a track, from the reads
+//  a quarter step and two quarter steps past it in one direction. A centered
+//  head has the change to the neighbor at two quarter steps, a total share
+//  of kCenteredShare. Positive is toward the higher tracks. False for an
+//  edge with no neighbor, the outside of the first track and the inside of
+//  the last one, and for reads not made.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AlignmentTest::TryGetOffset (const AlignRead & read, size_t offset, double & outQuarterSteps)
+bool AlignmentTest::TryGetEdgeOffset (const AlignTrack & track, const AlignReads & reads, bool isUpperEdge, double & outQuarterSteps)
 {
-    constexpr double  kEvenShare = 0.5;
-    int               lower      = (offset == kAboveHalfway) ? read.trackFields  : read.lowerFields;
-    int               higher     = (offset == kAboveHalfway) ? read.higherFields : read.trackFields;
-    int               total      = lower + higher;
-    double            lowerShare = 0.0;
+    constexpr double   kCenteredShare = 0.5;
+    const AlignRead  & nearRead       = reads[isUpperEdge ? kAboveQuarter : kBelowQuarter];
+    const AlignRead  & farRead        = reads[isUpperEdge ? kAboveHalfway : kBelowHalfway];
+    int                lastEdge       = isUpperEdge ? kTestTracks.back() : kTestTracks.front();
+    bool               hasEdge        = track.isTested && track.track != lastEdge && nearRead.isMade && farRead.isMade;
+    double             share          = 0.0;
 
 
 
-    if (!read.isMade || total < kMinHalfwayFields)
+    if (!hasEdge)
     {
         return false;
     }
 
-    lowerShare      = (double) lower / (double) total;
-    outQuarterSteps = kPositionsPerTrack * (kEvenShare - lowerShare);
+    for (const AlignRead * read : { &nearRead, &farRead })
+    {
+        share += GetNeighborShare (isUpperEdge ? read->higherFields : read->lowerFields, read->trackFields);
+    }
+
+    outQuarterSteps = isUpperEdge ? share - kCenteredShare : kCenteredShare - share;
 
     return true;
 }
@@ -331,40 +329,138 @@ bool AlignmentTest::TryGetOffset (const AlignRead & read, size_t offset, double 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  AlignmentTest::TryGetCentering
+//  AlignmentTest::TryJoinEdges
 //
-//  The mean offset of every read halfway between two tracks, from both
-//  directions, on every tested track. Positive is toward the higher
-//  tracks. False when no read has enough fields for an offset.
+//  The head's offset from the edges on the two sides of the tracks. The
+//  reads go two quarter steps from a track, so the edge the head is away
+//  from measures half a quarter step at most. Past that, the other edge is
+//  the offset; within it, the offset is the mean of the two. False when
+//  neither edge has a read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool AlignmentTest::TryGetCentering (const AlignmentRun & run, double & outQuarterSteps)
+bool AlignmentTest::TryJoinEdges (const EdgeSums & edges, double & outQuarterSteps)
 {
-    double  sum    = 0.0;
-    int     count  = 0;
+    constexpr double  kTwoEdgeLimit = 0.5;
+    double            lower         = (edges.counts[0] > 0) ? edges.sums[0] / edges.counts[0] : 0.0;
+    double            upper         = (edges.counts[1] > 0) ? edges.sums[1] / edges.counts[1] : 0.0;
+    bool              hasBoth       = edges.counts[0] > 0 && edges.counts[1] > 0;
+
+
+
+    outQuarterSteps = (std::fabs (lower) > std::fabs (upper)) ? lower : upper;
+
+    if (hasBoth && std::fabs (outQuarterSteps) <= kTwoEdgeLimit)
+    {
+        outQuarterSteps = (lower + upper) / 2;
+    }
+
+    return edges.counts[0] > 0 || edges.counts[1] > 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AlignmentTest::AddEdges
+//
+//  A track's two edges in one direction, the lower one first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AlignmentTest::AddEdges (const AlignTrack & track, bool isFromBelow, EdgeSums & ioEdges)
+{
     double  offset = 0.0;
+
+
+
+    for (size_t edge = 0; edge < std::size (ioEdges.sums); edge++)
+    {
+        if (TryGetEdgeOffset (track, isFromBelow ? track.fromBelow : track.fromAbove, edge != 0, offset))
+        {
+            ioEdges.sums[edge] += offset;
+            ioEdges.counts[edge]++;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AlignmentTest::TryGetTrackOffset
+//
+//  The head's offset in quarter steps at one track, after the arm came up
+//  to it from below or down from above.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AlignmentTest::TryGetTrackOffset (const AlignTrack & track, bool isFromBelow, double & outQuarterSteps)
+{
+    EdgeSums  edges;
+
+
+
+    AddEdges (track, isFromBelow, edges);
+
+    return TryJoinEdges (edges, outQuarterSteps);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AlignmentTest::TryGetDirectionOffset
+//
+//  The head's offset in quarter steps after the arm moves in one direction,
+//  from every edge of every tested track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AlignmentTest::TryGetDirectionOffset (const AlignmentRun & run, bool isFromBelow, double & outQuarterSteps)
+{
+    EdgeSums  edges;
 
 
 
     for (const AlignTrack & track : run.tracks)
     {
-        for (size_t at : { kBelowHalfway, kAboveHalfway })
-        {
-            for (const AlignRead * read : { &track.fromBelow[at], &track.fromAbove[at] })
-            {
-                if (track.isTested && TryGetOffset (*read, at, offset))
-                {
-                    sum += offset;
-                    count++;
-                }
-            }
-        }
+        AddEdges (track, isFromBelow, edges);
     }
 
-    outQuarterSteps = (count > 0) ? sum / count : 0.0;
+    return TryJoinEdges (edges, outQuarterSteps);
+}
 
-    return count > 0;
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AlignmentTest::TryGetCentering
+//
+//  The mean of the offsets from the two directions. Positive is toward the
+//  higher tracks. False unless both directions have reads.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool AlignmentTest::TryGetCentering (const AlignmentRun & run, double & outQuarterSteps)
+{
+    double  below      = 0.0;
+    double  above      = 0.0;
+    bool    isMeasured = TryGetDirectionOffset (run, true, below) && TryGetDirectionOffset (run, false, above);
+
+
+
+    outQuarterSteps = isMeasured ? (below + above) / 2 : 0.0;
+
+    return isMeasured;
 }
 
 
@@ -375,36 +471,22 @@ bool AlignmentTest::TryGetCentering (const AlignmentRun & run, double & outQuart
 //
 //  AlignmentTest::TryGetRepeatability
 //
-//  The mean difference, in quarter steps, between the offset from below and
-//  the offset from above at each halfway read where both have one. False
-//  with no such pair.
+//  The difference, in quarter steps, between the offsets from the two
+//  directions. False unless both have reads.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool AlignmentTest::TryGetRepeatability (const AlignmentRun & run, double & outQuarterSteps)
 {
-    double  sum   = 0.0;
-    int     count = 0;
-    double  below = 0.0;
-    double  above = 0.0;
+    double  below      = 0.0;
+    double  above      = 0.0;
+    bool    isMeasured = TryGetDirectionOffset (run, true, below) && TryGetDirectionOffset (run, false, above);
 
 
 
-    for (const AlignTrack & track : run.tracks)
-    {
-        for (size_t at : { kBelowHalfway, kAboveHalfway })
-        {
-            if (track.isTested && TryGetOffset (track.fromBelow[at], at, below) && TryGetOffset (track.fromAbove[at], at, above))
-            {
-                sum += std::fabs (below - above);
-                count++;
-            }
-        }
-    }
+    outQuarterSteps = isMeasured ? std::fabs (below - above) : 0.0;
 
-    outQuarterSteps = (count > 0) ? sum / count : 0.0;
-
-    return count > 0;
+    return isMeasured;
 }
 
 
@@ -424,10 +506,8 @@ bool AlignmentTest::TryGetRepeatability (const AlignmentRun & run, double & outQ
 
 AlignLevel AlignmentTest::GetTrackZeroLevel (const AlignmentRun & run)
 {
-    constexpr int       kSectors   = 16;
-    const AlignTrack  * zero       = nullptr;
-    AlignLevel          level      = AlignLevel::Green;
-    double              fullFields = (double) (kRevolutions * kSectors);
+    const AlignTrack  * zero  = nullptr;
+    AlignLevel          level = AlignLevel::Green;
 
 
 
@@ -455,7 +535,7 @@ AlignLevel AlignmentTest::GetTrackZeroLevel (const AlignmentRun & run)
             return AlignLevel::Red;
         }
 
-        if (read->trackFields < kTrackZeroShare * fullFields)
+        if (read->trackFields < kTrackZeroShare * kFullFields)
         {
             level = AlignLevel::Yellow;
         }
@@ -608,15 +688,14 @@ AlignLevel AlignmentTest::GetWorstLevel (const AlignmentResult & result)
 //
 //  AlignmentTest::GetFindingText
 //
-//  One status line. An offset is given in tracks, a quarter step being a
-//  quarter of a track.
+//  One status line. An offset is in quarter tracks, the arm's finest step.
+//  Track 0 is the outermost, so the higher tracks are toward the hub.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
 {
-    double        tracks    = std::fabs (finding.quarterSteps) / kPositionsPerTrack;
-    const char  * direction = (finding.quarterSteps > 0) ? "higher" : "lower";
+    const char  * direction = (finding.quarterSteps > 0) ? "hub" : "edge";
 
 
 
@@ -628,7 +707,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
                 return "Head centering can't be measured on this disk";
             }
 
-            return (finding.level == AlignLevel::Green) ? std::string ("Head is centered") : std::format ("Head is off center by about {:.2f} of a track, toward the {} tracks", tracks, direction);
+            return (finding.level == AlignLevel::Green) ? std::string ("Head is centered") : std::format ("Head is off center by about {:+.1f} quarter tracks, toward the {}", finding.quarterSteps, direction);
 
         case AlignFindingKind::Repeatability:
             if (!finding.isMeasured)
@@ -636,7 +715,7 @@ std::string AlignmentTest::GetFindingText (const AlignFinding & finding)
                 return "Stepper repeatability can't be measured on this disk";
             }
 
-            return (finding.level == AlignLevel::Green) ? std::string ("Stepper lands the same from both directions") : std::format ("Stepper lands about {:.2f} of a track differently going up than going down", tracks);
+            return (finding.level == AlignLevel::Green) ? std::string ("Stepper lands the same from both directions") : std::format ("Stepper lands about {:.1f} quarter tracks differently moving in than moving out", finding.quarterSteps);
 
         case AlignFindingKind::TrackZero:
             switch (finding.level)

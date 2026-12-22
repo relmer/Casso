@@ -344,6 +344,33 @@ public:
     }
 
 
+    TEST_METHOD (Focus_AsATestRuns_StaysInItsSection)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        Assert::IsTrue (model.GetFocusStop (Stop::Start) == Stop::Start, L"an enabled button has the focus until it changes");
+        Assert::IsTrue (model.GetFocusStop (Stop::Count) == Stop::Count, L"no focus");
+
+        model.Start();
+        model.AddReading (0, 300.0);
+        Assert::IsTrue (model.GetFocusStop (Stop::Start)  == Stop::Stop, L"a test started, so Start is disabled");
+        Assert::IsTrue (model.GetFocusStop (Stop::Passes) == Stop::Stop, L"a control of another section is disabled while a test runs");
+
+        model.RequestStop();
+        Assert::IsTrue (model.GetFocusStop (Stop::Stop) == Stop::Stop, L"stopping: Start isn't enabled yet");
+
+        model.Finish (S_OK, MakeStatus (0));
+        Assert::IsTrue (model.GetFocusStop (Stop::Stop) == Stop::Start, L"ended, and the focus doesn't go to the chart or another section");
+
+        model.StartVerify();
+        Assert::IsTrue (model.GetFocusStop (Stop::Verify)     == Stop::VerifyStop);
+        Assert::IsTrue (model.GetFocusStop (Stop::SpeedChart) == Stop::SpeedChart, L"the chart has its readings");
+    }
+
+
     TEST_METHOD (Tab_Running_GoesToStopAndTheHeatMap)
     {
         DriveTestPageModel  model = MakeRunning();
@@ -1415,13 +1442,27 @@ public:
 
     TEST_METHOD (Alignment_AnOffCenterRun_HasANonGreenCenteringLine)
     {
-        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 3.0, 3.0);
+        DriveTestPageModel  model = DriveRunFixtures::MakeAlignment (DriveRunFixtures::End::Complete, 2.0, 2.0);
         auto                lines = model.GetAlignmentLines();
 
 
 
         Assert::IsTrue (lines[0].level != AlignLevel::Green);
         Assert::IsTrue (lines[0].text.find (L"off center") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (Alignment_WithNoDisk_HasAMessageForAnUnformattedDiskToo)
+    {
+        DriveTestPageModel  model;
+
+
+
+        model.SetDriveMap (kBothDrives);
+        model.StartAlignment();
+        model.Finish (S_OK, MakeStatus (CassoLinkHost::kErrorNotFound, 0));
+
+        Assert::AreEqual (std::wstring (L"No disk in the drive, or the disk is unformatted."), model.GetFailureText());
     }
 
 

@@ -6,7 +6,7 @@
 #include "CassoExplorer/Window/DriveTestFormPane.h"
 #include "CassoExplorer/Window/DriveTestServices.h"
 
-class DriveAlignmentCharts;
+class DriveAlignmentChart;
 class DriveSpeedGauge;
 class DriveStepperMap;
 class DriveVerifyGrid;
@@ -78,7 +78,7 @@ private:
         DxuiLabel        * summary     = nullptr;
         DxuiLabel        * failures    = nullptr;
 
-        DriveAlignmentCharts  * charts    = nullptr;
+        DriveAlignmentChart   * alignment = nullptr;
         AlignDots               lineDots  = {};
         AlignLabels             lineWords = {};
         AlignLabels             lineTexts = {};

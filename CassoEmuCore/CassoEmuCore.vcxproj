@@ -656,7 +656,7 @@
     <ClCompile Include="CassoExplorer\Window\DriveCellTips.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveTipCharts.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveStepperMap.cpp" />
-    <ClCompile Include="CassoExplorer\Window\DriveAlignmentCharts.cpp" />
+    <ClCompile Include="CassoExplorer\Window\DriveAlignmentChart.cpp" />
     <ClCompile Include="CassoExplorer\Window\DriveVerifyGrid.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveTestPageModel.cpp" />
     <ClCompile Include="CassoExplorer\Model\DriveSpeedFeed.cpp" />
@@ -2162,7 +2162,7 @@
     <ClInclude Include="CassoExplorer\Window\DriveCellTips.h" />
     <ClInclude Include="CassoExplorer\Window\DriveTipCharts.h" />
     <ClInclude Include="CassoExplorer\Window\DriveStepperMap.h" />
-    <ClInclude Include="CassoExplorer\Window\DriveAlignmentCharts.h" />
+    <ClInclude Include="CassoExplorer\Window\DriveAlignmentChart.h" />
     <ClInclude Include="CassoExplorer\Window\DriveVerifyGrid.h" />
     <ClInclude Include="CassoExplorer\Model\DriveTestPageModel.h" />
     <ClInclude Include="CassoExplorer\Model\DriveSpeedFeed.h" />

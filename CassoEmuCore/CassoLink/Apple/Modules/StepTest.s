@@ -834,12 +834,15 @@ sedone: lda p_Q7L,x             ; read mode
 ; track's place in altrks and sent as a CMDSTALIGNR of the track and the 50
 ; bytes. Cancel is taken between tracks.
 ;
-; A track whose read at its position from below has fewer than ALUSE fields
-; of the track ends the test with status 4, as does no nibble from the drive
-; at track 0: the disk can't be used. After the last track, the arm returns
-; to track 0 and reads it again, stored at ALREREAD and sent as a
-; CMDSTALIGNR of ALEND and its 5 bytes. The arm ends at the half track
-; nearest it, with its phases off (stpark).
+; Track 0 without a nibble, or without a prologue in its read at its
+; position from below, ends the test with status 4: an empty drive can
+; return noise, which is no different here from an unformatted disk. Any
+; other track with fewer than ALUSE of its fields in that read is stored and
+; sent without its reads from above, and ends the test with status 1: the
+; disk can't be used, and the PC finds that from the track's reads. After
+; the last track, the arm returns to track 0 and reads it again, stored at
+; ALREREAD and sent as a CMDSTALIGNR of ALEND and its 5 bytes. The arm ends
+; at the half track nearest it, with its phases off (stpark).
 stalign: lda #STALIGNID
         jsr dtbegin
         jsr p_motoron
@@ -894,7 +897,13 @@ agup:   jsr alat
         lda alres+ALUSEAT       ; the track's fields at its position, from below
         cmp #ALUSE
         bcs aguse
+        lda alix                ; track 0 without a prologue has no disk, or an unformatted one
+        ora alres+ALUSEAT+3
+        bne agbad
         lda #DTNODISK
+        jmp stend
+agbad:  jsr altrack
+        lda #DTOK
         jmp stend
 aguse:  lda alctr               ; from above
         clc
@@ -910,12 +919,7 @@ agabove: jsr stgo
 agdown: jsr alat
         dec aloff
         bpl agdown
-        lda #ALTRKLEN
-        sta sreclen
-        lda alix
-        jsr stplace
-        lda altrk
-        jsr alsend
+        jsr altrack
         jsr stdone
         jsr dtpoll
         bcc agnext
@@ -976,6 +980,14 @@ alput:  lda allo
         lda alpro
         sta alres+4,y
         rts
+
+; altrack: the track's reads, alres, stored in the track's place and sent.
+altrack: lda #ALTRKLEN
+        sta sreclen
+        lda alix
+        jsr stplace
+        lda altrk
+        jmp alsend
 
 ; alsend: sreclen bytes of alres stored at stp and sent as CMDSTALIGNR,
 ; after the track in A.

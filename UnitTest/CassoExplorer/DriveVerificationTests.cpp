@@ -31,7 +31,7 @@ public:
     static constexpr const char *  kT1 = "2026-12-10T10:00:00Z";
     static constexpr const char *  kT2 = "2026-12-11T10:00:00Z";
     static constexpr const char *  kT3 = "2026-12-12T10:00:00Z";
-    static constexpr double        kOffCenterQuarterSteps = 3.0;
+    static constexpr double        kOffCenterQuarterSteps = 2.0;
 
 
     static DiagnosticRun  MakeRun (const DriveTestPageModel & model, DriveTestKind kind, const char * timestamp)

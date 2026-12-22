@@ -104,7 +104,7 @@ public:
     static constexpr size_t              kVolumeDigits    = 3;
 
     enum class Stop { DrivePicker, Start, Stop, SpeedChart, Passes, Pattern, NeighborCheck, VerifyLeave, VerifyVolume, Verify, VerifyStop, VerifyGrid,
-                      StepperLeave, StepperVolume, StepperStart, StepperStop, StepperMap, AlignStart, AlignStop, AlignCharts, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
+                      StepperLeave, StepperVolume, StepperStart, StepperStop, StepperMap, AlignStart, AlignStop, AlignChart, Scan, ScanStop, HeatMap, CaptureTrack, CaptureQuarter, Capture,
                       CaptureSave, Count };
 
     //  "Leave the disk formatted as" of the verify or the stepper test: the
@@ -205,6 +205,9 @@ public:
     //  How the last run ended, and for a failed run the text that says why.
     DiagnosticStatus      GetEndStatus   () const { return m_endStatus; }
     const std::wstring  & GetFailureText () const { return m_failure; }
+
+    //  The failure of a test that found no disk.
+    static std::wstring  GetNoDiskText (DriveTestKind kind);
 
     //  StartVerify sets every sector to not tested; each track's results
     //  move Loading module to Running, set the track's latest results, and
@@ -402,6 +405,11 @@ public:
     Stop  GetTabStop      (Stop focused, bool backward) const;
     Stop  GetEntryStop    (bool forward) const;
     bool  IsStopAvailable (Stop stop) const;
+
+    //  Where the focus on `focused` goes after a change: to the running
+    //  test's Stop button as a test starts, and to that test's Start button
+    //  as it ends, so the page doesn't scroll to another section.
+    Stop  GetFocusStop    (Stop focused) const;
     void  SetState        (DriveTestState state);
 
     //  Whether the scan section and the drive picker are stops. Both are

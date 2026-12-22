@@ -25,14 +25,15 @@ public:
 
 
     //  A read at `head` quarter steps from the track's center: every field
-    //  from the track within a quarter step, and beyond it, the share of the
-    //  nearer neighbor rising linearly to all of it a whole track away.
+    //  from the track up to 1.5 quarter steps away, every field from the
+    //  neighbor past 2.5, and between them the neighbor's share rising
+    //  linearly, as a real head changes between tracks close to halfway.
     static AlignRead  MakeRead (double head)
     {
-        AlignRead  read;
-        double     distance = std::fabs (head);
-        double     share    = std::clamp (distance / AlignmentTest::kPositionsPerTrack, 0.0, 1.0);
-        int        away     = (int) std::lround (share * kFullFields);
+        constexpr double  kChangeStart = 1.5;
+        AlignRead         read;
+        double            share        = std::clamp (std::fabs (head) - kChangeStart, 0.0, 1.0);
+        int               away         = (int) std::lround (share * kFullFields);
 
 
 

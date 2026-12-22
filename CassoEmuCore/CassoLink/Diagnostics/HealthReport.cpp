@@ -53,10 +53,10 @@ static constexpr const char  * s_kpszStyle =
     ".cross { stroke: #ffffff; stroke-width: 2; }\n"
     ".notrun { fill: #e4e4e4; }\n"
     ".warn { fill: #e8a317; }\n"
-    ".below { fill: none; stroke: #1f3a5f; stroke-width: 1.5; }\n"
-    ".above { fill: none; stroke: #b36b00; stroke-width: 1.5; }\n"
-    ".pbelow { fill: #1f3a5f; }\n"
-    ".pabove { fill: #b36b00; }\n"
+    ".bandbad { fill: #fde7e5; }\n"
+    ".bandwarn { fill: #fff1c2; }\n"
+    ".movein { fill: #1b1b1b; }\n"
+    ".moveout { fill: none; stroke: #1b1b1b; stroke-width: 1.5; }\n"
     "footer { margin-top: 32px; font-size: 12px; border-top: 1px solid #c9c9c9; padding-top: 8px; }\n"
     "@media print { main { max-width: none; padding: 0; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }\n";
 
@@ -902,7 +902,7 @@ void HealthReport::AppendStepperMap (std::string & out, const StepperRun & run)
 //  HealthReport::AppendAlignment
 //
 //  A line for each finding with its health, and a chart for each test track.
-//  A disk the test can't use has that one line, and no charts.
+//  A disk the test can't use has that one line, and no chart.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -942,13 +942,10 @@ void HealthReport::AppendAlignment (std::string & out, const Latest & latest)
 
     out += "</table>\n";
 
-    for (size_t index = 0; index < AlignmentTest::kTrackCount; index++)
-    {
-        AppendAlignmentChart (out, run, index);
-    }
+    AppendAlignmentChart (out, run);
 
-    out += "<p class=\"note\">Each chart is one track. The positions run from half a track below the track to half a track above it, "
-           "and the height is the strength of the read, from 0 to 1. Blue is the reads after the arm came up to a position, and orange after it came down.</p>\n";
+    out += "<p class=\"note\">Each row is a track. A mark is the head's position error there, in quarter tracks: 0 is centered, negative is toward the edge of the disk, "
+           "and positive is toward the hub. A dot is after the arm moved toward the hub, and a ring is after it moved toward the edge.</p>\n";
 
 Error:
     return;
@@ -962,63 +959,68 @@ Error:
 //
 //  HealthReport::AppendAlignmentChart
 //
-//  The two lines of one test track. A read not made is a gap.
+//  The head's position error at each test track, over bands for the limits
+//  of the centering finding. An error past the range is at the chart's edge,
+//  and a track not read has no mark.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HealthReport::AppendAlignmentChart (std::string & out, const AlignmentRun & run, size_t index)
+void HealthReport::AppendAlignmentChart (std::string & out, const AlignmentRun & run)
 {
-    static const std::array<const char *, AlignTrack::kOffsetCount>  kLabels = { "-1/2", "-1/4", "0", "+1/4", "+1/2" };
-    double       plotW   = (double) (kAlignWidth - kAlignLeft - kAlignRight);
-    double       plotH   = (double) (kAlignHeight - kAlignTop - kAlignBottom);
-    double       stepW   = plotW / (double) (AlignTrack::kOffsetCount - 1);
-    double       px      = 0.0;
-    double       py      = 0.0;
-    std::string  path;
-    bool         isBreak = true;
-    bool         hasRun  = index < run.tracks.size();
-
-
-
-    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Read strength of track {}\">\n",
-                        kAlignWidth, kAlignHeight, kAlignWidth, kAlignHeight, AlignmentTest::kTestTracks[index]);
-    out += std::format ("<title>Read strength of track {}</title>\n", AlignmentTest::kTestTracks[index]);
-    out += std::format ("<text x=\"{}\" y=\"12\">Track {}</text>\n", kAlignLeft, AlignmentTest::kTestTracks[index]);
-    out += std::format ("<rect class=\"axis\" fill=\"none\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>\n", kAlignLeft, kAlignTop, plotW, plotH);
-    out += std::format ("<text x=\"2\" y=\"{}\">1</text>\n<text x=\"2\" y=\"{}\">0</text>\n", kAlignTop + kLabelInset * 3, kAlignTop + (int) plotH);
-
-    for (size_t offset = 0; offset < AlignTrack::kOffsetCount; offset++)
+    struct Band
     {
-        out += std::format ("<text x=\"{}\" y=\"{}\">{}</text>\n", kAlignLeft + (int) ((double) offset * stepW) - kLabelInset * 2, kAlignHeight - kLabelInset, kLabels[offset]);
+        double        limit;
+        const char  * style;
+    };
+
+    constexpr Band  kBands[] =
+    {
+        { (double) kAlignRange,              "bandbad"  },
+        { AlignmentTest::kOffCenterRedLimit, "bandwarn" },
+        { AlignmentTest::kCenteredLimit,     "band"     },
+    };
+    double          center   = (kAlignLeft + kAlignWidth - kAlignRight) / 2.0;
+    double          stepW    = (kAlignWidth - kAlignLeft - kAlignRight) / (2.0 * kAlignRange);
+    int             bottom   = kAlignTop + (int) AlignmentTest::kTrackCount * kAlignRowHeight;
+    int             height   = bottom + kAlignBottom;
+    double          quarters = 0.0;
+    double          x        = 0.0;
+    int             y        = 0;
+
+
+
+    out += std::format ("<svg class=\"chart\" viewBox=\"0 0 {} {}\" width=\"{}\" height=\"{}\" role=\"img\" aria-label=\"Head position error by track\">\n",
+                        kAlignWidth, height, kAlignWidth, height);
+    out += "<title>Head position error by track</title>\n";
+
+    for (const Band & band : kBands)
+    {
+        out += std::format ("<rect class=\"{}\" x=\"{:.1f}\" y=\"{}\" width=\"{:.1f}\" height=\"{}\"/>\n",
+                            band.style, center - band.limit * stepW, kAlignTop, 2.0 * band.limit * stepW, bottom - kAlignTop);
     }
 
-    for (int pass = 0; pass < 2 && hasRun; pass++)
+    for (int quarter = -kAlignRange; quarter <= kAlignRange; quarter++)
     {
-        path.clear();
-        isBreak = true;
+        x    = center + quarter * stepW;
+        out += std::format ("<line class=\"{}\" x1=\"{:.1f}\" y1=\"{}\" x2=\"{:.1f}\" y2=\"{}\"/>\n", quarter == 0 ? "nominal" : "axis", x, kAlignTop, x, bottom);
+        out += std::format ("<text x=\"{:.1f}\" y=\"{}\" text-anchor=\"middle\">{}</text>\n", x, bottom + kAlignLabelStep, quarter == 0 ? std::string ("0") : std::format ("{:+}", quarter));
+    }
 
-        for (size_t offset = 0; offset < AlignTrack::kOffsetCount; offset++)
+    out += std::format ("<text x=\"{:.1f}\" y=\"{}\" text-anchor=\"middle\">Head position error, in quarter tracks</text>\n", center, bottom + 2 * kAlignLabelStep);
+
+    for (size_t index = 0; index < AlignmentTest::kTrackCount; index++)
+    {
+        y    = kAlignTop + (int) index * kAlignRowHeight + kAlignRowHeight / 2;
+        out += std::format ("<text x=\"0\" y=\"{}\">Track {}</text>\n", y + kLabelInset + 1, AlignmentTest::kTestTracks[index]);
+
+        for (bool isMovingIn : { true, false })
         {
-            const AlignRead  & read = (pass == 0) ? run.tracks[index].fromBelow[offset] : run.tracks[index].fromAbove[offset];
-
-
-
-            if (!read.isMade)
+            if (index < run.tracks.size() && AlignmentTest::TryGetTrackOffset (run.tracks[index], isMovingIn, quarters))
             {
-                isBreak = true;
-                continue;
+                x    = center + std::clamp (quarters, (double) -kAlignRange, (double) kAlignRange) * stepW;
+                out += std::format ("<circle class=\"{}\" cx=\"{:.1f}\" cy=\"{}\" r=\"{}\"/>\n", isMovingIn ? "movein" : "moveout", x, y, isMovingIn ? kAlignDotRadius : kAlignRingRadius);
             }
-
-            px    = (double) kAlignLeft + (double) offset * stepW;
-            py    = (double) kAlignTop + plotH - (double) AlignmentTest::GetStrength (read) * plotH;
-            path += std::format ("{}{:.1f} {:.1f} ", isBreak ? "M" : "L", px, py);
-
-            isBreak = false;
-
-            out += std::format ("<circle class=\"{}\" cx=\"{:.1f}\" cy=\"{:.1f}\" r=\"{}\"/>\n", pass == 0 ? "pbelow" : "pabove", px, py, kAlignPointRadius);
         }
-
-        out += std::format ("<path class=\"{}\" d=\"{}\"/>\n", pass == 0 ? "below" : "above", path);
     }
 
     out += "</svg>\n";

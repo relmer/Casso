@@ -32,14 +32,15 @@ public:
 
 
     //  A read at `head` quarter steps from the track's center: every field
-    //  from the track within a quarter step, and beyond it, the share of the
-    //  nearer neighbor rising linearly to all of it a whole track away.
+    //  from the track up to 1.5 quarter steps away, every field from the
+    //  neighbor past 2.5, and between them the neighbor's share rising
+    //  linearly, as a real head changes between tracks close to halfway.
     static AlignRead  MakeRead (double head)
     {
-        AlignRead  read;
-        double     distance = std::fabs (head);
-        double     share    = std::clamp (distance / AlignmentTest::kPositionsPerTrack, 0.0, 1.0);
-        int        away     = (int) std::lround (share * kFullFields);
+        constexpr double  kChangeStart = 1.5;
+        AlignRead         read;
+        double            share        = std::clamp (std::fabs (head) - kChangeStart, 0.0, 1.0);
+        int               away         = (int) std::lround (share * kFullFields);
 
 
 
@@ -130,7 +131,7 @@ public:
 
         Assert::AreEqual (1.0, centering.quarterSteps, kTolerance, L"the estimate");
         Assert::IsTrue (centering.level == AlignLevel::Red, L"red");
-        Assert::AreEqual (std::string ("Head is off center by about 0.25 of a track, toward the higher tracks"), AlignmentTest::GetFindingText (centering));
+        Assert::AreEqual (std::string ("Head is off center by about +1.0 quarter tracks, toward the hub"), AlignmentTest::GetFindingText (centering));
     }
 
 
@@ -147,7 +148,7 @@ public:
 
         Assert::AreEqual (-0.6, centering.quarterSteps, 0.05, L"the estimate");
         Assert::IsTrue (centering.level == AlignLevel::Yellow, L"yellow");
-        Assert::IsTrue (AlignmentTest::GetFindingText (centering).ends_with ("toward the lower tracks"), L"the direction");
+        Assert::IsTrue (AlignmentTest::GetFindingText (centering).ends_with ("toward the edge"), L"the direction");
     }
 
 
@@ -205,7 +206,7 @@ public:
     }
 
 
-    TEST_METHOD (HalfwayReadsWithoutFields_CantMeasureCentering)
+    TEST_METHOD (HalfwayReadsWithNoFields_AreACenteredHead)
     {
         AlignmentRun     run;
         AlignmentResult  result;
@@ -227,8 +228,98 @@ public:
 
         AlignmentTest::Evaluate (run, result);
 
-        Assert::IsFalse (GetFinding (result, AlignFindingKind::Centering).isMeasured, L"not measured");
-        Assert::IsTrue (GetFinding (result, AlignFindingKind::Centering).level == AlignLevel::Yellow, L"yellow");
+        Assert::IsTrue (GetFinding (result, AlignFindingKind::Centering).isMeasured, L"measured");
+        Assert::AreEqual (0.0, GetFinding (result, AlignFindingKind::Centering).quarterSteps, kTolerance, L"the two tracks are equally strong");
+        Assert::IsTrue (AlignmentTest::GetWorstLevel (result) == AlignLevel::Green, L"all green");
+    }
+
+
+    //  The halfway reads of a //c's external Disk ][ on a disk the same drive
+    //  had just formatted, so its head is centered on the tracks. Coming up
+    //  it read almost nothing halfway, and coming down it read the higher
+    //  track. The reads at the track and a quarter step from it were full.
+    TEST_METHOD (RealDrive_OnItsOwnDisk_IsCentered)
+    {
+        struct Halfway
+        {
+            int  belowUp;       // the track's fields 2 quarter steps below it, coming up
+            int  aboveUp;       // the higher track's fields 2 quarter steps above it, coming up
+            int  belowDown;
+            int  aboveDown;
+        };
+
+        constexpr std::array<Halfway, AlignmentTest::kTrackCount>  kReads =
+        {{
+            { 0, 0,  0, 64 },
+            { 0, 0, 64, 64 },
+            { 0, 0, 64, 64 },
+            { 0, 0, 41, 35 },
+            { 0, 0, 45, 23 },
+            { 0, 0, 22,  2 },
+            { 0, 0, 18,  0 },
+            { 0, 0,  0,  0 },
+        }};
+        AlignmentRun     run;
+        AlignmentResult  result;
+
+
+
+        MakeRun (0.0, 0.0, run);
+
+        for (size_t index = 0; index < run.tracks.size(); index++)
+        {
+            AlignTrack  & track = run.tracks[index];
+
+
+
+            for (AlignTrack::Reads * reads : { &track.fromBelow, &track.fromAbove })
+            {
+                bool         isUp  = reads == &track.fromBelow;
+                AlignRead  & below = (*reads)[AlignmentTest::kBelowHalfway];
+                AlignRead  & above = (*reads)[AlignmentTest::kAboveHalfway];
+
+
+
+                below.lowerFields  = 0;
+                below.trackFields  = isUp ? kReads[index].belowUp : kReads[index].belowDown;
+                above.trackFields  = 0;
+                above.higherFields = isUp ? kReads[index].aboveUp : kReads[index].aboveDown;
+            }
+        }
+
+        //  Track 34 was read half a track past the last track too, where
+        //  there is no neighbor to compare it with.
+        run.tracks.back().fromBelow[AlignmentTest::kAboveHalfway].trackFields = 60;
+        run.tracks.back().fromAbove[AlignmentTest::kAboveHalfway].trackFields = 10;
+
+        AlignmentTest::Evaluate (run, result);
+
+        Assert::AreEqual (0.14, GetFinding (result, AlignFindingKind::Centering).quarterSteps, kTolerance, L"the offset");
+        Assert::AreEqual (0.28, GetFinding (result, AlignFindingKind::Repeatability).quarterSteps, kTolerance, L"the difference between directions");
+        Assert::IsTrue (AlignmentTest::GetWorstLevel (result) == AlignLevel::Green, L"all green");
+    }
+
+
+    TEST_METHOD (TrackOffset_IsMeasuredForEachDirection_AndNotForATrackWithoutReads)
+    {
+        AlignmentRun  run;
+        double        offset = 0.0;
+
+
+
+        MakeRun (0.75, -0.25, run);
+
+        for (const AlignTrack & track : run.tracks)
+        {
+            Assert::IsTrue (AlignmentTest::TryGetTrackOffset (track, true, offset), L"measured from below");
+            Assert::AreEqual (0.75, offset, 0.3, std::format (L"track {} from below", track.track).c_str());
+
+            Assert::IsTrue (AlignmentTest::TryGetTrackOffset (track, false, offset), L"measured from above");
+            Assert::AreEqual (-0.25, offset, 0.3, std::format (L"track {} from above", track.track).c_str());
+        }
+
+        AlignmentTest::InitRun (run);
+        Assert::IsFalse (AlignmentTest::TryGetTrackOffset (run.tracks[3], true, offset), L"no reads");
     }
 
 

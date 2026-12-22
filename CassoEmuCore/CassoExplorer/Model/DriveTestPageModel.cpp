@@ -242,7 +242,7 @@ void DriveTestPageModel::Finish (HRESULT hr, const CassoLinkStatus & status)
     }
     else if (status.error == CassoLinkHost::kErrorNotFound && status.done == 0)
     {
-        Fail (L"No disk in the drive.", DiagnosticStatus::NoDisk);
+        Fail (GetNoDiskText (m_kind), DiagnosticStatus::NoDisk);
     }
     else if (status.error == CassoLinkHost::kErrorNotFound)
     {
@@ -343,6 +343,24 @@ void DriveTestPageModel::Fail (const std::wstring & message, DiagnosticStatus st
     SetState (DriveTestState::Failed);
     m_endStatus  = status;
     m_isStopping = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetNoDiskText
+//
+//  An empty drive and an unformatted disk both return noise to the alignment
+//  test, so that test's message has both.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DriveTestPageModel::GetNoDiskText (DriveTestKind kind)
+{
+    return (kind == DriveTestKind::Alignment) ? L"No disk in the drive, or the disk is unformatted." : L"No disk in the drive.";
 }
 
 
@@ -585,7 +603,7 @@ bool DriveTestPageModel::IsStopAvailable (Stop stop) const
         case Stop::StepperMap:     isAvailable = StepperTest::HasTested (m_stepper);                   break;
         case Stop::AlignStart:     isAvailable = CanStartAlignment();                                  break;
         case Stop::AlignStop:      isAvailable = CanStopAlignment();                                   break;
-        case Stop::AlignCharts:    isAvailable = HasAlignmentReads();                                  break;
+        case Stop::AlignChart:     isAvailable = HasAlignmentReads();                                  break;
         case Stop::Scan:           isAvailable = m_isScanShown && CanStart();                          break;
         case Stop::ScanStop:       isAvailable = m_isScanShown && CanStopScan();                       break;
         case Stop::HeatMap:        isAvailable = m_isScanShown;                                        break;
@@ -654,6 +672,56 @@ DriveTestPageModel::Stop DriveTestPageModel::GetTabStop (Stop focused, bool back
     }
 
     return (at >= 0 && at < (int) Stop::Count) ? (Stop) at : Stop::Count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DriveTestPageModel::GetFocusStop
+//
+//  A stop that is available has the focus until it changes. With a test
+//  running and no Stop button enabled, as while a test is stopping, the focus
+//  doesn't move.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DriveTestPageModel::Stop DriveTestPageModel::GetFocusStop (Stop focused) const
+{
+    static constexpr std::array<std::pair<Stop, Stop>, 5>  kButtons =
+    {{
+        { Stop::Start,        Stop::Stop        },
+        { Stop::Verify,       Stop::VerifyStop  },
+        { Stop::StepperStart, Stop::StepperStop },
+        { Stop::AlignStart,   Stop::AlignStop   },
+        { Stop::Scan,         Stop::ScanStop    },
+    }};
+    Stop                                                   next     = focused;
+
+
+
+    if (focused == Stop::Count || IsStopAvailable (focused))
+    {
+        return focused;
+    }
+
+    for (const auto & [start, stop] : kButtons)
+    {
+        if ((IsActive() && IsStopAvailable (stop)) || (stop == focused && IsStopAvailable (start)))
+        {
+            next = IsActive() ? stop : start;
+        }
+    }
+
+    if (next == focused && !IsActive())
+    {
+        next = GetTabStop (focused, false);
+        next = (next != Stop::Count) ? next : GetTabStop (focused, true);
+    }
+
+    return next;
 }
 
 
@@ -2801,7 +2869,7 @@ bool DriveTestPageModel::ApplyStoredResults (const std::vector<Byte> & area)
             break;
 
         case DiagnosticStatus::NoDisk:
-            Fail (L"No disk in the drive.", DiagnosticStatus::NoDisk);
+            Fail (GetNoDiskText (m_kind), DiagnosticStatus::NoDisk);
             break;
 
         default:

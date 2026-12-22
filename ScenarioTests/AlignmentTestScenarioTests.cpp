@@ -133,6 +133,51 @@ public:
     }
 
 
+    //  A disk with good tracks and then a track without its address fields,
+    //  such as a disk the stepper test wrote or a protected disk. The test
+    //  ends at that track with its reads, so the run is a disk that can't be
+    //  used and not a drive without a disk.
+    TEST_METHOD (TrackWithoutItsFields_EndsTheTest_AsAnUnusableDisk)
+    {
+        constexpr int      kBadTrack   = 16;
+        constexpr int      kBadQuarter = kBadTrack * 4;
+        constexpr double   kFlipHalf   = 0.5;
+        constexpr size_t   kReplies    = 4;                    // tracks 0, 1, 2, and 16
+        ProgramRig         rig (std::vector<Byte> (NibbleFormat::kImageByteSize, 0));
+        const Byte         request[]   = { 1 };
+        DriveFaultModel    faults;
+        AlignmentRun       stored;
+        AlignmentResult    result;
+        CassoLinkStatus    status;
+        CassoLinkStatus    resultsStatus;
+        std::vector<Byte>  results;
+        size_t             replies     = 0;
+
+
+
+        faults.SetHalfTracks (true);
+        faults.SetReadFault  (kBadQuarter - 2, kBadQuarter + 2, kFlipHalf);
+        rig.machine.GetRefs().diskController->SetDriveFaults (0, faults);
+        rig.stream->CloseAfter (rig.stream->GetCycles() + kRunCycles);
+
+        AssertSucceeded (rig.host->RunDriveTest (CassoLinkCodec::kStepTestAlign, request, [&] (const CassoLinkPacket & packet)
+        {
+            replies += (packet.command == CassoLinkCodec::kStepTestAlignReading) ? 1 : 0;
+        }, status));
+
+        AssertSucceeded (rig.host->ReadDriveTestResults (results, resultsStatus));
+        AssertSucceeded (AlignmentTest::DecodeResults (results, stored));
+        AlignmentTest::Evaluate (stored, result);
+
+        Assert::AreEqual<int> (0, status.error, L"not an error of the drive");
+        Assert::AreEqual<int> (kStatusOk, results.at (1), L"the test status");
+        Assert::AreEqual<size_t> (kReplies, replies, L"nothing after the bad track");
+        Assert::IsTrue (stored.tracks[0].isTested, L"track 0 was read");
+        Assert::IsFalse (result.isUsable, L"unusable");
+        Assert::AreEqual (AlignmentTest::GetUnusableText(), AlignmentTest::GetSummaryText (result));
+    }
+
+
     TEST_METHOD (CenteredHead_IsCentered_AndAlignmentIsGood)
     {
         AlignmentResult  result;

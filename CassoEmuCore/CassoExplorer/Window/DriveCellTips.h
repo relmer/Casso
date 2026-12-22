@@ -48,7 +48,11 @@ public:
     explicit DriveCellTips (const IDriveTipCells & cells) : m_cells (cells) {}
     ~DriveCellTips();
 
-    static constexpr float  kSelectionDip = 2.0f;
+    static constexpr float  kSelectionDip       = 2.0f;
+    static constexpr float  kSelectionRadiusDip = 2.0f;
+
+    //  A rounded cell with a frame inside its edge.
+    static void  PaintFramedCell (IDxuiPainter & painter, const RECT & cell, float radiusPx, float linePx, uint32_t frame, uint32_t fill);
 
     //  The popup host of the window, and the panel the control is in, whose
     //  viewport limits where the pointer counts.

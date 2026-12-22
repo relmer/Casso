@@ -8,7 +8,7 @@
 #include "CassoExplorer/Model/DriveTestPrompt.h"
 #include "CassoExplorer/Model/DriveTestRuns.h"
 #include "CassoExplorer/Model/TreeModel.h"
-#include "CassoExplorer/Window/DriveAlignmentCharts.h"
+#include "CassoExplorer/Window/DriveAlignmentChart.h"
 #include "CassoExplorer/Window/DriveSpeedGauge.h"
 #include "CassoExplorer/Window/DriveStepperMap.h"
 #include "CassoExplorer/Window/DriveTipCharts.h"
@@ -285,8 +285,8 @@ void DriveTestPage::CreateAlignment()
         m_alignTexts[index]->SetTextRole (DxuiTextRole::Body);
     }
 
-    m_alignCharts = m_panel->CreateChild<DriveAlignmentCharts>();
-    m_alignCharts->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
+    m_alignChart = m_panel->CreateChild<DriveAlignmentChart>();
+    m_alignChart->GetTips().SetHost (m_host.GetPopupHost(), m_panel);
 }
 
 
@@ -805,8 +805,8 @@ int DriveTestPage::LayoutAlignment (int left, int right, int top)
         top += m_alignTexts[index]->GetText().empty() ? 0 : rowH + gap;
     }
 
-    m_panel->PlaceChild (*m_alignCharts, RECT { left, top, right, top + scaler.ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) });
-    top += scaler.ToPx ((int) std::ceil (DriveAlignmentCharts::GetHeightDip())) + scaler.ToPx (kSectionGapDip);
+    m_panel->PlaceChild (*m_alignChart, RECT { left, top, right, top + scaler.ToPx ((int) std::ceil (DriveAlignmentChart::GetHeightDip())) });
+    top += scaler.ToPx ((int) std::ceil (DriveAlignmentChart::GetHeightDip())) + scaler.ToPx (kSectionGapDip);
 
     return top;
 }
@@ -1272,7 +1272,7 @@ void DriveTestPage::SetVisible (bool visible)
                                    m_state, m_summary, m_verifyHeading, m_passesLabel, m_passes, m_patternLabel, m_pattern, m_neighbor,
                                    m_verify, m_verifyStop, m_verifyState, m_grid, m_verifySummary, m_failures,
                                    m_stepperHeading, m_stepperStart, m_stepperStop, m_stepperState, m_stepperMap,
-                                   m_alignHeading, m_alignHelp, m_alignStart, m_alignStop, m_alignState, m_alignCharts,
+                                   m_alignHeading, m_alignHelp, m_alignStart, m_alignStop, m_alignState, m_alignChart,
                                    m_verifyLeave.label, m_verifyLeave.format, m_stepperLeave.label, m_stepperLeave.format, m_captureHeading,
                                    m_trackLabel, m_captureTrack, m_captureQuarter, m_capture, m_captureSave, m_captureState };
     IDxuiControl  * scanControls[] = { m_scanHeading, m_scan, m_scanStop, m_scanState, m_heatMap, m_readout, m_findings };
@@ -1460,12 +1460,13 @@ void DriveTestPage::ApplyModel()
     m_chart->SetFocusable       (model.IsStopAvailable (Stop::SpeedChart));
     m_grid->SetFocusable        (model.IsStopAvailable (Stop::VerifyGrid));
     m_stepperMap->SetFocusable  (model.IsStopAvailable (Stop::StepperMap));
-    m_alignCharts->SetFocusable (model.IsStopAvailable (Stop::AlignCharts));
+    m_alignChart->SetFocusable (model.IsStopAvailable (Stop::AlignChart));
 
-    if (m_focused != Stop::Count && !model.IsStopAvailable (m_focused))
+    next = model.GetFocusStop (m_focused);
+
+    if (next != m_focused)
     {
-        next = model.GetTabStop (m_focused, false);
-        FocusStop (next != Stop::Count ? next : model.GetTabStop (m_focused, true));
+        FocusStop (next);
     }
 
     m_host.Invalidate();
@@ -1541,7 +1542,7 @@ bool DriveTestPage::ApplyAlignment()
     m_alignState->SetText     (AddTime (model.GetAlignmentStateText(), DriveTestKind::Alignment));
     m_alignState->SetTextRole (model.GetKind() == DriveTestKind::Alignment && model.GetState() == DriveTestState::Failed ? DxuiTextRole::Error : DxuiTextRole::Body);
 
-    m_alignCharts->SetRun (model.GetAlignmentRun());
+    m_alignChart->SetRun (model.GetAlignmentRun());
 
     for (size_t index = 0; index < lines.size(); index++)
     {
@@ -2097,7 +2098,7 @@ bool DriveTestPage::HandleKey (const DxuiKeyEvent & ev)
         return m_captureTrack->OnKey (ev);
     }
 
-    if (m_focused == Stop::SpeedChart || m_focused == Stop::VerifyGrid || m_focused == Stop::StepperMap || m_focused == Stop::AlignCharts)
+    if (m_focused == Stop::SpeedChart || m_focused == Stop::VerifyGrid || m_focused == Stop::StepperMap || m_focused == Stop::AlignChart)
     {
         return GetFocusedControl()->OnKey (ev);
     }
@@ -2212,7 +2213,7 @@ IDxuiControl * DriveTestPage::GetFocusedControl() const
         case Stop::SpeedChart:     control = m_chart;          break;
         case Stop::VerifyGrid:     control = m_grid;           break;
         case Stop::StepperMap:     control = m_stepperMap;     break;
-        case Stop::AlignCharts:    control = m_alignCharts;    break;
+        case Stop::AlignChart:     control = m_alignChart;     break;
         case Stop::VerifyLeave:    control = m_verifyLeave.format;  break;
         case Stop::VerifyVolume:   control = m_verifyLeave.field;   break;
         case Stop::StepperLeave:   control = m_stepperLeave.format; break;
@@ -2269,7 +2270,7 @@ void DriveTestPage::FocusStop (Stop stop)
     m_stepperMap->OnFocusChanged (stop == Stop::StepperMap);
     m_captureTrack->SetFocused   (stop == Stop::CaptureTrack);
 
-    m_alignCharts->OnFocusChanged (stop == Stop::AlignCharts);
+    m_alignChart->OnFocusChanged (stop == Stop::AlignChart);
 
     m_captureQuarter->SetFocused (stop == Stop::CaptureQuarter);
     m_capture->SetFocused        (stop == Stop::Capture);

@@ -347,8 +347,10 @@ side, arriving from each direction. Halfway between two tracks, a centered head
 reads the two about equally, and an off-center head reads one of them far more
 often. The result is three lines, each green, yellow, or red: head centering
 with an estimate of the offset and its direction, whether the stepper lands the
-same from both directions, and whether track 0 is consistent. A chart for each
-test track has the details.
+same from both directions, and whether track 0 is consistent. One chart has the
+details: a row for each test track, and along the bottom the head's position
+error in quarter tracks, from the disk's edge (negative) to its hub (positive),
+over green, yellow, and red bands. Each row has a mark for each direction.
 
 **Why this priority**: A misaligned drive passes every test that reads only what
 it wrote, and fails on disks written elsewhere.
@@ -361,7 +363,7 @@ offset in each direction, and on a centered drive.
 1. **Given** any disk, **When** the test runs, **Then** no write occurs.
 2. **Given** a centered drive, **Then** the result is "Head is centered".
 3. **Given** a drive with its head off center, **Then** the result states the
-   direction and an estimate of the offset as a fraction of a track.
+   direction and an estimate of the offset in quarter tracks.
 4. **Given** a disk with no readable 16-sector tracks, or with tracks the test
    can't use, **Then** the test stops with a request for an unprotected disk written
    by a good drive.

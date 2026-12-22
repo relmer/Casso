@@ -129,7 +129,7 @@ are the new spec's. T053 and T054 run after Phase 20.
 
 ## Phase 9: Faults from the first hardware run
 
-- [ ] T055 Reproduce and fix the CassoLink program crashing to the monitor prompt on the //c after Stop in the speed test, in `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` (FR-011). Add a scenario test that sends a disk read after Stop. 2026-12-13: not reproduced in the emulator across 44 Stop points or again on the //c; the `]` prompt matches the Escape key path to `exitlink`. Scenario tests added. Reopen with a trace if it recurs
+- [ ] T055 Reproduce and fix the CassoLink program crashing to the monitor prompt on the //c after Stop in the speed test, in `CassoEmuCore/CassoLink/Apple/Modules/DriveTest.s` (FR-011). Add a scenario test that sends a disk read after Stop. 2026-12-13: not reproduced in the emulator across 44 Stop points or again on the //c; the `]` prompt matches the Escape key path to `exitlink`. Scenario tests added. Reopen with a trace if it recurs. 2026-12-22: 7 Stops on the //c, none crashed
 - [ ] T056 Reproduce the motor running after Stop on the emulated //c, and fix it in `DriveTest.s` or `CassoEmuCore/Devices/Disk2Controller.cpp`. Extend T025's motor check to the IWM path. 2026-12-13: not reproduced; the motor turned off in every emulated //c run. Probably the phantom drive 2 fixed in 664a9ccda
 
 ## Phase 10: Foundation

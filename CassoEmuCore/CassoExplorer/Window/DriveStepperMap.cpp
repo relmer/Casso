@@ -293,8 +293,8 @@ void DriveStepperMap::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, c
 
             if (health == DriveHealth::Untested)
             {
-                painter.FillRect    (x, y, cellW - gap, cellH - gap, theme.ControlBackground());
-                painter.OutlineRect (x, y, cellW - gap, cellH - gap, 1.0f, theme.Border());
+                painter.FillRoundedRect (x, y, cellW - gap, cellH - gap, radius, theme.Border());
+                painter.FillRoundedRect (x + 1.0f, y + 1.0f, cellW - gap - 2.0f, cellH - gap - 2.0f, (std::max) (radius - 1.0f, 0.0f), theme.ControlBackground());
                 continue;
             }
 
