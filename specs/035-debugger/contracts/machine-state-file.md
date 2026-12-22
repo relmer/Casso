@@ -61,6 +61,11 @@ and `ports` as a machine config lists them), the media ID in each drive bay,
 the part count, and the power-on Prng. A state whose cards differ from the
 machine's doesn't load into it.
 
+The ROM identity is a hash of the machine's ROM images. A slot page with
+Casso's firmware, for the parallel printer card or the ThunderClock, is hashed
+as a fixed ID and not its bytes, so a change to that firmware doesn't stop a
+state from loading.
+
 ## Locations
 
 - Default folder: `%LOCALAPPDATA%\Casso\SavedState\`.
