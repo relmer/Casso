@@ -48,7 +48,7 @@ void Ld65SectionList::Add (size_t module, const Cc65Section & source, const std:
 
     if (segment.addressSize != source.addressSize)
     {
-        m_report.AddError (std::format ("The segment \"{}\" has two address sizes", segmentName),
+        m_report.AddError (std::format ("The segment \"{}\" has different address sizes in different modules", segmentName),
                            { std::format ("The address size in {} differs from the one in the modules before it.", title) });
     }
 
@@ -101,14 +101,14 @@ void Ld65SectionList::JoinAlignment (size_t index, uint32_t alignment, const std
 
     if (joined > kMaxAlignment)
     {
-        m_report.AddError (std::format ("The alignment of the segment \"{}\" is ${:X}, and the largest is ${:X}", segment.name, joined, kMaxAlignment),
+        m_report.AddError (std::format ("The alignment of the segment \"{}\" is ${:X}, and the limit is ${:X}", segment.name, joined, kMaxAlignment),
                            { "The last module that sets it is " + title });
     }
     else
     {
         if (joined >= kLargeAlignment && joined > segment.alignment && joined > alignment)
         {
-            m_report.AddWarning (std::format ("The alignment of the segment \"{}\" is ${:X}, from alignments that do not divide each other", segment.name, joined),
+            m_report.AddWarning (std::format ("The segment \"{}\" needs an alignment of ${:X}, because its modules' alignments are not multiples of each other", segment.name, joined),
                                  { "The last module that sets it is " + title });
         }
 

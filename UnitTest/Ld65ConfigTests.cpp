@@ -196,7 +196,7 @@ namespace Ld65ConfigTests
                 { "MEMORY { A: start=1, size=1, type=ro; }\nSEGMENTS {\n B: load=A, type=rw;\n}",   3, "is writable, and its memory area \"A\" is read-only" },
                 { "MEMORY { A: start=1, size=1; }\nSEGMENTS {\n B: load=A, x=1;\n}",                3, "Unknown attribute \"X\" of a segment" },
                 { "MEMORY { A: start=1, size=1; }\nSEGMENTS {\n B: load=A, start=c;\n}",            3, "Expected a constant" },
-                { "FEATURES {\n CONDES: type=0, label=a, segment=B;\n CONDES: type=0, label=c, segment=B;\n}", 3, "Two CONDES entries have one type" },
+                { "FEATURES {\n CONDES: type=0, label=a, segment=B;\n CONDES: type=0, label=c, segment=B;\n}", 3, "Two CONDES entries have the same type" },
                 { "FEATURES {\n CONDES: type=7, label=a, segment=B;\n}",                            2, "The value must be from $0 to $6" },
                 { "SYMBOLS {\n a: type=import, value=1;\n}",                                        2, "The import \"a\" can't have a VALUE" },
                 { "SYMBOLS {\n a: type=export, value=1, addrsize=huge;\n}",                         2, "Expected an address size" },

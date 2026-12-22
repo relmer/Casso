@@ -125,7 +125,7 @@ namespace Cl65Tests
                 { { "-S", "a.s" },                  "-S is not supported\n       This is an option of the C compiler" },
                 { { "-Cl", "a.s" },                 "-Cl is not supported\n       This is an option of the C compiler" },
                 { { "-W", "error", "a.s" },         "-W is not supported\n       This is an option of the C compiler" },
-                { { "--module", "a.s" },            "--module is not supported\n       This is an option of cc65's cl65" },
+                { { "--module", "a.s" },            "--module is not supported\n       Casso's cl65 does not support this option" },
                 { { "a.s", "-t", "c64" },           "-t c64 is not supported" },
                 { { "a.s", "-o" },                  "-o needs a value" },
                 { { "a.s", "-Wa", "-o,x" },         "-o is not an assembler option for cl65" },
@@ -134,8 +134,8 @@ namespace Cl65Tests
                 { { "a.s", "-Wl", "--bogus" },      "--bogus is not a linker option for cl65" },
                 { { "a.s", "-Wl", "--module-id" },  "--module-id is not supported" },
                 { { "a.s", "-Wl", "-m" },           "-m needs a value" },
-                { { "a.s", "-Wl", "-(" },           "--start-group and --end-group are not in pairs" },
-                { { "a.s", "-c", "--flat" },        "-c writes object files, not a program" },
+                { { "a.s", "-Wl", "-(" },           "Each --start-group needs an --end-group" },
+                { { "a.s", "-c", "--flat" },        "-c stops before linking, so --disk, --dos-bin and --flat can't be used with it\n" },
                 { { "a.s", "--as", "GAME" },        "--as" },
             };
 
@@ -177,7 +177,7 @@ namespace Cl65Tests
 
 
 
-            Assert::IsTrue (other.refusalMessage.find ("-t and -C are for ca65 source\n       Use them with --ca65.") != std::string::npos, Widen (other.refusalMessage).c_str());
+            Assert::IsTrue (other.refusalMessage.find ("-t and -C can be used only with --ca65\n") != std::string::npos, Widen (other.refusalMessage).c_str());
             Assert::IsTrue (bare.refusalMessage.find ("-C needs a value after it") != std::string::npos, Widen (bare.refusalMessage).c_str());
         }
     };
@@ -311,7 +311,7 @@ namespace Cl65Tests
             m_reader.files["a.s"] = " nop\n";
 
             Assert::AreEqual (2, Run ({ "a.s", "-o", "A.S" }));
-            Assert::IsTrue   (m_messages.find ("The output file \"A.S\" is an input file too") != std::string::npos, Widen (m_messages).c_str());
+            Assert::IsTrue   (m_messages.find ("The output file \"A.S\" is also an input file") != std::string::npos, Widen (m_messages).c_str());
             Assert::IsTrue   (m_sink.paths.empty());
         }
 

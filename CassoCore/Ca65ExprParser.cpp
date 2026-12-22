@@ -840,7 +840,7 @@ int32_t Ca65ExprParser::ReadStringCharacter()
         }
         else
         {
-            m_context.tokens.ReportHere (std::format ("The string has no character {}", index));
+            m_context.tokens.ReportHere (std::format ("The string has no character at index {}", index));
         }
     }
 

@@ -623,7 +623,7 @@ void Ca65Instructions::CheckLowByte (const std::string & mnemonic, const Operand
         operand.expr->left->symbol->Resolve().addressSize != Ca65AddressSize::ZeroPage)
     {
         m_context.diagnostics.AddWarning (m_context.tokens.Current().position,
-                                          "This reads zero page at one byte of an address. For the byte itself, write # before it", 1);
+                                          "This uses one byte of the address as a zero page address. To load the byte itself, put # before it", 1);
     }
 }
 

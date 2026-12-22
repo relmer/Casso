@@ -268,7 +268,7 @@ void Ld65Linker::CheckAddressSizes()
             {
                 const Ld65Definition & definition = symbol.definitions.front();
 
-                m_report.AddWarning (std::format ("The symbol \"{}\" has two address sizes", symbol.name),
+                m_report.AddWarning (std::format ("The symbol \"{}\" is exported and imported with different address sizes", symbol.name),
                                      { std::format ("Exported as {} in {}",  DescribeAddressSize (definition.addressSize),
                                                     m_program.DescribePlace (definition.module, definition.lines)),
                                        std::format ("Imported as {} in {}", DescribeAddressSize (reference.addressSize),

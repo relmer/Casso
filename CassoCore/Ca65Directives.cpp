@@ -1219,7 +1219,7 @@ void Ca65Directives::SwitchListing()
     }
     else if (!m_context.listing.TryDisable() && m_context.options.generateListing)
     {
-        m_context.diagnostics.AddError (position, "The listing is off already");
+        m_context.diagnostics.AddError (position, "The listing is already off");
     }
 }
 

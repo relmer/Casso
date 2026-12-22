@@ -305,7 +305,7 @@ int32_t Ca65Structs::ReadTag()
 
     if (!isStruct)
     {
-        m_context.tokens.ReportHere ("There is no finished .struct or .union with this name: " + name);
+        m_context.tokens.ReportHere ("No .struct or .union with this name is defined yet: " + name);
     }
 
     return isStruct ? *scope->byteSize : 0;

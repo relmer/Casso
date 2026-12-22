@@ -234,7 +234,7 @@ namespace Ld65LinkTests
 
 
 
-            Assert::IsTrue (text.find ("depends on itself") != std::string::npos, Widen (text).c_str());
+            Assert::IsTrue (text.find ("Circular reference: ") != std::string::npos, Widen (text).c_str());
         }
 
 
@@ -300,7 +300,7 @@ namespace Ld65LinkTests
 
 
             Assert::IsTrue (TryLink (kPlain, { " .importzp ptr\n lda ptr\n", " .export ptr:absolute = $12\n" }, {}, files, report));
-            Assert::AreEqual (std::string ("Warning: The symbol \"ptr\" has two address sizes\n"
+            Assert::AreEqual (std::string ("Warning: The symbol \"ptr\" is exported and imported with different address sizes\n"
                                            "       Exported as absolute in b.o: game.s(1)\n"
                                            "       Imported as zeropage in a.o: game.s(2)\n"), report.GetText());
         }
@@ -606,7 +606,7 @@ namespace Ld65LinkTests
         TEST_METHOD (AnOutputThatIsAnInputIsAnError)
         {
             Assert::AreEqual (2, Run ({ "-C", "apple2-asm.cfg", "-o", "./A.O", "a.o" }));
-            Assert::IsTrue (m_messages.find ("is an input file too") != std::string::npos);
+            Assert::IsTrue (m_messages.find ("is also an input file") != std::string::npos);
             Assert::IsFalse (m_sink.isWritten);
         }
 
@@ -674,7 +674,7 @@ namespace Ld65LinkTests
             Assert::IsTrue (m_texts["game.dbg"].starts_with ("version\tmajor=2,minor=0\n"));
 
             Assert::AreEqual (2, Run ({ "-C", "apple2-asm.cfg", "-m", "A.O", "a.o" }));
-            Assert::IsTrue (m_messages.find ("The output file \"A.O\" is an input file too") != std::string::npos, Widen (m_messages).c_str());
+            Assert::IsTrue (m_messages.find ("The output file \"A.O\" is also an input file") != std::string::npos, Widen (m_messages).c_str());
             Assert::IsFalse (m_sink.isWritten);
 
             Assert::AreEqual (2, Run ({ "-C", "apple2-asm.cfg", "--dbgfile", "locked", "a.o" }));
@@ -729,9 +729,9 @@ namespace Ld65LinkTests
                 { { "-t", "none", "--on-change", "x", "a.o" }, "unknown value for --on-change" },
                 { { "-t", "none", "a.o", "-o" },             "-o needs a value" },
                 { { "-t", "none", "--module-id", "1", "a.o" }, "--module-id is not supported" },
-                { { "-t", "none", "a.o", "-(" },             "--start-group and --end-group are not in pairs" },
-                { { "-t", "none", "a.o", "-)" },             "--start-group and --end-group are not in pairs" },
-                { { "-t", "none", "a.o", "-(", "-(", "-)" }, "--start-group and --end-group are not in pairs" },
+                { { "-t", "none", "a.o", "-(" },             "Each --start-group needs an --end-group" },
+                { { "-t", "none", "a.o", "-)" },             "Each --start-group needs an --end-group" },
+                { { "-t", "none", "a.o", "-(", "-(", "-)" }, "Each --start-group needs an --end-group" },
             };
 
 

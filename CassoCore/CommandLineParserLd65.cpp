@@ -406,7 +406,7 @@ void CommandLineParser::CheckLd65Groups (CommandLineOptions & options)
 
     if (!isValid || isInGroup)
     {
-        RefuseLd65 (std::format ("{} and {} are not in pairs", start, end), "End each group before the next one starts.", options);
+        RefuseLd65 (std::format ("Each {} needs an {}", start, end), "End each group before the next one starts.", options);
     }
 }
 
@@ -621,7 +621,7 @@ void CommandLineParser::RefuseLd65Option (const std::string & arg, CommandLineOp
 {
     if (IsLd65OptionMissing (arg))
     {
-        RefuseLd65 (arg + " is not supported", "This is an option of cc65's ld65 that Casso does not have.", options);
+        RefuseLd65 (arg + " is not supported", "Casso's ld65 does not support this option.", options);
     }
     else
     {
@@ -637,11 +637,18 @@ void CommandLineParser::RefuseLd65Option (const std::string & arg, CommandLineOp
 //
 //  CommandLineParser::RefuseLd65
 //
+//  An empty `advice` adds no second line.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void CommandLineParser::RefuseLd65 (const std::string & problem, const std::string & advice, CommandLineOptions & options)
 {
-    Refusal (options) << "Error: " << problem << "\n       " << advice << "\n";
+    Refusal (options) << "Error: " << problem << "\n";
+
+    if (!advice.empty())
+    {
+        Refusal (options) << "       " << advice << "\n";
+    }
 
     options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
 }

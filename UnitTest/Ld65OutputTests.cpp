@@ -93,7 +93,7 @@ namespace Ld65OutputTests
                 }
 
                 Assert::AreEqual (!hasTexts, TryLink (input, output, report), Widen (report.GetText()).c_str());
-                Assert::AreEqual (hasTexts, report.GetText().find ("depends on itself") != std::string::npos, Widen (report.GetText()).c_str());
+                Assert::AreEqual (hasTexts, report.GetText().find ("Circular reference: ") != std::string::npos, Widen (report.GetText()).c_str());
             }
         }
 

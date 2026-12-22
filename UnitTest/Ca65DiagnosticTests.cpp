@@ -81,8 +81,8 @@ namespace Ca65DiagnosticTests
 
         TEST_METHOD (SymbolsDefinedByThemselvesAreErrors)
         {
-            Ca65Fixture::AssertError ("x1 = x2\nx2 = x1\n .word x1\n", 1, "Symbol is defined in terms of itself");
-            Ca65Fixture::AssertError ("x1 = x2 + 1\nx2 = x1\n",         2, "Symbol is defined in terms of itself");
+            Ca65Fixture::AssertError ("x1 = x2\nx2 = x1\n .word x1\n", 1, "Circular definition: x");
+            Ca65Fixture::AssertError ("x1 = x2 + 1\nx2 = x1\n",         2, "Circular definition: x");
         }
 
 
@@ -133,7 +133,7 @@ namespace Ca65DiagnosticTests
         TEST_METHOD (EndlessExpansionsAreErrors)
         {
             Ca65Fixture::AssertError (".macro m1\n m1\n.endmacro\n m1\n",            2, "nested too deeply");
-            Ca65Fixture::AssertError (".macro m1 a1\n m1 {a1 a1}\n.endmacro\n m1 x\n", 4, "expand to too much source");
+            Ca65Fixture::AssertError (".macro m1 a1\n m1 {a1 a1}\n.endmacro\n m1 x\n", 4, "expansion produced too much source");
             Ca65Fixture::AssertError (" .byte .sprintf (\"%2000000000d\", 1)\n",      1, "format");
         }
 

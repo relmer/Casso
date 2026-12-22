@@ -898,7 +898,7 @@ Each `apple2` configuration has an `apple2enh` one too, such as
 `apple2enh-asm.cfg`.
 
 A configuration that writes the `o65` or `atari` format is an error. Casso
-writes the format `bin` only.
+writes only the `bin` format.
 
 #### Search folders
 

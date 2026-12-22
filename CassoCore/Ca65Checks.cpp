@@ -111,7 +111,7 @@ void Ca65Checks::CheckSymbols()
     {
         if (m_context.analyzer.IsCircular (symbol))
         {
-            m_context.diagnostics.AddError (symbol.definedAt, "Symbol is defined in terms of itself: " + symbol.name);
+            m_context.diagnostics.AddError (symbol.definedAt, "Circular definition: " + symbol.name);
         }
     }
 }

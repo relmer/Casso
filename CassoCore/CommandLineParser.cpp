@@ -4464,8 +4464,7 @@ void CommandLineParser::FinishRunLink (bool hasLinkOption, CommandLineOptions & 
     }
     else if (!isRefused && hasLinkOption)
     {
-        RefuseLd65 (std::format ("{0}t and {0}C are for ca65 source", options.flagPrefix),
-                    std::format ("Use them with {}.", FormatLongOption ("--ca65", options.flagPrefix)), options);
+        RefuseLd65 (std::format ("{0}t and {0}C can be used only with {1}", options.flagPrefix, FormatLongOption ("--ca65", options.flagPrefix)), "", options);
     }
 }
 

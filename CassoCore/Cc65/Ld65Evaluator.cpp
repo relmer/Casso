@@ -214,7 +214,7 @@ bool Ld65Evaluator::IsSymbolConst (Ld65Symbol & symbol)
 {
     if (symbol.isEvaluated)
     {
-        SetProblem (std::format ("The value of \"{}\" depends on itself", symbol.name));
+        SetProblem ("Circular reference: " + symbol.name);
     }
     else if (!symbol.isConst && symbol.IsDefined() && symbol.visit != m_visit)
     {
@@ -327,7 +327,7 @@ int32_t Ld65Evaluator::EvaluateSymbol (Ld65Symbol & symbol)
 
     if (symbol.isEvaluated)
     {
-        SetProblem (std::format ("The value of \"{}\" depends on itself", symbol.name));
+        SetProblem ("Circular reference: " + symbol.name);
     }
     else if (!symbol.IsDefined())
     {
@@ -615,7 +615,7 @@ void Ld65Evaluator::FindSegment (size_t module, int32_t expr, SegmentUse & use)
 
         if (symbol.isEvaluated)
         {
-            SetProblem (std::format ("The value of \"{}\" depends on itself", symbol.name));
+            SetProblem ("Circular reference: " + symbol.name);
         }
         else if (symbol.IsDefined())
         {

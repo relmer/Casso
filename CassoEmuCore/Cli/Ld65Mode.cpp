@@ -682,7 +682,7 @@ HRESULT Ld65Mode::CheckTextFiles()
     {
         if (!path->empty() && IsInput (*path))
         {
-            AddError (std::format ("The output file \"{}\" is an input file too", *path));
+            AddError (std::format ("The output file \"{}\" is also an input file", *path));
             isValid = false;
         }
     }
@@ -720,7 +720,7 @@ HRESULT Ld65Mode::CheckOutputs (const std::vector<Ld65OutputFile> & files)
     {
         if (!isToDisk && IsInput (file.path))
         {
-            AddError (std::format ("The output file \"{}\" is an input file too", file.path), { std::format ("Use {}o to write to another file.", m_options.flagPrefix) });
+            AddError (std::format ("The output file \"{}\" is also an input file", file.path), { std::format ("Use {}o to write to another file.", m_options.flagPrefix) });
             isValid = false;
         }
 
@@ -733,7 +733,7 @@ HRESULT Ld65Mode::CheckOutputs (const std::vector<Ld65OutputFile> & files)
 
     if (files.size() > 1 && !m_options.onDiskName.empty())
     {
-        AddError (std::format ("The configuration writes {} files, and {} is for one file", files.size(), CommandLineParser::FormatLongOption ("--as", m_options.flagPrefix)));
+        AddError (CommandLineParser::FormatLongOption ("--as", m_options.flagPrefix) + " can be used only when the configuration writes one file");
         isValid = false;
     }
 

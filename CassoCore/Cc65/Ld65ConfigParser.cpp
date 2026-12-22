@@ -316,7 +316,7 @@ void Ld65ConfigParser::ReadFormat()
 
     if (format == "O65" || format == "ATARI")
     {
-        Fail (std::format ("The output format \"{}\" is not supported", format == "O65" ? "o65" : "atari"), "Casso writes the format \"bin\" only.");
+        Fail (std::format ("The output format \"{}\" is not supported", format == "O65" ? "o65" : "atari"), "Casso writes only the bin format.");
     }
 }
 
@@ -581,7 +581,7 @@ void Ld65ConfigParser::ParseCondes()
 
     if (!m_hasFailed && !m_config.condes[type].segment.empty())
     {
-        Fail ("Two CONDES entries have one type");
+        Fail ("Two CONDES entries have the same type");
     }
 
     if (!m_hasFailed)

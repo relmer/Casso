@@ -281,7 +281,7 @@ void Ca65Session::RunUnnamedLabels()
     {
         if (tokens.Current().value != 0)
         {
-            tokens.ReportHere ("An unnamed label is a colon alone");
+            tokens.ReportHere ("An unnamed label is a colon by itself");
         }
 
         m_context.labels.Define (m_context.segments.MakeProgramCounter(), tokens.Current().position);

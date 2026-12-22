@@ -212,7 +212,7 @@ void Ca65Files::Include()
 
     if (tokens.GetFileDepth() >= kMaxDepth)
     {
-        tokens.ReportHere ("Files are included too deeply: " + tokens.Current().text);
+        tokens.ReportHere ("Includes are nested too deeply: " + tokens.Current().text);
         tokens.SkipToEndOfLine();
         return;
     }

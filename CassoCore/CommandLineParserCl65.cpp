@@ -313,7 +313,7 @@ void CommandLineParser::ApplyCl65Option (const Cl65Option & option, const std::s
     }
     else if (option.use == Cl65Use::Missing)
     {
-        RefuseLd65 (arg + " is not supported", "This is an option of cc65's cl65 that Casso does not have.", options);
+        RefuseLd65 (arg + " is not supported", "Casso's cl65 does not support this option.", options);
     }
     else if (key == "c")
     {
@@ -556,10 +556,10 @@ void CommandLineParser::CheckCl65ObjectOnly (CommandLineOptions & options)
 
     if (options.cl65.isObjectOnly && isProgram)
     {
-        RefuseLd65 (std::format ("{}c writes object files, not a program", options.flagPrefix),
-                    std::format ("{}, {} and {} are for the program.", FormatLongOption ("--disk",    options.flagPrefix),
-                                                                       FormatLongOption ("--dos-bin", options.flagPrefix),
-                                                                       FormatLongOption ("--flat",    options.flagPrefix)), options);
+        RefuseLd65 (std::format ("{}c stops before linking, so {}, {} and {} can't be used with it", options.flagPrefix,
+                                 FormatLongOption ("--disk",    options.flagPrefix),
+                                 FormatLongOption ("--dos-bin", options.flagPrefix),
+                                 FormatLongOption ("--flat",    options.flagPrefix)), "", options);
     }
 }
 

@@ -86,7 +86,7 @@ void Ca65UnnamedLabels::Finish (Ca65Diagnostics & diagnostics)
         }
         else if (!m_labels[index].isReferenced)
         {
-            diagnostics.AddWarning (m_labels[index].position, "Nothing refers to this unnamed label", 1);
+            diagnostics.AddWarning (m_labels[index].position, "This unnamed label is never used", 1);
         }
     }
 

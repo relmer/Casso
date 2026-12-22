@@ -120,7 +120,7 @@ bool Ca65TokenStream::TryNextExpanded()
 
     if (m_expandedCount > kMaxExpanded && !m_isEnded)
     {
-        ReportHere ("The macros and .repeat blocks expand to too much source");
+        ReportHere ("Macro and .repeat expansion produced too much source");
 
         while (!m_expansions.empty())
         {

@@ -152,7 +152,7 @@ void Ca65Conditionals::RunElse()
     }
     else
     {
-        m_context.tokens.ReportHere (".else has no .if, or its .if already has one");
+        m_context.tokens.ReportHere (".else has no .if, or its .if already has an .else");
         m_context.tokens.SkipToEndOfLine();
     }
 }

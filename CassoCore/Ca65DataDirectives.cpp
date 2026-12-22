@@ -492,7 +492,7 @@ void Ca65DataDirectives::EmitTag()
 
     if (!isStruct)
     {
-        tokens.ReportHere ("There is no finished .struct or .union with this name: " + name);
+        tokens.ReportHere ("No .struct or .union with this name is defined yet: " + name);
         tokens.SkipToEndOfLine();
         return;
     }

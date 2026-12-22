@@ -106,9 +106,9 @@ void CommandLineParser::ParseCa65Flags (int argc, char * argv[], int startIndex,
             }
             else
             {
-                Refusal (options) << "Error: surplus argument: " << arg << "\n";
-                Refusal (options) << "       assembling takes one source file, and "
-                                  << options.inputFile << " is already it\n";
+                Refusal (options) << "Error: too many source files: " << arg << "\n";
+                Refusal (options) << "       ca65 assembles one source file, and "
+                                  << options.inputFile << " was given first\n";
 
                 options.parseVerdict = CommandLineOptions::ParseVerdict::Refused;
             }
