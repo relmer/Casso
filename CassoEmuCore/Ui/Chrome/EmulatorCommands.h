@@ -254,6 +254,7 @@ private:
     uint32_t                      GetSettingClockHz    () const;
     bool                          IsAcceleratorOff     () const { return m_isAcceleratorOff && m_isAcceleratorOff(); }
     std::wstring                  GetThemeLabel        () const;
+    std::wstring                  GetMonitorColorLabel () const;
 
     std::vector<DxuiToolbar::Entry>  MakeEntries          (std::span<const ToolbarRow> rows) const;
     DxuiToolbar::DecorationFn        MakePickerDecoration ();

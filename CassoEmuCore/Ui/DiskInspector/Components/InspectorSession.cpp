@@ -106,7 +106,7 @@ const FileMap * InspectorSession::GetFileMap() const
 //
 //  InspectorSession::IsSectorImage
 //
-//  A .dsk, .do or .po stores only sector data, so its checksum is always
+//  A .dsk, .do, .po or .d13 stores only sector data, so its checksum is always
 //  recomputed (FR-098).
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -117,5 +117,5 @@ bool InspectorSession::IsSectorImage() const
 
 
 
-    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po;
+    return format == DiskFormat::Dsk || format == DiskFormat::Do || format == DiskFormat::Po || format == DiskFormat::D13;
 }

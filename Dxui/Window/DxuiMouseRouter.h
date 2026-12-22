@@ -69,7 +69,7 @@ public:
     //  The pointer left the client area: the controls get a Leave event, at a
     //  point outside every control, so hover, tips and previews end. Not
     //  while the left button is down, since a drag goes on outside.
-    void  SendMouseLeave();
+    void  SendMouseLeave (bool hasCapture = true);
 
     //  The controls under the pointer sent the pointer away, as when it
     //  leaves the window, so a hover behind something drawn over them ends.

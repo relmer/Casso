@@ -362,6 +362,13 @@ public:
     void  SetTopRow             (int topRow) { m_scrollbars.SetTopRow (topRow); }
     void  MoveTopRow            (int topRow) { m_scrollbars.MoveTopRow (topRow); }            // by whole rows, keeping the rows' lift and any hold
     void  ScrollByRows          (int delta)              { m_scrollbars.SetTopRow (m_topRow + delta); }
+
+    //  The top row is a line, and with groups a header is a line too. These
+    //  convert between lines and rows; a header line has no row (-1), and a
+    //  row under a collapsed header has no line (-1).
+    int   GetLineCount          () const                 { return m_grouping.GetLineCount(); }
+    int   GetLineOfRow          (int row) const          { return m_grouping.GetLineOfRow (row); }
+    int   GetRowOfLine          (int line) const         { return m_grouping.GetRowOfLine (line); }
     // Scroll just enough to bring `row` into the visible window, without
     // changing selection (SetSelectedRow does the same but also selects).
     void  EnsureVisible         (int row);

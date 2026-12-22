@@ -307,6 +307,21 @@ namespace DebuggerLooseSourceTests
         //  A listing saved with another extension, such as .bas.txt, is distinguished
         //  from an AppleWin symbol file, whose "ADDR NAME" lines it otherwise
         //  passes for, by its rising line numbers and its statements.
+        //  A long binary file, as a hard disk image is, is listed as far as
+        //  the limit, with a last line for the rest.
+        TEST_METHOD (AHexDumpOfALongFileEndsAtTheLimit)
+        {
+            std::string  dump = DroppedFiles::FormatHexDump (std::string (DroppedFiles::kMaxHexDumpBytes + 32, '\x01'));
+
+
+
+            Assert::IsTrue  (dump.find ("FFFF0 ") != std::string::npos, L"the last line within the limit");
+            Assert::IsTrue  (dump.find ("100000 ") == std::string::npos, L"a line past the limit");
+            Assert::IsTrue  (dump.ends_with ("The first 1048576 of the file's 1048608 bytes are listed.\n"));
+            Assert::IsFalse (DroppedFiles::FormatHexDump ("AB").ends_with ("listed.\n"));
+        }
+
+
         TEST_METHOD (ABasicListingOpensAsBasicWhateverItsExtension)
         {
             std::string  listing  = "1  REM ======\n2  REM  SWITCH TEST\n\n10 TEXT : HOME : D$ = CHR$ (4)\n20 SW = PEEK (49248)\n30 PRINT\n";

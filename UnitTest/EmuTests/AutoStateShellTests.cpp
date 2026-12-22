@@ -120,9 +120,9 @@ public:
 
 
 
-        AssertWarning (def, L"Plugging in a 3.5-inch drive power cycles the Apple //c and discards its history.", L"Power cycle");
+        AssertWarning (def, L"Attaching a 3.5-inch drive power cycles the Apple //c and discards its history.", L"Power cycle");
 
-        Assert::AreEqual (std::wstring (L"Unplugging a 5.25-inch drive power cycles the Apple //c and discards its history."),
+        Assert::AreEqual (std::wstring (L"Detaching a 5.25-inch drive power cycles the Apple //c and discards its history."),
                           EmulatorShell::GetPortDriveLine (PortDriveChange::Unplug, kpszDiskIicDevice, L"Apple //c"));
         Assert::AreEqual (std::wstring (L"Swapping a 3.5-inch drive for a 5.25-inch drive power cycles the Apple //c and discards its history."),
                           EmulatorShell::GetPortDriveLine (PortDriveChange::Swap, kpszApple35DriveDevice, L"Apple //c"));

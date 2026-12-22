@@ -426,11 +426,12 @@ ReverseSettings ReverseHost::MakeSettings (
 HistoryStatus ReverseHost::GetStatus() const
 {
     HistoryStatus    status;
-    EmuCpu         * cpu      = m_machine.GetCpu();
-    uint64_t         position = m_machine.GetRunner().GetPosition();
-    uint64_t         cycle    = (cpu != nullptr) ? cpu->GetHistoryCycles() : 0;
-    uint64_t         endPos   = m_controller.GetSeeker().GetLiveEndPosition();
-    uint64_t         endCycle = m_controller.GetSeeker().GetLiveEndCycle();
+    EmuCpu         * cpu       = m_machine.GetCpu();
+    uint64_t         position  = m_machine.GetRunner().GetPosition();
+    uint64_t         cycle     = (cpu != nullptr) ? cpu->GetHistoryCycles() : 0;
+    uint64_t         endPos    = m_controller.GetSeeker().GetLiveEndPosition();
+    uint64_t         endCycle  = m_controller.GetSeeker().GetLiveEndCycle();
+    size_t           diskBytes = 0;
 
 
 
@@ -443,6 +444,10 @@ HistoryStatus ReverseHost::GetStatus() const
     if (status.isRecording)
     {
         FillBudget (m_controller.GetKeyframes(), status);
+
+        diskBytes           = m_machine.GetStorage().GetImageHistoryBytes();
+        status.usedBytes    = std::min (status.usedBytes + diskBytes, status.budgetBytes);
+        status.storedBytes += diskBytes;
     }
 
     if (status.isBehindLive)

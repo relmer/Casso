@@ -497,7 +497,7 @@ HRESULT FullSendSession::CaptureRaw (int drive, bool & outSent)
     CHR (hr);
 
     m_check.ClearRepeat (drive);
-    m_context.Report (std::format ("Capturing the disk in drive {} in raw mode, for a problem report", drive), drive);
+    m_context.Report (std::format ("Capturing the disk in drive {} in raw mode", drive), drive);
 
     disk.isRawOnly = true;
 

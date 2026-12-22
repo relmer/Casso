@@ -110,7 +110,7 @@ public:
     virtual HRESULT  MountDisk                (int drive, const std::string & path)  = 0;
     virtual void     EjectDisk                (int drive)                            = 0;
     virtual void     SetDriveUserWriteProtect (int drive, bool wp)                   = 0;
-    virtual HRESULT  ToggleImageWriteProtect  (int drive)                            = 0;
+    virtual HRESULT  ToggleImageWriteProtect  (int slot, int drive)                  = 0;
     virtual void     SetDiskRealSpeed         (FloppyMedium medium, int slot, int drive,
                                                bool isRealSpeed)                     = 0;
     virtual void     ResolvePendingChange     (int slot, int drive, int action,

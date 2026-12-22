@@ -388,6 +388,43 @@ namespace DebuggerTests
 
 
 
+        //  The listing is measured for its wrap once per program and width,
+        //  not at each snapshot.
+        TEST_METHOD (TheListingIsWrappedAgainOnlyForANewProgramOrWidth)
+        {
+            static constexpr float  kWidthPx = 400.0f;
+
+            BasicLine          line     = MakeLine (0x0801, 10, { " PRINT ", "A", ":", " END " });
+            BasicLine          longer   = MakeLine (0x0801, 10, { " PRINT ", "A", ":", " PRINT ", "B" });
+            DxuiListView       list;
+            BasicProgramPane   pane     (&list, nullptr);
+            size_t             measured = 0;
+            size_t             before   = 0;
+            auto               measure  = [&measured] (const std::wstring & run) { measured++; return (float) run.size(); };
+
+
+
+            pane.Configure (16);
+            pane.SetStyle  (MakeStyle());
+            pane.SetWrap   (kWidthPx, measure);
+            pane.Apply     (MakeState ({ line }, std::nullopt, 0), {});
+            Assert::IsTrue (measured > 0, L"the first listing is measured");
+
+            before = measured;
+            pane.Apply (MakeState ({ line }, std::nullopt, 0), {});
+            Assert::AreEqual (before, measured, L"the same program is not measured again");
+
+            pane.Apply (MakeState ({ longer }, std::nullopt, 0), {});
+            Assert::IsTrue (measured > before, L"a changed program is");
+
+            before = measured;
+            pane.SetWrap (kWidthPx / 2, measure);
+            pane.Apply   (MakeState ({ longer }, std::nullopt, 0), {});
+            Assert::IsTrue (measured > before, L"and so is a new width");
+        }
+
+
+
         //  The line being run has the PC's row color; its statement is in
         //  full color and the rest muted, with the PC's arrow on the row the
         //  statement starts on; a line breakpoint's dot is on its first row.

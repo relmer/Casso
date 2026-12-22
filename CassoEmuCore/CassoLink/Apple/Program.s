@@ -1980,11 +1980,25 @@ bgwp:   sta wpbit
 ; bit 0 for drive 1, bit 1 for drive 2, and bit 2 for a language card that
 ; is present and free (lccheck). Then the ROM's identification bytes,
 ; the program's CRC as selfcrc computed it, and each slot's firmware bytes.
-sendready: ldx #0
-srloop: lda readypkt,x
+; READYFS in the map is set while a Full Send's screen is up, so a PC that
+; connects to an Apple left on it can tell whether its screen was cleared;
+; the EOR changes by the bit that changed.
+READYFS = $08
+sendready: lda readymap
+        and #READYFS
+        ldx fsmode
+        beq srflip
+        eor #READYFS
+srflip: pha
+        eor readymap
+        sta readymap
+        pla
+        eor readychk
+        sta readychk
+        ldx #256-(readyend-readypkt)
+srloop: lda readyend-256,x
         jsr putb
         inx
-        cpx #readyend-readypkt
         bne srloop
         rts
 

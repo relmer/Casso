@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 class DiskImage;
+class IDiskFileIo;
 struct ReplayBlockMedia;
 class StateReader;
 class StateWriter;
@@ -49,4 +50,10 @@ public:
     virtual HRESULT  SaveState     (StateWriter & writer) const = 0;
     virtual HRESULT  LoadState     (StateReader & reader) = 0;
     virtual HRESULT  CopyForReplay (ReplayBlockMedia & outCopy) = 0;
+
+    //  Whether the disk is a copy in memory, whose writes don't go to a file,
+    //  and the copy put back on the file at its path, which is written to
+    //  match it. When that fails, the disk is in memory.
+    virtual bool     IsInMemory    () const = 0;
+    virtual HRESULT  ReturnToFile  (IDiskFileIo & fileIo) = 0;
 };

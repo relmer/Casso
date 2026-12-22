@@ -19,7 +19,7 @@ struct MonitorState;
 //  One line's worth. The Monitor takes several commands on a line
 //  (`300.30F 400.40F`), so this is a list rather than a command.
 //
-//  appleWinLine is what followed a leading `/`, and is the one case where
+//  cassoLine is what followed a leading `/`, and is the one case where
 //  the Monitor parser produces no commands and no error: the line was never
 //  the Monitor's to read.
 //
@@ -30,7 +30,7 @@ struct MonitorParseResult
     ParseStatus                status = ParseStatus::Empty;
     std::vector<DebugCommand>  commands;
     std::string                error;
-    std::string                appleWinLine;
+    std::string                cassoLine;
 };
 
 

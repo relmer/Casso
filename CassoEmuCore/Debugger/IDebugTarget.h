@@ -53,11 +53,23 @@ struct VideoPosition
     uint32_t  cycleInLine = 0;
 };
 
+//  A drive of a second Disk II card, with an empty path for an empty drive.
+struct DebugSecondCardDisk
+{
+    int          slot  = 0;
+    int          drive = 0;     // from 0
+    std::string  path;
+};
+
 struct DebugMachineInfo
 {
+    static constexpr int  kMainDiskSlot = 6;
+
     std::string               name;
     std::string               title;
-    std::vector<std::string>  disks;
+    std::vector<std::string>  disks;        // the main Disk II card's drives
+
+    std::vector<DebugSecondCardDisk>  secondCardDisks;
 
     //  The cards' and ports' bus registers, for the operand tips.
     std::vector<DiagnosticsIoRegister>  ioRegisters;
@@ -203,14 +215,20 @@ public:
     // rather than the live CPU's; null for the live CPU's.
     virtual std::shared_ptr<const std::vector<Microcode>>  GetInstructionTable () const { return nullptr; }
 
-    // The Disk II controller for disk breakpoints: its Breakpoints listener
-    // slot, its state, its recent nibbles, a look-ahead of a drive's next
-    // nibbles that moves nothing, and the address of the instruction
-    // running. A target with no controller has none of them.
-    virtual void                        SetDiskEventSink        (IDisk2EventSink *) {}
-    virtual bool                        TryGetDiskState         (DebugDiskState &) const { return false; }
-    virtual const Disk2NibbleRecord   * GetDiskRecord           () const { return nullptr; }
-    virtual bool                        PeekDiskNibbles         (int, int, std::vector<Byte> &, bool &) const { return false; }
+    // The bays of the Disk II cards' drives, the main card's first. The main
+    // card's bay is kMainDiskBay whichever slot it is in, and a second card's
+    // is its slot.
+    static constexpr int                kMainDiskBay = 6;
+    virtual std::vector<int>            GetDiskBays             () const { return { kMainDiskBay }; }
+
+    // The Disk II card in a bay for disk breakpoints: its Breakpoints
+    // listener slot, its state, its recent nibbles, a look-ahead of a drive's
+    // next nibbles that moves nothing, and the address of the instruction
+    // running. They fail for a bay without a card.
+    virtual void                        SetDiskEventSink        (int, IDisk2EventSink *) {}
+    virtual bool                        TryGetDiskState         (int, DebugDiskState &) const { return false; }
+    virtual const Disk2NibbleRecord   * GetDiskRecord           (int) const { return nullptr; }
+    virtual bool                        PeekDiskNibbles         (int, int, int, std::vector<Byte> &, bool &) const { return false; }
     virtual Word                        GetInstructionAddress   () const { return 0; }
 
     // The cassette deck and the bus cycle its transport runs by; null on a
@@ -312,5 +330,5 @@ public:
 
     // The address the Mockingboard's page starts at; false where the machine
     // has none, which is the default.
-    virtual bool  TryGetMockingboardBase (Word &) const { return false; }
+    virtual std::vector<Word>  GetMockingboardBases () const { return {}; }
 };

@@ -5,6 +5,7 @@
 #include "Debugger/EffectiveAddress.h"
 #include "MockExpressionContext.h"
 #include "Core/TextEncoding.h"
+#include "Ui/Debugger/InstructionEffect.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -200,6 +201,76 @@ namespace DebuggerTests
             }
 
             Assert::IsTrue (checked > 256);
+        }
+
+
+
+        //  SHA, SHX, SHY and TAS write to an altered address when indexing
+        //  crosses a page, so the CPU runs each one and the last touch
+        //  predicted is compared with the address written.
+        TEST_METHOD (UnstableStores_PredictTheAddressTheCpuWrites)
+        {
+            struct Store
+            {
+                const wchar_t *    name;
+                std::vector<Byte>  bytes;
+                Byte               x;
+                Byte               y;
+                Word               written;
+            };
+
+            static constexpr Byte     kA            = 0xF7;
+            static constexpr Byte     kStackPointer = 0xFD;
+            const std::vector<Store>  stores        =
+            {
+                { L"SHA ($30),Y",         { 0x93, 0x30 },       0x3F, 0x05, 0x12F5 },
+                { L"SHA ($30),Y crossed", { 0x93, 0x30 },       0x3F, 0x20, 0x1310 },
+                { L"SHA ($30),Y altered", { 0x93, 0x30 },       0x31, 0x20, 0x1110 },
+                { L"SHA $1280,Y",         { 0x9F, 0x80, 0x12 }, 0x3F, 0x05, 0x1285 },
+                { L"SHA $1280,Y altered", { 0x9F, 0x80, 0x12 }, 0x09, 0x90, 0x0110 },
+                { L"SHX $1280,Y",         { 0x9E, 0x80, 0x12 }, 0x01, 0x05, 0x1285 },
+                { L"SHX $1280,Y altered", { 0x9E, 0x80, 0x12 }, 0x02, 0x90, 0x0210 },
+                { L"SHX $FF80,Y altered", { 0x9E, 0x80, 0xFF }, 0xFF, 0x90, 0x0010 },
+                { L"SHY $1280,X",         { 0x9C, 0x80, 0x12 }, 0x05, 0x01, 0x1285 },
+                { L"SHY $1280,X altered", { 0x9C, 0x80, 0x12 }, 0x90, 0x11, 0x1110 },
+                { L"TAS $1280,Y",         { 0x9B, 0x80, 0x12 }, 0x3F, 0x05, 0x1285 },
+                { L"TAS $1280,Y altered", { 0x9B, 0x80, 0x12 }, 0x0A, 0x90, 0x0210 },
+            };
+            TestCpu                   nmos;
+
+
+
+            nmos.InitForTest();
+
+            for (const Store & store : stores)
+            {
+                MockExpressionContext  context    = MakeContext();
+                Cpu6502Registers       registers  = MakeRegisters();
+                ShadowCpu              cpu (context, nmos.GetInstructionSet());
+                AccessPrediction       prediction;
+                uint32_t               cycles     = 0;
+                HRESULT                hr         = S_OK;
+
+
+
+                std::ranges::copy (store.bytes, context.memory.begin() + kPc);
+
+                registers.a  = kA;
+                registers.x  = store.x;
+                registers.y  = store.y;
+                registers.sp = kStackPointer;
+                cpu.SetRegisters (registers);
+
+                hr = cpu.Step (cycles);
+                Assert::AreEqual (S_OK, hr, store.name);
+                Assert::AreEqual ((size_t) 1, cpu.GetWrites().size(), store.name);
+                Assert::AreEqual (store.written, cpu.GetWrites()[0].address, store.name);
+
+                hr = EffectiveAddress::Predict (nmos.GetInstructionSet(), kPc, registers, context, prediction);
+                Assert::AreEqual (S_OK, hr, store.name);
+                Assert::AreEqual (cpu.GetWrites()[0].address, prediction.touches.back().address, (std::wstring (store.name) + L": " + Describe (prediction)).c_str());
+                Assert::AreEqual ((int) PredictedAccess::Write, (int) prediction.touches.back().access, store.name);
+            }
         }
 
 

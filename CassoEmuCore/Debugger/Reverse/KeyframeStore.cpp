@@ -126,7 +126,8 @@ void KeyframeStore::Clear()
     m_arena.Clear();
     m_packQueue.GetCodec().ClearLatest();
 
-    m_nextDueCycle = 0;
+    m_nextDueCycle  = 0;
+    m_isGroupEnding = false;
 }
 
 
@@ -553,7 +554,8 @@ HRESULT KeyframeStore::SubmitJob (
     info.wallTime     = m_wallClock();
     info.stateBytes   = job.state.size();
     info.sideBytes    = job.side.size();
-    info.isWhole      = isEmpty || !isSameSize || isGroupFull;
+    info.isWhole      = isEmpty || !isSameSize || isGroupFull || m_isGroupEnding;
+    m_isGroupEnding   = false;
 
     (void) m_arena.List (info);
 

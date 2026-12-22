@@ -1145,6 +1145,7 @@ void ExplorerListPane::OnSelectionChanged()
 
     m_context.statusBar.Fill();
     m_context.toolbars.UpdateCommandBar();
+    m_context.folderSync.UpdateThumbnailFolders (false);
 }
 
 
@@ -2243,12 +2244,40 @@ bool ExplorerListPane::TryGetRenameRect (int row, RECT & outRect)
 //  Where the list is looking and what it has selected, ahead of a re-read.
 //  The focused item counts only as part of the selection it belongs to.
 //
+//  The anchor counts rows, and the list's top is a line, with a group's
+//  header a line of its own. The top is the first row at or after the top
+//  line, and the capacity is the rows on screen, headers left out. A view at
+//  its end then reads as one at its end.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerListPane::CaptureView (RefreshAnchor::Before & outBefore) const
 {
-    outBefore.topRow   = m_list->GetTopRow();
-    outBefore.capacity = m_list->GetVisibleRowCapacity();
+    int  topLine  = m_list->GetTopRow();
+    int  lines    = m_list->GetLineCount();
+    int  shown    = (std::min) (topLine + m_list->GetVisibleRowCapacity(), lines);
+    int  topRow   = -1;
+    int  capacity = 0;
+
+
+
+    for (int line = (std::max) (topLine, 0); line < shown; line++)
+    {
+        int  row = m_list->GetRowOfLine (line);
+
+        if (row < 0)
+        {
+            continue;
+        }
+
+        topRow = (topRow < 0) ? row : topRow;
+        capacity++;
+    }
+
+    m_isTopAtStart     = topLine <= 0;
+    m_isTopOnHeader    = topLine >= 0 && topLine < lines && m_list->GetRowOfLine (topLine) < 0;
+    outBefore.topRow   = (topRow < 0) ? 0 : topRow;
+    outBefore.capacity = capacity;
     outBefore.selected = m_list->GetSelectedRows();
     outBefore.focused  = m_list->IsRowSelected (m_list->GetSelectedRow()) ? m_list->GetSelectedRow() : -1;
 }
@@ -2265,12 +2294,30 @@ void ExplorerListPane::CaptureView (RefreshAnchor::Before & outBefore) const
 //  whole rows, so an unmoved top leaves the view as it was, and rows a page
 //  down or the list's end lifted stay lifted.
 //
+//  The anchor's top is a row; the list's is a line, so a group's header
+//  above the row stays in view.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerListPane::RestoreView (const RefreshAnchor::After & after)
 {
+    int  topLine = m_list->GetLineOfRow (after.topRow);
+
+
+
+    //  A view at the start stays there, and one whose top was a group's
+    //  header keeps the header on top.
+    if (m_isTopAtStart)
+    {
+        topLine = 0;
+    }
+    else if (m_isTopOnHeader && topLine > 0 && m_list->GetRowOfLine (topLine - 1) < 0)
+    {
+        topLine--;
+    }
+
     m_list->SetSelectedRows (after.selected, after.focused);
-    m_list->MoveTopRow      (after.topRow);
+    m_list->MoveTopRow      ((topLine < 0) ? after.topRow : topLine);
 }
 
 

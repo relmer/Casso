@@ -4,7 +4,7 @@
 #include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Machines/Apple2/Apple2cPlus/MigChip.h"
-#include "Machines/Apple2/Common/HostClock.h"
+#include "Machines/Apple2/Common/HostTimeInput.h"
 
 class HostInputGate;
 class InputJournal;
@@ -29,17 +29,15 @@ struct InputRecord;
 //  Registers, BCD, bit 0 first: hundredths, seconds, minutes, hours, day of
 //  week (1 is Sunday; bit 4 disables reset), day of month, month, year.
 //
-//  Each read of the host time is an input from outside the machine. With a
-//  journal attached, the clock journals the time it read. Behind live, when
-//  HostInputGate::IsHeld returns true, it reads the journaled time instead,
-//  so a replay reads exactly what the live run read.
+//  The host time is read through HostTimeInput, so a replay reads exactly what
+//  the live run read.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class NoSlotClock : public IRomWindowHandler, public IDiagnosticsProvider, public IMachineState
 {
 public:
-    using TimeSource = std::function<HostTime ()>;
+    using TimeSource = HostTimeInput::TimeSource;
 
     explicit NoSlotClock (TimeSource timeSource);
 
@@ -50,10 +48,10 @@ public:
 
     Byte  OnInternalRomAccess (Word address, Byte romByte);
 
-    void  SetTimeSource    (TimeSource timeSource)      { m_timeSource = std::move (timeSource); }
-    void  SetInputJournal  (InputJournal * journal)     { m_inputJournal = journal; }
-    void  SetHostInputGate (const HostInputGate * gate) { m_inputGate = gate; }
-    bool  ApplyInput       (const InputRecord & record);
+    void  SetTimeSource    (TimeSource timeSource)      { m_hostTime.SetTimeSource    (std::move (timeSource)); }
+    void  SetInputJournal  (InputJournal * journal)     { m_hostTime.SetInputJournal  (journal); }
+    void  SetHostInputGate (const HostInputGate * gate) { m_hostTime.SetHostInputGate (gate); }
+    bool  ApplyInput       (const InputRecord & record) { return m_hostTime.ApplyInput (record); }
     void  Reset            ();
     void  PowerCycle       ();
 
@@ -63,7 +61,7 @@ public:
     HRESULT  LoadState (StateReader & reader) override;
 
     //  Drops any journaled time not yet read, for a load with no clock section.
-    void     ClearReplay () { m_replayed.clear(); }
+    void     ClearReplay () { m_hostTime.ClearReplay(); }
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('N', 'S', 'C', ' ');
     static constexpr uint16_t  kStateVersion = 1;
@@ -100,7 +98,6 @@ private:
     static constexpr int   kYearModulus         = 100;
     static constexpr int   kMonthsPerYear       = 12;
     static constexpr int   kMaxDayOfMonth       = 31;
-    static constexpr int   kHundredthsPerSecond = 100;
 
     using Registers = std::array<Byte, kRegisterCount>;
 
@@ -122,20 +119,14 @@ private:
     static int       DecodeBcd       (Byte value);
     static int       GetPatternBit   (int index);
     static HostTime  DecodeRegisters (const Registers & registers);
-    static uint64_t  PackTime        (const HostTime & time);
-    static HostTime  UnpackTime      (uint64_t packed);
 
     void      Lock           ();
     void      AccessLocked   (bool isRead, int bit);
     Byte      AccessUnlocked (bool isRead, int bit, Byte romByte);
     void      CaptureTime    ();
     void      CommitWrite    ();
-    HostTime  ReadHostTime   ();
 
-    TimeSource               m_timeSource;
-    InputJournal           * m_inputJournal = nullptr;
-    const HostInputGate    * m_inputGate    = nullptr;
-    std::deque<uint64_t>     m_replayed;                 // journaled host times, packed, for a replay to read in order
+    HostTimeInput  m_hostTime;
 
     Registers   m_readBuffer    = {};
     Registers   m_writeBuffer   = {};

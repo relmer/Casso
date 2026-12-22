@@ -37,6 +37,7 @@ public:
     bool     HasPendingWrites  () const override { return m_hasPendingWrites; }
     bool     HasChangedOnHost  () override;
     HRESULT  GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks) override;
+    HRESULT  ReadAttachedBlock (uint32_t block, std::span<Byte> outBytes) override;
 
 private:
     std::unique_ptr<BlockImageFile>           m_file;

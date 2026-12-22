@@ -71,6 +71,54 @@ void CommandSuggestion::Annotate (Reply & reply, const std::string & text, Comma
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CommandSuggestion::AnnotateMonitorLine
+//
+//  A Monitor line is read a character at a time, so a Casso or AppleWin
+//  command typed there fails at one of its letters. The reply has the
+//  command's mode and the line as Monitor runs it, after a slash.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CommandSuggestion::AnnotateMonitorLine (Reply & reply, const std::string & text)
+{
+    size_t       start = text.find_first_not_of (" \t");
+    size_t       end   = (start == std::string::npos) ? std::string::npos : text.find_first_of (" \t", start);
+    CommandMode  owner = CommandMode::AppleWin;
+    std::string  word;
+    std::string  line;
+    std::string  cassoNames;
+    std::string  title;
+
+
+
+    if (start == std::string::npos)
+    {
+        return;
+    }
+
+    word = text.substr (start, end == std::string::npos ? std::string::npos : end - start);
+    line = text.substr (start);
+    line.erase (line.find_last_not_of (" \t") + 1);
+
+    if (!TryFindOwner (word, CommandMode::Monitor, owner, cassoNames)
+        || (owner != CommandMode::AppleWin && owner != CommandMode::Casso)
+        || !CommandModeHelp::IsCassoCommandReachable (CommandMode::Monitor, word))
+    {
+        return;
+    }
+
+    title              = CommandModeHelp::GetTitle (owner);
+    reply.suggestion   = CommandModeHelp::GetMarker (CommandMode::Monitor) + line;
+    reply.error.detail = std::format ("{} is {} {} command. {}'s is {}.",
+                                      word, title.starts_with ('A') ? "an" : "a", title, CommandModeHelp::GetTitle (CommandMode::Monitor), reply.suggestion);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CommandSuggestion::TryDescribeOtherModesWord
 //
 //  The suggestion is offered only when it parses here as the same command;
@@ -330,12 +378,20 @@ bool CommandSuggestion::IsRunnable (CommandMode mode, const std::string & cassoN
 std::string CommandSuggestion::FindClosest (const std::string & word, CommandMode mode)
 {
     static constexpr size_t  s_kShortWord   = 4;
+    static constexpr size_t  s_kLongestWord = 32;
     std::string              lower          = ToLower (word);
     std::string              best;
     size_t                   bestDistance   = SIZE_MAX;
     std::vector<std::string> candidates;
 
 
+
+    //  No command is this long, and the distance to each costs the word's
+    //  length times the command's: a megabyte from a client is no typo.
+    if (word.size() > s_kLongestWord)
+    {
+        return best;
+    }
 
     if (mode == CommandMode::AppleWin || mode == CommandMode::Casso)
     {
@@ -354,6 +410,17 @@ std::string CommandSuggestion::FindClosest (const std::string & word, CommandMod
             if (entry.word[0] != '\0')
             {
                 candidates.push_back (entry.word);
+            }
+        }
+
+        //  The Casso commands the mode runs are its commands too, as the
+        //  mode types them: !HISTORY in WinDbg.
+        for (const AppleWinCommand & command : AppleWinCommandTable::GetAll())
+        {
+            if (command.verb != DebugVerb::None && command.availability != CommandAvailability::NotAvailable
+                && CommandModeHelp::IsCassoCommandReachable (mode, command.name))
+            {
+                candidates.push_back (CommandModeHelp::GetTypedName (mode, command.name));
             }
         }
     }

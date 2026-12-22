@@ -69,15 +69,15 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 //  a write replaced when it is known, and the instruction that did it. A
 //  before-mode stop has no value yet. A read before written says so, with
 //  the value read. A disk stop is its report, and any other stop with a disk
-//  report has the report's lines after its own. Any other stop is its reason
-//  and PC.
+//  report has the report's lines after it. An unstable opcode's stop has the
+//  mnemonic. Any other stop is its reason and PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
     static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
-                                                 "BASIC step", "BASIC error" };
+                                                 "BASIC step", "BASIC error", "Unstable opcode" };
     std::string                   text;
 
 
@@ -140,6 +140,11 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
     }
 
     text = std::format ("{} at ${:04X}", kReasons[(int) stop.reason], stop.pc);
+
+    if (stop.reason == StopReason::UnstableOpcode)
+    {
+        text = std::format ("{}: {} at ${:04X}", kReasons[(int) stop.reason], stop.mnemonic, stop.pc);
+    }
 
     if (stop.breakpointId.has_value())
     {
@@ -995,40 +1000,122 @@ void AppleWinFormatter::FormatTrace (const TraceData & data, Lines & lines)
 std::string AppleWinFormatter::FormatTraceLine (const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
 {
     std::string  line;
-    std::string  cycles;
+
+
+
+    AppendTraceLine (line, record, column, firstCycle);
+    return line;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleWinFormatter::AppendTraceLine
+//
+//  The digits are written one at a time, since std::format for each field
+//  is most of the time a long save takes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleWinFormatter::AppendTraceLine (std::string & out, const TraceRecord & record, TraceCycleColumn column, uint64_t firstCycle)
+{
+    static constexpr char     kHex[]      = "0123456789ABCDEF";
+    static constexpr char     kLetters[]  = "NVRBDIZC";
+    static constexpr size_t   kCycleWidth = 12;
+    static constexpr Byte     kKept       = 3;
+    const Byte                held[]      = { record.opcode, record.op1, record.op2 };
+    Byte                      count       = (record.length == 0 || record.length > kKept) ? kKept : record.length;
+    size_t                    start       = 0;
+    char                      digits[24]  = {};
+    char                    * end         = nullptr;
+    uint64_t                  cycles      = 0;
+
+
+
+    auto  pad    = [&out] (size_t from, size_t width) { if (out.size() - from < width) { out.append (width - (out.size() - from), ' '); } };
+    auto  byte   = [&out] (Byte value)                { out += kHex[value >> 4]; out += kHex[value & 0xF]; };
+    auto  word   = [&byte] (Word value)               { byte ((Byte) (value >> 8)); byte ((Byte) value); };
+    auto  reg    = [&out, &byte] (const char * name, Byte value) { out += name; byte (value); };
 
 
 
     if (!record.isAvailable)
     {
-        return record.isRebuilding ? "  (being rebuilt from history)" : "  (not available: history could not be replayed here)";
+        out += record.isRebuilding ? "  (being rebuilt from history)" : "  (not available: history could not be replayed here)";
+        return;
     }
 
     if (column != TraceCycleColumn::Off)
     {
-        cycles = std::format ("{:>12}  ", (column == TraceCycleColumn::FromFirstLine) ? record.cycles - firstCycle : record.cycles);
+        cycles = (column == TraceCycleColumn::FromFirstLine) ? record.cycles - firstCycle : record.cycles;
+        end    = std::to_chars (std::begin (digits), std::end (digits), cycles).ptr;
+
+        out.append (((size_t) (end - digits) < kCycleWidth) ? kCycleWidth - (size_t) (end - digits) : 0, ' ');
+        out.append (digits, end);
+        out += "  ";
     }
 
-    line = std::format ("{}{:04X}  {:<8}  {:<8} {:<14} A={:02X} X={:02X} Y={:02X} SP={:02X} {}",
-                        cycles, record.pc, FormatTraceBytes (record), record.symbol, record.instruction,
-                        record.a, record.x, record.y, record.sp, FormatFlags (record.p));
+    word (record.pc);
+    out += "  ";
+
+    start = out.size();
+
+    for (Byte i = 0; i < count; i++)
+    {
+        if (i != 0)
+        {
+            out += ' ';
+        }
+
+        byte (held[i]);
+    }
+
+    pad (start, 8);
+    out += "  ";
+
+    start = out.size();
+    out  += record.symbol;
+    pad (start, 8);
+    out += ' ';
+
+    start = out.size();
+    out  += record.instruction;
+    pad (start, 14);
+
+    reg (" A=",  record.a);
+    reg (" X=",  record.x);
+    reg (" Y=",  record.y);
+    reg (" SP=", record.sp);
+    out += ' ';
+
+    for (int i = 0; i < 8; i++)
+    {
+        out += (record.p & (0x80 >> i)) ? kLetters[i] : '.';
+    }
 
     if (record.hasAccess)
     {
-        line += std::format ("  {} {:04X}={:02X}", record.accessIsWrite ? 'W' : 'R', record.accessAddress, record.accessData);
+        out += "  ";
+        out += record.accessIsWrite ? 'W' : 'R';
+        out += ' ';
+        word (record.accessAddress);
+        out += '=';
+        byte (record.accessData);
 
         if (!record.accessSymbol.empty())
         {
-            line += " " + record.accessSymbol;
+            out += ' ';
+            out += record.accessSymbol;
         }
     }
 
     if (record.isInterrupt)
     {
-        line += "  [interrupt]";
+        out += "  [interrupt]";
     }
-
-    return line;
 }
 
 

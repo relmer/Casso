@@ -2,6 +2,7 @@
 
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/DebugExpressionEvaluator.h"
 
 
 
@@ -115,21 +116,128 @@ bool CExpressionParser::HasCVariable (const CDebugInfo & info, const std::string
 
     for (size_t i = 0; i < parser.m_tokens.size(); i++)
     {
-        const Token  & token    = parser.m_tokens[i];
-        bool           isMember = i > 0 && (parser.m_tokens[i - 1].text == "." || parser.m_tokens[i - 1].text == "->");
-
-        if (token.kind != Token::Kind::Name || isMember)
-        {
-            continue;
-        }
-
-        if (token.file.empty() ? parser.IsVariableName (token.text) : info.FindGlobal (token.file, token.text) >= 0)
+        if (parser.IsVariableAt (i))
         {
             return true;
         }
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsCCondition
+//
+//  A register letter alone is the register, whatever variables the program
+//  has, so `x == 5` tests X. A cast, as in `(int) x == 5`, is only in C's
+//  grammar, so the letter in it is the variable.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsCCondition (const CDebugInfo & info, const std::string & text)
+{
+    CExpressionParser  parser      (text, &info);
+    Expression         classic;
+    std::string        error;
+    bool               hasVariable = false;
+    HRESULT            hr          = S_OK;
+
+
+
+    if (!parser.TryTokenize (error))
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < parser.m_tokens.size(); i++)
+    {
+        if (!parser.IsVariableAt (i))
+        {
+            continue;
+        }
+
+        if (!parser.IsRegisterAt (i))
+        {
+            return true;
+        }
+
+        hasVariable = true;
+    }
+
+    if (!hasVariable)
+    {
+        return false;
+    }
+
+    hr = DebugExpressionEvaluator::Parse (text, classic, error);
+    return FAILED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsVariableAt
+//
+//  Whether the token is a C variable of the program, not a member after `.`
+//  or `->`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsVariableAt (size_t index) const
+{
+    const Token  & token    = m_tokens[index];
+    bool           isMember = index > 0 && (m_tokens[index - 1].text == "." || m_tokens[index - 1].text == "->");
+
+
+
+    if (token.kind != Token::Kind::Name || isMember)
+    {
+        return false;
+    }
+
+    return token.file.empty() ? IsVariableName (token.text) : m_info->FindGlobal (token.file, token.text) >= 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsRegisterAt
+//
+//  Whether the token is A, X, Y, P, S or PC in either case, as the other
+//  expressions read it: alone, with a width such as `x.b`, or a flag such as
+//  `P.C`. A letter before `->`, `[` or any other member is a variable.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsRegisterAt (size_t index) const
+{
+    static constexpr std::string_view  kFlags       = "CZIDBVN";
+    const Token                      & token        = m_tokens[index];
+    std::string                        next         = (index + 1 < m_tokens.size()) ? m_tokens[index + 1].text : std::string();
+    std::string                        member       = (index + 2 < m_tokens.size()) ? m_tokens[index + 2].text : std::string();
+    bool                               isWidth      = member == "b" || member == "w" || member == "B" || member == "W";
+    bool                               isFlag       = false;
+
+
+
+    if (!token.file.empty() || !DebugExpressionEvaluator::IsRegisterLetter (token.text) || next == "->" || next == "[")
+    {
+        return false;
+    }
+
+    isFlag = _stricmp (token.text.c_str(), "P") == 0 && member.size() == 1 && kFlags.contains ((char) toupper ((unsigned char) member[0]));
+    return next != "." || isWidth || isFlag;
 }
 
 
@@ -351,11 +459,13 @@ bool CExpressionParser::TryReadDollar (size_t & pos, Token & token, std::string 
 
 bool CExpressionParser::TryReadCharacter (size_t & pos, Token & token, std::string & error) const
 {
-    static constexpr std::string_view  kEscapes   = "n\nt\tr\r0\0a\ab\bf\fv\v\\\\''\"\"";
-    constexpr int                      kHex       = 16;
-    size_t                             start      = pos;
-    int64_t                            value      = 0;
-    size_t                             found      = 0;
+    static constexpr std::pair<char, char>  kEscapes[] =
+    {
+        { 'n', '\n' }, { 't', '\t' }, { 'r', '\r' }, { '0', '\0' }, { 'a', '\a' }, { 'b', '\b' }, { 'f', '\f' }, { 'v', '\v' },
+    };
+    constexpr int                           kHex       = 16;
+    size_t                                  start      = pos;
+    int64_t                                 value      = 0;
 
 
 
@@ -377,15 +487,17 @@ bool CExpressionParser::TryReadCharacter (size_t & pos, Token & token, std::stri
         }
         else
         {
-            for (found = 0; found < kEscapes.size(); found += 2)
+            value = (Byte) m_text[pos];
+
+            for (const auto & [letter, code] : kEscapes)
             {
-                if (kEscapes[found] == m_text[pos])
+                if (letter == m_text[pos])
                 {
+                    value = (Byte) code;
                     break;
                 }
             }
 
-            value = found < kEscapes.size() ? (Byte) kEscapes[found + 1] : (Byte) m_text[pos];
             pos++;
         }
     }
@@ -657,22 +769,33 @@ bool CExpressionParser::IsAssignment() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  CExpressionParser::AddNode
+//  CExpressionParser::TryAddNode
 //
-//  The node's text runs from its first token to the last one read.
+//  The node's text runs from its first token to the last one read. Fails when
+//  the tree under the node has more than kMaxTreeDepth levels.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int CExpressionParser::AddNode (CExpressionNode node, size_t firstToken)
+bool CExpressionParser::TryAddNode (CExpressionNode node, size_t firstToken, int & index, std::string & error)
 {
     size_t  begin = m_tokens[firstToken].begin;
     size_t  end   = m_tokens[m_next > 0 ? m_next - 1 : 0].end;
+    int     depth = 1 + std::max (node.left  >= 0 ? m_treeDepths[node.left]  : 0,
+                                  node.right >= 0 ? m_treeDepths[node.right] : 0);
 
 
+
+    if (depth > kMaxTreeDepth)
+    {
+        error = kpszTooDeep;
+        return false;
+    }
 
     node.text = m_text.substr (begin, end > begin ? end - begin : 0);
     m_nodes.push_back (std::move (node));
-    return (int) m_nodes.size() - 1;
+    m_treeDepths.push_back (depth);
+    index = (int) m_nodes.size() - 1;
+    return true;
 }
 
 
@@ -683,12 +806,42 @@ int CExpressionParser::AddNode (CExpressionNode node, size_t firstToken)
 //
 //  CExpressionParser::TryParseBinary
 //
+//  TryParseOperand, one level deeper.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::TryParseBinary (int precedence, int & node, std::string & error)
+{
+    bool  isParsed = false;
+
+
+
+    if (m_parseDepth >= kMaxParseDepth)
+    {
+        error = kpszTooDeep;
+        return false;
+    }
+
+    m_parseDepth++;
+    isParsed = TryParseOperand (precedence, node, error);
+    m_parseDepth--;
+    return isParsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::TryParseOperand
+//
 //  Precedence climbing: operators of `precedence` and tighter, each
 //  binding left to right.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CExpressionParser::TryParseBinary (int precedence, int & node, std::string & error)
+bool CExpressionParser::TryParseOperand (int precedence, int & node, std::string & error)
 {
     size_t  first = m_next;
 
@@ -736,7 +889,11 @@ bool CExpressionParser::TryParseBinary (int precedence, int & node, std::string 
         binary.op    = level->op;
         binary.left  = node;
         binary.right = right;
-        node         = AddNode (binary, first);
+
+        if (!TryAddNode (binary, first, node, error))
+        {
+            return false;
+        }
     }
 }
 
@@ -748,9 +905,41 @@ bool CExpressionParser::TryParseBinary (int precedence, int & node, std::string 
 //
 //  CExpressionParser::TryParseUnary
 //
+//  TryParsePrefixed, one level deeper.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool CExpressionParser::TryParseUnary (int & node, std::string & error)
+{
+    bool  isParsed = false;
+
+
+
+    if (m_parseDepth >= kMaxParseDepth)
+    {
+        error = kpszTooDeep;
+        return false;
+    }
+
+    m_parseDepth++;
+    isParsed = TryParsePrefixed (node, error);
+    m_parseDepth--;
+    return isParsed;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::TryParsePrefixed
+//
+//  A unary operator and its operand, a cast, or a postfix expression.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::TryParsePrefixed (int & node, std::string & error)
 {
     static constexpr std::pair<const char *, COperator>  kUnary[] =
     {
@@ -785,8 +974,7 @@ bool CExpressionParser::TryParseUnary (int & node, std::string & error)
 
         unary.kind = CExpressionNode::Kind::Unary;
         unary.op   = op;
-        node       = AddNode (unary, first);
-        return true;
+        return TryAddNode (unary, first, node, error);
     }
 
     if (!TryParseCast (node, isCast, error))
@@ -861,8 +1049,7 @@ bool CExpressionParser::TryParseCast (int & node, bool & isCast, std::string & e
     }
 
     cast.kind = CExpressionNode::Kind::Cast;
-    node      = AddNode (cast, first);
-    return true;
+    return TryAddNode (cast, first, node, error);
 }
 
 
@@ -1040,7 +1227,12 @@ bool CExpressionParser::TryParsePostfix (int & node, std::string & error)
 
             m_next++;
             postfix.kind = CExpressionNode::Kind::Index;
-            node         = AddNode (postfix, first);
+
+            if (!TryAddNode (postfix, first, node, error))
+            {
+                return false;
+            }
+
             continue;
         }
 
@@ -1060,7 +1252,11 @@ bool CExpressionParser::TryParsePostfix (int & node, std::string & error)
 
         postfix.name = m_tokens[m_next].text;
         m_next++;
-        node = AddNode (postfix, first);
+
+        if (!TryAddNode (postfix, first, node, error))
+        {
+            return false;
+        }
     }
 }
 
@@ -1131,6 +1327,5 @@ bool CExpressionParser::TryParsePrimary (int & node, std::string & error)
     }
 
     m_next++;
-    node = AddNode (primary, first);
-    return true;
+    return TryAddNode (primary, first, node, error);
 }

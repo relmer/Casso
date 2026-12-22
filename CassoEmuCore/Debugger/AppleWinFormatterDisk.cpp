@@ -91,6 +91,7 @@ std::string AppleWinFormatter::DescribeDiskEvent (const DiskReport & report)
     static constexpr const char * kMotorEvents[] = { "on", "off", "stopped" };
     std::string                   text           = DiskBreakSpecText::GetEventText (report.event);
     int                           drive          = report.drive + 1;
+    std::string                   slot           = report.isSecondCard ? std::format ("slot {} ", report.slot) : std::string();
     DiskFieldEvent                field          = report.field.value_or (DiskFieldEvent {});
     DiskCallRequest               request        = report.request.value_or (DiskCallRequest {});
     const char                  * command        = DiskBreakSpecText::GetCommandWord (report.event, request.command);
@@ -102,31 +103,31 @@ std::string AppleWinFormatter::DescribeDiskEvent (const DiskReport & report)
     case DiskEvent::SectorRead:
     case DiskEvent::AddressField:
     case DiskEvent::WritePrologue:
-        text += std::format (", track ${:02X} ({}) sector ${:02X} volume ${:02X}, drive {}, {}-sector",
-                             field.track, field.track, field.sector, field.volume, drive, (field.format == DiskFieldKind::Thirteen) ? 13 : 16);
+        text += std::format (", track ${:02X} ({}) sector ${:02X} volume ${:02X}, {}drive {}, {}-sector",
+                             field.track, field.track, field.sector, field.volume, slot, drive, (field.format == DiskFieldKind::Thirteen) ? 13 : 16);
         break;
 
     case DiskEvent::DosSector:
-        text += std::format (", track ${:02X} ({}) sector ${:02X} (physical ${:02X}) volume ${:02X}, drive {}, DOS 3.3 order assumed",
-                             field.track, field.track, report.logicalSector.value_or (0), field.sector, field.volume, drive);
+        text += std::format (", track ${:02X} ({}) sector ${:02X} (physical ${:02X}) volume ${:02X}, {}drive {}, DOS 3.3 order assumed",
+                             field.track, field.track, report.logicalSector.value_or (0), field.sector, field.volume, slot, drive);
         break;
 
     case DiskEvent::ProDosBlock:
-        text += std::format (" ${:04X}, track ${:02X} ({}) physical sectors ${:02X} and ${:02X}, drive {}",
+        text += std::format (" ${:04X}, track ${:02X} ({}) physical sectors ${:02X} and ${:02X}, {}drive {}",
                              report.block.value_or (0), field.track, field.track,
                              report.physicalSectors.empty() ? 0 : report.physicalSectors.front(),
-                             report.physicalSectors.empty() ? 0 : report.physicalSectors.back(), drive);
+                             report.physicalSectors.empty() ? 0 : report.physicalSectors.back(), slot, drive);
         text += ", ProDOS order assumed";
         break;
 
     case DiskEvent::Head:
-        text += std::format (", drive {}, quarter track ${:02X} to ${:02X}{}", drive, report.previousQuarterTrack, report.quarterTrack,
+        text += std::format (", {}drive {}, quarter track ${:02X} to ${:02X}{}", slot, drive, report.previousQuarterTrack, report.quarterTrack,
                              report.isBump ? ", a bump" : "");
         break;
 
     case DiskEvent::RwtsCall:
-        text += std::format (", track ${:02X} sector ${:02X} {}, drive {}", request.track, request.sector,
-                             (command != nullptr) ? command : std::format ("command ${:02X}", request.command), request.drive);
+        text += std::format (", track ${:02X} sector ${:02X} {}, {}drive {}", request.track, request.sector,
+                             (command != nullptr) ? command : std::format ("command ${:02X}", request.command), slot, request.drive);
         break;
 
     case DiskEvent::DriverCall:
@@ -135,20 +136,20 @@ std::string AppleWinFormatter::DescribeDiskEvent (const DiskReport & report)
         break;
 
     case DiskEvent::Motor:
-        text += std::format (" {}, drive {}", kMotorEvents[(int) report.motorEvent.value_or (DiskMotorEvent::On)], drive);
+        text += std::format (" {}, {}drive {}", kMotorEvents[(int) report.motorEvent.value_or (DiskMotorEvent::On)], slot, drive);
         break;
 
     case DiskEvent::DriveSelect:
-        text += std::format (", drive {} to drive {}", report.previousDrive + 1, drive);
+        text += std::format (", {}drive {} to drive {}", slot, report.previousDrive + 1, drive);
         break;
 
     case DiskEvent::Inserted:
     case DiskEvent::Ejected:
-        text += std::format (", drive {}: {}", drive, std::filesystem::path (report.imageName).filename().string());
+        text += std::format (", {}drive {}: {}", slot, drive, std::filesystem::path (report.imageName).filename().string());
         break;
 
     default:
-        text += std::format (", drive {}{}", drive, report.isProtected ? ", write-protected" : "");
+        text += std::format (", {}drive {}{}", slot, drive, report.isProtected ? ", write-protected" : "");
         break;
     }
 

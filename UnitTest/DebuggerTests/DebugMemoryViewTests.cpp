@@ -380,7 +380,7 @@ namespace DebuggerTests
         //  A machine without a language card has no LC words.
         TEST_METHOD (Spaces_NoLanguageCard)
         {
-            TestMachine                    machine ("Apple2Plus", TestMachine::Slots::Empty);
+            TestMachine                    machine ("Apple2", TestMachine::Slots::Empty);
             DebugMemoryView                view (machine);
             std::vector<DebugMemorySpace>  spaces;
 

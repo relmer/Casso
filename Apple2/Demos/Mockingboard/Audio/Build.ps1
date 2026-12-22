@@ -7,7 +7,7 @@
     generators, and the 6522 timer interrupts that drive them. Both are single
     boot sectors -- the drive ROM reads track 0 sector 0 to $0800 and jumps to
     $0801, and neither program touches the disk again -- so there is no loader
-    and nothing to generate. The third disk, mockingboard-music, is a tune for
+    and nothing to generate. The third disk, mockingboard-music-demo, is a tune for
     both AY chips. It is too large for a boot sector, so it is built with
     BuildDirectBootDisk.ps1, which adds the loader.
 
@@ -40,9 +40,9 @@ $rel      = 'Mockingboard/Audio'
 #  source and the script that builds it: a single boot sector, or a direct-boot
 #  payload loaded from track 1 on (the music disk is too large for one sector)
 $disks = @(
-    @{ Src = 'mockingboard-test.a65';     Script = 'BuildBootSectorDisk.ps1' },
-    @{ Src = 'mockingboard-irq-test.a65'; Script = 'BuildBootSectorDisk.ps1' },
-    @{ Src = 'mockingboard-music.a65';    Script = 'BuildDirectBootDisk.ps1' }
+    @{ Src = 'mockingboard-steady-tone.a65';      Script = 'BuildBootSectorDisk.ps1' },
+    @{ Src = 'mockingboard-irq-test.a65';         Script = 'BuildBootSectorDisk.ps1' },
+    @{ Src = 'mockingboard-music-demo.a65';       Script = 'BuildDirectBootDisk.ps1' }
 )
 
 foreach ($d in $disks)

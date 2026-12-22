@@ -39,4 +39,7 @@ public:
 
     //  The blocks as they were when the source was attached.
     virtual HRESULT  GetAttachedBlocks (std::shared_ptr<const std::vector<Byte>> & outBlocks) = 0;
+
+    //  One block as it was when the source was attached.
+    virtual HRESULT  ReadAttachedBlock (uint32_t block, std::span<Byte> outBytes) = 0;
 };

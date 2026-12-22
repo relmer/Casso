@@ -100,6 +100,7 @@ public:
     int           GetRevealBandTop () const { return m_revealTop.load    (std::memory_order_relaxed); }
     bool          IsHeadMoving     () const { return m_headMoving.load   (std::memory_order_relaxed) != 0; }
     int           GetCarriageCol   () const { return m_carriageCol.load  (std::memory_order_relaxed); }
+    PrintQuality  GetPrintQuality  () const { return (PrintQuality) m_quality.load (std::memory_order_relaxed); }
 
 private:
     // Non-locking rightmost-ink probe over [firstRow, lastRow]; shared by
@@ -119,6 +120,7 @@ private:
     std::atomic<int>         m_revealTop     { 0 };   // reveal-mask top row (print frontier)
     std::atomic<int>         m_carriageCol   { 0 };   // physical carriage column for the glyph (holds in feeds)
     std::atomic<int>         m_headMoving    { 0 };   // carriage sweeping or paper feeding
+    std::atomic<int>         m_quality       { 0 };   // PrintQuality last selected by the guest
     std::atomic<int>         m_hostFormFeeds { 0 };   // host Form feed requests, played by Tick
 
     // Wall-clock + cycle pacing (see SetCycleClock / the class comment).

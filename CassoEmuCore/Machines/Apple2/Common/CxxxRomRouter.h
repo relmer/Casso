@@ -122,6 +122,8 @@ public:
     void SetClockHandler (NoSlotClock * clock) { m_clockHandler = clock; }
 
 private:
+    Byte           ReadWithWindow         (Word address);
+    Byte           ReadRom                (Word address);
     Byte           ResolveByte            (Word address) const;
     MemoryDevice * GetSlotIoDevice        (Word address) const;
     bool           IsIoStrobeAsserted     (Word address) const;

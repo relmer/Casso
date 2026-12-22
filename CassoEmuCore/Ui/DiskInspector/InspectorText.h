@@ -43,6 +43,7 @@ enum class SummaryChipKind
     FileSystem,
     FileSystemName,
     ReadAsCpm,
+    Rw18Sectors,
 };
 
 
@@ -115,7 +116,7 @@ public:
     //  A chip of the file systems the disk's sectors are read as, before the
     //  others; none for a disk with no file system.
     static void                 AddFileSystemChip   (const vector<FileMap> & fileMaps, vector<SummaryChip> & ioChips);
-    static std::wstring         FormatDiskFormat    (DiskFormatClass format);
+    static std::wstring         FormatDiskFormat    (DiskFormatClass format, bool hasRw18 = false);
     static std::wstring         FormatOrdinal       (int n);
     static std::wstring         FormatCount         (int count, LPCWSTR singular, LPCWSTR plural);
 
@@ -151,8 +152,11 @@ public:
     static std::wstring         FormatSelection     (const TrackAnalysis * track, int quarterTrack, int sectorIndex, int firstNibble, int nibbleCount,
                                                      const FileMap * map);
     static std::wstring         FormatNoSectors     (const QuarterTrackEntry & entry);
-    static SectorHeader         BuildSectorHeader   (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem);
+    static SectorHeader         BuildSectorHeader   (const AnalyzedSector & sector, const TrackAnalysis & track, MapFileSystem fileSystem, int commonVolume = -1);
     static std::wstring         FormatNoSectorData  (const QuarterTrackEntry & entry, const TrackAnalysis * track);
+
+    //  "Sector $03, page 9" for part 0, 1 or 2 of an RW18 sector.
+    static std::wstring         FormatRw18PageLabel (int sector, int part, bool isChecksumBad);
 
     static std::wstring  FormatNibbleKind   (NibbleKind kind, bool isFailedChecksum);
     static std::wstring  FormatStripReadout (uint32_t firstCell, uint32_t lastCell, const std::wstring & driveState = std::wstring());

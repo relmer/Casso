@@ -65,7 +65,8 @@ public:
     void  HandleTabDragEnd    (int index, POINT client, bool tornOff);
 
 private:
-    bool  HandleTabsMouse (const DxuiMouseEvent & ev);
+    bool  HandleTabsMouse    (const DxuiMouseEvent & ev);
+    void  OpenOrSwitchToTab  (const Location & location);
 
     ExplorerContext                                    & m_context;
     DxuiTabStrip                                       * m_tabs          = nullptr;

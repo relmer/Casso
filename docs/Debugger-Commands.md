@@ -6,7 +6,7 @@ fails when this file and `help all` differ. Regenerate it with
 
 ## AppleWin mode
 
-A bare number is hex; $ also marks hex, and # or 0n marks decimal, as in 0n192.
+A bare number is hex; $, 0x or # also marks hex, and 0n marks decimal, as in 0n192.
 
 ```text
 AppleWin commands:
@@ -45,7 +45,7 @@ AppleWin commands:
     BPC #|*                   Clear a breakpoint, or all of them
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
     BPD #|*                   Disable a breakpoint, or all of them
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition
@@ -79,6 +79,7 @@ AppleWin commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CL flag                   Clear a flag: C, Z, I, D, B, R, V or N
     CLB, RB                   Clear the break flag
@@ -393,7 +394,7 @@ Casso commands:
     /BPC #|*                  Clear a breakpoint, or all of them
     /BPCHANGE # flags         Change a breakpoint's flags: E enabled, T temporary, S stops
     /BPD #|*                  Disable a breakpoint, or all of them
-    /BPDISK [D1|D2] event [arguments] [IF expr]
+    /BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     /BPE #|*                  Enable a breakpoint, or all of them
     /BPEDIT # definition      Replace a breakpoint with a new definition
@@ -428,6 +429,7 @@ Casso commands:
     /BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     /BRKUNINIT [ON|OFF]       Stop on a read of RAM nothing has written since power-on
+    /BRKUNSTABLE [ON|OFF]     Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     /CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found
@@ -615,7 +617,7 @@ Casso commands:
 
 ## GSSquared mode
 
-A bare number is hex; 0n marks decimal, as in 0n192.
+A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.
 
 ```text
 GSSquared commands:
@@ -693,7 +695,7 @@ Casso commands:
     BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition
@@ -719,6 +721,7 @@ Casso commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found
@@ -859,7 +862,7 @@ Casso commands:
 
 ## WinDbg mode
 
-A bare number is hex; 0x or $ also marks hex, and 0n marks decimal, as in 0n192.
+A bare number is hex; $ or 0x also marks hex, and 0n marks decimal, as in 0n192.
 
 ```text
 WinDbg commands:
@@ -875,7 +878,7 @@ WinDbg commands:
     t-                        Step back into
     ta addr                   Run to addr
   Breakpoints
-    ba r1|w1|e1 addr          Break on a read, write or execution of addr
+    ba r1|w1|e1 addr          Break on r (read or write), w or e (execute)
     bc id                     Clear a breakpoint
     bd id                     Disable a breakpoint
     be id                     Enable a breakpoint
@@ -900,7 +903,7 @@ WinDbg commands:
   Symbols and source
     l+s                       Step by source line
     l-s                       Step by instruction
-    lsa                       Show the source line at the PC
+    lsa [file:line]           Show the source at a line or at the PC
     x name                    Look up a symbol
   Session and settings
     .formats expr             Show a value in every base
@@ -947,7 +950,7 @@ Casso commands:
     !BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     !BPCHANGE # flags         Change a breakpoint's flags: E enabled, T temporary, S stops
-    !BPDISK [D1|D2] event [arguments] [IF expr]
+    !BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     !BPEDIT # definition      Replace a breakpoint with a new definition
     !BPGROUP [name #[,#...]|! #[,#...]|cmd name]
@@ -972,6 +975,7 @@ Casso commands:
     !BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     !BRKUNINIT [ON|OFF]       Stop on a read of RAM nothing has written since power-on
+    !BRKUNSTABLE [ON|OFF]     Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     !CL flag                  Clear a flag: C, Z, I, D, B, R, V or N
     !CLB, !RB                 Clear the break flag
@@ -1126,7 +1130,7 @@ Casso commands:
 
 ## Casso mode
 
-A bare number is hex; $ also marks hex, and # or 0n marks decimal, as in 0n192.
+A bare number is hex; $, 0x or # also marks hex, and 0n marks decimal, as in 0n192.
 
 ```text
 Casso commands:
@@ -1182,7 +1186,7 @@ Casso commands:
     BPC #|*                   Clear a breakpoint, or all of them
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
     BPD #|*                   Disable a breakpoint, or all of them
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition
@@ -1216,6 +1220,7 @@ Casso commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found

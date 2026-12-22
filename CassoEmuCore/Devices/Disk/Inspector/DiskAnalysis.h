@@ -41,6 +41,8 @@ struct QuarterTrackEntry
     int                  sectorsFound      = 0;
     int                  sectorsNotChecked = 0;
     int                  sectorsUnverified = 0;
+    int                  rw18Good          = 0;
+    int                  rw18Found         = 0;
     bool                 isBeyondHeadReach = false;
     bool                 hasDamageReason   = false;
     DamageReason         damageReason      = DamageReason::OutsideFile;
@@ -54,6 +56,7 @@ enum class DiskFormatClass
     ThirteenAndSixteen,
     Sixteen,
     Thirteen,
+    Rw18,
     Nonstandard,
     Unformatted,
     Damaged,
@@ -74,6 +77,14 @@ struct DiskSummary
     int              fluxTracks        = 0;
     int              damagedTracks     = 0;
     int              commonVolume      = -1;
+
+    //  RW18 tracks and their sectors, counted apart from the standard ones,
+    //  and the ID nibble most RW18 tracks have, or -1. The format is Rw18
+    //  when the disk has RW18 tracks and no standard ones.
+    int              rw18Tracks        = 0;
+    int              rw18Good          = 0;
+    int              rw18Found         = 0;
+    int              commonRw18Id      = -1;
 };
 
 

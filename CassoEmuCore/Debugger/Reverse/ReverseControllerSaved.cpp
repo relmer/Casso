@@ -14,9 +14,7 @@
 //  ReverseController::SaveHistory
 //
 //  As when leaving live, a debugger edit made here becomes a boundary
-//  keyframe first, and a stretch run while recording was paused gets a
-//  keyframe after its gap, so the history saved extends to the machine's
-//  position.
+//  keyframe first, so the history saved extends to the machine's position.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -35,12 +33,6 @@ HRESULT ReverseController::SaveHistory (SavedKeyframes & outSaved)
     if (m_span.TakeEdit())
     {
         hr = m_seeker.OnMachineChanged();
-        CHR (hr);
-    }
-
-    if (m_span.IsPausedBefore (position))
-    {
-        hr = m_capturer.CaptureBoundary (true, m_span.GetPauseStart());
         CHR (hr);
     }
 
@@ -124,7 +116,7 @@ HRESULT ReverseController::StartFromSaved (
 
     if (!isNewestHere)
     {
-        hr = m_capturer.CaptureBoundary (false, 0);
+        hr = m_capturer.CaptureBoundary();
         CHR (hr);
     }
 

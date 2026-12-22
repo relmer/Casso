@@ -5,6 +5,7 @@
 #include "Ui/DiskInspector/InspectorText.h"
 #include "Ui/DiskInspector/InspectorMarquee.h"
 #include "Ui/DiskInspector/InspectorTip.h"
+#include "Devices/Disk/Inspector/AddressDecoder.h"
 #include "Devices/Disk/Inspector/TrackAnalyzer.h"
 #include "Ui/DiskInspector/FluxTiming.h"
 #include "Ui/DiskInspector/PlatterCells.h"
@@ -40,6 +41,9 @@ static constexpr float  s_kNibbleSeenDip    = 1.0f;
 static constexpr float  s_kBitRowEm         = 0.8f;
 static constexpr uint32_t  s_kShadowArgb       = 0xFF101418u;
 static constexpr float     s_kStackEm          = 0.6f;
+static constexpr float     s_kBlockEm          = 1.1f;
+static constexpr int       s_kBodyNibbles      = AddressDecoder::kPartCount * AddressDecoder::kPartNibbles;
+static constexpr double    s_kStepTurns        = 0.0005;
 static constexpr uint32_t  s_kChangedBitAlpha = 0xA0000000u;
 static constexpr double s_kFineRatio        = 1.25;
 static constexpr double s_kMinStepRatio     = 1.2;
@@ -382,6 +386,8 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
     int                  other      = -1;
     int                  otherBit   = -1;
     double               half       = 0;
+    bool                 hasPart    = false;
+    AddressPart          part;
     bool                 isMuted    = m_context.isDiffsOverlay && m_context.comparison != nullptr && quarterTrack != m_context.model->GetQuarterTrack();
 
 
@@ -428,7 +434,23 @@ void PlatterView::PaintRing (IDxuiPainter & painter, IDxuiTextRenderer & text, c
                 //  the screen, in the accent color over a dark shadow.
                 other = GetOtherNibble (quarterTrack, static_cast<int> (i));
 
-                if (other == -1 || ringW * local < m_scaler.ToPxf (kSmallDip) * 2.0f)
+                hasPart = other == -1 && ringW * local >= m_scaler.ToPxf (kSmallDip) * 2.0f && m_context.analysis != nullptr &&
+                          AddressDecoder::FindPart (track, m_context.analysis->summary.commonVolume, static_cast<int> (i), part);
+
+                if (hasPart)
+                {
+                    //  An address field's body has its values in line with
+                    //  its neighbors' and its decoded address in one block
+                    //  below them.
+                    DrawUpright (text, view, (a + b) / 2, rText, std::format (L"{:02X}", framed.nibbles[i].value),
+                                 static_cast<float> (arc * local), textPx, ink);
+
+                    if (part.kind == AddressPartKind::Volume && part.firstNibble == static_cast<int> (i))
+                    {
+                        DrawAddressBlock (text, theme, view, track, turns, static_cast<int> (i), lap, rText, textPx, ink);
+                    }
+                }
+                else if (other == -1 || ringW * local < m_scaler.ToPxf (kSmallDip) * 2.0f)
                 {
                     DrawUpright (text, view, (a + b) / 2, rText, std::format (L"{:02X}", framed.nibbles[i].value), static_cast<float> (arc * local), textPx, ink);
                 }
@@ -730,13 +752,13 @@ void PlatterView::DrawUpright (IDxuiTextRenderer & text, const PlatterPlacement 
 //
 //  PlatterView::DrawTag
 //
-//  The other image's value centered on a point of a ring, in the accent
-//  color over a dark shadow so it reads on any fill.
+//  Text centered on a point of a ring, in the accent color or the color
+//  given, over a dark shadow so it reads on any fill.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void PlatterView::DrawTag (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, double turn, double radius,
-                           const std::wstring & value, float textPx, float dyPx) const
+                           const std::wstring & value, float textPx, float dyPx, uint32_t argb) const
 {
     float  x      = 0.0f;
     float  y      = 0.0f;
@@ -760,9 +782,107 @@ void PlatterView::DrawTag (IDxuiTextRenderer & text, const IDxuiTheme & theme, c
             }
         }
 
-        text.DrawString (value.c_str(), x - w / 2, y - h / 2, w, h, theme.Accent(), textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Center,
+        text.DrawString (value.c_str(), x - w / 2, y - h / 2, w, h, (argb != 0) ? argb : theme.Accent(), textPx, DxuiTheme::kMonoFace, DxuiTextHAlign::Center,
                          DxuiTextVAlign::Center, DxuiFontWeight::Bold, false);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PlatterView::DrawAddressBlock
+//
+//  An address field's decoded volume, track, sector and checksum as one
+//  block centered on the field's body and turned to run along the ring.
+//  Text on the lower half of the platter is turned a half turn more, so it
+//  never reads upside down. A wrong part is drawn on a red patch.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PlatterView::DrawAddressBlock (IDxuiTextRenderer & text, const IDxuiTheme & theme, const PlatterPlacement & view, const TrackAnalysis & track,
+                                    const RingTurns & turns, int body, int lap, double radius, float textPx, uint32_t ink) const
+{
+    std::array<AddressPart, AddressDecoder::kPartCount>  parts;
+    size_t                                               n       = track.framed.nibbles.size();
+    size_t                                               end     = static_cast<size_t> (body + s_kBodyNibbles);
+    double                                               first   = turns.nibbles[static_cast<size_t> (body)] + lap;
+    double                                               last    = (end <= n) ? turns.nibbles[end] + lap : turns.nibbles[end - n] + lap + 1.0;
+    double                                               mid     = (first + last) / 2;
+    float                                                x       = 0.0f;
+    float                                                y       = 0.0f;
+    float                                                x0      = 0.0f;
+    float                                                y0      = 0.0f;
+    float                                                x1      = 0.0f;
+    float                                                y1      = 0.0f;
+    float                                                degrees = 0.0f;
+    float                                                totalW  = 0.0f;
+    float                                                gapW    = 0.0f;
+    float                                                textW   = 0.0f;
+    float                                                textH   = 0.0f;
+    float                                                left    = 0.0f;
+    std::wstring                                         token;
+
+
+
+    if (m_context.analysis == nullptr || AddressDecoder::FindParts (track, m_context.analysis->summary.commonVolume, body, parts) < 0)
+    {
+        return;
+    }
+
+    PlatterGeometry::ProjectAt (view, mid, radius, x, y);
+    PlatterGeometry::ProjectAt (view, mid - s_kStepTurns, radius, x0, y0);
+    PlatterGeometry::ProjectAt (view, mid + s_kStepTurns, radius, x1, y1);
+
+    if (x - textPx < m_boundsDip.left || x + textPx > m_boundsDip.right || y - textPx < m_boundsDip.top || y + textPx > m_boundsDip.bottom)
+    {
+        return;
+    }
+
+    //  The ring's direction on the screen, turned a half turn when it points
+    //  left, so the block reads more upright than upside down.
+    degrees = static_cast<float> (std::atan2 (y1 - y0, x1 - x0) * 360.0 / s_kTwoPi);
+
+    if (degrees > 90.0f || degrees < -90.0f)
+    {
+        degrees += 180.0f;
+    }
+
+    text.MeasureString (L" ", textPx, DxuiTheme::kMonoFace, gapW, textH);
+
+    for (const AddressPart & part : parts)
+    {
+        text.MeasureString (part.shortLabel.c_str(), textPx, DxuiTheme::kMonoFace, textW, textH);
+        totalW += textW;
+    }
+
+    totalW += gapW * (AddressDecoder::kPartCount - 1);
+    //  Below the values, measured along the block's rotated vertical.
+    x      -= static_cast<float> (std::sin (degrees * s_kTwoPi / 360.0)) * textPx * s_kBlockEm;
+    y      += static_cast<float> (std::cos (degrees * s_kTwoPi / 360.0)) * textPx * s_kBlockEm;
+    left    = x - totalW / 2;
+
+    text.PushTextRotation (degrees, x, y);
+
+    for (const AddressPart & part : parts)
+    {
+        token = part.shortLabel;
+        text.MeasureString (token.c_str(), textPx, DxuiTheme::kMonoFace, textW, textH);
+
+        if (part.isWrong)
+        {
+            text.FillRect (left - gapW / 4, y - textH / 2, textW + gapW / 2, textH, theme.ErrorForeground());
+        }
+
+        text.DrawString (token.c_str(), left, y - textH / 2, textW, textH, part.isWrong ? DiskInspectorPalette::GetTextColorOn (theme.ErrorForeground()) : ink, textPx,
+                         DxuiTheme::kMonoFace, DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
+
+        left += textW + gapW;
+    }
+
+    text.PopTextRotation();
 }
 
 

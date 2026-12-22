@@ -17,9 +17,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  LanguageSyntaxTests
 //
-//  Pascal and Fortran source colored in the preview: a line's runs, a
-//  textfile and a CP/M file tagged with their language, and a preview's
-//  rows with their spans.
+//  Source colored in the preview: a line's runs in each language, a
+//  textfile and a CP/M file tagged with their language, and a preview's rows
+//  with their spans.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -68,6 +68,27 @@ public:
     static std::vector<std::wstring> DescribeFortran (const std::wstring & line)
     {
         return DescribeRuns (line, LanguageSyntax::GetFortranRuns (line));
+    }
+
+
+
+    static std::vector<std::wstring> DescribeZ80 (const std::wstring & line)
+    {
+        return DescribeRuns (line, LanguageSyntax::GetZ80Runs (line));
+    }
+
+
+
+    static std::vector<std::wstring> DescribeC (const std::wstring & line, State & ioState)
+    {
+        return DescribeRuns (line, LanguageSyntax::GetCRuns (line, ioState));
+    }
+
+
+
+    static std::vector<std::wstring> DescribeBasic (const std::wstring & line)
+    {
+        return DescribeRuns (line, LanguageSyntax::GetBasicRuns (line));
     }
 
 
@@ -181,6 +202,146 @@ public:
     }
 
 
+    TEST_METHOD (Z80_ColorsLabelsOpcodesAndOperands)
+    {
+        Assert::IsTrue (DescribeZ80 (L"START:  LXI     SP,STACK+0FFH   ;set up")
+                        == std::vector<std::wstring> { L"L:START", L"K:LXI", L"L:STACK", L"N:0FFH", L"C:;set up" },
+                        L"8080: a register is plain, and a hex number starts with a digit");
+
+        Assert::IsTrue (DescribeZ80 (L"loop\tld\ta,(ix+5)")
+                        == std::vector<std::wstring> { L"L:loop", L"K:ld", L"N:5" },
+                        L"Z80 in lowercase, and a label in column 1 with no colon");
+
+        Assert::IsTrue (DescribeZ80 (L"  MOV A,M ! JNZ LOOP")
+                        == std::vector<std::wstring> { L"K:MOV", L"K:JNZ", L"L:LOOP" },
+                        L"Two statements on a line");
+
+        Assert::IsTrue (DescribeZ80 (L"* Written for ASM") == std::vector<std::wstring> { L"C:* Written for ASM" });
+    }
+
+
+    TEST_METHOD (Z80_ApostropheIsAStringOrTheAlternateRegisters)
+    {
+        Assert::IsTrue (DescribeZ80 (L"  EX AF,AF' ;swap")
+                        == std::vector<std::wstring> { L"K:EX", L"C:;swap" },
+                        L"AF' doesn't start a string");
+
+        Assert::IsTrue (DescribeZ80 (L"MSG: DB 'It''s; on',\"x\",'$'")
+                        == std::vector<std::wstring> { L"L:MSG", L"D:DB", L"S:'It''s; on'", L"S:\"x\"", L"S:'$'" },
+                        L"A semicolon in a string isn't a comment");
+    }
+
+
+    TEST_METHOD (Z80_ColorsDirectivesAndLeavesMacrosPlain)
+    {
+        Assert::IsTrue (DescribeZ80 (L"  BDOS EQU 5")
+                        == std::vector<std::wstring> { L"L:BDOS", L"D:EQU", L"N:5" },
+                        L"An indented symbol before EQU is a label");
+
+        Assert::IsTrue (DescribeZ80 (L"  .Z80")          == std::vector<std::wstring> { L"D:.Z80" });
+        Assert::IsTrue (DescribeZ80 (L"  PRTMSG HELLO")  == std::vector<std::wstring> { L"L:HELLO" }, L"A macro's name is plain");
+        Assert::IsTrue (DescribeZ80 (L"  JMP $+3")       == std::vector<std::wstring> { L"K:JMP", L"N:3" }, L"$ alone is the current address");
+        Assert::IsTrue (DescribeZ80 (L"  TITLE Bob's BIOS")
+                        == std::vector<std::wstring> { L"D:TITLE", L"S:Bob's BIOS" },
+                        L"A title without quotes");
+    }
+
+
+    TEST_METHOD (C_ColorsKeywordsStringsNumbersAndComments)
+    {
+        State  state = State::Normal;
+
+
+
+        Assert::IsTrue (DescribeC (L"for (i = 0x1F; c != '\\''; x = 1.5e3) /* go */ return 10L; // end", state)
+                        == std::vector<std::wstring> { L"K:for", L"N:0x1F", L"S:'\\''", L"N:1.5e3", L"C:/* go */", L"K:return", L"N:10L", L"C:// end" },
+                        L"An escaped quote is part of its character");
+
+        Assert::IsTrue (DescribeC (L"printf (\"a \\\"b\\\" /* c\\n\"); FOR int4;", state)
+                        == std::vector<std::wstring> { L"S:\"a \\\"b\\\" /* c\\n\"" },
+                        L"A comment mark in a string is text, and keywords are lowercase whole words");
+        Assert::IsTrue (state == State::Normal);
+    }
+
+
+    TEST_METHOD (C_CommentAndStringContinueOverLines)
+    {
+        State  state = State::Normal;
+
+
+
+        Assert::IsTrue (DescribeC (L"int a; /* one", state) == std::vector<std::wstring> { L"K:int", L"C:/* one" });
+        Assert::IsTrue (state == State::SlashComment);
+        Assert::IsTrue (DescribeC (L"#if *) \"", state)     == std::vector<std::wstring> { L"C:#if *) \"" }, L"A # in a comment is no directive");
+        Assert::IsTrue (DescribeC (L"/* two */ if", state)  == std::vector<std::wstring> { L"C:/* two */", L"K:if" }, L"Comments don't nest");
+
+        Assert::IsTrue (DescribeC (L"s = \"one\\", state)   == std::vector<std::wstring> { L"S:\"one\\" });
+        Assert::IsTrue (state == State::OpenString);
+        Assert::IsTrue (DescribeC (L"if\"; else", state)    == std::vector<std::wstring> { L"S:if\"", L"K:else" });
+        Assert::IsTrue (state == State::Normal);
+
+        Assert::IsTrue (DescribeC (L"s = \"open", state)    == std::vector<std::wstring> { L"S:\"open" });
+        Assert::IsTrue (state == State::Normal, L"A string without a backslash ends with its line");
+    }
+
+
+    TEST_METHOD (C_ColorsPreprocessorLines)
+    {
+        State  state = State::Normal;
+
+
+
+        Assert::IsTrue (DescribeC (L"#include <stdio.h>", state)     == std::vector<std::wstring> { L"D:#include", L"S:<stdio.h>" });
+        Assert::IsTrue (DescribeC (L"#include \"bdscio.h\"", state)  == std::vector<std::wstring> { L"D:#include", L"S:\"bdscio.h\"" });
+        Assert::IsTrue (DescribeC (L"  # define MAX 10 /* n */", state)
+                        == std::vector<std::wstring> { L"D:# define", L"N:10", L"C:/* n */" });
+        Assert::IsTrue (DescribeC (L"#", state) == std::vector<std::wstring> { L"D:#" });
+        Assert::IsTrue (DescribeC (L"", state).empty());
+    }
+
+
+    TEST_METHOD (C_AsmBlockIsAssembly)
+    {
+        State  state = State::Normal;
+
+
+
+        Assert::IsTrue (DescribeC (L"#asm", state)              == std::vector<std::wstring> { L"D:#asm" });
+        Assert::IsTrue (DescribeC (L"  call 5 ;don't", state)   == std::vector<std::wstring> { L"K:call", L"N:5", L"C:;don't" });
+        Assert::IsTrue (DescribeC (L"", state).empty());
+        Assert::IsTrue (state == State::InlineAssembly, L"An empty line doesn't end the block");
+        Assert::IsTrue (DescribeC (L"#endasm", state)           == std::vector<std::wstring> { L"D:#endasm" });
+        Assert::IsTrue (DescribeC (L"return;", state)           == std::vector<std::wstring> { L"K:return" });
+    }
+
+
+    TEST_METHOD (Basic_ColorsLineNumbersKeywordsStringsAndNumbers)
+    {
+        Assert::IsTrue (DescribeBasic (L"10 PRINT \"HI: REM\";A$:goto 20")
+                        == std::vector<std::wstring> { L"L:10", L"K:PRINT", L"S:\"HI: REM\"", L"K:goto", L"N:20" });
+
+        Assert::IsTrue (DescribeBasic (L"20 X#=1.5D3+&H1F+&17+.5!:B$=LEFT$(A$,2)")
+                        == std::vector<std::wstring> { L"L:20", L"N:1.5D3", L"N:&H1F", L"N:&17", L"N:.5!", L"K:LEFT$", L"N:2" });
+
+        Assert::IsTrue (DescribeBasic (L"30 FORI=1TO10").size() == 2, L"Keywords run together with their text are plain");
+        Assert::IsTrue (DescribeBasic (L"PRINT").size() == 1, L"A line without a number");
+        Assert::IsTrue (DescribeBasic (L"40 PRINT.X=1 & 2")
+                        == std::vector<std::wstring> { L"L:40", L"N:1", L"N:2" },
+                        L"A dot is part of a variable, and an & without digits is no number");
+    }
+
+
+    TEST_METHOD (Basic_ColorsRemarksAndLeavesDataPlain)
+    {
+        Assert::IsTrue (DescribeBasic (L"10 REM FOR \"X\"")  == std::vector<std::wstring> { L"L:10", L"C:REM FOR \"X\"" });
+        Assert::IsTrue (DescribeBasic (L"20 A=1 ' FOR")     == std::vector<std::wstring> { L"L:20", L"N:1", L"C:' FOR" });
+
+        Assert::IsTrue (DescribeBasic (L"30 DATA DON'T,END,5:END")
+                        == std::vector<std::wstring> { L"L:30", L"K:DATA", L"N:5", L"K:END" },
+                        L"The text of DATA is plain up to the colon");
+    }
+
+
     TEST_METHOD (LanguageForName_FollowsTheExtension)
     {
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("HELLO.PAS") == SourceLanguage::Pascal);
@@ -190,6 +351,22 @@ public:
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("READ.ME")   == SourceLanguage::None);
         Assert::IsTrue (LanguageSyntax::GetLanguageForName ("PAS")       == SourceLanguage::None);
         Assert::IsTrue (LanguageSyntax::GetLanguageForName (L"sort.Ftn") == SourceLanguage::Fortran, L"A host file's wide name");
+        Assert::IsTrue (LanguageSyntax::GetLanguageForName ("main.c")    == SourceLanguage::C);
+        Assert::IsTrue (LanguageSyntax::GetLanguageForName ("BDSCIO.H")  == SourceLanguage::C);
+        Assert::IsTrue (LanguageSyntax::GetLanguageForName ("GAME.BAS")  == SourceLanguage::Basic);
+    }
+
+
+    TEST_METHOD (Assembly_IsZ80OnlyOnACpmDisk)
+    {
+        for (const char * name : { "BIOS.ASM", "bios.mac", "BIOS.Z80" })
+        {
+            Assert::IsTrue (LanguageSyntax::GetLanguageForCpmName (name) == SourceLanguage::Z80);
+            Assert::IsTrue (LanguageSyntax::GetLanguageForName    (name) == SourceLanguage::None, L"Elsewhere .ASM and .MAC are 6502 assembly");
+        }
+
+        Assert::IsTrue (LanguageSyntax::GetLanguageForCpmName ("HELLO.PAS") == SourceLanguage::Pascal);
+        Assert::IsTrue (LanguageSyntax::GetLanguageForCpmName ("READ.ME")   == SourceLanguage::None);
     }
 
 
@@ -216,18 +393,35 @@ public:
     {
         PreviewContent  pascalFile;
         PreviewContent  fortranFile;
+        PreviewContent  assemblyFile;
         PreviewContent  plainFile;
 
 
 
         AssertSucceeded (RenderCpm ("HELLO.PAS", "PROGRAM HELLO;\r\nBEGIN\r\nEND.\r\n", pascalFile));
         AssertSucceeded (RenderCpm ("MAIN.FOR",  "C MAIN\r\n      STOP\r\n      END\r\n",   fortranFile));
+        AssertSucceeded (RenderCpm ("BIOS.ASM",  "\tORG 100H\r\n",                        assemblyFile));
         AssertSucceeded (RenderCpm ("READ.ME",   "PROGRAM NOTES\r\n",                    plainFile));
 
         Assert::IsTrue (pascalFile.kind == PreviewContent::Kind::Text);
-        Assert::IsTrue (pascalFile.language  == SourceLanguage::Pascal);
-        Assert::IsTrue (fortranFile.language == SourceLanguage::Fortran);
-        Assert::IsTrue (plainFile.language   == SourceLanguage::None);
+        Assert::IsTrue (pascalFile.language   == SourceLanguage::Pascal);
+        Assert::IsTrue (fortranFile.language  == SourceLanguage::Fortran);
+        Assert::IsTrue (assemblyFile.language == SourceLanguage::Z80);
+        Assert::IsTrue (plainFile.language    == SourceLanguage::None);
+    }
+
+
+    TEST_METHOD (CpmText_ExpandsTabsToStopsOfEight)
+    {
+        PreviewContent  preview;
+
+
+
+        AssertSucceeded (RenderCpm ("BIOS.ASM", "START:\tLXI\tSP,1\r\n\tRET\r\n", preview));
+
+        Assert::AreEqual ((size_t) 2, preview.lines.size());
+        Assert::AreEqual (std::wstring (L"START:  LXI     SP,1"), preview.lines[0]);
+        Assert::AreEqual (std::wstring (L"        RET"),          preview.lines[1]);
     }
 
 

@@ -28,6 +28,10 @@ public:
     static bool  TryParseAddress (const std::wstring & text, Word & address);
     static bool  TryParseHexWord (std::wstring text, Word & value);
 
+    //  Hex that can't also be a symbol or a register: $FADD and 0300, not
+    //  FADD.
+    static bool  TryParseHexOnly (const std::wstring & text, Word & value);
+
     //  Runs the dialog modally over `owner`; the text when OK.
     static std::optional<std::wstring>  RunModal (HWND owner, const IDxuiTheme * theme, const std::wstring & title, const std::wstring & label,
                                                   const std::wstring & placeholder, CheckFn check);

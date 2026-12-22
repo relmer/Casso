@@ -95,6 +95,38 @@ namespace DebuggerTests
 
 
 
+        //  FADD, FAC and ACC are symbols first in every expression a command
+        //  takes and in SYM, and numbers after a $.
+        TEST_METHOD (SymbolsThatAreHexNumbers_AreSymbolsFirst)
+        {
+            struct Case
+            {
+                const char  * name;
+                Word          symbol;
+                Word          number;
+            };
+
+            Rig          rig;
+            int32_t      value = 0;
+            std::string  error;
+
+
+
+            for (const Case & each : { Case { "FADD", 0xE7BE, 0xFADD }, Case { "FAC", 0x009D, 0x0FAC }, Case { "ACC", 0x0045, 0x0ACC } })
+            {
+                Assert::IsTrue   (rig.RunOk (std::string ("SYM ") + each.name).text.at (0).starts_with (std::format ("${:04X} {} ", each.symbol, each.name)));
+
+                Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseAndEvaluate (each.name, rig.session, value, error));
+                Assert::AreEqual ((int32_t) each.symbol, value);
+                Assert::AreEqual (S_OK, DebugExpressionEvaluator::ParseAndEvaluate (std::string ("$") + each.name, rig.session, value, error));
+                Assert::AreEqual ((int32_t) each.number, value);
+            }
+
+            rig.RunFails ("SYM $FADD", "symbol not found");
+        }
+
+
+
         //  GSSquared's symbol commands act on the User table, which travels
         //  with the command rather than in the word typed.
         TEST_METHOD (GSSquared_SymbolCommands_ActOnTheUserTable)

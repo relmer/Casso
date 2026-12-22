@@ -6,6 +6,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/ConditionContext.h"
+#include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/DiskValueSymbols.h"
 #include "Debugger/Handlers/BasicHandlers.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
@@ -69,6 +70,47 @@ std::string BreakpointDefinitionCheck::GetError (const BreakpointDefinition & de
     }
 
     return GetDuplicateError (command, snapshot, editedId);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointDefinitionCheck::GetConditionError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointDefinitionCheck::GetConditionError (const std::string & text, const DebuggerViewSnapshot & snapshot)
+{
+    SnapshotContext  context (snapshot);
+    Expression       expression;
+    std::string      error;
+    HRESULT          hr = S_OK;
+
+
+
+    if (text.find_first_not_of (" \t") == std::string::npos)
+    {
+        return std::string();
+    }
+
+    hr = DebugExpressionEvaluator::ParseCondition (text, expression, error, context.GetNumberSyntax());
+
+    //  The C parser reads what this grammar can't, such as a number past 32
+    //  bits; with no C program loaded that reading is no use.
+    if (SUCCEEDED (hr) && expression.isC && snapshot.cInfo == nullptr)
+    {
+        hr = DebugExpressionEvaluator::Parse (text, expression, error, context.GetNumberSyntax());
+    }
+
+    if (SUCCEEDED (hr))
+    {
+        hr = ConditionContext::Validate (expression, context, false, false, error);
+    }
+
+    return FAILED (hr) ? error : GetCError (expression, context, snapshot);
 }
 
 
@@ -141,6 +183,7 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
     Word            line      = 0;
     BasicReference  reference;
     bool            isVbl     = command.text == "VBL";
+    DiskBreakSpec   disk      = command.disk.value_or (DiskBreakSpec {});
 
 
 
@@ -167,7 +210,12 @@ std::string BreakpointDefinitionCheck::GetRangeError (const DebugCommand & comma
              : std::format ("Cycle {:X} is past the scanline. Cycles run from 0 to {:X}.", command.a2, VideoTiming::kCyclesPerScanline - 1);
 
     case DebugVerb::SetDiskBreakpoint:
-        return snapshot.diskSlot.has_value() ? std::string() : std::string ("This machine has no Disk II controller.");
+        if (!snapshot.diskSlots.empty() && (!disk.slot.has_value() || std::ranges::contains (snapshot.diskSlots, *disk.slot)))
+        {
+            return std::string();
+        }
+
+        return DiskBreakSpecText::GetNoControllerText (snapshot.diskSlots.empty() ? std::nullopt : disk.slot);
 
     case DebugVerb::SetSourceBreakpoint:
         return GetSourceFileError (command, snapshot);
@@ -283,13 +331,13 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryPeek (Word address, Byte & v
 //
 //  BreakpointDefinitionCheck::SnapshotContext::IsCExpression
 //
-//  A name in the text is a C variable of the loaded program, local or global.
+//  As DebugSession::IsCExpression, from the snapshot's C debug info.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::string & text) const
 {
-    return m_snapshot.cInfo != nullptr && CExpressionParser::HasCVariable (*m_snapshot.cInfo, text);
+    return m_snapshot.cInfo != nullptr && CExpressionParser::IsCCondition (*m_snapshot.cInfo, text);
 }
 
 
@@ -317,7 +365,7 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryResolveSymbol (const std::st
 
     if (DiskValueSymbols::IsDiskValue (name))
     {
-        return m_snapshot.diskSlot.has_value();
+        return !m_snapshot.diskSlots.empty();
     }
 
     if (isFlag || isHit)

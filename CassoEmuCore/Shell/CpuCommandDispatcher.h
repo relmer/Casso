@@ -11,6 +11,7 @@
 
 struct EmulatorCommand;
 class CpuManager;
+class MachineStorage;
 struct InputRecord;
 class InputJournal;
 
@@ -78,7 +79,7 @@ public:
     //  Whether the heat map pane is shown, which is whether the machine
     //  records its accesses.
     virtual void     SetDebugHeatMapShown     (bool shown)                                      { (void) shown; }
-    virtual void     SetDebugSoundMuted       (int channel, bool isMuted)                       { (void) channel; (void) isMuted; }
+    virtual void     SetDebugSoundMuted       (int slot, int channel, bool isMuted)             { (void) slot; (void) channel; (void) isMuted; }
     virtual void     SetDebugHeatColumnsShown (bool shown)                                      { (void) shown; }
     virtual void     SetDebugTraceShown       (bool shown)                                      { (void) shown; }
 
@@ -158,8 +159,10 @@ public:
     static void  Dispatch (const EmulatorCommand & cmd, const CpuCommandTargets & targets);
 
     //  Whether the command is a host input the input journal records, and
-    //  the kind, drive or flags, and path to record for it.
-    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input);
+    //  the kind, drive or flags, and path to record for it. The insert and
+    //  eject commands for a slot are inputs where `storage` has a second Disk
+    //  II card or a 3.5-inch drive there.
+    static bool  TryGetJournalInput (const EmulatorCommand & cmd, InputRecord & input, const MachineStorage * storage = nullptr);
 
     //  The reverse commands with an argument.
     static bool  IsSeek (ReverseCommand command);
@@ -174,6 +177,7 @@ public:
 
 private:
 
+    static bool  TryGetSlotDisk       (const EmulatorCommand & cmd, const MachineStorage * storage, InputRecord & input);
     static void  DispatchResolveChange      (const std::string & payload, ICpuDiskCommands & disks);
     static void  DispatchFloppy35           (const EmulatorCommand & cmd, ICpuDiskCommands & disks);
     static void  DispatchRealSpeed          (const std::string & payload, ICpuDiskCommands & disks);

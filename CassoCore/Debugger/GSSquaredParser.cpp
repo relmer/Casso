@@ -6,6 +6,7 @@
 #include "Debugger/AppleWinCommandTable.h"
 #include "Debugger/CommandModeHelp.h"
 #include "Debugger/IDebugExpressionContext.h"
+#include "Debugger/NumberSyntaxContext.h"
 
 
 
@@ -70,7 +71,8 @@ static constexpr GSSquaredCommand  s_kCommands[] =
 GSSquaredParseResult GSSquaredParser::Parse (const std::string & line, const IDebugExpressionContext & context)
 {
     GSSquaredParseResult  result;
-    Line                  current = { Split (line), result, context };
+    NumberSyntaxContext   gssquared (context, NumberSyntax::GSSquared);
+    Line                  current = { Split (line), result, gssquared };
     std::string           described;
 
 
@@ -1159,7 +1161,7 @@ bool GSSquaredParser::TryParseIfExpression (Line & line, bool hasIf, const std::
         return false;
     }
 
-    hr = DebugExpressionEvaluator::ParseCondition (expression, command.expression, error);
+    hr = DebugExpressionEvaluator::ParseCondition (expression, command.expression, error, NumberSyntax::GSSquared);
 
     if (FAILED (hr))
     {
@@ -1290,7 +1292,8 @@ bool GSSquaredParser::TryParseRange (Line & line, const std::string & token, Wor
 //  GSSquaredParser::IsAddressText
 //
 //  Hex digits and a bank's slash, where the bank and the address may each
-//  carry 0n; text that reads as an address rather than a command word.
+//  have $, 0x or 0n; text that reads as an address rather than a command
+//  word.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1308,10 +1311,7 @@ bool GSSquaredParser::IsAddressText (const std::string & text)
         slash = text.find ('/', start);
         part  = text.substr (start, slash == std::string::npos ? std::string::npos : slash - start);
 
-        if (part.size() > 1 && part[0] == '0' && (part[1] == 'n' || part[1] == 'N'))
-        {
-            part.erase (0, 2);
-        }
+        part.erase (0, GetPrefixLength (part));
 
         rest += part;
 
@@ -1333,10 +1333,31 @@ bool GSSquaredParser::IsAddressText (const std::string & text)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  GSSquaredParser::GetPrefixLength
+//
+//  The length of a number's $, 0x or 0n, or zero for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t GSSquaredParser::GetPrefixLength (const std::string & text)
+{
+    bool  isTwo = text.size() > 2 && text[0] == '0' && (text[1] == 'n' || text[1] == 'N' || text[1] == 'x' || text[1] == 'X');
+
+
+
+    return isTwo ? 2 : (text.size() > 1 && text[0] == '$') ? 1 : 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  GSSquaredParser::TryParseNumber
 //
-//  Hex, up to maxDigits digits, or 0n and a decimal number no larger than
-//  that many hex digits can hold.
+//  Hex, up to maxDigits digits, with or without $ or 0x; or 0n and a decimal
+//  number no larger than that many hex digits can hold.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1344,8 +1365,9 @@ bool GSSquaredParser::TryParseNumber (const std::string & text, size_t maxDigits
 {
     static constexpr size_t  kMaxDecimalDigits = 5;
     static constexpr int     kBitsPerDigit     = 4;
-    bool                     isDecimal         = text.size() > 2 && text[0] == '0' && (text[1] == 'n' || text[1] == 'N');
-    std::string              digits            = isDecimal ? text.substr (2) : text;
+    size_t                   prefix            = GetPrefixLength (text);
+    bool                     isDecimal         = prefix == 2 && (text[1] == 'n' || text[1] == 'N');
+    std::string              digits            = text.substr (prefix);
     uint32_t                 limit             = (1u << (kBitsPerDigit * maxDigits)) - 1;
     uint32_t                 wide              = 0;
     bool                     isNumber          = false;
@@ -1528,17 +1550,40 @@ std::string GSSquaredParser::Unquote (const std::string & text)
 //
 //  GSSquaredParser::Split
 //
+//  Words apart at spaces and tabs. Text in double quotes is one word with
+//  its spaces, quotes included, so a file name such as
+//  "C:\Users\John Smith\prog.bin" is one argument.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 GSSquaredParser::Tokens GSSquaredParser::Split (const std::string & text)
 {
-    Tokens              tokens;
-    std::istringstream  stream (text);
-    std::string         token;
+    Tokens       tokens;
+    std::string  token;
+    bool         isQuoted = false;
 
 
 
-    while (stream >> token)
+    for (char ch : text)
+    {
+        bool  isSpace = ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n';
+
+        if (isSpace && !isQuoted)
+        {
+            if (!token.empty())
+            {
+                tokens.push_back (token);
+                token.clear();
+            }
+
+            continue;
+        }
+
+        isQuoted = (ch == '"') ? !isQuoted : isQuoted;
+        token   += ch;
+    }
+
+    if (!token.empty())
     {
         tokens.push_back (token);
     }

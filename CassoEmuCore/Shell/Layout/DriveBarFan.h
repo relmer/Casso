@@ -32,12 +32,12 @@
 class DriveBarFan
 {
 public:
-    //  The drives the plan puts on the drive bar, one list per class
-    //  (hard disks, then floppies), each from the bottom of its stack up. The
+    //  The drives the plan puts on the drive bar, one list per stack (hard
+    //  disks, then floppies), each from the bottom of its stack up. The
     //  floppies are between the hard disks and a docked recorder, so they sit
-    //  near the middle of the row. A class with no drive on the bar has no
-    //  list.
-    static std::vector<std::vector<DeskDrive>>  Group (const std::vector<DeskDrivePlacement> & plan);
+    //  near the middle of the row. With only floppies on the bar, drive 1 is
+    //  alone in a stack. A class with no drive on the bar has no list.
+    static std::vector<std::vector<DeskDrive>>  Group (const std::vector<DeskDrivePlacement> & plan, bool recorderDocked);
 
     //  Moves each of the `recent` drives to the bottom of its class, the
     //  slot drawn while the class is closed. A drive no longer on the bar
@@ -54,9 +54,6 @@ public:
 
     void  SetClasses (std::vector<std::vector<DeskDrive>> classes);
 
-    //  Width of a row of `classCount` widgets.
-    static int  GetRowWidth (int classCount, int slotWidthPx, int gapPx);
-
     //  The largest zoom at which `classCount` class boxes fit across
     //  `clientWidthPx`, `edgePx` in from each side and `minBoxGapPx` apart,
     //  given one box's width at a zoom of 100%: its widget, its margin on
@@ -64,18 +61,23 @@ public:
     //  at 100%, at the row's end, or 0 for none. With no boxes, kMaxZoom.
     static float  GetFittingZoom (int classCount, int boxWidthPx, int recorderBoxPx, int clientWidthPx, int edgePx, int minBoxGapPx);
 
-    //  The gap from one widget to the next that fits the row across
-    //  `clientWidthPx`: `gapPx` where there is room, narrowed as far as
-    //  `minBoxGapPx` between the boxes. `boxExtraPx` is a box's margin on
-    //  both sides and its arrow; `recorderBoxPx` is the docked recorder's
-    //  box, or 0 for none.
-    static int  GetFittingGap (int classCount, int slotWidthPx, int boxExtraPx, int recorderBoxPx, int gapPx, int clientWidthPx, int edgePx, int minBoxGapPx);
+    //  The gap that spaces `boxCount` boxes, `boxesPx` wide in all, evenly
+    //  across `clientWidthPx`: the same between the boxes and at both
+    //  edges, between `minGapPx` and `maxGapPx`. Past the maximum, the row
+    //  is centered.
+    static int  GetEvenGap (int boxCount, int boxesPx, int clientWidthPx, int minGapPx, int maxGapPx);
 
-    //  Lays the widgets out in a row from (originX, rowTop) and each fan
-    //  above its widget. `panelPadPx` is the box's margin round the drives,
-    //  and `arrowPx` the extra room at the right of a box whose fan is closed
-    //  for the arrow that marks it.
+    //  Lays the widgets out in a row from (originX, rowTop), the first
+    //  widget's top left, and each fan above its widget. `gapXPx` is the
+    //  space from one box to the next. `panelPadPx` is the box's margin
+    //  round the drives, and `arrowPx` the extra room at the right of a box
+    //  whose fan is closed for the arrow that marks it.
     void  Layout (int originX, int rowTop, SIZE slotPx, int gapXPx, int gapYPx, int panelPadPx, int arrowPx);
+
+    //  A class's box width, its margin and arrow included, and the width
+    //  of every box together, without the gaps.
+    int   GetBoxWidth   (int classIndex) const;
+    int   GetBoxesWidth () const;
 
     //  How far the open fans have slid up, from 0 (behind the widget) to 1.
     void   SetFanProgress (float progress) { m_fanProgress = std::clamp (progress, 0.0f, 1.0f); }
@@ -91,6 +93,7 @@ public:
     int                GetClassCount () const { return (int) m_classes.size(); }
     int                GetEntryCount (int classIndex) const;
     const DeskDrive &  GetDrive      (int classIndex, int entry) const;
+    bool               HasDrive      (int classIndex, const DeskDrive & drive) const;
     RECT               GetSlotRect   (int classIndex, int entry) const;
     bool               IsSlotShown   (int classIndex, int entry) const;
     bool               IsClassOpen   (int classIndex) const;
@@ -111,6 +114,8 @@ public:
     bool  HitTest (POINT pt, int & outClass, int & outEntry) const;
 
 private:
+    static std::vector<DeskDrive>  GetClassOnBar (const std::vector<DeskDrivePlacement> & plan, DeskDriveClass driveClass);
+
     std::vector<std::vector<DeskDrive>>  m_classes;
     int                                  m_originX     = 0;
     int                                  m_rowTop      = 0;

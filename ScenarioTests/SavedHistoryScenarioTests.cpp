@@ -135,7 +135,7 @@ public:
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"MachineStateFile::Parse");
 
-        hr = MachineStateFile::Apply (machine, contents, error);
+        hr = MachineStateFile::Apply (machine, contents, StateLoadKind::LoadedByUser, error);
         AssertSucceeded (hr, L"MachineStateFile::Apply");
 
         hr = SavedHistory::Parse (contents.historySection.data(), contents.historySection.size(), history);

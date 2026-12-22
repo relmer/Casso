@@ -94,7 +94,7 @@ During the `VERIFY` loop, history grew by 36.6 MB in 60 emulated seconds, about 
 
 ## R-007: Recording at Maximum speed
 
-**Decision**: recording continues at every speed (FR-008b). `ReverseHost::OnFrame` and `ShellHistory::RecordFrame` take no speed, so nothing pauses recording at Maximum. The controller's pause stays as `SetRecordingPaused`, since gaps remain (R-010) and the gap tests use it to make them. `SpeedChooser` stays: `CpuManager` and its callers read it beyond history.
+**Decision**: recording continues at every speed (FR-008b). `ReverseHost::OnFrame` and `ShellHistory::RecordFrame` take no speed, so nothing pauses recording at Maximum. The controller has no pause either: 035 removed it, so the one gap left is where a branch is trimmed (R-010). `SpeedChooser` stays: `CpuManager` and its callers read it beyond history.
 
 **Cost**: at Maximum, history grows per emulated second as at 1x; 035's test runs 4.9% slower with history on than off (R-001). R-002 is the case to watch.
 

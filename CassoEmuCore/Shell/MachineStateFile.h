@@ -4,7 +4,10 @@
 
 #include "Core/IMachineState.h"
 #include "Devices/Disk/IDiskImage.h"
+#include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/StateLoadKind.h"
 
+class DiskImage;
 class MachineHost;
 
 
@@ -17,17 +20,22 @@ class MachineHost;
 //
 //  One disk a machine state file carries: the bay it was in, the path of the
 //  image file it was mounted from, and the whole image as the machine held
-//  it, writes not yet saved to the file included.
+//  it, writes not yet saved to the file included. From section version 3, also
+//  the size and time of the image file as the machine last read or wrote it,
+//  and whether the image had writes the file did not. A state from before
+//  that has no identity.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 struct SavedDisk
 {
-    int                slot   = 0;
-    int                drive  = 0;
-    DiskFormat         format = DiskFormat::Dsk;
+    int                slot               = 0;
+    int                drive              = 0;
+    DiskFormat         format             = DiskFormat::Dsk;
     std::string        path;
     std::vector<Byte>  image;
+    ImageIdentity      identity;
+    bool               hasUnflushedWrites = false;
 };
 
 
@@ -99,7 +107,9 @@ struct MachineStateError
 //    payload         a StateWriter section 'SFIL': the machine name, the ROM
 //                    identity, each mounted disk (bay, format, path, image
 //                    bytes), the machine state blob, and from version 2 the
-//                    time it was saved and a PNG thumbnail of the screen
+//                    time it was saved and a PNG thumbnail of the screen.
+//                    From version 3 each disk also has its file's identity
+//                    and whether it had writes not yet in the file
 //
 //  Version 4 is the oldest that loads: an earlier state's machine state blob
 //  has no list of the cards it was saved with (MachineCards).
@@ -126,14 +136,14 @@ public:
     static constexpr HRESULT          kOldFormat           = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
     static constexpr size_t           kHeaderSize          = 28;
     static constexpr uint32_t         kPayloadTag          = IMachineState::MakeTag ('S', 'F', 'I', 'L');
-    static constexpr uint16_t         kPayloadVersion      = 2;
+    static constexpr uint16_t         kPayloadVersion      = 3;
 
     static HRESULT  Build (MachineHost & machine, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, const std::vector<Byte> & historySection, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Parse (const std::vector<Byte> & bytes, MachineStateContents & outContents, MachineStateError & outError);
     static HRESULT  Check (const MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
-    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
+    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, MachineStateError & outError);
 
     //  The file's disk images, checked with no machine, so a load fails on a
     //  bad one before it opens the machine that saved the state.
@@ -149,6 +159,7 @@ private:
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;
     static constexpr uint16_t  kFirstVersionWithHistory    = 5;
+    static constexpr uint16_t  kFirstVersionWithIdentity   = 3;
     static constexpr size_t    kMaxUnpackedPayloadBytes    = 512ull * 1024 * 1024;
     static constexpr DWORD     kCompressionAlgorithm       = COMPRESS_ALGORITHM_MSZIP;
 
@@ -157,7 +168,7 @@ private:
     static HRESULT   PackPayload        (const std::vector<Byte> & section, std::vector<Byte> & outPayload);
     static HRESULT   UnpackPayload      (const Byte * data, size_t size, std::vector<Byte> & outSection);
     static HRESULT   ReadPayload        (const Byte * data, size_t size, MachineStateContents & outContents);
-    static HRESULT   RestoreDisks       (MachineHost & machine, const MachineStateContents & contents);
+    static HRESULT   RestoreDisks       (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, std::vector<DiskImage *> & outFlushed);
     static HRESULT   RollBack           (MachineHost & machine, const std::vector<Byte> & before);
     static uint64_t  ReadLittleEndian   (const Byte * data, size_t byteCount);
     static void      AppendLittleEndian (uint64_t value, size_t byteCount, std::vector<Byte> & outBytes);

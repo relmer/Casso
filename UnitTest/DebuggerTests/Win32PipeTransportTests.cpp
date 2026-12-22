@@ -380,6 +380,36 @@ namespace Win32PipeTransportTests
 
 
 
+        //  Two clients are read a line each in turn, however many lines the
+        //  first has waiting.
+        TEST_METHOD (ClientsAreReadInTurn)
+        {
+            Rig                  rig;
+            ChannelConnectionId  busy  = 0;
+            ChannelConnectionId  quiet = 0;
+            ChannelConnectionId  from  = 0;
+            std::string          line;
+
+
+
+            rig.ListenOk();
+            busy  = rig.AcceptOk (0);
+            quiet = rig.AcceptOk (1);
+
+            rig.api.ClientSend (0, "one\ntwo\nthree\n");
+            rig.api.ClientSend (1, "pause\n");
+
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (busy, from);
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (quiet, from, L"the second client's line is read before the first client's second");
+            Assert::AreEqual (std::string ("pause"), line);
+            Assert::IsTrue   (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (std::string ("two"), line);
+        }
+
+
+
         //  A client that leaves in the middle of a read is dropped, and the
         //  handles its instance held are released.
         TEST_METHOD (ADisconnectDuringAReadReleasesTheConnection)
@@ -475,9 +505,38 @@ namespace Win32PipeTransportTests
 
 
 
-        //  A client that will not take its bytes is dropped rather than allowed
-        //  to hold the CPU thread.
-        TEST_METHOD (AStalledWriteDropsTheClient)
+        //  A client that is not reading, as an MCP server between tool calls,
+        //  does not make the CPU thread wait: its lines are queued and go
+        //  out, in order, once it reads.
+        TEST_METHOD (AStalledWriteIsQueuedWithoutWaiting)
+        {
+            Rig                  rig;
+            ChannelConnectionId  connection = 0;
+            ChannelConnectionId  from       = 0;
+            std::string          line;
+
+
+
+            rig.ListenOk();
+            connection = rig.AcceptOk (0);
+
+            rig.api.stallWrites = true;
+            rig.transport.WriteLine (connection, "one");
+            rig.transport.WriteLine (connection, "two");
+            rig.transport.WriteLine (connection, "three");
+
+            Assert::AreEqual ((DWORD) 0, rig.api.longestWaitMs, L"the caller waited on the client");
+            Assert::AreEqual ((size_t) 1, rig.transport.GetConnections().size(), L"the client is still connected");
+
+            rig.api.CompleteStalledWrites();
+            Assert::IsFalse  (rig.transport.TryReadLine (from, line));
+            Assert::AreEqual (std::string ("one\ntwo\nthree\n"), rig.api.Received (0));
+        }
+
+
+
+        //  A client with more than the limit unread is dropped.
+        TEST_METHOD (AClientThatNeverReadsIsDropped)
         {
             Rig                  rig;
             ChannelConnectionId  connection = 0;
@@ -491,6 +550,7 @@ namespace Win32PipeTransportTests
 
             rig.api.stallWrites = true;
             rig.transport.WriteLine (connection, "hello");
+            rig.transport.WriteLine (connection, std::string (Win32PipeTransport::kMaxQueuedBytes + 1, 'x'));
 
             Assert::IsTrue (rig.transport.GetConnections().empty(), L"no longer counted as a client");
 

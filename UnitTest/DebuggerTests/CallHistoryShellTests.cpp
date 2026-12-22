@@ -15,6 +15,7 @@
 #include "Shell/ShellDebugger.h"
 #include "Shell/ShellHistory.h"
 #include "Shell/HeadlessMachineFactory.h"
+#include "Shell/LiveCallRecord.h"
 #include "Shell/MachineBuilder.h"
 #include "Ui/Debugger/Panes/CallStackPane.h"
 #include "UiTests/InMemoryFileSystem.h"
@@ -80,12 +81,15 @@ namespace CallHistoryShellTests
         std::unique_ptr<CallHistoryShell>   shell    = std::make_unique<CallHistoryShell>();
         DebuggerController                * debugger = nullptr;
 
+        //  The machine's bus calls the builder on each bank switch, so the
+        //  builder is a member and not a local of the constructor.
+        MachineBuildServices                services;
+        MachineBuilder                      builder  { shell->GetMachine(), services };
+
 
 
         explicit ShellRig (bool isLiveKept = false, bool isRomOnly = false)
         {
-            MachineBuildServices                  services;
-            MachineBuilder                        builder    (shell->GetMachine(), services);
             FixtureRomSource                      source;
             std::string                           error;
             std::unique_ptr<DebuggerController>   controller;
@@ -463,6 +467,30 @@ namespace CallHistoryShellTests
         }
 
 
+        //  A reset posted while the machine was live can arrive after a
+        //  reverse command queued ahead of it. The history after the landing
+        //  is dropped before the reset is journaled, so the machine is live
+        //  there.
+        TEST_METHOD (AResetArrivingBehindLiveDropsTheHistoryAhead)
+        {
+            uint64_t  landing = ShellRig::kOpenAt + ShellRig::kOpenAt / 2;
+            uint64_t  end     = ShellRig::kOpenAt * 2;
+            ShellRig  rig;
+
+
+
+            rig.Rebuild();
+            rig.RunTo (end);
+
+            rig.Dispatch (IDM_DEBUG_REVERSE, [=] (IDebugCommandTarget & debug) { debug.RunReverseCommand (ReverseCommand::Seek, landing); });
+            Assert::IsTrue (rig.shell->GetDebugger().GetHistory().IsBehindLive());
+
+            rig.Dispatch (IDM_MACHINE_RESET, std::string());
+
+            Assert::IsFalse (rig.shell->GetDebugger().GetHistory().IsBehindLive(), L"the reset is live, at the end of the history that is left");
+        }
+
+
         //  Turning history off behind live takes the replay's note out of
         //  the window's caption, though recording, which updates it, has
         //  stopped.
@@ -569,6 +597,30 @@ namespace CallHistoryShellTests
         }
 
 
+        //  A stop requested while no search is queued or running is dropped
+        //  at the next command. One requested while a command is queued or
+        //  running is for that command, and a command posted after it does
+        //  not drop it. At exit every command stops.
+        TEST_METHOD (AStopIsForTheCommandQueuedOrRunning)
+        {
+            ShellRig        rig;
+            ShellHistory  & history = rig.shell->GetDebugger().GetHistory();
+
+
+
+            history.StopReplay();
+            history.PostCommand (ReverseCommand::ReverseContinue);
+            Assert::IsFalse (history.IsStopRequested(), L"a stop from before the command");
+
+            history.StopReplay();
+            history.PostCommand (ReverseCommand::StepBack);
+            Assert::IsTrue  (history.IsStopRequested(), L"the stop is for the command still queued");
+
+            rig.shell->GetCpuManager().Stop();
+            Assert::IsTrue  (history.IsStopRequested(), L"exit stops a search");
+        }
+
+
         //  Closing the debugger drops the rebuild under way: it never runs,
         //  and no result is left behind for a debugger opened later.
         TEST_METHOD (ClosingTheDebuggerDropsTheRebuild)
@@ -639,6 +691,40 @@ namespace CallHistoryShellTests
             Assert::AreEqual (before, rig.shell->GetDebugger().GetView().GetBuildsSubmitted(), L"then a stopped machine doesn't build again");
 
             rig.shell->GetDebugger().GetView().SetWindowShown (false);
+        }
+
+
+        //  A record begun partway through a run is never taken, so the stack
+        //  page is not watched for it until a power cycle makes it whole.
+        TEST_METHOD (ARecordBegunPartwayWatchesNothingUntilAPowerCycle)
+        {
+            static constexpr uint32_t  kRunCycles = 1000;
+
+            TestMachine        machine    ("Apple2e", TestMachine::Slots::Empty);
+            ReverseController  controller (machine);
+            LiveCallRecord     record     (machine);
+            ReverseSettings    settings;
+            HRESULT            hr         = S_OK;
+
+
+
+            machine.GetRunner().RunCycles (kRunCycles);
+
+            hr = controller.Start (settings);
+            AssertSucceeded (hr, L"history starts");
+
+            record.Start (controller);
+
+            Assert::IsFalse (record.IsWhole(),                             L"the record is not whole");
+            Assert::IsTrue  (machine.GetMemoryBus().GetWatchSink() == nullptr, L"and the bus is not watched");
+
+            machine.PowerCycle();
+            record.OnReset (true);
+
+            Assert::IsTrue (record.IsWhole(),                                                  L"a power cycle makes it whole");
+            Assert::IsTrue (machine.GetMemoryBus().GetWatchSink() == (IWatchSink *) &record,   L"and the bus is watched");
+
+            record.Stop();
         }
     };
 }

@@ -273,8 +273,11 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
     float    hdrDip  = (float) m_list.m_scaler.ToPxf (m_list.m_fontDip);
     float    w       = 0.0f;
     float    h       = 0.0f;
+    bool     wasGdi  = false;
 
 
+
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
 
     if (m_measuredWPx.size() != m_list.m_columns.size())
     {
@@ -327,6 +330,7 @@ void DxuiListColumns::MeasureColumnsPx (IDxuiTextRenderer & text) const
     }
 
     m_pendingFitTexts.clear();
+    text.SetGdiClassicText (wasGdi);
 }
 
 
@@ -646,10 +650,9 @@ int DxuiListColumns::GetColumnNaturalWidthPx (size_t c) const
 //  What the column needs to show its title and every row's value in full,
 //  measured now. It takes no account of the column's declared width, its
 //  dragged width or the measurement cache, any of which fitting replaces.
-//  The text is measured by GDI's advances, as the rows draw with them,
-//  whatever mode the renderer is in: the cell widths are cached by text
-//  alone, so a width measured another way would be reused by a fit and cut
-//  the value short.
+//  The text is measured in the metrics the rows draw in, whatever mode the
+//  renderer is in: the cell widths are cached by text alone, so a width
+//  measured another way would be reused by a fit and cut the value short.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

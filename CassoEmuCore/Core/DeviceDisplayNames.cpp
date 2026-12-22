@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/DeviceDisplayNames.h"
+#include "Core/MachineConfig.h"
 
 
 
@@ -31,8 +32,10 @@ std::string DeviceDisplayNames::Get (const std::string & type)
         { "super-serial-card",              "Super Serial Card" },
         { "parallel",                       "Parallel printer" },
         { "parallel-printer",               "Parallel printer card" },
+        { kpszThunderClockDevice,           "ThunderClock card" },
         { "videx",                          "Videx 80-Column" },
         { "ramworks",                       "RamWorks" },
+        { kpszMemoryExpansionDevice,        "Memory expansion card" },
         { "ramfactor",                      "RAMFactor" },
         { "saturn128",                      "Saturn 128K" },
         { "language-card",                  "Language Card" },

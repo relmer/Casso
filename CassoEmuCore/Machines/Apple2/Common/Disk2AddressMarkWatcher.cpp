@@ -658,7 +658,9 @@ HRESULT Disk2AddressMarkWatcher::LoadField (StateReader & reader, DataField & fi
     reader.ReadByte   (state);
     reader.ReadUInt32 (count);
 
+    //  A field in its body has room for the next nibble.
     CBREx (state <= (Byte) FieldState::Body && count <= kMaxFieldNibbles, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (state != (Byte) FieldState::Body || count < kMaxFieldNibbles,  HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     // From version 4 the whole buffer is saved, zeros past count, so the
     // state is the same size whatever the field's progress.

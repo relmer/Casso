@@ -17,7 +17,8 @@ struct Expression;
 //
 //  The breaks on an instruction rather than an address: BRK on a BRK or an
 //  invalid opcode, BRKOP on an opcode or a mnemonic, BRKINT on an interrupt,
-//  and BRKUNINIT on a read of memory before it was written.
+//  BRKUNINIT on a read of memory before it was written, and BRKUNSTABLE on an
+//  unstable undocumented opcode.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -26,13 +27,19 @@ class BrkHandlers
 public:
     static constexpr Byte  kBrkOpcode = 0x00;
 
-    static void  SetBrk       (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  SetOpcode    (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  SetInterrupt (DebugSession & session, const DebugCommand & command, Reply & reply);
-    static void  SetUnwritten (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetBrk        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetOpcode     (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetInterrupt  (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetUnwritten  (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static void  SetUnstable   (DebugSession & session, const DebugCommand & command, Reply & reply);
 
     //  Whether a BRK definition's text turns the break on.
-    static bool  IsBrkOn      (const std::string & text);
+    static bool  IsBrkOn       (const std::string & text);
+
+    //  Whether a saved script's line turns on a break this machine's CPU can't
+    //  have. A load skips the line, so a project saved with an NMOS 6502 opens
+    //  on a 65C02.
+    static bool  IsUnavailable (const DebugSession & session, const std::string & line);
 
 private:
     static constexpr int  kOpcodeCount = 256;

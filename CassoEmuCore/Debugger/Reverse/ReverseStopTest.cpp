@@ -32,16 +32,16 @@ ReverseStopTest::ReverseStopTest (DebugSession & session) :
 //
 //  ReverseStopTest::GetDiskSink
 //
-//  The stop test's own listener, while a disk breakpoint other than a call
+//  The stop test's listener for the card in a bay, while a disk breakpoint other than a call
 //  is enabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-IDisk2EventSink * ReverseStopTest::GetDiskSink()
+IDisk2EventSink * ReverseStopTest::GetDiskSink (int bay)
 {
     m_disk.Refresh();
 
-    return m_disk.IsArmed() ? &m_disk : nullptr;
+    return m_disk.IsArmed() ? m_disk.GetSink (bay) : nullptr;
 }
 
 
@@ -56,6 +56,11 @@ IDisk2EventSink * ReverseStopTest::GetDiskSink()
 
 bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 {
+    if (m_session.GetStops().HasUnstableBreak())
+    {
+        return true;
+    }
+
     for (const Watchpoint & entry : m_session.GetWatchpoints().GetAll())
     {
         if (entry.enabled && entry.stops)
@@ -101,10 +106,10 @@ bool ReverseStopTest::CanStopIn (const StretchSummary & summary)
 //  ReverseStopTest::ShouldStopBefore
 //
 //  Breakpoints first, then the disk events the last instruction made, then
-//  Applesoft's entries, then before-mode watchpoints against what the
-//  instruction would touch. The
-//  instruction's own reads are noted first, so the accesses it makes when it
-//  runs are judged as a forward run judges them.
+//  Applesoft's entries, then the unstable opcodes, then before-mode
+//  watchpoints against what the instruction would touch. The CPU's reads for
+//  the instruction are noted first, so the accesses it makes when it runs are
+//  tested as they are in a forward run.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -123,6 +128,7 @@ bool ReverseStopTest::ShouldStopBefore (
     bool                isJump      = !m_lastCycle.has_value() || cycle < *m_lastCycle || cycle - *m_lastCycle > DiskBreakpointMonitor::kMaxStepCycles;
     bool                isDiskStop  = false;
     bool                isBasicStop = false;
+    std::string         mnemonic;
 
 
 
@@ -150,7 +156,7 @@ bool ReverseStopTest::ShouldStopBefore (
         return true;
     }
 
-    if (isDiskStop || isBasicStop)
+    if (isDiskStop || isBasicStop || m_session.GetStops().TryGetUnstableStop (pc, mnemonic))
     {
         return true;
     }
@@ -282,7 +288,7 @@ void ReverseStopTest::ResolveRoutines()
     static constexpr int   kDefaultSlot = 6;
     IDebugTarget         & target       = m_session.GetTarget();
     DebugDiskState         state;
-    int                    slot         = target.TryGetDiskState (state) ? state.slot : kDefaultSlot;
+    int                    slot         = target.TryGetDiskState (IDebugTarget::kMainDiskBay, state) ? state.slot : kDefaultSlot;
 
 
 

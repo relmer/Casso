@@ -49,7 +49,8 @@ public:
     void         RunLines  ();
 
 private:
-    static std::optional<int>  GetMergedId (const Reply & reply);
+    static std::optional<int>  GetMergedId   (const Reply & reply);
+    static bool                IsSettingLine (const std::string & line);
 
     IDebuggerHost             & m_host;
     IShellDebugContext        & m_context;

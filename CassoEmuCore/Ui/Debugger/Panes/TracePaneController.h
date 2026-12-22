@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Ui/Debugger/Panes/CommandModeBar.h"
 #include "Ui/Debugger/Panes/IDebuggerPane.h"
 
 class DebuggerPaneFrame;
@@ -15,7 +16,7 @@ class TracePane;
 //
 //  TracePaneController
 //
-//  The trace pane: its keys listed over its rows, with the rows from the
+//  The trace pane: its mode bar over its keys over its rows, with the rows from the
 //  trace's model. The pane steps and runs from its own keys, without the
 //  code pane or the toolbar; a click on a key's hint acts as the key does.
 //
@@ -28,6 +29,7 @@ public:
     ~TracePaneController() override;
 
     DxuiListView                   * GetList           () const { return m_list; }
+    CommandModeBar                 & GetModeBar        () { return m_modeBar; }
 
     //  HISTORY SAVE to a file the user picks.
     void                             Save              ();
@@ -45,11 +47,15 @@ public:
     IDxuiFindTarget                * GetFindView       () const override;
     DebuggerPaneFrame              * GetFindFrame      () const override { return m_frame.get(); }
     bool                             HasTextLists      () const override { return false; }   // monospace, as the disassembly is
+    std::wstring                     GetColumnSet      () const override;
     void                             Apply             (const DebuggerViewSnapshot & snapshot) override;
     bool                             Tick              (int64_t nowMs) override;
     bool                             RouteContentMouse (const DxuiMouseEvent & ev) override;
     bool                             RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
     bool                             AddMenuItems      (DxuiListView * list, int row, PaneMenuItems & items) override;
+    std::vector<DxuiToolbar *>       GetBars           () const override { return { m_modeBar.GetSlot().GetBar() }; }
+    void                             PlaceBar          () override { m_modeBar.GetSlot().Place(); }
+    bool                             RouteBarMouse     (const DxuiMouseEvent & ev) override { return m_modeBar.GetSlot().RouteMouse (ev); }
 
 private:
     static constexpr int  kHintDip = 20;
@@ -69,6 +75,7 @@ private:
     std::filesystem::path                 m_traceFolder;   // the folder of the last trace saved
     DxuiListView                        * m_list         = nullptr;
     KeyHintLine                         * m_hint         = nullptr;
+    CommandModeBar                        m_modeBar;
     std::unique_ptr<TracePane>            m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
     std::unique_ptr<TraceFindView>        m_findView;

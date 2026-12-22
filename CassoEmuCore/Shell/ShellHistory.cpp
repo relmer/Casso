@@ -687,7 +687,10 @@ void ShellHistory::RecordFrame()
 //  ShellHistory::PostCommand
 //
 //  UI thread: queues the command for the CPU thread, which owns the machine.
-//  A stop asked for before now belongs to an earlier command, and is dropped.
+//
+//  A stop requested while no command was queued or running is dropped here.
+//  One requested while a command runs is for that command, which may not
+//  have seen it yet, so it is dropped when that command ends instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -695,9 +698,22 @@ void ShellHistory::PostCommand (
     ReverseCommand  command,
     uint64_t        argument)
 {
-    m_replayControl.isStopRequested.store (false, std::memory_order_release);
+    if (m_commandsPosted.fetch_add (1, memory_order_acq_rel) == 0 && !m_isExiting.load (memory_order_acquire))
+    {
+        m_replayControl.isStopRequested.store (false, memory_order_release);
+    }
 
-    m_cpuManager.PostCommand (IDM_DEBUG_REVERSE, [command, argument] (IDebugCommandTarget & target) { target.RunReverseCommand (command, argument); });
+    m_cpuManager.PostCommand (IDM_DEBUG_REVERSE, [this, command, argument] (IDebugCommandTarget & target)
+    {
+        target.RunReverseCommand (command, argument);
+
+        if (!m_isExiting.load (memory_order_acquire))
+        {
+            m_replayControl.isStopRequested.store (false, memory_order_release);
+        }
+
+        m_commandsPosted.fetch_sub (1, memory_order_acq_rel);
+    });
 }
 
 
@@ -854,7 +870,8 @@ void ShellHistory::NoteMoved (ReverseCommand command)
 //
 //  Reported the way a step's stop is, with the outcome in the stop's
 //  history, and the views built again. A reverse run that lands on a
-//  breakpoint was stopped by it, and is reported as a run forward to it is.
+//  breakpoint or an unstable opcode was stopped by it, and is reported as a
+//  run forward to it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -887,6 +904,11 @@ void ShellHistory::NoteLanded (
                 stop.breakpointId = bp.id;
                 break;
             }
+        }
+
+        if (stop.reason == StopReason::Step && m_context.GetDebugSession()->GetStops().TryGetUnstableStop (stop.pc, stop.mnemonic))
+        {
+            stop.reason = StopReason::UnstableOpcode;
         }
     }
 
@@ -1580,6 +1602,21 @@ HistoryStatus ShellHistory::GetStatus()
 
     status.outcome = m_lastOutcome;
     return status;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShellHistory::GetWallTimeAt
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint64_t ShellHistory::GetWallTimeAt (uint64_t cycle) const
+{
+    return (m_reverseHost != nullptr) ? m_reverseHost->GetController().GetTimeline().GetWallTimeAt (cycle) : 0;
 }
 
 

@@ -159,9 +159,19 @@ public:
     ReplayProgress  GetReplayProgress ();
     void            StopReplay        ()       { m_replayControl.isStopRequested.store (true, std::memory_order_release); }
 
+    bool            IsStopRequested   () const { return m_replayControl.isStopRequested.load (std::memory_order_acquire); }
+
+    //  The app is closing: the running command stops, and so does each one
+    //  queued behind it.
+    void            StopForExit       ()       { m_isExiting.store (true, std::memory_order_release); StopReplay(); }
+
     //  CPU thread: the machine's position in history, with the last reverse
     //  command's outcome while the machine has not moved since it landed.
     HistoryStatus   GetStatus ();
+
+    //  The host time the machine was at `cycle` live, UTC FILETIME; 0 when
+    //  unknown.
+    uint64_t      GetWallTimeAt          (uint64_t cycle) const;
 
     //  The caption's replay note and the replay indicator's text: updated on
     //  the CPU thread, read on any.
@@ -245,6 +255,8 @@ private:
     LiveCallRecord                  m_liveCalls         { m_machine };
 
     std::atomic<bool>               m_isReplaying       { false };          // set by the CPU thread while a reverse command runs
+    std::atomic<int>                m_commandsPosted    { 0 };              // reverse commands queued or running
+    std::atomic<bool>               m_isExiting         { false };          // a stop request is no longer dropped
     std::atomic<bool>               m_isLandingReplyDue { false };          // a SEEK or LIVE typed at the console: its landing is reported there
     std::atomic<uint64_t>           m_replayStartedAt   { 0 };              // the tick count the running reverse command began at
     ReplayControl                   m_replayControl;                        // the running command's progress, and the UI thread's request to stop it

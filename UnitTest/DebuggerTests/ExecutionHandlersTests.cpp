@@ -904,6 +904,28 @@ namespace DebuggerTests
 
 
 
+        //  A run that never stops writes its lines as it goes.
+        TEST_METHOD (TF_WritesDuringALongRun)
+        {
+            MachineRig  rig;
+
+
+
+            rig.session.SetInstructionObserver (&rig.handlers);
+            rig.Load (0x0300, { 0xE8, 0xA9, 0x41, 0x4C, 0x00, 0x03 }, 0x0300);
+            rig.session.GetBreakpoints().AddAddress (0x0303, 0x0303);
+            rig.session.OnStopConditionsChanged();
+
+            rig.RunOk ("TF trace.txt");
+            rig.handlers.SetTraceFlushBytes (1);
+            rig.RunOk ("G");
+
+            Assert::IsTrue   (rig.handlers.GetTraceFlushCount() >= 2, L"each instruction's line was written when it was recorded");
+            Assert::AreEqual ((size_t) 2, SplitLines (rig.files.PeekContent (L"C:\\Work\\trace.txt")).size());
+        }
+
+
+
         //  Profiling is fed every instruction of a free run, but trace lines
         //  are written only for a run the debugger starts.
         TEST_METHOD (TF_WithProfilingOn_RecordsNoFreeRun)

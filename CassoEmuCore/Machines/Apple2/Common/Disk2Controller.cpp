@@ -6,7 +6,6 @@
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
 #include "Debugger/DiagnosticsSnapshot.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
 
 
 
@@ -63,7 +62,23 @@ void Disk2Controller::SetDriveLag (bool isOn)
 
 uint32_t Disk2Controller::GetIwmCellNs() const
 {
-    return m_iwmPort.GetCellNs();
+    return m_iwmPort.GetCellNs (m_lines.GetActiveDrive());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2Controller::SetCpuCycleSource
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Disk2Controller::SetCpuCycleSource (const uint64_t * cycleSource, uint32_t clockHz) noexcept
+{
+    m_clock.SetSource        (cycleSource);
+    m_iwmPort.SetCycleSource (cycleSource, clockHz);
 }
 
 
@@ -74,28 +89,19 @@ uint32_t Disk2Controller::GetIwmCellNs() const
 //
 //  Disk2Controller::Read
 //
-//  The front end's byte, then the port hook's when the access is the
-//  hook's.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 Byte Disk2Controller::Read (Word address)
 {
     int   offset = (address - m_ioStart) & 0x0F;
     Byte  value  = 0;
-    Byte  port   = 0;
 
 
 
-    value = m_iwmMode ? m_iwmPort.Access (offset, false, 0, m_portHook)
-                      : m_card.Read (offset, m_portHook);
+    value = m_iwmMode ? m_iwmPort.Access (offset, false, 0)
+                      : m_card.Read (offset);
 
     NoteAccess();
-
-    if (m_portHook != nullptr && m_portHook->OnIwmAccess (offset, false, 0, port))
-    {
-        value = port;
-    }
 
     return value;
 }
@@ -112,26 +118,20 @@ Byte Disk2Controller::Read (Word address)
 
 void Disk2Controller::Write (Word address, Byte value)
 {
-    int   offset  = (address - m_ioStart) & 0x0F;
-    Byte  ignored = 0;
+    int  offset = (address - m_ioStart) & 0x0F;
 
 
 
     if (m_iwmMode)
     {
-        (void) m_iwmPort.Access (offset, true, value, m_portHook);
+        (void) m_iwmPort.Access (offset, true, value);
     }
     else
     {
-        m_card.Write (offset, value, m_portHook);
+        m_card.Write (offset, value);
     }
 
     NoteAccess();
-
-    if (m_portHook != nullptr)
-    {
-        m_portHook->OnIwmAccess (offset, true, value, ignored);
-    }
 }
 
 
@@ -148,13 +148,14 @@ void Disk2Controller::Write (Word address, Byte value)
 //  spindown after the last one, don't set it. Neither does an empty drive,
 //  which the boot ROM reads forever while it waits for a disk, nor a drive
 //  set to load at real speed. On the IWM the motor switch counts, not the
-//  drive, which spins on for a second after the switch goes off.
+//  drive, which spins on for a second after the switch goes off, and an
+//  access to another device on the disk port doesn't.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void Disk2Controller::NoteAccess()
 {
-    bool                 isEnabled = m_portHook == nullptr || m_portHook->AreFloppiesEnabled();
+    bool                 isEnabled = !m_iwmMode || m_iwmPort.IsFloppyDriven();
     int                  drive     = m_lines.GetActiveDrive();
     const DiskImage    * disk      = m_drives[(size_t) drive].GetDisk();
     bool                 hasDisk   = disk != nullptr && disk->IsLoaded();
@@ -177,7 +178,7 @@ void Disk2Controller::NoteAccess()
 //  Disk2Controller::TryPeekIo
 //
 //  Read's byte with no switch thrown and no drive moved on. In IWM mode the
-//  peek is the //c's IWM as of its last access, with the port hook's byte.
+//  peek is the //c's IWM as of its last access.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -187,7 +188,7 @@ bool Disk2Controller::TryPeekIo (Word address, Byte & value)
 
 
 
-    return m_iwmMode ? m_iwmPort.TryPeek (offset, m_portHook, value)
+    return m_iwmMode ? m_iwmPort.TryPeek (offset, value)
                      : m_card.TryPeek (offset, value);
 }
 
@@ -579,7 +580,7 @@ HRESULT Disk2Controller::LoadState (StateReader & reader)
     hr = reader.BeginSection (kStateTag, kStateVersion, version);
     CHR (hr);
 
-    CBREx (version != kUnreleasedStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+    CBREx (version < kFirstUnreleasedVersion || version >= kIwmStateVersion, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
 
     reader.ReadByte (phases);
     reader.ReadByte (phase);
@@ -648,8 +649,8 @@ Error:
 //
 //  The sections nested in the controller's: both engines, then from version
 //  2 the address-mark watcher (an older state starts it idle on the saved
-//  track), from version 3 the recent nibbles, and from version 4 the IWM.
-//  A //c state from before version 4 can't be put back, since it has no
+//  track), from version 3 the recent nibbles, and from version 6 the IWM.
+//  A //c state from before version 6 can't be put back, since it has no
 //  IWM; another machine's has no IWM to put back.
 //
 ////////////////////////////////////////////////////////////////////////////////

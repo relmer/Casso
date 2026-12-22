@@ -132,6 +132,12 @@ protected:
     // slow path into memory[].
     virtual void WriteByte     (Word address, Byte value);
     virtual void WriteWord     (Word address, Word value);
+
+    // A push's write while the watched fetches go to a buffer, apart from
+    // WriteByte so that a derived CPU can store it without reporting it to
+    // a watch on the stack page that is for stores.
+    virtual void WritePushed   (Word address, Byte value) { WriteByte (address, value); }
+
     Byte         ReadByte      (Word address)
     {
         if (m_readPages != nullptr)
@@ -149,9 +155,10 @@ protected:
 
     virtual Byte ReadByteSlow  (Word address);
 
-    //  A fetch bit for each byte a page maps, by page; null where none. Set
-    //  by a CPU on a bus that keeps them, and set at each opcode fetch.
-    uint8_t * const * m_fetchTable = nullptr;
+    //  A fetch flag for each byte a page maps, by page; null where none. The
+    //  table is set by a CPU on a bus that has the flags, and a flag is set at
+    //  each opcode fetch.
+    Byte * const *  m_fetchTable = nullptr;
     virtual Word ReadWord      (Word address);
 
     void InitializeInstructionSet ();

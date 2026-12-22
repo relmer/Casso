@@ -142,6 +142,56 @@ void CassoBlockFirmware::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveState
+//
+//  The ports. The firmware page fills them over several instructions before
+//  it starts a command and reads them over several after, so a state taken
+//  between those needs them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoBlockFirmware::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte (m_command);
+    writer.WriteByte (m_unit);
+    writer.WriteWord (m_buffer);
+    writer.WriteWord (m_block);
+    writer.WriteWord (m_return);
+    writer.WriteWord (m_resume);
+    writer.WriteByte (m_error);
+    writer.WriteByte (m_x);
+    writer.WriteByte (m_y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoBlockFirmware::LoadState (StateReader & reader)
+{
+    reader.ReadByte (m_command);
+    reader.ReadByte (m_unit);
+    reader.ReadWord (m_buffer);
+    reader.ReadWord (m_block);
+    reader.ReadWord (m_return);
+    reader.ReadWord (m_resume);
+    reader.ReadByte (m_error);
+    reader.ReadByte (m_x);
+    reader.ReadByte (m_y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Read
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -250,8 +300,9 @@ Byte CassoBlockFirmware::Run()
 //  caller's JSR, followed by the command byte and the parameter list's
 //  address: 2 bytes, or 4 for an extended call (bit 6 of the command). The
 //  list starts with its parameter count and the unit, 0 for the card
-//  itself. Buffers and blocks in an extended list are 4 bytes; the Apple's
-//  memory is the low 16 bits.
+//  itself. Only the status, control and init commands accept unit 0. Buffers
+//  and blocks in an extended list are 4 bytes; the Apple's memory is the low
+//  16 bits.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -261,6 +312,7 @@ Byte CassoBlockFirmware::RunSmartPort()
     bool               extended = (command & s_kExtended) != 0;
     Word               list     = PeekWord ((Word) (m_return + 2));
     Byte               base     = (Byte) (command & ~s_kExtended);
+    bool               forCard  = base == s_kControl || base == s_kInit;
     Byte               count    = Peek (list);
     int                index    = Peek ((Word) (list + 1)) - 1;
     Word               buffer   = PeekWord ((Word) (list + 2));
@@ -289,12 +341,10 @@ Byte CassoBlockFirmware::RunSmartPort()
         return Status (index, buffer, Peek (field));
     }
 
-    if (index < 0 || index >= GetUnitCount())
+    if ((index < 0 && !forCard) || index >= GetUnitCount())
     {
         return kErrBadUnit;
     }
-
-    unit = m_getUnit (index);
 
     switch (base)
     {
@@ -323,6 +373,8 @@ Byte CassoBlockFirmware::RunSmartPort()
         default:
             return kErrBadCommand;
     }
+
+    unit = m_getUnit (index);
 
     if (!unit->GetMedia().IsAttached())
     {

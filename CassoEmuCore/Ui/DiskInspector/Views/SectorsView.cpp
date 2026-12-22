@@ -4,6 +4,7 @@
 #include "Ui/DiskInspector/Views/SectorHeaderPainter.h"
 #include "Devices/Disk/Inspector/DiskComparer.h"
 #include "Devices/Disk/Inspector/InspectorFormat.h"
+#include "Devices/Disk/Rw18Format.h"
 #include "Ui/DiskInspector/HexPairLayout.h"
 #include "Ui/DiskInspector/InspectorText.h"
 #include "Shell/InspectorStatusPublisher.h"
@@ -26,6 +27,7 @@ static constexpr uint8_t  s_kMarkMatches  = InspectorHexLook::kMarkMatches;
 static constexpr uint8_t  s_kMarkMissing  = InspectorHexLook::kMarkMissing;
 static constexpr uint8_t  s_kMarkPad      = InspectorHexLook::kMarkPad;
 static constexpr uint8_t  s_kMarkCurrent  = InspectorHexLook::kMarkCurrent;
+static constexpr uint8_t  s_kMarkSuspect  = InspectorHexLook::kMarkSuspect;
 
 
 
@@ -144,7 +146,7 @@ void SectorsView::CopySelection (DxuiHexView & from, DxuiHexView & to)
 
 void SectorsView::KeepInSector (DxuiHexView & view)
 {
-    static constexpr uint64_t  s_kSector = DiskFieldFormat::kSectorBytes;
+    uint64_t                   unit      = m_unitBytes;
     uint64_t                   anchor    = view.GetSelectionAnchor();
     uint64_t                   caret     = view.GetCaret();
     uint64_t                   base      = 0;
@@ -158,7 +160,7 @@ void SectorsView::KeepInSector (DxuiHexView & view)
     }
 
     base = anchor / m_slotLen * m_slotLen;
-    kept = std::clamp (caret, base, base + s_kSector - 1);
+    kept = std::clamp (caret, base, base + unit - 1);
 
     if (kept != caret)
     {
@@ -581,9 +583,9 @@ void SectorsView::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
 void SectorsView::ShowBytes (const TrackAnalysis & track)
 {
-    static constexpr size_t           s_kSector = DiskFieldFormat::kSectorBytes;
+    size_t                            unit      = GetUnitBytes (track);
     size_t                            perRow    = static_cast<size_t> (std::max (m_hexA.GetBytesPerRow(), 1));
-    size_t                            slotLen   = (s_kSector + perRow - 1) / perRow * perRow;
+    size_t                            slotLen   = (unit + perRow - 1) / perRow * perRow;
     bool                              isB       = m_context.trackB != nullptr;
     uint32_t                          edge      = m_look.GetEdgeArgb();
     uint32_t                          selected  = m_look.GetSelectedArgb();
@@ -605,6 +607,7 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
     m_slots.clear();
     m_selectedSlot = -1;
     m_slotLen      = slotLen;
+    m_unitBytes    = unit;
 
     BuildSlots (track);
 
@@ -633,7 +636,7 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
     {
         int                      index   = m_slots[slot].sector;
         int                      field   = m_slots[slot].field;
-        std::span<const Byte>    data    = (field >= 0) ? std::span<const Byte> (track.fields[field].data.bytes) : std::span<const Byte>();
+        std::span<const Byte>    data    = (field >= 0) ? track.fields[field].GetSectorBytes() : std::span<const Byte>();
         int                      edit    = (m_context.edits != nullptr && index >= 0) ? m_context.edits->Find (track, index) : -1;
         const PendingEdit *      change  = (edit >= 0) ? &m_context.edits->GetEdit (edit) : nullptr;
         std::span<const Byte>    shown   = (change != nullptr) ? std::span<const Byte> (change->bytes) : data;
@@ -664,12 +667,12 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
             paired = changeB->bytes;
         }
 
-        for (size_t i = 0; i < s_kSector; i++)
+        for (size_t i = 0; i < unit; i++)
         {
             int  at = static_cast<int> (i);
 
             bytesA[base + i] = (i < shown.size()) ? shown[i] : Byte (0);
-            marksA[base + i] = (field >= 0) ? s_kMarkNone : s_kMarkMissing;
+            marksA[base + i] = (field < 0) ? s_kMarkMissing : (i < shown.size()) ? s_kMarkNone : s_kMarkPad;
 
             if (i >= shown.size())
             {
@@ -694,14 +697,44 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
             }
         }
 
-        regionsA.push_back ({ base, s_kSector, label, argb, isSel, isOddA ? failed : 0 });
+        //  A byte with bits of a nibble outside the translate table.
+        if (field >= 0 && track.fields[field].kind == DiskFieldKind::Rw18)
+        {
+            vector<int>  affected;
+
+            for (int nibble : track.fields[field].invalidBody)
+            {
+                Rw18Format::GetNibbleBytes (nibble, affected);
+
+                for (int at : affected)
+                {
+                    if (static_cast<size_t> (at) < shown.size() && marksA[base + at] == s_kMarkNone)
+                    {
+                        marksA[base + at] = s_kMarkSuspect;
+                    }
+                }
+            }
+        }
+
+        if (field >= 0 && track.fields[field].kind == DiskFieldKind::Rw18)
+        {
+            for (int part = 0; part < Rw18Format::kPagesPerSector; part++)
+            {
+                regionsA.push_back ({ base + static_cast<size_t> (part) * Rw18Format::kPageBytes, static_cast<size_t> (Rw18Format::kPageBytes),
+                                      InspectorText::FormatRw18PageLabel (track.sectors[index].sector, part, isBad), argb, isSel, isOddA ? failed : 0 });
+            }
+        }
+        else
+        {
+            regionsA.push_back ({ base, static_cast<size_t> (DiskFieldFormat::kSectorBytes), label, argb, isSel, isOddA ? failed : 0 });
+        }
 
         if (!isB)
         {
             continue;
         }
 
-        for (size_t i = 0; i < s_kSector; i++)
+        for (size_t i = 0; i < unit; i++)
         {
             int  at = static_cast<int> (i);
 
@@ -713,7 +746,7 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
                                (i >= shown.size() || shown[i] != bytesB[base + i]) ? s_kMarkDiffers : s_kMarkMatches;
         }
 
-        regionsB.push_back ({ base, s_kSector,
+        regionsB.push_back ({ base, unit,
                               paired.empty()  ? (index >= 0 ? std::format (L"Sector ${:02X}: none to pair", track.sectors[index].sector) : std::wstring (L"No sector to pair")) :
                               isLoose         ? std::format (L"Sector ${:02X}: data field with no address field", track.sectors[index].sector) :
                               (sectorB >= 0)  ? std::format (L"Sector ${:02X}", m_context.trackB->sectors[sectorB].sector) : label,
@@ -755,6 +788,36 @@ void SectorsView::ShowBytes (const TrackAnalysis & track)
     {
         m_hexB.SetSource (&m_sourceB);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SectorsView::GetUnitBytes
+//
+//  The bytes of the track's largest sector, which every slot has room for:
+//  768 on a track with an RW18 data field, 256 otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t SectorsView::GetUnitBytes (const TrackAnalysis & track) const
+{
+    size_t  unit = DiskFieldFormat::kSectorBytes;
+
+
+
+    for (const LocatedField & field : track.fields)
+    {
+        if (field.role == FieldRole::Data && field.kind == DiskFieldKind::Rw18)
+        {
+            unit = Rw18Format::kSectorBytes;
+        }
+    }
+
+    return unit;
 }
 
 
@@ -1212,7 +1275,7 @@ void SectorsView::FollowSelection()
 
 void SectorsView::TakeSelection()
 {
-    static constexpr uint64_t  s_kSector = DiskFieldFormat::kSectorBytes;
+    uint64_t                   unit      = m_unitBytes;
     uint64_t                   anchor    = m_hexA.GetSelectionAnchor();
     uint64_t                   caret     = m_hexA.GetCaret();
     int                        slot      = static_cast<int> (anchor / m_slotLen);
@@ -1245,8 +1308,8 @@ void SectorsView::TakeSelection()
         return;
     }
 
-    anchor = std::min (anchor, base + s_kSector - 1);
-    caret  = std::clamp (caret, base, base + s_kSector - 1);
+    anchor = std::min (anchor, base + unit - 1);
+    caret  = std::clamp (caret, base, base + unit - 1);
 
     m_context.model->SelectBytes (static_cast<int> (anchor - base), 1, m_hexA.GetActiveColumn() == DxuiHexViewTypes::Column::Text);
 
@@ -1378,7 +1441,7 @@ bool SectorsView::OnMouse (const DxuiMouseEvent & ev)
 
         if (isDouble && m_onOpen)
         {
-            m_onOpen (static_cast<int> (std::min<uint64_t> (static_cast<uint64_t> (at) % m_slotLen, DiskFieldFormat::kSectorBytes - 1)));
+            m_onOpen (static_cast<int> (std::min<uint64_t> (static_cast<uint64_t> (at) % m_slotLen, m_unitBytes - 1)));
         }
     }
     else if ((ev.kind == DxuiMouseEventKind::Move || ev.kind == DxuiMouseEventKind::Up) && m_dragView != nullptr)

@@ -4,6 +4,7 @@
 #include "Debugger/Channel/ChannelProtocol.h"
 
 class ICassoLauncher;
+class IHostPathResolver;
 class IInstanceDirectory;
 class McpChannel;
 struct McpChannelResult;
@@ -83,6 +84,10 @@ public:
     //  Each tool's name, description and input schema, for tools/list.
     static JsonValue    GetToolList ();
 
+    //  With a resolver, a disk image `launch` mounts must be in one of the
+    //  client's allowed folders, as one `insert_disk` mounts must.
+    void                SetHostPathResolver (IHostPathResolver * resolver) { m_resolver = resolver; }
+
     //  False for a tool name the server doesn't have.
     bool                TryCall     (const std::string & name, const JsonValue & arguments, McpToolResult & result);
 
@@ -121,6 +126,10 @@ private:
     static std::string  GetString     (const JsonValue & arguments, const char * key, const std::string & fallback = std::string());
     static int          GetInt        (const JsonValue & arguments, const char * key, int fallback);
     static std::string  GetBankPrefix (const JsonValue & arguments);
+
+    //  `reason`, with how to allow another folder when it is that the path is
+    //  outside the allowed ones.
+    static std::string  AddAllowPathHint (const std::string & reason);
 
     //  The saved_state argument, keep, replace or ask, or `fallback` when it is
     //  absent. False with `error` set for any other value.
@@ -162,6 +171,7 @@ private:
     uint32_t                       m_processId = 0;
     ChannelClient                  m_client;
     std::wstring                   m_scratchFolder;
+    IHostPathResolver            * m_resolver  = nullptr;
 
     //  Each Casso this server launched, and keep, replace or ask: what
     //  closing it does with the machine state an earlier session saved.

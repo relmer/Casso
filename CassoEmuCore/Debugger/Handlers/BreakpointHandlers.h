@@ -18,7 +18,7 @@ struct DebugSourceFile;
 //  BreakpointHandlers
 //
 //  Setting: BP, BPX, BPA, BPR, BPM, BPMR, BPMW, BPMV, BPIO, and through
-//  BrkHandlers BRK, BRKOP, BRKINT, BRKUNINIT. BP, BPX, BPM, BPMR, BPMW and BPMV
+//  BrkHandlers BRK, BRKOP, BRKINT, BRKUNINIT, BRKUNSTABLE. BP, BPX, BPM, BPMR, BPMW and BPMV
 //  take a trailing IF expression. Managing: BPC, BPD, BPE, BPL, BPEDIT,
 //  BPCHANGE, BPNAME, and through BreakpointGroupHandlers BPGROUP. Saving: BPSAVE,
 //  whose script has no name in it, as AppleWin's SAVE has none.
@@ -97,6 +97,7 @@ private:
     static void                SetValue       (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetBoth        (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetDisk        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static bool                CheckDiskSlot  (DebugSession & session, const std::optional<DiskBreakSpec> & spec, Reply & reply);
     static void                Clear          (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                Enable         (DebugSession & session, const DebugCommand & command, bool enabled, Reply & reply);
     static void                Edit           (DebugSession & session, const DebugCommand & command, Reply & reply);

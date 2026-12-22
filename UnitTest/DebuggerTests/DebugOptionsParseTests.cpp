@@ -155,6 +155,10 @@ namespace DebugOptionsParseTests
             Assert::IsTrue   (IsRefused (both),     L"a machine to build is meaningless when attaching");
             Assert::IsTrue   (IsRefused (nothing),  L"still needs a script or a command");
             Assert::IsTrue   (IsRefused (notANum),  L"a process id is a number");
+            Assert::IsTrue   (IsRefused (Parse ({ "CassoCli", "debug", "--attach", "1234", "--command", "r", "--timeout", "0" })),
+                              L"no reply comes in zero seconds");
+            Assert::IsTrue   (IsRefused (Parse ({ "CassoCli", "debug", "--attach", "1234", "--disk1", "game.woz", "--command", "g" })),
+                              L"a disk for a machine built here is not inserted in the running one");
         }
 
 

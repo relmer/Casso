@@ -423,27 +423,60 @@ void Gcr35Track::BuildTrack (int track, int side, Byte format, std::span<const B
 //
 //  DecodeTrack
 //
+////////////////////////////////////////////////////////////////////////////////
+
+void Gcr35Track::DecodeTrack (int track, int side, const std::vector<Byte> & bits,
+                              std::vector<Byte> & outSectorData, std::vector<bool> & outFound)
+{
+    std::vector<Gcr35Sector>  sectors;
+
+
+
+    FindSectors (track, side, bits, sectors);
+
+    outSectorData.assign (sectors.size() * kDataBytes, 0);
+    outFound.assign (sectors.size(), false);
+
+    for (size_t i = 0; i < sectors.size(); i++)
+    {
+        if (sectors[i].isFound)
+        {
+            std::copy_n (sectors[i].bytes.begin() + kTagBytes, kDataBytes, outSectorData.begin() + (ptrdiff_t) (i * kDataBytes));
+            outFound[i] = true;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindSectors
+//
 //  The track's nibbles, read twice round so a sector across the index is
 //  whole, searched for address fields of this track and side, each followed
 //  by its data field.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Gcr35Track::DecodeTrack (int track, int side, const std::vector<Byte> & bits,
-                              std::vector<Byte> & outSectorData, std::vector<bool> & outFound)
+void Gcr35Track::FindSectors (int track, int side, const std::vector<Byte> & bits, std::vector<Gcr35Sector> & outSectors)
 {
-    constexpr size_t   kDataSearch = 64;
-    int                sectors     = GetSectorsPerTrack (track);
-    Byte               track6      = (Byte) (track & s_kSixBits);
-    Byte               sideByte    = (Byte) ((side != 0 ? s_kSideBit : 0) | (track >> 6));
-    std::vector<Byte>  nibbles;
-    std::vector<Byte>  decoded;
-    Byte               shift       = 0;
+    constexpr size_t     kDataSearch   = 64;
+    constexpr size_t     kFieldNibbles = kDataNibbles + kSumNibbles;
+    constexpr size_t     kLastBit      = 7;
+    int                  sectors       = GetSectorsPerTrack (track);
+    Byte                 track6        = (Byte) (track & s_kSixBits);
+    Byte                 sideByte      = (Byte) ((side != 0 ? s_kSideBit : 0) | (track >> 6));
+    std::vector<Byte>    nibbles;
+    std::vector<size_t>  starts;
+    std::vector<Byte>    decoded;
+    Byte                 shift         = 0;
 
 
 
-    outSectorData.assign ((size_t) sectors * kDataBytes, 0);
-    outFound.assign ((size_t) sectors, false);
+    outSectors.assign ((size_t) sectors, Gcr35Sector());
 
     for (size_t k = 0; k < bits.size() * 2; k++)
     {
@@ -452,6 +485,7 @@ void Gcr35Track::DecodeTrack (int track, int side, const std::vector<Byte> & bit
         if ((shift & 0x80) != 0)
         {
             nibbles.push_back (shift);
+            starts.push_back ((k - kLastBit) % bits.size());
             shift = 0;
         }
     }
@@ -470,25 +504,67 @@ void Gcr35Track::DecodeTrack (int track, int side, const std::vector<Byte> & bit
         }
 
         if (!ok || values[0] != track6 || values[2] != sideByte || values[1] >= sectors ||
-            values[4] != ((values[0] ^ values[1] ^ values[2] ^ values[3]) & s_kSixBits) || outFound[values[1]])
+            values[4] != ((values[0] ^ values[1] ^ values[2] ^ values[3]) & s_kSixBits) || outSectors[values[1]].isFound)
         {
             continue;
         }
 
-        for (size_t d = at + 8; d + 4 + kDataNibbles + kSumNibbles < nibbles.size() && d < at + 8 + kDataSearch; d++)
+        for (size_t d = at + 8; d + 4 + kFieldNibbles < nibbles.size() && d < at + 8 + kDataSearch; d++)
         {
             if (nibbles[d] != s_kMark1 || nibbles[d + 1] != s_kMark2 || nibbles[d + 2] != s_kDataMark3)
             {
                 continue;
             }
 
-            if (TryDecodeSector (std::span<const Byte> (nibbles).subspan (d + 4, kDataNibbles + kSumNibbles), decoded))
+            if (TryDecodeSector (std::span<const Byte> (nibbles).subspan (d + 4, kFieldNibbles), decoded))
             {
-                std::copy_n (decoded.begin() + kTagBytes, kDataBytes, outSectorData.begin() + (ptrdiff_t) ((size_t) values[1] * kDataBytes));
-                outFound[values[1]] = true;
+                Gcr35Sector &  sector = outSectors[values[1]];
+
+
+
+                sector.isFound = true;
+                sector.bytes   = decoded;
+                sector.nibbleAt.assign (starts.begin() + (ptrdiff_t) (d + 4), starts.begin() + (ptrdiff_t) (d + 4 + kFieldNibbles));
             }
 
             break;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReplaceSectorData
+//
+//  Every nibble is eight cells and starts with a 1, so a new one goes in the
+//  cells of the one it replaces and the track's framing doesn't change.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Gcr35Track::ReplaceSectorData (const Gcr35Sector & sector, std::span<const Byte> data, std::vector<Byte> & ioBits)
+{
+    std::vector<Byte>  bytes   = sector.bytes;
+    std::vector<Byte>  nibbles;
+    std::vector<Byte>  cells;
+
+
+
+    std::copy_n (data.begin(), kDataBytes, bytes.begin() + kTagBytes);
+
+    EncodeSector (bytes, nibbles);
+
+    for (size_t i = 0; i < nibbles.size(); i++)
+    {
+        cells.clear();
+        AppendByte (cells, nibbles[i]);
+
+        for (size_t bit = 0; bit < cells.size(); bit++)
+        {
+            ioBits[(sector.nibbleAt[i] + bit) % ioBits.size()] = cells[bit];
         }
     }
 }

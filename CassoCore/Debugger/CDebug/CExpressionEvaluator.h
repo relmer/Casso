@@ -42,6 +42,9 @@ public:
     //  The type name of a computed value: `int`, `unsigned long`, `ball *`.
     std::string  GetTypeName (const CValue & value) const;
 
+    //  Whether TryEvaluate failed on a variable that isn't in scope.
+    bool  IsOutOfScope () const { return m_isOutOfScope; }
+
 private:
     //  An operand ready for an operator: a number of `size` bytes, or an
     //  address and the type it points to.
@@ -88,4 +91,5 @@ private:
 
     const CDebugInfo     & m_info;
     ICExpressionContext  & m_context;
+    bool                   m_isOutOfScope = false;
 };

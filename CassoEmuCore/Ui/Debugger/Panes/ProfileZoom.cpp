@@ -20,6 +20,54 @@ void ProfileZoom::Reset()
     m_at     = 0;
     m_expected.reset();
     m_requested.clear();
+    m_live.reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::AddRequested
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileZoom::AddRequested (const Range & range)
+{
+    if (m_requested.size() >= kMaxRequested)
+    {
+        m_requested.erase (m_requested.begin());
+    }
+
+    m_requested.push_back (range);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::RouteLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProfileZoom::Target ProfileZoom::RouteLive (bool isOn, uint64_t instructions, uint64_t cycles)
+{
+    LiveTotals  totals = { isOn, instructions, cycles };
+
+
+
+    if (m_live.has_value() && *m_live == totals)
+    {
+        return Target::None;
+    }
+
+    Reset();
+    m_live = totals;
+
+    return Target::Whole;
 }
 
 
@@ -38,7 +86,7 @@ void ProfileZoom::SetRequest (const Request & request)
 
     if (std::find (m_requested.begin(), m_requested.end(), request.range) == m_requested.end())
     {
-        m_requested.push_back (request.range);
+        AddRequested (request.range);
     }
 }
 
@@ -151,12 +199,13 @@ ProfileZoom::Target ProfileZoom::Route (const std::optional<CycleRange> & histor
     }
 
     m_seenBuild = build;
+    m_live.reset();
     range       = Range { (int64_t) historyRange->first, (int64_t) historyRange->second };
 
     if (std::find (m_requested.begin(), m_requested.end(), range) == m_requested.end())
     {
         Reset();
-        m_requested.push_back (range);
+        AddRequested (range);
         return Target::Whole;
     }
 
@@ -166,6 +215,38 @@ ProfileZoom::Target ProfileZoom::Route (const std::optional<CycleRange> & histor
     }
 
     return GetTarget (*m_expected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::MatchColors
+//
+//  A selection's profile lists its routines hottest first within the
+//  selection, which is not the timeline's order. Each routine gets the color
+//  index of the same routine in the timeline's profile, so a swatch or a
+//  flame graph bar has the color of that routine's bars in the timeline. A
+//  routine the timeline's profile doesn't have is given the color of the
+//  routines the timeline draws together.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileZoom::MatchColors (std::optional<ProfileData> & lists, const std::vector<ProfileRoutineEntry> & timeline)
+{
+    if (!lists.has_value())
+    {
+        return;
+    }
+
+    for (ProfileRoutineEntry & routine : lists->routines)
+    {
+        auto  same = std::find_if (timeline.begin(), timeline.end(), [&routine] (const ProfileRoutineEntry & other) { return other.address == routine.address && other.kind == routine.kind; });
+
+        routine.colorIndex = (same != timeline.end()) ? (size_t) (same - timeline.begin()) : SIZE_MAX;
+    }
 }
 
 
@@ -197,7 +278,10 @@ ProfileZoom::Target ProfileZoom::GetTarget (const Request & request) const
 //  ProfileZoom::ZoomAround
 //
 //  The anchor stays where it is across the view, so the cycle under the
-//  pointer stays under the pointer.
+//  pointer stays under the pointer. A view wider than the limit, as the
+//  default view of a short history is, zooms from the limit's width, so the
+//  first notch in narrows it. A limit no wider than the narrowest view has
+//  nothing to zoom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,18 +291,29 @@ std::optional<ProfileZoom::Range> ProfileZoom::ZoomAround (
     double         factor,
     const Range  & limit)
 {
-    int64_t  minWidth = kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame;
-    int64_t  width    = std::max (view.second - view.first, (int64_t) 1);
-    int64_t  next     = std::clamp ((int64_t) std::llround ((double) width * factor), minWidth, limit.second - limit.first);
-    double   share    = (double) (anchor - view.first) / (double) width;
-    int64_t  from     = anchor - (int64_t) std::llround (share * (double) next);
+    int64_t  minWidth   = kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame;
+    int64_t  limitWidth = limit.second - limit.first;
+    int64_t  viewWidth  = std::max (view.second - view.first, (int64_t) 1);
+    int64_t  width      = std::min (viewWidth, limitWidth);
+    int64_t  next       = (int64_t) std::llround ((double) width * factor);
+    double   share      = (double) (anchor - view.first) / (double) viewWidth;
+    int64_t  from       = 0;
 
 
 
-    if (next >= limit.second - limit.first)
+    if (limitWidth <= minWidth)
     {
         return std::nullopt;
     }
+
+    next = std::clamp (next, minWidth, limitWidth);
+
+    if (next >= limitWidth)
+    {
+        return std::nullopt;
+    }
+
+    from = anchor - (int64_t) std::llround (share * (double) next);
 
     from = std::clamp (from, limit.first, limit.second - next);
     return Range { from, from + next };

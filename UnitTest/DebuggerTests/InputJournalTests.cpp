@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/Prng.h"
+#include "EmuTests/TestMachine.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Devices/RamDevice.h"
 #include "Devices/RomDevice.h"
@@ -202,6 +203,77 @@ public:
         Assert::IsTrue (input.kind == InputKind::DriveWriteProtect);
         Assert::AreEqual<Byte>     (1, input.value);
         Assert::AreEqual<uint16_t> (1, input.detail);
+    }
+
+
+    //  A 3.5-inch drive's insert and eject are journaled with its slot and
+    //  drive, 0 for the //c Plus's disk port. A drive the machine doesn't have
+    //  is not an input.
+    TEST_METHOD (A35InchDrivesDiskChangesAreInputs)
+    {
+        TestMachine      machine ("Apple2cPlus");
+        EmulatorCommand  insert  = { IDM_FLOPPY35_INSERT, "0 0 C:\\my disks\\800k.po" };
+        EmulatorCommand  eject   = { IDM_FLOPPY35_EJECT, "0 0" };
+        EmulatorCommand  missing = { IDM_FLOPPY35_EJECT, "7 0" };
+        InputRecord      input;
+
+
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (insert, input, &machine.GetStorage()));
+        Assert::IsTrue (input.kind == InputKind::Floppy35Mount);
+        Assert::AreEqual<Byte>        (0, input.value);
+        Assert::AreEqual<uint16_t>    (0, input.detail);
+        Assert::AreEqual<std::string> ("C:\\my disks\\800k.po", input.payload);
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (eject, input, &machine.GetStorage()));
+        Assert::IsTrue (input.kind == InputKind::Floppy35Eject);
+
+        Assert::IsFalse (CpuCommandDispatcher::TryGetJournalInput (missing, input, &machine.GetStorage()));
+    }
+
+
+    //  A second Disk II card's disk changes are journaled with its slot. The
+    //  same commands for a slot with no Disk II are for 3.5-inch drives, and
+    //  this machine doesn't have one.
+    TEST_METHOD (ASecondCardsDiskChangesAreInputsWithItsSlot)
+    {
+        TestMachine      machine ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)
+        {
+            SlotConfig  second = config.slots.front();
+
+            second.slot = 5;
+            config.slots.push_back (second);
+        });
+        EmulatorCommand  mount   = { IDM_FLOPPY35_INSERT, "5 1 C:\\my disks\\game.woz" };
+        EmulatorCommand  eject   = { IDM_FLOPPY35_EJECT, "5 0" };
+        EmulatorCommand  protect = { IDM_DISK_WP2, "5" };
+        EmulatorCommand  main    = { IDM_DISK_WP1, "" };
+        EmulatorCommand  port    = { IDM_FLOPPY35_EJECT, "0 0" };
+        EmulatorCommand  storage = { IDM_FLOPPY35_EJECT, "6 0" };
+        InputRecord      input;
+
+
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (mount, input, &machine.GetStorage()));
+        Assert::IsTrue (input.kind == InputKind::DiskMount);
+        Assert::AreEqual (5, input.GetDiskBay());
+        Assert::AreEqual<Byte> (1, input.value);
+        Assert::AreEqual<std::string> ("C:\\my disks\\game.woz", input.payload);
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (eject, input, &machine.GetStorage()));
+        Assert::IsTrue (input.kind == InputKind::DiskEject);
+        Assert::AreEqual (5, input.GetDiskBay());
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (protect, input, &machine.GetStorage()));
+        Assert::IsTrue (input.kind == InputKind::ImageWriteProtect);
+        Assert::AreEqual (5, input.GetDiskBay());
+        Assert::AreEqual<Byte> (1, input.value);
+
+        Assert::IsTrue (CpuCommandDispatcher::TryGetJournalInput (main, input, &machine.GetStorage()));
+        Assert::AreEqual (6, input.GetDiskBay());
+
+        Assert::IsFalse (CpuCommandDispatcher::TryGetJournalInput (port, input, &machine.GetStorage()));
+        Assert::IsFalse (CpuCommandDispatcher::TryGetJournalInput (storage, input, &machine.GetStorage()));
     }
 
 

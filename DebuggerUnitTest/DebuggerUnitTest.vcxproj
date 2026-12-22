@@ -1,0 +1,601 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The debugger tests: every test source under UnitTest/DebuggerTests.
+
+  The unit suite is two DLLs, this one and UnitTest.dll. A DLL has at most
+  65,535 exports, and one over that limit fails to link with LNK1189. Each test
+  takes two exports, from the TEST_METHOD in UnitTest/Pch.h. A new test source
+  under UnitTest/DebuggerTests goes in this project, and a source with tests is
+  in exactly one project.
+
+  The helpers listed from the rest of UnitTest compile into both DLLs. None of
+  them defines a test.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|ARM64">
+      <Configuration>Debug</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|ARM64">
+      <Configuration>Release</Configuration>
+      <Platform>ARM64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{5B2F8D34-6A1E-4C97-B3D8-2E7F9A4C6D15}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>DebuggerUnitTest</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <ProjectSubType>NativeUnitTestProject</ProjectSubType>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup>
+    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)$(CassoBuildFlavor)\</OutDir>
+    <IntDir>$(SolutionDir)$(Platform)\$(Configuration)$(CassoBuildFlavor)\obj\$(ProjectName)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_DEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">
+    <ClCompile>
+      <PrecompiledHeader>Use</PrecompiledHeader>
+      <PrecompiledHeaderFile>Pch.h</PrecompiledHeaderFile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <SDLCheck>true</SDLCheck>
+      <AdditionalIncludeDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\include;..\UnitTest;..\CassoEmuCore;..\CassoCore;..\CassoEmuCore\Ui\Chrome;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpplatest</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <AdditionalDependencies>winhttp.lib;wintrust.lib;crypt32.lib;runtimeobject.lib;bcrypt.lib;version.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(VCInstallDir)Auxiliary\VS\UnitTest\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ResourceCompile Include="..\UnitTest\EmuTests\MachineConfigs.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\UnitTest\Pch.cpp">
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|ARM64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|ARM64'">Create</PrecompiledHeader>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiTextRenderer.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiTheme.cpp" />
+    <ClCompile Include="..\UnitTest\EhmTestHelper.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureProvider.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\FixtureRomSource.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\KeystrokeInjector.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\MachineIdle.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\TextScreenScraper.cpp" />
+    <ClCompile Include="..\UnitTest\ModuleSetup.cpp" />
+    <ClCompile Include="..\UnitTest\TestSystemState.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="..\UnitTest\DebuggerTests\CapturedDebugTargetTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugViewBuilderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugViewPublisherTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorListing1979Tests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LineAssemblerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointRunTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\UnstableOpcodeBreakTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugExpressionEvaluatorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MockDebugTargetTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugHookTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryBusWatchMaskTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugMemoryViewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugMemoryViewPatchTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryEditModelTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ColorLegendTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerClosedCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerColorKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryRegionOutlineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Md5Tests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Sha1Tests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugFileReaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DataMarkingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\CDebugInfoTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\CExpressionEvaluatorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\CExpressionParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\CRegisterMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\Cc65NoticeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Cc65NoticeInfobarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceSavedInfobarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWalkthroughsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\CTypeFormatterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfImageBuilder.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfImageBuilderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfInfoReaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfLineProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfLocationTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\DwarfSectionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\ElfDebugFileBuilderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CDebug\ElfImageTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LineTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugProgramFilesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugFileWriterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugFileRoundTripTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MachineDebugTargetTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\AccessHeatMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapMachineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatBankAccessTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapAccessWindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatChannelTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatCountDeltaTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatUnwrittenTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapOverlayTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapViewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapPaneWindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapViewStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapOptionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapRangeLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapRangeSetsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatMapRangesPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SerialWaveformTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommGraphTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WatchpointTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CFrameUnwinderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CSoftRegistersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CSoftStackRowsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallStackCFrameTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CWatchContextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RunStopHookSourceStepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CWatchEvaluatorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CWatchTipTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WatchTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugSessionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskBreakSpecTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskBreakpointParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskCallBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskValueTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskReportFormatTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskBreakpointPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskLogicalMapTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskFieldTrackerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\AppleWinCommandTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\AppleWinParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\AppleWinArgumentFormsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CassoCommandReferenceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommandModeHelpTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCommandIconTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCommandsDocTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HelpSectionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\AppleWinFormatterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReplyJsonTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\EffectiveAddressTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ExpressionBreakpointTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RegisterHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DataDirectiveHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BeamBreakAndFrameTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBeamMenuTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBeamRowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerRunFrameKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ExecutionHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\InputJournalTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\InputObservedAtReadTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ProfileTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ProfileZoomTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RoutineProfileTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HeatColumnTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CycleStopwatchTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\IoEventLogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LiveCallRecordTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LogCommandsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ChangeConfirmationTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommandSuggestionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SuggestionSweepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommandCompletionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCommandCompletionWindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\EventLogPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TrackSectorPredicateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceFindTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WatchHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ConfigHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ProgramCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SymbolFileReaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RomSymbolsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SymbolHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ConsoleLinksTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceServiceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointSourceLineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CAutoWatchTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CVariableTipsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceStepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StepFilterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallHistoryShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HistoryNetworkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ShellDebuggerViewStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DialogOkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallRecordCopiesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallStackHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CountedStepRunnerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallStackTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallStackHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BinaryImageReaderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugOptionsParseTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugModeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DecimalPrefixAcrossModesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\GSSquaredParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\GSSquaredFormatterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\GSSquaredCommandSweepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugOutputFormatTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\EngineMarkerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorFormatterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorHandlersTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ChannelLineBufferTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ChannelProtocolTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugChannelServerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\McpConsoleLogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ChannelHostAccessTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HostAccessPolicyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerControllerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerViewStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CodeViewsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CodeAnnotationsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WatchEditsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryWindowViewsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCommandLinesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerViewCommandsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DevicePanelViewsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerActionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneActionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointColumnsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointDefinitionCheckTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointImportDialectTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugSessionDetachTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBasicFollowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerCodeMenuTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMenuTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneListTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegisterLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoftRegistersPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWatchAddRowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WatchesPaneCRowsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerReviewPolishTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RegisterHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\PaneUndoHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointUndoAddTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointUndoLineTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointUndoDetailTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DirectPaneActionTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointVsLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerBreakpointPaneContentTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerUndoPaneContentTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowBreakpointBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowCommandTipTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowMenuBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowThemePreviewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowViewCascadeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowStartupStateTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerDefaultLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerResetLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerResetBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowBreakpointColumnsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowFloatCloseTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFindWidgetPerPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowPaneFindTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFindWidgetInputTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFindWidgetLayerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerDockDragTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFindReviewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFindWidgetTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerFocusAccentTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneMinimumTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowClosedPaneTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerClosedPanesSettingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyLabelFitTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyOptionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyViewingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowDetachTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowValueEditTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceSyntaxDefaultAssemblerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowFileDropTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowViewMenuTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowPaneBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowShiftEscTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowTabFocusTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowTextSizeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceDocumentsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallRecorderCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CallStackRebuildCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ShadowCpuCostTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\InstructionSemanticsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SymbolDescriptionsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiagnosticsProviderTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SoundBoardViewTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ViaTimerMeterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryPaneColumnsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerColumnWidthTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerMemoryBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\FloatingPanesRoutingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerToolbarGlyphTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneFindButtonTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerResultColorTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerLooseSourceTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiagnosticsVisualsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DiskHeadSweepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerPaneSpacingTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BranchArrowClickTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BranchArrowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyArrowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\OperandResultTipTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\OperandTipWindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ConsoleHistoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ConsoleUndoTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerKeySchemesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowThemeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerSystemThemeColorsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerTextColorsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerRowTintColorsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\InstanceDirectoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\Win32PipeTransportTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WinDbgCommandSweepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WinDbgFormatterTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommandTextAsTypedTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\PanelOpenWordTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BloadCompanionWindowTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\RelativePathNoDirectoryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\WinDbgParserTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\EmulatorDebugWiringTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorBareStepTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\GSSquaredWidthNoteTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorSlotNoteTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StepSoundTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CodeMarginTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceBannerNoFileTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceDocumentFocusTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceDocumentInputTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceDocumentTabMarkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceMacroLevelTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceLineMarkTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceSyntaxAssemblerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceListingSyntaxTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MemoryFileDialogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TraceSaveDialogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceSyntaxTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\SourceLineOperandsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TracePaneHomeKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\TracePaneKeysTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorCommandTableTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MonitorRomFactsTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerMemoryMenuTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerNoNewWindowButtonTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyPcDragTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ByteChangesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\FocusAccentOwnerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\OpeningFocusDeferralTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ToolbarCheckEntryTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\PaneUndoTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowUndoBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReverseKeyPlusModifierTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ApplesoftProgramTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BasicPanesTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BasicStopTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointNameTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ProjectShellTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugProjectTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReverseConsoleVerbTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StepWhileRunningTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\MachineCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\McpServerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StateFileCommandTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReverseStepKeyTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HistoryBandLayoutTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HistoryBandGoLiveTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerStatusTextTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DisassemblyLineListTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CodeViewFindTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\BreakpointLogDialogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\CommandRobustnessTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\FileReaderRobustnessTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LayoutTextRobustnessTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerWindowStatusBarTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerHistoryItemTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerStatusBarBeamZoomTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReplayProgressStatusTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\ReverseBudgetRangeTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebuggerOptionsSheetTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\StopFocusTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugEventCacheTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\DebugEventReplayerTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\HistoryGuardTests.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\UnitTest\CaptureTests\FakeHostDialogs.h" />
+    <ClInclude Include="..\UnitTest\Dxui\MockDxuiControl.h" />
+    <ClInclude Include="..\UnitTest\Dxui\MockDxuiPainter.h" />
+    <ClInclude Include="..\UnitTest\Dxui\MockDxuiTextRenderer.h" />
+    <ClInclude Include="..\UnitTest\Dxui\MockDxuiTheme.h" />
+    <ClInclude Include="..\UnitTest\EhmTestHelper.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\EmbeddedMachineJson.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\FakeDiskFileIo.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\FixtureProvider.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\FixtureRomSource.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\GuestSession.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\IFixtureProvider.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\InlineWorkQueue.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\KeystrokeInjector.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\MachineIdle.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\ReverseSessionRig.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\TestMachine.h" />
+    <ClInclude Include="..\UnitTest\EmuTests\TextScreenScraper.h" />
+    <ClInclude Include="..\UnitTest\HResultAssert.h" />
+    <ClInclude Include="..\UnitTest\MockFileReader.h" />
+    <ClInclude Include="..\UnitTest\Pch.h" />
+    <ClInclude Include="..\UnitTest\TestCpu65C02.h" />
+    <ClInclude Include="..\UnitTest\TestHelpers.h" />
+    <ClInclude Include="..\UnitTest\TestSystemState.h" />
+    <ClInclude Include="..\UnitTest\UiTests\InMemoryFileSystem.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\UnitTest\DebuggerTests\CDebug\DwarfImageBuilder.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\CDebug\MockLocationContext.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\ClassicDebuggerLayout.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\ControllerRig.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\DebuggerViewStateTestRig.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\FakeDiagnosticsProvider.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\HandlerTestRig.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\FakeHostPathResolver.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\InMemoryPipeTransport.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\MockDebugTarget.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\MockExpressionContext.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\MockNamedPipeApi.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\UnreadableStackTarget.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\OperandTipWindow.h" />
+    <ClInclude Include="..\UnitTest\DebuggerTests\MockCc65NoticePrefs.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Ehm\Ehm.vcxproj">
+      <Project>{5E1D2C3B-7A49-4F08-B6E1-2C8D9A0F4E71}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\CassoCore\CassoCore.vcxproj">
+      <Project>{B7E3F1A2-4C8D-4F5E-9A6B-1D2E3F4A5B6C}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\CassoEmuCore\CassoEmuCore.vcxproj">
+      <Project>{A1B2C3D4-E5F6-4A7B-8C9D-0E1F2A3B4C5D}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\Dxui\Dxui.vcxproj">
+      <Project>{C981717F-FA2A-4AEA-9AE6-FA36152C38E5}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="..\CassoEmuCore\Shaders\Shaders.targets" />
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>
+
+
+
+

@@ -5,6 +5,7 @@
 #include "Disassembler.h"
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/CSessionWatches.h"
 #include "Debugger/CSoftRegisters.h"
 #include "Debugger/CommandModeHelp.h"
@@ -43,6 +44,15 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts  (std::make_unique<Parts> (target, *this)),
     m_state  (initialState)
 {
+    //  A machine already running when the debugger opens is in a run that
+    //  began, as far as the debugger knows, here.
+    if (initialState != RunState::Paused)
+    {
+        m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
+        GetLocalTime (&m_runStartTime);
+    }
+
     SetFilter (&m_parts->hookFilter);
 
     m_target.SetStopConditions               (this);
@@ -680,7 +690,6 @@ void DebugSession::OnUserPaused()
     }
 
     m_state = RunState::Paused;
-    NoteStopCycle();
     UpdateHookInstalled();
     m_parts->callRecords.Settle();
 
@@ -691,24 +700,6 @@ void DebugSession::OnUserPaused()
     m_parts->files.TryGetSourceLine (stop.pc, stop.sourceFile, stop.sourceLine);
     stop.frames = CSessionWatches::GetStopFrames (*this);
     m_sink.OnStopped (stop);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  DebugSession::NoteStopCycle
-//
-//  The machine stopped here, so the stop before becomes the previous one.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void DebugSession::NoteStopCycle()
-{
-    m_previousStopCycle = m_lastStopCycle;
-    m_lastStopCycle     = m_target.GetHistoryCycleCount();
 }
 
 
@@ -731,7 +722,9 @@ void DebugSession::OnUserResumed()
         return;
     }
 
-    m_state = RunState::FreeRunning;
+    m_state         = RunState::FreeRunning;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
     UpdateHookInstalled();
     m_sink.OnResumed();
 }
@@ -812,7 +805,6 @@ void DebugSession::OnStopped (const StopEvent & stop)
     m_lastStopBreakpoint = event.breakpointId;
     m_lastStopText       = AppleWinFormatter::FormatStop (event);
     m_lastStopText       = m_lastStopText.substr (0, m_lastStopText.find ('\n'));
-    NoteStopCycle();
     m_parts->callRecords.NoteStopPc (event.pc);
 
     m_parts->stops.OnStopped();
@@ -952,9 +944,11 @@ void DebugSession::ResolveDiskCalls()
     DebugDiskState        state;
     std::vector<Word>     bytes;
     std::vector<int>      ids;
-    int                   slot         = m_target.TryGetDiskState (state) ? state.slot : kDefaultSlot;
+    int                   slot         = m_target.TryGetDiskState (IDebugTarget::kMainDiskBay, state) ? state.slot : kDefaultSlot;
 
 
+
+    m_parts->breakpoints.SetMainDiskSlot (slot);
 
     for (const Breakpoint & entry : m_parts->breakpoints.GetAll())
     {
@@ -1048,6 +1042,24 @@ bool DebugSession::TryPeekIo (Word address, Byte & value) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugSession::GetNumberSyntax
+//
+//  The console's mode, so a value typed in a dialog reads as it would in the
+//  console.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+NumberSyntax DebugSession::GetNumberSyntax() const
+{
+    return CommandModeHelp::GetNumberSyntax (GetLineMode());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugSession::TryResolveSymbol
 //
 //  The disk values come first, ahead of any program symbol with the same
@@ -1069,7 +1081,7 @@ bool DebugSession::TryResolveSymbol (const std::string & name, Word & address) c
 
     if (DiskValueSymbols::IsDiskValue (name))
     {
-        return DiskValueSymbols::TryResolve (name, m_target, address);
+        return DiskValueSymbols::TryResolve (name, m_target, IDebugTarget::kMainDiskBay, address);
     }
 
     if (TryGetFlagMask (name, mask))
@@ -1145,11 +1157,35 @@ bool DebugSession::TryGetFlagMask (const std::string & name, Byte & mask)
 //
 //  DebugSession::IsCExpression
 //
+//  A breakpoint's condition is tested at every pass through its address,
+//  and the answer for a text changes only with the debug files. It is
+//  worked out once per text, and again after the files change.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugSession::IsCExpression (const std::string & text) const
 {
-    return CSessionWatches::IsCExpression (*this, text);
+    uint64_t                           revision = GetFiles().GetFilesRevision();
+    std::shared_ptr<const CDebugInfo>  info;
+    auto                               found    = m_cExpressions.end();
+
+
+
+    if (revision != m_cExpressionsRevision || m_cExpressions.size() >= kCExpressionLimit)
+    {
+        m_cExpressions.clear();
+        m_cExpressionsRevision = revision;
+    }
+
+    found = m_cExpressions.find (text);
+
+    if (found == m_cExpressions.end())
+    {
+        info  = GetFiles().GetCDebugInfo();
+        found = m_cExpressions.emplace (text, info != nullptr && CExpressionParser::IsCCondition (*info, text)).first;
+    }
+
+    return found->second;
 }
 
 
@@ -1378,7 +1414,9 @@ void DebugSession::ExecuteRun (const DebugCommand & command, Reply & reply)
 
     m_parts->stops.OnRunStarting();
 
-    m_state = isStep ? RunState::Stepping : RunState::DebugRun;
+    m_state         = isStep ? RunState::Stepping : RunState::DebugRun;
+    m_runStartCycle = m_target.GetHistoryCycleCount();
+    GetLocalTime (&m_runStartTime);
     UpdateHookInstalled();
 
     hr = m_parts->countedSteps.Begin (m_target, request);
@@ -1581,14 +1619,55 @@ CallStackData DebugSession::GetCallStack()
 
 bool DebugSession::TakePendingScript (PendingScript & outScript)
 {
-    if (!m_pendingScript.has_value())
+    if (m_pendingScripts.empty())
     {
         return false;
     }
 
-    outScript = std::move (*m_pendingScript);
-    m_pendingScript.reset();
+    outScript = std::move (m_pendingScripts.front());
+    m_pendingScripts.erase (m_pendingScripts.begin());
+    m_pendingInsertAt = 0;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::SetPendingScript
+//
+//  The scripts set aside while one runs go ahead of those already waiting,
+//  in the order they were set aside: an inner script's rest, then the rest
+//  of the script that ran it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugSession::SetPendingScript (PendingScript script)
+{
+    size_t  at = std::min (m_pendingInsertAt, m_pendingScripts.size());
+
+
+
+    script.owner = m_scriptOwner;
+    m_pendingScripts.insert (m_pendingScripts.begin() + (ptrdiff_t) at, std::move (script));
+    m_pendingInsertAt = at + 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugSession::IsScriptPendingFor
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugSession::IsScriptPendingFor (uint64_t owner) const
+{
+    return std::ranges::any_of (m_pendingScripts, [owner] (const PendingScript & each) { return each.owner == owner; });
 }
 
 
@@ -1683,6 +1762,8 @@ void DebugSession::TakeView (DebugSessionView & out)
     out.runNotice          = m_runNotice;
     out.traceMarkStart   = m_traceMarks.start;
     out.traceMarkEnd     = m_traceMarks.end;
+    out.runStartCycle    = m_runStartCycle;
+    out.runStartTime     = m_runStartTime;
     out.searchResults    = m_searchResults;
     out.searchRegions    = m_searchRegions;
     out.searchSerial     = m_searchSerial;
@@ -1750,6 +1831,8 @@ void DebugSession::InstallView (const DebugSessionView & view)
     m_runNotice          = view.runNotice;
     m_traceMarks.start = view.traceMarkStart;
     m_traceMarks.end   = view.traceMarkEnd;
+    m_runStartCycle    = view.runStartCycle;
+    m_runStartTime     = view.runStartTime;
     m_searchResults    = view.searchResults;
     m_searchRegions    = view.searchRegions;
     m_searchSerial     = view.searchSerial;

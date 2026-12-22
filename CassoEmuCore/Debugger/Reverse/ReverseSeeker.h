@@ -81,7 +81,6 @@ public:
     uint64_t  GetOldestPosition  () const;
     uint64_t  GetLiveEndPosition () const;
     uint64_t  GetLiveEndCycle    () const;
-    uint64_t  GetRecordedEnd     () const;
 
     //  The last replay that diverged, and how many have.
     const std::string  & GetLastDivergence () const { return m_lastDivergence; }

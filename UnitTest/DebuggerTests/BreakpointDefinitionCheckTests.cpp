@@ -107,6 +107,18 @@ namespace BreakpointDefinitionCheckTests
 
 
 
+        TEST_METHOD (ANumberPastThirtyTwoBitsIsNotACondition)
+        {
+            DebuggerViewSnapshot  snapshot = MakeSnapshot();
+
+
+
+            Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetConditionError ("A < $10", snapshot));
+            Assert::IsFalse (BreakpointDefinitionCheck::GetConditionError ("A < 88888888888888888888", snapshot).empty());
+        }
+
+
+
         //  A source line breakpoint's file is one of the debug file's.
         TEST_METHOD (ASourceLineNeedsAFileOfTheDebugFile)
         {
@@ -173,8 +185,14 @@ namespace BreakpointDefinitionCheckTests
                                      TextEncoding::NarrowToWide (BreakpointActions::GetBreakpointEcho (definition)).c_str());
             }
 
-            snapshot.diskSlot = 6;
-            disk.condition = "DISK.QTRACK == 0";
+            snapshot.diskSlots = { 6 };
+            disk.condition     = "DISK.QTRACK == 0";
+            Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetError (disk, snapshot, std::nullopt));
+
+            disk.slot = 5;
+            Assert::AreEqual (std::string ("Slot 5 has no Disk II controller."), BreakpointDefinitionCheck::GetError (disk, snapshot, std::nullopt));
+
+            snapshot.diskSlots = { 6, 5 };
             Assert::AreEqual (std::string(), BreakpointDefinitionCheck::GetError (disk, snapshot, std::nullopt));
         }
 

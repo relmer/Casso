@@ -49,6 +49,23 @@ namespace DebuggerTests
             Assert::AreEqual ("Read sector", DiskBreakSpecText::GetTriggerText (spec.event));
         }
 
+        TEST_METHOD (ASectorReadOnOneCard)
+        {
+            DiskBreakSpec  spec = MakeRead (0x11, 0x00);
+
+
+
+            spec.slot = 5;
+            Assert::AreEqual (std::string ("S5 READ 11 0"), DiskBreakSpecText::FormatArguments (spec));
+            Assert::AreEqual (std::string ("sector read, track $11 sector $00, slot 5"), DiskBreakSpecText::GetDescription (spec));
+
+            spec.drive = DiskDriveFilter::Drive1;
+            Assert::AreEqual (std::string ("S5 D1 READ 11 0"), DiskBreakSpecText::FormatArguments (spec));
+            Assert::AreEqual (std::string ("sector read, track $11 sector $00, slot 5, drive 1"), DiskBreakSpecText::GetDescription (spec));
+        }
+
+
+
         TEST_METHOD (AStarStandsForAnyTrackOrSector)
         {
             DiskBreakSpec  spec = MakeRead (std::nullopt, 0x0F);
@@ -57,7 +74,7 @@ namespace DebuggerTests
 
             spec.isPassed = true;
 
-            Assert::AreEqual (std::string ("READ * F PASSED"), DiskBreakSpecText::FormatArguments (spec));
+            Assert::AreEqual (std::string ("READ * 0F PASSED"), DiskBreakSpecText::FormatArguments (spec));
             Assert::AreEqual (std::string ("sector read, any track sector $0F, fields passed over too"), DiskBreakSpecText::GetDescription (spec));
         }
 

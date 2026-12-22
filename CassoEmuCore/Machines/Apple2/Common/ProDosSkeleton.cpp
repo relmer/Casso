@@ -629,6 +629,9 @@ Error:
 //  The same search, returning both forks and the Finder information of an
 //  extended file, and the data fork alone of any other.
 //
+//  `fileName` can come from the user or be a temporary file's, so one longer
+//  than ProDOS allows is a file that isn't found.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT ProDosReader::ExtractForksFromDirectory (
@@ -658,7 +661,7 @@ HRESULT ProDosReader::ExtractForksFromDirectory (
 
 
     CBRAEx (sizeOk, E_INVALIDARG);
-    CBRAEx (nameBytes >= 1 && nameBytes <= ProDosSkeleton::kVolumeNameBytes, E_INVALIDARG);
+    CBRAEx (nameBytes >= 1, E_INVALIDARG);
 
     keyOk = dirKeyBlock > 0 && IsBlockInRange (volume, (Word) dirKeyBlock);
     CBRAEx (keyOk, E_INVALIDARG);

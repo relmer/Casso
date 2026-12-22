@@ -105,10 +105,12 @@ public:
     bool             TryStepInterrupt() { return m_cpu6502->TryStepInterrupt(); }
 
     // Execution trace (--trace switch). Forwarded to the underlying 6502.
-    void             EnableTrace     (size_t capacity)  { m_cpu6502->GetTrace().Enable (capacity); }
-    bool             IsTraceEnabled  () const           { return m_cpu6502->GetTrace().IsEnabled(); }
-    void             GetTracePcs     (std::vector<Word> & outPcs) const { m_cpu6502->GetTrace().GetPcs (outPcs); }
-    uint64_t         GetTraceCount   () const           { return m_cpu6502->GetTrace().GetCount(); }
+    void               EnableTrace       (size_t capacity)  { m_cpu6502->GetTrace().Enable (capacity); }
+    bool               IsTraceEnabled    () const           { return m_cpu6502->GetTrace().IsEnabled(); }
+    void               GetTracePcs       (std::vector<Word> & outPcs) const { m_cpu6502->GetTrace().GetPcs (outPcs); }
+    void               GetTraceSteps     (std::vector<CpuTraceStep> & outSteps) const { m_cpu6502->GetTrace().GetSteps (outSteps); }
+    const Microcode  * GetInstructionSet () const        { return m_cpu6502->GetInstructionSet (); }
+    uint64_t           GetTraceCount     () const           { return m_cpu6502->GetTrace().GetCount(); }
     HRESULT          DumpTraceToFile (const std::wstring & path,
                                       const std::string  & preamble,
                                       const std::function<void (uint64_t, uint64_t)> & onProgress) const

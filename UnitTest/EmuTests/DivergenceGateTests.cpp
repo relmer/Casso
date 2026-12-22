@@ -41,6 +41,7 @@ public:
     {
         for (WORD id : { IDM_MACHINE_RESET, IDM_MACHINE_POWERCYCLE, IDM_DISK_INSERT1, IDM_DISK_INSERT2, IDM_DISK_EJECT1, IDM_DISK_EJECT2,
                          IDM_DISK_WRITEPROTECT1, IDM_DISK_WRITEPROTECT2, IDM_DISK_WP1, IDM_DISK_WP2, IDM_DISK_RESOLVE_CHANGE,
+                         IDM_FLOPPY35_INSERT, IDM_FLOPPY35_EJECT,
                          IDM_FILE_LOAD_STATE, IDM_DEBUG_RESTART })
         {
             Assert::IsTrue (DivergenceGate::IsStateChangingCommand (id), std::format (L"command {}", id).c_str());

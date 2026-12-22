@@ -37,16 +37,22 @@ RamPages::~RamPages()
 void RamPages::Attach (
     MemoryBus   * bus,
     const Byte  * data,
-    size_t        size)
+    size_t        size,
+    size_t        chunkPages)
 {
+    size_t  chunkBytes = chunkPages * kPageBytes;
+
+
+
     Detach();
 
-    m_bus  = bus;
-    m_data = data;
-    m_size = size;
+    m_bus        = bus;
+    m_data       = data;
+    m_size       = size;
+    m_chunkPages = chunkPages;
 
     m_written.assign ((size + kPageBytes - 1) / kPageBytes, 1);
-    m_chunks.assign  ((size + kChunkBytes - 1) / kChunkBytes, Chunk());
+    m_chunks.assign  ((size + chunkBytes - 1) / chunkBytes, Chunk());
 
     if (m_bus != nullptr)
     {
@@ -134,6 +140,7 @@ void RamPages::Save (
     size_t                              offset    = 0;
     size_t                              count     = 0;
     size_t                              page      = 0;
+    size_t                              chunkSize = m_chunkPages * kPageBytes;
     bool                                isTracked = writer.IsSharing() && m_bus != nullptr && size == m_size;
 
 
@@ -148,8 +155,8 @@ void RamPages::Save (
     {
         if (m_chunks[chunk] == nullptr || IsChunkWritten (chunk))
         {
-            offset = chunk * kChunkBytes;
-            count  = std::min (kChunkBytes, size - offset);
+            offset = chunk * chunkSize;
+            count  = std::min (chunkSize, size - offset);
             buffer = TakeChunkBuffer();
 
             buffer->assign (data + offset, data + offset + count);
@@ -162,7 +169,7 @@ void RamPages::Save (
             }
         }
 
-        writer.WriteShared (m_chunks[chunk], data + chunk * kChunkBytes);
+        writer.WriteShared (m_chunks[chunk], data + chunk * chunkSize);
     }
 }
 
@@ -178,19 +185,12 @@ void RamPages::Save (
 
 bool RamPages::IsChunkWritten (size_t chunk) const
 {
-    size_t  first = chunk * kChunkPages;
-    size_t  last  = std::min (first + kChunkPages, m_written.size());
-    size_t  page  = 0;
-    bool    isHit = false;
+    size_t  first = chunk * m_chunkPages;
+    size_t  count = std::min (m_chunkPages, m_written.size() - first);
 
 
 
-    for (page = first; page < last && !isHit; page++)
-    {
-        isHit = m_written[page] != 0;
-    }
-
-    return isHit;
+    return memchr (m_written.data() + first, 1, count) != nullptr;
 }
 
 
@@ -229,7 +229,7 @@ std::shared_ptr<std::vector<Byte>> RamPages::TakeChunkBuffer() const
     if (buffer == nullptr)
     {
         buffer = std::make_shared<std::vector<Byte>>();
-        buffer->reserve (kChunkBytes);
+        buffer->reserve (m_chunkPages * kPageBytes);
 
         m_pool.push_back (buffer);
     }

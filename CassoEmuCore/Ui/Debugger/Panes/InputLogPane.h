@@ -108,6 +108,7 @@ protected:
     void                   MakeCells       (const Row & row, Cells & out) const override;
     size_t                 GetLabelColumn  () const override { return kSource; }
     size_t                 GetTextColumn   () const override { return kMeaning; }
+    std::optional<uint64_t>  GetFilterKey (const Row & row, size_t column) const override;
 
 private:
     static constexpr Word     kOpenApple   = 0xC061;

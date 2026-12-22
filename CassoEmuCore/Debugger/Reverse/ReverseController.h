@@ -65,9 +65,7 @@ struct ReverseSettings
 //  OnMachineEdited: in the past at once, and while live once, before the next
 //  instruction or reverse command, however many edits came first.
 //
-//  Recording continues at every speed. SetRecordingPaused pauses it,
-//  leaving a gap in history from where it paused to the keyframe taken where
-//  it resumed.
+//  Recording continues at every speed.
 //
 //  While the machine is behind live, the disk store holds the automatic
 //  flushes (the motor stopping, a power cycle), so the image files are
@@ -120,7 +118,6 @@ public:
     void      Stop                ();
     void      SetLiveListener     (const void * owner, LiveListener listener);
     bool      IsRecordingLive     () const;
-    HRESULT   SetRecordingPaused  (bool isPaused);
     HRESULT   ChangeBudget        (size_t budgetBytes);
 
     void      OnMediaChanged      (MachineHost & machine) override;

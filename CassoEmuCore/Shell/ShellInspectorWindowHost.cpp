@@ -164,7 +164,7 @@ std::wstring ShellInspectorWindowHost::GetMountDescription() const
 
 
 
-    return IsInDrive() ? std::format (L"{}{}drive {}", machine, machine.empty() ? L"" : L" ", m_drive + 1) : std::wstring();
+    return IsInDrive() ? std::format (L"{}{}{}", machine, machine.empty() ? L"" : L" ", m_shared.GetDriveName (m_drive)) : std::wstring();
 }
 
 

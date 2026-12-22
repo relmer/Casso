@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+class Disk2Controller;
 class IDriveAudioSink;
 class MachineConnectors;
 struct MachineParts;
@@ -38,10 +39,21 @@ public:
     bool  IsPrinterMuted () const noexcept { return m_isPrinterMuted; }
 
 private:
-    MachineParts       & m_parts;
-    MachineConnectors  & m_connectors;
-    IDriveAudioSink    * m_mutedDiskAudio   = nullptr;   // the Disk II's sound sink, stored here while muted
-    bool                 m_isSoundMuted     = false;
-    bool                 m_isPrinterMuted   = false;
-    bool                 m_wasMotorOnAtMute = false;
+    //  A Disk II's sound sink, stored here while muted, and whether its motor
+    //  was on when it was muted.
+    struct MutedDisk
+    {
+        Disk2Controller  * controller = nullptr;
+        IDriveAudioSink  * audio      = nullptr;
+        bool               wasMotorOn = false;
+    };
+
+    void  MuteDisks   ();
+    void  UnmuteDisks ();
+
+    MachineParts            & m_parts;
+    MachineConnectors       & m_connectors;
+    std::vector<MutedDisk>    m_mutedDisks;
+    bool                      m_isSoundMuted   = false;
+    bool                      m_isPrinterMuted = false;
 };

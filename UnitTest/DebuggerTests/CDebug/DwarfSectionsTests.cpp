@@ -284,5 +284,85 @@ namespace DebuggerTests
             Assert::IsTrue (FAILED (hr));
             Assert::IsTrue (error.find ("0x7e") != std::string::npos);
         }
+
+
+
+        TEST_METHOD (LebPaddedPastSixtyFourBitsReadsToTheSameValue)
+        {
+            std::vector<Byte>  bytes (100, 0x80);
+            ByteCursor         cursor;
+
+
+
+            bytes[0]     = 0x82;
+            bytes.back() = 0;
+            cursor       = ByteCursor (bytes);
+
+            Assert::AreEqual ((uint64_t) 2, cursor.ReadUleb128());
+            Assert::IsTrue   (cursor.IsAtEnd());
+        }
+
+
+
+        TEST_METHOD (NumberWiderThanEightBytesFails)
+        {
+            std::vector<Byte>  bytes (16, 0xff);
+            ByteCursor         cursor (bytes);
+
+
+
+            Assert::AreEqual ((uint64_t) 0, cursor.ReadUnsigned (9));
+            Assert::IsTrue   (cursor.HasFailed());
+        }
+
+
+
+        //  2^62 entries of four bytes is 2^64, which wraps to entry 0.
+        TEST_METHOD (TableIndexThatWrapsFails)
+        {
+            constexpr uint64_t                         kWrappingIndex = (uint64_t) 1 << 62;
+            HRESULT                                    hr             = S_OK;
+            DwarfImageBuilder                          builder;
+            std::map<std::string, std::vector<Byte>>   built;
+            DwarfSections                              sections;
+            std::string                                text;
+            uint32_t                                   address        = 0;
+            uint64_t                                   offset         = 0;
+
+
+
+            builder.AddString ("main");
+            builder.AddAddress (0x2003);
+            builder.AddRangeList ({ DW_RLE_end_of_list });
+            built = builder.BuildSections();
+            DwarfImageBuilder::FillSections (built, sections);
+
+            hr = sections.GetStringByIndex (kWrappingIndex, DwarfImageBuilder::kStrOffsetsBase, text);
+            Assert::IsTrue (FAILED (hr), L"string index");
+
+            hr = sections.GetAddressByIndex (kWrappingIndex, DwarfImageBuilder::kAddrBase, sizeof (uint32_t), address);
+            Assert::IsTrue (FAILED (hr), L"address index");
+
+            hr = sections.GetListOffset (sections.rnglists, DwarfImageBuilder::kListsBase, kWrappingIndex, offset);
+            Assert::IsTrue (FAILED (hr), L"list index");
+        }
+
+
+
+        TEST_METHOD (ReferenceThatWrapsRefersToNoDie)
+        {
+            std::vector<Byte>   bytes  = { 0x0c, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
+            ByteCursor          cursor (bytes);
+            DwarfAttributeSpec  spec;
+            DwarfFormValue      value;
+            std::string         error;
+
+
+
+            spec.form = DW_FORM_ref8;
+
+            Assert::AreEqual (S_OK, DwarfAbbrev::ReadValue (cursor, spec, 0x100, sizeof (uint32_t), value, error));
+            Assert::AreEqual (DwarfAbbrev::kNoReference, value.unsignedValue);
+        }
     };
 }

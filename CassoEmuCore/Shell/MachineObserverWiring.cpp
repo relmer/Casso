@@ -32,9 +32,9 @@ void MachineObserverWiring::AttachObservers (const MachineObservers & observers,
 
 
 
-    if (refs.diskController != nullptr)
+    for (Disk2Controller * controller : refs.diskControllers)
     {
-        refs.diskController->SetEventSink (slot, observers.disk);
+        controller->SetEventSink (slot, observers.disk);
     }
 
     if (refs.keyboard != nullptr)

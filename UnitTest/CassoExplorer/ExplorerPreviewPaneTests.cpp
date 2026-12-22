@@ -107,6 +107,43 @@ public:
     }
 
 
+    //  A disk the boot check didn't test has its result line with no picture.
+    TEST_METHOD (Preview_ADiskNotTested_HasItsResultLineAndNoScreen)
+    {
+        Rig               rig;
+        FakeDiskPictures  pictures;
+        ThumbnailRecord   record;
+        bool              isDrawn = false;
+
+
+
+        record.verdict      = "not-tested";
+        record.reason       = "Apple /// not available";
+        pictures.resultLine = DiskImagePictures::DescribeRecord (record, false);
+        pictures.hasPicture = false;
+
+        rig.app.pictures         = &pictures;
+        rig.prefs.previewVisible = true;
+        rig.Seed ("CassoExplorer/dos33.dsk", L"C:\\Disks\\a.dsk");
+        rig.Open();
+        Assert::IsTrue (rig.browser.GetNavigator().NavigateToAddress (L"C:\\Disks"));
+        rig.parts->listPane.FillList();
+        Assert::IsTrue (rig.parts->listPane.SelectRowNamed (L"a.dsk"));
+        rig.parts->preview.FillPreview();
+
+        isDrawn = Rig::WaitFor (rig, [&rig]()
+        {
+            rig.parts->layout.RecomputeLayout();
+
+            return rig.parts->preview.GetThumbnail().IsResultLineShown();
+        });
+
+        Assert::IsTrue   (isDrawn, L"the result line is drawn");
+        Assert::IsFalse  (rig.parts->preview.GetThumbnail().IsScreenShown());
+        Assert::AreEqual (std::wstring (L"Not tested (Apple /// not available)."), rig.parts->preview.GetThumbnail().GetResultLine());
+    }
+
+
     //  An image with no picture yet, booted for one, has waiting text where
     //  its picture goes, and its picture and result line once it has one.
     TEST_METHOD (Preview_AnImageBeingBooted_SaysTheThumbnailIsComing)

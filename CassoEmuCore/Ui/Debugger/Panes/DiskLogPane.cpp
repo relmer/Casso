@@ -190,7 +190,7 @@ std::wstring DiskLogPane::ListRejected (
 //
 //  GetOptionsText
 //
-//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=2;columnLayout=101111111 0,0,0,0,0,0,0,0,0
+//  kinds=11111111;severity=111;drive=0;track=...;sector=...;headings=4;columnLayout=1011111111 0,0,0,0,0,0,0,0,0,0
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -238,7 +238,6 @@ void DiskLogPane::SetOptionsText (const std::string & text)
     std::string  key;
     std::string  value;
     std::string  layout;
-    int          headings = 1;
 
 
 
@@ -277,11 +276,6 @@ void DiskLogPane::SetOptionsText (const std::string & text)
         {
             m_sectorText = TextEncoding::Utf8ToWide (value);
         }
-        else if (key == "headings" && !value.empty() && value.find_first_not_of ("0123456789") == std::string::npos)
-        {
-            //  With a value too large for an int, the default is used.
-            (void) std::from_chars (value.data(), value.data() + value.size(), headings);
-        }
         else if (key == "columnLayout")
         {
             layout = value;
@@ -290,14 +284,36 @@ void DiskLogPane::SetOptionsText (const std::string & text)
         start = end + 1;
     }
 
-    //  A layout saved before the place columns is for other columns.
-    if (!layout.empty() && headings >= kHeadingsVersion)
+    //  A layout saved with older headings is for other columns.
+    if (!layout.empty() && EventLogText::GetHeadings (text, 1) >= kHeadingsVersion)
     {
         SetColumnsText (layout);
     }
 
     m_sector = TrackSectorPredicate::Parse (m_sectorText, TrackSectorPredicate::Mode::Sector);
     ParseTrack();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetFilterText
+//
+//  Text without a headings field has the current columns.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DiskLogPane::SetFilterText (const std::string & options)
+{
+    EventLogPane::SetFilterText (options);
+
+    if (EventLogText::GetHeadings (options, kHeadingsVersion) < kSlotHeadingsVersion)
+    {
+        MoveFiltersForNewColumn (kSlot);
+    }
 }
 
 
@@ -601,6 +617,7 @@ DiskLogPane::ColumnSpecs DiskLogPane::GetColumnSpecs() const
              { L"Cycle",     DxuiTextHAlign::Right,  110, false },
              { L"Severity",  DxuiTextHAlign::Left,  kFit, true  },
              { L"Event",     DxuiTextHAlign::Left,  kFit, true  },
+             { L"Slot",      DxuiTextHAlign::Right,   48, true  },
              { L"Drive",     DxuiTextHAlign::Right,   48, true  },
              { L"Volume",    DxuiTextHAlign::Right,   60, true  },
              { L"Track",     DxuiTextHAlign::Right,   56, true  },
@@ -730,6 +747,7 @@ void DiskLogPane::MakeCells (
 
 
 
+    out[kSlot].text     = (row.event.slot > 0) ? std::format (L"{}", row.event.slot) : std::wstring();
     out[kDrive].text    = (row.event.drive >= 0) ? std::format (L"{}", row.event.drive + 1) : std::wstring();
 
     GetPlace (row.event, out[kTrack].text, out[kSector].text, out[kVolume].text);
@@ -842,4 +860,72 @@ std::wstring DiskLogPane::GetHexDump (const std::vector<Byte> & bytes)
     }
 
     return dump;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFilterKey
+//
+//  The severity and the event come from the type alone. The place comes from
+//  the type and the field GetPlace formats.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> DiskLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    constexpr int       kTypeShift = 32;
+    const Disk2Event  & event      = row.event;
+    uint64_t            type       = (uint64_t) event.type << kTypeShift;
+    int                 track      = 0;
+    int                 sector     = 0;
+    int                 volume     = 0;
+
+
+
+    switch (event.type)
+    {
+        case Disk2EventType::HeadStep:
+            track = event.payload.step.newQt;
+            break;
+
+        case Disk2EventType::HeadBump:
+        case Disk2EventType::ReadStall:
+            track = event.payload.bump.atQt;
+            break;
+
+        case Disk2EventType::AddrMark:
+        case Disk2EventType::AddrChecksumError:
+        case Disk2EventType::DataCutOff:
+            track  = event.payload.addrMark.track;
+            sector = event.payload.addrMark.sector;
+            volume = event.payload.addrMark.volume;
+            break;
+
+        case Disk2EventType::DataRead:
+        case Disk2EventType::DataWrite:
+        case Disk2EventType::DataChecksumError:
+        case Disk2EventType::DataNoAddress:
+            track  = event.payload.dataMark.track;
+            sector = event.payload.dataMark.sector;
+            volume = event.payload.dataMark.volume;
+            break;
+
+        default:
+            break;
+    }
+
+    switch (column)
+    {
+        case kSeverity:
+        case kEvent:    return type;
+        case kDrive:    return (uint8_t) event.drive;
+        case kTrack:    return type | (uint32_t) track;
+        case kSector:   return type | (uint32_t) sector;
+        case kVolume:   return type | (uint32_t) volume;
+        default:        return std::nullopt;
+    }
 }

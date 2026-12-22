@@ -79,6 +79,17 @@ public:
         ShiftRightAndXor,          // SRE = LSR mem + EOR
         RotateRightAndAdd,         // RRA = ROR mem + ADC
         IncrementAndSubtract,      // ISC = INC mem + SBC
+        AndToCarry,                // ANC = AND + N into C
+        AndAndShiftRight,          // ALR = AND + LSR A
+        AndAndRotateRight,         // ARR = AND + ROR A; C and V from the adder
+        SubtractFromAAndX,         // SBX = X = (A & X) - operand
+        AndWithStackPointer,       // LAS = A = X = SP = mem & SP
+        AndXWithUnstableA,         // ANE = A = (A | constant) & X & operand
+        LoadAXWithUnstableA,       // LXA = A = X = (A | constant) & operand
+        StoreAXAndHighByte,        // SHA = store A & X & (high byte + 1)
+        StoreXAndHighByte,         // SHX = store X & (high byte + 1)
+        StoreYAndHighByte,         // SHY = store Y & (high byte + 1)
+        SetSpAndStore,             // TAS = SP = A & X; store SP & (high byte + 1)
 
         // 65C02 (CMOS) additions. Never referenced by the NMOS instruction
         // table, so NMOS dispatch is unaffected.
@@ -156,4 +167,12 @@ public:
     // operation can express -- the operation is identical on both cores and only
     // the timing differs. Defaults false; set only by the CMOS retiming pass.
     bool                                   crossingAPageCostsACycle = false;
+
+    // A jump, call, return or software interrupt: it loads PC however it runs,
+    // so it is a transfer even when it lands on the next instruction. A branch
+    // is not one, since it may not be taken.
+    bool                                   isJump                   = false;
+
+private:
+    static bool  IsJump (Operation operation);
 };

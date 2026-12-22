@@ -48,6 +48,9 @@ ShellDebugger::ShellDebugger (
     m_settings        (settings),
     m_historySettings (historySettings)
 {
+    //  A search through history is one CPU thread command, and the thread
+    //  is joined at exit.
+    m_cpuManager.SetStoppingHook ([this] { m_history.StopForExit(); });
 }
 
 
@@ -60,7 +63,10 @@ ShellDebugger::ShellDebugger (
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-ShellDebugger::~ShellDebugger() = default;
+ShellDebugger::~ShellDebugger()
+{
+    m_cpuManager.SetStoppingHook (nullptr);
+}
 
 
 
@@ -281,6 +287,10 @@ void ShellDebugger::OnDebuggerWindowClosed()
 
 
     m_view.SetWindowShown (false);
+
+    //  The close is queued behind a search through history, which has no
+    //  window to report to now.
+    m_history.StopReplay();
     m_cpuManager.PostCommand (IDM_DEBUG_CLOSE, [isDetach] (IDebugCommandTarget & target) { target.CloseDebugChannel (isDetach); });
 }
 
@@ -714,9 +724,9 @@ void ShellDebugger::SetDebuggerTraceShown (bool shown)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugger::SetDebuggerSoundMuted (int channel, bool isMuted)
+void ShellDebugger::SetDebuggerSoundMuted (int slot, int channel, bool isMuted)
 {
-    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [channel, isMuted] (IDebugCommandTarget & target) { target.SetDebugSoundMuted (channel, isMuted); });
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [slot, channel, isMuted] (IDebugCommandTarget & target) { target.SetDebugSoundMuted (slot, channel, isMuted); });
 }
 
 
@@ -893,6 +903,23 @@ void ShellDebugger::OpenDebuggerFile (const std::wstring & path)
     {
         m_host.ShowFileInFolder (path);
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OpenDebuggerFileInApp
+//
+//  UI thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::OpenDebuggerFileInApp (const std::wstring & path)
+{
+    m_host.OpenFileInApp (path);
 }
 
 
@@ -1086,18 +1113,22 @@ void ShellDebugger::GoToDebugMemory (int window, const std::string & text)
 //
 //  SetDebugSoundMuted
 //
+//  Mutes a channel of the Mockingboard in a slot.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellDebugger::SetDebugSoundMuted (int channel, bool isMuted)
+void ShellDebugger::SetDebugSoundMuted (int slot, int channel, bool isMuted)
 {
-    MockingboardCard             * card = m_machine.GetRefs().mockingboard;
-    std::lock_guard<std::mutex>    viewHeld (m_viewModel.GetLock());
+    std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
 
 
-    if (card != nullptr)
+    for (MockingboardCard * card : m_machine.GetRefs().mockingboards)
     {
-        card->SetSoundMuted (channel, isMuted);
+        if (card->GetSlot() == slot)
+        {
+            card->SetSoundMuted (channel, isMuted);
+        }
     }
 
     m_viewModel.MarkDirty();
@@ -1534,9 +1565,15 @@ void ShellDebugger::ServicePendingScript()
 
 
 
-    if (m_debugController->GetSession().GetRunState() != RunState::Paused || m_debugController->GetSession().IsReversePending() ||
-        !m_debugController->GetSession().HasPendingScript())
+    if (m_debugController->GetSession().IsScriptHeld() || !m_debugController->GetSession().HasPendingScript())
     {
+        return;
+    }
+
+    //  A channel client's script goes on under that client's file policy.
+    if (m_debugController->TryRunPendingClientScript())
+    {
+        m_viewModel.MarkDirty();
         return;
     }
 
@@ -1651,6 +1688,10 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     //  A HISTORY FIND from the console has no time limit and runs on the CPU
     //  thread, so closing the window or stopping the CPU thread ends it.
     m_viewModel.GetState().GetCommands().GetFindProgress().SetStopTest ([this] { return !m_view.IsWindowShown() || !m_cpuManager.IsRunning(); });
+
+    //  A HISTORY SAVE from any source, the console, the dialog or a client,
+    //  reports its progress to the window.
+    m_debugController->GetSession().SetSaveProgress (&m_viewModel.GetState().GetCommands().GetSaveProgress());
     m_debugController->GetHandlers().GetExecution().SetHistoryProfiler ([this] (uint64_t fromCycle, std::optional<uint64_t> toCycle, std::string & error)
     {
         return m_eventLogs.GetProfileHistory().Build (fromCycle, error, toCycle);
@@ -1674,6 +1715,15 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     m_debugController->GetSession().SetStateFileRequester ([this] (StateFileRequest request, const std::wstring & path)
     {
         m_host.PostCommand ((request == StateFileRequest::Load) ? IDM_FILE_LOAD_STATE : IDM_FILE_SAVE_STATE, CpuCommandDispatcher::PathToPayload (path));
+
+        //  A script's lines after a load wait for it: the call below runs
+        //  after the load, whether or not the load went through.
+        if (request == StateFileRequest::Load)
+        {
+            m_debugController->GetSession().SetStateLoadPending (true);
+            m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [this] (IDebugCommandTarget &) { if (m_debugController != nullptr) { m_debugController->GetSession().SetStateLoadPending (false); } });
+        }
+
         return true;
     });
 

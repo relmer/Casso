@@ -3,8 +3,6 @@
 #include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
-#include "Debugger/Reverse/InputJournal.h"
-#include "Shell/HostInputGate.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 
 
@@ -18,7 +16,7 @@
 ////////////////////////////////////////////////////////////////////////////////
 
 NoSlotClock::NoSlotClock (TimeSource timeSource)
-    : m_timeSource (std::move (timeSource))
+    : m_hostTime (std::move (timeSource), HostTimeInput::kNoSlotClock)
 {
 }
 
@@ -182,7 +180,7 @@ Byte NoSlotClock::AccessUnlocked (bool isRead, int bit, Byte romByte)
 
 void NoSlotClock::CaptureTime()
 {
-    HostTime  host = ReadHostTime();
+    HostTime  host = m_hostTime.Read();
     HostTime  now  = HostClock::FromSeconds (HostClock::ToSeconds (host) + m_offsetSeconds, host.hundredths);
 
 
@@ -213,132 +211,12 @@ void NoSlotClock::CaptureTime()
 void NoSlotClock::CommitWrite()
 {
     HostTime  written = DecodeRegisters (m_writeBuffer);
-    HostTime  host    = ReadHostTime();
+    HostTime  host    = m_hostTime.Read();
 
 
 
     m_offsetSeconds = HostClock::ToSeconds (written) - HostClock::ToSeconds (host);
     m_resetDisable  = (m_writeBuffer[kDayOfWeek] & kResetDisableBit) != 0;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ReadHostTime
-//
-//  Live, reads the time source and journals the result, stamped with the
-//  cycle the reading instruction began at. Behind live, returns the next
-//  journaled time instead; with none left, which happens only when the
-//  live run was not recording, it reads the time source and journals
-//  nothing.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HostTime NoSlotClock::ReadHostTime()
-{
-    bool      isHeld = m_inputGate != nullptr && m_inputGate->IsHeld();
-    HostTime  result;
-
-
-
-    if (isHeld && !m_replayed.empty())
-    {
-        result = UnpackTime (m_replayed.front());
-        m_replayed.pop_front();
-    }
-    else
-    {
-        m_replayed.clear();
-
-        result = m_timeSource();
-
-        if (!isHeld && m_inputJournal != nullptr)
-        {
-            m_inputJournal->RecordObserved (m_inputJournal->GetCycle(), InputKind::ClockRead, 0, 0, PackTime (result));
-        }
-    }
-
-    return result;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  ApplyInput
-//
-//  A journaled host time goes in the queue ahead of the instruction that
-//  read it, for ReadHostTime to return when the replay makes the same read.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool NoSlotClock::ApplyInput (const InputRecord & record)
-{
-    bool  isApplied = record.kind == InputKind::ClockRead;
-
-
-
-    if (isApplied)
-    {
-        m_replayed.push_back (record.data);
-    }
-
-    return isApplied;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PackTime
-//
-//  A host time as hundredths of a second since 2000-01-01 00:00:00, in two's
-//  complement. The day of week is not kept; UnpackTime derives it from the
-//  date.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-uint64_t NoSlotClock::PackTime (const HostTime & time)
-{
-    int64_t  hundredths = HostClock::ToSeconds (time) * kHundredthsPerSecond + time.hundredths;
-
-
-
-    return static_cast<uint64_t> (hundredths);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  UnpackTime
-//
-////////////////////////////////////////////////////////////////////////////////
-
-HostTime NoSlotClock::UnpackTime (uint64_t packed)
-{
-    int64_t  hundredths = static_cast<int64_t> (packed);
-    int64_t  seconds    = hundredths / kHundredthsPerSecond;
-    int64_t  fraction   = hundredths % kHundredthsPerSecond;
-
-
-
-    if (fraction < 0)
-    {
-        fraction += kHundredthsPerSecond;
-        seconds--;
-    }
-
-    return HostClock::FromSeconds (seconds, static_cast<int> (fraction));
 }
 
 
@@ -408,7 +286,7 @@ HRESULT NoSlotClock::LoadState (StateReader & reader)
     m_bitIndex      = bitIndex;
     m_writeCount    = writeCount;
 
-    m_replayed.clear();
+    m_hostTime.ClearReplay();
 
 Error:
     return hr;

@@ -2,6 +2,7 @@
 
 #include "Pch.h"
 
+#include "Devices/Floppy35/CycleClock.h"
 #include "Devices/Floppy35/Iwm.h"
 #include "Machines/Apple2/Common/Disk2Drive.h"
 #include "Machines/Apple2/Common/Disk2IwmDriveBus.h"
@@ -10,7 +11,7 @@ class Disk2Clock;
 class Disk2Lines;
 class Disk2Recorder;
 class Disk2Signals;
-class IDiskPortHook;
+class IDiskPort;
 class StateReader;
 class StateWriter;
 
@@ -28,6 +29,10 @@ class StateWriter;
 //  and Q7 go to the controller's lines, and the motor runs while either
 //  drive is enabled.
 //
+//  With a chain on the disk port (IDiskPort), the port's IWM is in use in
+//  place of the one here, and the controller's drives are the IWM's
+//  5.25-inch drives through the port.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 class Disk2IwmPort
@@ -42,30 +47,40 @@ public:
     Disk2IwmPort (const Disk2IwmPort &)             = delete;
     Disk2IwmPort & operator= (const Disk2IwmPort &) = delete;
 
-    Byte     Access    (int offset, bool isWrite, Byte value, IDiskPortHook * hook);
-    bool     TryPeek   (int offset, const IDiskPortHook * hook, Byte & value) const;
+    Byte     Access    (int offset, bool isWrite, Byte value);
+    bool     TryPeek   (int offset, Byte & value) const;
     void     Tick      (uint32_t cpuCycles);
     void     Reset     ();
     void     SaveState (StateWriter & writer) const;
     HRESULT  LoadState (StateReader & reader);
 
-    Iwm        & GetIwm ()       { return m_iwm; }
-    const Iwm  & GetIwm () const { return m_iwm; }
+    //  A chain on the disk port, which has the IWM from then on. The IWM
+    //  here runs on the CPU's cycle count and clock rate; the port's has a
+    //  separate clock.
+    void  SetPort        (IDiskPort * port);
+    void  SetCycleSource (const uint64_t * cycles, uint32_t clockHz) { m_builtInClock.SetSource (cycles, clockHz); }
+
+    Iwm        & GetIwm         ()       { return *m_iwm; }
+    const Iwm  & GetIwm         () const { return *m_iwm; }
+    uint32_t     GetClockHz     () const;
+    bool         IsFloppyDriven () const;
 
     void      SetDriveLag (bool isOn)  { m_buses[0].SetDriveLag (isOn); m_buses[1].SetDriveLag (isOn); }
-    uint32_t  GetCellNs   () const     { return m_buses[0].GetCellNs(); }
+    uint32_t  GetCellNs   (int drive) const { return m_buses[(size_t) drive].GetCellNs(); }
 
 private:
-    uint64_t  GetNow        ();
-    void      SyncMotor     ();
-    void      ReportSwitch  (int offset);
+    CycleClock  & GetIwmClock  ();
+    void          SyncMotor    ();
+    void          ReportSwitch (int offset);
 
     Disk2Lines                       & m_lines;
     Disk2Drives                      & m_drives;
     Disk2Signals                     & m_signals;
     Disk2Recorder                    & m_recorder;
     Disk2Clock                       & m_clock;
-    Iwm                                m_iwm;
+    Iwm                                m_builtInIwm;
+    Iwm                              * m_iwm          = &m_builtInIwm;
+    CycleClock                         m_builtInClock;
+    IDiskPort                        * m_port         = nullptr;
     std::array<Disk2IwmDriveBus, 2>    m_buses;
-    uint64_t                           m_cycles = 0;
 };

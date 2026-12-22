@@ -10,6 +10,7 @@
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/StockHardDiskImage.h"
 #include "Devices/SerialPortDevice.h"
+#include "Machines/Apple2/Common/MemoryExpansionCard.h"
 
 
 
@@ -159,6 +160,9 @@ HardwarePage::HardwarePage(std::wstring title)
     {
         Adopt (tip);
     }
+
+    Adopt (m_memoryLabel);
+    Adopt (m_memoryDropdown);
 }
 
 
@@ -310,6 +314,20 @@ void HardwarePage::SetRect (const RECT & rect, const DxuiDpiScaler & scaler)
         }
     }
 
+    // A //c's memory expansion.
+    m_memoryLabel.SetText       (L"Memory expansion:");
+    m_memoryLabel.SetVisible    (m_showMemory);
+    m_memoryDropdown.SetVisible (m_showMemory);
+    m_memoryLabel.Layout        (m_memoryLabel.GetBounds(), scaler);
+    m_memoryDropdown.Layout     (m_memoryDropdown.GetBounds(), scaler);
+
+    if (m_showMemory)
+    {
+        m_memoryLabel.SetRect    (MakeRect (x, y, labelWidth, rowHeight));
+        m_memoryDropdown.SetRect (MakeRect (controlsX, y, dropWidth, rowHeight));
+        y += rowHeight + sectionGap;
+    }
+
     // Hardware spec block starts below the selectors.
     m_infoTop = y;
 
@@ -426,6 +444,8 @@ void HardwarePage::SetPopupHost (DxuiHwndSource * host)
     {
         tip.SetPopupHost (host);
     }
+
+    m_memoryDropdown.SetPopupHost (host);
 
 }
 
@@ -574,6 +594,7 @@ void HardwarePage::Rebuild()
 
         RebuildSerialPorts (*state);
         RebuildRunningCards();
+        RebuildMemory      (*state);
 
         ShowClockSpeeds();
         m_infoValues[s_kMemoryRow].SetText (Widen (info->ramSummary));   // RAM total on the header line
@@ -999,6 +1020,52 @@ void HardwarePage::RebuildSerialPorts (SettingsPanelState & state)
     if (show != m_showSerial)
     {
         m_showSerial = show;
+        SetRect (m_baseRect, m_scaler);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HardwarePage::RebuildMemory
+//
+//  The //c's memory expansion sizes, after None. A change in whether the
+//  machine has the row moves every row below it, so the page is laid out
+//  again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HardwarePage::RebuildMemory (SettingsPanelState & state)
+{
+    std::span<const int>       sizes    = MemoryExpansionCard::GetMemorySizes (MemoryExpansionCard::Form::BuiltIn);
+    std::vector<std::wstring>  labels   = { L"None" };
+    int                        selected = 0;
+    bool                       show     = state.IsMemoryExpansionAvailable();
+
+
+
+    for (size_t i = 0; i < sizes.size(); i++)
+    {
+        labels.push_back (MemoryExpansionCard::GetSizeText (sizes[i]));
+        selected = (sizes[i] == state.GetPrefs().memoryExpansionKB) ? (int) i + 1 : selected;
+    }
+
+    m_memoryDropdown.SetItems    (labels);
+    m_memoryDropdown.SetSelected (selected);
+    m_memoryDropdown.SetSelect ([statePtr = &state, sizes] (int choice)
+    {
+        if (choice >= 0 && choice <= (int) sizes.size())
+        {
+            statePtr->SetMemoryExpansionKB (choice > 0 ? sizes[(size_t) choice - 1] : 0);
+        }
+    });
+
+    if (show != m_showMemory)
+    {
+        m_showMemory = show;
         SetRect (m_baseRect, m_scaler);
     }
 }

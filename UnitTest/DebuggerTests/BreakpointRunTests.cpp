@@ -131,6 +131,29 @@ namespace DebuggerTests
 
 
 
+        //  SHX with a page crossing writes to an altered address, and a
+        //  before-mode watchpoint there stops ahead of the instruction. The
+        //  plain indexed address isn't written, so a watchpoint on it runs on.
+        TEST_METHOD (BeforeWatchpoint_StopsAtTheAddressAnUnstableStoreWrites)
+        {
+            Rig  rig;
+
+
+
+            // $0300: LDX #$02 / LDY #$90 / SHX $1280,Y / NOP writes $0210.
+            rig.Load (0x0300, { 0xA2, 0x02, 0xA0, 0x90, 0x9E, 0x80, 0x12, 0xEA }, 0x0300);
+
+            rig.RunOk ("BPMW 1310 BEFORE");
+            rig.RunOk ("BPMW 210 BEFORE");
+            rig.RunOk ("T 3");
+
+            Assert::IsTrue   (rig.LastStop().reason == StopReason::Watchpoint);
+            Assert::AreEqual ((Word) 0x0304, rig.LastStop().pc);
+            Assert::AreEqual ((Word) 0x0210, rig.LastStop().watch->address);
+        }
+
+
+
         //  OUT makes a real bus write while the machine is paused. A watch hit
         //  it raises belongs to no run, so the next run does not stop for it.
         TEST_METHOD (WatchHit_BetweenRuns_DoesNotStopTheNextRun)

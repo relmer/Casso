@@ -49,6 +49,31 @@ namespace DebuggerTests
 
 
 
+        //  SKIP adds a routine by name, and FADD is a name before a number.
+        TEST_METHOD (SKIP_TakesASymbolBeforeAHexNumber)
+        {
+            MockExpressionContext  context;
+            AppleWinParseResult    byName;
+            AppleWinParseResult    byNumber;
+
+
+
+            context.symbols = { { "FADD", 0xE7BE }, { "FAC", 0x009D }, { "ACC", 0x0045 } };
+
+            for (const char * name : { "FADD", "FAC", "ACC" })
+            {
+                byName   = AppleWinParser::Parse (std::string ("SKIP ")  + name, context);
+                byNumber = AppleWinParser::Parse (std::string ("SKIP $") + name, context);
+
+                Assert::AreEqual (std::string (name),     byName.command.text);
+                Assert::AreEqual (context.symbols[name],  byName.command.a1);
+                Assert::IsTrue   (byNumber.command.text.empty());
+                Assert::AreEqual ((Word) std::stoul (name, nullptr, 16), byNumber.command.a1);
+            }
+        }
+
+
+
         //  PANEL lists, opens and closes device panels; the name is kept as
         //  typed, since only the window knows which panels exist.
         TEST_METHOD (Panel_ListOpenClose)

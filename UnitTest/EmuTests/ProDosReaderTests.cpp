@@ -40,6 +40,22 @@ public:
     }
 
 
+    //  A name longer than ProDOS allows isn't on the volume.
+    TEST_METHOD (Reader_NameOverFifteenCharacters_IsNotFound)
+    {
+        vector<Byte>  vol      = ProDosVolumeFixtures::MakeVolume();
+        vector<Byte>  readBack;
+        Byte          fileType = 0;
+        Word          auxType  = 0;
+
+
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND),
+                          ProDosReader::ExtractFile (vol, "SIXTEEN.LETTERS.", readBack, fileType, auxType));
+        Assert::IsTrue (readBack.empty());
+    }
+
+
     TEST_METHOD (Reader_KeyPointerOutsideTheVolume_IsRefusedNotFollowed)
     {
         // Block numbers index straight into the sector buffer through

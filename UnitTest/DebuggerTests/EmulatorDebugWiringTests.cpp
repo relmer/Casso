@@ -1249,6 +1249,30 @@ namespace EmulatorDebugWiringTests
 
 
 
+        //  BRKUNSTABLE stops a machine running freely, where the hook is called
+        //  only on the opcodes that stop, and with an address breakpoint set.
+        TEST_METHOD (BrkunstableStopsAFreeRun)
+        {
+            for (const char * other : { "BRKUNSTABLE", "BP 900" })
+            {
+                std::unique_ptr<Rig>  rig = std::make_unique<Rig>();   // heap: the rig overflows the frame (C6262)
+
+                (void) rig->target.TryPoke (0x0302, 0x9E);
+                (void) rig->target.TryPoke (0x0301, 0xEA);
+                Assert::AreEqual ((int) CommandStatus::Ok, (int) rig->session.ExecuteLine ("BRKUNSTABLE ON").status);
+                Assert::AreEqual ((int) CommandStatus::Ok, (int) rig->session.ExecuteLine (other).status);
+
+                rig->RunFrames (50);
+
+                Assert::IsTrue   (rig->cpuManager.IsPaused());
+                Assert::AreEqual ((Word) 0x0302, rig->target.GetRegisters().pc, L"before the SHX");
+                Assert::IsTrue   (rig->sink.stops.at (0).reason == StopReason::UnstableOpcode);
+                Assert::AreEqual (std::string ("SHX"), rig->sink.stops.at (0).mnemonic);
+            }
+        }
+
+
+
         //  A resume is announced once, when the machine actually starts again.
         TEST_METHOD (AResumeIsAnnouncedOnlyFromAStop)
         {

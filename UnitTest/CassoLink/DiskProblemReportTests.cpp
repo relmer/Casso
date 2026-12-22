@@ -48,7 +48,7 @@ public:
             paths.insert (entry.path);
         }
 
-        Assert::IsTrue (paths == std::set<std::string> { "Report.txt", "Zork I.woz", "Zork I.woz.reads", "Capture log.csv" });
+        Assert::IsTrue (paths == std::set<std::string> { "Report.txt", "Zork I.woz", "Zork I.reads", "Capture log.csv" });
     }
 
 

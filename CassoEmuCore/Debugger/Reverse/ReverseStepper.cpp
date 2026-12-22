@@ -585,8 +585,10 @@ HRESULT ReverseStepper::FindStepOverTarget (
     uint64_t  & outTarget,
     bool      & outIsGap)
 {
-    constexpr int  kReturnDepth = 2;
+    constexpr int  kRtsRise     = 2;
+    constexpr int  kRtiRise     = 3;
     HRESULT        hr           = S_OK;
+    int            rise         = 0;
     uint64_t       oldest       = GetOldestPosition();
     uint64_t       q            = 0;
     bool           isReturn     = false;
@@ -605,7 +607,11 @@ HRESULT ReverseStepper::FindStepOverTarget (
 
     BAIL_OUT_IF (m_isCut, S_OK);
 
-    isReturn = !isInGap && spNow - static_cast<int> (m_stackPointers.back()) >= kReturnDepth;
+    //  An RTS raises the stack pointer by two and an RTI by three. A
+    //  larger rise is a TXS that reset the stack, which is one instruction
+    //  to step back over and no return to search for the call of.
+    rise     = spNow - static_cast<int> (m_stackPointers.back());
+    isReturn = !isInGap && (rise == kRtsRise || rise == kRtiRise);
 
     if (!isReturn)
     {
@@ -875,8 +881,7 @@ bool ReverseStepper::TryGetCallerLinks (size_t & outCount)
 //  ReverseStepper::HasGapSince
 //
 //  Whether recording skipped any position between cycle and position: a
-//  keyframe after cycle, at or before position, that ends a gap, or, live
-//  while paused, the stretch the next step back would close.
+//  keyframe after cycle, at or before position, that ends a gap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -885,7 +890,7 @@ bool ReverseStepper::HasGapSince (
     uint64_t  position) const
 {
     size_t                index  = m_keyframes.GetArena().GetCount();
-    bool                  hasGap = m_span.IsPausedBefore (position);
+    bool                  hasGap = false;
     const KeyframeInfo  * info   = nullptr;
 
 
@@ -944,7 +949,7 @@ bool ReverseStepper::IsAtCallerLink (const CallerLink & link)
 
 bool ReverseStepper::TryFindStretch (uint64_t position, Stretch & outStretch) const
 {
-    return m_timeline.TryFindStretch (position, m_span.GetRecordedEnd (m_machine.GetRunner().GetPosition()), outStretch);
+    return m_timeline.TryFindStretch (position, m_span.GetLiveEndPosition (m_machine.GetRunner().GetPosition()), outStretch);
 }
 
 

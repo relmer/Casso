@@ -76,6 +76,7 @@ namespace MachineState
             m_lastPenalties  = static_cast<Byte> (seed + 8);
             m_lastBranchFrom = static_cast<Word> (kPcBase + seed + 9);
             m_hasLastBranch  = (seed & 0x08) != 0;
+            m_isJammed       = (seed & 0x10) != 0;
 
             for (i = 0; i < kStateRamSize; i++)
             {
@@ -104,6 +105,7 @@ namespace MachineState
             Assert::AreEqual (m_lastPenalties,  other.m_lastPenalties,  L"last penalties");
             Assert::AreEqual (m_lastBranchFrom, other.m_lastBranchFrom, L"last branch from");
             Assert::AreEqual (m_hasLastBranch,  other.m_hasLastBranch,  L"has last branch");
+            Assert::AreEqual (m_isJammed,       other.m_isJammed,       L"jammed");
             Assert::AreEqual (0,                ramDiff,                L"RAM $0000-$BFFF");
         }
     };

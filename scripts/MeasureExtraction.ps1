@@ -188,20 +188,22 @@ function Get-FunctionCount
 #
 #  Get-DualCompileCount
 #
-#  Counts exe sources still compiled a second time into UnitTest.dll.
+#  Counts exe sources still compiled a second time into a unit test DLL.
 #
 ####################################################################################
 
 function Get-DualCompileCount
 {
-    $project = Join-Path $repoRoot 'UnitTest\UnitTest.vcxproj'
+    $projects = @('UnitTest\UnitTest.vcxproj', 'DebuggerUnitTest\DebuggerUnitTest.vcxproj' |
+                  ForEach-Object { Join-Path $repoRoot $_ } |
+                  Where-Object   { Test-Path $_ })
 
-    if (-not (Test-Path $project))
+    if ($projects.Count -eq 0)
     {
         return 0
     }
 
-    $entries = @(Select-String -LiteralPath $project -Pattern 'ClCompile Include="\.\.\\Casso\\')
+    $entries = @(Select-String -LiteralPath $projects -Pattern 'ClCompile Include="\.\.\\Casso\\')
 
     return $entries.Count
 }
@@ -242,10 +244,10 @@ if ($Markdown)
     }
 
     Write-Output ''
-    Write-Output ('Dual-compiled exe sources in `UnitTest.vcxproj`: **{0}**' -f $dualCompiled)
+    Write-Output ('Dual-compiled exe sources in the unit test projects: **{0}**' -f $dualCompiled)
 }
 else
 {
     $rows | Format-Table -AutoSize
-    Write-Output ('Dual-compiled exe sources in UnitTest.vcxproj: {0}' -f $dualCompiled)
+    Write-Output ('Dual-compiled exe sources in the unit test projects: {0}' -f $dualCompiled)
 }

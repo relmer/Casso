@@ -43,8 +43,8 @@ CassoCli debug --list
 ```
 
 ```text
-pid     title       machine     disk1               disk2
-20044   my-game     Apple //e   C:\Disks\game.woz   -
+pid     title       machine     disk1               disk2   other-disks
+20044   my-game     Apple //e   C:\Disks\game.woz   -       -
 ```
 
 The columns are separated by tabs. Pick the row by `title` or by the disk the

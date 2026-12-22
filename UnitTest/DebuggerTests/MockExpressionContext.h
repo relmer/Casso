@@ -13,7 +13,7 @@
 //  Registers, 64 KB of memory and a symbol map, all set directly by tests.
 //  Addresses listed in unreadable fail TryPeek, as I/O does. A text in
 //  cValues reads as a C expression with that value, and one in cErrors as a
-//  C expression that fails with that reason.
+//  C expression that fails with that reason, with cError as the result.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -28,6 +28,7 @@ public:
     uint64_t                            revision   = 0;
     std::map<std::string, int32_t>      cValues;
     std::map<std::string, std::string>  cErrors;
+    HRESULT                             cError     = E_FAIL;
 
     bool IsCExpression (const std::string & text) const override
     {
@@ -42,7 +43,7 @@ public:
         {
             value = 0;
             error = cErrors.at (text);
-            return E_FAIL;
+            return cError;
         }
 
         value = found->second;

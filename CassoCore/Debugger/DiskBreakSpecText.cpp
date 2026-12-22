@@ -10,18 +10,18 @@ static constexpr int  kQuartersPerTrack = 4;
 
 static constexpr DiskBreakSpecText::EventWord  s_kEventWords[] =
 {
-    { "READ",    DiskEvent::SectorRead,   "BPDISK [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]" },
-    { "ADDRESS", DiskEvent::AddressField, "BPDISK [D1|D2] ADDRESS [track [sector [volume]]] [BADSUM] [WRONGTRACK] [ADDR p p p] [SECTORS 13|16] [IF expr]" },
-    { "HEAD",    DiskEvent::Head,         "BPDISK [D1|D2] HEAD [QT first[:last]|T first[:last]|HALF] [BUMP] [IF expr]" },
-    { "WRITE",   DiskEvent::WriteMode,    "BPDISK [D1|D2] WRITE [QT first[:last]|T first[:last]|track sector [DATA p p p] [ADDR p p p]|BLOCKED] [IF expr]" },
-    { "DOS",     DiskEvent::DosSector,    "BPDISK [D1|D2] DOS track sector [WRITTEN|EITHER] [PASSED] [IF expr]" },
-    { "BLOCK",   DiskEvent::ProDosBlock,  "BPDISK [D1|D2] BLOCK n [WRITTEN|EITHER] [PASSED] [IF expr]" },
-    { "RWTS",    DiskEvent::RwtsCall,     "BPDISK [D1|D2] RWTS [track [sector]] [READ|WRITE|SEEK|FORMAT] [IF expr]" },
-    { "DRIVER",  DiskEvent::DriverCall,   "BPDISK [D1|D2] DRIVER [BLOCK n] [READ|WRITE|STATUS|FORMAT] [IF expr]" },
-    { "MOTOR",   DiskEvent::Motor,        "BPDISK [D1|D2] MOTOR [ON|OFF|STOPPED] [IF expr]" },
-    { "SELECT",  DiskEvent::DriveSelect,  "BPDISK [D1|D2] SELECT [EVERY] [IF expr]" },
-    { "INSERT",  DiskEvent::Inserted,     "BPDISK [D1|D2] INSERT [IF expr]" },
-    { "EJECT",   DiskEvent::Ejected,      "BPDISK [D1|D2] EJECT [IF expr]" },
+    { "READ",    DiskEvent::SectorRead,   "BPDISK [S<slot>] [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]" },
+    { "ADDRESS", DiskEvent::AddressField, "BPDISK [S<slot>] [D1|D2] ADDRESS [track [sector [volume]]] [BADSUM] [WRONGTRACK] [ADDR p p p] [SECTORS 13|16] [IF expr]" },
+    { "HEAD",    DiskEvent::Head,         "BPDISK [S<slot>] [D1|D2] HEAD [QT first[:last]|T first[:last]|HALF] [BUMP] [IF expr]" },
+    { "WRITE",   DiskEvent::WriteMode,    "BPDISK [S<slot>] [D1|D2] WRITE [QT first[:last]|T first[:last]|track sector [DATA p p p] [ADDR p p p]|BLOCKED] [IF expr]" },
+    { "DOS",     DiskEvent::DosSector,    "BPDISK [S<slot>] [D1|D2] DOS track sector [WRITTEN|EITHER] [PASSED] [IF expr]" },
+    { "BLOCK",   DiskEvent::ProDosBlock,  "BPDISK [S<slot>] [D1|D2] BLOCK n [WRITTEN|EITHER] [PASSED] [IF expr]" },
+    { "RWTS",    DiskEvent::RwtsCall,     "BPDISK [S<slot>] [D1|D2] RWTS [track [sector]] [READ|WRITE|SEEK|FORMAT] [IF expr]" },
+    { "DRIVER",  DiskEvent::DriverCall,   "BPDISK [S<slot>] [D1|D2] DRIVER [BLOCK n] [READ|WRITE|STATUS|FORMAT] [IF expr]" },
+    { "MOTOR",   DiskEvent::Motor,        "BPDISK [S<slot>] [D1|D2] MOTOR [ON|OFF|STOPPED] [IF expr]" },
+    { "SELECT",  DiskEvent::DriveSelect,  "BPDISK [S<slot>] [D1|D2] SELECT [EVERY] [IF expr]" },
+    { "INSERT",  DiskEvent::Inserted,     "BPDISK [S<slot>] [D1|D2] INSERT [IF expr]" },
+    { "EJECT",   DiskEvent::Ejected,      "BPDISK [S<slot>] [D1|D2] EJECT [IF expr]" },
 };
 
 
@@ -56,9 +56,11 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
 
 
 
+    text = spec.slot.has_value() ? std::format ("S{} ", *spec.slot) : std::string();
+
     if (spec.drive != DiskDriveFilter::Either)
     {
-        text = (spec.drive == DiskDriveFilter::Drive1) ? "D1 " : "D2 ";
+        text += (spec.drive == DiskDriveFilter::Drive1) ? "D1 " : "D2 ";
     }
 
     switch (spec.event)
@@ -70,9 +72,9 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
     case DiskEvent::WritePrologue:  text += "WRITE";   AddNumbers ({ spec.track, spec.sector }, text);                          break;
     case DiskEvent::WriteBlocked:   text += "WRITE BLOCKED";                                                                      break;
     case DiskEvent::DosSector:      text += "DOS";     AddNumbers ({ spec.track, spec.sector }, text);                          break;
-    case DiskEvent::ProDosBlock:    text += std::format ("BLOCK {:X}", spec.block.value_or (0));                                  break;
+    case DiskEvent::ProDosBlock:    text += "BLOCK " + FormatHex (spec.block.value_or (0));                                  break;
     case DiskEvent::RwtsCall:       text += "RWTS";    AddFields  (spec, text);                                                   break;
-    case DiskEvent::DriverCall:     text += "DRIVER";  text += spec.block.has_value() ? std::format (" BLOCK {:X}", *spec.block) : std::string();  break;
+    case DiskEvent::DriverCall:     text += "DRIVER";  text += spec.block.has_value() ? " BLOCK " + FormatHex (*spec.block) : std::string();  break;
     case DiskEvent::Motor:          text += "MOTOR";                                                                              break;
     case DiskEvent::DriveSelect:    text += "SELECT";                                                                             break;
     case DiskEvent::Inserted:       text += "INSERT";                                                                             break;
@@ -107,6 +109,43 @@ std::string DiskBreakSpecText::FormatArguments (const DiskBreakSpec & spec)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DiskBreakSpecText::GetNoControllerText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskBreakSpecText::GetNoControllerText (std::optional<int> slot)
+{
+    return slot.has_value() ? std::format ("Slot {} has no Disk II controller.", *slot) : std::string ("This machine has no Disk II controller.");
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DiskBreakSpecText::FormatHex
+//
+//  A number in hex that begins with a digit, so the command parser reads it
+//  as a number and never as the A register or a symbol.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DiskBreakSpecText::FormatHex (uint32_t value)
+{
+    std::string  text = std::format ("{:X}", value);
+
+
+
+    return (text[0] > '9') ? "0" + text : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DiskBreakSpecText::AddNumbers
 //
 //  Each number in hex after a space; a sector read, a written prologue and a
@@ -118,7 +157,7 @@ void DiskBreakSpecText::AddNumbers (std::initializer_list<std::optional<Byte>> n
 {
     for (const std::optional<Byte> & number : numbers)
     {
-        text += number.has_value() ? std::format (" {:X}", *number) : std::string (" *");
+        text += number.has_value() ? " " + FormatHex (*number) : std::string (" *");
     }
 }
 
@@ -149,7 +188,7 @@ void DiskBreakSpecText::AddFields (const DiskBreakSpec & spec, std::string & tex
 
     for (size_t i = 0; i < count; i++)
     {
-        text += fields[i].has_value() ? std::format (" {:X}", *fields[i]) : std::string (" *");
+        text += fields[i].has_value() ? " " + FormatHex (*fields[i]) : std::string (" *");
     }
 }
 
@@ -180,8 +219,10 @@ void DiskBreakSpecText::AddRange (const DiskBreakSpec & spec, std::string & text
     }
     else if (spec.head == DiskHeadFilter::Range)
     {
-        text += std::format (" {} {:X}", spec.isWholeTracks ? "T" : "QT", first);
-        text += (last != first) ? std::format (":{:X}", last) : std::string();
+        text += std::format (" {} {}", spec.isWholeTracks ? "T" : "QT", FormatHex ((uint32_t) first));
+        //  The end of a range is inside the range's word, which begins with
+        //  the first number's digit, so it has no leading 0.
+        text += (last != first) ? std::format (":{:X}", (uint32_t) last) : std::string();
     }
 }
 
@@ -272,6 +313,7 @@ std::string DiskBreakSpecText::GetDescription (const DiskBreakSpec & spec)
     text += spec.isWrongTrack  ? ", wrong track"         : "";
     text += spec.isBump        ? ", bump"                : "";
     text += spec.isEvery       ? ", every access"        : "";
+    text += spec.slot.has_value() ? std::format (", slot {}", *spec.slot) : std::string();
     text += (spec.drive == DiskDriveFilter::Drive1) ? ", drive 1" : (spec.drive == DiskDriveFilter::Drive2) ? ", drive 2" : "";
     text += spec.isPassed      ? ", fields passed over too" : "";
     text += spec.addressMarks.has_value() ? ", address marks " + spec.addressMarks->ToText() : std::string();
