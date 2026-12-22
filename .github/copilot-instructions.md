@@ -655,6 +655,14 @@ Two specific practices fall out of this:
 - Scripts are in `scripts/`, `Build.ps1`, `RunTests.ps1`, `VSTools.ps1`
 - Supported platforms: x64, ARM64
 - Toolset: v145 (VS 2026)
+- **Run suites, analysis builds and the merge gate with `scripts\RunJob.ps1`**
+  (`unit`, `asan`, `scenario`, `analysis`, `release` or `gate`). It sends large
+  jobs to a build machine when one is set, sends small ones there when this
+  machine is busy, and returns the real exit code. Exit code 125 is no result,
+  not a pass or a failure: run it once more, then add `-Where Here`. Use
+  `Build.ps1` for a program to run here, and stay on this machine for anything
+  that needs a real drive, serial port, USB or a window to look at. Details are
+  in `docs/testing.md`
 - **`RunTests.ps1` does not build unless you pass `-Build`.** Every VS Code
   task that calls it is labeled "(no build)" and the composite `Build + Test`
   tasks chain a build in front; from a terminal, pass `-Build`. A staleness
