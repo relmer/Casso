@@ -14,6 +14,10 @@ Entries before versioning was introduced use dates only.
 
 - Add an "Insert <disk>" command to each floppy drive's menu that swaps in
   the disk last used in that drive.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
 
 #### Casso Explorer
 
@@ -48,6 +52,7 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Skip the operand bytes of those opcodes. They used to run as instructions.
 
 #### Casso Explorer
 
