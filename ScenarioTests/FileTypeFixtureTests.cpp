@@ -2,6 +2,7 @@
 
 #include "EhmTestHelper.h"
 #include "FixtureProvider.h"
+#include "ThreadCpuTime.h"
 #include "Core/TextEncoding.h"
 #include "Devices/Disk/FilePath.h"
 #include "FileTypes/FileFormatTable.h"
@@ -31,34 +32,10 @@ TEST_CLASS (FileTypeFixtureTests)
 public:
 
 #ifdef __SANITIZE_ADDRESS__
-    static constexpr ULONGLONG  kDecodeLimitMs = 2000;
+    static constexpr double  kDecodeLimitMs = 2000.0;
 #else
-    static constexpr ULONGLONG  kDecodeLimitMs = 500;
+    static constexpr double  kDecodeLimitMs = 500.0;
 #endif
-
-
-
-
-    //  CPU time is measured rather than elapsed time, so other processes
-    //  running at the same time don't count against a decode.
-    static ULONGLONG GetThreadCpuMs()
-    {
-        FILETIME        created = {};
-        FILETIME        exited  = {};
-        FILETIME        kernel  = {};
-        FILETIME        user    = {};
-        ULARGE_INTEGER  total   = {};
-
-
-
-        GetThreadTimes (GetCurrentThread(), &created, &exited, &kernel, &user);
-
-        total.LowPart   = user.dwLowDateTime;
-        total.HighPart  = user.dwHighDateTime;
-        total.QuadPart += ((ULONGLONG) kernel.dwHighDateTime << 32) | kernel.dwLowDateTime;
-
-        return total.QuadPart / 10000;
-    }
 
 
 
@@ -184,8 +161,8 @@ public:
             FileFormat    format = FileFormat::None;
             FileFacts     facts;
             std::wstring  error;
-            ULONGLONG     start  = 0;
-            ULONGLONG     took   = 0;
+            double        start  = 0.0;
+            double        took   = 0.0;
 
             if (entry.isDirectory)
             {
@@ -210,9 +187,9 @@ public:
             facts              = FileFacts::From (entry, kind);
             facts.resourceFork = payload.resourceFork;
 
-            start = GetThreadCpuMs();
+            start = ThreadCpuTime::GetMs();
             hr    = FileFormatTable::Decode (format, payload.bytes, facts, DecodeOptions(), decoded, error);
-            took  = GetThreadCpuMs() - start;
+            took  = ThreadCpuTime::GetMs() - start;
 
             outLog += std::format ("{} -> {} {}\n", path, (int) format, SUCCEEDED (hr) ? "ok" : TextEncoding::WideToUtf8 (error));
 
@@ -224,7 +201,7 @@ public:
 
             if (payload.bytes.size() <= 65536 && took > kDecodeLimitMs)
             {
-                outFailures += std::format ("{}: took {} ms\n", path, took);
+                outFailures += std::format ("{}: took {:.1f} ms of CPU time\n", path, took);
             }
 
             Export (decoded, path, format);

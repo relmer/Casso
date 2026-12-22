@@ -1940,10 +1940,10 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
             driveTook = true;
         }
 
-        // A 3.5-inch drive or hard disk on the desk picks an image for itself.
+        // A 3.5-inch drive, a second card's Disk II or a hard disk on the desk
+        // picks an image for itself.
         else if (extra >= 0 && !driveTook &&
-                 (ShellDeskScene::IsFloppy35 (m_scene->m_deskScene.GetExtraDrive (extra)) ||
-                  ShellDeskScene::IsHardDisk (m_scene->m_deskScene.GetExtraDrive (extra))))
+                 ShellDeskScene::TakesImage (m_scene->m_deskScene.GetExtraDrive (extra)))
         {
             m_scene->BrowseExtraDrive (extra);
             driveTook = true;
@@ -2192,7 +2192,7 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
     {
         const DeskDrive  & drive = fan.GetDrive (c, entry);
 
-        return (drive.model == DeskDriveModel::DiskII || drive.model == DeskDriveModel::Disk2c)
+        return DeskDrivePlan::IsMainDiskII (drive)
                ? drive.drive
                : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
     }

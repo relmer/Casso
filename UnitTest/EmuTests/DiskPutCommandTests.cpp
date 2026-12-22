@@ -5,6 +5,7 @@
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "../EhmTestHelper.h"
 #include "FakeDiskFileIo.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/DiskCommandRunner.h"
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Nibblizer.h"
@@ -753,5 +754,38 @@ public:
         Assert::AreNotEqual (DiskCommandResult::kClean, result.exitStatus);
         Assert::IsTrue      (result.diagnostics.find ("write-protected") != std::string::npos, TextEncoding::NarrowToWide (result.diagnostics).c_str());
         Assert::IsTrue      (io.files[kImage] == before, L"and the image is untouched");
+    }
+
+
+    //  A locked 2IMG image isn't written either, and an unlocked one is.
+    TEST_METHOD (Put_OnALocked2ImgImage_ChangesNothing)
+    {
+        constexpr const char *  kImage = "C:\\disks\\locked.2mg";
+
+        for (bool isLocked : { true, false })
+        {
+            FakeDiskFileIo      io;
+            DiskCommandRunner   runner (io);
+            DiskCommandResult   result;
+            TwoImgHeader        header;
+            vector<Byte>        before;
+            std::wstring        message;
+
+
+
+            header.format = TwoImgHeader::kFormatDosOrder;
+            header.flags  = isLocked ? TwoImgHeader::kFlagLocked : 0;
+            TwoImgContainer::Build (header, DiskRunnerFixtures::MakeBlankProDosDsk(), before);
+
+            DiskRunnerFixtures::SeedFile (io, kImage, before);
+            DiskRunnerFixtures::SeedFile (io, DiskRunnerFixtures::kHostFile, DiskRunnerFixtures::MakePayload());
+
+            result  = runner.Run (DiskRunnerFixtures::MakeBinaryPutOptions (kImage));
+            message = TextEncoding::NarrowToWide (result.diagnostics);
+
+            Assert::AreEqual (isLocked, result.exitStatus != DiskCommandResult::kClean, message.c_str());
+            Assert::AreEqual (isLocked, io.files[kImage] == before);
+            Assert::AreEqual (isLocked, result.diagnostics.find ("write-protected by the flag in its 2IMG header") != std::string::npos, message.c_str());
+        }
     }
 };

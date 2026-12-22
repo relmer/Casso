@@ -422,10 +422,10 @@ bool CassoLinkCapture::HasLostSectors (const Position & position, std::span<cons
 //  CassoLinkCapture::MakePlainStream
 //
 //  A plain track's stream (IsPlainTrack): its first read's revolution, from
-//  the start BuildStream's has, and s_kPlainSyncZeros zero bits after each
-//  sync byte that ends a gap and none after any other byte. A byte of a
-//  gap's junk is weak where the stream of the first kWholeReads reads as
-//  they are (BuildStream) marks it weak; no other byte is. Those marks are
+//  the start BuildStream's has, and the zero bits CheckPlainReads settles
+//  after each sync byte that ends a gap and none after any other byte. A
+//  byte of a gap's junk is weak where the stream of the first kWholeReads
+//  reads as they are (BuildStream) marks it weak; no other byte is. Those marks are
 //  taken only from a stream that isn't unstable, with the same start and a
 //  length within s_kPlainRawShift bytes of the track's. A gap's marks are
 //  taken from the place in that stream that has the gap's junk, up to
@@ -440,9 +440,10 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     PlainTurn  turn;
     Position   first;
     Stream     raw;
-    bool       unstable = false;
-    bool       hasRaw   = false;
-    bool       made     = false;
+    uint8_t    syncZeros = 0;
+    bool       unstable  = false;
+    bool       hasRaw    = false;
+    bool       made      = false;
 
 
 
@@ -450,7 +451,7 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
     outStream.position = position.position;
     outStream.quiet    = true;
 
-    made = CheckPlainReads (position) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
+    made = CheckPlainReads (position, syncZeros) && ReadPlainTurn (position.reads[0], position.position / 4, turn);
 
     if (made)
     {
@@ -466,7 +467,7 @@ bool CassoLinkCapture::MakePlainStream (const Position & position, Stream & outS
 
     for (size_t at = 0; at < outStream.zeros.size() && at < turn.syncs.size(); at++)
     {
-        outStream.zeros[at] = turn.syncs[at] ? s_kPlainSyncZeros : 0;
+        outStream.zeros[at] = turn.syncs[at] ? syncZeros : (uint8_t) 0;
     }
 
     for (size_t gap = 0; hasRaw && gap < turn.junk.size(); gap++)
@@ -1437,7 +1438,7 @@ void CassoLinkCapture::CountZeros (const std::vector<Byte> & bytes, const std::v
         Byte    third  = bytes[each + 2] | 0x80;
         bool    disk   = first == s_kProlog0     && second == s_kProlog1 && (third == s_kAddress16 || third == s_kAddress13);
         bool    rdos   = first == s_kRdosProlog0 && second == s_kProlog1 && third == s_kRdosAddress;
-        size_t  data   = disk ? FindDataField (bytes, each) : SIZE_MAX;
+        size_t  data   = disk ? FindDataField (bytes, each, DiskFieldKind::Sixteen) : SIZE_MAX;
 
         if (disk || rdos)
         {
@@ -2066,27 +2067,31 @@ void CassoLinkCapture::ToBits (const Stream & stream, std::vector<uint8_t> & out
 //
 //  CassoLinkCapture::FindDataField
 //
-//  The first nibble of the data field after the 16-sector address field at
+//  The first nibble of the data field after the address field of a format at
 //  `at`: the bytes after the first prolog within s_kDataWithin of the
-//  address field's end, D5 then AA, or BB as Archon's, marks ignored. A
-//  byte read at the data field's write splice can be a D5. SIZE_MAX when `at` isn't an address
-//  field or the data field doesn't fit.
+//  address field's end, marks ignored. A 16-sector field's is D5 then AA, or
+//  BB as Archon's, then any byte, and a 13-sector field's is D5 AA AD. A
+//  byte read at the data field's write splice can be a D5. SIZE_MAX when `at`
+//  isn't an address field or the data field doesn't fit.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-size_t CassoLinkCapture::FindDataField (std::span<const Byte> bytes, size_t at)
+size_t CassoLinkCapture::FindDataField (std::span<const Byte> bytes, size_t at, DiskFieldKind kind)
 {
     size_t  data    = SIZE_MAX;
-    bool    address = at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == s_kAddress16;
+    size_t  nibbles = (size_t) DiskFieldFormat::GetBodyLength (kind) + 1;
+    bool    address = IsAddressAt (bytes, at, kind);
+    bool    is16    = kind == DiskFieldKind::Sixteen;
 
 
 
     for (size_t each = at + s_kMarkerBytes; address && data == SIZE_MAX && each < at + s_kMarkerBytes + s_kDataWithin; each++)
     {
-        bool  fits = each + 3 + NibbleFormat::kDataNibbleCount <= bytes.size();
-
+        bool  fits   = each + s_kPrologBytes + nibbles <= bytes.size();
         Byte  second = fits ? (Byte) (bytes[each + 1] | 0x80) : 0;
-        bool  prolog = fits && (bytes[each] | 0x80) == s_kProlog0 && (second == s_kProlog1 || second == s_kOtherProlog1);
+        Byte  third  = fits ? (Byte) (bytes[each + 2] | 0x80) : 0;
+        bool  marks  = is16 ? second == s_kProlog1 || second == s_kOtherProlog1 : second == s_kProlog1 && third == s_kData;
+        bool  prolog = fits && (bytes[each] | 0x80) == s_kProlog0 && marks;
 
         data = prolog ? each + 3 : data;
     }
@@ -2135,7 +2140,7 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < length; at++)
     {
-        size_t  data  = FindDataField (around, at);
+        size_t  data  = FindDataField (around, at, DiskFieldKind::Sixteen);
         bool    fixed = data == SIZE_MAX || decodes (around, data);
 
         for (size_t read = 0; !fixed && read < position.reads.size(); read++)
@@ -2146,7 +2151,7 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
             {
                 bool    same   = std::equal (around.begin() + (ptrdiff_t) at, around.begin() + (ptrdiff_t) (at + s_kMarkerBytes), bytes.begin() + (ptrdiff_t) other,
                                              [] (Byte mine, Byte read) { return (mine | 0x80) == (read | 0x80); });
-                size_t  theirs = same ? FindDataField (bytes, other) : SIZE_MAX;
+                size_t  theirs = same ? FindDataField (bytes, other, DiskFieldKind::Sixteen) : SIZE_MAX;
 
                 if (theirs != SIZE_MAX && decodes (bytes, theirs))
                 {
@@ -2175,14 +2180,18 @@ bool CassoLinkCapture::RepairFields (const Position & position, std::vector<Byte
 //
 //  CassoLinkCapture::IsAddressAt
 //
-//  Whether a 16-sector address field's prolog is at a byte, with room for
-//  the field after it.
+//  Whether the prolog of an address field of a format is at a byte, with
+//  room for the field after it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at)
+bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at, DiskFieldKind kind)
 {
-    return at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == s_kAddress16;
+    Byte  third = kind == DiskFieldKind::Thirteen ? s_kAddress13 : s_kAddress16;
+
+
+
+    return at + s_kMarkerBytes <= bytes.size() && (bytes[at] | 0x80) == s_kProlog0 && (bytes[at + 1] | 0x80) == s_kProlog1 && (bytes[at + 2] | 0x80) == third;
 }
 
 
@@ -2193,8 +2202,8 @@ bool CassoLinkCapture::IsAddressAt (std::span<const Byte> bytes, size_t at)
 //
 //  CassoLinkCapture::FindNextField
 //
-//  The next address field after the one at a byte, within s_kNextWithin
-//  bytes, or SIZE_MAX.
+//  The next 16-sector address field after the one at a byte, within
+//  s_kNextWithin bytes, or SIZE_MAX.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2206,7 +2215,7 @@ size_t CassoLinkCapture::FindNextField (std::span<const Byte> bytes, size_t at)
 
     for (size_t each = at + s_kMarkerBytes; next == SIZE_MAX && each < at + s_kNextWithin && each < bytes.size(); each++)
     {
-        next = IsAddressAt (bytes, each) ? each : next;
+        next = IsAddressAt (bytes, each, DiskFieldKind::Sixteen) ? each : next;
     }
 
     return next;
@@ -2272,7 +2281,7 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < ioRevolution.size(); at++)
     {
-        size_t  data = FindDataField (ioRevolution, at);
+        size_t  data = FindDataField (ioRevolution, at, DiskFieldKind::Sixteen);
 
         if (data != SIZE_MAX)
         {
@@ -2301,8 +2310,8 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
 
     for (size_t at = 0; at < ioRevolution.size(); at++)
     {
-        size_t  data  = IsAddressAt (ioRevolution, at) ? FindDataField (ioRevolution, at) : SIZE_MAX;
-        size_t  next  = IsAddressAt (ioRevolution, at) ? FindNextField (ioRevolution, at) : SIZE_MAX;
+        size_t  data  = IsAddressAt (ioRevolution, at, DiskFieldKind::Sixteen) ? FindDataField (ioRevolution, at, DiskFieldKind::Sixteen) : SIZE_MAX;
+        size_t  next  = IsAddressAt (ioRevolution, at, DiskFieldKind::Sixteen) ? FindNextField (ioRevolution, at) : SIZE_MAX;
         bool    fixed = next == SIZE_MAX || (data != SIZE_MAX && getProlog (ioRevolution, data) == usual);
 
         for (size_t read = 0; !fixed && read < position.reads.size(); read++)
@@ -2313,7 +2322,7 @@ bool CassoLinkCapture::RepairProlog (const Position & position, std::vector<Byte
             {
                 bool    same      = std::equal (ioRevolution.begin() + (ptrdiff_t) at, ioRevolution.begin() + (ptrdiff_t) (at + s_kMarkerBytes), bytes.begin() + (ptrdiff_t) other,
                                                 [] (Byte mine, Byte theirs) { return (mine | 0x80) == (theirs | 0x80); });
-                size_t  theirs    = same ? FindDataField (bytes, other) : SIZE_MAX;
+                size_t  theirs    = same ? FindDataField (bytes, other, DiskFieldKind::Sixteen) : SIZE_MAX;
                 size_t  theirNext = same ? FindNextField (bytes, other) : SIZE_MAX;
 
                 if (theirs == SIZE_MAX || theirNext == SIZE_MAX || getProlog (bytes, theirs) != usual || (mustDecode && !decodes (bytes, theirs)))

@@ -1,4 +1,5 @@
 #include "Pch.h"
+#include "Config/DiskSettings.h"
 #include "Core/MachineConfig.h"
 #include "Machines/MachineDefinitions.h"
 #include "Core/TextEncoding.h"
@@ -83,6 +84,28 @@ public:
         AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
                          TextEncoding::NarrowToWide (error).c_str());
         Assert::IsTrue (config.noSlotClock);
+    }
+
+
+
+    TEST_METHOD (Load_MemoryExpansionKB_DefaultsToNone)
+    {
+        std::string            json  = MinimalJson();
+        MachineConfig          config;
+        std::string            error;
+        std::vector<fs::path>  paths = { "/mock" };
+
+
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (0, config.memoryExpansionKB);
+
+        json.insert (json.find ('{') + 1, "\"memoryExpansionKB\": 512,");
+
+        AssertSucceeded (MachineConfigLoader::Load (json, "Apple2Plus", paths, MockResolveAll, config, error),
+                         TextEncoding::NarrowToWide (error).c_str());
+        Assert::AreEqual (512, config.memoryExpansionKB);
     }
 
 
@@ -869,6 +892,37 @@ public:
         Assert::AreEqual (0, config.AttachedDiskIiDriveCount(),
             L"A card the user turned off in Settings > Hardware is not "
             L"present, so neither are its drives.");
+    }
+
+
+    //  Slot 6's saved disks have the keys they had before a machine could have
+    //  two Disk II cards.
+    TEST_METHOD (GetDiskPathKey_HasTheSlotForASecondCard)
+    {
+        Assert::AreEqual (std::string ("disk1Path"),      DiskSettings::GetDiskPathKey (6, 0));
+        Assert::AreEqual (std::string ("disk2Path"),      DiskSettings::GetDiskPathKey (6, 1));
+        Assert::AreEqual (std::string ("slot5Disk1Path"), DiskSettings::GetDiskPathKey (5, 0));
+        Assert::AreEqual (std::string ("slot5Disk2Path"), DiskSettings::GetDiskPathKey (5, 1));
+    }
+
+
+    //  The second drive that Settings connects is the main card's.
+    TEST_METHOD (TwoDiskIiCards_TheMainCardsDrivesAreCountedAndConnected)
+    {
+        MachineConfig  config;
+        SlotConfig     slot;
+
+        slot.device = "disk-ii";
+        slot.slot   = 5;
+        config.slots.push_back (slot);
+        slot.slot   = 6;
+        config.slots.push_back (slot);
+
+        Assert::AreEqual (2, config.AttachedDiskIiDriveCount());
+
+        Assert::IsTrue   (config.SetDiskIiPortAttached (1, false));
+        Assert::AreEqual (1, config.AttachedDiskIiDriveCount());
+        Assert::IsTrue   (config.IsDiskDriveAttached (5, 1), L"slot 5's drive 2");
     }
 
 

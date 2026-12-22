@@ -1089,17 +1089,17 @@ namespace HarteTests
         //  Nothing else needs updating: scripts/GenerateHarteTests.py reads
         //  that table out of Cpu.cpp rather than keeping its own copy.
         //
-        //  Nothing in this list is exempted from any comparison. The
-        //  unstable opcodes -- ANE, LXA, SHA, SHX, SHY, TAS -- whose results
-        //  on real silicon depend on the part and the bus, are not
-        //  implemented at all, so the question of whose model to believe
-        //  never arises here.
+        //  Nothing in this list is exempted from any comparison. For the
+        //  unstable opcodes -- ANE, LXA, SHA, SHX, SHY, TAS -- the vectors are
+        //  one model of behavior that varies on real silicon, and Casso
+        //  follows that model. See docs/testing.md.
         //
         ////////////////////////////////////////////////////////////////////////////////
 
         TEST_METHOD (Opcode_03_SLO_IndX)  { RunOpcodeTest (0x03); }
         TEST_METHOD (Opcode_04_DOP_ZP)    { RunOpcodeTest (0x04); }
         TEST_METHOD (Opcode_07_SLO_ZP)    { RunOpcodeTest (0x07); }
+        TEST_METHOD (Opcode_0B_ANC_Imm)   { RunOpcodeTest (0x0B); }
         TEST_METHOD (Opcode_0C_TOP_Abs)   { RunOpcodeTest (0x0C); }
         TEST_METHOD (Opcode_0F_SLO_Abs)   { RunOpcodeTest (0x0F); }
         TEST_METHOD (Opcode_13_SLO_IndY)  { RunOpcodeTest (0x13); }
@@ -1111,6 +1111,7 @@ namespace HarteTests
         TEST_METHOD (Opcode_1F_SLO_AbsX)  { RunOpcodeTest (0x1F); }
         TEST_METHOD (Opcode_23_RLA_IndX)  { RunOpcodeTest (0x23); }
         TEST_METHOD (Opcode_27_RLA_ZP)    { RunOpcodeTest (0x27); }
+        TEST_METHOD (Opcode_2B_ANC_Imm)   { RunOpcodeTest (0x2B); }
         TEST_METHOD (Opcode_2F_RLA_Abs)   { RunOpcodeTest (0x2F); }
         TEST_METHOD (Opcode_33_RLA_IndY)  { RunOpcodeTest (0x33); }
         TEST_METHOD (Opcode_34_DOP_ZPX)   { RunOpcodeTest (0x34); }
@@ -1122,6 +1123,7 @@ namespace HarteTests
         TEST_METHOD (Opcode_43_SRE_IndX)  { RunOpcodeTest (0x43); }
         TEST_METHOD (Opcode_44_DOP_ZP)    { RunOpcodeTest (0x44); }
         TEST_METHOD (Opcode_47_SRE_ZP)    { RunOpcodeTest (0x47); }
+        TEST_METHOD (Opcode_4B_ALR_Imm)   { RunOpcodeTest (0x4B); }
         TEST_METHOD (Opcode_4F_SRE_Abs)   { RunOpcodeTest (0x4F); }
         TEST_METHOD (Opcode_53_SRE_IndY)  { RunOpcodeTest (0x53); }
         TEST_METHOD (Opcode_54_DOP_ZPX)   { RunOpcodeTest (0x54); }
@@ -1133,6 +1135,7 @@ namespace HarteTests
         TEST_METHOD (Opcode_63_RRA_IndX)  { RunOpcodeTest (0x63); }
         TEST_METHOD (Opcode_64_DOP_ZP)    { RunOpcodeTest (0x64); }
         TEST_METHOD (Opcode_67_RRA_ZP)    { RunOpcodeTest (0x67); }
+        TEST_METHOD (Opcode_6B_ARR_Imm)   { RunOpcodeTest (0x6B); }
         TEST_METHOD (Opcode_6F_RRA_Abs)   { RunOpcodeTest (0x6F); }
         TEST_METHOD (Opcode_73_RRA_IndY)  { RunOpcodeTest (0x73); }
         TEST_METHOD (Opcode_74_DOP_ZPX)   { RunOpcodeTest (0x74); }
@@ -1146,17 +1149,26 @@ namespace HarteTests
         TEST_METHOD (Opcode_83_SAX_IndX)  { RunOpcodeTest (0x83); }
         TEST_METHOD (Opcode_87_SAX_ZP)    { RunOpcodeTest (0x87); }
         TEST_METHOD (Opcode_89_DOP_Imm)   { RunOpcodeTest (0x89); }
+        TEST_METHOD (Opcode_8B_ANE_Imm)   { RunOpcodeTest (0x8B); }
         TEST_METHOD (Opcode_8F_SAX_Abs)   { RunOpcodeTest (0x8F); }
+        TEST_METHOD (Opcode_93_SHA_IndY)  { RunOpcodeTest (0x93); }
         TEST_METHOD (Opcode_97_SAX_ZPY)   { RunOpcodeTest (0x97); }
+        TEST_METHOD (Opcode_9B_TAS_AbsY)  { RunOpcodeTest (0x9B); }
+        TEST_METHOD (Opcode_9C_SHY_AbsX)  { RunOpcodeTest (0x9C); }
+        TEST_METHOD (Opcode_9E_SHX_AbsY)  { RunOpcodeTest (0x9E); }
+        TEST_METHOD (Opcode_9F_SHA_AbsY)  { RunOpcodeTest (0x9F); }
         TEST_METHOD (Opcode_A3_LAX_IndX)  { RunOpcodeTest (0xA3); }
         TEST_METHOD (Opcode_A7_LAX_ZP)    { RunOpcodeTest (0xA7); }
+        TEST_METHOD (Opcode_AB_LXA_Imm)   { RunOpcodeTest (0xAB); }
         TEST_METHOD (Opcode_AF_LAX_Abs)   { RunOpcodeTest (0xAF); }
         TEST_METHOD (Opcode_B3_LAX_IndY)  { RunOpcodeTest (0xB3); }
         TEST_METHOD (Opcode_B7_LAX_ZPY)   { RunOpcodeTest (0xB7); }
+        TEST_METHOD (Opcode_BB_LAS_AbsY)  { RunOpcodeTest (0xBB); }
         TEST_METHOD (Opcode_BF_LAX_AbsY)  { RunOpcodeTest (0xBF); }
         TEST_METHOD (Opcode_C2_DOP_Imm)   { RunOpcodeTest (0xC2); }
         TEST_METHOD (Opcode_C3_DCP_IndX)  { RunOpcodeTest (0xC3); }
         TEST_METHOD (Opcode_C7_DCP_ZP)    { RunOpcodeTest (0xC7); }
+        TEST_METHOD (Opcode_CB_SBX_Imm)   { RunOpcodeTest (0xCB); }
         TEST_METHOD (Opcode_CF_DCP_Abs)   { RunOpcodeTest (0xCF); }
         TEST_METHOD (Opcode_D3_DCP_IndY)  { RunOpcodeTest (0xD3); }
         TEST_METHOD (Opcode_D4_DOP_ZPX)   { RunOpcodeTest (0xD4); }
@@ -1168,6 +1180,7 @@ namespace HarteTests
         TEST_METHOD (Opcode_E2_DOP_Imm)   { RunOpcodeTest (0xE2); }
         TEST_METHOD (Opcode_E3_ISC_IndX)  { RunOpcodeTest (0xE3); }
         TEST_METHOD (Opcode_E7_ISC_ZP)    { RunOpcodeTest (0xE7); }
+        TEST_METHOD (Opcode_EB_SBC_Imm)   { RunOpcodeTest (0xEB); }
         TEST_METHOD (Opcode_EF_ISC_Abs)   { RunOpcodeTest (0xEF); }
         TEST_METHOD (Opcode_F3_ISC_IndY)  { RunOpcodeTest (0xF3); }
         TEST_METHOD (Opcode_F4_DOP_ZPX)   { RunOpcodeTest (0xF4); }

@@ -125,6 +125,7 @@ private:
     bool                 IsDiskIiSelected       () const;
     bool                 IsSerialSelected       () const;
     bool                 IsNetworkSelected      () const;
+    bool                 IsMemorySelected       () const;
     void                 RebuildList            ();
     void                 RebuildDetail          ();
     void                 ApplyCard              (const std::string & device);
@@ -133,6 +134,7 @@ private:
     RECT                 GetRowRect             (int row) const;
     RECT                 GetRowLabelRect        (int row) const;
     void                 BuildChoices           (int slot, std::vector<SlotCardChoice> & outChoices, int & outIndex, bool & outLocked) const;
+    void                 DisableSecondCards     (int slot, std::vector<SlotCardChoice> & choices) const;
     void                 PlaceAdviceTips        (IDxuiTextRenderer & text);
     void                 MeasureColumns         ();
     int                  MeasureTextPx          (const std::wstring & str) const;

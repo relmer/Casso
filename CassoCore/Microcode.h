@@ -79,6 +79,17 @@ public:
         ShiftRightAndXor,          // SRE = LSR mem + EOR
         RotateRightAndAdd,         // RRA = ROR mem + ADC
         IncrementAndSubtract,      // ISC = INC mem + SBC
+        AndToCarry,                // ANC = AND + N into C
+        AndAndShiftRight,          // ALR = AND + LSR A
+        AndAndRotateRight,         // ARR = AND + ROR A; C and V from the adder
+        SubtractFromAAndX,         // SBX = X = (A & X) - operand
+        AndWithStackPointer,       // LAS = A = X = SP = mem & SP
+        AndXWithUnstableA,         // ANE = A = (A | constant) & X & operand
+        LoadAXWithUnstableA,       // LXA = A = X = (A | constant) & operand
+        StoreAXAndHighByte,        // SHA = store A & X & (high byte + 1)
+        StoreXAndHighByte,         // SHX = store X & (high byte + 1)
+        StoreYAndHighByte,         // SHY = store Y & (high byte + 1)
+        SetSpAndStore,             // TAS = SP = A & X; store SP & (high byte + 1)
 
         // 65C02 (CMOS) additions. Never referenced by the NMOS instruction
         // table, so NMOS dispatch is unaffected.
