@@ -187,33 +187,46 @@ public:
     }
 
 
-    //  BLOCK $FFFFFF IS THE IDENTIFICATION BLOCK: the name and the capacity.
+    //  BLOCK $FFFFFF IS THE IDENTIFICATION BLOCK: the name, and the size of
+    //  the 5 MB and the 10 MB drive. Apple's universal .PROFILE driver for
+    //  SOS skips the four status bytes and 19 bytes of the block, and then
+    //  reads the size's middle and low bytes.
     TEST_METHOD (IdentificationBlock)
     {
-        FakeDiskFileIo     io;
-        ProFileDrive       drive (5, 19456);
-        std::vector<Byte>  block;
+        constexpr size_t    kStatusBytes = 4;
+        constexpr size_t    kNameBytes   = 7;
+        constexpr size_t    kSizeAt      = 18;
+        constexpr uint32_t  kSizes[]     = { 9728, 19456 };
 
 
 
-        Attach (io, drive);
-
-        Handshake (drive);
-        SendCommand (drive, 0, 0xFFFFFF);
-        Handshake (drive);
-
-        for (int i = 0; i < 4; i++)
+        for (uint32_t size : kSizes)
         {
-            drive.ReadData();
-        }
+            FakeDiskFileIo     io;
+            ProFileDrive       drive (5, size);
+            std::vector<Byte>  block;
 
-        for (size_t i = 0; i < kBlock; i++)
-        {
-            block.push_back (drive.ReadData());
-        }
 
-        Assert::AreEqual (std::string ("PROFILE"), std::string (block.begin(), block.begin() + 7));
-        Assert::AreEqual ((uint32_t) 19456, ((uint32_t) block[18] << 16) | ((uint32_t) block[19] << 8) | block[20]);
+
+            Attach (io, drive);
+
+            Handshake (drive);
+            SendCommand (drive, 0, 0xFFFFFF);
+            Handshake (drive);
+
+            for (size_t i = 0; i < kStatusBytes; i++)
+            {
+                Assert::AreEqual ((Byte) 0, drive.ReadData(), L"status is zero for success");
+            }
+
+            for (size_t i = 0; i < kBlock; i++)
+            {
+                block.push_back (drive.ReadData());
+            }
+
+            Assert::AreEqual (std::string ("PROFILE"), std::string (block.begin(), block.begin() + kNameBytes));
+            Assert::AreEqual (size, ((uint32_t) block[kSizeAt] << 16) | ((uint32_t) block[kSizeAt + 1] << 8) | block[kSizeAt + 2]);
+        }
     }
 
 
