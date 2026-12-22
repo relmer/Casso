@@ -52,10 +52,11 @@ public:
     static constexpr const char *  kHostFile   = "C:\\build\\prog.bin";
     static constexpr const char *  kPlacedName = "PROG";
 
-    //  The path GuestSession mounts its disk under, and the two builds of
-    //  the program the shared-image tests use.
-    static constexpr const char    *  kSharedPath     = "gate.dsk";
-    static constexpr const wchar_t *  kSharedPathWide = L"gate.dsk";
+    //  The full path the shared image is mounted under, as Casso mounts a
+    //  command-line disk, and the two builds of the program the shared-image
+    //  tests use.
+    static constexpr const char    *  kSharedPath     = "C:\\work\\gate.dsk";
+    static constexpr const wchar_t *  kSharedPathWide = L"C:\\work\\gate.dsk";
     static constexpr Byte             kFirstSeed      = 0x21;
     static constexpr Byte             kSecondSeed     = 0x5C;
     static constexpr time_t           kPreservedTime  = 1'000'000'000;
@@ -330,7 +331,10 @@ public:
             io.files[kHostFile]    = MakePayload (kSecondSeed);
             io.stamps[kHostFile]   = FileStamp { kPayloadBytes, 100 };
 
+            //  GuestSession mounts a bare file name, so the disk is mounted
+            //  again under its full path.
             GuestSession::BootToPrompt (machine, bytes);
+            AssertSucceeded (store.MountFromBytes (kSlot, kDrive, kSharedPath, DiskFormat::Dsk, bytes));
 
             store.SetFileIo          (&io);
             store.SetClock           ([this] () { return nowMs; });
