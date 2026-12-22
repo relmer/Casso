@@ -1847,6 +1847,10 @@ and the filters are saved with the log's settings.
 
 ### Disk II
 
+A machine with two Disk II cards has a panel for each, and the second card's
+title has its slot, as in "Disk II, slot 5" (`PANEL disk-5`). A second
+Mockingboard's panel is the same (`PANEL mockingboard-5`).
+
 The Disk II panel's bar chooses the drives it draws: **D1**, **D2** or
 **Both**, the default, which is saved with the debugger's settings. With both,
 each drive is drawn side by side where the pane is wide enough and one over

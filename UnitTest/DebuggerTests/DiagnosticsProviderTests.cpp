@@ -1206,6 +1206,53 @@ namespace DebuggerTests
         }
 
 
+        //  A second Disk II and a second Mockingboard each have a panel, with
+        //  their slot in its id and title and in its pane's title.
+        TEST_METHOD (ASecondCardHasItsPanelWithItsSlot)
+        {
+            TestMachine  machine ("Apple2e", TestMachine::Slots::AsShipped, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  disk;
+                SlotConfig  sound;
+
+
+
+                disk.slot    = 5;
+                disk.device  = kpszDiskIiDevice;
+                sound.slot   = 2;
+                sound.device = "mockingboard";
+
+                std::erase_if (config.slots, [] (const SlotConfig & slot) { return slot.slot == 5 || slot.slot == 2; });
+                config.slots.push_back (disk);
+                config.slots.push_back (sound);
+            });
+
+
+
+            for (const auto & [id, title] : { std::pair { "disk", "Disk II" },               std::pair { "disk-5", "Disk II, slot 5" },
+                                              std::pair { "mockingboard", "Mockingboard" },  std::pair { "mockingboard-2", "Mockingboard, slot 2" } })
+            {
+                const IDiagnosticsProvider  * provider = FindProvider (machine, id);
+                std::wstring                  wide     = TextEncoding::NarrowToWide (id);
+
+
+
+                Assert::IsNotNull (provider, wide.c_str());
+                Assert::AreEqual  (std::string (title), provider->GetDiagnosticsTitle());
+
+                for (const DebuggerLayout::DiagnosticsPanel & panel : DebuggerLayout::GetDiagnosticsPanels())
+                {
+                    if (std::string (panel.id) == id)
+                    {
+                        Assert::AreEqual (TextEncoding::NarrowToWide (title), std::wstring (panel.title));
+                    }
+                }
+            }
+
+            AssertEachHasAPane (machine, "Apple2e with second cards");
+        }
+
+
         static void AssertEachHasAPane (const MachineHost & machine, const char * name)
         {
             for (const std::string & panel : GetIds (machine))

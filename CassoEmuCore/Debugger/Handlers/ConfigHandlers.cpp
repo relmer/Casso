@@ -1178,7 +1178,7 @@ void ConfigHandlers::Output (DebugSession & session, const DebugCommand & comman
 
 void ConfigHandlers::ListPanels (DebugSession & session, Reply & reply)
 {
-    constexpr int                              kIdWidth  = 14;
+    constexpr int                              kIdWidth  = 16;
     std::vector<const IDiagnosticsProvider *>  providers = session.GetTarget().GetDiagnosticsProviders();
     MessageData                                message;
 
