@@ -69,15 +69,15 @@ std::string AppleWinFormatter::FormatStop (const StopEvent & stop)
 //  a write replaced when it is known, and the instruction that did it. A
 //  before-mode stop has no value yet. A read before written says so, with
 //  the value read. A disk stop is its report, and any other stop with a disk
-//  report has the report's lines after its own. Any other stop is its reason
-//  and PC.
+//  report has the report's lines after it. An unstable opcode's stop has the
+//  mnemonic. Any other stop is its reason and PC.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
 {
     static constexpr const char * kReasons[] = { "Breakpoint", "Data breakpoint", "Step", "Stopped", "Budget", "Pause", "BRK", "Invalid opcode", "Reset", "Disk breakpoint",
-                                                 "BASIC step", "BASIC error" };
+                                                 "BASIC step", "BASIC error", "Unstable opcode" };
     std::string                   text;
 
 
@@ -140,6 +140,11 @@ std::string AppleWinFormatter::DescribeStop (const StopEvent & stop)
     }
 
     text = std::format ("{} at ${:04X}", kReasons[(int) stop.reason], stop.pc);
+
+    if (stop.reason == StopReason::UnstableOpcode)
+    {
+        text = std::format ("{}: {} at ${:04X}", kReasons[(int) stop.reason], stop.mnemonic, stop.pc);
+    }
 
     if (stop.breakpointId.has_value())
     {

@@ -224,7 +224,8 @@ public:
 
     //  The tip of the New drop-down's Source line row while no debug file is
     //  loaded, when the row is disabled.
-    static constexpr const wchar_t *  s_kNoSourceTip = L"Load a debug file to set a breakpoint on a source line";
+    static constexpr const wchar_t *  s_kNoSourceTip   = L"Load a debug file to set a breakpoint on a source line";
+    static constexpr const wchar_t *  s_kNoUnstableTip = L"Only an NMOS 6502 has unstable opcodes";
 
     //  The condition's info tip text for a type, and the type's heading with
     //  its article: "A memory", "An execution".

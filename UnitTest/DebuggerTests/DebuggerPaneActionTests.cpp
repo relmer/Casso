@@ -140,10 +140,11 @@ public:
 
         const Case  cases[] =
         {
-            { Type::UnwrittenRead, "",          "",   "BRKUNINIT ON"  },
-            { Type::VideoLine,     "64:6B",     "",   "BPV 64:6B"     },
-            { Type::Beam,          "64",        "20", "BPBEAM 64 20"  },
-            { Type::Beam,          "vbl",       "",   "BPBEAM VBL"    },
+            { Type::UnwrittenRead,  "",         "",   "BRKUNINIT ON"   },
+            { Type::UnstableOpcode, "",         "",   "BRKUNSTABLE ON" },
+            { Type::VideoLine,      "64:6B",    "",   "BPV 64:6B"      },
+            { Type::Beam,           "64",       "20", "BPBEAM 64 20"   },
+            { Type::Beam,           "vbl",      "",   "BPBEAM VBL"     },
         };
 
 
@@ -363,6 +364,42 @@ public:
         }
 
         Assert::AreEqual ((size_t) 1, rig.view.Build (rig.controller.GetSession()).breakpoints.size(), L"an OFF form left its row");
+    }
+
+
+
+    //  The unstable opcode stop is a row while it is on, with no fields to
+    //  edit, and the snapshot has whether the CPU has such opcodes.
+    TEST_METHOD (TheUnstableOpcodeStopIsARowOfThePane)
+    {
+        using Type = BreakpointDefinition::Type;
+
+        ControllerRig                    rig;
+        ControllerRig                    cmos ("Apple2eEnhanced");
+        CommandMode                      aw       = CommandMode::AppleWin;
+        DebuggerViewSnapshot             snapshot;
+        BreakpointColumns::Cells         cells;
+        BreakpointDialog::VisibleFields  shown    = BreakpointDialog::GetVisibleFields (Type::UnstableOpcode);
+
+
+
+        rig.view.GetCommands().ExecuteAction (rig.controller.GetSession(), BreakpointActions::GetDefineBreakpoint (BreakpointDefinition::MakeSwitch (Type::UnstableOpcode, true), aw));
+
+        snapshot = rig.view.Build (rig.controller.GetSession());
+        Assert::AreEqual ((size_t) 1, snapshot.breakpoints.size());
+        Assert::AreEqual (-1, snapshot.breakpoints[0].id);
+        Assert::IsTrue   (BreakpointDialog::GetType (snapshot.breakpoints[0].info) == Type::UnstableOpcode);
+        Assert::IsTrue   (snapshot.hasUnstableOpcodes);
+        Assert::IsFalse  (cmos.view.Build (cmos.controller.GetSession()).hasUnstableOpcodes);
+
+        cells = BreakpointColumns::GetCells (snapshot, snapshot.breakpoints[0]);
+        Assert::AreEqual (std::string ("Unstable opcodes"), cells[(size_t) BreakpointColumns::Column::Name]);
+        Assert::AreEqual (std::string ("Opcode"),           cells[(size_t) BreakpointColumns::Column::Kind]);
+        Assert::AreEqual (std::string ("Unstable"),         cells[(size_t) BreakpointColumns::Column::Trigger]);
+        Assert::IsFalse  (shown.condition || shown.log || shown.address || shown.value);
+
+        rig.view.GetCommands().ExecuteAction (rig.controller.GetSession(), BreakpointActions::GetDefineBreakpoint (BreakpointDefinition::MakeSwitch (Type::UnstableOpcode, false), aw));
+        Assert::IsTrue   (rig.view.Build (rig.controller.GetSession()).breakpoints.empty());
     }
 
 

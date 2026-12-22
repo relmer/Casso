@@ -79,6 +79,7 @@ AppleWin commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CL flag                   Clear a flag: C, Z, I, D, B, R, V or N
     CLB, RB                   Clear the break flag
@@ -428,6 +429,7 @@ Casso commands:
     /BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     /BRKUNINIT [ON|OFF]       Stop on a read of RAM nothing has written since power-on
+    /BRKUNSTABLE [ON|OFF]     Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     /CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found
@@ -719,6 +721,7 @@ Casso commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found
@@ -972,6 +975,7 @@ Casso commands:
     !BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     !BRKUNINIT [ON|OFF]       Stop on a read of RAM nothing has written since power-on
+    !BRKUNSTABLE [ON|OFF]     Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     !CL flag                  Clear a flag: C, Z, I, D, B, R, V or N
     !CLB, !RB                 Clear the break flag
@@ -1216,6 +1220,7 @@ Casso commands:
     BRKOP [opcode | mnemonic ...] [IF expr]
                               Stop on an opcode or every opcode of a mnemonic, or list them
     BRKUNINIT [ON|OFF]        Stop on a read of RAM nothing has written since power-on
+    BRKUNSTABLE [ON|OFF]      Stop before an opcode whose result varies between 6502 chips
   Registers and flags
     CALLS [MODE [RECORDED|WALK|HYBRID]]
                               Show the call stack, or choose how it is found

@@ -44,6 +44,7 @@ bool BreakpointHandlers::TryExecute (DebugSession & session, const DebugCommand 
     case DebugVerb::BreakOnOpcode:              BrkHandlers::SetOpcode         (session, command, reply);                         return true;
     case DebugVerb::BreakOnInterrupt:           BrkHandlers::SetInterrupt      (session, command, reply);                         return true;
     case DebugVerb::BreakOnUnwrittenRead:       BrkHandlers::SetUnwritten      (session, command, reply);                         return true;
+    case DebugVerb::BreakOnUnstableOpcode:      BrkHandlers::SetUnstable       (session, command, reply);                         return true;
     case DebugVerb::SetDiskBreakpoint:          SetDisk                        (session, command, reply);                         return true;
     case DebugVerb::ClearBreakpoint:            Clear                          (session, command, reply);                         return true;
     case DebugVerb::DisableBreakpoint:          Enable                         (session, command, false, reply);                  return true;
@@ -1464,7 +1465,7 @@ void BreakpointHandlers::Save (DebugSession & session, const DebugCommand & comm
 //
 //  A clear line, one definition per entry in id order, then name, message,
 //  group, disable and flag lines by the sequential ids the replay produces,
-//  and BRKUNINIT when it is on.
+//  and BRKUNINIT and BRKUNSTABLE when they are on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1517,6 +1518,11 @@ std::string BreakpointHandlers::MakeScript (DebugSession & session)
     if (session.GetStops().HasUnwrittenBreak())
     {
         script += "BRKUNINIT ON\n";
+    }
+
+    if (session.GetStops().HasUnstableBreak())
+    {
+        script += "BRKUNSTABLE ON\n";
     }
 
     return script;

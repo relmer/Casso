@@ -163,7 +163,8 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
     snapshot.beam = DebuggerViewSnapshot::BeamState { video.scanline, video.cycleInLine };
 
     BreakpointHandlers::ListAll (session, breakpoints);
-    snapshot.nextBreakpointId = session.GetNextId();
+    snapshot.nextBreakpointId   = session.GetNextId();
+    snapshot.hasUnstableOpcodes = session.GetStops().HasUnstableOpcodes();
 
     //  An RWTS or driver breakpoint is listed at the routine it resolved to.
     for (const BreakpointInfo & info : breakpoints.breakpoints)
@@ -917,8 +918,9 @@ std::vector<std::string> DebuggerViewState::DescribeSymbolSources (const SymbolT
 //  DebuggerViewState::AddSessionStops
 //
 //  The session's own stops after the table's breakpoints: a read before
-//  written, which counts only once the heat map is tracking writes, a video
-//  scanline range, and a beam position, each with no id.
+//  written, which counts only once the heat map is tracking writes, the
+//  unstable opcodes, a video scanline range, and a beam position, each with
+//  no id.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -937,6 +939,12 @@ void DebuggerViewState::AddSessionStops (DebugSession & session, DebuggerViewSna
     {
         info.kind       = BreakpointKind::UnwrittenRead;
         info.isTracking = session.GetTarget().GetUnwrittenStatus().isTracking;
+        snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
+    }
+
+    if (session.GetStops().HasUnstableBreak())
+    {
+        info.kind = BreakpointKind::UnstableOpcode;
         snapshot.breakpoints.push_back ({ -1, 0, std::string(), true, info });
     }
 

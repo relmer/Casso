@@ -652,6 +652,19 @@ are on. The length is the one the CPU executes:
 - **65C02**: every opcode is defined, and the undocumented ones are `NOP`s: 32
   one-byte, eleven two-byte and three three-byte (`$5C`, `$DC`, `$FC`).
 
+`BRKUNSTABLE ON` stops before the undocumented opcodes whose result varies
+between 6502 chips, or with what the bus did before them: `ANE` (`$8B`), `LXA`
+(`$AB`), `SHA` (`$93`, `$9F`), `SHX` (`$9E`), `SHY` (`$9C`) and `TAS` (`$9B`).
+A program that uses one can run on some Apple IIs and fail on others. The stop
+is reported with the mnemonic and the address, as "Unstable opcode: SHX at
+$0300", and with no breakpoint's id; a breakpoint at the same instruction is
+reported instead. The stable undocumented opcodes, such as `LAX` and `SBX`,
+run on. `BRKUNSTABLE OFF` turns it off, and `BRKUNSTABLE` alone reports the
+setting, which is off by default. A reverse run stops on it too. A 65C02 has no
+unstable opcodes, so `BRKUNSTABLE ON` is an error on a machine with one.
+`BPC *` clears it with the breakpoints, `BPSAVE` writes it, the debug project
+saves it, and opening another machine or loading a machine state turns it off.
+
 `BRKINT ON` stops on an interrupt.
 
 ### Beam breakpoints
@@ -867,17 +880,18 @@ server's `breakpoint_messages` tool lists them with `BPLOGS`.
 ### The Breakpoints pane
 
 The Breakpoints pane's **New** drop-down lists Execution's types (Address,
-Source line, Condition, Opcode, BRK, BRK on interrupt) and the Memory, BASIC and Hardware
-submenus. **Delete all** opens a confirmation with Delete and Cancel first. A
+Source line, Condition, Opcode, BRK, BRK on interrupt, Unstable opcodes) and
+the Memory, BASIC and Hardware submenus. **Delete all** opens a confirmation with Delete and Cancel first. A
 type with fields opens the breakpoint dialog on it, sized to those fields;
-BRK, BRK on interrupt, Reading uninitialized memory and BASIC errors have none,
-so they are set or cleared at once and checked while on, and **Edit...** on
-the row adds a condition. Every type that is a row of the table takes a
+BRK, BRK on interrupt, Unstable opcodes, Reading uninitialized memory and BASIC
+errors have none, so they are set or cleared at once and checked while on, and
+**Edit...** on the row adds a condition. **Unstable opcodes** is unavailable on
+a machine with a 65C02. Every type that is a row of the table takes a
 condition, and the info tip after the Condition label lists what it can use,
 with examples; the tip stays open while the pointer is over it or its tip, or
 while it has the focus. **Source line** takes a file of the loaded debug file
 and a line number in it, and is offered only while a debug file is loaded.
-Every type has **Log message**, which sets `BPLOG` (see [breakpoint logging](#breakpoint-logging)),
+Every type but Reading uninitialized memory and Unstable opcodes has **Log message**, which sets `BPLOG` (see [breakpoint logging](#breakpoint-logging)),
 and **Don't break**: a hit is counted, and logged when there is a message,
 and the machine runs on. The Breakpoints pane marks such a breakpoint's hit
 count "(don't break)".
@@ -894,10 +908,11 @@ volume in decimal, and the address and data prologues and the 13-sector format
 for the events that read or write a field; the info tips after Disk event and
 Stops at list the events and the positions.
 
-Reading uninitialized memory, a video line and a beam position are rows of the
-pane after the table's breakpoints; unchecking or removing one runs
-`BRKUNINIT OFF`, `BPV OFF` or `BPBEAM OFF`, and a read before written is listed
-as counting from the next power cycle until the heat map tracks writes.
+Reading uninitialized memory, unstable opcodes, a video line and a beam position
+are rows of the pane after the table's breakpoints; unchecking or removing one
+runs `BRKUNINIT OFF`, `BRKUNSTABLE OFF`, `BPV OFF` or `BPBEAM OFF`, and a read
+before written is listed as counting from the next power cycle until the heat
+map tracks writes.
 
 The Kind, Trigger and File headings each have a chevron that opens a menu of
 the column's values, each checked while its breakpoints are listed. Clearing a

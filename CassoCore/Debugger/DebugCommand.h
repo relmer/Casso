@@ -115,6 +115,7 @@ enum class DebugVerb
     BreakOnOpcode,
     BreakOnInterrupt,
     BreakOnUnwrittenRead,
+    BreakOnUnstableOpcode,
     SetDiskBreakpoint,
     SetBasicLineBreakpoint,
     SetBasicVariableBreakpoint,

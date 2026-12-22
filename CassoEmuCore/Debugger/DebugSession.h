@@ -425,6 +425,9 @@ public:
     // reported as a watchpoint hit is, with the address and the instruction.
     void   SetUnwrittenBreak     (bool isOn) { m_parts->stops.SetUnwrittenBreak (isOn); UpdateHookInstalled(); }
 
+    // BRKUNSTABLE: stop before an unstable undocumented opcode of the 6502.
+    void   SetUnstableBreak      (bool isOn) { m_parts->stops.SetUnstableBreak (isOn); UpdateHookInstalled(); }
+
     // DebugHook: the stop conditions consulted before each instruction.
     // None is pending while the debugger is detached, which a run's stop
     // conditions must not pause the machine for.

@@ -61,6 +61,7 @@ enum class BreakpointKind
     UnwrittenRead,      // the session's own stops, listed in the Breakpoints
     VideoLine,          // pane but no entries of the breakpoint table
     Beam,
+    UnstableOpcode,
 };
 
 enum class WatchAccess
@@ -851,6 +852,7 @@ enum class StopReason
     Disk,
     BasicStep,
     BasicError,
+    UnstableOpcode,
 };
 
 
@@ -1019,6 +1021,9 @@ struct StopEvent
     std::optional<WatchHit>  watch;
     uint64_t                 cycles    = 0;
     Cpu6502Registers         registers = {};
+
+    //  The instruction at pc, with the reason UnstableOpcode; empty otherwise.
+    std::string              mnemonic;
 
     //  The source line at pc when a debug file is loaded and a line produced
     //  it: the innermost, when macros nest. An empty file means none.
