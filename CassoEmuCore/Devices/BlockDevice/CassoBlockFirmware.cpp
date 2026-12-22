@@ -142,6 +142,56 @@ void CassoBlockFirmware::Reset()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SaveState
+//
+//  The ports. The firmware page fills them over several instructions before
+//  it starts a command and reads them over several after, so a state taken
+//  between those needs them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoBlockFirmware::SaveState (StateWriter & writer) const
+{
+    writer.WriteByte (m_command);
+    writer.WriteByte (m_unit);
+    writer.WriteWord (m_buffer);
+    writer.WriteWord (m_block);
+    writer.WriteWord (m_return);
+    writer.WriteWord (m_resume);
+    writer.WriteByte (m_error);
+    writer.WriteByte (m_x);
+    writer.WriteByte (m_y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoBlockFirmware::LoadState (StateReader & reader)
+{
+    reader.ReadByte (m_command);
+    reader.ReadByte (m_unit);
+    reader.ReadWord (m_buffer);
+    reader.ReadWord (m_block);
+    reader.ReadWord (m_return);
+    reader.ReadWord (m_resume);
+    reader.ReadByte (m_error);
+    reader.ReadByte (m_x);
+    reader.ReadByte (m_y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Read
 //
 ////////////////////////////////////////////////////////////////////////////////

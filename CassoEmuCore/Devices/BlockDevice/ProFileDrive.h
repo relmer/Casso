@@ -78,6 +78,10 @@ public:
     BlockDeviceMedia        & GetMedia ()       override { return m_media; }
     const BlockDeviceMedia  & GetMedia () const { return m_media; }
 
+    //  The cylinder the head is over, which the next seek's time is counted from.
+    uint32_t  GetCylinder () const             { return m_timing.GetCylinder(); }
+    void      SetCylinder (uint32_t cylinder)  { m_timing.SetCylinder (cylinder); }
+
     void      SetClock             (const uint64_t * clock) { m_clock = clock; }
     uint64_t  GetLastActivityCycle () const { return m_lastActivity.load (std::memory_order_relaxed); }
 

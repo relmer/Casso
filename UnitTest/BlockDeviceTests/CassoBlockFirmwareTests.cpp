@@ -1,6 +1,8 @@
 #include "Pch.h"
 
 #include "Core/MemoryBus.h"
+#include "Core/StateReader.h"
+#include "Core/StateWriter.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/CassoBlockFirmware.h"
@@ -303,6 +305,50 @@ public:
         card.Write (ioBase + CassoBlockFirmware::kBlockHigh,   0);
 
         Assert::AreEqual (CassoBlockFirmware::kErrNone, card.Read (ioBase + CassoBlockFirmware::kRunPort));
+        Assert::AreEqual ((Byte) 9, ram.bytes[kBuffer]);
+    }
+
+
+    //  A STATE TAKEN PARTWAY THROUGH A CALL has the ports the firmware page
+    //  filled so far, and the drive's head where it was: the command runs
+    //  after a load as it would have, and the next seek is as long.
+    TEST_METHOD (ProFileCard_StateHasThePortsAndTheHead)
+    {
+        MemoryBus       bus;
+        Ram             ram;
+        FakeDiskFileIo  io;
+        ProFileCard     saved  (5, bus);
+        ProFileCard   & loaded = saved;
+        StateWriter     writer;
+        Word            ioBase = 0xC0D0;
+
+
+
+        ram.MapInto (bus);
+        AttachImage (io, saved.GetDrive().GetMedia(),  "p.po");
+        Assert::AreEqual (S_OK, saved.UseCassoFirmware());
+
+        saved.Write (ioBase + CassoBlockFirmware::kCommandPort, 1);
+        saved.Write (ioBase + CassoBlockFirmware::kUnitPort,    0x50);
+        saved.Write (ioBase + CassoBlockFirmware::kBufferLow,   0x00);
+        saved.Write (ioBase + CassoBlockFirmware::kBufferHigh,  0x08);
+        saved.Write (ioBase + CassoBlockFirmware::kBlockLow,    9);
+        saved.Write (ioBase + CassoBlockFirmware::kBlockHigh,   0);
+        saved.GetDrive().SetCylinder (7);
+
+        Assert::AreEqual (S_OK, saved.SaveState (writer));
+
+        //  One path attaches to one drive, so the same card loads the state
+        //  after its ports and head have changed.
+        saved.Write (ioBase + CassoBlockFirmware::kBlockLow, 3);
+        saved.Write (ioBase + CassoBlockFirmware::kCommandPort, 0);
+        saved.GetDrive().SetCylinder (0);
+
+        StateReader  reader (writer.GetBytes());
+
+        Assert::AreEqual (S_OK, loaded.LoadState (reader));
+        Assert::AreEqual ((uint32_t) 7, loaded.GetDrive().GetCylinder());
+        Assert::AreEqual (CassoBlockFirmware::kErrNone, loaded.Read (ioBase + CassoBlockFirmware::kRunPort));
         Assert::AreEqual ((Byte) 9, ram.bytes[kBuffer]);
     }
 };

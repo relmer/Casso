@@ -119,8 +119,9 @@ public:
     HRESULT  LoadState      (StateReader & reader) override;
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
-    static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'C', 'S', 'I');
-    static constexpr uint16_t  kStateVersion = 1;
+    static constexpr uint32_t  kStateTag       = IMachineState::MakeTag ('S', 'C', 'S', 'I');
+    static constexpr uint16_t  kStateVersion   = 2;
+    static constexpr uint16_t  kFirstWithHeads = 2;   // each drive's head position and the block firmware's ports
     Byte            GetBankLatch  () const { return m_bankLatch; }
 
 private:
