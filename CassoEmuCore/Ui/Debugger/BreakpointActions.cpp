@@ -296,7 +296,8 @@ std::string BreakpointActions::GetBreakpointEcho (const BreakpointDefinition & d
     case Type::VideoLine:      return definition.isOff ? std::string ("BPV OFF") : "BPV " + definition.address;
     case Type::SourceLine:     return "BP " + definition.file + ":" + definition.address + clause;
     case Type::Disk:
-        return std::format ("BPDISK {}{}{}{}", kDrivePrefixes[std::clamp (definition.drive, 0, 2)],
+        return std::format ("BPDISK {}{}{}{}{}", (definition.slot > 0) ? std::format ("S{} ", definition.slot) : std::string(),
+                            kDrivePrefixes[std::clamp (definition.drive, 0, 2)],
                             words[std::clamp<size_t> ((size_t) (std::max) (definition.event, 0), 0, words.size() - 1)].word,
                             definition.arguments.empty() ? std::string() : " " + definition.arguments, clause);
     case Type::Beam:

@@ -714,7 +714,9 @@ out. It is a Casso command, `/bpdisk` in Monitor mode, `bpdisk` in GSSquared
 mode and `!bpdisk` in WinDbg mode. `D1` or `D2` before the event limits it to
 one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
 cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
-card's drives.
+card's drives. A slot before the drive, `S5` for slot 5, limits the breakpoint
+to that slot's card. The slot must have a Disk II card. The breakpoint
+dialog's **Drive** list has each card's drives.
 
 | Example | Stops |
 |---|---|
@@ -730,6 +732,7 @@ card's drives.
 | `BPDISK MOTOR ON` | when the motor starts (`OFF` when it is switched off, `STOPPED` when it stops a second later) |
 | `BPDISK SELECT` | when the drive selected changes (`EVERY` on each selection) |
 | `BPDISK D2 INSERT`, `BPDISK EJECT` | when a disk goes into drive 2, or out of either |
+| `BPDISK S5 D1 READ 11 0` | the first example, for drive 1 of the Disk II card in slot 5 |
 
 Custom marks follow the event: `ADDR D5 AA ?? DATA D5 AA AD` matches fields with
 those prologues in place of the standard ones, and `SECTORS 13` reads a 5-and-3

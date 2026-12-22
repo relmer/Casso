@@ -45,7 +45,7 @@ AppleWin commands:
     BPC #|*                   Clear a breakpoint, or all of them
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
     BPD #|*                   Disable a breakpoint, or all of them
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition
@@ -394,7 +394,7 @@ Casso commands:
     /BPC #|*                  Clear a breakpoint, or all of them
     /BPCHANGE # flags         Change a breakpoint's flags: E enabled, T temporary, S stops
     /BPD #|*                  Disable a breakpoint, or all of them
-    /BPDISK [D1|D2] event [arguments] [IF expr]
+    /BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     /BPE #|*                  Enable a breakpoint, or all of them
     /BPEDIT # definition      Replace a breakpoint with a new definition
@@ -695,7 +695,7 @@ Casso commands:
     BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition
@@ -950,7 +950,7 @@ Casso commands:
     !BPBEAM line cycle|VBL|OFF
                               Stop when the beam is at a scanline and cycle, or at vertical blank
     !BPCHANGE # flags         Change a breakpoint's flags: E enabled, T temporary, S stops
-    !BPDISK [D1|D2] event [arguments] [IF expr]
+    !BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     !BPEDIT # definition      Replace a breakpoint with a new definition
     !BPGROUP [name #[,#...]|! #[,#...]|cmd name]
@@ -1186,7 +1186,7 @@ Casso commands:
     BPC #|*                   Clear a breakpoint, or all of them
     BPCHANGE # flags          Change a breakpoint's flags: E enabled, T temporary, S stops
     BPD #|*                   Disable a breakpoint, or all of them
-    BPDISK [D1|D2] event [arguments] [IF expr]
+    BPDISK [S<slot>] [D1|D2] event [arguments] [IF expr]
                               Stop on a Disk II event: a sector or field read, a head move, a write, a call, the motor
     BPE #|*                   Enable a breakpoint, or all of them
     BPEDIT # definition       Replace a breakpoint with a new definition

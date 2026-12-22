@@ -97,6 +97,7 @@ private:
     static void                SetValue       (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetBoth        (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                SetDisk        (DebugSession & session, const DebugCommand & command, Reply & reply);
+    static bool                CheckDiskSlot  (DebugSession & session, const std::optional<DiskBreakSpec> & spec, Reply & reply);
     static void                Clear          (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void                Enable         (DebugSession & session, const DebugCommand & command, bool enabled, Reply & reply);
     static void                Edit           (DebugSession & session, const DebugCommand & command, Reply & reply);

@@ -35,6 +35,10 @@ public:
     //  for a bay with no card or for a name that is not a disk value.
     static bool  TryResolve  (const std::string & name, const IDebugTarget & target, int bay, Word & value);
 
+    //  The slot of each Disk II card, the main card's first; empty on a
+    //  machine with none.
+    static std::vector<int>  GetCardSlots (const IDebugTarget & target);
+
 private:
     struct AddressField
     {

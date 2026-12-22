@@ -12,8 +12,9 @@
 //  Disk breakpoint types
 //
 //  What BPDISK was given, parsed in CassoCore so every mode's parser builds
-//  the same value. A breakpoint does not have a slot: without a drive it is
-//  for every Disk II card, and a drive is the main card's.
+//  the same value. A slot limits a breakpoint to that slot's Disk II card.
+//  Without one, a breakpoint is for every card, and one with a drive for the
+//  main card's drive.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -97,6 +98,7 @@ struct DiskBreakSpec
     static constexpr int  kMaxQuarterTrack = 139;
 
     DiskEvent                       event          = DiskEvent::SectorRead;
+    std::optional<int>              slot;                                   // the card's slot, 1 to 7
     DiskDriveFilter                 drive          = DiskDriveFilter::Either;
     std::optional<Byte>             track;
     std::optional<Byte>             sector;

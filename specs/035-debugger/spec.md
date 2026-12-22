@@ -2821,10 +2821,10 @@ either again.
   section (FR-122, FR-123), beside `BPBEAM`, Casso's stop on a beam position,
   and setting one MUST print the line FR-129 requires.
 - **FR-143**: A disk breakpoint MAY be limited to one drive (`D1`, `D2`);
-  without one it stops for either drive. It acts on the machine's Disk II
-  controller: Casso builds one per machine, and `BPDISK` takes no slot, which
-  a machine with a second controller would need first. The report gives the
-  controller's slot. On a machine with no Disk II controller, `BPDISK` MUST be
+  without one it stops for either drive. It MAY be limited to one Disk II card
+  by its slot (`S1` to `S7`, before the drive); without a slot it acts on
+  every card, and a drive is the main card's. A slot with no Disk II card MUST
+  be an error. The report has the card's slot. On a machine with no Disk II controller, `BPDISK` MUST be
   an error.
 - **FR-144**: A disk breakpoint MUST recognize fields in the nibbles the CPU
   received from the drive: a 16-sector address field after D5 AA 96 and a
@@ -4928,12 +4928,10 @@ over the debug channel moved into 035 (User Story 26).
   either satisfies the requirement if nothing outside the content panes changes
   size.
 
-- **One Disk II controller per machine**: the machine builder keeps the first
-  Disk II controller it finds, and slot 6 is assumed in several places, so a
-  disk breakpoint acts on that controller (slot 6 on every shipped machine,
-  the //c's built-in drive included) and `BPDISK` takes no slot. Reaching a
-  second controller would need the builder to keep more than one, which no
-  shipped machine has; a slot option comes with that machine.
+- **The main Disk II card**: every shipped machine has one Disk II
+  controller, in slot 6 (the //c's built-in drive included). A machine can
+  have a second card. A disk breakpoint's drive without a slot is the main
+  card's, and `S<slot>` selects a card.
 - **Where RWTS and the ProDOS driver find their requests**: DOS 3.3 calls
   RWTS with the IOB's address in Y (low) and A (high); the IOB holds the slot
   times 16 at +1, the drive at +2, the volume at +3, the track at +4, the

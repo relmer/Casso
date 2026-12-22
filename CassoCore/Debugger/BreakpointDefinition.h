@@ -11,7 +11,7 @@
 //  A breakpoint as the debugger window's controls define it: its type, and
 //  the text the user typed into each field that type has. A disk
 //  breakpoint's event is an index into DiskBreakSpecText::GetEventWords and
-//  its drive is 0 for either. `isOff` turns off a type that is a switch:
+//  its drive is 0 for either, and its slot is 0 when none is given. `isOff` turns off a type that is a switch:
 //  BRK, an interrupt, a BASIC error, an unwritten read, an unstable opcode,
 //  a video line or a beam position.
 //
@@ -35,6 +35,7 @@ struct BreakpointDefinition
     int          drive    = 0;
     std::string  arguments;
     std::string  file;
+    int          slot     = 0;
 
     static BreakpointDefinition  MakeExecute (const std::string & address);
     static BreakpointDefinition  MakeSwitch  (Type type, bool isOn);

@@ -386,10 +386,9 @@ struct DebuggerViewSnapshot
     std::vector<BreakpointLine>           breakpoints;
     int                                   nextBreakpointId = 0;   // the id the next breakpoint set takes
 
-    //  The Disk II controller's slot, which a disk breakpoint's Data column
-    //  has; absent on a machine with none.
-    std::optional<int>                    diskSlot;
-    bool                                  hasSecondDiskCard = false;
+    //  The Disk II cards' slots, the main card's first, for a disk
+    //  breakpoint's Data column and dialog; empty on a machine with none.
+    std::vector<int>                      diskSlots;
 
     //  Whether the machine's CPU has unstable opcodes for a breakpoint to
     //  stop on: an NMOS 6502 does and a 65C02 doesn't.

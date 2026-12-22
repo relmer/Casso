@@ -268,7 +268,8 @@ what `BPDISK` was given; a filter left out matches any and is omitted.
 | Field | Meaning |
 |---|---|
 | `event` | `sectorRead`, `addressField`, `head`, `writeMode`, `writePrologue`, `writeBlocked`, `dosSector`, `proDosBlock`, `rwtsCall`, `driverCall`, `motor`, `driveSelect`, `inserted`, `ejected` |
-| `drive` | 1 or 2 |
+| `slot` | the slot given, 1 to 7: the breakpoint is for that slot's Disk II card alone |
+| `drive` | 1 or 2: the drive of the card in `slot`, or without a `slot` the main card's |
 | `track`, `sector`, `volume`, `block` | the numbers given |
 | `head`, `quarterTracks` | head and write-mode positions: `any`, `range`, `wholeTracks` or `half`, and `[first, last]` for a range |
 | `motor` | `any`, `on`, `off` or `stopped` |

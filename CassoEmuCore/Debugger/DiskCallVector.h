@@ -24,8 +24,8 @@ class IDebugExpressionContext;
 //  IOB at Y (low) and A (high) for RWTS, with the drive at +2, the track at
 //  +4, the sector at +5 and the command at +$0C; $42 to $47 for the driver,
 //  the command at $42, the unit at $43, whose bit 7 is drive 2, and the
-//  block at $46-$47. A drive filter is for the main card's drives, so it
-//  does not match a request for another slot.
+//  block at $46-$47. A slot filter matches a request for that slot alone,
+//  and a drive filter without one is for the main card's drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

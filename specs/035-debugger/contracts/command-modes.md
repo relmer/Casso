@@ -177,13 +177,14 @@ table's Breakpoints family, reached as every Casso command is:
 | WinDbg | `!bpdisk ...` |
 
 ```text
-BPDISK [D1|D2] <event> [arguments] [options] [IF <expression>]
+BPDISK [S<slot>] [D1|D2] <event> [arguments] [options] [IF <expression>]
 ```
 
 Numbers follow the mode's syntax: hex unless marked, `#` or `0n` for decimal,
-`0x` too in WinDbg mode. `D1` or `D2` limits the breakpoint to a drive. There
-is no slot: the breakpoint acts on the machine's one Disk II controller, and
-the report gives its slot. Names are case-insensitive. `*` in place of a
+`0x` too in WinDbg mode. `S1` to `S7` limits the breakpoint to the Disk II card
+in that slot, and a slot with no Disk II card is an error. `D1` or `D2` limits
+it to a drive: the slot's, or without a slot the main card's. With neither, it
+is for every card. The report has the card's slot. Names are case-insensitive. `*` in place of a
 number matches any.
 
 | Event | Arguments and options | Stops |
@@ -275,7 +276,7 @@ Error: no Disk II controller
        This machine has no Disk II controller.
 
 Error: invalid arguments
-       BPDISK [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]
+       BPDISK [S<slot>] [D1|D2] READ track sector [PASSED] [ADDR p p p] [DATA p p p] [SECTORS 13|16] [IF expr]
 ```
 
 A wrong argument gives the syntax line of the event typed, as FR-127 has every
