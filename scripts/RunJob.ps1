@@ -9,6 +9,10 @@
     memory. A job that fails here because the compiler or linker ran out of
     memory runs again on the build machine. Any other failure is the result.
 
+    When the wait on the build machine is long and this machine is idle, a
+    large job runs here instead, one at a time. The merge gate and the
+    scenario suite never do, because they use this machine for too long.
+
     When no build machine is set, or it is unavailable, the job runs here.
 
     A program built on the build machine is not copied back. Use Build.ps1
@@ -66,6 +70,26 @@ $kMinCommitGB  = 40
 $kMinMemoryGB  = 12
 $kMaxCpuLoad   = 75
 
+#  A large job runs here only when the wait on the build machine is at least
+#  this long and this machine has this much to spare.
+$kLongWaitMinutes = 10
+$kIdleCommitGB    = 60
+$kIdleMemoryGB    = 24
+$kIdleCpuLoad     = 50
+$kJobsAllowedHere = @('release', 'analysis', 'unit', 'asan')
+
+#  Typical minutes in the build lane and the test lane. For the gate, which
+#  takes a lane for one step at a time, these are for one step.
+$kLaneMinutes = @{
+    debug    = @{ Build = 3; Test = 0 }
+    release  = @{ Build = 5; Test = 0 }
+    analysis = @{ Build = 6; Test = 0 }
+    unit     = @{ Build = 4; Test = 2 }
+    asan     = @{ Build = 5; Test = 2 }
+    scenario = @{ Build = 4; Test = 9 }
+    gate     = @{ Build = 5; Test = 5 }
+}
+
 #  The compiler's and linker's out-of-memory errors.
 $kMemoryErrors = 'fatal error C1002|fatal error C1060|error C1076|error C3859|fatal error LNK1102|LINK : .*out of memory|compiler is out of heap|paging file is too small'
 
@@ -80,26 +104,141 @@ $buildHost = $env:CASSO_BUILD_HOST ? $env:CASSO_BUILD_HOST : (& git -C $repoRoot
 #  Returns why this machine should not take another job, or an empty string.
 #
 function Get-BusyReason {
+    param([int]$MinCommitGB = $kMinCommitGB, [int]$MinMemoryGB = $kMinMemoryGB, [int]$MaxCpuLoad = $kMaxCpuLoad)
+
     $memory = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
     $commit = [Math]::Floor(($memory.CommitLimit - $memory.CommittedBytes) / 1GB)
     $free   = [Math]::Floor($memory.AvailableBytes / 1GB)
 
-    if ($commit -lt $kMinCommitGB) {
+    if ($commit -lt $MinCommitGB) {
         return "only $commit GB of commit memory is left here"
     }
 
-    if ($free -lt $kMinMemoryGB) {
+    if ($free -lt $MinMemoryGB) {
         return "only $free GB of memory is free here"
     }
 
     $samples = (Get-Counter '\Processor(_Total)\% Processor Time' -SampleInterval 1 -MaxSamples 3).CounterSamples.CookedValue
     $load    = [Math]::Round(($samples | Measure-Object -Average).Average)
 
-    if ($load -gt $kMaxCpuLoad) {
+    if ($load -gt $MaxCpuLoad) {
         return "the CPU here is at $load%"
     }
 
     return ''
+}
+
+
+
+
+
+#
+#  Returns about how many minutes a new job would wait in the build machine's
+#  lanes. A step that is running counts for half of its usual time.
+#
+function Get-WaitMinutes {
+    param([object[]]$Active, [string]$NewJob)
+
+    $build = 0.0
+    $test  = 0.0
+
+    foreach ($other in $Active) {
+        $usual = $kLaneMinutes[[string]$other.Job]
+
+        if (-not $usual) {
+            continue
+        }
+
+        switch -Regex ($other.State) {
+            '\bbuilding'       { $build += $usual.Build / 2; $test += $usual.Test }
+            '\btesting'        { $test  += $usual.Test / 2 }
+            'waiting to test'  { $test  += $usual.Test }
+            'waiting to build|waiting for its worktree|starting' { $build += $usual.Build; $test += $usual.Test }
+        }
+    }
+
+    if ($kLaneMinutes[$NewJob].Test -eq 0) {
+        return $build
+    }
+
+    #  The test lane empties while the new job waits and builds.
+    return [Math]::Max($build, $test - $kLaneMinutes[$NewJob].Build)
+}
+
+
+
+
+
+#
+#  Takes the one place for a large job here. Returns the open file, or null when
+#  another large job has it. Windows closes the file when this process ends.
+#
+function Enter-LocalPlace {
+    $path = Join-Path ([System.IO.Path]::GetTempPath()) 'CassoJob-large.lock'
+
+    try {
+        return [System.IO.FileStream]::new($path, 'OpenOrCreate', 'ReadWrite', 'None', 1, [System.IO.FileOptions]::DeleteOnClose)
+    }
+    catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+        return $null
+    }
+}
+
+
+
+
+
+#
+#  Returns why a large job should run here instead of waiting for the build
+#  machine, or an empty string. Sets $script:localPlace when it should.
+#
+function Get-HereReason {
+    if ($Job -notin $kJobsAllowedHere) {
+        return ''
+    }
+
+    try {
+        $active = @(& (Join-Path $PSScriptRoot 'ShowJobQueue.ps1') -BuildHost $buildHost -Recent 0 -PassThru)
+    }
+    catch {
+        return ''
+    }
+
+    $wait = Get-WaitMinutes $active $Job
+
+    if ($wait -lt $kLongWaitMinutes) {
+        return ''
+    }
+
+    $long = "The wait on the build machine is about $([Math]::Round($wait)) minutes"
+
+    #  A program that runs from this worktree locks its file, and a build here
+    #  would fail.
+    $inUse = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$repoRoot\", 'OrdinalIgnoreCase') } | Select-Object -First 1
+
+    if ($inUse) {
+        Write-Host "$long, but $($inUse.Name) is running from this worktree." -ForegroundColor Cyan
+        return ''
+    }
+
+    #  Before the load is measured, so that two jobs can't both see an idle machine.
+    $script:localPlace = Enter-LocalPlace
+
+    if (-not $script:localPlace) {
+        Write-Host "$long, but another large job is running here." -ForegroundColor Cyan
+        return ''
+    }
+
+    $busy = Get-BusyReason $kIdleCommitGB $kIdleMemoryGB $kIdleCpuLoad
+
+    if ($busy) {
+        $script:localPlace.Dispose()
+        $script:localPlace = $null
+        Write-Host "$long, but $busy." -ForegroundColor Cyan
+        return ''
+    }
+
+    return "$long, and this machine is idle"
 }
 
 
@@ -165,12 +304,19 @@ if ($Where -eq 'Auto') {
     $reason  = $isSmall ? (Get-BusyReason) : 'it is a large job'
 
     if ($reason) {
-        if (Test-BuildHost) {
-            Write-Host "Running on the build machine: $reason." -ForegroundColor Cyan
-            exit (Invoke-Remote)
+        if (-not (Test-BuildHost)) {
+            Write-Host "The build machine is unavailable, so the job runs here, although $reason." -ForegroundColor Yellow
         }
+        else {
+            $here = $isSmall ? '' : (Get-HereReason)
 
-        Write-Host "The build machine is unavailable, so the job runs here, although $reason." -ForegroundColor Yellow
+            if (-not $here) {
+                Write-Host "Running on the build machine: $reason." -ForegroundColor Cyan
+                exit (Invoke-Remote)
+            }
+
+            Write-Host "Running here. $here." -ForegroundColor Cyan
+        }
     }
 }
 
