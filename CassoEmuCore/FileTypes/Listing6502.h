@@ -52,39 +52,10 @@ private:
         std::vector<DisassembledLine>     lines;
     };
 
-    //  A program's bytes, as 6502 or 65C02 code, for the CodeTracer.
-    class TraceTarget : public ICodeTraceTarget
-    {
-    public:
-        explicit TraceTarget (const State & state) : m_state (state) {}
-
-        bool  TryRead (uint32_t address, Byte & outValue) const override;
-        bool  TryStep (uint32_t address, CodeWidths & ioWidths, CodeStep & outStep) const override;
-
-    private:
-        bool  IsOutsideCall (Word target) const;
-
-        const State  & m_state;
-    };
-
-    static void                FindCode       (State & state);
-    static std::set<uint32_t>  GetReferences  (const State & state);
-    static bool                AddSkips       (State & state);
-    static void                AddLabels      (State & state);
-    static void                Walk           (State & state);
-    static void                AddMliCall     (State & state, uint32_t & ioAddress);
-    static void                AddSkipped     (State & state, uint32_t & ioAddress);
-    static void                ApplyLabel     (const State & state, DisassembledLine & ioLine);
-    static uint32_t            GetDataLimit   (const State & state, uint32_t address);
-    static bool                IsBranch       (const DisassembledLine & line);
-    static bool                IsInProgram    (const State & state, uint32_t address) { return address >= state.origin && address < state.origin + state.bytes.size(); }
-
-    static constexpr Byte  kBrk       = 0x00;
-    static constexpr Byte  kJsr       = 0x20;
-    static constexpr Byte  kJmp       = 0x4C;
-    static constexpr Byte  kMliBytes  = 3;
-    static constexpr Word  kPage3     = 0x0300;
-    static constexpr Word  kPage4     = 0x0400;
-    static constexpr Word  kGlobals   = 0xBE00;
-    static constexpr Word  kMaxSkip   = 4;
+    static void      FindCode     (State & state);
+    static void      Walk         (State & state);
+    static void      AddMliCall   (State & state, uint32_t & ioAddress);
+    static void      AddSkipped   (State & state, uint32_t & ioAddress);
+    static void      ApplyLabel   (const State & state, DisassembledLine & ioLine);
+    static uint32_t  GetDataLimit (const State & state, uint32_t address);
 };

@@ -50,6 +50,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
+- **Disassembler**: turns a 6502 or 65C02 binary into as65 or Merlin source
+  that assembles to the same bytes
 - **Headless execution** — assemble and run 6502 code with no GUI
 - **Launches the emulator** — with a machine and disks already selected
 
@@ -853,8 +855,8 @@ What to run:
 - **Casso**: the Apple II emulator.
 - **CassoExplorer**: browse, open, and convert disk images, and move files on
   and off them.
-- **CassoCLI**: assemble 6502 code and work with disk images from the command
-  line.
+- **CassoCLI**: assemble and disassemble 6502 code and work with disk images
+  from the command line.
 
 Casso checks for new releases and updates itself in place.
 
@@ -951,6 +953,9 @@ CassoCli merlin SOURCE.S
 # Assemble and run in one step
 CassoCli run input.a65 --as65
 
+# Disassemble a binary to source that assembles to the same bytes
+CassoCli disasm prog.bin --org 6000 --out prog.a65
+
 # Assemble straight onto a bootable disk, then BRUN PROG at the prompt
 CassoCli disk create mydisk.dsk --bootable
 CassoCli as65 prog.a65 --disk mydisk.dsk --as PROG
@@ -969,7 +974,7 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run`, `disasm` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest (6600+ tests)
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)
 ```
