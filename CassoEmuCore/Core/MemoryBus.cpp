@@ -119,9 +119,9 @@ Byte MemoryBus::ReadByte (Word address)
     // registered I/O device owns. This is the hottest read in the emulator,
     // so the mapped case stays one branch deep.
     //
-    // The rest is in one of two functions, by the one test a machine with
-    // nothing watched and no I/O listener makes. Both are tail calls, so the
-    // mapped case has no stack frame.
+    // The rest is in one of two functions, by one test: whether the page is
+    // watched or an I/O listener takes some reads of it. Both are tail calls,
+    // so the mapped case has no stack frame.
     Byte * page = m_readPage[address >> 8];
 
 
@@ -131,7 +131,7 @@ Byte MemoryBus::ReadByte (Word address)
         return page[address & 0xFF];
     }
 
-    return m_isReporting ? ReadReported (address) : ReadUnreported (address);
+    return m_areReadsReported[address >> 8] ? ReadReported (address) : ReadUnreported (address);
 }
 
 
@@ -142,8 +142,8 @@ Byte MemoryBus::ReadByte (Word address)
 //
 //  ReadUnreported
 //
-//  A read of an address with no mapped page, while nothing is watched and no
-//  I/O listener is set. The I/O observer is called from a separate function:
+//  A read of an address with no mapped page that goes to no watch and no I/O
+//  listener. The I/O observer is called from a separate function:
 //  a local passed by address puts a stack check in every read.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -226,12 +226,11 @@ __forceinline Byte MemoryBus::ReadUnobserved (Word address)
 //  ReadFromDevice
 //
 //  A read of an address with no mapped page, with the report to the I/O
-//  listeners. Forced inline: with history on, every access a device decodes
-//  comes this way.
+//  listeners. Not inlined, so ReadReported has no stack frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-__forceinline Byte MemoryBus::ReadFromDevice (Word address)
+__declspec (noinline) Byte MemoryBus::ReadFromDevice (Word address)
 {
     MemoryDevice *  device = nullptr;
     Byte            value  = 0;
@@ -276,14 +275,20 @@ __forceinline Byte MemoryBus::ReadFromDevice (Word address)
 //
 //  ReadReported
 //
-//  A read of an address with no published page, while a page is watched or
-//  an I/O listener is set.
+//  A read of an address in a page that is watched, or that an I/O listener
+//  takes some reads of. Every way out is a tail call, so a read no listener
+//  takes, such as a keyboard poll, has no stack frame here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 __declspec (noinline) Byte MemoryBus::ReadReported (Word address)
 {
-    return m_pathWatched[address >> 8] ? ReadWatchedPage (address) : ReadFromDevice (address);
+    if (m_pathWatched[address >> 8])
+    {
+        return ReadWatchedPage (address);
+    }
+
+    return IsIoReported (address, false) ? ReadFromDevice (address) : ReadUnreported (address);
 }
 
 
@@ -393,33 +398,9 @@ void MemoryBus::WriteByte (Word address, Byte value)
     {
         Byte * page = m_writePage[address >> 8];
 
-        // Written out rather than calling StoreToPage, for the reason ReadByte
-        // gives: this is the hottest write, and the call is measurable.
         if (page != nullptr)
         {
-            Byte             * cell  = &page[address & 0xFF];
-            const PageMarks  & marks = m_marks->write[address >> 8];
-
-            if (m_videoWatched[address >> 8]                           &&
-                (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
-                *cell != value)
-            {
-                m_videoDirty = true;
-                m_videoWrites++;
-            }
-
-            *cell          = value;
-            *marks.written = 1;
-
-            // Most stores are nowhere near code: no fetched byte is close
-            // enough before this one for its instruction to cover it.
-            marks.fetched[address & 0xFF] = 0;
-
-            if ((address & 0xFE) == 0 || (marks.fetched[(address & 0xFF) - 1] | marks.fetched[(address & 0xFF) - 2]) != 0)
-            {
-                ClearFetchOnWrite (address);
-            }
-
+            StoreInline (page, address, value);
             return;
         }
 
@@ -428,7 +409,7 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
     m_ioAccesses += (address >= s_kIoStart && address < s_kIoEnd) ? 1 : 0;
 
-    if (m_isReporting)
+    if (m_areWritesReported[address >> 8])
     {
         WriteReported (address, value);
     }
@@ -444,10 +425,80 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  WritePushed
+//
+//  A CPU's push: into a page whose stores alone are watched, it is stored
+//  with no report; anywhere else it is a write like any other.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::WritePushed (Word address, Byte value)
+{
+    Byte  * page = m_shadowWritePage[address >> 8];
+
+
+
+    if (page == nullptr || m_pathWatched[address >> 8])
+    {
+        WriteByte (address, value);
+        return;
+    }
+
+    StoreInline (page, address, value);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreInline
+//
+//  A store into a mapped page. Forced inline rather than calling StoreToPage:
+//  this is the hottest write, and the call is measurable, as it is in
+//  ReadByte.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void MemoryBus::StoreInline (Byte * page, Word address, Byte value)
+{
+    Byte             * cell  = &page[address & 0xFF];
+    const PageMarks  & marks = m_marks->write[address >> 8];
+
+
+
+    if (m_videoWatched[address >> 8]                           &&
+        (address & s_kScreenBlockMask) < s_kFirstScreenHoleByte &&
+        *cell != value)
+    {
+        m_videoDirty = true;
+        m_videoWrites++;
+    }
+
+    *cell          = value;
+    *marks.written = 1;
+
+    // Most stores are nowhere near code: no fetched byte is close enough
+    // before this one for its instruction to cover it.
+    marks.fetched[address & 0xFF] = 0;
+
+    if ((address & 0xFE) == 0 || (marks.fetched[(address & 0xFF) - 1] | marks.fetched[(address & 0xFF) - 2]) != 0)
+    {
+        ClearFetchOnWrite (address);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  WriteUnreported
 //
-//  A write to an address with no mapped page, while nothing is watched and no
-//  I/O listener is set.
+//  A write to an address with no mapped page that goes to no watch and no I/O
+//  listener.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -479,11 +530,11 @@ __declspec (noinline) void MemoryBus::WriteUnreported (Word address, Byte value)
 //  WriteToDevice
 //
 //  A write to an address with no mapped page, with the report to the I/O
-//  listeners.
+//  listeners. Not inlined, so WriteReported has no stack frame.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-__forceinline void MemoryBus::WriteToDevice (Word address, Byte value)
+__declspec (noinline) void MemoryBus::WriteToDevice (Word address, Byte value)
 {
     MemoryDevice * device = nullptr;
 
@@ -515,20 +566,24 @@ __forceinline void MemoryBus::WriteToDevice (Word address, Byte value)
 //
 //  WriteReported
 //
-//  A write to an address with no published page, while a page is watched or
-//  an I/O listener is set.
+//  A write to an address in a page that is watched, or that an I/O listener
+//  takes some writes of.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 __declspec (noinline) void MemoryBus::WriteReported (Word address, Byte value)
 {
-    if (m_pathWatched[address >> 8])
+    if (m_writesWatched[address >> 8])
     {
         WriteWatchedPage (address, value);
     }
-    else
+    else if (IsIoReported (address, true))
     {
         WriteToDevice (address, value);
+    }
+    else
+    {
+        WriteUnreported (address, value);
     }
 }
 
@@ -655,7 +710,7 @@ void MemoryBus::ReportAccess (Word address, Byte value, BusAccess access, std::o
         m_traceSink->OnWatchedAccess (address, value, access, previous);
     }
 
-    if (m_watchSink != nullptr && m_debugWatched[address >> 8])
+    if (m_watchSink != nullptr && (m_debugWatched[address >> 8] || (access == BusAccess::Write && m_storeWatched[address >> 8])))
     {
         m_watchSink->OnWatchedAccess (address, value, access, previous);
     }
@@ -719,7 +774,10 @@ void MemoryBus::SetIoAccessSink (ObserverSlot slot, IIoAccessSink * sink, const 
         m_ioWanted.writes |= each.writes;
     }
 
-    UpdateReporting();
+    for (int pageIndex = kIoFirst >> 8; pageIndex <= kIoLast >> 8; pageIndex++)
+    {
+        UpdateReporting (pageIndex);
+    }
 }
 
 
@@ -752,7 +810,7 @@ void MemoryBus::SetWritePage (int pageIndex, Byte * page)
     if (pageIndex >= 0 && pageIndex < 0x100 && m_shadowWritePage[pageIndex] != page)
     {
         m_shadowWritePage[pageIndex] = page;
-        m_writePage[pageIndex]       = m_pathWatched[pageIndex] ? nullptr : page;
+        m_writePage[pageIndex]       = m_writesWatched[pageIndex] ? nullptr : page;
         m_marks->write[pageIndex]    = FindMarks (pageIndex, page);
     }
 }
@@ -840,7 +898,7 @@ void MemoryBus::SetWritePages (int firstPage, int count, Byte * base)
         if (m_shadowWritePage[index] != page)
         {
             m_shadowWritePage[index] = page;
-            m_writePage[index]       = m_pathWatched[index] ? nullptr : page;
+            m_writePage[index]       = m_writesWatched[index] ? nullptr : page;
             m_marks->write[index]    = marks;
         }
 
@@ -1334,6 +1392,25 @@ void MemoryBus::SetWatchedPage (int pageIndex, bool watched)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SetStoreWatchedPage
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryBus::SetStoreWatchedPage (int pageIndex, bool watched)
+{
+    if (pageIndex >= 0 && pageIndex < 0x100)
+    {
+        m_storeWatched[pageIndex] = watched;
+        PublishPage (pageIndex);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SetTraceAllPages
 //
 //  On, every page takes the watched path, so the trace sink sees every
@@ -1396,11 +1473,12 @@ void MemoryBus::PublishPage (int pageIndex)
 
 
     m_watchedPageCount      += (watched ? 1 : 0) - (m_pathWatched[pageIndex] ? 1 : 0);
-    m_pathWatched[pageIndex] = watched;
-    m_readPage[pageIndex]    = watched ? nullptr : m_shadowReadPage[pageIndex];
-    m_writePage[pageIndex]   = watched ? nullptr : m_shadowWritePage[pageIndex];
+    m_pathWatched[pageIndex]   = watched;
+    m_writesWatched[pageIndex] = watched || m_storeWatched[pageIndex];
+    m_readPage[pageIndex]      = watched ? nullptr : m_shadowReadPage[pageIndex];
+    m_writePage[pageIndex]     = m_writesWatched[pageIndex] ? nullptr : m_shadowWritePage[pageIndex];
 
-    UpdateReporting();
+    UpdateReporting (pageIndex);
 }
 
 
@@ -1411,13 +1489,14 @@ void MemoryBus::PublishPage (int pageIndex)
 //
 //  UpdateReporting
 //
-//  Called wherever the watched pages or the I/O listeners change.
+//  Called for each page whose watch or I/O listeners change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MemoryBus::UpdateReporting()
+void MemoryBus::UpdateReporting (int pageIndex)
 {
-    m_isReporting = m_watchedPageCount > 0 || m_ioSinks.IsAny();
+    m_areReadsReported [pageIndex] = m_pathWatched  [pageIndex] || IoAccessFilter::HasAnyInPage (m_ioWanted.reads,  pageIndex);
+    m_areWritesReported[pageIndex] = m_writesWatched[pageIndex] || IoAccessFilter::HasAnyInPage (m_ioWanted.writes, pageIndex);
 }
 
 

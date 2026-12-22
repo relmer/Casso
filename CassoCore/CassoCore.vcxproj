@@ -239,6 +239,7 @@
     <ClInclude Include="Cpu.h" />
     <ClInclude Include="CpuTrace.h" />
     <ClInclude Include="CpuFetchObservers.h" />
+    <ClInclude Include="FetchBuffer.h" />
     <ClInclude Include="CpuStepPrinter.h" />
     <ClInclude Include="CpuOperandInfo.h" />
     <ClInclude Include="InstructionSetBuilder.h" />

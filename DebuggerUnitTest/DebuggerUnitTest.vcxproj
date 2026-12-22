@@ -303,6 +303,7 @@
     <ClCompile Include="..\UnitTest\DebuggerTests\HeatColumnTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CycleStopwatchTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\IoEventLogTests.cpp" />
+    <ClCompile Include="..\UnitTest\DebuggerTests\LiveCallRecordTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\LogCommandsTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\ChangeConfirmationTests.cpp" />
     <ClCompile Include="..\UnitTest\DebuggerTests\CommandSuggestionTests.cpp" />

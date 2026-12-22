@@ -170,6 +170,12 @@ public:
     // from there. The shadow tables are also what a side-effect-free debugger
     // peek reads.
     void          SetWatchedPage     (int pageIndex, bool watched);
+
+    // A page whose stores alone go to the watch sink. Its reads are served
+    // as an unwatched page's are, and WritePushed stores into it unreported.
+    void          SetStoreWatchedPage (int pageIndex, bool watched);
+    void          WritePushed         (Word address, Byte value);
+
     void          SetWatchSink       (IWatchSink * sink)       { m_watchSink = sink; }
     IWatchSink  * GetWatchSink       () const                  { return m_watchSink; }
     bool          IsPageWatched      (int pageIndex) const     { return pageIndex >= 0 && pageIndex < 0x100 && m_debugWatched[pageIndex]; }
@@ -277,9 +283,10 @@ private:
     void WriteToDevice    (Word address, Byte value);
     void WriteWatchedPage (Word address, Byte value);
     void StoreToPage      (Byte * page, Word address, Byte value);
+    void StoreInline      (Byte * page, Word address, Byte value);
     bool IsIoObserved     (Word address, Byte value);
     void PublishPage      (int pageIndex);
-    void UpdateReporting  ();
+    void UpdateReporting  (int pageIndex);
     void ReportAccess     (Word address, Byte value, BusAccess access, std::optional<Byte> previous);
     void ReportIoAccess   (Word address, Byte value, bool isWrite);
 
@@ -342,20 +349,25 @@ private:
     // same pointers except on pages that take the watched path, where they
     // hold null. m_debugWatched is the watchpoints' mask; m_pathWatched is
     // that mask, or every page while the trace is on, and is what the access
-    // paths test.
+    // paths test. m_storeWatched is the pages SetStoreWatchedPage marked, and
+    // m_writesWatched those and m_pathWatched's, which is what a write tests.
     Byte *                  m_shadowReadPage [0x100] = {};
     Byte *                  m_shadowWritePage[0x100] = {};
     bool                    m_debugWatched   [0x100] = {};
     bool                    m_pathWatched    [0x100] = {};
+    bool                    m_storeWatched   [0x100] = {};
+    bool                    m_writesWatched  [0x100] = {};
     IWatchSink *            m_watchSink              = nullptr;
     IWatchSink *            m_traceSink              = nullptr;
     bool                    m_allPagesWatched        = false;
     bool                    m_traceAllPages          = false;
     int                     m_watchedPageCount       = 0;     // the true entries of m_pathWatched
 
-    // Whether any page is watched or any I/O listener is set: the one test an
-    // access with no published page makes for both.
-    bool                    m_isReporting            = false;
+    // Whether a page is watched or an I/O listener takes reads, or writes, of
+    // an address in it: the one test an access with no published page makes
+    // for both. The other pages cost what they do with nothing watched.
+    bool                    m_areReadsReported [0x100] = {};
+    bool                    m_areWritesReported[0x100] = {};
 
     // The I/O listeners, their filters by slot, and the filters' union, which
     // the access paths test. The filters by slot are on the heap: a kilobyte

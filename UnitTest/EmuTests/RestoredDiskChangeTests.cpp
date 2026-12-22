@@ -103,6 +103,44 @@ public:
     }
 
 
+    //  A state the user loaded: the state's disk stays in the drive until the
+    //  user picks the file.
+    TEST_METHOD (AChangedFileIsOfferedAfterAUserLoad)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+
+        Restore (rig, kSlot, kImagePath, saved, false, StateLoadKind::LoadedByUser);
+        Settle (rig);
+
+        Assert::AreEqual<size_t> (1, rig.questions.size(), L"the user picks a version");
+        Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the state's disk is in the drive until then");
+        Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
+
+        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
+
+        Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted once picked");
+    }
+
+
+    TEST_METHOD (AnUnmodifiedFileIsNotOfferedAfterAUserLoad)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        Restore (rig, kSlot, kImagePath, saved, false, StateLoadKind::LoadedByUser);
+        Settle (rig);
+
+        Assert::AreEqual<size_t> (0, rig.questions.size());
+    }
+
+
     //  Each change after the reload is an ordinary one.
     TEST_METHOD (AChangeAfterTheReloadIsAsked)
     {
@@ -318,9 +356,10 @@ private:
     }
 
 
-    static void Restore (SharedImageRig & rig, int slot, const std::string & path, const Saved & saved, bool hasUnflushedWrites)
+    static void Restore (SharedImageRig & rig, int slot, const std::string & path, const Saved & saved, bool hasUnflushedWrites,
+                         StateLoadKind kind = StateLoadKind::AutomaticResume)
     {
-        AssertSucceeded (rig.store.MountRestored (slot, kDrive, path, DiskFormat::Dsk, saved.bytes, saved.identity, hasUnflushedWrites));
+        AssertSucceeded (rig.store.MountRestored (slot, kDrive, path, DiskFormat::Dsk, saved.bytes, saved.identity, hasUnflushedWrites, kind));
     }
 
 

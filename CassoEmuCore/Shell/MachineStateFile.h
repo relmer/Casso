@@ -5,6 +5,7 @@
 #include "Core/IMachineState.h"
 #include "Devices/Disk/IDiskImage.h"
 #include "Devices/Disk/ImageIdentity.h"
+#include "Devices/Disk/StateLoadKind.h"
 
 class DiskImage;
 class MachineHost;
@@ -136,7 +137,7 @@ public:
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Parse (const std::vector<Byte> & bytes, MachineStateContents & outContents, MachineStateError & outError);
     static HRESULT  Check (const MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
-    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, MachineStateError & outError);
+    static HRESULT  Apply (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, MachineStateError & outError);
 
     //  The file's disk images, checked with no machine, so a load fails on a
     //  bad one before it opens the machine that saved the state.
@@ -160,7 +161,7 @@ private:
     static HRESULT   PackPayload        (const std::vector<Byte> & section, std::vector<Byte> & outPayload);
     static HRESULT   UnpackPayload      (const Byte * data, size_t size, std::vector<Byte> & outSection);
     static HRESULT   ReadPayload        (const Byte * data, size_t size, MachineStateContents & outContents);
-    static HRESULT   RestoreDisks       (MachineHost & machine, const MachineStateContents & contents, std::vector<DiskImage *> & outFlushed);
+    static HRESULT   RestoreDisks       (MachineHost & machine, const MachineStateContents & contents, StateLoadKind kind, std::vector<DiskImage *> & outFlushed);
     static HRESULT   RollBack           (MachineHost & machine, const std::vector<Byte> & before);
     static uint64_t  ReadLittleEndian   (const Byte * data, size_t byteCount);
     static void      AppendLittleEndian (uint64_t value, size_t byteCount, std::vector<Byte> & outBytes);

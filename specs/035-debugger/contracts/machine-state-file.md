@@ -42,6 +42,16 @@ the last two fields; a version 1 section ends after the machine state. Version
 Section versions 1 through the reader's own load; the section must be read
 exactly, with nothing after it.
 
+## Disk image files changed after the save
+
+Each disk is mounted from the bytes in the state. A disk whose image file has
+another identity and other bytes than the state is handled a moment later:
+
+| Load | Unflushed writes 0 | Unflushed writes 1 |
+|---|---|---|
+| the user loads a state file | a prompt offers the file or the state's disk | the state's disk goes to a new file, then the prompt |
+| automatic resume, at startup or on a machine switch | the file is mounted with no prompt | the state's disk goes to a new file, then the prompt |
+
 ## Machine state header
 
 The machine state opens with a `MACH` section, version 4: the machine name

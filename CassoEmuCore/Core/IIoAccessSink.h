@@ -52,4 +52,22 @@ struct IoAccessFilter
 
     void  AddReads  (Word first, Word last) { for (Word a = first; a <= last; a++) { reads.set  (a - kFirst); } }
     void  AddWrites (Word first, Word last) { for (Word a = first; a <= last; a++) { writes.set (a - kFirst); } }
+
+    //  Whether any address of a 256-byte page is included.
+    static bool  HasAnyInPage (const std::bitset<kSize> & accesses, int pageIndex)
+    {
+        static constexpr size_t  kPageBytes = 0x100;
+        size_t                   first      = (size_t) pageIndex * kPageBytes - kFirst;
+        size_t                   i          = 0;
+        bool                     hasAny     = false;
+
+
+
+        for (i = 0; i < kPageBytes && first < kSize && !hasAny; i++)
+        {
+            hasAny = accesses.test (first + i);
+        }
+
+        return hasAny;
+    }
 };
