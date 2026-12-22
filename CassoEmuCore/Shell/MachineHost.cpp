@@ -353,7 +353,12 @@ void MachineHost::DetachSerialPorts()
 void MachineHost::SoftReset()
 {
     m_diskStore->SoftReset();
-    m_tape.Stop();
+
+    //  A reset replayed from history is not a reset of the recorder.
+    if (!m_hostInput.GetGate().IsHeld())
+    {
+        m_tape.Stop();
+    }
 
     m_parts.memoryBus->SoftResetAll();
 

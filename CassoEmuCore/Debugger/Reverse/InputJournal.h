@@ -42,6 +42,7 @@ enum class InputKind : uint8_t
     NetworkCall,
     ClockRead,
     HardDiskAttach,
+    TapeLevel,
 };
 
 

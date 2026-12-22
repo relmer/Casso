@@ -10,6 +10,7 @@
 #include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
 #include "Machines/Apple2/Common/AppleMouse.h"
+#include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
@@ -159,6 +160,12 @@ void MachineHostInput::AttachJournal()
         refs.noSlotClock->SetInputJournal  (journal);
         refs.noSlotClock->SetHostInputGate (&m_gate);
     }
+
+    if (refs.cassettePort != nullptr)
+    {
+        refs.cassettePort->SetInputJournal  (journal);
+        refs.cassettePort->SetHostInputGate (&m_gate);
+    }
 }
 
 
@@ -222,6 +229,11 @@ bool MachineHostInput::ApplyDeviceInput (const InputRecord & record)
     if (!isApplied && refs.noSlotClock != nullptr)
     {
         isApplied = refs.noSlotClock->ApplyInput (record);
+    }
+
+    if (!isApplied && refs.cassettePort != nullptr)
+    {
+        isApplied = refs.cassettePort->ApplyInput (record);
     }
 
     return isApplied;
