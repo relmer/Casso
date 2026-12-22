@@ -165,6 +165,10 @@ private:
     //  report that it can't be loaded and select the machine picked before.
     void  OnMachinePicked     (const std::string & machineId);
 
+    //  Update the tab strip, every machine page, the OK button, and the title
+    //  for the picked machine, in one paint.
+    void  ShowPickedMachine   ();
+
     //  The prompt over the sheet while the Controllers page waits for a
     //  control to be pressed.
     void  PaintCapturePrompt  (IDxuiTextRenderer & text, const IDxuiTheme & theme);

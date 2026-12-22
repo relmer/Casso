@@ -1602,6 +1602,33 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
         m_audition.PushPrefs (m_stages.GetRunningPrefs());
     }
 
+    ShowPickedMachine();
+
+Error:
+    FocusControl (&m_hardwarePage->GetMachineDropdown());
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ShowPickedMachine
+//
+//  The tab strip, every machine page, the OK button, and the title, in one
+//  paint. A paint for each change would flicker the tabs: the Slots tab goes
+//  away in one frame and the Ports tab appears in the next.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SettingsSheet::ShowPickedMachine()
+{
+    PaintBatch  batch (*this);
+
+
+
     UpdateDiskTabVisibility   (true);
     UpdateSlotsTabVisibility  (true);
     UpdateSerialTabVisibility (true);
@@ -1611,10 +1638,6 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
     RefreshFocusOrder (&m_hardwarePage->GetMachineDropdown());
     RefreshOkLabel();
     RefreshTitle();
-
-Error:
-    FocusControl (&m_hardwarePage->GetMachineDropdown());
-    return;
 }
 
 
