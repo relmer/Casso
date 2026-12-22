@@ -510,55 +510,6 @@ namespace DebugEventLogsTests
         }
 
 
-        //  At Maximum speed recording pauses: nothing is cached until it
-        //  resumes, where a gap entry is.
-        TEST_METHOD (AGapIsMarkedWhereRecordingResumes)
-        {
-            Session                              session;
-            const DebugEventCache<InputEvent>  & cache   = session.logs.GetInputCache();
-            uint64_t                             paused  = 0;
-            uint64_t                             resumed = 0;
-            size_t                               gaps    = 0;
-            size_t                               i       = 0;
-            HRESULT                              hr      = S_OK;
-
-
-
-            session.logs.Start (&session.controller);
-            Run (session.machine, 0, 60);
-
-            hr = session.controller.SetUserMaximumSpeed (true);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed");
-
-            paused = session.machine.GetRunner().GetPosition();
-            Run (session.machine, 60, 60);
-            resumed = session.machine.GetRunner().GetPosition();
-
-            hr = session.controller.SetUserMaximumSpeed (false);
-            AssertSucceeded (hr, L"SetUserMaximumSpeed");
-
-            Run (session.machine, 120, 60);
-
-
-            for (i = 0; i < cache.GetCount(); i++)
-            {
-                const DebugEventEntry<InputEvent>  & entry = cache.GetAt (i);
-
-                if (entry.kind == DebugEventEntryKind::Gap)
-                {
-                    Assert::AreEqual (resumed, entry.position, L"the gap is where recording resumed");
-                    gaps++;
-                }
-                else
-                {
-                    Assert::IsFalse (entry.position >= paused && entry.position < resumed, L"no event from the gap");
-                }
-            }
-
-            Assert::AreEqual ((size_t) 1, gaps);
-        }
-
-
         //  A byte a serial port takes from a host attachment is host input, a
         //  row of the input log with the port and the byte.
         TEST_METHOD (ABytePushedToASerialPortIsAHostRow)

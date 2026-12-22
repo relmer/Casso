@@ -105,10 +105,6 @@ public:
     //  Empties each hard disk's write log, when recording stops.
     void     StopHardDiskHistory       ();
 
-    //  Recording paused at Maximum speed, or resumed: each hard disk's write
-    //  log has one entry for each block written in the pause.
-    void     PauseHardDiskHistory      (bool isPaused);
-
     //  The bytes the hard disks' write logs add to the history's budget.
     size_t   GetHardDiskHistoryBytes   ();
 

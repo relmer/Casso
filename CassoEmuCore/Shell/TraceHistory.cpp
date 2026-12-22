@@ -984,8 +984,7 @@ void TraceHistory::GetBounds (
 //  TraceHistory::TryGetLive
 //
 //  After the newest keyframe, the live stretch to the machine's position,
-//  unless the machine runs live, so it grows, or recording is paused at
-//  Maximum speed, so it ends somewhere history has no record of.
+//  unless the machine runs live, so it grows.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -995,7 +994,7 @@ bool TraceHistory::TryGetLive (DebugEventBounds & outLive) const
     uint64_t               position  = m_machine.GetRunner().GetPosition();
     uint64_t               newest    = keyframes.GetArena().GetInfo (keyframes.GetArena().GetCount() - 1).position;
     bool                   isGrowing = m_controller->IsRecordingLive() && !IsStopped();
-    bool                   isLive    = newest < position && !isGrowing && !m_controller->GetSpan().IsPaused();
+    bool                   isLive    = newest < position && !isGrowing;
 
 
 

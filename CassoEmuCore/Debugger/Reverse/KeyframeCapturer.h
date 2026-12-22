@@ -56,7 +56,7 @@ public:
     void     SetCapturedCallback (std::function<void ()> callback) { m_onCaptured = std::move (callback); }
 
     HRESULT  CaptureNow      (bool isNotifying = true);
-    HRESULT  CaptureBoundary (bool isAfterGap, uint64_t gapStart);
+    HRESULT  CaptureBoundary ();
 
 private:
     void  NoteActivity       (bool isFirst);

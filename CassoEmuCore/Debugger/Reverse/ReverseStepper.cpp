@@ -880,8 +880,7 @@ bool ReverseStepper::TryGetCallerLinks (size_t & outCount)
 //  ReverseStepper::HasGapSince
 //
 //  Whether recording skipped any position between cycle and position: a
-//  keyframe after cycle, at or before position, that ends a gap, or, live
-//  while paused, the stretch the next step back would close.
+//  keyframe after cycle, at or before position, that ends a gap.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -890,7 +889,7 @@ bool ReverseStepper::HasGapSince (
     uint64_t  position) const
 {
     size_t                index  = m_keyframes.GetArena().GetCount();
-    bool                  hasGap = m_span.IsPausedBefore (position);
+    bool                  hasGap = false;
     const KeyframeInfo  * info   = nullptr;
 
 
@@ -949,7 +948,7 @@ bool ReverseStepper::IsAtCallerLink (const CallerLink & link)
 
 bool ReverseStepper::TryFindStretch (uint64_t position, Stretch & outStretch) const
 {
-    return m_timeline.TryFindStretch (position, m_span.GetRecordedEnd (m_machine.GetRunner().GetPosition()), outStretch);
+    return m_timeline.TryFindStretch (position, m_span.GetLiveEndPosition (m_machine.GetRunner().GetPosition()), outStretch);
 }
 
 

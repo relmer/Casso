@@ -207,16 +207,13 @@ Error:
 //
 //  KeyframeCapturer::CaptureBoundary
 //
-//  A keyframe a replay loads rather than runs to: after a change from
-//  outside the recorded inputs, or where recording resumed after a gap that
-//  began at gapStart. While paused, recording stops again just after it.
-//  The keyframe listeners are called once it is marked.
+//  A keyframe a replay loads rather than runs to, after a change from
+//  outside the recorded inputs. The keyframe listeners are called once it is
+//  marked.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT KeyframeCapturer::CaptureBoundary (
-    bool      isAfterGap,
-    uint64_t  gapStart)
+HRESULT KeyframeCapturer::CaptureBoundary()
 {
     HRESULT  hr = S_OK;
 
@@ -225,14 +222,7 @@ HRESULT KeyframeCapturer::CaptureBoundary (
     hr = CaptureNow (false);
     CHR (hr);
 
-    if (isAfterGap)
-    {
-        m_keyframes.MarkNewestGap (gapStart);
-    }
-    else
-    {
-        m_keyframes.MarkNewestBoundary();
-    }
+    m_keyframes.MarkNewestBoundary();
 
     if (m_observer != nullptr && m_keyframes.GetArena().GetCount() > 0)
     {
@@ -240,8 +230,6 @@ HRESULT KeyframeCapturer::CaptureBoundary (
     }
 
     NotifyKeyframe (m_machine.GetRunner().GetPosition());
-
-    m_span.NotePause (m_machine.GetRunner().GetPosition());
 
 Error:
     return hr;

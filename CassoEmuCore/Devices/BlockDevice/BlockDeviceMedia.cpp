@@ -607,33 +607,8 @@ void BlockDeviceMedia::NoteKeyframe (WriteHistory & history, const IBlockSource:
         history.writer->Reset (written, history.version);
     }
 
-    AppendPaused (history);
-
     history.keyframes.try_emplace (position, history.version);
     history.keyframes[position] = std::min (history.keyframes[position], history.version);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  AppendPaused
-//
-//  The writes of a pause since the last keyframe, if any, go to the log as
-//  one version.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockDeviceMedia::AppendPaused (WriteHistory & history)
-{
-    if (history.writer != nullptr)
-    {
-        history.writer->AppendGroup (history.version, history.paused);
-    }
-
-    history.paused.clear();
 }
 
 
@@ -685,8 +660,6 @@ void BlockDeviceMedia::PruneHistory (WriteHistory & history, uint64_t oldest, ui
 
 void BlockDeviceMedia::StopHistory()
 {
-    m_isHistoryPaused = false;
-
     RestartHistory (m_history, m_written);
 
     for (RetainedMedia & kept : m_retained)
@@ -707,7 +680,7 @@ void BlockDeviceMedia::StopHistory()
 
 size_t BlockDeviceMedia::GetHistoryBytes() const
 {
-    size_t  entries = (m_history.writer != nullptr) ? m_history.writer->GetEntryCount() + m_history.paused.size() : 0;
+    size_t  entries = (m_history.writer != nullptr) ? m_history.writer->GetEntryCount() : 0;
 
 
 
@@ -717,65 +690,6 @@ size_t BlockDeviceMedia::GetHistoryBytes() const
     }
 
     return entries * kBlockBytes;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  PauseHistory
-//
-//  The version after a pause has the pause's writes in the log before it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockDeviceMedia::PauseHistory (bool isPaused)
-{
-    if (m_isHistoryPaused && !isPaused)
-    {
-        AppendPaused (m_history);
-    }
-
-    m_isHistoryPaused = isPaused;
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  NoteWrite
-//
-//  Each write makes the next version, with or without history, so a replay
-//  copy counts the versions the first machine did. In a pause, the first
-//  write after a keyframe makes the next version and the rest are part of
-//  it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BlockDeviceMedia::NoteWrite (uint32_t block)
-{
-    bool  isLogged = m_history.writer != nullptr && !m_history.keyframes.empty();
-
-
-
-    if (!isLogged)
-    {
-        m_history.version++;
-    }
-    else if (m_isHistoryPaused)
-    {
-        m_history.version       += m_history.paused.empty() ? 1 : 0;
-        m_history.paused[block]  = m_written[block];
-    }
-    else
-    {
-        m_history.version++;
-        m_history.writer->Append (m_history.version, block, m_written[block]);
-    }
 }
 
 
@@ -878,7 +792,6 @@ void BlockDeviceMedia::RestartHistory (WriteHistory & history, const IBlockSourc
 
     history.version = MakeFirstVersion();
     history.keyframes.clear();
-    history.paused.clear();
     history.writer->Reset (written, history.version);
 }
 
@@ -1148,6 +1061,9 @@ Error:
 //
 //  WriteBlock
 //
+//  Each write makes the next version, with or without history, so a replay
+//  copy counts the versions the first machine did.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> bytes)
@@ -1169,8 +1085,12 @@ HRESULT BlockDeviceMedia::WriteBlock (uint32_t block, std::span<const Byte> byte
 
     m_written[block] = std::make_shared<const std::vector<Byte>> (bytes.begin(), bytes.end());
     m_changes++;
+    m_history.version++;
 
-    NoteWrite (block);
+    if (m_history.writer != nullptr && !m_history.keyframes.empty())
+    {
+        m_history.writer->Append (m_history.version, block, m_written[block]);
+    }
 
 Error:
     return hr;
@@ -1609,7 +1529,6 @@ HRESULT BlockDeviceMedia::LoadState (StateReader & reader)
     if (isVersion)
     {
         m_history.version = version;
-        m_history.paused.clear();
     }
     else
     {
