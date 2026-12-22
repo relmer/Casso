@@ -1,0 +1,76 @@
+#pragma once
+
+#include "Ca65ConditionStack.h"
+#include "Ca65Diagnostics.h"
+#include "Ca65ExprAnalyzer.h"
+#include "Ca65Features.h"
+#include "Ca65MacroTable.h"
+#include "Ca65Processor.h"
+#include "Ca65Segments.h"
+#include "Ca65SubsetBoundary.h"
+#include "Ca65SymbolTable.h"
+#include "Ca65TokenStream.h"
+#include "Ca65UnnamedLabels.h"
+
+
+
+
+
+struct AssemblerOptions;
+class  InstructionSetProvider;
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ca65Context
+//
+//  Everything one assembly reads and writes. Each part of the engine has a
+//  reference to it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct Ca65Context
+{
+    struct Assertion
+    {
+        Ca65Expr::Ptr  expr;
+        std::string    message;
+        bool           isError = false;
+        Ca65Position   position;
+    };
+
+    Ca65Context (const InstructionSetProvider & instructionSets, const AssemblerOptions & options);
+
+    const AssemblerOptions  & options;
+    Ca65Features              features;
+    Ca65SourceLines           lines;
+    Ca65Diagnostics           diagnostics;
+    Ca65Processor             processor;
+    Ca65Segments              segments;
+    Ca65SymbolTable           symbols;
+    Ca65UnnamedLabels         labels;
+    Ca65ExprAnalyzer          analyzer;
+    Ca65TokenStream           tokens;
+    Ca65ConditionStack        conditions;
+    Ca65MacroTable            macros;
+    std::array<Byte, 256>     characters = {};      // .charmap
+    std::vector<Assertion>    assertions;
+    std::vector<std::string>  messages;             // .out
+
+    //  Defines a symbol. When `size` is Unknown, the address size is the one the
+    //  expression has at this point in the source.
+    void  Define (Ca65Symbol            & symbol,
+                  const Ca65Expr::Ptr   & value,
+                  Ca65AddressSize         size,
+                  bool                    isLabel,
+                  bool                    isVariable,
+                  const Ca65Position    & position);
+
+    Byte  Translate (char c) const { return characters[(Byte) c]; }
+
+    //  Reports the construct at the current token as unsupported.
+    void  Refuse    (Ca65Construct construct, const std::string & subject);
+};

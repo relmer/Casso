@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-15
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Accept ca65 source, the modern Apple II and 6502 cross-development standard, as a dialect profile on top of the dialect mechanism built for Merlin." (Split out of `019-assembler-dialects`; seeded by GitHub issue #92.)
 

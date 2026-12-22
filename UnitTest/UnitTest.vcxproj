@@ -541,6 +541,17 @@
     <ClCompile Include="MerlinListingSymbolTableTests.cpp" />
     <ClCompile Include="MerlinCommandLineTests.cpp" />
     <ClCompile Include="MerlinSubsetBoundaryTests.cpp" />
+    <ClCompile Include="Ca65DataTests.cpp" />
+    <ClCompile Include="Ca65DiagnosticTests.cpp" />
+    <ClCompile Include="Ca65ExpressionTests.cpp" />
+    <ClCompile Include="Ca65Fixture.cpp" />
+    <ClCompile Include="Ca65LabelTests.cpp" />
+    <ClCompile Include="Ca65MacroTests.cpp" />
+    <ClCompile Include="Ca65OpcodeTests.cpp" />
+    <ClCompile Include="Ca65OutputTests.cpp" />
+    <ClCompile Include="Ca65ProcessorTests.cpp" />
+    <ClCompile Include="Ca65SegmentTests.cpp" />
+    <ClCompile Include="Ca65SubsetBoundaryTests.cpp" />
     <ClCompile Include="SavePointTests.cpp" />
     <ClCompile Include="AssemblerToDiskTests.cpp" />
     <ClCompile Include="MerlinSaveObjectTests.cpp" />
@@ -1729,6 +1740,7 @@
     <ClInclude Include="EmuTests\DemoAssets.h" />
     <ClInclude Include="Pch.h" />
     <ClInclude Include="TestHelpers.h" />
+    <ClInclude Include="Ca65Fixture.h" />
     <ClInclude Include="MockFileReader.h" />
     <ClInclude Include="MerlinCorpus\CorpusHarness.h" />
     <ClInclude Include="MerlinCorpus\MerlinFixture.h" />

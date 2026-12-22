@@ -46,7 +46,7 @@ for either reads as noise on the other. Here it is in three of the built-in them
 
 `CassoCli` accelerates the retro development loop, with no need for third-party tools:
 
-- **Assembler** — from-scratch, AS65-compatible, and assembles Merlin; ca65 next
+- **Assembler** — from-scratch, AS65-compatible, and assembles Merlin and ca65
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
@@ -800,7 +800,10 @@ It also assembles **Merlin** (Glen Bredon's Merlin Pro), in the absolute subset
 that needs no linker, verified byte-for-byte against six objects from the Merlin
 Pro 2.23 distribution disk. A dialect is a directive table and a line model behind
 one profile seam, sharing the two-pass engine, expression evaluator and opcode
-tables — so the next dialect is a profile, not a second assembler.
+tables.
+
+**ca65** source assembles too, from one file with its includes, to the same bytes
+that `ca65` and `ld65` write. There is no linker yet.
 
 Beyond assembling, a `run` subcommand loads and executes a binary or source, and a
 `disk` subcommand closes the build loop: `create`, `init`, `list`, `get`, `put`,
@@ -943,6 +946,9 @@ CassoCli as65 input.a65c -x -ooutput.bin
 # Merlin source
 CassoCli merlin SOURCE.S
 
+# ca65 source
+CassoCli ca65 prog.s
+
 # Assemble and run in one step
 CassoCli run input.a65 --as65
 
@@ -964,7 +970,7 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`) with `run` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) with `run` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest (6600+ tests)
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)
 ```

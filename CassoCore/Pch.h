@@ -40,6 +40,7 @@
 #include <map>
 #include <print>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <regex>
 #include <set>

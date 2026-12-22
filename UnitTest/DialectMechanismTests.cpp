@@ -1086,6 +1086,11 @@ namespace DialectMechanismTests
                   "         ORG $0300\n         ZORKMID $11,$22\n",
                   "         ORG $0300\n         DFB $11,$22\n",
                   "Invalid mnemonic: ZORKMID" },
+
+                { DialectId::Ca65,
+                  "        .org $0300\n        .zorkmid $11, $22\n",
+                  "        .org $0300\n        .byte $11, $22\n",
+                  "Unknown directive: .zorkmid" },
             };
 
             const Specimen *  found = nullptr;

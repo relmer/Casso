@@ -6,6 +6,7 @@
 #include "As65Mode.h"
 #include "DebugMode.h"
 #include "BasicCommand.h"
+#include "Ca65Mode.h"
 #include "DiskCommand.h"
 #include "Cli/McpMode.h"
 #include "MerlinMode.h"
@@ -137,6 +138,7 @@ int CliMain (int argc, char * argv[])
     else if (options.inputFile.empty()
              && (options.subcommand == CommandLineOptions::Subcommand::As65
               || options.subcommand == CommandLineOptions::Subcommand::Merlin
+              || options.subcommand == CommandLineOptions::Subcommand::Ca65
               || options.subcommand == CommandLineOptions::Subcommand::Run))
     {
         // THE MODE'S PAGE, AND THEN WHAT IT DID NOT GET.
@@ -220,6 +222,12 @@ int CliMain (int argc, char * argv[])
     else if (options.subcommand == CommandLineOptions::Subcommand::Merlin)
     {
         MerlinMode  mode;
+
+        hr = mode.Run (options, exitCode);
+    }
+    else if (options.subcommand == CommandLineOptions::Subcommand::Ca65)
+    {
+        Ca65Mode  mode;
 
         hr = mode.Run (options, exitCode);
     }

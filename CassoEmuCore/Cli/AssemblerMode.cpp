@@ -4,6 +4,7 @@
 #include "CliOutput.h"
 #include "ArtifactWriter.h"
 #include "As65Mode.h"
+#include "Ca65Mode.h"
 #include "Assembler.h"
 #include "As65ExitStatus.h"
 #include "DialectReporting.h"
@@ -34,6 +35,10 @@ std::unique_ptr<AssemblerMode> AssemblerMode::CreateFor (DialectId dialect)
     if (dialect == DialectId::Merlin)
     {
         mode = std::make_unique<MerlinMode>();
+    }
+    else if (dialect == DialectId::Ca65)
+    {
+        mode = std::make_unique<Ca65Mode>();
     }
     else
     {

@@ -678,7 +678,7 @@ private:
     static std::string  GetCanonicalDiskFlag (const std::string & arg);
     static void         ParseAs65Flags       (int argc, char * argv[], int startIndex, CommandLineOptions & options);
     static void         ApplyAs65Defaults    (CommandLineOptions & options, const FileExistsFn & fileExists);
-    static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, CommandLineOptions & options);
+    static void         ParseMerlinFlags     (int argc, char * argv[], int startIndex, DialectId dialect, CommandLineOptions & options);
     static void         ApplyMerlinDefaults  (CommandLineOptions & options, const FileExistsFn & fileExists);
     static void         ParseRunOptions      (int argc, char * argv[], int argIndex, CommandLineOptions & options);
     static void         ParseDebugOptions    (int argc, char * argv[], int argIndex, CommandLineOptions & options);

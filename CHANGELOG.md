@@ -22,6 +22,12 @@ Entries before versioning was introduced use dates only.
   raw capture's WOZ metadata.
 - List a WOZ disk's Load at real speed setting in its preview.
 
+#### CassoCli
+
+- Add `CassoCli ca65` and `run --ca65`, which assemble a ca65 source file
+  without a linker. See [docs/Assembler.md](docs/Assembler.md#ca65).
+- Accept `EOM` as the end of a Merlin macro.
+
 #### Debugger
 
 - Debug C programs built with llvm-mos. Set breakpoints on C lines, step

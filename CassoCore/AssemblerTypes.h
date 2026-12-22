@@ -412,6 +412,9 @@ struct AssemblyResult
     //  step with the several-output one.
     std::vector<SavePoint>                      savePoints;
 
+    //  Text from ca65's .out, for the caller to print.
+    std::vector<std::string>                    messages;
+
     //  Whether the SOURCE selected the wider instruction set, through a dialect
     //  that has a directive for it. Reported because nothing outside the source
     //  can know: the directive may sit inside a conditional, so a caller that
@@ -460,6 +463,9 @@ struct AssemblerOptions
     FileReader                                * fileReader        = nullptr;
     std::string                                 baseDir;
 
+    // The load address, for a dialect where the source does not have to set one.
+    std::optional<Word>                         startAddress;
+
     // What the CALLER wants the object called, which beats anything the source
     // names. Empty means the caller has no opinion and a dialect whose source
     // can name its own output gets to.
@@ -480,6 +486,7 @@ struct AssemblerOptions
     bool                                        quiet             = false;   // -q flag
     bool                                        disableOpt        = false;   // -n flag
     std::unordered_map<std::string, int32_t>    predefinedSymbols;   // -d flag
+    std::vector<std::string>                    includeFolders;      // -I flag
 
     // Which prefix the invocation used for its flags, so a diagnostic that
     // tells the user to pass one uses their prefix. The assembler has no
@@ -669,12 +676,17 @@ struct FileReadResult
 class FileReader
 {
 public:
-    virtual ~FileReader () = default;
-    virtual FileReadResult ReadFile (const std::string & filename, const std::string & baseDir) = 0;
+    virtual                 ~FileReader () = default;
+    virtual FileReadResult  ReadFile    (const std::string & filename, const std::string & baseDir) = 0;
+
+    //  For a file whose bytes go into the output as they are. A reader that
+    //  does not translate line endings has nothing to override.
+    virtual FileReadResult ReadBinaryFile (const std::string & filename, const std::string & baseDir) { return ReadFile (filename, baseDir); }
 };
 
 class DefaultFileReader : public FileReader
 {
 public:
-    FileReadResult ReadFile (const std::string & filename, const std::string & baseDir) override;
+    FileReadResult ReadFile       (const std::string & filename, const std::string & baseDir) override;
+    FileReadResult ReadBinaryFile (const std::string & filename, const std::string & baseDir) override;
 };

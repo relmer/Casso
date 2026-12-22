@@ -9,6 +9,7 @@ CassoCli run --ca65 <source>
 |---|---|
 | `-o <file>` | Output file. The default is `<source>.bin` |
 | `-S <address>` | Load address for source with no `.org`. The default is `$0803` |
+| `-I <folder>` | Look in this folder too for included files. Can be repeated |
 | `-l` | Generate a listing beside the object |
 | `-d <symbol>[=<value>]` | Define a symbol |
 | `-v` | Assembly summary on stderr |

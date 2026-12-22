@@ -295,6 +295,70 @@ namespace CliSwitchCoverageTests
               "--on-change specifies what a running Casso does with the modified disk" },
 
             //
+            //  ca65
+            //
+            { "ca65", "o", { "CassoCli", "ca65", "p.s", "-o", "out.bin" },
+              [] (const CommandLineOptions & o) { return o.outputFile == "out.bin"; },
+              "-o names the output" },
+
+            { "ca65", "l", { "CassoCli", "ca65", "p.s", "-l" },
+              [] (const CommandLineOptions & o)
+              { return o.generateListing && !o.listingToStdout && o.listingFile.empty(); },
+              "-l asks for a listing beside the output" },
+
+            { "ca65", "v", { "CassoCli", "ca65", "p.s", "-v" },
+              [] (const CommandLineOptions & o) { return o.verbose; },
+              "-v is verbose" },
+
+            { "ca65", "d", { "CassoCli", "ca65", "p.s", "-d", "HOURS=12" },
+              [] (const CommandLineOptions & o)
+              {
+                  auto  found = o.predefinedSymbols.find ("HOURS");
+                  return found != o.predefinedSymbols.end() && found->second == 12;
+              },
+              "-d defines a symbol" },
+
+            { "ca65", "flat", { "CassoCli", "ca65", "p.s", "--flat" },
+              [] (const CommandLineOptions & o)
+              { return o.outputFormat == CommandLineOptions::OutputFormat::Binary; },
+              "--flat writes the padded 64 KB image" },
+
+            { "ca65", "dos-bin", { "CassoCli", "ca65", "p.s", "--dos-bin" },
+              [] (const CommandLineOptions & o)
+              { return o.outputFormat == CommandLineOptions::OutputFormat::DosBinary; },
+              "--dos-bin writes the DOS 3.3 header and the span" },
+
+            { "ca65", "disk", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk" },
+              [] (const CommandLineOptions & o) { return o.imagePath == "work.dsk"; },
+              "--disk writes the object into that image" },
+
+            { "ca65", "as", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--as", "PROG" },
+              [] (const CommandLineOptions & o) { return o.onDiskName == "PROG"; },
+              "--as names the file on the volume" },
+
+            { "ca65", "type", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--type", "BIN" },
+              [] (const CommandLineOptions & o) { return o.imageTypeName == "BIN"; },
+              "--type beats the type the source gave" },
+
+            { "ca65", "startup", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk", "--startup" },
+              [] (const CommandLineOptions & o) { return o.setStartupProgram; },
+              "--startup makes the object the volume's startup program" },
+
+            { "ca65", "on-change", { "CassoCli", "ca65", "p.s", "--disk", "work.dsk",
+                                       "--on-change", "reload" },
+              [] (const CommandLineOptions & o)
+              { return o.changeIntent == ExternalChangeIntent::ReloadInPlace; },
+              "--on-change specifies what a running Casso does with the modified disk" },
+
+            { "ca65", "S", { "CassoCli", "ca65", "p.s", "-S", "$6000" },
+              [] (const CommandLineOptions & o) { return o.hasLoadAddress && o.loadAddress == 0x6000; },
+              "-S sets the load address" },
+
+            { "ca65", "I", { "CassoCli", "ca65", "p.s", "-I", "one", "-Itwo" },
+              [] (const CommandLineOptions & o) { return o.includeFolders == std::vector<std::string> { "one", "two" }; },
+              "-I adds an include folder, and can repeat" },
+
+            //
             //  run
             //
             { "run", "load", { "CassoCli", "run", "p.bin", "--load", "$2000" },
@@ -571,9 +635,9 @@ namespace CliSwitchCoverageTests
     {
         std::set<std::string>  names;
 
-        if (mode == "as65" || mode == "merlin")
+        if (mode == "as65" || mode == "merlin" || mode == "ca65")
         {
-            DialectId  dialect = (mode == "as65") ? DialectId::As65 : DialectId::Merlin;
+            DialectId  dialect = (mode == "as65") ? DialectId::As65 : (mode == "merlin") ? DialectId::Merlin : DialectId::Ca65;
 
             for (const CommandLineParser::DialectFlag & flag : CommandLineParser::GetFlags (dialect))
             {
@@ -637,7 +701,7 @@ namespace CliSwitchCoverageTests
 
 
 
-    static const char *  kModes[] = { "as65", "merlin", "run", "disk", "debug", "mcp" };
+    static const char *  kModes[] = { "as65", "merlin", "ca65", "run", "disk", "debug", "mcp" };
 
 
 
@@ -671,6 +735,7 @@ namespace CliSwitchCoverageTests
         {
             Assert::IsTrue (GrammarSwitches ("as65").size()   >= 18, L"as65");
             Assert::IsTrue (GrammarSwitches ("merlin").size() >= 5,  L"merlin");
+            Assert::IsTrue (GrammarSwitches ("ca65").size()   >= 5,  L"ca65");
             Assert::IsTrue (GrammarSwitches ("run").size()    >= 8,  L"run");
             Assert::IsTrue (GrammarSwitches ("disk").size()   >= 12, L"disk");
             Assert::IsTrue (GrammarSwitches ("debug").size()  >= 8,  L"debug");
@@ -728,8 +793,8 @@ namespace CliSwitchCoverageTests
         //  because the options belong to the assembler rather than a dialect.
         TEST_METHOD (ImageOptionsWithoutAnImage_AreRefused)
         {
-            const char *  kModes[]   = { "as65", "merlin" };
-            const char *  kSources[] = { "p.a65", "p.s" };
+            const char *  kModes[]   = { "as65", "merlin", "ca65" };
+            const char *  kSources[] = { "p.a65", "p.s", "p.s" };
             const char *  kOptions[] = { "--as", "--type", "--startup", "--on-change" };
 
             //  A VALUE EACH OPTION ACCEPTS, so what every row refuses is the
