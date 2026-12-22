@@ -679,20 +679,8 @@ JsonValue UserConfigStore::BuildObjectWithOverrides (
 //  Carries `colorMode` into a UI-prefs delta even when it matches the shared
 //  default table.
 //
-//  EVERY OTHER UI PREFERENCE CAN BE STORED AS A DELTA against
-//  BuildUiPrefsDefaults, because for those the table IS the default: dropping
-//  a value that matches it loses nothing, since an absent key and the table's
-//  value mean the same thing on the way back in.
-//
-//  The color mode stopped being one of those the moment its default became a
-//  property of the machine's monitor. A green tube reads an absent key as
-//  green, so a user who deliberately picks Color on a //c writes a delta that
-//  is empty, saves nothing, and gets green back on the next launch -- their
-//  choice silently discarded precisely because it agreed with a table that no
-//  longer decides anything. A value whose default depends on the hardware
-//  cannot be encoded as a difference from hardware-independent defaults, so
-//  this one is always written out once the user has touched the machine's
-//  settings at all.
+//  The color mode is written out even when it is the default, so a later change
+//  to the default cannot override a mode the user chose.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

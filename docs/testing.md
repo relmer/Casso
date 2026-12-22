@@ -428,11 +428,10 @@ many bytes the opcode swallows -- is still compared.
 
 ### The undocumented tier
 
-The `6502` set holds 230 opcodes: the 151 legal ones plus all 79 undocumented
-opcodes `Cpu::InitializeUndocumented` installs. Every `SLO`, `RLA`, `SRE`,
-`RRA`, `SAX`, `LAX`, `DCP` and `ISC` addressing mode, and the whole `NOP`
-family, is checked against the corpus for final state and cycle count, at the
-same depth as the documented set.
+The `6502` set covers every opcode but the twelve JAMs: the legal ones plus
+the undocumented ones `Cpu::InitializeUndocumented` installs. Each is checked
+against the corpus for final state and cycle count, at the same depth as the
+documented set.
 
 It used to hold 153: the legal opcodes plus `$04` and `$CF`. The other 77
 `TEST_METHOD`s found no file, skipped, and passed. That is the correct
@@ -444,19 +443,33 @@ depth, no disagreement in state or timing.
 
 Which opcodes to fetch is **read out of `CassoCore/Cpu.cpp`** by
 `GenerateHarteTests.py`, which parses the `s_kUndocumentedOpcodes` table
-rather than keeping its own copy of it. A 79-entry list written down twice is
-a second list to get wrong; the two were previously kept in step by a comment
+rather than keeping a copy of it. A list written down twice is a second list
+to get wrong; the two were previously kept in step by a comment
 asking the next person to update both. Anything that stops the table being
 found is an error, not a warning, because a short list would silently generate
 fewer opcodes than Casso implements and the missing ones would go back to
 passing on an absent file.
 
-Casso deliberately does not implement the unstable opcodes -- `ANE` (`$8B`),
-`LXA` (`$AB`), `SHA`, `SHX`, `SHY`, `TAS` -- whose results on real silicon
-depend on the part, the temperature and what was last on the bus. Upstream
-publishes vectors for them, encoding one defensible model of a thing hardware
-does not do consistently. They are not generated, and there is nothing here
-to exempt.
+### The unstable opcodes
+
+The result of six undocumented instructions varies among real 6502 chips.
+Casso implements one model of each, the one the Harte vectors use:
+
+- **`ANE` (`$8B`) and `LXA` (`$AB`)** OR a constant into A before the AND. On
+  real hardware the constant depends on the individual chip, and to some degree
+  on its temperature. Casso uses `$EE`, the value in the Harte vectors. The
+  result is the same on every chip when the operand is 0 or A is `$FF`;
+  with any other operand it depends on the chip. There is no setting for the
+  constant.
+- **`SHA` (`$93`, `$9F`), `SHX` (`$9E`), `SHY` (`$9C`) and `TAS` (`$9B`)** store
+  a register ANDed with the high byte of the unindexed address plus one. When
+  indexing crosses a page, the stored byte also replaces the high byte of the
+  address written to.
+
+**RDY is not modeled.** On real hardware the four stores vary only when the RDY
+line halts the CPU in the middle of the instruction, which removes the AND.
+Nothing in an Apple II does that in normal operation. A Commodore 64 does, so a
+C64 machine would need it.
 
 ## Vector depth: a subset in every unit test run, the full set on request
 

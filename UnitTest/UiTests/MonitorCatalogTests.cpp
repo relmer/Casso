@@ -179,16 +179,16 @@ public:
 
 
     // Nothing saved -- no key, no block, or a value this build does not know --
-    // is the monitor's own phosphor, so the screen matches the tube on the desk.
-    TEST_METHOD (NothingUsableSavedIsTheMonitorsPhosphor)
+    // is color, on a green monitor too.
+    TEST_METHOD (NothingUsableSavedIsColor)
     {
-        ColorMode  phosphor = MonitorCatalog::ByName ("AppleMonitorIIc").phosphor;
+        int  color = (int) ColorMode::Color;
 
-        Assert::AreEqual ((int) phosphor, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\"}"),
+        Assert::AreEqual (color, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\"}"),
                           L"no $cassoUiPrefs block");
-        Assert::AreEqual ((int) phosphor, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\",\"$cassoUiPrefs\":{}}"),
+        Assert::AreEqual (color, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\",\"$cassoUiPrefs\":{}}"),
                           L"a block without colorMode");
-        Assert::AreEqual ((int) phosphor, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\",\"$cassoUiPrefs\":{\"colorMode\":\"sepia\"}}"),
+        Assert::AreEqual (color, (int) ColorModeOf ("{\"monitor\":\"AppleMonitorIIc\",\"$cassoUiPrefs\":{\"colorMode\":\"sepia\"}}"),
                           L"a value this build does not know");
     }
 

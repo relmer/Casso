@@ -912,9 +912,9 @@ DxuiMessageResult EmulatorShell::OnLButtonUp (WPARAM wParam, LPARAM lParam)
 
     BAIL_OUT_IF (driveTook, S_OK);
 
-    // The recorder docked beside the drive bar is the flat widget, not a
+    // The recorder on the drive bar is the flat widget, not a
     // scene object.
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked())
+    if (m_tapeDeck->IsRecorderOnDriveBar())
     {
         tapeRegion = m_tapeDeck->GetWidget().HitTest (x, y);
 
@@ -1138,7 +1138,7 @@ int EmulatorShell::StorageDeviceAt (int x, int y) const
                : kStorageMenuBar + c * ShellDeskScene::kBarDropClassStride + entry;
     }
 
-    if (DeskSceneActive() && m_tapeDeck->IsRecorderDocked() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
+    if (m_tapeDeck->IsRecorderOnDriveBar() && m_tapeDeck->GetWidget().HitTest (x, y) != TapeDeckRegion::None)
     {
         return kStorageMenuRecorder;
     }

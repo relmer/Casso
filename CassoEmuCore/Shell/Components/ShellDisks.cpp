@@ -431,6 +431,11 @@ void ShellDisks::HandleMountCompletion (const MountCompletion & completion)
 
 
 
+    if (SUCCEEDED (completion.result))
+    {
+        m_floppyHistory.Observe (completion.slot, completion.drive, completion.path);
+    }
+
     // A 3.5-inch drive has no recent list, intent reply, or damage check.
     if (completion.medium == FloppyMedium::ThreePointFiveInch)
     {

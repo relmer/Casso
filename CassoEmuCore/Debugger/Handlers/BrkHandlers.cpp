@@ -279,13 +279,12 @@ bool BrkHandlers::IsInvalidOfLength (DebugSession & session, Byte opcode, int le
 //
 //  The length of an undocumented opcode, or 0 for a documented one.
 //
-//  An opcode the table executes but hides from the assembler (the stable
-//  NMOS undocumented opcodes, the 65C02's NOP fill) takes the length of its
+//  An opcode the table executes but hides from the assembler (the NMOS
+//  undocumented opcodes, the 65C02's NOP fill) takes the length of its
 //  addressing mode. Of the opcodes the table leaves undefined, those in
-//  column 2 are the NMOS JAMs, which halt the CPU and count as one byte. The
-//  rest are the unstable NMOS opcodes: they decode their operand the way the
-//  ALU instruction in the same row and column group does ($9B as $99, $AB
-//  as $A9), so they take that instruction's length.
+//  column 2 are the NMOS JAMs, which halt the CPU and count as one byte. Any
+//  other undefined opcode takes the length of the ALU instruction in the same
+//  row and column group ($9B as $99, $AB as $A9).
 //
 ////////////////////////////////////////////////////////////////////////////////
 

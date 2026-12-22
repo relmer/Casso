@@ -281,6 +281,94 @@ public:
     }
 
 
+    //  INIT ACCEPTS UNIT 0, the card itself, and any unit with an image. A
+    //  unit past the last one is a bad unit.
+    TEST_METHOD (SmartPort_InitAcceptsTheCard)
+    {
+        MemoryBus       bus;
+        Ram             ram;
+        FakeDiskFileIo  io;
+        AppleScsiCard   card (kSlot, bus);
+
+
+
+        ram.MapInto (bus);
+        AttachImage (io, card.GetTarget (0).GetMedia(), "a.po");
+        AttachImage (io, card.GetTarget (1).GetMedia(), "b.po");
+        Assert::AreEqual (S_OK, card.UseCassoFirmware());
+
+        Assert::AreEqual (CassoBlockFirmware::kErrNone,    RunSmartPort (card, ram, 0x05, { 1, 0 }), L"the card");
+        Assert::AreEqual (CassoBlockFirmware::kErrNone,    RunSmartPort (card, ram, 0x45, { 1, 0 }), L"the card, extended");
+        Assert::AreEqual ((Byte) 0x07, card.Read (kIoBase + CassoBlockFirmware::kResumeLow), L"an extended call is 5 bytes");
+        Assert::AreEqual (CassoBlockFirmware::kErrNone,    RunSmartPort (card, ram, 0x05, { 1, 2 }), L"the last unit");
+        Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x05, { 1, 3 }), L"past the last unit");
+        Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x45, { 1, 3 }), L"past the last unit, extended");
+    }
+
+
+    //  CONTROL ACCEPTS UNIT 0, the card itself, and any unit with an image.
+    //  Code 0, a reset, succeeds. Other codes are bad control codes. The
+    //  buffer's low byte is 1 and the extended buffer's high word is not 0,
+    //  so a code read from the wrong offset fails.
+    TEST_METHOD (SmartPort_ControlAcceptsTheCard)
+    {
+        MemoryBus       bus;
+        Ram             ram;
+        FakeDiskFileIo  io;
+        AppleScsiCard   card (kSlot, bus);
+
+
+
+        ram.MapInto (bus);
+        AttachImage (io, card.GetTarget (0).GetMedia(), "a.po");
+        AttachImage (io, card.GetTarget (1).GetMedia(), "b.po");
+        Assert::AreEqual (S_OK, card.UseCassoFirmware());
+
+        for (Byte unit = 0; unit <= 2; unit++)
+        {
+            Assert::AreEqual (CassoBlockFirmware::kErrNone,       RunSmartPort (card, ram, 0x04, { 3, unit, 0x01, 0x08, 0 }));
+            Assert::AreEqual (CassoBlockFirmware::kErrBadControl, RunSmartPort (card, ram, 0x04, { 3, unit, 0x01, 0x08, 1 }));
+            Assert::AreEqual (CassoBlockFirmware::kErrNone,       RunSmartPort (card, ram, 0x44, { 3, unit, 0x01, 0x08, 1, 1, 0 }));
+            Assert::AreEqual (CassoBlockFirmware::kErrBadControl, RunSmartPort (card, ram, 0x44, { 3, unit, 0x01, 0x08, 0, 0, 1 }));
+        }
+
+        Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x04, { 3, 3, 0x01, 0x08, 0 }),       L"past the last unit");
+        Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x44, { 3, 3, 0x01, 0x08, 0, 0, 0 }), L"past the last unit, extended");
+    }
+
+
+    //  FORMAT, READ AND WRITE NEED A DRIVE: unit 0 and a unit past the last
+    //  one are bad units. A write-protected image can't be formatted.
+    TEST_METHOD (SmartPort_FormatReadAndWriteNeedADrive)
+    {
+        MemoryBus         bus;
+        Ram               ram;
+        FakeDiskFileIo    io;
+        AppleScsiCard     card (kSlot, bus);
+        WriteProtectInfo  locked;
+
+
+
+        ram.MapInto (bus);
+        AttachImage (io, card.GetTarget (0).GetMedia(), "a.po");
+        locked.userSetting = true;
+        AttachImage (io, card.GetTarget (1).GetMedia(), "b.po", locked);
+        Assert::AreEqual (S_OK, card.UseCassoFirmware());
+
+        Assert::AreEqual (CassoBlockFirmware::kErrNone,           RunSmartPort (card, ram, 0x03, { 1, 1 }), L"a drive");
+        Assert::AreEqual (CassoBlockFirmware::kErrNone,           RunSmartPort (card, ram, 0x43, { 1, 1 }), L"a drive, extended");
+        Assert::AreEqual (CassoBlockFirmware::kErrWriteProtected, RunSmartPort (card, ram, 0x03, { 1, 2 }), L"a locked drive");
+
+        for (Byte unit : { (Byte) 0, (Byte) 3 })
+        {
+            Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x03, { 1, unit }),                      L"format");
+            Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x43, { 1, unit }),                      L"format, extended");
+            Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x01, { 3, unit, 0x00, 0x08, 0, 0, 0 }), L"read");
+            Assert::AreEqual (CassoBlockFirmware::kErrBadUnit, RunSmartPort (card, ram, 0x02, { 3, unit, 0x00, 0x08, 0, 0, 0 }), L"write");
+        }
+    }
+
+
     //  THE PROFILE CARD'S DRIVE IS DRIVE 1.
     TEST_METHOD (ProFileCard_ReadsItsDrive)
     {

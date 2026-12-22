@@ -101,6 +101,17 @@ static constexpr struct
     { Microcode::ShiftRightAndXor,      0,         F_NZ | F_C,            true,  true  },
     { Microcode::RotateRightAndAdd,     F_C | F_D, F_N | F_V | F_Z | F_C, true,  true  },
     { Microcode::IncrementAndSubtract,  F_C | F_D, F_N | F_V | F_Z | F_C, true,  true  },
+    { Microcode::AndToCarry,            0,         F_NZ | F_C,            true,  true  },
+    { Microcode::AndAndShiftRight,      0,         F_NZ | F_C,            true,  true  },
+    { Microcode::AndAndRotateRight,     F_C | F_D, F_N | F_V | F_Z | F_C, true,  true  },
+    { Microcode::SubtractFromAAndX,     0,         F_N | F_Z | F_C,       true,  false },
+    { Microcode::AndWithStackPointer,   0,         F_NZ,                  false, true  },
+    { Microcode::AndXWithUnstableA,     0,         F_NZ,                  true,  true  },
+    { Microcode::LoadAXWithUnstableA,   0,         F_NZ,                  true,  true  },
+    { Microcode::StoreAXAndHighByte,    0,         0,                     true,  false },
+    { Microcode::StoreXAndHighByte,     0,         0,                     false, false },
+    { Microcode::StoreYAndHighByte,     0,         0,                     false, false },
+    { Microcode::SetSpAndStore,         0,         0,                     true,  false },
 };
 
 

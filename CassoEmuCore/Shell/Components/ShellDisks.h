@@ -4,6 +4,7 @@
 
 #include "Core/AppMessages.h"
 #include "Devices/Disk/ChangePrompt.h"
+#include "Devices/Disk/FloppyDiskHistory.h"
 #include "Devices/Disk/MountDiagnosis.h"
 #include "Seams/IntentReplyTracker.h"
 #include "Seams/Win32IntentChannel.h"
@@ -273,6 +274,10 @@ public:
     bool  IsRealSpeed           (FloppyMedium medium, int slot, int drive);
     void  ApplyStartupRealSpeed ();
 
+    //  The disks each floppy drive had, for the drive menu's swap row. Kept
+    //  on the UI thread.
+    FloppyDiskHistory  & GetFloppyHistory () { return m_floppyHistory; }
+
     // Offers a mouse event to the message bar, if one is up.
     //
     // THE SHELL HIT-TESTS ITS CHROME BY NAME rather than walking the panel
@@ -341,6 +346,7 @@ private:
     std::atomic<bool>                  m_fastFloppyLoading { true };
     FloppyTurboGovernor                m_floppyTurbo;
     RealSpeedDiskList                  m_realSpeedDisks;
+    FloppyDiskHistory                  m_floppyHistory;
     std::array<std::atomic<bool>, 2>   m_isDriveRealSpeed  {};
 
     // Live per-drive user write-protect preference; see GetUserWriteProtect.

@@ -575,8 +575,8 @@ States are saved in `%LOCALAPPDATA%\Casso\SavedState\`.
 
 ### CPU
 
-All 56 standard 6502 mnemonics plus the 65C02 set, and the stable undocumented
-NMOS opcodes (SAX, LAX, DCP, ISC, SLO, RLA, SRE, RRA and the NOP family).
+All 56 standard 6502 mnemonics plus the 65C02 set, and every undocumented NMOS
+opcode, including the unstable ones and the JAMs that halt the CPU.
 Cycle-accurate IRQ/NMI infrastructure. Validated against
 [Klaus Dormann's functional test suite](https://github.com/Klaus2m5/6502_65C02_functional_tests)
 (full pass) and [Tom Harte's SingleStepTests](https://github.com/SingleStepTests/ProcessorTests),
@@ -771,6 +771,30 @@ Ethernet client, gets a built-in virtual network: a DHCP server, DNS relayed to
 the PC's DNS server, the PC itself at 10.0.65.1, and port forwards to servers on
 the Apple II.
 
+### Memory expansion
+
+A **memory expansion card** is a RAM disk for ProDOS, called `/RAM4` when it is
+in slot 4. On the ][, ][+, //e, and //e Enhanced, pick it on the **Slots** tab
+in Settings, with 256 KB to 8 MB. It runs firmware written for Casso. On the //c
+and //c Plus, choose 256 KB to 1 MB on the **Machine** tab, and the machine's
+ROM runs it. Files on the RAM disk survive a reset, but not a power cycle.
+
+### Clocks
+
+ProDOS dates your files from the PC's clock, through either of two devices:
+
+- A **ThunderClock card** for the ][, ][+, //e and //e Enhanced. Put it in any
+  slot on the **Slots** tab in Settings. ProDOS has a driver for it, so any
+  ProDOS disk works.
+- A **no-slot clock** in the //e, //e Enhanced, //c and //c Plus, on by default.
+  ProDOS reads it through a driver on the ProDOS disks Casso supplies and
+  creates.
+
+ProDOS works out the year for a ThunderClock from the month, day and weekday,
+and each version covers only a few years. ProDOS 2.4.3 covers 2023 through
+February 2028. In an older ProDOS, the month, day and time are right but the year
+is wrong. With the no-slot clock's driver, the year is right in every version.
+
 ### Input
 
 Analog game I/O via the PREAD timer, and a **Map arrows to joystick** mode that
@@ -907,7 +931,7 @@ offers them and the paths below work from a downloaded build as well as a
 source tree.
 
 ```powershell
-# Launch the emulator (defaults to the Apple //e)
+# Launch the emulator (defaults to the Apple //e Enhanced)
 Casso
 
 # Pick a machine

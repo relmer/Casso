@@ -522,16 +522,22 @@ void ExplorerFolderSync::HandleDeviceTimer (UINT_PTR timerId)
 //
 //  ExplorerFolderSync::UpdateThumbnailFolders
 //
+//  A file selected alone in a tab sets the order of the boots. A background
+//  tab's selection is a list of keys, not paths, so a selection there
+//  counts only in a host folder, where the key is the file's name.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void ExplorerFolderSync::UpdateThumbnailFolders (bool listed)
 {
-    IFolderThumbnails          * thumbnails = m_context.app.folderThumbnails;
-    const BrowserModel         & model      = m_context.browser.GetBrowserModel();
-    Location                     casso      = Location::MakeRoot (TreeModel::kCassoRootId);
-    ThumbnailTabs                tabs;
-    size_t                       index      = 0;
-    bool                         isActive   = false;
+    static constexpr std::wstring_view    kFirstKey  = L"0:";
+    IFolderThumbnails                   * thumbnails = m_context.app.folderThumbnails;
+    const BrowserModel                  & model      = m_context.browser.GetBrowserModel();
+    Location                              casso      = Location::MakeRoot (TreeModel::kCassoRootId);
+    ThumbnailTabs                         tabs;
+    std::vector<std::wstring>             selected;
+    size_t                                index      = 0;
+    bool                                  isActive   = false;
 
 
 
@@ -542,7 +548,8 @@ void ExplorerFolderSync::UpdateThumbnailFolders (bool listed)
 
     for (index = 0; index < model.GetTabCount(); index++)
     {
-        const Location  & location = model.GetTab (index).location;
+        const Location                   & location = model.GetTab (index).location;
+        const std::vector<std::wstring>  & keys     = model.GetTab (index).selection;
 
 
 
@@ -562,11 +569,22 @@ void ExplorerFolderSync::UpdateThumbnailFolders (bool listed)
         if (isActive)
         {
             tabs.active = location.path;
+            continue;
         }
-        else
+
+        tabs.others.push_back (location.path);
+
+        if (keys.size() == 1 && keys[0].starts_with (kFirstKey))
         {
-            tabs.others.push_back (location.path);
+            tabs.othersSelected.push_back ((std::filesystem::path (location.path) / keys[0].substr (kFirstKey.size())).wstring());
         }
+    }
+
+    m_context.browser.GetSelection().GetSelectedHostPaths (selected);
+
+    if (selected.size() == 1)
+    {
+        tabs.activeSelected = selected[0];
     }
 
     thumbnails->SetWindowTabs (m_context.window.GetHwnd(), tabs);

@@ -3537,23 +3537,9 @@ DxuiMessageResult ShellDeskScene::PanSceneByNotch (float notch, bool horizontal)
 
 void ShellDeskScene::OrbitSceneBy (float yawRad, float pitchRad)
 {
-    constexpr float  kTwoPi = 6.2831853f;
-
-
-
-    m_sceneView.orbitYawRad += yawRad;
-
-    if (m_sceneView.orbitYawRad > 3.1415927f)
-    {
-        m_sceneView.orbitYawRad -= kTwoPi;
-    }
-    else if (m_sceneView.orbitYawRad < -3.1415927f)
-    {
-        m_sceneView.orbitYawRad += kTwoPi;
-    }
-
-    m_sceneView.orbitPitchRad = std::clamp (m_sceneView.orbitPitchRad + pitchRad,
-                                            -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
+    m_sceneView.orbitYawRad   = SceneOrbit::AddYaw   (m_sceneView.orbitYawRad, yawRad);
+    m_sceneView.orbitPitchRad = SceneOrbit::AddPitch (m_sceneView.orbitPitchRad, pitchRad,
+                                                      -s_kOrbitPitchLimit, s_kOrbitPitchLimit);
 
     InvalidateSceneComposition();
 }
@@ -3605,7 +3591,7 @@ float ShellDeskScene::OrbitRadPerPx() const
 
 
 
-    return s_kOrbitDragSweepRad / (std::max) (w, 200.0f);
+    return SceneOrbit::GetRadPerPx (w);
 }
 
 
@@ -5202,8 +5188,9 @@ void ShellDeskScene::TickStrip()
         // A drive's menu pins the strip too, or the drive it was opened on
         // would slide away while the pointer is on the menu. So does a drag
         // of the window's frame, which takes the pointer off the strip.
-        inputs.pinned        = m_shell.m_window->IsInSizeMove() || m_shell.m_chrome->GetStatus().IsHolding (cursor) ||
-                               m_stripBrowseOpen || m_shell.m_chrome->IsDriveTooltipVisible() ||
+        // The status bar doesn't pin the strip: a pointer on it is not on the
+        // drives.
+        inputs.pinned        = m_shell.m_window->IsInSizeMove() || m_stripBrowseOpen || m_shell.m_chrome->IsDriveTooltipVisible() ||
                                (m_shell.m_host != nullptr && m_shell.m_host->GetContextMenu().IsVisible());
 
         // LIVE, not Active: Mouse mode being CONFIGURED is not the guest
@@ -5304,8 +5291,9 @@ void ShellDeskScene::TickStrip()
 //  ShellDeskScene::PlaceFullscreenStatusBar
 //
 //  In fullscreen the status bar is along the bottom edge, under the drive
-//  strip, and slides up with it. With no strip, it is up while the pointer
-//  is at the bottom edge or on the bar, and while one of its menus is open.
+//  strip, and slides up with it. It stays up while the pointer is on the bar
+//  and while one of its menus is open, after the strip has gone. With no
+//  strip, the pointer at the bottom edge also raises it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -5329,6 +5317,11 @@ void ShellDeskScene::PlaceFullscreenStatusBar (bool isStripRunning)
     if (isStripRunning)
     {
         progress = m_stripState.SlideProgress (nowMs);
+
+        if (m_shell.TryGetHoverPoint (cursor) && status.IsHolding (cursor))
+        {
+            progress = 1.0f;
+        }
     }
     else if (m_shell.TryGetHoverPoint (cursor))
     {

@@ -6,7 +6,7 @@
 ;  then repeats it forever. There is no card detection and no game logic: if you
 ;  hear the voice, the host speech path (decode -> chip -> synthesis ->
 ;  audio source -> mixer -> WASAPI) works end-to-end. Silence means the
-;  fault is on the host side; its tone counterpart, mockingboard-test.a65,
+;  fault is on the host side; its tone counterpart, mockingboard-steady-tone.a65,
 ;  isolates which half. The authored phoneme list below is the test's own
 ;  ground truth -- no external software or transcript is needed.
 ;

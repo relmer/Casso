@@ -3,7 +3,6 @@
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
-#include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Machines/MachineDefinitions.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -19,7 +18,7 @@ namespace fs = std::filesystem;
 //
 //  The //c disk port's SmartPort chain as the loader checks it: UniDisk 3.5
 //  drives first, up to the limit, at most one 5.25-inch drive last, each
-//  UniDisk's ROM resolved; and the port hook answering for drive 2.
+//  UniDisk's ROM resolved.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,28 +201,5 @@ public:
         Assert::IsTrue (ports[0].chain[0].firmwarePath.empty(), L"for a missing ROM the path is empty");
 
         fs::remove (rom);
-    }
-
-
-    //  The hook returns the bus's byte for drive 2 with a drive on the chain;
-    //  with a 5.25-inch drive after the chain, only while the bus is enabled.
-    TEST_METHOD (Hook_AnswersForDriveTwo)
-    {
-        Apple2cSmartPort  plain (false);
-        Apple2cSmartPort  withFloppy (true);
-        Byte              value = 0;
-
-
-
-        plain.GetPort().AddDrive (std::make_unique<UniDisk35Drive>());
-        withFloppy.GetPort().AddDrive (std::make_unique<UniDisk35Drive>());
-
-        Assert::IsFalse (plain.OnIwmAccess (0xC, false, 0, value), L"drive 1 is the built-in drive's");
-
-        Assert::IsTrue  (plain.OnIwmAccess (0xB, false, 0, value));
-        Assert::IsFalse (withFloppy.OnIwmAccess (0xB, false, 0, value), L"the 5.25-inch drive has the port");
-
-        withFloppy.OnIwmAccess (0x3, false, 0, value);
-        Assert::IsTrue (withFloppy.OnIwmAccess (0x7, false, 0, value), L"phases 1 and 3 enable the bus");
     }
 };

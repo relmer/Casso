@@ -15,6 +15,7 @@
 #include "Devices/Tape/TapeImageLoader.h"
 #include "Devices/Disk/DriveImageRule.h"
 #include "Devices/Disk/ImageClassifier.h"
+#include "Devices/Disk/FloppyDiskHistory.h"
 #include "Shell/BootDriveRule.h"
 #include "Shell/DiskMenuRule.h"
 #include "Shell/DiskPortChainRule.h"
@@ -620,11 +621,11 @@ std::wstring EmulatorShell::GetPortDriveLine (PortDriveChange change, const std:
     switch (change)
     {
         case PortDriveChange::PlugIn:
-            action = std::format (L"Plugging in {}", GetPortDriveText (device));
+            action = std::format (L"Attaching {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Unplug:
-            action = std::format (L"Unplugging {}", GetPortDriveText (device));
+            action = std::format (L"Detaching {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Swap:
@@ -731,7 +732,7 @@ void EmulatorShell::AddPortDriveRows (const std::string & device, int nth, std::
 
 
 
-        unplug->label    = L"&Unplug drive";
+        unplug->label    = L"Deta&ch drive";
         unplug->dispatch = [this, device, nth] () { ChangePortDrive (PortDriveChange::Unplug, device, (size_t) nth); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (unplug));
@@ -1169,6 +1170,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         static constexpr int  s_kThumbnail[] = { IDM_DISK_THUMBNAIL1, IDM_DISK_THUMBNAIL2, IDM_DISK_THUMBNAIL3 };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInsert[menu]),    L"&Insert disk...")));
+        AddSwapDiskRow (drive, true, items);
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kEject[menu]),     L"&Eject disk")));
         auto  wp = std::make_shared<DxuiCommand> (*commands.Find (s_kWp[menu]));
 
@@ -1207,6 +1209,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         eject->isEnabled = [this, drive, isDiskIi] () { return isDiskIi ? !m_disks->GetMountedImagePath (drive.drive).empty() : !m_scene->GetDriveImagePath (drive).empty(); };
 
         items.push_back (DxuiPopupMenuItem::ForCommand (insert));
+        AddSwapDiskRow (drive, false, items);
         items.push_back (DxuiPopupMenuItem::ForCommand (eject));
 
         if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive ||
@@ -1297,6 +1300,65 @@ void EmulatorShell::FindPortDrive (const DeskDrive & drive, std::string & outDev
             outNth += (port.chain[i].device == outDevice) ? 1 : 0;
         }
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  EmulatorShell::AddSwapDiskRow
+//
+//  "Insert <disk>" for the disk the drive had before the one in it, or with
+//  the drive empty, the last one it had. Choosing it ejects the disk in the
+//  drive and inserts that one. No row when the drive has had one disk or
+//  none. A Disk II drive's paths are in the process code page; a 3.5-inch
+//  drive's are UTF-8.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::AddSwapDiskRow (const DeskDrive & drive, bool isSlot6, std::vector<DxuiPopupMenuItem> & items)
+{
+    FloppyDiskHistory  & history   = m_disks->GetFloppyHistory();
+    int                  slot      = isSlot6 ? 6 : drive.slot;
+    std::string          mounted   = isSlot6 ? m_machine.GetDiskStore().GetSourcePath (6, drive.drive) : m_scene->GetDriveImagePath (drive);
+    std::string          candidate;
+    std::wstring         path;
+    std::wstring         label;
+    auto                 swap      = std::make_shared<DxuiCommand>();
+
+
+
+    history.Observe (slot, drive.drive, mounted);
+
+    candidate = history.GetSwapCandidate (slot, drive.drive, mounted);
+
+    if (candidate.empty())
+    {
+        return;
+    }
+
+    path  = isSlot6 ? fs::path (candidate).wstring() : TextEncoding::Utf8ToWide (candidate);
+    label = L"Insert " + fs::path (path).filename().wstring();
+
+    //  A file name's ampersands are text, not the row's access key.
+    for (size_t at = label.find (L'&'); at != std::wstring::npos; at = label.find (L'&', at + 2))
+    {
+        label.insert (at, 1, L'&');
+    }
+
+    swap->label    = label;
+    swap->dispatch = [this, slot, drive, path] ()
+    {
+        HRESULT  hr = m_disks->Mount (slot, drive.drive, path);
+
+
+
+        IGNORE_RETURN_VALUE (hr, S_OK);
+    };
+
+    items.push_back (DxuiPopupMenuItem::ForCommand (swap));
 }
 
 

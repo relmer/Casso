@@ -8,9 +8,12 @@
 #include "CassoLink/LinkProgram.h"
 #include "CassoLink/ProgramRig.h"
 #include "CassoLink/Session/CassoLinkCapture.h"
+#include "CassoLink/Session/RawWritePass.h"
+#include "CassoLink/Session/RawWriteStream.h"
 #include "Core/TextEncoding.h"
 #include "DiskCheck/BootCheck.h"
 #include "Devices/Disk/DiskImage.h"
+#include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/SectorDecodeReport.h"
 #include "Machines/Apple2/Common/VolumeImage.h"
 #include "Machines/Apple2/Common/WozLoader.h"
@@ -27,7 +30,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  The PC's end of the link, which runs the machine a pseudorandom count of
 //  cycles, up to a revolution, before each request is written, so each read
-//  starts at another angle. The counts depend only on the seed.
+//  starts at another angle. The counts depend only on the seed. Time on the
+//  link is the inner stream's, so a timeout is the machine's time too.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -48,6 +52,9 @@ public:
     size_t   GetReadableCount() override                                                    { return m_inner->GetReadableCount(); }
     bool     IsClosed() const override                                                      { return m_inner->IsClosed(); }
     void     Close() override                                                               { m_inner->Close(); }
+    uint64_t GetTickMs() override                                                           { return m_inner->GetTickMs(); }
+    void     Pause (uint64_t microseconds) override                                         { m_inner->Pause (microseconds); }
+    bool     IsClockedByReads() const override                                              { return m_inner->IsClockedByReads(); }
 
 private:
     static constexpr uint32_t  s_kMostCycles = 204'000;   // a revolution
@@ -303,6 +310,341 @@ public:
     }
 
 
+    //  Choplifter's track 0 has stretches with no flux, whose length in a
+    //  capture is an estimate, so the drive can't be timed across them. Its
+    //  first tracks are captured as long as the disk's to within kSpread,
+    //  and the capture has no revolution.
+    TEST_METHOD (Choplifter_TracksWithNoFlux_AreCapturedAtTheirLength)
+    {
+        static constexpr int     kLastTrack = 1;
+        static constexpr double  kSpread    = 0.03;
+
+        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          module;
+        DiskImage                  original;
+        DiskImage                  captured;
+        CassoLinkCapture::Result   result;
+
+
+
+        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
+
+        ProgramRig  rig (std::vector<Byte> (143360, 0));
+
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, source));
+        AssertSucceeded (WozLoader::Load (source, original));
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+
+        for (int quarter = 0; quarter <= kLastTrack * 4; quarter += 4)
+        {
+            double  disk = (double) GetBits (original, quarter).size();
+            double  got  = (double) GetBits (captured, quarter).size();
+
+            Logger::WriteMessage (std::format ("quarter {}: disk {:.0f} bits, capture {:.0f} bits\n", quarter, disk, got).c_str());
+            Assert::IsTrue (std::abs (got - disk) <= kSpread * disk, std::format (L"Track {} is as long as the disk's", quarter / 4).c_str());
+        }
+
+        Logger::WriteMessage (std::format ("revolution {:.0f} cycles\n", result.revolutionCycles).c_str());
+        Assert::IsTrue (result.revolutionCycles == 0.0, L"The drive isn't timed across a stretch with no flux");
+    }
+
+
+    //  Choplifter with track 0 made a clean track of bytes with no address
+    //  fields, and that stream at the half track after it too, as a track
+    //  written wide is, or one arc of a spiral that the whole track's head
+    //  also reads: the half track is read kWholeReads times, not once, and
+    //  has a stream apart from track 0's in the capture.
+    TEST_METHOD (HalfTrack_WithTheWholeTracksStream_IsReadAgain_AndHasAStream)
+    {
+        static constexpr int     kLastTrack  = 1;
+        static constexpr int     kHalfTrack  = 2;
+        static constexpr size_t  kSyncBytes  = 64;
+        static constexpr size_t  kDataBytes  = 6200;
+        static constexpr size_t  kSyncBits   = 10;
+        static constexpr Byte    kValues[]   = { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 };
+
+        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          edited;
+        std::vector<Byte>          module;
+        std::vector<uint8_t>       bits;
+        DiskImage                  disk;
+        DiskImage                  captured;
+        CassoLinkCapture::Result   result;
+        uint32_t                   seed   = 12345;
+        size_t                     reads  = 0;
+        int                        slot   = 0;
+
+
+
+        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
+        AssertSucceeded (WozLoader::Load (source, disk));
+
+        for (size_t each = 0; each < kSyncBytes + kDataBytes; each++)
+        {
+            Byte    value = each < kSyncBytes ? (Byte) 0xFF : kValues[(seed = seed * 1664525u + 1013904223u) >> 28];
+            size_t  count = each < kSyncBytes ? kSyncBits : 8;
+
+            for (size_t bit = 0; bit < count; bit++)
+            {
+                bits.push_back (bit < 8 ? (uint8_t) ((value >> (7 - bit)) & 1) : (uint8_t) 0);
+            }
+        }
+
+        slot = disk.ResolveQuarterTrack (0);
+        disk.ResizeTrack (slot, bits.size());
+
+        {
+            std::vector<Byte> &  packed = disk.GetTrackBitsForWrite (slot);
+
+            std::fill (packed.begin(), packed.end(), (Byte) 0);
+
+            for (size_t bit = 0; bit < bits.size(); bit++)
+            {
+                packed[bit / 8] |= (Byte) (bits[bit] << (7 - bit % 8));
+            }
+        }
+
+        disk.SetQuarterTrackSlot (1, slot);
+        disk.SetQuarterTrackSlot (kHalfTrack, slot);
+        AssertSucceeded (WozLoader::Serialize (disk, edited));
+
+        ProgramRig  rig (std::vector<Byte> (143360, 0));
+
+        AssertSucceeded (rig.machine.GetDiskStore().MountFromBytes (ProgramRig::kSlot, 0, "", DiskFormat::Woz, edited));
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-12-19T00:00:00Z", {}, result, kLastTrack));
+        AssertSucceeded (WozLoader::Load (result.woz, captured));
+
+        for (const CassoLinkCapture::Position & position : result.positions)
+        {
+            reads = position.position == kHalfTrack ? position.reads.size() : reads;
+        }
+
+        Logger::WriteMessage (std::format ("half track: {} reads, slot {}; track 0: slot {}\n", reads, captured.ResolveQuarterTrack (kHalfTrack), captured.ResolveQuarterTrack (0)).c_str());
+
+        Assert::IsTrue (reads >= (size_t) CassoLinkCapture::kWholeReads,                               L"The half track is read as often as a whole track");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) >= 0,                                L"and has a stream");
+        Assert::IsTrue (captured.ResolveQuarterTrack (kHalfTrack) != captured.ResolveQuarterTrack (0), L"apart from track 0's");
+    }
+
+
+    //  The emulated drive's track at a quarter-track position, a bit to a byte.
+    static std::vector<uint8_t>  ReadDriveBits (ProgramRig & rig, int quarter)
+    {
+        DiskImage             * image = rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0);
+        int                     slot  = image->ResolveQuarterTrack (quarter);
+        std::vector<uint8_t>    bits;
+
+
+
+        for (size_t at = 0; slot >= 0 && at < image->GetTrackBitCount (slot); at++)
+        {
+            bits.push_back (image->ReadBit (slot, at));
+        }
+
+        return bits;
+    }
+
+
+    //  The first bit `bits` starts at in `track`, which repeats, or -1.
+    static ptrdiff_t  FindInTrack (const std::vector<uint8_t> & bits, const std::vector<uint8_t> & track)
+    {
+        size_t  n = track.size();
+
+
+
+        for (size_t start = 0; start < n; start++)
+        {
+            size_t  at = 0;
+
+            while (at < bits.size() && track[(start + at) % n] == bits[at])
+            {
+                at++;
+            }
+
+            if (at == bits.size())
+            {
+                return (ptrdiff_t) start;
+            }
+        }
+
+        return -1;
+    }
+
+
+    //  Choplifter written raw over the link to a blank emulated disk, as a
+    //  write from Casso Explorer is: each arc of its spiral is on the disk at
+    //  its half track, at its angle from the arc before to within a few
+    //  cells, and the written disk boots.
+    TEST_METHOD (Choplifter_Spiral_IsWrittenAtItsAngles_AndBoots)
+    {
+        static constexpr size_t  kWindowAt  = 4000;
+        static constexpr size_t  kWindow    = 256;
+        static constexpr double  kTolerance = 16.0;
+
+        struct Written
+        {
+            int                     position = 0;
+            size_t                  start    = 0;
+            size_t                  turn     = 0;
+            std::vector<uint8_t>    window;
+        };
+
+        std::vector<Byte>          source = GuestSession::FindGameImage (L"Choplifter.woz");
+        std::vector<Byte>          module;
+        std::vector<Byte>          saved;
+        std::vector<RawWriteTrack> tracks;
+        std::vector<RawWriteSkip>  skipped;
+        std::vector<Written>       spiral;
+        RawWriteFit                fit;
+        RawWritePass               pass;
+        RawWriteStream             before;
+        RawWriteFit                fitBefore;
+        RawWriteStream             whole;
+        RawWriteFit                fitWhole;
+        CassoLinkStatus            status;
+        BootReport                 report;
+        std::string                machine;
+        std::vector<std::string>   missing;
+        const RawWriteArcPlan    * piece    = nullptr;
+        int                        tooLong  = -1;
+        int                        beforeAt = -1;
+        int                        wholeAt  = -1;
+        int                        linedUp  = 0;
+        int                        missed   = 0;
+        size_t                     turn     = 0;
+        double                     worst    = 0.0;
+
+
+
+        Assert::IsFalse (source.empty(), L"Choplifter.woz is in the game images");
+
+        ProgramRig  rig (std::vector<Byte> (143360, 0));
+
+        //  The program waits by counting cycles, so the drive turns at the
+        //  nominal cell.
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+
+        AssertSucceeded (RawWriteStream::GetImageTracks (source, tracks, skipped, tooLong));
+        AssertSucceeded (LinkProgram::BuildRawWriteModule (module));
+        AssertSucceeded (rig.host->EnsureModule (module));
+
+        turn = ReadDriveBits (rig, 0).size();
+
+        for (RawWriteTrack & track : tracks)
+        {
+            bool  aligned = false;
+
+            if (track.plan != nullptr)
+            {
+                aligned = pass.TryBuildLinedUp (piece, whole, fitWhole, wholeAt, *track.plan, turn);
+                Assert::IsTrue (aligned || pass.Build (*track.plan, turn), L"The plan fits a pass");
+                Logger::WriteMessage ((RawWriteArcs::DescribePlan (*track.plan) + pass.DescribePiece (*track.plan, aligned) + "\n").c_str());
+
+                AssertSucceeded (rig.host->WriteRawPass (1, pass, {}, status));
+                Assert::AreEqual ((Byte) 0, status.error);
+
+                linedUp += aligned ? 1 : 0;
+                missed  += aligned && status.done == RawWritePass::kMarkerMissed ? 1 : 0;
+                piece    = track.plan->pieces > 1 ? track.plan.get() : nullptr;
+
+                for (const RawWriteArcPlan::Arc & arc : track.plan->arcs)
+                {
+                    std::vector<uint8_t>  bits;
+
+                    arc.stream.ToBits (bits);
+
+                    size_t                at = kWindowAt;
+
+                    //  A window found once in the arc, past any bytes it repeats.
+                    while (at + kWindow <= bits.size()
+                           && (std::search (bits.begin() + (ptrdiff_t) at + 1, bits.end(), bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) != bits.end()
+                               || std::search (bits.begin(), bits.end(), bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) != bits.begin() + (ptrdiff_t) at))
+                    {
+                        at += kWindow;
+                    }
+
+                    if (track.plan->pieces > 1 && at + kWindow <= bits.size())
+                    {
+                        spiral.push_back ({ arc.position, arc.start + at, track.plan->turn, std::vector<uint8_t> (bits.begin() + (ptrdiff_t) at, bits.begin() + (ptrdiff_t) (at + kWindow)) });
+                    }
+                }
+
+                beforeAt = std::ranges::find (track.plan->positions, beforeAt) != track.plan->positions.end() ? -1 : beforeAt;
+                wholeAt  = std::ranges::find (track.plan->positions, wholeAt)  != track.plan->positions.end() ? -1 : wholeAt;
+                continue;
+            }
+
+            track.stream.FitToTurn (turn, fit);
+
+            aligned = track.position % RawWritePass::kEvenPositions == 0
+                      && beforeAt >= 0
+                      && std::abs (track.position - beforeAt) <= RawWritePass::kMarkerReach
+                      && pass.TryBuildAligned (before, fitBefore, beforeAt, track.stream, fit, track.position, turn);
+
+            if (aligned)
+            {
+                AssertSucceeded (rig.host->WriteRawPass (1, pass, {}, status));
+            }
+            else
+            {
+                AssertSucceeded (rig.host->WriteRawTrack (1, (Byte) track.position, track.stream, {}, status));
+            }
+
+            Assert::AreEqual ((Byte) 0, status.error);
+
+            if (track.position % RawWritePass::kEvenPositions == 0)
+            {
+                before    = track.stream;
+                fitBefore = fit;
+                beforeAt  = track.position;
+            }
+
+            if (track.position % DiskImage::kQuarterTracksPerWholeTrack == 0 && !track.isErase)
+            {
+                whole    = track.stream;
+                fitWhole = fit;
+                wholeAt  = track.position;
+            }
+
+            piece = nullptr;
+        }
+
+        Assert::IsTrue (spiral.size() > 1, L"The image has a spiral");
+
+        //  Each arc's window, found on the disk, and its angle from the
+        //  window of the arc before, against the plan's.
+        for (size_t i = 1; i < spiral.size(); i++)
+        {
+            ptrdiff_t  at      = FindInTrack (spiral[i].window,     ReadDriveBits (rig, spiral[i].position));
+            ptrdiff_t  atFirst = FindInTrack (spiral[i - 1].window, ReadDriveBits (rig, spiral[i - 1].position));
+            double     planned = 0.0;
+            double     onDisk  = 0.0;
+            double     apart   = 0.0;
+
+            Assert::IsTrue (at >= 0 && atFirst >= 0, std::format (L"The arcs at {} and {} are on the disk", spiral[i - 1].position, spiral[i].position).c_str());
+
+            planned = std::fmod (std::fmod ((double) spiral[i].start - (double) spiral[i - 1].start, (double) spiral[i].turn) + (double) spiral[i].turn, (double) spiral[i].turn) / (double) spiral[i].turn * (double) turn;
+            onDisk  = (double) (((size_t) at + turn - (size_t) atFirst) % turn);
+            apart   = std::fmod (onDisk - planned + 1.5 * (double) turn, (double) turn) - 0.5 * (double) turn;
+            worst   = std::max (worst, std::abs (apart));
+
+            Logger::WriteMessage (std::format ("Arc at track {} is {:.0f} cells after the one before, {:.1f} planned: {:+.1f}\n", spiral[i].position / 4.0, onDisk, planned, apart).c_str());
+        }
+
+        AssertSucceeded (WozLoader::Serialize (*rig.machine.GetDiskStore().GetImage (ProgramRig::kSlot, 0), saved));
+        AssertSucceeded (BootCheck::Run (saved, DiskFormat::Woz, "Apple //e enhanced", {}, BuildFromFixtures, report, machine, missing));
+
+        Logger::WriteMessage (std::format ("{} arcs, {} pieces lined up, {} markers missed, worst {:.1f} cells; boot {}\n", spiral.size(), linedUp, missed, worst, BootProbe::GetVerdictName (report.verdict)).c_str());
+
+        Assert::AreEqual (0, missed, L"Every marker was found");
+        Assert::IsTrue (worst <= kTolerance, L"Every arc is at its angle from the one before");
+        Assert::IsTrue (report.verdict == BootVerdict::Booted, L"The written disk boots");
+    }
+
+
     //  Rocky's Boots' track 34 has a sector whose data field has E7 bytes
     //  followed by one or two zero bits, which the protection times.
     TEST_METHOD (RockysBoots_TimingBits_AreCaptured_AndBoot)
@@ -354,6 +696,246 @@ public:
         for (uint32_t seed : kLodeRunnerSeeds)
         {
             AssertCapturedAndBoots (L"LodeRunner.woz", seed);
+        }
+    }
+
+
+    //  The WOZ in CASSO_CAPTURE_WOZ, such as a raw write's copy of Lode
+    //  Runner, captured from the angles of Lode Runner's seeds and from the
+    //  first, and booted. A raw write's copy has erased whole tracks, which
+    //  aren't in the capture, so they aren't counted: run only when
+    //  CASSO_CAPTURE_WOZ is set.
+    TEST_METHOD (OnDemand_AnImage_ReadFromOtherAngles_IsCaptured_AndBoots)
+    {
+        static constexpr uint32_t  kSeeds[] = { 0, 101, 124 };
+
+        wchar_t      path[MAX_PATH] = {};
+        int          found          = 0;
+        int          tracks         = 0;
+        BootVerdict  verdict        = BootVerdict::Unclear;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_CAPTURE_WOZ", path, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_CAPTURE_WOZ isn't set; nothing to capture.\n");
+            return;
+        }
+
+        for (uint32_t seed : kSeeds)
+        {
+            CaptureGame (path, seed, found, tracks, verdict);
+
+            Assert::IsTrue (verdict == BootVerdict::Booted, std::format (L"{} (seed {}): the capture boots", path, seed).c_str());
+        }
+    }
+
+
+    //  The address an instruction at `pc` reads or writes, for the absolute,
+    //  absolute indexed and (zp),Y modes, or 0 for any other mode.
+    static Word  GetOperandAddress (MemoryBus & bus, const EmuCpu & cpu, Word pc)
+    {
+        Byte  op   = bus.ReadByte (pc);
+        Word  base = (Word) (bus.ReadByte ((Word) (pc + 1)) | (bus.ReadByte ((Word) (pc + 2)) << 8));
+        Byte  zp   = bus.ReadByte ((Word) (pc + 1));
+
+
+
+        switch (op)
+        {
+            case 0x0D: case 0x2D: case 0x4D: case 0x6D: case 0x8D: case 0xAD: case 0xCD: case 0xED:
+            case 0x0C: case 0x2C: case 0x8C: case 0xAC: case 0xCC: case 0xEC: case 0x9C:
+            case 0x0E: case 0x2E: case 0x4E: case 0x6E: case 0x8E: case 0xAE: case 0xCE: case 0xEE:
+                return base;
+
+            case 0x1D: case 0x3D: case 0x5D: case 0x7D: case 0x9D: case 0xBD: case 0xDD: case 0xFD:
+            case 0x3C: case 0xBC: case 0x1E: case 0x3E: case 0x5E: case 0x7E: case 0xDE: case 0xFE: case 0x9E:
+                return (Word) (base + cpu.GetX());
+
+            case 0x19: case 0x39: case 0x59: case 0x79: case 0x99: case 0xB9: case 0xD9: case 0xF9: case 0xBE:
+                return (Word) (base + cpu.GetY());
+
+            case 0x11: case 0x31: case 0x51: case 0x71: case 0x91: case 0xB1: case 0xD1: case 0xF1:
+                return (Word) ((bus.ReadByte (zp) | (bus.ReadByte ((Byte) (zp + 1)) << 8)) + cpu.GetY());
+
+            case 0x01: case 0x21: case 0x41: case 0x61: case 0x81: case 0xA1: case 0xC1: case 0xE1:
+                return (Word) (bus.ReadByte ((Byte) (zp + cpu.GetX())) | (bus.ReadByte ((Byte) (zp + cpu.GetX() + 1)) << 8));
+
+            case 0x12: case 0x32: case 0x52: case 0x72: case 0x92: case 0xB2: case 0xD2: case 0xF2:
+                return (Word) (bus.ReadByte (zp) | (bus.ReadByte ((Byte) (zp + 1)) << 8));
+
+            default:
+                return 0;
+        }
+    }
+
+
+    //  The disk image in CASSO_TRACE_WOZ booted for kBudget cycles on the
+    //  machine in CASSO_TRACE_MACHINE, a //e when it isn't set, with a log of
+    //  the drive's use written to CASSO_TRACE_DIR\trace.txt: each head move
+    //  and phase change, the motor, and for each stop of the head its time
+    //  there, the disk's angle, and the first bytes read. The SUMMARY line
+    //  has the head's arrivals at track 0, which a disk that reboots repeats,
+    //  and the text screen's first byte. Run only when the first two are set.
+    TEST_METHOD (OnDemand_AnImage_LoaderDriveTrace_IsLogged)
+    {
+        static constexpr uint64_t  kBudget   = 60'000'000;
+        static constexpr size_t    kKeep     = 16;
+
+        struct Stop
+        {
+            int                qt          = 0;
+            uint64_t           arrived     = 0;
+            uint64_t           firstRead   = 0;
+            uint64_t           firstValid  = 0;
+            double             angleRead   = -1.0;
+            size_t             bits        = 0;
+            uint64_t           reads       = 0;
+            Byte               phasesRead  = 0;
+            std::vector<Byte>  bytes;
+        };
+
+        wchar_t            image[MAX_PATH]  = {};
+        wchar_t            folder[MAX_PATH] = {};
+        char               model[64]        = "Apple2e";
+        int                recalibrations   = 0;
+        std::vector<Byte>  bytes;
+        Stop               stop;
+        Byte               phases           = 0;
+        bool               q7               = false;
+        bool               motor            = false;
+
+
+
+        if (GetEnvironmentVariableW (L"CASSO_TRACE_WOZ", image, MAX_PATH) == 0 || GetEnvironmentVariableW (L"CASSO_TRACE_DIR", folder, MAX_PATH) == 0)
+        {
+            Logger::WriteMessage ("CASSO_TRACE_WOZ or CASSO_TRACE_DIR isn't set; nothing to trace.\n");
+            return;
+        }
+
+        {
+            std::ifstream  in (image, std::ios::binary);
+
+            bytes.assign (std::istreambuf_iterator<char> (in), std::istreambuf_iterator<char>());
+        }
+
+        Assert::IsFalse (bytes.empty(), L"The image file has bytes");
+
+        GetEnvironmentVariableA ("CASSO_TRACE_MACHINE", model, sizeof (model));
+
+        TestMachine        machine (model);
+        Disk2Controller  & disk = *machine.GetRefs().diskController;
+        EmuCpu           & cpu  = *machine.GetCpu();
+        MemoryBus        & bus  = machine.GetMemoryBus();
+        std::ofstream      log  (std::filesystem::path (folder) / L"trace.txt", std::ios::binary | std::ios::trunc);
+
+        machine.PowerCycle();
+        AssertSucceeded (machine.GetDiskStore().MountFromBytes (6, 0, std::filesystem::path (image).string(), DiskFormat::Woz, bytes));
+        GuestSession::StartFromPowerOn (machine);
+
+        auto  closeStop = [&] (uint64_t now)
+        {
+            std::string  text;
+
+
+
+            for (Byte b : stop.bytes)
+            {
+                text += std::format ("{:02X} ", b);
+            }
+
+            log << std::format ("STOP qt={} ({:.2f}) arrived={} stayed={} reads={} firstRead=+{} firstValid=+{} angleAtRead={:.4f} angleAtArrival={:.4f} bits={} phasesAtRead={:04b} bytes={}\n",
+                stop.qt, stop.qt / 4.0, stop.arrived, now - stop.arrived, stop.reads,
+                stop.reads != 0 ? stop.firstRead - stop.arrived : 0, stop.firstValid != 0 ? stop.firstValid - stop.arrived : 0,
+                stop.angleRead,
+                stop.bits != 0 ? std::fmod (stop.angleRead - (double) (stop.firstRead - stop.arrived) / 4.0 / (double) stop.bits + 4.0, 1.0) : -1.0,
+                stop.bits, stop.phasesRead, text);
+        };
+
+        stop.qt = disk.GetQuarterTrack();
+
+        while (cpu.GetTotalCycles() < kBudget)
+        {
+            Word      pc     = cpu.GetPC();
+            Byte      op     = bus.ReadByte (pc);
+            Word      addr   = GetOperandAddress (bus, cpu, pc);
+            int       before = disk.GetQuarterTrack();
+            bool      isIo   = (addr & 0xFFF0) == 0xC0E0;
+            int       sw     = addr & 0x0F;
+            uint64_t  now    = 0;
+
+            machine.StepOne();
+
+            now = cpu.GetTotalCycles();
+
+            if (!isIo)
+            {
+                sw = -1;
+            }
+
+            if (sw >= 0 && sw < 8)
+            {
+                phases = (sw & 1) != 0 ? (Byte) (phases | (1 << (sw >> 1))) : (Byte) (phases & ~(1 << (sw >> 1)));
+                log << std::format ("PHASE {} {} at {} phases={:04b} pc={:04X}\n", sw >> 1, (sw & 1) != 0 ? "on" : "off", now, phases, pc);
+            }
+            else if (sw == 8 || sw == 9)
+            {
+                if (motor != (sw == 9))
+                {
+                    log << std::format ("MOTOR {} at {} pc={:04X}\n", sw == 9 ? "on" : "off", now, pc);
+                }
+
+                motor = sw == 9;
+            }
+            else if (sw == 0x0E || sw == 0x0F)
+            {
+                q7 = sw == 0x0F;
+            }
+            else if (sw == 0x0C && !q7)
+            {
+                Byte  value = op == 0xBD || op == 0xAD || op == 0xB9 || op == 0xB1 ? cpu.GetA() : op == 0xAE || op == 0xBE ? cpu.GetX() : op == 0xAC || op == 0xBC ? cpu.GetY() : 0;
+
+
+
+                if (stop.reads == 0)
+                {
+                    stop.firstRead  = now;
+                    stop.angleRead  = disk.GetEngine (0).GetAngle();
+                    stop.bits       = disk.GetEngine (0).GetCurrentTrackBits();
+                    stop.phasesRead = phases;
+                }
+
+                stop.reads++;
+
+                if ((value & 0x80) != 0 && stop.bytes.size() < kKeep)
+                {
+                    stop.firstValid = stop.bytes.empty() ? now : stop.firstValid;
+                    stop.bytes.push_back (value);
+                }
+            }
+
+            if (disk.GetQuarterTrack() != before)
+            {
+                closeStop (now);
+                log << std::format ("MOVE {} -> {} at {} phases={:04b} pc={:04X} op={:02X} {:02X} {:02X} x={:02X} y={:02X}\n", before, disk.GetQuarterTrack(), now, phases, pc,
+                                    op, bus.ReadByte ((Word) (pc + 1)), bus.ReadByte ((Word) (pc + 2)), cpu.GetX(), cpu.GetY());
+                recalibrations += disk.GetQuarterTrack() == 0 ? 1 : 0;
+                stop            = Stop {};
+                stop.qt         = disk.GetQuarterTrack();
+                stop.arrived    = now;
+            }
+        }
+
+        closeStop (cpu.GetTotalCycles());
+        log << std::format ("END pc={:04X} qt={} motor={}\n", cpu.GetPC(), disk.GetQuarterTrack(), disk.IsMotorOn());
+        log << std::format ("SUMMARY machine={} arrivalsAtTrack0={} text0400={:02X}\n", model, recalibrations, bus.ReadByte (0x0400));
+
+        for (int qt = 0; qt <= Disk2Controller::kMaxQuarterTrack; qt++)
+        {
+            if (disk.GetVisitCount (0, qt) != 0)
+            {
+                log << std::format ("VISITS qt={} count={}\n", qt, disk.GetVisitCount (0, qt));
+            }
         }
     }
 

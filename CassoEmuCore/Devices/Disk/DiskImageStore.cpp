@@ -225,27 +225,34 @@ HRESULT DiskImageStore::Mount (int slot, int drive, const string & path)
 HRESULT DiskImageStore::Mount (int slot, int drive, const string & path,
                                MountDiagnosis & outDiagnosis)
 {
-    HRESULT       hr        = S_OK;
-    DiskFormat    fmt       = DiskFormat::Dsk;
-    bool          elsewhere = false;
+    HRESULT       hr         = S_OK;
+    DiskFormat    fmt        = DiskFormat::Dsk;
+    bool          elsewhere  = false;
+    int           otherSlot  = -1;
     vector<Byte>  bytes;
 
 
 
     outDiagnosis = MountDiagnosis();
 
-    //  ONE FILE, ONE DRIVE, and refused before a byte is read -- the bytes are
-    //  not what is wrong with it. Two bays on one file each hold their own
+    //  ONE FILE, ONE DRIVE. Two bays on one file each hold their own
     //  DiskImage, and a flush writes the whole image, so from the guest's
-    //  first write each drive overwrites whatever the other saved. One
-    //  external change then raises the conflict twice, writes two rescue
-    //  copies and puts two dialogs up in a row.
+    //  first write each drive overwrites whatever the other saved. A file
+    //  already in another drive is ejected from it first, so the disk moves.
     //
     //  THE SAME FILE BACK INTO THE SAME DRIVE IS NOT THIS. Re-mounting is how
     //  a machine switch and a reload put the disk back, so the bay being
     //  mounted into is the one bay this does not look at.
-    elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, outDiagnosis.occupiedDrive);
+    elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
 
+    if (elsewhere)
+    {
+        Eject (otherSlot, outDiagnosis.occupiedDrive);
+        elsewhere = m_bays.IsFileInAnotherBay (path, slot, drive, otherSlot, outDiagnosis.occupiedDrive);
+    }
+
+    //  The eject waits when its flush put a question up, and the disk stays
+    //  in the other drive until the user answers.
     CBRFEx (!elsewhere, E_INVALIDARG,
             outDiagnosis.failure = MountFailure::AlreadyMounted);
 

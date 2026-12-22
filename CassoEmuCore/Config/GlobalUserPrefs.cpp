@@ -142,7 +142,8 @@ static const std::set<std::string>  s_kKnownTopLevel = {
     "debuggerSourceFolders",
     "debuggerProgramSourceFolders",
     "debuggerWindowState",
-    "diskInspector"
+    "diskInspector",
+    "printerWindow"
 };
 
 
@@ -1412,6 +1413,12 @@ JsonValue GlobalUserPrefs::ToJson() const
         root.emplace_back ("diskInspector", diskInspector.ToJson (true));
     }
 
+    // The printer window's placement, once it has been saved.
+    if (printerWindow.IsSaved())
+    {
+        root.emplace_back ("printerWindow", printerWindow.ToJson());
+    }
+
     // Round-trip unknown keys verbatim.
     for (const auto & kv : unknownPassthrough)
     {
@@ -1471,6 +1478,7 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     const JsonValue  * programFolderObj = nullptr;
     const JsonValue  * realSpeedArr     = nullptr;
     const JsonValue  * inspectorObj     = nullptr;
+    const JsonValue  * printerObj       = nullptr;
     std::string        inputModeStr;
     std::string        textModeStr;
     bool               legacyArrows     = false;
@@ -1755,6 +1763,12 @@ HRESULT GlobalUserPrefs::FromJson (const JsonValue & v)
     if (v.HasObject ("diskInspector", inspectorObj))
     {
         diskInspector.FromJson (*inspectorObj);
+    }
+
+    // The printer window's placement; absent keys keep the defaults.
+    if (v.HasObject ("printerWindow", printerObj))
+    {
+        printerWindow.FromJson (*printerObj);
     }
 
     // Capture unknown top-level keys for round-tripping.

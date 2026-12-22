@@ -1,5 +1,5 @@
 ; ============================================================================
-;  mockingboard-test.a65 -- minimal Mockingboard tone smoke test
+;  mockingboard-steady-tone.a65 -- minimal Mockingboard tone smoke test
 ;
 ;  A single boot-sector program that UNCONDITIONALLY programs the slot-4
 ;  Mockingboard's first AY-3-8910 (via VIA #1 at $C400) for a sustained

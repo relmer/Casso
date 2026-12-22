@@ -18,6 +18,7 @@
 #include "Print/PrintJobStore.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
 #include "Ui/PrinterPanel.h"
+#include "Ui/PrinterPlacement.h"
 #include "Core/PathResolver.h"
 #include "Version.h"
 #include "BuildInfo.h"
@@ -159,6 +160,15 @@ void ShellPrinter::ShowPrinterPanel (bool activate)
         CHRF (hr, m_printerPanel.reset());
 
         m_shell.m_window->ApplyAppIconToWindow (m_printerPanel->GetHwnd());
+
+        // The saved position and size, when there are any; otherwise the
+        // window stays beside the main window where Create placed it.
+        PrinterPlacement::Apply (m_printerPanel->GetHwnd(), m_shell.m_settings->GetPrefs().printerWindow);
+
+        // The window's placement is saved each time it hides.
+        m_printerPanel->SetOnHidden ([this] () { SavePanelPlacement(); });
+        m_printerPanel->SetPrinterStatus (m_printerStatusShown);
+        m_printerPanel->SetShow3D        (m_shell.DeskSceneActive());
 
         // Toolbar actions route through the existing command path (which
         // quiesces the worker, delivers/clears, and resumes), then re-snapshot.
@@ -305,6 +315,12 @@ void ShellPrinter::UpdatePrinterStatus()
     {
         m_printerStatusShown = status;
         m_printerLed.SetStatus (status);
+
+        if (m_printerPanel != nullptr)
+        {
+            m_printerPanel->SetPrinterStatus (status);
+        }
+
         m_shell.m_renderer->GetD3D().MarkRedrawNeeded();
     }
 }
@@ -468,6 +484,32 @@ void ShellPrinter::ClosePrinterPanel()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellPrinter::SavePanelPlacement
+//
+//  Stores the window's position and size in the prefs and saves them after
+//  the changes stop. Called when the window hides and when Casso closes.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellPrinter::SavePanelPlacement()
+{
+    bool  hasWindow = m_printerPanel != nullptr && m_printerPanel->GetHwnd() != nullptr;
+
+
+
+    if (hasWindow)
+    {
+        PrinterPlacement::Get (m_printerPanel->GetHwnd(), m_shell.m_settings->GetPrefs().printerWindow);
+        m_shell.m_settings->SaveGlobalPrefsDeferred();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellPrinter::RenderPanelFrame
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -480,6 +522,10 @@ HRESULT ShellPrinter::RenderPanelFrame()
 
     if (m_printerPanel != nullptr)
     {
+        // The 3D printer follows the rule for the desk's 3D peripherals, so a
+        // theme switch swaps the window's view on the next frame.
+        m_printerPanel->SetShow3D (m_shell.DeskSceneActive());
+
         hr = m_printerPanel->RenderFrame();
     }
 

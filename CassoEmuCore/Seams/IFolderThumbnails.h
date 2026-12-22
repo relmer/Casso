@@ -12,7 +12,8 @@
 //
 //  A window's tabs, for thumbnails of whole folders: the host folder of its
 //  active tab, empty when the tab is at something else, the host folders of
-//  its other tabs, and which of its tabs is at the Casso node.
+//  its other tabs, and which of its tabs is at the Casso node. Also the
+//  file selected alone in each tab, for the order of the boots.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -23,6 +24,8 @@ struct ThumbnailTabs
     std::wstring               active;
     std::vector<std::wstring>  others;
     CassoNode                  casso = CassoNode::None;
+    std::wstring               activeSelected;   // empty for none
+    std::vector<std::wstring>  othersSelected;
 };
 
 
@@ -49,6 +52,9 @@ public:
     //  A folder that wasn't open in the window's tabs before is swept.
     virtual void  SetWindowTabs (HWND window, const ThumbnailTabs & tabs) = 0;
     virtual void  RemoveWindow  (HWND window) = 0;
+
+    //  The window the user is in; its active tab is the active tab.
+    virtual void  SetFrontWindow (HWND window) = 0;
 
     //  Sweeps a folder just listed, for an image added since its last sweep.
     virtual void  SweepFolder   (const std::wstring & folder) = 0;

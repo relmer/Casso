@@ -7,6 +7,7 @@
 #include "Core/JsonValue.h"
 #include "Config/CrtTypes.h"
 #include "Config/DiskInspectorPrefs.h"
+#include "Config/PrinterWindowPrefs.h"
 #include "Config/RealSpeedDiskList.h"
 #include "Ui/UiCommandTypes.h"
 #include "Ui/ColorUtil.h"
@@ -51,7 +52,7 @@ struct GlobalUserPrefs
     // pointer comes near the bottom edge, the way they do in fullscreen. While
     // collapsed they reserve no space, and the picture takes the room. Every
     // theme, flat or desk scene.
-    bool         autoHideDrives      = false;
+    bool         autoHideDrives      = true;
 
     // The status bar along the bottom of the window.
     bool         showStatusBar       = true;
@@ -327,6 +328,9 @@ struct GlobalUserPrefs
     void  CopyUpdateFieldsFrom (const GlobalUserPrefs & other);
     // The disk inspector window's state (FR-080).
     DiskInspectorPrefs  diskInspector;
+
+    // The printer window's position and size, saved when it hides or closes.
+    PrinterWindowPrefs  printerWindow;
 
     // Unknown JSON keys round-trip back to disk untouched.
     std::vector<std::pair<std::string, JsonValue>>  unknownPassthrough;

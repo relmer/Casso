@@ -53,12 +53,13 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
     int                                    originX     = 0;
     int                                    rowTop      = 0;
     int                                    stripBottom = (m_driveStripAreaPx.bottom > m_driveStripAreaPx.top) ? (int) m_driveStripAreaPx.bottom : clientH;
-    bool                                   tapeDocked  = m_shell.m_tapeDeck->IsRecorderDocked();
+    bool                                   tapeDocked  = m_shell.m_tapeDeck->IsRecorderOnDriveBar();
     int                                    tapeW       = 0;
     int                                    tapeX       = 0;
     int                                    rowW        = 0;
+    int                                    boxCount    = 0;
     RECT                                   tapeProbe   = {};
-    std::vector<std::vector<DeskDrive>>    classes     = DriveBarFan::Group (m_shell.m_scene->GetDrivePlan());
+    std::vector<std::vector<DeskDrive>>    classes     = DriveBarFan::Group (m_shell.m_scene->GetDrivePlan(), tapeDocked);
     DriveWidget                            sizer;
     TapeDeckWidget                         tapeSizer;
 
@@ -118,25 +119,22 @@ void ShellChrome::LayoutDriveBar (int bottomInsetPx, int clientW, int clientH, U
         tapeW     = tapeProbe.right - tapeProbe.left;
     }
 
-    gap     = DriveBarFan::GetFittingGap (fan.GetClassCount(), slot.cx, 2 * pad + arrow, tapeDocked ? tapeW + 2 * pad : 0,
-                                          scaler.ToPx (s_kCompactDriveWidgetGapDp), clientW,
-                                          MulDiv (s_kDriveBarEdgeDp,      (int) dpi, s_kBaseDpi),
-                                          MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi));
-    rowW    = DriveBarFan::GetRowWidth (fan.GetClassCount(), slot.cx, gap);
-
-    // A docked recorder is at the right end of the row, and the row is
-    // centered with it.
-    if (tapeDocked)
-    {
-        rowW +=((fan.GetClassCount() > 0) ? gap : 0) + tapeW + 2 * pad;
-    }
-
-    originX = std::max (0, (clientW - rowW) / 2);
-    tapeX   = originX + rowW - tapeW - pad;
-    rowTop  = std::max (clientH - bottomInsetPx, clientH - (int) slot.cy - bottomGap);
-
+    // The boxes' widths depend on whether the fans can close, so the fan is
+    // laid out once for them before the gap is known. The gap is the same
+    // between the boxes and at both edges; a docked recorder is the last box.
     fan.SetExpandAll (sliding);
-    fan.Layout       (originX, rowTop, slot, gap, gapY, pad, arrow);
+    fan.Layout       (0, 0, slot, 0, gapY, pad, arrow);
+
+    boxCount = fan.GetClassCount() + (tapeDocked ? 1 : 0);
+    rowW     = fan.GetBoxesWidth() + (tapeDocked ? tapeW + 2 * pad : 0);
+    gap      = DriveBarFan::GetEvenGap (boxCount, rowW, clientW, MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi),
+                                        MulDiv (s_kDriveBarMaxBoxGapDp, (int) dpi, s_kBaseDpi));
+    rowW    += std::max (0, boxCount - 1) * gap;
+    originX  = std::max (0, (clientW - rowW) / 2) + pad;
+    tapeX    = originX - pad + rowW - tapeW - pad;
+    rowTop   = std::max (clientH - bottomInsetPx, clientH - (int) slot.cy - bottomGap);
+
+    fan.Layout (originX, rowTop, slot, gap, gapY, pad, arrow);
 
     m_driveBarSlideHeightPx = 0;
 
@@ -479,7 +477,7 @@ bool ShellChrome::IsZoomOnFlatStrip() const
 
 float ShellChrome::GetDriveBarFitZoom() const
 {
-    int    classes = (int) DriveBarFan::Group (m_shell.m_scene->GetDrivePlan()).size();
+    int    classes = (int) DriveBarFan::Group (m_shell.m_scene->GetDrivePlan(), m_shell.m_tapeDeck->IsRecorderOnDriveBar()).size();
     UINT   dpi     = m_shell.m_scaler.GetDpi();
     float  fit     = DriveBarFan::kMaxZoom;
 
@@ -488,7 +486,7 @@ float ShellChrome::GetDriveBarFitZoom() const
     if (m_driveBarBoxWidthPx > 0 && m_lastClientWidthPx > 0)
     {
         fit = DriveBarFan::GetFittingZoom (classes, m_driveBarBoxWidthPx, m_driveBarRecorderBoxPx, m_lastClientWidthPx,
-                                           MulDiv (s_kDriveBarEdgeDp,      (int) dpi, s_kBaseDpi),
+                                           MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi),
                                            MulDiv (s_kDriveBarMinBoxGapDp, (int) dpi, s_kBaseDpi));
     }
 
@@ -752,8 +750,7 @@ void ShellChrome::MarkDriveBarRecent (POINT pt)
     {
         const DeskDrive  drive = fan.GetDrive (c, entry);
 
-        std::erase_if (m_driveBarRecent, [&drive] (const DeskDrive & recent)
-                       { return DeskDrivePlan::GetClass (recent.model) == DeskDrivePlan::GetClass (drive.model); });
+        std::erase_if (m_driveBarRecent, [&fan, c] (const DeskDrive & recent) { return fan.HasDrive (c, recent); });
         m_driveBarRecent.push_back (drive);
         m_driveBarRecentPending = entry != 0;
     }
@@ -823,21 +820,25 @@ bool ShellChrome::SyncDriveBarViews()
     bool                                           fading = false;
     int64_t                                        nowMs  = (int64_t) std::chrono::duration_cast<std::chrono::milliseconds> (
                                                                 std::chrono::steady_clock::now().time_since_epoch()).count();
+    std::map<DeskDriveModel, int>                  kinds;
     constexpr int                                  kSonyMaxTrack = 79;
 
 
 
+    // Counted over the whole bar, since drive 1 can be alone in a stack.
     for (int c = 0; c < fan.GetClassCount(); c++)
     {
-        std::vector<DriveBarEntryView>    row;
-        std::map<DeskDriveModel, int>     kinds;
-
-
-
         for (int i = 0; i < fan.GetEntryCount (c); i++)
         {
             kinds[fan.GetDrive (c, i).model]++;
         }
+    }
+
+    for (int c = 0; c < fan.GetClassCount(); c++)
+    {
+        std::vector<DriveBarEntryView>    row;
+
+
 
         for (int i = 0; i < fan.GetEntryCount (c); i++)
         {

@@ -202,6 +202,10 @@ PredictedAccess EffectiveAddress::ClassifyOperand (const Microcode & microcode)
     case Microcode::Store:
     case Microcode::StoreZero:
     case Microcode::StoreAccumulatorAndX:
+    case Microcode::StoreAXAndHighByte:
+    case Microcode::StoreXAndHighByte:
+    case Microcode::StoreYAndHighByte:
+    case Microcode::SetSpAndStore:
         return PredictedAccess::Write;
 
     case Microcode::Increment:

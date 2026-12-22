@@ -127,13 +127,65 @@ uint64_t CassoLinkCapture::HashReads (const Position & position, bool tolerant, 
 //
 //  CassoLinkCapture::BuildStream
 //
+//  The stream from the first read (BuildFrom). When that stream is unstable,
+//  or the first read doesn't repeat, a bad read can be the cause: a read
+//  that skipped bytes aligns with no other. The stream is then made from the
+//  whole read most others align to and those reads (ChooseReference), when
+//  that stream is stable. Its start is the first read's byte the revolution
+//  starts at, when the first read aligns to it; otherwise the track isn't
+//  placed relative to the one before (PlaceTracks).
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+{
+    Position                chosen;
+    Position                first;
+    Stream                  other;
+    std::vector<Alignment>  alignments;
+    bool                    otherUnstable = false;
+    bool                    firstUnstable = false;
+    bool                    made          = BuildFrom (position, outStream, outUnstable, tolerant);
+
+
+
+    if ((!made || outUnstable) && ChooseReference (position, chosen) && BuildFrom (chosen, other, otherUnstable, tolerant) && !otherUnstable)
+    {
+        if (chosen.reads[0] != position.reads[0])
+        {
+            first.position = position.position;
+            first.reads.push_back (position.reads[0]);
+            first.delays.push_back (position.delays.empty() ? 0 : position.delays[0]);
+
+            AlignAll (first, other.bytes, alignments, firstUnstable);
+
+            other.placed = !alignments.empty();
+            other.start  = other.placed ? alignments[0].from : 0;
+        }
+
+        outStream   = std::move (other);
+        outUnstable = false;
+        made        = true;
+    }
+
+    return made;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::BuildFrom
+//
 //  The first read's revolution; each byte weak where a later read of the
 //  same length differs, and a sync byte where every revolution of every
 //  read marks it; and the bits. False when the first read doesn't repeat.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
+bool CassoLinkCapture::BuildFrom (const Position & position, Stream & outStream, bool & outUnstable, bool tolerant)
 {
     Marks  marks;
 
@@ -153,6 +205,177 @@ bool CassoLinkCapture::BuildStream (const Position & position, Stream & outStrea
     ToBits (outStream, outStream.bits, outStream.starts);
 
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::ChooseReference
+//
+//  The reads to make an unstable position's stream from: the whole read
+//  that the most whole reads align to when it starts the reads
+//  (CollectAligned), the lowest such read on a tie, then the whole reads that
+//  align to it and every read at kZeroBitDelay, in order. False when no read
+//  has more than half the whole reads aligned to it, counting itself, or
+//  when the first read does and they all align.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::ChooseReference (const Position & position, Position & outChosen)
+{
+    size_t            whole     = 0;
+    size_t            reference = SIZE_MAX;
+    std::set<size_t>  best;
+    bool              chosen    = false;
+
+
+
+    for (size_t read = 0; read < position.reads.size(); read++)
+    {
+        Position             trial;
+        std::vector<size_t>  order;
+        std::set<size_t>     aligned;
+
+        if (!IsWholeRead (position, read))
+        {
+            continue;
+        }
+
+        whole++;
+
+        trial.position = position.position;
+        order.push_back (read);
+
+        for (size_t each = 0; each < position.reads.size(); each++)
+        {
+            if (each != read)
+            {
+                order.push_back (each);
+            }
+        }
+
+        for (size_t each : order)
+        {
+            trial.reads.push_back (position.reads[each]);
+            trial.delays.push_back (each < position.delays.size() ? position.delays[each] : 0);
+        }
+
+        CollectAligned (trial, aligned);
+
+        if (aligned.size() > best.size())
+        {
+            best.clear();
+
+            for (size_t each : aligned)
+            {
+                best.insert (order[each]);
+            }
+
+            reference = read;
+        }
+    }
+
+    chosen = reference != SIZE_MAX && best.size() * 2 > whole && !(reference == 0 && best.size() == whole);
+
+    if (chosen)
+    {
+        outChosen          = Position();
+        outChosen.position = position.position;
+
+        for (size_t each = 0; each <= position.reads.size(); each++)
+        {
+            //  The reference first, then the rest in order.
+            size_t  read = (each == 0) ? reference : each - 1;
+
+            if ((each > 0 && read == reference) || (IsWholeRead (position, read) && !best.contains (read)))
+            {
+                continue;
+            }
+
+            outChosen.reads.push_back (position.reads[read]);
+            outChosen.delays.push_back (read < position.delays.size() ? position.delays[read] : 0);
+        }
+    }
+
+    return chosen;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::CollectAligned
+//
+//  The whole reads that align to the first read's revolution, as the stream
+//  aligns them (AlignStream) or, when fewer align so, as a track with a
+//  stretch the drive reads as noise aligns them (AlignNoisy), whichever
+//  aligns more.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::CollectAligned (const Position & position, std::set<size_t> & outAligned)
+{
+    Stream                  stream;
+    std::vector<Alignment>  alignments;
+    std::set<size_t>        noisy;
+    bool                    unstable = false;
+
+
+
+    outAligned.clear();
+
+    if (AlignStream (position, stream, alignments, unstable))
+    {
+        for (const Alignment & alignment : alignments)
+        {
+            if (IsWholeRead (position, alignment.read))
+            {
+                outAligned.insert (alignment.read);
+            }
+        }
+    }
+
+    if (unstable || outAligned.empty())
+    {
+        if (AlignNoisy (position, stream, alignments, unstable))
+        {
+            for (const Alignment & alignment : alignments)
+            {
+                if (IsWholeRead (position, alignment.read))
+                {
+                    noisy.insert (alignment.read);
+                }
+            }
+        }
+
+        if (noisy.size() > outAligned.size())
+        {
+            outAligned = std::move (noisy);
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::IsWholeRead
+//
+//  Whether a read is one of a track's whole reads, not one at kZeroBitDelay
+//  for counting zero bits.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsWholeRead (const Position & position, size_t read)
+{
+    return !(read < position.delays.size() && position.delays[read] == kZeroBitDelay);
 }
 
 
@@ -2105,6 +2328,43 @@ void CassoLinkCapture::UniteSyncZeros (std::map<int, Stream> & ioStreams)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkCapture::IsDataRun
+//
+//  Whether the run of FF of `count` bytes from `first` is data, not sync
+//  bytes: the stream's zero bits are counted, some byte has one or more
+//  after it, and fewer than half the run's bytes do. Lode Runner's track
+//  31.5 has a run of 32 in a sector. On a track whose sync bytes come in
+//  shorter runs, as a raw write's erase has, that run is otherwise the
+//  longest, and FitGap stretches the sector.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkCapture::IsDataRun (std::span<const Byte> bytes, std::span<const uint8_t> zeros, size_t first, size_t count)
+{
+    size_t  length = bytes.size();
+    size_t  synced = 0;
+
+
+
+    if (length == 0 || zeros.size() != length || std::none_of (zeros.begin(), zeros.end(), [] (uint8_t each) { return each > 0; }))
+    {
+        return false;
+    }
+
+    for (size_t at = first; at < first + count; at++)
+    {
+        synced += zeros[at % length] > 0 ? 1 : 0;
+    }
+
+    return synced * 2 < count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkCapture::FindGap
 //
 //  The track's gap: its longest run of sync bytes, s_kGapSyncs or more,
@@ -2132,7 +2392,7 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 
         run = (sync && run < length) ? run + 1 : 0;
 
-        if (run > longest)
+        if (run > longest && !IsDataRun (stream.bytes, stream.zeros, at + 1 - run, run))
         {
             longest  = run;
             outEnd   = at + 1;
@@ -2160,8 +2420,11 @@ bool CassoLinkCapture::FindGap (const Stream & stream, size_t & outFirst, size_t
 //  A sync byte may have none but the last s_kResyncBytes of a run, which
 //  frame the bytes after it again: a gap's noise and sync bytes are read in another time than they
 //  take on the disk, and every byte after the gap is that much off. A gap
-//  is often two runs with a stray byte between. Nothing changes for a track
-//  without a gap, or with no revolution timed.
+//  is often two runs with a stray byte between. A track aligned as noisy
+//  has its weak stretches fitted first (FitWeakZeros): their length is
+//  only FitNoise's estimate from the share of one bits the noise has, which
+//  made Lode Runner's track 30 a fifth of a turn too long. Nothing changes
+//  for a track with neither, or with no revolution timed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -2172,12 +2435,31 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     size_t                                  length  = ioStream.bytes.size();
     size_t                                  run     = 0;
     ptrdiff_t                               missing = 0;
+    ptrdiff_t                               start   = 0;
     std::vector<std::pair<size_t, size_t>>  runs;
 
 
 
-    if (bits <= 0.0 || !FindGap (ioStream, first, end))
+    if (bits <= 0.0)
     {
+        return;
+    }
+
+    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
+    start   = missing;
+
+    if (ioStream.noisy && ioStream.weakZeros.size() == length)
+    {
+        FitWeakZeros (ioStream.weak, ioStream.weakZeros, missing);
+    }
+
+    if (!FindGap (ioStream, first, end))
+    {
+        if (missing != start)
+        {
+            ToBits (ioStream, ioStream.bits, ioStream.starts);
+        }
+
         return;
     }
 
@@ -2194,7 +2476,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
             continue;
         }
 
-        if (run >= s_kGapSyncs)
+        if (run >= s_kGapSyncs && !IsDataRun (ioStream.bytes, ioStream.zeros, at - run, run))
         {
             runs.push_back ({ run, at - run });
         }
@@ -2204,9 +2486,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
 
     std::sort (runs.rbegin(), runs.rend());
 
-    missing = (ptrdiff_t) std::llround (bits) - (ptrdiff_t) ioStream.bits.size();
-
-    for (const auto & [count, start] : runs)
+    for (const auto & [count, runStart] : runs)
     {
         bool  changed = true;
 
@@ -2214,7 +2494,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
         {
             changed = false;
 
-            for (size_t at = start; at < start + count && missing != 0; at++)
+            for (size_t at = runStart; at < runStart + count && missing != 0; at++)
             {
                 uint8_t  & zeros = ioStream.zeros[at % length];
 
@@ -2224,7 +2504,7 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
                     missing--;
                     changed = true;
                 }
-                else if (missing < 0 && zeros > (at + s_kResyncBytes >= start + count ? 1 : 0))
+                else if (missing < 0 && zeros > (at + s_kResyncBytes >= runStart + count ? 1 : 0))
                 {
                     zeros--;
                     missing++;
@@ -2235,6 +2515,52 @@ void CassoLinkCapture::FitGap (Stream & ioStream, double bits)
     }
 
     ToBits (ioStream, ioStream.bits, ioStream.starts);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkCapture::FitWeakZeros
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkCapture::FitWeakZeros (const std::vector<bool> & weak, std::vector<uint8_t> & ioWeakZeros, ptrdiff_t & ioMissing)
+{
+    size_t  count   = std::min (weak.size(), ioWeakZeros.size());
+    bool    changed = true;
+
+
+
+    while (ioMissing != 0 && changed)
+    {
+        changed = false;
+
+        for (size_t at = 0; at < count && ioMissing != 0; at++)
+        {
+            uint8_t  & zeros = ioWeakZeros[at];
+
+            if (!weak[at])
+            {
+                continue;
+            }
+
+            if (ioMissing > 0 && zeros < UINT8_MAX)
+            {
+                zeros++;
+                ioMissing--;
+                changed = true;
+            }
+            else if (ioMissing < 0 && zeros > 0)
+            {
+                zeros--;
+                ioMissing++;
+                changed = true;
+            }
+        }
+    }
 }
 
 

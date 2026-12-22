@@ -7,6 +7,7 @@
 #include "Ui/Scene/DeskDrivePlan.h"
 #include "Ui/Scene/DeskSceneHitTester.h"
 #include "Ui/Scene/FullscreenStripState.h"
+#include "Ui/Scene/SceneOrbit.h"
 
 
 
@@ -206,7 +207,7 @@ public:
     // The press arms it over anything the scene shows; only movement past
     // the slop turns it into a rotation, and a release before that lets the
     // click chain run as though nothing had been armed at all.
-    static constexpr int  s_kSceneOrbitSlopPx = 4;
+    static constexpr int  s_kSceneOrbitSlopPx = SceneOrbit::kDragSlopPx;
 
     // The most drives the desk scene ever composes -- DeskSceneComposition
     // sizes its world matrices to the same number.
@@ -385,9 +386,9 @@ public:
     // stored pitch is clamped a shade past the layout's own elevation limit
     // -- the layout clamps the TOTAL, seat included, so this one only stops
     // the value winding up unboundedly while pinned.
-    static constexpr float  s_kOrbitDragSweepRad = 3.6f;
-    static constexpr float  s_kOrbitRadPerNotch  = 0.06f;
-    static constexpr float  s_kOrbitPitchLimit   = 1.6f;
+    static constexpr float  s_kOrbitDragSweepRad = SceneOrbit::kDragSweepRad;
+    static constexpr float  s_kOrbitRadPerNotch  = SceneOrbit::kRadPerNotch;
+    static constexpr float  s_kOrbitPitchLimit   = SceneOrbit::kPitchLimit;
 
     // While the scene owns the drives, the 2D widgets stay hidden (they keep
     // mirroring state for the //c switch strip) and the drag-drop hit rects
@@ -513,8 +514,8 @@ public:
     // A compass arrow click's fixed turn. Yaw takes more than pitch for the
     // same reason the free orbit allows more of it: the interesting sides
     // of the machines are around them, not above.
-    static constexpr float  kCompassStepYawRad   = 0.2618f;   // 15 degrees
-    static constexpr float  kCompassStepPitchRad = 0.1745f;   // 10 degrees
+    static constexpr float  kCompassStepYawRad   = SceneOrbit::kCompassStepYawRad;
+    static constexpr float  kCompassStepPitchRad = SceneOrbit::kCompassStepPitchRad;
 
     void  ApplySavedBezelTilt ();
     void  PersistBezelTilt    ();

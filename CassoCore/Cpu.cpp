@@ -172,8 +172,8 @@ void Cpu::TracePush (Byte opcode)
 //  the JAM and every later step uses kJammedStepCycles until a reset clears
 //  m_isJammed.
 //
-//  The other illegal opcodes are the unstable undocumented ones, whose result
-//  depends on the chip. Each runs as a 2-cycle NOP.
+//  An opcode with no table entry that is not a JAM runs as a 2-cycle NOP. The
+//  NMOS and 65C02 tables have an entry for every other opcode.
 //
 ////////////////////////////////////////////////////////////////////////////////
 void Cpu::StepOne()
@@ -249,6 +249,10 @@ void Cpu::StepOne()
         microcode.operation != Microcode::ShiftRightAndXor   &&
         microcode.operation != Microcode::RotateRightAndAdd  &&
         microcode.operation != Microcode::IncrementAndSubtract &&
+        microcode.operation != Microcode::StoreAXAndHighByte   &&
+        microcode.operation != Microcode::StoreXAndHighByte    &&
+        microcode.operation != Microcode::StoreYAndHighByte    &&
+        microcode.operation != Microcode::SetSpAndStore        &&
         microcode.operation != Microcode::StoreZero          &&
         microcode.operation != Microcode::TestAndSetBits     &&
         microcode.operation != Microcode::TestAndResetBits   &&
@@ -370,7 +374,11 @@ bool Cpu::ReadsTarget (const Microcode & microcode)
 
     isStore = microcode.operation == Microcode::Store
            || microcode.operation == Microcode::StoreZero
-           || microcode.operation == Microcode::StoreAccumulatorAndX;
+           || microcode.operation == Microcode::StoreAccumulatorAndX
+           || microcode.operation == Microcode::StoreAXAndHighByte
+           || microcode.operation == Microcode::StoreXAndHighByte
+           || microcode.operation == Microcode::StoreYAndHighByte
+           || microcode.operation == Microcode::SetSpAndStore;
 
     return isMemoryMode && !isStore;
 }
@@ -847,6 +855,18 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const CpuOperandInfo 
     case Microcode::ShiftRightAndXor:     CpuOperations::ShiftRightAndXor     (*this, operandInfo.effectiveAddress);                                 break;
     case Microcode::RotateRightAndAdd:    CpuOperations::RotateRightAndAdd    (*this, operandInfo.effectiveAddress);                                 break;
     case Microcode::IncrementAndSubtract: CpuOperations::IncrementAndSubtract (*this, operandInfo.effectiveAddress);                                 break;
+
+    case Microcode::AndToCarry:           CpuOperations::AndToCarry           (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndAndShiftRight:     CpuOperations::AndAndShiftRight     (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndAndRotateRight:    CpuOperations::AndAndRotateRight    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::SubtractFromAAndX:    CpuOperations::SubtractFromAAndX    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndWithStackPointer:  CpuOperations::AndWithStackPointer  (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndXWithUnstableA:    CpuOperations::AndXWithUnstableA    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::LoadAXWithUnstableA:  CpuOperations::LoadAXWithUnstableA  (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::StoreAXAndHighByte:   CpuOperations::StoreAXAndHighByte   (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::StoreXAndHighByte:    CpuOperations::StoreXAndHighByte    (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::StoreYAndHighByte:    CpuOperations::StoreYAndHighByte    (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::SetSpAndStore:        CpuOperations::SetSpAndStore        (*this, operandInfo.effectiveAddress);                                   break;
 
     // 65C02 (CMOS) operations.
     case Microcode::StoreZero:            CpuOperations::StoreZero            (*this, operandInfo.effectiveAddress);                                 break;

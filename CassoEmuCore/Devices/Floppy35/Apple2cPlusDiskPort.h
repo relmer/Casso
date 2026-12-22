@@ -6,11 +6,13 @@
 #include "Core/MemoryDevice.h"
 #include "Devices/BlockDevice/IReplayMedia.h"
 #include "Devices/Floppy35/ICatchUpDevice.h"
+#include "Devices/Floppy35/FloppyPhaseGate.h"
 #include "Devices/Floppy35/IDiskDriveBus.h"
 #include "Devices/Floppy35/IFloppy35EventSink.h"
+#include "Devices/Floppy35/Iwm.h"
 #include "Devices/Floppy35/SmartPortHost.h"
 #include "Devices/Floppy35/Sony35Drive.h"
-#include "Machines/Apple2/Common/IDiskPortHook.h"
+#include "Machines/Apple2/Common/IDiskPort.h"
 
 class MigChip;
 
@@ -32,14 +34,15 @@ class MigChip;
 //  drive's register selects are never on the bus.
 //
 //  With 5.25-inch drives at the end of the chain, a Disk II controller in
-//  IWM mode is at $C0E0 in place of this class, and this class is its port
-//  hook: the 5.25-inch drives are enabled while the selected drive is one of
-//  them and not the internal drive, and the SmartPort bus is neither enabled
-//  nor in reset.
+//  IWM mode is at $C0E0 in place of this class, and this class is its port:
+//  an IWM drive is connected to the 5.25-inch drive of its number while that
+//  drive is on the chain, the IWM isn't driving a 3.5-inch drive there, and
+//  the SmartPort bus is neither enabled nor in reset. The bus gets the
+//  phases and the written cells meanwhile, so it can become enabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class Apple2cPlusDiskPort : public MemoryDevice, public IDiskPortHook, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
+class Apple2cPlusDiskPort : public MemoryDevice, public IDiskPort, public IFloppy35EventSource, public IMachineState, public IReplayMediaSource, public ICatchUpDevice
 {
 public:
     static constexpr Word  kIoStart     = 0xC0E0;
@@ -57,10 +60,12 @@ public:
     Word  GetEnd    () const override { return kIoEnd; }
     void  Reset     () override { m_port.Reset(); }
 
-    // IDiskPortHook
-    bool  OnIwmAccess        (int offset, bool isWrite, Byte value, Byte & outValue) override;
-    bool  AreFloppiesEnabled () const override;
-    bool  TryPeekIwmAccess   (int offset, bool & outIsPorts, Byte & outValue) const override;
+    // IDiskPort
+    Iwm         & GetIwm         () override { return m_port.GetIwm(); }
+    CycleClock  & GetClock       () override { return m_port.GetClock(); }
+    Byte          Access         (int offset, bool isWrite, Byte value) override { return m_port.Access (offset, isWrite, value); }
+    void          AttachFloppies (IDiskDriveBus & driveOne, IDiskDriveBus & driveTwo) override;
+    bool          IsFloppyDriven () override;
 
     // IFloppy35EventSource
     void  SetFloppy35EventSink (IFloppy35EventSink * sink) override;
@@ -84,14 +89,15 @@ public:
     Sony35Drive    & GetExternalDrive (int index) { return m_externals[(size_t) index]; }
 
     //  IMachineState: the MIG, the SmartPort chain, the internal drive and
-    //  the external 3.5-inch drives, the phases and the drive enables.
+    //  the external 3.5-inch drives, the phases and the drive enables. The
+    //  5.25-inch drives are the controller's.
     HRESULT  SaveState      (StateWriter & writer) const override;
     HRESULT  LoadState      (StateReader & reader) override;
     void     GetReplayMedia (std::vector<IReplayMedia *> & outDrives) override;
 
     static constexpr uint32_t  kStateTag           = IMachineState::MakeTag ('C', '+', 'D', 'P');
-    static constexpr uint16_t  kStateVersion       = 2;
-    static constexpr uint16_t  kOldestStateVersion = 2;   // version 1 was never released
+    static constexpr uint16_t  kStateVersion       = 3;
+    static constexpr uint16_t  kOldestStateVersion = 3;   // versions 1 and 2 were never released
 
 private:
     static constexpr Word  kSwitchMask    = 0x0F;
@@ -114,7 +120,8 @@ private:
         void      SetEnabled    (bool isEnabled) override;
 
         //  The drive the phases were last set on, as an ID in the state
-        //  section: none, the internal drive, an external drive or the chain.
+        //  section: none, the internal drive, an external drive, the chain or
+        //  the 5.25-inch drive.
         Byte     GetDrivenId () const;
         HRESULT  SetDrivenId (Byte id);
 
@@ -125,29 +132,29 @@ private:
         static constexpr Byte  kDrivenInternal = 1;
         static constexpr Byte  kDrivenExternal = 2;
         static constexpr Byte  kDrivenChain    = 3;
+        static constexpr Byte  kDrivenFloppy   = 4;
 
         Apple2cPlusDiskPort  & m_diskPort;
         int                    m_drive  = 0;
         IDiskDriveBus        * m_driven = nullptr;
     };
 
-    static bool      IsPorts      (bool areFloppiesEnabled, const Iwm::SwitchState & after);
+    bool             IsInternal  () const;
+    IDiskDriveBus  & GetDriven   (int drive);
+    bool             IsFloppy    (int drive, const IDiskDriveBus & driven) const { return &driven == m_floppies[(size_t) drive]; }
+    void             SyncHeads   ();
+    void             SyncEnables ();
 
-    bool             IsInternal   () const;
-    bool             IsDrivingBus (int drive) const;
-    IDiskDriveBus  & GetDriven    (int drive);
-    void             SyncHeads    ();
-    void             SyncEnables  ();
-
-    SmartPortHost                          m_port;
-    Sony35Drive                            m_internal      { 0 };
-    std::array<Sony35Drive, kMaxExternal>  m_externals     { Sony35Drive { 1 }, Sony35Drive { 2 } };
-    std::array<PortDrive, Iwm::kDrives>    m_drives        { PortDrive { *this, 0 }, PortDrive { *this, 1 } };
-    std::unique_ptr<MigChip>               m_ownedMig;
-    MigChip                              * m_mig           = nullptr;
-    std::array<bool, 4>                    m_phases        = {};
-    std::array<bool, Iwm::kDrives>         m_iwmEnabled    = {};
-    int                                    m_externalCount = 0;
-    int                                    m_floppyCount   = 0;
-    bool                                   m_floppies      = false;
+    SmartPortHost                               m_port;
+    Sony35Drive                                 m_internal      { 0 };
+    std::array<Sony35Drive, kMaxExternal>       m_externals     { Sony35Drive { 1 }, Sony35Drive { 2 } };
+    std::array<PortDrive, Iwm::kDrives>         m_drives        { PortDrive { *this, 0 }, PortDrive { *this, 1 } };
+    std::unique_ptr<MigChip>                    m_ownedMig;
+    MigChip                                   * m_mig           = nullptr;
+    std::array<IDiskDriveBus *, Iwm::kDrives>   m_floppies      = {};
+    std::array<FloppyPhaseGate, Iwm::kDrives>   m_gates         = {};
+    FloppyPhaseGate::Phases                     m_phases        = {};
+    std::array<bool, Iwm::kDrives>              m_iwmEnabled    = {};
+    int                                         m_externalCount = 0;
+    int                                         m_floppyCount   = 0;
 };

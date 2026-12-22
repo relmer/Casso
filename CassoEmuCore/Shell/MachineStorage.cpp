@@ -11,6 +11,7 @@
 #include "Devices/Disk/DiskImageStore.h"
 #include "Devices/Disk/Inspector/TrackCopy.h"
 #include "Devices/Disk/MountDiagnosis.h"
+#include "Devices/Disk/MountedImageState.h"
 #include "Devices/Floppy35/Apple2cPlusDiskPort.h"
 #include "Devices/Floppy35/Apple2cSmartPort.h"
 #include "Devices/Floppy35/Apple35ControllerCard.h"
@@ -236,11 +237,53 @@ HRESULT MachineStorage::InsertFloppy (
     target = FindFloppy35 (slot, drive);
     CBREx (target != nullptr, HRESULT_FROM_WIN32 (ERROR_NOT_FOUND));
 
+    //  An image in another 3.5-inch drive moves to this one.
+    EjectFloppy35Elsewhere (slot, drive, path);
+
     hr = target->Insert (GetBlockMediaFileIo(), path, ProbeBlockMedia (path), outError);
     CHR (hr);
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::EjectFloppy35Elsewhere
+//
+//  Ejects the image at `path` from every 3.5-inch drive but (slot, drive).
+//  An image is attached to one drive at a time.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::EjectFloppy35Elsewhere (int slot, int drive, const std::string & path)
+{
+    constexpr int  kSlotCount  = 8;
+    constexpr int  kDriveLimit = 8;
+    HRESULT        hr          = S_OK;
+    Sony35Drive  * other       = nullptr;
+
+
+
+    for (int s = 0; s < kSlotCount; s++)
+    {
+        for (int d = 0; d < kDriveLimit; d++)
+        {
+            other = (s == slot && d == drive) ? nullptr : FindFloppy35 (s, d);
+
+            if (other == nullptr || !other->HasDisk() || !MountedImageState::IsSamePath (other->GetImagePath(), path))
+            {
+                continue;
+            }
+
+            hr = other->Eject();
+            IGNORE_RETURN_VALUE (hr, S_OK);
+        }
+    }
 }
 
 
