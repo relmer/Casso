@@ -686,6 +686,7 @@ private:
     HRESULT          TakeTurn          ();
     HRESULT          RecoverTurn       (uint64_t began);
     HRESULT          SendResync        ();
+    bool             DropToReady       ();
     HRESULT          SendCancel        ();
     HRESULT          SendReadyOnly     (Byte command, std::span<const Byte> payload);
     HRESULT          WriteControl      (Byte value);

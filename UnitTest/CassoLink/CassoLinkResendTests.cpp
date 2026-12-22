@@ -303,7 +303,8 @@ public:
 
     //  The stream rules from here on: what the host does when a reply doesn't
     //  come.
-    static constexpr Byte  kResync = CassoLinkCodec::kStreamResync;
+    static constexpr Byte    kResync   = CassoLinkCodec::kStreamResync;
+    static constexpr size_t  kPartSize = 6;
 
     TEST_METHOD (ALostRequest_IsSentAgain_AfterAResyncAndItsReady)
     {
@@ -344,6 +345,108 @@ public:
         Assert::AreEqual ((size_t) 1, line.apple->GetControls (kResync).size());
         Assert::AreEqual ((size_t) 1, line.apple->GetPackets (CassoLinkCodec::kReadSectors).size());
         Assert::IsTrue   (line.activity.empty());
+    }
+
+
+
+    //  An emulated Apple can stop for seconds of real time in the middle of a
+    //  reply, as when its PC is busy.
+    TEST_METHOD (AReplyThatPausesPartway_IsUsed_AndTheRequestNotSentAgain)
+    {
+        ScriptedLine  line;
+
+
+
+        line.TakeReady();
+        line.apple->onPacket = [&line] (const CassoLinkPacket &) { line.SendStart (CassoLinkCodec::kStatus, { 1, 1, 0, 1, 0 }, kPartSize, 3500); };
+
+        AssertSucceeded (line.ReadOne());
+
+        Assert::AreEqual ((size_t) 2, line.apple->GetControls (kResync).size());
+        Assert::AreEqual ((size_t) 1, line.apple->GetPackets (CassoLinkCodec::kReadSectors).size());
+        Assert::IsTrue   (line.activity.empty());
+    }
+
+
+
+    TEST_METHOD (AReplyCutOff_IsDropped_AtTheResyncsReady)
+    {
+        ScriptedLine                       line;
+        std::vector<ScriptedApple::Event>  reads;
+        std::vector<ScriptedApple::Event>  resyncs;
+
+
+
+        line.TakeReady();
+        line.apple->onResync = [&line] () { line.apple->SendReady (400); };
+
+        line.apple->onPacket = [&line] (const CassoLinkPacket &)
+        {
+            if (line.apple->GetPackets (CassoLinkCodec::kReadSectors).size() == 1)
+            {
+                line.SendStart (CassoLinkCodec::kSectorData, std::vector<Byte> (CassoLinkCodec::kSectorSize + 4), kPartSize);
+            }
+            else
+            {
+                line.apple->SendStatus();
+            }
+        };
+
+        AssertSucceeded (line.ReadOne());
+
+        reads   = line.apple->GetPackets (CassoLinkCodec::kReadSectors);
+        resyncs = line.apple->GetControls (kResync);
+
+        Assert::AreEqual ((size_t) 2, reads.size());
+        Assert::AreEqual ((size_t) 1, resyncs.size());
+        Assert::AreEqual (resyncs[0].ms + 400 + CassoLinkHost::kResyncMs, reads[1].ms, L"once nothing follows the Ready");
+    }
+
+
+
+    //  A disk with CassoLink on it has a Ready's bytes in its blocks.
+    TEST_METHOD (AReadysBytes_InsideAReplyThatPauses_AreData)
+    {
+        ScriptedLine           line;
+        const Byte             sectors[] = { 5 };
+        std::vector<Byte>      ready;
+        std::vector<Byte>      payload (CassoLinkCodec::kSectorSize + 4, (Byte) 0x11);
+        std::vector<Byte>      wire;
+        std::vector<Byte>      data;
+        CassoLinkStatus        status;
+        std::span<const Byte>  sector;
+        Word                   crc       = 0;
+
+
+
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kReady, std::vector<Byte> { 0, 0, 0, 0 }, ready));
+        std::copy (ready.begin(), ready.end(), payload.begin() + 100);
+
+        payload[0] = 0;
+        payload[1] = 5;
+        sector     = std::span<const Byte> (payload).subspan (2, CassoLinkCodec::kSectorSize);
+        crc        = CassoLinkCodec::ComputeCrc (sector);
+
+        payload[CassoLinkCodec::kSectorSize + 2] = (Byte) (crc & 0xFF);
+        payload[CassoLinkCodec::kSectorSize + 3] = (Byte) (crc >> 8);
+        AssertSucceeded (CassoLinkCodec::Encode (CassoLinkCodec::kSectorData, payload, wire));
+
+        line.TakeReady();
+
+        line.apple->onPacket = [&line, &wire] (const CassoLinkPacket &)
+        {
+            for (size_t i = 0; i < wire.size(); i++)
+            {
+                line.apple->SendByte (wire[i], i < kPartSize ? 1 : 2500 + i);
+            }
+
+            line.apple->SendStatus (3000);
+        };
+
+        AssertSucceeded (line.host->ReadSectors (1, 0, sectors, data, status));
+
+        Assert::AreEqual ((size_t) 1, line.apple->GetPackets (CassoLinkCodec::kReadSectors).size());
+        Assert::IsTrue   (std::ranges::equal (data, sector), L"the sector as sent");
     }
 
 

@@ -417,8 +417,10 @@ Error:
 //  CassoLinkHost::SendResync
 //
 //  The program drops a partial packet, or ends a write that waits for one,
-//  and sends Ready; during drive work it drops the resync. A partial packet
-//  received here is dropped too, as the rest of it was lost.
+//  and sends Ready; during drive work it drops the resync. The part of a
+//  reply already received here stays in the buffer, as the Apple may only
+//  have stopped partway through it. In the PC's turn no reply is due, so a
+//  partial packet is noise, and is dropped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -428,8 +430,11 @@ HRESULT CassoLinkHost::SendResync()
 
 
 
-    m_adtProServer.m_buffer.clear();
-    m_textNibble = -1;
+    if (m_pcTurn)
+    {
+        m_adtProServer.m_buffer.clear();
+        m_textNibble = -1;
+    }
 
     m_resyncs++;
     m_resyncMs = m_stream->GetTickMs();
@@ -451,6 +456,55 @@ HRESULT CassoLinkHost::SendResync()
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::DropToReady
+//
+//  With a resync due after an earlier one, a whole Ready at the end of the
+//  bytes received is that one's reply, and the bytes before it are a packet
+//  the Apple sent only part of, so they are dropped. The result is false with
+//  no such Ready. This waits for the line to be quiet because a disk with
+//  CassoLink on it has a Ready's bytes in the middle of a block.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CassoLinkHost::DropToReady()
+{
+    HRESULT                hr       = S_OK;
+    std::span<const Byte>  received (m_adtProServer.m_buffer);
+    CassoLinkPacket        packet;
+    size_t                 consumed = 0;
+    size_t                 ready    = 0;
+    bool                   complete = false;
+
+
+
+    for (size_t at = 1; at < received.size() && ready == 0; at++)
+    {
+        if (received[at] != CassoLinkCodec::kStart)
+        {
+            continue;
+        }
+
+        //  A damaged packet here isn't complete, so it is passed over.
+        hr = CassoLinkCodec::Decode (received.subspan (at), consumed, packet, complete);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (complete && at + consumed == received.size() && packet.command == CassoLinkCodec::kReady && IsWholeReady (packet))
+        {
+            ready = at;
+        }
+    }
+
+    Consume (ready);
+
+    return ready > 0;
 }
 
 
@@ -521,9 +575,11 @@ HRESULT CassoLinkHost::RecoverTurn (uint64_t began)
     bool      isDue   = now >= GetResyncDueMs();
     bool      isGone  = isDue && m_resyncs >= kMostResyncs && now >= packet + limit;
     bool      isNoise = now >= std::max (packet, began) + limit + kNoiseMs;
+    bool      isReady = isDue && m_resyncs > 0 && DropToReady();
 
 
 
+    BAIL_OUT_IF (isReady, S_OK);
     CBREx (!isGone && !isNoise, HRESULT_FROM_WIN32 (ERROR_TIMEOUT));
 
     if (isDue)
@@ -890,12 +946,16 @@ Error:
 
 HRESULT CassoLinkHost::CheckIdleLink (bool & outLost)
 {
-    HRESULT   hr    = S_OK;
-    uint64_t  now   = m_stream->GetTickMs();
-    uint64_t  due   = m_resyncs == 0 ? std::max (m_packetHeardMs, m_requestEndMs.load()) + kReplyMs : m_resyncMs + kResyncMs;
-    bool      isDue = now >= due;
+    HRESULT   hr      = S_OK;
+    uint64_t  now     = m_stream->GetTickMs();
+    uint64_t  due     = m_resyncs == 0 ? std::max (m_packetHeardMs, m_requestEndMs.load()) + kReplyMs : m_resyncMs + kResyncMs;
+    bool      isDue   = now >= due;
+    bool      isReady = isDue && m_resyncs > 0 && DropToReady();
 
 
+
+    outLost = false;
+    BAIL_OUT_IF (isReady, S_OK);
 
     outLost = m_streamRules && isDue && m_resyncs >= kMostResyncs;
 

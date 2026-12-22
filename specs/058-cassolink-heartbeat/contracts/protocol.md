@@ -158,7 +158,12 @@ after a damaged packet, as heartbeats stop while a reply is due.
   longer for an operation without progress bytes (the "First resync" column
   below). Then the PC sends resync.
 - After a resync, the PC reads until a Ready or a complete valid reply:
-  - A complete valid reply is used, and the request is not resent.
+  - A complete valid reply is used, and the request is not resent. The part of
+    a reply received before the resync counts: the Apple can stop for seconds
+    partway through a packet, as an emulator on a busy PC does. That part is
+    dropped when a whole Ready is the last thing received by the time the next
+    resync is due. A Ready's bytes with more after them are data, as in a
+    block of a disk with CassoLink on it.
   - A Ready with no such reply is followed by the request again, at most 5
     times (`CassoLinkHost::kMaxResends`), and then the fault is reported.
   - With neither after 1 s, the PC sends resync again. Once the operation's

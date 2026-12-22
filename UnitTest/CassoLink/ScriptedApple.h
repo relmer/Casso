@@ -241,6 +241,21 @@ struct ScriptedLine
         apple->writeSizes.clear();
     }
 
+    //  The first bytes of a packet, and the others after a pause, or never.
+    void  SendStart (Byte command, const std::vector<Byte> & payload, size_t firstSize, std::optional<uint64_t> pauseMs = std::nullopt)
+    {
+        std::vector<Byte>  wire;
+
+
+
+        AssertSucceeded (CassoLinkCodec::Encode (command, payload, wire));
+
+        for (size_t i = 0; i < wire.size() && (i < firstSize || pauseMs.has_value()); i++)
+        {
+            apple->SendByte (wire[i], i < firstSize ? 1 : *pauseMs);
+        }
+    }
+
     //  A read of one sector, whose reply is a Status alone, as from a drive
     //  that can't read it.
     HRESULT  ReadOne()
