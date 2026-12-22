@@ -2342,7 +2342,7 @@ public:
     TEST_METHOD (TheTitleHasThePickedMachineAndWhetherItIsRunning)
     {
         Assert::AreEqual (std::wstring (L"Settings for Apple //c (running)"),                      SettingsApplyController::GetSheetTitle (L"Apple //c", true));
-        Assert::AreEqual (std::wstring (L"Settings for Apple //e Enhanced (pending power cycle)"), SettingsApplyController::GetSheetTitle (L"Apple //e Enhanced", false));
+        Assert::AreEqual (std::wstring (L"Settings for Apple //e Enhanced (pending switch)"), SettingsApplyController::GetSheetTitle (L"Apple //e Enhanced", false));
         Assert::AreEqual (std::wstring (L"Settings"),                                              SettingsApplyController::GetSheetTitle (L"", true));
     }
 

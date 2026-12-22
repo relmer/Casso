@@ -18,7 +18,7 @@ New and changed user-facing text and behavior. The owner approves the text befor
 | Picked machine | Title |
 |---|---|
 | The running machine | `Settings for Apple //c (running)` |
-| Another machine | `Settings for Apple //e Enhanced (pending power cycle)` |
+| Another machine | `Settings for Apple //e Enhanced (pending switch)` |
 
 - The title changes on a pick.
 

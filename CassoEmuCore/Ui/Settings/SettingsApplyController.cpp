@@ -335,7 +335,7 @@ std::wstring SettingsApplyController::GetSheetTitle (const std::wstring & machin
         return L"Settings";
     }
 
-    return std::format (L"Settings for {} ({})", machine, isRunning ? L"running" : L"pending power cycle");
+    return std::format (L"Settings for {} ({})", machine, isRunning ? L"running" : L"pending switch");
 }
 
 

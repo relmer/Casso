@@ -776,6 +776,7 @@ HRESULT SettingsSheet::OpenModeless (
 
     Show();
     RebuildMachinePages();
+    RefreshTitle();
 
     // Capture the CRT / color / theme baseline so OnCancel can revert any
     // live-preview edits, plus the drive-audio baseline so OnCancel can undo a
@@ -1414,13 +1415,13 @@ void SettingsSheet::RefreshOkLabel()
 
 void SettingsSheet::RefreshTitle()
 {
-    std::wstring  want = SettingsApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
+    std::wstring  title = SettingsApplyController::GetSheetTitle (m_hardwarePage->GetSelectedMachineDisplayName(), m_stages.IsRunningPicked());
 
 
 
-    if (m_title != want)   // the title is set only on a change, not every tick
+    if (m_title != title)   // the title is set only on a change, not every tick
     {
-        m_title = want;
+        m_title = title;
         SetTitle (m_title);
     }
 }
@@ -1609,6 +1610,7 @@ void SettingsSheet::OnMachinePicked (const std::string & machineId)
 
     RefreshFocusOrder (&m_hardwarePage->GetMachineDropdown());
     RefreshOkLabel();
+    RefreshTitle();
 
 Error:
     FocusControl (&m_hardwarePage->GetMachineDropdown());

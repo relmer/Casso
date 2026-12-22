@@ -162,11 +162,15 @@ Some settings take effect before OK: choosing a monitor type changes the emulato
 
 - **FR-025**: The Machine tab's machine list MUST mark every visited machine that has unsaved edits, with "(unsaved)" after the machine's name. The mark appears when the first unsaved edit is made and goes away when the machine's staged settings again match its saved settings, and at OK.
 - **FR-026**: The mark MUST be part of the list item's text, so it is visible with the keyboard alone and does not change which machine is picked.
-- **FR-028**: The Settings window's title MUST include the picked machine's name and whether it is the running machine: "Settings for Apple //c (running)" for the running machine and "Settings for Apple //e Enhanced (pending power cycle)" for any other. The title changes on a pick.
 
 **Keyboard access**
 
 - **FR-027**: After a pick, focus MUST stay in the machine list, and Tab and Shift+Tab MUST move focus through every visible, enabled control of every rebuilt tab in reading order.
+
+**Window title**
+
+- **FR-028**: The Settings window's title MUST include the picked machine's name and whether it is the running machine: "Settings for Apple //c (running)" for the running machine and "Settings for Apple //e Enhanced (pending switch)" for any other. The title changes on a pick.
+
 ### Key Entities
 
 - **Machine settings document**: one machine's shipped defaults and the user's saved changes for it. Each machine has one; a pick reads it and OK writes it.
