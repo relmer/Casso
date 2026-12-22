@@ -47,9 +47,13 @@ without it.
 
 ```json
 {"type":"hello","id":1,"protocol":1,"pid":1234,"title":"035-debugger",
- "machine":"Apple //e Enhanced","disks":["C:\\Disks\\game.woz",null],
+ "machine":"Apple //e Enhanced",
+ "disks":[{"slot":6,"drive":1,"path":"C:\\Disks\\game.woz"},{"slot":6,"drive":2,"path":null}],
  "mode":"applewin","state":"paused"}
 ```
+
+`disks` MUST list each drive of every Disk II card by `slot` and `drive` (from
+1), the main card's first. `path` is `null` for an empty drive.
 
 If the client's `protocol` is higher than the server's, the server still
 replies with its own `protocol`, and the client decides whether to continue.

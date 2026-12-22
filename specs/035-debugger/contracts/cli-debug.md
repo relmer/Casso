@@ -55,7 +55,7 @@ CassoCli debug --attach <pid> --script <path> | --command <line> ...
 ```
 
 - `--list` prints one line per instance with an open debugger:
-  `pid  title  machine  disk1  disk2`. JSON prints the `hello` records.
+  `pid  title  machine  disk1  disk2  other-disks`. JSON prints the `hello` records.
 - `--attach` sends each line as a `command` request and prints replies and
   notifications. Every run it starts carries `budget` from `--max-cycles`
   (default 100000000), since an attach script is unattended. After a run

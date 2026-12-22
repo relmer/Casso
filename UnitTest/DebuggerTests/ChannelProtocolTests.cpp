@@ -265,6 +265,9 @@ namespace DebuggerTests
             ChannelHello       hello;
             JsonValue          record;
             const JsonValue  * disks  = nullptr;
+            int                slot   = 0;
+            int                drive  = 0;
+            std::string        path;
 
 
 
@@ -274,8 +277,7 @@ namespace DebuggerTests
             hello.machine  = "Apple //e Enhanced";
             hello.mode     = CommandMode::Monitor;
             hello.isPaused = false;
-            hello.disks.push_back ("C:\\Disks\\game.woz");
-            hello.disks.push_back (std::nullopt);
+            hello.disks    = { { 6, 1, "C:\\Disks\\game.woz" }, { 6, 2, std::nullopt }, { 5, 1, "C:\\Disks\\data.dsk" } };
 
             record = Parsed (ChannelProtocol::WriteHello (hello));
 
@@ -288,12 +290,21 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("monitor"),            Field  (record, "mode"));
             Assert::AreEqual (std::string ("running"),            Field  (record, "state"));
 
-            //  An empty drive is null, not an empty string: "no disk" and "a
-            //  disk whose path is empty" are not the same thing.
             Assert::IsTrue   (record.HasArray ("disks", disks));
-            Assert::AreEqual ((size_t) 2, disks->GetArraySize());
-            Assert::AreEqual (std::string ("C:\\Disks\\game.woz"), disks->GetArrayElement (0).GetString());
-            Assert::IsTrue   (disks->GetArrayElement (1).GetType() == JsonType::Null);
+            Assert::AreEqual ((size_t) 3, disks->GetArraySize());
+            Assert::AreEqual (6,                                   Number (disks->GetArrayElement (0), "slot"));
+            Assert::AreEqual (1,                                   Number (disks->GetArrayElement (0), "drive"));
+            Assert::AreEqual (std::string ("C:\\Disks\\game.woz"), Field  (disks->GetArrayElement (0), "path"));
+
+            //  An empty drive's path is null, not an empty string: "no disk"
+            //  and "a disk whose path is empty" are not the same thing.
+            Assert::IsTrue   (disks->GetArrayElement (1).HasInt ("slot", slot) && disks->GetArrayElement (1).HasInt ("drive", drive));
+            Assert::AreEqual (6, slot);
+            Assert::AreEqual (2, drive);
+            Assert::IsFalse  (disks->GetArrayElement (1).HasString ("path", path));
+
+            Assert::AreEqual (5,                                   Number (disks->GetArrayElement (2), "slot"));
+            Assert::AreEqual (std::string ("C:\\Disks\\data.dsk"), Field  (disks->GetArrayElement (2), "path"));
         }
 
 

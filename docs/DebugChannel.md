@@ -33,13 +33,14 @@ armed when that client disconnects.
 `CassoCli debug --list` shows every running Casso with a channel open:
 
 ```
-pid     title       machine     disk1               disk2
-20044   my-game     Apple //e   C:\Disks\game.woz   -
+pid     title       machine     disk1               disk2   other-disks
+20044   my-game     Apple //e   C:\Disks\game.woz   -       -
 ```
 
 The columns are separated by tabs, so a title or a path containing spaces is
 still one field. An empty drive, or an instance started without `--title`,
-shows `-`.
+is `-`. `disk1` and `disk2` are the main Disk II card's drives, and
+`other-disks` lists a second card's disks, as in `S5,D1 C:\Disks\data.dsk`.
 
 `CassoCli debug --attach <pid>` runs commands against that instance, with the
 same options a batch run takes:
@@ -119,13 +120,15 @@ Send `hello` first. It is optional, but it tells you what you reached.
 
 ```json
 {"type":"hello","id":1,"protocol":1,"pid":20044,"title":"my-game",
- "machine":"Apple //e","disks":["C:\\Disks\\game.woz",null],
+ "machine":"Apple //e",
+ "disks":[{"slot":6,"drive":1,"path":"C:\\Disks\\game.woz"},{"slot":6,"drive":2,"path":null}],
  "mode":"applewin","state":"running"}
 ```
 
-`state` is `running` or `paused`. An empty drive is `null`. Casso always answers
-with its own `protocol`; if yours is newer, decide for yourself whether to go
-on.
+`state` is `running` or `paused`. `disks` lists every Disk II card's drives by
+`slot` and `drive`, the main card's first; an empty drive's `path` is `null`.
+Casso always answers with its own `protocol`; if yours is newer, decide for
+yourself whether to go on.
 
 ## Requests
 

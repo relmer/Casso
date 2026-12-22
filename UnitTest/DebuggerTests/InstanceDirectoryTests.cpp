@@ -183,7 +183,7 @@ namespace InstanceDirectoryTests
 
 
             directory.ids    = { 100, 200, 300 };
-            directory.hellos = { { 100, { Hello (100, "one", "Apple //e", R"(["C:\\game.woz",null])") } },
+            directory.hellos = { { 100, { Hello (100, "one", "Apple //e", R"([{"slot":6,"drive":1,"path":"C:\\game.woz"},{"slot":6,"drive":2,"path":null},{"slot":5,"drive":2,"path":"C:\\data.dsk"}])") } },
                                  { 300, {} } };
 
             listed = InstanceLister::List (directory, 50);
@@ -191,8 +191,12 @@ namespace InstanceDirectoryTests
             Assert::AreEqual ((size_t) 1, listed.size(), L"200 refused and 300 never answered");
             Assert::AreEqual ((uint32_t) 100, listed[0].processId);
             Assert::AreEqual (std::string ("one"), listed[0].title);
-            Assert::AreEqual (std::string ("C:\\game.woz"), *listed[0].disks[0]);
-            Assert::IsFalse  (listed[0].disks[1].has_value());
+            Assert::AreEqual (std::string ("C:\\game.woz"), listed[0].disks.at (0).path.value());
+            Assert::IsFalse  (listed[0].disks.at (1).path.has_value());
+            Assert::AreEqual (6, listed[0].disks[1].slot);
+            Assert::AreEqual (5, listed[0].disks.at (2).slot);
+            Assert::AreEqual (2, listed[0].disks[2].drive);
+            Assert::AreEqual (std::string ("C:\\data.dsk"), listed[0].disks[2].path.value());
         }
 
 
@@ -245,7 +249,7 @@ namespace InstanceDirectoryTests
 
 
 
-        TEST_METHOD (TheColumnsArePidTitleMachineAndTwoDisks)
+        TEST_METHOD (TheColumnsArePidTitleMachineTwoDisksAndTheOthers)
         {
             std::vector<ListedInstance>  instances (2);
             std::string                  text;
@@ -255,15 +259,15 @@ namespace InstanceDirectoryTests
             instances[0].processId = 12;
             instances[0].title     = "my game";
             instances[0].machine   = "Apple //e";
-            instances[0].disks     = { std::string ("C:\\a.woz"), std::nullopt };
+            instances[0].disks     = { { 6, 1, "C:\\a.woz" }, { 6, 2, std::nullopt }, { 5, 1, "C:\\b.dsk" }, { 5, 2, "C:\\c.dsk" } };
 
             instances[1].processId = 34;
 
             text = InstanceLister::Format (instances);
 
-            Assert::AreEqual (std::string ("pid\ttitle\tmachine\tdisk1\tdisk2\n"
-                                           "12\tmy game\tApple //e\tC:\\a.woz\t-\n"
-                                           "34\t-\t-\t-\t-\n"), text,
+            Assert::AreEqual (std::string ("pid\ttitle\tmachine\tdisk1\tdisk2\tother-disks\n"
+                                           "12\tmy game\tApple //e\tC:\\a.woz\t-\tS5,D1 C:\\b.dsk; S5,D2 C:\\c.dsk\n"
+                                           "34\t-\t-\t-\t-\t-\n"), text,
                               L"tab-separated, so a title with spaces stays one field, and empty fields print as -");
         }
 
