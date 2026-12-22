@@ -248,6 +248,7 @@
     <ClCompile Include="DialectEquivalenceTests.cpp" />
     <ClCompile Include="DormannIntegrationTests.cpp" />
     <ClCompile Include="EhmTestHelper.cpp" />
+    <ClCompile Include="ThreadCpuTime.cpp" />
     <ClCompile Include="HarteTestRunner.cpp" />
     <ClCompile Include="HarteVectorSubset\FindHarteSubset.cpp" />
     <ClCompile Include="HarteVectorSubset\GetHarteSubsetCmos0.cpp" />
@@ -1251,6 +1252,7 @@
     <ClInclude Include="MerlinCorpus\MerlinFixture.h" />
     <ClInclude Include="TestCpu65C02.h" />
     <ClInclude Include="EhmTestHelper.h" />
+    <ClInclude Include="ThreadCpuTime.h" />
     <ClInclude Include="FileTypes\WizardryScenarioBuilder.h" />
     <ClInclude Include="EmuTests\InfocomSaveBuilder.h" />
     <ClInclude Include="EmuTests\SiderImageBuilder.h" />
