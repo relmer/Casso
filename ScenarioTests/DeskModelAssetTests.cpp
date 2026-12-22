@@ -70,7 +70,7 @@ public:
     //  kKdEpsilon on a channel, so no part takes a finish by drifting near it.
     TEST_METHOD (EveryModelColor_IsAFinishOrClearOfOne)
     {
-        constexpr const char *  kModels[]   = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile", "Sider" };
+        constexpr const char *  kModels[]   = { "UniDisk35", "Apple35Drive", "HardDisk20SC", "ProFile", "Sider", "ImageWriterII" };
         constexpr float         kExactly    = 0.001f;
         const float           * kFinishes[] = { DeskSceneModel::kPlatePebbledKd, DeskSceneModel::kPlateRecessKd };
         std::wstring            drifted;

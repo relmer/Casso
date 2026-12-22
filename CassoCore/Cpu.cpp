@@ -481,8 +481,8 @@ Error:
 //  the JAM and every later step uses kJammedStepCycles until a reset clears
 //  m_isJammed. The trace is written once, when the CPU jams.
 //
-//  The other illegal opcodes are the unstable undocumented ones, whose result
-//  depends on the chip. Each runs as a 2-cycle NOP.
+//  An opcode with no table entry that is not a JAM runs as a 2-cycle NOP. The
+//  NMOS and 65C02 tables have an entry for every other opcode.
 //
 ////////////////////////////////////////////////////////////////////////////////
 void Cpu::StepOne()
@@ -550,6 +550,10 @@ void Cpu::StepOne()
         microcode.operation != Microcode::ShiftRightAndXor   &&
         microcode.operation != Microcode::RotateRightAndAdd  &&
         microcode.operation != Microcode::IncrementAndSubtract &&
+        microcode.operation != Microcode::StoreAXAndHighByte   &&
+        microcode.operation != Microcode::StoreXAndHighByte    &&
+        microcode.operation != Microcode::StoreYAndHighByte    &&
+        microcode.operation != Microcode::SetSpAndStore        &&
         microcode.operation != Microcode::StoreZero          &&
         microcode.operation != Microcode::TestAndSetBits     &&
         microcode.operation != Microcode::TestAndResetBits   &&
@@ -843,7 +847,11 @@ bool Cpu::ReadsTarget (const Microcode & microcode)
 
     isStore = microcode.operation == Microcode::Store
            || microcode.operation == Microcode::StoreZero
-           || microcode.operation == Microcode::StoreAccumulatorAndX;
+           || microcode.operation == Microcode::StoreAccumulatorAndX
+           || microcode.operation == Microcode::StoreAXAndHighByte
+           || microcode.operation == Microcode::StoreXAndHighByte
+           || microcode.operation == Microcode::StoreYAndHighByte
+           || microcode.operation == Microcode::SetSpAndStore;
 
     return isMemoryMode && !isStore;
 }
@@ -1321,6 +1329,18 @@ void Cpu::ExecuteInstruction (const Microcode & microcode, const OperandInfo & o
     case Microcode::RotateRightAndAdd:    CpuOperations::RotateRightAndAdd    (*this, operandInfo.effectiveAddress);                                 break;
     case Microcode::IncrementAndSubtract: CpuOperations::IncrementAndSubtract (*this, operandInfo.effectiveAddress);                                 break;
 
+    case Microcode::AndToCarry:           CpuOperations::AndToCarry           (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndAndShiftRight:     CpuOperations::AndAndShiftRight     (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndAndRotateRight:    CpuOperations::AndAndRotateRight    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::SubtractFromAAndX:    CpuOperations::SubtractFromAAndX    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndWithStackPointer:  CpuOperations::AndWithStackPointer  (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::AndXWithUnstableA:    CpuOperations::AndXWithUnstableA    (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::LoadAXWithUnstableA:  CpuOperations::LoadAXWithUnstableA  (*this, (Byte) operandInfo.operand);                                     break;
+    case Microcode::StoreAXAndHighByte:   CpuOperations::StoreAXAndHighByte   (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::StoreXAndHighByte:    CpuOperations::StoreXAndHighByte    (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::StoreYAndHighByte:    CpuOperations::StoreYAndHighByte    (*this, operandInfo.effectiveAddress);                                   break;
+    case Microcode::SetSpAndStore:        CpuOperations::SetSpAndStore        (*this, operandInfo.effectiveAddress);                                   break;
+
     // 65C02 (CMOS) operations.
     case Microcode::StoreZero:            CpuOperations::StoreZero            (*this, operandInfo.effectiveAddress);                                 break;
     case Microcode::TestAndSetBits:       CpuOperations::TestAndSetBits       (*this, operandInfo.effectiveAddress);                                 break;
@@ -1744,11 +1764,22 @@ void Cpu::InitializeMisc()
 //
 //  InitializeUndocumented
 //
-//  Registers the stable NMOS 6502 undocumented opcodes that real Apple II
-//  software relies on. Each combined opcode fuses a memory step with an ALU
+//  Registers every NMOS 6502 undocumented opcode except the JAMs, which
+//  StepOne handles. Each combined opcode fuses a memory step with an ALU
 //  step and is dispatched to the matching CpuOperations method; the NOP
-//  family just consumes its operand bytes. The unstable "magic constant"
-//  opcodes (ANE, LXA, SHA, SHX, SHY, TAS) are deliberately left illegal.
+//  family just consumes its operand bytes.
+//
+//  Six are unstable on a real 6502:
+//
+//    ANE and LXA OR a constant into A first. The constant depends on the
+//    individual chip, so with a non-zero operand (and A not $FF) so does the
+//    result. Casso uses $EE, the value in the Tom Harte SingleStepTests
+//    vectors; see CpuOperations::kUnstableConstant.
+//
+//    SHA, SHX, SHY and TAS store a register ANDed with the high byte of the
+//    target address plus one. They vary only when RDY halts the CPU in the
+//    middle of the instruction. Nothing in an Apple II does that in normal
+//    operation, so RDY is not modeled; see CpuOperations::StoreAndHighByte.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1792,6 +1823,13 @@ void Cpu::InitializeUndocumented()
     static constexpr Byte s_kNopZeroPageX = 4;
     static constexpr Byte s_kNopAbsolute  = 4;
     static constexpr Byte s_kNopAbsoluteX = 4;
+
+    // Immediate, LAS and unstable store timing. LAS adds 1 on page cross at
+    // run time; the stores never do.
+    static constexpr Byte s_kImmediate      = 2;
+    static constexpr Byte s_kLasAbsoluteY   = 4;
+    static constexpr Byte s_kStoreAbsolute  = 5;
+    static constexpr Byte s_kStoreIndirectY = 6;
 
     static constexpr UndocumentedOpcode s_kUndocumentedOpcodes[] =
     {
@@ -1874,6 +1912,20 @@ void Cpu::InitializeUndocumented()
         { 0x7C, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
         { 0xDC, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
         { 0xFC, "NOP", Microcode::NoOperation,          GlobalAddressingMode::AbsoluteX,           s_kNopAbsoluteX },
+        { 0x0B, "ANC", Microcode::AndToCarry,           GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x2B, "ANC", Microcode::AndToCarry,           GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x4B, "ALR", Microcode::AndAndShiftRight,     GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x6B, "ARR", Microcode::AndAndRotateRight,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0x8B, "ANE", Microcode::AndXWithUnstableA,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xAB, "LXA", Microcode::LoadAXWithUnstableA,  GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xCB, "SBX", Microcode::SubtractFromAAndX,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xEB, "SBC", Microcode::SubtractWithCarry,    GlobalAddressingMode::Immediate,           s_kImmediate },
+        { 0xBB, "LAS", Microcode::AndWithStackPointer,  GlobalAddressingMode::AbsoluteY,           s_kLasAbsoluteY },
+        { 0x93, "SHA", Microcode::StoreAXAndHighByte,   GlobalAddressingMode::ZeroPageIndirectY,   s_kStoreIndirectY },
+        { 0x9F, "SHA", Microcode::StoreAXAndHighByte,   GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
+        { 0x9E, "SHX", Microcode::StoreXAndHighByte,    GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
+        { 0x9C, "SHY", Microcode::StoreYAndHighByte,    GlobalAddressingMode::AbsoluteX,           s_kStoreAbsolute },
+        { 0x9B, "TAS", Microcode::SetSpAndStore,        GlobalAddressingMode::AbsoluteY,           s_kStoreAbsolute },
     };
 
     for (const UndocumentedOpcode & op : s_kUndocumentedOpcodes)
