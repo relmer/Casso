@@ -21,6 +21,7 @@ static constexpr std::pair<char, Byte>  s_kFlags[] =
 //  The bytes a read with no peek returns, one run each: between them every
 //  bit is both 0 and 1, so anything the byte feeds comes out different.
 static constexpr Byte  s_kFills[] = { 0x00, 0xFF, 0x55, 0xAA };
+static constexpr Byte  kTxs       = 0x9A;
 
 
 
@@ -88,6 +89,12 @@ InstructionTouches::Result InstructionTouches::Find (const IDebugExpressionConte
     semantics = InstructionSemantics::Find (microcode->operation);
     reads     = semantics.readsFlags;
     writes    = semantics.writesFlags;
+
+    //  TXS is the one transfer that doesn't change a flag.
+    if (opcode == kTxs)
+    {
+        writes = 0;
+    }
 
     //  PHP reads every flag out and PLP writes every one back; the microcode
     //  rows for those point at the status register itself.
