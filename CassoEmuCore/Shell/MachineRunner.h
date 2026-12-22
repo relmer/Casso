@@ -89,6 +89,7 @@ private:
     static constexpr int  kCatchUpShift = 14;
 
     Byte  StepOneInstrumented ();
+    Byte  StepOneControlled   ();
     Byte  StepOneWithHook     ();
     Byte  StepOneAsked        (const DebugHookFilter & filter, Word pc);
     Byte  StepOneMoved        ();
@@ -112,6 +113,8 @@ private:
     int                          m_bootSlot        = 0;
 
     //  Any of the hook, the recorder, the watch and the boot slot is set: the
-    //  one test each instruction makes for all four.
+    //  one test each instruction makes for all four. With the recorder alone,
+    //  set whenever history is on, one more test skips the other three.
     bool                         m_isInstrumented  = false;
+    bool                         m_isControlled    = false;    // any of the four but the recorder
 };
