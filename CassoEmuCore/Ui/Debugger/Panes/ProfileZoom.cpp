@@ -197,7 +197,10 @@ ProfileZoom::Target ProfileZoom::GetTarget (const Request & request) const
 //  ProfileZoom::ZoomAround
 //
 //  The anchor stays where it is across the view, so the cycle under the
-//  pointer stays under the pointer.
+//  pointer stays under the pointer. A view wider than the limit, as the
+//  default view of a short history is, zooms from the limit's width, so the
+//  first notch in narrows it. A limit no wider than the narrowest view has
+//  nothing to zoom.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -207,18 +210,29 @@ std::optional<ProfileZoom::Range> ProfileZoom::ZoomAround (
     double         factor,
     const Range  & limit)
 {
-    int64_t  minWidth = kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame;
-    int64_t  width    = std::max (view.second - view.first, (int64_t) 1);
-    int64_t  next     = std::clamp ((int64_t) std::llround ((double) width * factor), minWidth, limit.second - limit.first);
-    double   share    = (double) (anchor - view.first) / (double) width;
-    int64_t  from     = anchor - (int64_t) std::llround (share * (double) next);
+    int64_t  minWidth   = kMinFrames * (int64_t) RoutineProfile::kCyclesPerFrame;
+    int64_t  limitWidth = limit.second - limit.first;
+    int64_t  viewWidth  = std::max (view.second - view.first, (int64_t) 1);
+    int64_t  width      = std::min (viewWidth, limitWidth);
+    int64_t  next       = (int64_t) std::llround ((double) width * factor);
+    double   share      = (double) (anchor - view.first) / (double) viewWidth;
+    int64_t  from       = 0;
 
 
 
-    if (next >= limit.second - limit.first)
+    if (limitWidth <= minWidth)
     {
         return std::nullopt;
     }
+
+    next = std::clamp (next, minWidth, limitWidth);
+
+    if (next >= limitWidth)
+    {
+        return std::nullopt;
+    }
+
+    from = anchor - (int64_t) std::llround (share * (double) next);
 
     from = std::clamp (from, limit.first, limit.second - next);
     return Range { from, from + next };

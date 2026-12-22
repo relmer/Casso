@@ -107,6 +107,24 @@ namespace DebuggerTests
         }
 
 
+        //  The default view of a short history is wider than the history. A
+        //  notch in narrows it from the history's width, and a history no
+        //  wider than the narrowest view has no zoom.
+        TEST_METHOD (AViewWiderThanTheProfileZoomsIn)
+        {
+            Range                 limit = { 0, 300 * kFrame };
+            Range                 wide  = { 0, 600 * kFrame };
+            Range                 brief = { 0, ProfileZoom::kMinFrames * kFrame / 2 };
+            std::optional<Range>  in    = ProfileZoom::ZoomAround (wide, 0, 0.8, limit);
+
+
+
+            Assert::IsTrue  (in.has_value());
+            Assert::AreEqual (240 * kFrame, in->second - in->first);
+            Assert::IsFalse (ProfileZoom::ZoomAround (brief, 0, 0.8, brief).has_value());
+        }
+
+
         //  After a zoom the cycle under the pointer is at the same place, the
         //  view is within the profile's range and at least a few frames
         //  wide, and a zoom out to all of it, or past, is no zoom.
