@@ -3536,6 +3536,61 @@ public:
     }
 
 
+    //  A stretch the first pass reads with the same bits at both ends and
+    //  other bytes between them, where every other pass has those bits once.
+    //  The bytes between them are not written, and the other passes' bytes
+    //  count for the later end, not for both.
+    TEST_METHOD (BitsMostPassesHaveOnce_OnANoisyTrack_AreNotWrittenTwice)
+    {
+        static constexpr size_t  kReadBytes = 240;     // the bytes most passes have there
+        static constexpr size_t  kEndPairs  = 100;     // the pairs of bytes at each end, with a zero bit in each pair
+        static constexpr size_t  kMiddle    = 60;
+        static constexpr size_t  kNext      = 8;
+
+        std::vector<Byte>        before = MakeNoisyBlock (11, 0);
+        std::vector<Byte>        after  = MakeNoisyBlock (12, 0);
+        std::vector<Byte>        other  = MakeNoisyBlock (13, 0);
+        std::vector<Byte>        first;
+        std::vector<Byte>        end;
+        std::vector<Byte>        start (after.begin() + (ptrdiff_t) (kNoisyDiffers - kNext), after.begin() + (ptrdiff_t) kNoisyDiffers);
+        NoisyMarks               marks;
+        CassoLinkCapture::Result result;
+
+
+
+        for (size_t pair = 0; pair < 2 * kEndPairs; pair++)
+        {
+            if (pair == kEndPairs)
+            {
+                first.insert (first.end(), other.begin(), other.begin() + (ptrdiff_t) kMiddle);
+            }
+
+            first.push_back (0xFE);
+            first.push_back (0xFF);
+        }
+
+        for (Byte value : first)
+        {
+            for (int bit = 7; bit >= 0; bit--)
+            {
+                marks.first.push_back ((uint8_t) ((value >> bit) & 1));
+            }
+        }
+
+        marks.others.assign (kReadBytes * 8, 1);
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeNoisyPosition (before, after, marks, kNoisyBlock) }, 0, "2026-12-22T00:00:00Z", 1, result));
+
+        start.insert (start.end(), first.begin(), first.begin() + (ptrdiff_t) (2 * kEndPairs));
+        end.assign   (first.end() - (ptrdiff_t) (2 * kEndPairs - kNext), first.end());
+        end.insert   (end.end(), after.begin() + (ptrdiff_t) kNoisyDiffers, after.begin() + (ptrdiff_t) (kNoisyDiffers + kNext));
+
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, std::span<const Byte> (other).first (kNoisyApart)), L"The bytes between the two ends are not written");
+        Assert::IsTrue  (HasNoisyTrackBytes (result.woz, end), L"The later end's bytes are written");
+        Assert::IsFalse (HasNoisyTrackBytes (result.woz, start), L"The earlier end's bytes are not");
+    }
+
+
     //  A whole track's stream two sectors short has lost sectors; its first
     //  read's revolution, and a stream with every sector, haven't.
     TEST_METHOD (AStreamTwoSectorsShort_HasLostSectors)
