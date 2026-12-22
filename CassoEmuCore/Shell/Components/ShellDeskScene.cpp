@@ -4076,6 +4076,10 @@ bool ShellDeskScene::HasDiskIn (const DeskDrive & drive) const
         sony    = m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
         hasDisk = sony != nullptr && sony->HasDisk();
     }
+    else if (IsSecondDiskII (drive))
+    {
+        hasDisk = m_shell.m_machine.GetDiskStore().IsMounted (drive.slot, drive.drive);
+    }
 
     return hasDisk;
 }

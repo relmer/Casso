@@ -541,6 +541,7 @@ private:
     HRESULT  DrawDrives           (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
     HRESULT  DrawRecorder         (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
     HRESULT  DrawExtras           (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
+    bool     IsDiskIiPairDrive    (int index) const;
 
     // Appends `in` turned by `angleRad` about the model's left-right axis
     // through (pivotY, pivotZ), positive turning the front (low Y) down.
@@ -734,7 +735,7 @@ private:
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraShadowVerts;
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraLampVerts;   // [model][lit]
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDiskVerts;   // a disk in the slot
-    std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDoorVerts;   // a Disk II's door, closed
+    std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraDoorVerts;   // a Disk II's door, [model][open]
 
     bool                                  m_powerLampOn     = false;
     bool                                  m_driveActive[2]  = {};
@@ -784,7 +785,7 @@ private:
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraOpaqueMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraShadowMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDiskMesh;
-    std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDoorMesh;
+    std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
 

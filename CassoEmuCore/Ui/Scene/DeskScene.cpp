@@ -221,7 +221,8 @@ void DeskScene::BuildDerivedGeometry()
     {
         m_extraShadowVerts[(size_t) kind].clear();
         m_extraDiskVerts[(size_t) kind].clear();
-        m_extraDoorVerts[(size_t) kind].clear();
+        m_extraDoorVerts[(size_t) kind][0].clear();
+        m_extraDoorVerts[(size_t) kind][1].clear();
 
         if (m_hasExtraModel[(size_t) kind])
         {
@@ -247,17 +248,21 @@ void DeskScene::BuildDerivedGeometry()
 //  DeskScene::BuildExtraParts
 //
 //  The disk in a 3.5-inch drive's slot, and a second card's Disk II's door,
-//  which is drawn closed.
+//  closed and open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DeskScene::BuildExtraParts (size_t kind)
 {
-    m_extraModels[kind].BuildDiskInSlot (m_extraDiskVerts[kind]);
+    if (kind != (size_t) DeskDriveModel::DiskII)
+    {
+        m_extraModels[kind].BuildDiskInSlot (m_extraDiskVerts[kind]);
+    }
 
     if (!m_extraModels[kind].DoorVerts().empty())
     {
-        m_extraModels[kind].PoseDoor (0.0f, m_extraDoorVerts[kind]);
+        m_extraModels[kind].PoseDoor (0.0f, m_extraDoorVerts[kind][0]);
+        m_extraModels[kind].PoseDoor (1.0f, m_extraDoorVerts[kind][1]);
     }
 }
 
@@ -1942,6 +1947,32 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DeskScene::IsDiskIiPairDrive
+//
+//  Whether an extra is one of a second Disk II card's two drives, with both
+//  on the desk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DeskScene::IsDiskIiPairDrive (int index) const
+{
+    const ExtraDrive  & extra      = m_extras[(size_t) index];
+    auto                isSameCard = [&extra] (const ExtraDrive & other)
+    {
+        return other.drive.model == DeskDriveModel::DiskII && other.drive.slot == extra.drive.slot;
+    };
+
+
+
+    return extra.drive.model == DeskDriveModel::DiskII && std::count_if (m_extras.begin(), m_extras.end(), isSameCard) > 1;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DeskScene::DrawExtras
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1967,6 +1998,8 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
         const ExtraDrive  & extra   = m_extras[(size_t) i];
         size_t              kind    = (size_t) extra.drive.model;
         size_t              lit     = extra.lampOn ? 1 : 0;
+        size_t              open    = extra.hasDisk ? 0 : 1;
+        size_t              number  = (size_t) std::clamp (extra.drive.drive, 0, 1);
         float               mvp[16] = {};
 
 
@@ -1995,9 +2028,17 @@ HRESULT DeskScene::DrawExtras (const DeskSceneComposition & comp, const D3D11_VI
                                     m_geometryRev, mvp, false, viewport, true);
         CHRA (hr);
 
-        if (!m_extraDoorVerts[kind].empty())
+        if (!m_extraDoorVerts[kind][open].empty())
         {
-            hr = m_renderer.DrawStatic (m_extraDoorMesh[kind], m_extraDoorVerts[kind].data(), m_extraDoorVerts[kind].size(),
+            hr = m_renderer.DrawStatic (m_extraDoorMesh[kind][open], m_extraDoorVerts[kind][open].data(), m_extraDoorVerts[kind][open].size(),
+                                        m_geometryRev, mvp, false, viewport, true);
+            CHRA (hr);
+        }
+
+        // The main pair's drive number sticker, on a second card's pair.
+        if (IsDiskIiPairDrive (i) && !m_driveLabelVerts[number].empty())
+        {
+            hr = m_renderer.DrawStatic (m_labelMesh[number], m_driveLabelVerts[number].data(), m_driveLabelVerts[number].size(),
                                         m_geometryRev, mvp, false, viewport, true);
             CHRA (hr);
         }
