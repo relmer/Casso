@@ -21,6 +21,10 @@ Entries before versioning was introduced use dates only.
   its center button.
 - Light the ImageWriter II's print quality lamps to match the quality a
   program selects.
+- GH #52: Run the remaining undocumented 6502 opcodes: `ANC`, `ALR`, `ARR`,
+  `SBX`, `SBC` (`$EB`), `LAS`, and the unstable `ANE`, `LXA`, `SHA`, `SHX`,
+  `SHY` and `TAS`. `ANE` and `LXA` use the constant `$EE`. On real hardware the
+  constant varies from chip to chip.
 
 #### Casso Explorer
 
@@ -64,6 +68,8 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
+- GH #52: Skip the operand bytes of undocumented 6502 opcodes that Casso didn't
+  support. They used to run as instructions.
 
 #### Casso Explorer
 

@@ -36,10 +36,8 @@ only because the two cores genuinely bill that opcode differently.
 ## Reading the tables
 
 - `Len` is the whole instruction in bytes, opcode included.
-- `---` means the core does not implement that opcode. Only the NMOS column
-  ever shows it: the 65C02 defines all 256. Casso executes an unimplemented
-  opcode as a one-byte, two-cycle NOP and keeps running rather than trapping,
-  because period software does execute them.
+- `---` marks a JAM opcode, which stops the CPU until a reset. Only the NMOS
+  column has them.
 - A trailing `+` on a cycle count marks an instruction that pays one more
   cycle only when the indexed address crosses a page. Ordinary indexed reads
   pay that cycle too and are not marked; the marker is for the read-modify-
@@ -60,21 +58,21 @@ only because the two cores genuinely bill that opcode differently.
 
 ```text
      x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 xA xB xC xD xE xF
-0x    7  6 --  8  3  3  5  5  3  2  2 --  4  4  6  6
+0x    7  6 --  8  3  3  5  5  3  2  2  2  4  4  6  6
 1x    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
-2x    6  6 --  8  3  3  5  5  4  2  2 --  4  4  6  6
+2x    6  6 --  8  3  3  5  5  4  2  2  2  4  4  6  6
 3x    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
-4x    6  6 --  8  3  3  5  5  3  2  2 --  3  4  6  6
+4x    6  6 --  8  3  3  5  5  3  2  2  2  3  4  6  6
 5x    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
-6x    6  6 --  8  3  3  5  5  4  2  2 --  5  4  6  6
+6x    6  6 --  8  3  3  5  5  4  2  2  2  5  4  6  6
 7x    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
-8x    2  6  2  6  3  3  3  3  2  2  2 --  4  4  4  4
-9x    2  6 -- --  4  4  4  4  2  5  2 -- --  5 -- --
-Ax    2  6  2  6  3  3  3  3  2  2  2 --  4  4  4  4
-Bx    2  5 --  5  4  4  4  4  2  4  2 --  4  4  4  4
-Cx    2  6  2  8  3  3  5  5  2  2  2 --  4  4  6  6
+8x    2  6  2  6  3  3  3  3  2  2  2  2  4  4  4  4
+9x    2  6 --  6  4  4  4  4  2  5  2  5  5  5  5  5
+Ax    2  6  2  6  3  3  3  3  2  2  2  2  4  4  4  4
+Bx    2  5 --  5  4  4  4  4  2  4  2  4  4  4  4  4
+Cx    2  6  2  8  3  3  5  5  2  2  2  2  4  4  6  6
 Dx    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
-Ex    2  6  2  8  3  3  5  5  2  2  2 --  4  4  6  6
+Ex    2  6  2  8  3  3  5  5  2  2  2  2  4  4  6  6
 Fx    2  5 --  8  4  4  6  6  2  4  2  7  4  4  7  7
 ```
 
@@ -115,7 +113,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $08 | PHP    | impl     | 1   | 3   | PHP    | impl     | 1   | 3   |
 | $09 | ORA    | #imm     | 2   | 2   | ORA    | #imm     | 2   | 2   |
 | $0A | ASL    | A        | 1   | 2   | ASL    | A        | 1   | 2   |
-| $0B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $0B | ANC*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $0C | NOP*   | abs      | 3   | 4   | TSB    | abs      | 3   | 6   |
 | $0D | ORA    | abs      | 3   | 4   | ORA    | abs      | 3   | 4   |
 | $0E | ASL    | abs      | 3   | 6   | ASL    | abs      | 3   | 6   |
@@ -147,7 +145,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $28 | PLP    | impl     | 1   | 4   | PLP    | impl     | 1   | 4   |
 | $29 | AND    | #imm     | 2   | 2   | AND    | #imm     | 2   | 2   |
 | $2A | ROL    | A        | 1   | 2   | ROL    | A        | 1   | 2   |
-| $2B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $2B | ANC*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $2C | BIT    | abs      | 3   | 4   | BIT    | abs      | 3   | 4   |
 | $2D | AND    | abs      | 3   | 4   | AND    | abs      | 3   | 4   |
 | $2E | ROL    | abs      | 3   | 6   | ROL    | abs      | 3   | 6   |
@@ -179,7 +177,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $48 | PHA    | impl     | 1   | 3   | PHA    | impl     | 1   | 3   |
 | $49 | EOR    | #imm     | 2   | 2   | EOR    | #imm     | 2   | 2   |
 | $4A | LSR    | A        | 1   | 2   | LSR    | A        | 1   | 2   |
-| $4B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $4B | ALR*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $4C | JMP    | abs      | 3   | 3   | JMP    | abs      | 3   | 3   |
 | $4D | EOR    | abs      | 3   | 4   | EOR    | abs      | 3   | 4   |
 | $4E | LSR    | abs      | 3   | 6   | LSR    | abs      | 3   | 6   |
@@ -211,7 +209,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $68 | PLA    | impl     | 1   | 4   | PLA    | impl     | 1   | 4   |
 | $69 | ADC    | #imm     | 2   | 2   | ADC    | #imm     | 2   | 2   |
 | $6A | ROR    | A        | 1   | 2   | ROR    | A        | 1   | 2   |
-| $6B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $6B | ARR*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $6C | JMP    | (abs)    | 3   | 5   | JMP    | (abs)    | 3   | 6   |
 | $6D | ADC    | abs      | 3   | 4   | ADC    | abs      | 3   | 4   |
 | $6E | ROR    | abs      | 3   | 6   | ROR    | abs      | 3   | 6   |
@@ -243,7 +241,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $88 | DEY    | impl     | 1   | 2   | DEY    | impl     | 1   | 2   |
 | $89 | NOP*   | #imm     | 2   | 2   | BIT    | #imm     | 2   | 2   |
 | $8A | TXA    | impl     | 1   | 2   | TXA    | impl     | 1   | 2   |
-| $8B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $8B | ANE*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $8C | STY    | abs      | 3   | 4   | STY    | abs      | 3   | 4   |
 | $8D | STA    | abs      | 3   | 4   | STA    | abs      | 3   | 4   |
 | $8E | STX    | abs      | 3   | 4   | STX    | abs      | 3   | 4   |
@@ -251,7 +249,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $90 | BCC    | rel      | 2   | 2   | BCC    | rel      | 2   | 2   |
 | $91 | STA    | (zp),Y   | 2   | 6   | STA    | (zp),Y   | 2   | 6   |
 | $92 | ---    | ---      | -   | -   | STA    | (zp)     | 2   | 5   |
-| $93 | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $93 | SHA*   | (zp),Y   | 2   | 6   | NOP*   | impl     | 1   | 1   |
 | $94 | STY    | zp,X     | 2   | 4   | STY    | zp,X     | 2   | 4   |
 | $95 | STA    | zp,X     | 2   | 4   | STA    | zp,X     | 2   | 4   |
 | $96 | STX    | zp,Y     | 2   | 4   | STX    | zp,Y     | 2   | 4   |
@@ -259,11 +257,11 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $98 | TYA    | impl     | 1   | 2   | TYA    | impl     | 1   | 2   |
 | $99 | STA    | abs,Y    | 3   | 5   | STA    | abs,Y    | 3   | 5   |
 | $9A | TXS    | impl     | 1   | 2   | TXS    | impl     | 1   | 2   |
-| $9B | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
-| $9C | ---    | ---      | -   | -   | STZ    | abs      | 3   | 4   |
+| $9B | TAS*   | abs,Y    | 3   | 5   | NOP*   | impl     | 1   | 1   |
+| $9C | SHY*   | abs,X    | 3   | 5   | STZ    | abs      | 3   | 4   |
 | $9D | STA    | abs,X    | 3   | 5   | STA    | abs,X    | 3   | 5   |
-| $9E | ---    | ---      | -   | -   | STZ    | abs,X    | 3   | 5   |
-| $9F | ---    | ---      | -   | -   | BBS1   | zp,rel   | 3   | 5   |
+| $9E | SHX*   | abs,Y    | 3   | 5   | STZ    | abs,X    | 3   | 5   |
+| $9F | SHA*   | abs,Y    | 3   | 5   | BBS1   | zp,rel   | 3   | 5   |
 | $A0 | LDY    | #imm     | 2   | 2   | LDY    | #imm     | 2   | 2   |
 | $A1 | LDA    | (zp,X)   | 2   | 6   | LDA    | (zp,X)   | 2   | 6   |
 | $A2 | LDX    | #imm     | 2   | 2   | LDX    | #imm     | 2   | 2   |
@@ -275,7 +273,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $A8 | TAY    | impl     | 1   | 2   | TAY    | impl     | 1   | 2   |
 | $A9 | LDA    | #imm     | 2   | 2   | LDA    | #imm     | 2   | 2   |
 | $AA | TAX    | impl     | 1   | 2   | TAX    | impl     | 1   | 2   |
-| $AB | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $AB | LXA*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $AC | LDY    | abs      | 3   | 4   | LDY    | abs      | 3   | 4   |
 | $AD | LDA    | abs      | 3   | 4   | LDA    | abs      | 3   | 4   |
 | $AE | LDX    | abs      | 3   | 4   | LDX    | abs      | 3   | 4   |
@@ -291,7 +289,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $B8 | CLV    | impl     | 1   | 2   | CLV    | impl     | 1   | 2   |
 | $B9 | LDA    | abs,Y    | 3   | 4   | LDA    | abs,Y    | 3   | 4   |
 | $BA | TSX    | impl     | 1   | 2   | TSX    | impl     | 1   | 2   |
-| $BB | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $BB | LAS*   | abs,Y    | 3   | 4   | NOP*   | impl     | 1   | 1   |
 | $BC | LDY    | abs,X    | 3   | 4   | LDY    | abs,X    | 3   | 4   |
 | $BD | LDA    | abs,X    | 3   | 4   | LDA    | abs,X    | 3   | 4   |
 | $BE | LDX    | abs,Y    | 3   | 4   | LDX    | abs,Y    | 3   | 4   |
@@ -307,7 +305,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $C8 | INY    | impl     | 1   | 2   | INY    | impl     | 1   | 2   |
 | $C9 | CMP    | #imm     | 2   | 2   | CMP    | #imm     | 2   | 2   |
 | $CA | DEX    | impl     | 1   | 2   | DEX    | impl     | 1   | 2   |
-| $CB | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $CB | SBX*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $CC | CPY    | abs      | 3   | 4   | CPY    | abs      | 3   | 4   |
 | $CD | CMP    | abs      | 3   | 4   | CMP    | abs      | 3   | 4   |
 | $CE | DEC    | abs      | 3   | 6   | DEC    | abs      | 3   | 6   |
@@ -339,7 +337,7 @@ Fx    2  5  5  1  4  4  6  5  2  4  4  1  4  4  7  5
 | $E8 | INX    | impl     | 1   | 2   | INX    | impl     | 1   | 2   |
 | $E9 | SBC    | #imm     | 2   | 2   | SBC    | #imm     | 2   | 2   |
 | $EA | NOP    | impl     | 1   | 2   | NOP    | impl     | 1   | 2   |
-| $EB | ---    | ---      | -   | -   | NOP*   | impl     | 1   | 1   |
+| $EB | SBC*   | #imm     | 2   | 2   | NOP*   | impl     | 1   | 1   |
 | $EC | CPX    | abs      | 3   | 4   | CPX    | abs      | 3   | 4   |
 | $ED | SBC    | abs      | 3   | 4   | SBC    | abs      | 3   | 4   |
 | $EE | INC    | abs      | 3   | 6   | INC    | abs      | 3   | 6   |

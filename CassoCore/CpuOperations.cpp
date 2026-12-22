@@ -473,6 +473,302 @@ void CpuOperations::IncrementAndSubtract (Cpu & cpu, Word effectiveAddress)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  AndToCarry
+//
+//  NMOS undocumented ANC: AND the operand into A, then copy N into C.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::AndToCarry (Cpu & cpu, Byte operand)
+{
+    And (cpu, operand);
+
+    cpu.status.flags.carry = cpu.status.flags.negative;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AndAndShiftRight
+//
+//  NMOS undocumented ALR: AND the operand into A, then LSR A.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::AndAndShiftRight (Cpu & cpu, Byte operand)
+{
+    And        (cpu, operand);
+    ShiftRight (cpu, &cpu.A, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AndAndRotateRight
+//
+//  NMOS undocumented ARR: AND the operand into A, then ROR A, with C and V
+//  from the adder rather than the shifter. In both modes N is the C input, Z
+//  is from the rotated value, and V is set when the rotate changes bit 6.
+//
+//  In binary mode C is bit 6 of the result.
+//
+//  In decimal mode each nibble of the AND result gets a BCD fixup. A nibble
+//  plus its lowest bit exceeding 5 adds 6 to that nibble of A. The low
+//  fixup never affects the high nibble, and C is set when the high fixup is
+//  applied. N, V and Z are from before the fixups.
+//
+//  Source: groepaz, "No More Secrets: NMOS 6510 Unintended Opcodes".
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::AndAndRotateRight (Cpu & cpu, Byte operand)
+{
+    static constexpr Byte  kBit6        = 0x40;
+    static constexpr Byte  kLowNibble   = 0x0F;
+    static constexpr Byte  kHighNibble  = 0xF0;
+    static constexpr Byte  kLowestBit   = 0x01;
+    static constexpr Byte  kLowLimit    = 0x05;
+    static constexpr Byte  kLowFixup    = 0x06;
+    static constexpr Byte  kHighLowBit  = 0x10;
+    static constexpr Byte  kHighLimit   = 0x50;
+    static constexpr Byte  kHighFixup   = 0x60;
+
+
+
+    Byte  masked  = cpu.A & operand;
+    bool  fixLow  = (masked & kLowNibble)  + (masked & kLowestBit)  > kLowLimit;
+    bool  fixHigh = (masked & kHighNibble) + (masked & kHighLowBit) > kHighLimit;
+
+
+
+    cpu.A = masked;
+    RotateRight (cpu, &cpu.A, 0);
+
+    cpu.status.flags.overflow = ((masked ^ cpu.A) & kBit6) != 0;
+
+    if (cpu.status.flags.decimal)
+    {
+        if (fixLow)
+        {
+            cpu.A = (Byte) ((cpu.A & kHighNibble) | ((cpu.A + kLowFixup) & kLowNibble));
+        }
+
+        if (fixHigh)
+        {
+            cpu.A = (Byte) (cpu.A + kHighFixup);
+        }
+
+        cpu.status.flags.carry = fixHigh;
+    }
+    else
+    {
+        cpu.status.flags.carry = (cpu.A & kBit6) != 0;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SubtractFromAAndX
+//
+//  NMOS undocumented SBX: X = (A AND X) - operand, with the flags of a compare.
+//  The C input and decimal mode have no effect on it, and V is unaffected.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::SubtractFromAAndX (Cpu & cpu, Byte operand)
+{
+    Byte masked = cpu.A & cpu.X;
+
+
+
+    Compare (cpu, masked, operand);
+
+    cpu.X = (Byte) (masked - operand);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AndWithStackPointer
+//
+//  NMOS undocumented LAS: AND memory with SP, and load the result into A, X
+//  and SP.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::AndWithStackPointer (Cpu & cpu, Byte operand)
+{
+    cpu.SP &= operand;
+
+    LoadAccumulatorAndX (cpu, cpu.SP);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AndXWithUnstableA
+//
+//  NMOS undocumented ANE (also XAA): A = (A OR kUnstableConstant) AND X AND
+//  operand. See kUnstableConstant for where the result depends on the chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::AndXWithUnstableA (Cpu & cpu, Byte operand)
+{
+    Load (cpu, cpu.A, (Byte) ((cpu.A | kUnstableConstant) & cpu.X & operand));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LoadAXWithUnstableA
+//
+//  NMOS undocumented LXA (also LAX #imm): A = X = (A OR kUnstableConstant) AND
+//  operand. See kUnstableConstant for where the result depends on the chip.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::LoadAXWithUnstableA (Cpu & cpu, Byte operand)
+{
+    LoadAccumulatorAndX (cpu, (Byte) ((cpu.A | kUnstableConstant) & operand));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreAndHighByte
+//
+//  The store shared by SHA, SHX, SHY and TAS: `value` AND the high byte of the
+//  target address plus one, where the address is the one before indexing.
+//  When indexing crosses a page, the stored byte also replaces the high byte
+//  of the address written to.
+//
+//  On a real 6502 the AND is lost when RDY halts the CPU in the middle of the
+//  instruction. Nothing in an Apple II does that in normal operation, so RDY
+//  is not modeled.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::StoreAndHighByte (Cpu & cpu, Byte value, Word effectiveAddress, Byte index)
+{
+    static constexpr Word  kPageMask   = 0xFF00;
+    static constexpr Word  kOffsetMask = 0x00FF;
+    static constexpr int   kByteBits   = 8;
+
+
+
+    Word  baseAddress = (Word) (effectiveAddress - index);
+    Byte  stored      = (Byte) (value & ((baseAddress >> kByteBits) + 1));
+
+
+
+    if ((baseAddress & kPageMask) != (effectiveAddress & kPageMask))
+    {
+        effectiveAddress = (Word) ((stored << kByteBits) | (effectiveAddress & kOffsetMask));
+    }
+
+    cpu.WriteByte (effectiveAddress, stored);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreAXAndHighByte
+//
+//  NMOS undocumented SHA (also AHX): see StoreAndHighByte. No flags.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::StoreAXAndHighByte (Cpu & cpu, Word effectiveAddress)
+{
+    StoreAndHighByte (cpu, cpu.A & cpu.X, effectiveAddress, cpu.Y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreXAndHighByte
+//
+//  NMOS undocumented SHX: see StoreAndHighByte. No flags.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::StoreXAndHighByte (Cpu & cpu, Word effectiveAddress)
+{
+    StoreAndHighByte (cpu, cpu.X, effectiveAddress, cpu.Y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StoreYAndHighByte
+//
+//  NMOS undocumented SHY: see StoreAndHighByte. No flags.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::StoreYAndHighByte (Cpu & cpu, Word effectiveAddress)
+{
+    StoreAndHighByte (cpu, cpu.Y, effectiveAddress, cpu.X);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetSpAndStore
+//
+//  NMOS undocumented TAS: SP = A AND X, then the store in StoreAndHighByte.
+//  No flags.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CpuOperations::SetSpAndStore (Cpu & cpu, Word effectiveAddress)
+{
+    cpu.SP = cpu.A & cpu.X;
+
+    StoreAndHighByte (cpu, cpu.SP, effectiveAddress, cpu.Y);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  Increment
 //
 ////////////////////////////////////////////////////////////////////////////////
