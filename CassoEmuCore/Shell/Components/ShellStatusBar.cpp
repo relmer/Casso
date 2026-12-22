@@ -3,6 +3,8 @@
 #include "ShellStatusBar.h"
 
 #include "resource.h"
+#include "Core/TextEncoding.h"
+#include "Shell/AutoStatePolicy.h"
 #include "Shell/EmulatorShell.h"
 #include "Shell/WindowCommandManager.h"
 #include "Shell/Components/ShellRenderer.h"
@@ -35,8 +37,9 @@ ShellStatusBar::ShellStatusBar (EmulatorShell & shell) :
 //  ShellStatusBar::Initialize
 //
 //  A machine pick goes through the Settings catalog's switch, which fetches
-//  the machine's ROMs first when they are missing. A zoom pick sizes the
-//  window as Ctrl++ and Ctrl+- do.
+//  the machine's ROMs first when they are missing. When the switch would lose
+//  history, the switch machine warning comes before it, as in Settings. A
+//  zoom pick sizes the window as Ctrl++ and Ctrl+- do.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -55,9 +58,14 @@ void ShellStatusBar::Initialize (EmulatorCommands & commands, VolumeFlyout & vol
 
     commands.SetMachinePickedFn ([this] (size_t index)
     {
-        bool  inRange = index < m_machineIds.size();
+        bool  isProceed = index < m_machineIds.size();
 
-        if (inRange)
+        if (isProceed && !AutoStatePolicy::IsRebuild (m_shell.GetCurrentMachineName(), TextEncoding::NarrowToWide (m_machineIds[index])))
+        {
+            isProceed = m_shell.ConfirmSwitchMachine (m_machineLabels[index]);
+        }
+
+        if (isProceed)
         {
             m_catalog.DoMachineSelect (m_machineIds[index]);
         }
@@ -107,8 +115,7 @@ bool ShellStatusBar::IsDocked() const
 
 void ShellStatusBar::RefreshMachineList()
 {
-    std::vector<std::wstring>  displayNames;
-    int                        activeIndex = -1;
+    int  activeIndex = -1;
 
 
 
@@ -117,8 +124,8 @@ void ShellStatusBar::RefreshMachineList()
         return;
     }
 
-    m_catalog.GetMachineList (m_machineIds, displayNames, activeIndex);
-    m_commands->SetMachineList (displayNames, activeIndex);
+    m_catalog.GetMachineList (m_machineIds, m_machineLabels, activeIndex);
+    m_commands->SetMachineList (m_machineLabels, activeIndex);
     m_bar.SetDropDownItems (EmulatorCommands::kIdMachine, m_commands->GetMachineItems());
 
     m_machineName = m_shell.GetCurrentMachineName();

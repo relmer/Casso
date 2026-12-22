@@ -57,7 +57,7 @@ This feature adds history to the emulator window, makes it non-destructive (a ch
 
 ### Session 2026-12-22
 
-- Q: Which of 035's warnings that history is discarded appear in 045? -> A: Before a machine switch, the warning appears only when the automatic state isn't saved, since a switch otherwise saves history with it. Before a state file loads, the warning always appears when there is history, as in 035: most state files have history, which replaces the current history.
+- Q: Which of 035's warnings that history is discarded appear in 045? -> A: Before a machine switch, the warning appears only when the automatic state isn't saved, since a switch otherwise saves history with it. The rule is the same for a switch from Settings and from the status bar. Before a state file loads, the warning always appears when there is history, as in 035: most state files have history, which replaces the current history.
 
 ## User Scenarios & Testing *(mandatory)*
 

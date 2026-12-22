@@ -65,14 +65,15 @@ public:
 private:
     void  Relayout();
 
-    EmulatorShell           & m_shell;
-    EmulatorCommands        * m_commands      = nullptr;
-    DxuiToolbar               m_bar;
-    ChromeBand                m_band;
-    SettingsMachineCatalog    m_catalog;
-    std::vector<std::string>  m_machineIds;
-    std::wstring              m_machineName;
-    std::wstring              m_faceKey;
-    SIZE                      m_zoomClient    = {};
-    int                       m_zoomPercent   = 0;
+    EmulatorShell            & m_shell;
+    EmulatorCommands         * m_commands      = nullptr;
+    DxuiToolbar                m_bar;
+    ChromeBand                 m_band;
+    SettingsMachineCatalog     m_catalog;
+    std::vector<std::string>   m_machineIds;
+    std::vector<std::wstring>  m_machineLabels;
+    std::wstring               m_machineName;
+    std::wstring               m_faceKey;
+    SIZE                       m_zoomClient    = {};
+    int                        m_zoomPercent   = 0;
 };
