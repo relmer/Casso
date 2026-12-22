@@ -416,5 +416,46 @@ namespace DebuggerTests
             Assert::AreEqual ((int64_t) 0x4000, rig.Number ("bounces"));
             Assert::AreEqual ((int64_t) -2,     rig.Number ("neg"), L"a name only a C variable has reads as the variable");
         }
+
+
+
+        //  The quotient does not fit in 64 bits, and the CPU traps on it.
+        TEST_METHOD (LowestNumberDividedByMinusOneWraps)
+        {
+            Rig  rig;
+
+
+
+            Assert::AreEqual (INT64_MIN,    rig.Number ("0x4000000000000000 * 2 / -1"));
+            Assert::AreEqual ((int64_t) 0,  rig.Number ("0x4000000000000000 * 2 % -1"));
+            Assert::AreEqual ((int64_t) -7, rig.Number ("7 / -1"));
+            Assert::AreEqual ((int64_t) 0,  rig.Number ("7 % -1"));
+        }
+
+
+
+        TEST_METHOD (DeepestTreeThatParsesEvaluates)
+        {
+            constexpr int  kTerms = 128;
+            constexpr int  kCasts = 126;
+            Rig            rig;
+            std::string    sum    = "1";
+            std::string    casts;
+
+
+
+            for (int i = 1; i < kTerms; i++)
+            {
+                sum += " + 1";
+            }
+
+            for (int i = 0; i < kCasts; i++)
+            {
+                casts += "(int) ";
+            }
+
+            Assert::AreEqual ((int64_t) kTerms, rig.Number (sum));
+            Assert::AreEqual ((int64_t) 1,      rig.Number (casts + "1"));
+        }
     };
 }

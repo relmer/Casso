@@ -85,6 +85,7 @@ HRESULT DwarfInfoReader::ReadUnits (std::string & error)
 {
     HRESULT      hr           = S_OK;
     ByteCursor   cursor (m_sections.info);
+    ByteCursor   unitCursor;
     Unit         unit;
     uint32_t     length       = 0;
     uint16_t     version      = 0;
@@ -110,15 +111,19 @@ HRESULT DwarfInfoReader::ReadUnits (std::string & error)
         CBRF (!isCut && fits,              error = std::format ("The unit at {:#x} runs past the end of .debug_info.", unit.offset));
         CBRF (length != kDwarf64Escape,    error = "The 64-bit DWARF format is not supported.");
 
-        version          = cursor.ReadU16();
-        unitType         = cursor.ReadU8();
-        unit.addressSize = cursor.ReadU8();
-        abbrevOffset     = cursor.ReadU32();
+        //  A read past the end of the unit fails unitCursor, not cursor, so
+        //  the units after it load.
+        unitCursor = ByteCursor (m_sections.info.first (end), cursor.GetOffset());
+        cursor.SetOffset (end);
+
+        version          = unitCursor.ReadU16();
+        unitType         = unitCursor.ReadU8();
+        unit.addressSize = unitCursor.ReadU8();
+        abbrevOffset     = unitCursor.ReadU32();
 
         if (version != kVersion || unitType != DW_UT_compile)
         {
             m_info.skippedItems.push_back (std::format ("Unit at {:#x}: DWARF version {}, unit type {} is not read.", unit.offset, version, unitType));
-            cursor.SetOffset (end);
             continue;
         }
 
@@ -131,7 +136,7 @@ HRESULT DwarfInfoReader::ReadUnits (std::string & error)
         dieCount = m_dies.size();
         m_units.push_back (unit);
 
-        hr = ReadUnitDies (cursor, end, m_units.back(), m_abbrevs[abbrevOffset], unitError);
+        hr = ReadUnitDies (unitCursor, end, m_units.back(), m_abbrevs[abbrevOffset], unitError);
 
         if (FAILED (hr))
         {
@@ -145,8 +150,6 @@ HRESULT DwarfInfoReader::ReadUnits (std::string & error)
             m_info.skippedItems.push_back (std::format ("Unit at {:#x}: {}", unit.offset, unitError));
             hr = S_OK;
         }
-
-        cursor.SetOffset (end);
     }
 
 Error:
@@ -179,6 +182,9 @@ HRESULT DwarfInfoReader::ReadUnitDies (
     Die                        die;
     uint64_t                   offset    = 0;
     uint64_t                   code      = 0;
+    size_t                     valueAt   = 0;
+    size_t                     empty     = 0;
+    size_t                     maxEmpty  = (end - (size_t) unit.offset) * kMaxEmptyPerByte;
     int                        index     = 0;
     int                        unitIndex = (int) m_units.size() - 1;
     bool                       isCut     = false;
@@ -189,6 +195,8 @@ HRESULT DwarfInfoReader::ReadUnitDies (
     {
         offset = cursor.GetOffset();
         code   = cursor.ReadUleb128();
+        isCut  = cursor.HasFailed();
+        CBRF (!isCut, error = std::format ("DIE at {:#x} runs past the end of its unit.", offset));
 
         if (code == 0)
         {
@@ -211,14 +219,15 @@ HRESULT DwarfInfoReader::ReadUnitDies (
 
         for (const DwarfAttributeSpec & spec : entry->attributes)
         {
-            hr = DwarfAbbrev::ReadValue (cursor, spec, unit.offset, unit.addressSize, value, error);
+            valueAt = cursor.GetOffset();
+            hr      = DwarfAbbrev::ReadValue (cursor, spec, unit.offset, unit.addressSize, value, error);
             CHR (hr);
+
+            empty += cursor.GetOffset() == valueAt ? 1 : 0;
+            CBRF (empty <= maxEmpty, error = "Its DIEs have too many attributes that take no bytes.");
 
             die.attributes.emplace_back (spec.attribute, value);
         }
-
-        isCut = cursor.GetOffset() > end;
-        CBRF (!isCut, error = std::format ("DIE at {:#x} runs past the end of its unit.", offset));
 
         index = (int) m_dies.size();
         m_dieAtOffset[offset] = index;
@@ -525,7 +534,10 @@ int DwarfInfoReader::BuildFunction (int die)
     m_info.functions.push_back (std::move (function));
     m_functionOfDie[die] = id;
 
+    m_scopeDepth += kFunctionScopeDepth;
     BuildScope (die, blockId, &parameters);
+    m_scopeDepth -= kFunctionScopeDepth;
+
     m_info.functions[id].parameters = std::move (parameters);
 
     return id;
@@ -542,6 +554,7 @@ int DwarfInfoReader::BuildFunction (int die)
 //  The children of a function, inlined call, or lexical block into `block`:
 //  parameters (when the scope has them), locals, nested blocks, inlined
 //  calls, and local types. Call sites and labels are not part of the C view.
+//  A scope past kMaxScopeDepth is left empty and listed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -552,6 +565,14 @@ void DwarfInfoReader::BuildScope (int die, int block, std::vector<int> * paramet
     int     childId = -1;
 
 
+
+    if (m_scopeDepth >= kMaxScopeDepth)
+    {
+        Skip (die, "its scope is nested too deep, so what is in it is left out");
+        return;
+    }
+
+    m_scopeDepth++;
 
     for (int c : m_dies[die].children)
     {
@@ -617,6 +638,7 @@ void DwarfInfoReader::BuildScope (int die, int block, std::vector<int> * paramet
     }
 
     AddRemovedLocals (die, block, parameters);
+    m_scopeDepth--;
 }
 
 
@@ -865,14 +887,15 @@ void DwarfInfoReader::ReadLocation (int die, CVariableLocation & out)
 //  GetType
 //
 //  The CType for a type DIE, built once. The id is stored in m_typeOfDie before the
-//  members are filled, so a struct that points to itself resolves.
+//  members are filled, so a struct that points to itself resolves. Past
+//  kMaxTypeDepth the type is filled later, by the outermost call.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 int DwarfInfoReader::GetType (int die)
 {
-    int    id = -1;
-    CType  type;
+    int  id       = -1;
+    int  deferred = -1;
 
 
 
@@ -885,10 +908,47 @@ int DwarfInfoReader::GetType (int die)
     m_typeOfDie[die] = id;
     m_info.types.push_back (CType());
 
-    FillType (die, type);
-    m_info.types[id] = std::move (type);
+    if (m_typeDepth >= kMaxTypeDepth)
+    {
+        m_deferredTypes.push_back (die);
+        return id;
+    }
+
+    BuildType (die);
+
+    while (m_typeDepth == 0 && !m_deferredTypes.empty())
+    {
+        deferred = m_deferredTypes.back();
+        m_deferredTypes.pop_back();
+        BuildType (deferred);
+    }
 
     return id;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BuildType
+//
+//  Fills the placeholder GetType added for a type DIE.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DwarfInfoReader::BuildType (int die)
+{
+    CType  type;
+
+
+
+    m_typeDepth++;
+    FillType (die, type);
+    m_typeDepth--;
+
+    m_info.types[m_typeOfDie[die]] = std::move (type);
 }
 
 
@@ -909,7 +969,7 @@ void DwarfInfoReader::FillType (int die, CType & type)
 
 
     type.name     = GetName (die);
-    type.byteSize = (uint32_t) GetUnsigned (die, DW_AT_byte_size, 0);
+    type.byteSize = CapSize (die, GetUnsigned (die, DW_AT_byte_size, 0), CValueBytes::kMaxSize);
     type.target   = target >= 0 ? GetType (target) : -1;
     type.dwarfTag = m_dies[die].tag;
 
@@ -1062,7 +1122,7 @@ void DwarfInfoReader::FillEnumerators (int die, CType & type)
 void DwarfInfoReader::FillArray (int die, CType & type)
 {
     uint32_t  count    = 0;
-    uint32_t  elements = 1;
+    uint64_t  elements = 1;
     bool      hasCount = false;
     bool      hasBound = false;
 
@@ -1081,13 +1141,14 @@ void DwarfInfoReader::FillArray (int die, CType & type)
                    hasBound ? (uint32_t) GetUnsigned (c, DW_AT_upper_bound, 0, false) + 1 :
                               0;
 
+        count    = CapSize (die, count, CValueBytes::kMaxSize);
+        elements = std::min (elements * count, (uint64_t) CValueBytes::kMaxSize + 1);
         type.dimensions.push_back (count);
-        elements *= count;
     }
 
     if (type.byteSize == 0)
     {
-        type.byteSize = elements * GetTypeSize (type.target);
+        type.byteSize = CapSize (die, elements * GetTypeSize (type.target), CValueBytes::kMaxSize);
     }
 }
 
@@ -1126,7 +1187,7 @@ void DwarfInfoReader::FillMembers (int die, CType & type)
         member.name    = GetName (c);
         memberType     = GetReference (c, DW_AT_type);
         member.type    = memberType >= 0 ? GetType (memberType) : -1;
-        member.bitSize = (uint32_t) GetUnsigned (c, DW_AT_bit_size, 0, false);
+        member.bitSize = CapSize (c, GetUnsigned (c, DW_AT_bit_size, 0, false), kMaxBitFieldSize);
         location       = FindAttribute (c, DW_AT_data_member_location, false);
         bitOffset      = FindAttribute (c, DW_AT_data_bit_offset, false);
 
@@ -1191,6 +1252,30 @@ uint32_t DwarfInfoReader::GetTypeSize (int type) const
     }
 
     return 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapSize
+//
+//  A size or count from the file, at most `limit`: the address space for a
+//  type, 64 bits for a bit field. A larger one is listed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DwarfInfoReader::CapSize (int die, uint64_t size, uint32_t limit)
+{
+    if (size > limit)
+    {
+        Skip (die, std::format ("its size of {} is read as {}, the largest there can be", size, limit));
+        return limit;
+    }
+
+    return (uint32_t) size;
 }
 
 
@@ -1600,7 +1685,7 @@ DwarfExpressionEnvironment DwarfInfoReader::MakeEnvironment (const Unit & unit) 
 
 bool DwarfInfoReader::TryGetBaseType (const Unit & unit, uint64_t unitOffset, uint32_t & byteSize, bool & isSigned) const
 {
-    uint64_t  offset   = unit.offset + unitOffset;
+    uint64_t  offset   = DwarfAbbrev::GetReferenceOffset (unit.offset, unitOffset);
     int       die      = -1;
     uint64_t  encoding = 0;
 

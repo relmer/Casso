@@ -45,5 +45,6 @@ public:
     std::span<const Byte>  rnglists;
 
 private:
-    static HRESULT  GetStringIn (std::span<const Byte> section, uint64_t offset, std::string & out);
+    static HRESULT  GetStringIn    (std::span<const Byte> section, uint64_t offset, std::string & out);
+    static HRESULT  GetEntryOffset (std::span<const Byte> section, uint64_t base, uint64_t index, size_t entrySize, size_t & out);
 };

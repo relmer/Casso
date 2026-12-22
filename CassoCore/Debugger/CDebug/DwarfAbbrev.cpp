@@ -153,7 +153,7 @@ HRESULT DwarfAbbrev::ReadValue (
     CBRF (isKnown, error = std::format ("DWARF form {:#x} is not supported.", form));
 
     isCut = cursor.HasFailed();
-    CBRF (!isCut, error = std::format ("A value in DWARF form {:#x} runs past the end of its section.", form));
+    CBRF (!isCut, error = std::format ("A value in DWARF form {:#x} runs past the end of its unit.", form));
 
 Error:
     return hr;
@@ -208,11 +208,11 @@ bool DwarfAbbrev::TryReadFixedValue (
         case DW_FORM_strx2:     out.kind = DwarfValueKind::StringIndex;  out.unsignedValue = cursor.ReadU16(); break;
         case DW_FORM_strx3:     out.kind = DwarfValueKind::StringIndex;  out.unsignedValue = cursor.ReadU24(); break;
         case DW_FORM_strx4:     out.kind = DwarfValueKind::StringIndex;  out.unsignedValue = cursor.ReadU32(); break;
-        case DW_FORM_ref1:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = unitOffset + cursor.ReadU8();  break;
-        case DW_FORM_ref2:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = unitOffset + cursor.ReadU16(); break;
-        case DW_FORM_ref4:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = unitOffset + cursor.ReadU32(); break;
-        case DW_FORM_ref8:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = unitOffset + cursor.ReadU64(); break;
-        case DW_FORM_ref_udata: out.kind = DwarfValueKind::Reference;    out.unsignedValue = unitOffset + cursor.ReadUleb128(); break;
+        case DW_FORM_ref1:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = GetReferenceOffset (unitOffset, cursor.ReadU8());  break;
+        case DW_FORM_ref2:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = GetReferenceOffset (unitOffset, cursor.ReadU16()); break;
+        case DW_FORM_ref4:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = GetReferenceOffset (unitOffset, cursor.ReadU32()); break;
+        case DW_FORM_ref8:      out.kind = DwarfValueKind::Reference;    out.unsignedValue = GetReferenceOffset (unitOffset, cursor.ReadU64()); break;
+        case DW_FORM_ref_udata: out.kind = DwarfValueKind::Reference;    out.unsignedValue = GetReferenceOffset (unitOffset, cursor.ReadUleb128()); break;
         case DW_FORM_ref_addr:  out.kind = DwarfValueKind::Reference;    out.unsignedValue = cursor.ReadU32(); break;
         case DW_FORM_sec_offset: out.kind = DwarfValueKind::SectionOffset; out.unsignedValue = cursor.ReadU32(); break;
         case DW_FORM_loclistx:  out.kind = DwarfValueKind::LocationListIndex; out.unsignedValue = cursor.ReadUleb128(); break;

@@ -808,7 +808,8 @@ bool CExpressionEvaluator::TryGetScalar (const CValue & value, Scalar & scalar, 
 //  CExpressionEvaluator::TryApplyArithmetic
 //
 //  Both sides are converted to their common type, an `int` at least, and
-//  the result wraps to that type's size.
+//  the result wraps to that type's size. A signed division by -1 is a
+//  subtraction from 0, since the CPU traps on INT64_MIN / -1.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -849,6 +850,12 @@ bool CExpressionEvaluator::TryApplyArithmetic (COperator op, const Scalar & lhs,
             {
                 error = kpszDivideByZero;
                 return false;
+            }
+
+            if (common.isSigned && b == -1)
+            {
+                result = op == COperator::Divide ? (int64_t) (0 - ua) : 0;
+                break;
             }
 
             result = op == COperator::Divide ? (common.isSigned ? a / b : (int64_t) (ua / ub))
@@ -1083,7 +1090,7 @@ CValue CExpressionEvaluator::GetSlice (const CValue & value, uint32_t offset, ui
     part.type               = value.type;
     part.bytes.missingText  = value.bytes.missingText;
 
-    for (uint32_t i = offset; i < offset + size; i++)
+    for (size_t i = offset; i < (size_t) offset + size; i++)
     {
         bool  isIn = i < value.bytes.bytes.size();
 
