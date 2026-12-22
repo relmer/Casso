@@ -68,7 +68,6 @@ Entries before versioning was introduced use dates only.
   capture fail to boot.
 - Fix raw writes that started inside a sector, which broke the sector at the
   start of the track.
-- Fix stray bytes left by erasing a raw track before writing it.
 - Switch to the tab already open on a folder or disk image when a command
   line, a copied folder, or a shell folder name opens it, instead of adding
   another tab.
