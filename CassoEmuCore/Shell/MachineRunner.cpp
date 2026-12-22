@@ -112,6 +112,11 @@ Byte MachineRunner::StepOneWithHook()
     if (m_historyRecorder != nullptr)
     {
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (cpu.GetPC() != pc)
+        {
+            return StepOneMoved();
+        }
     }
 
     cpu.StepOne();
@@ -152,6 +157,42 @@ __declspec (noinline) Byte MachineRunner::StepOneAsked (const DebugHookFilter & 
     if (m_historyRecorder != nullptr)
     {
         m_historyRecorder->OnInstructionStart (*cpu.GetCpu6502());
+
+        if (cpu.GetPC() != pc)
+        {
+            return StepOneMoved();
+        }
+    }
+
+    cpu.StepOne();
+
+    return FinishStep();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineRunner::StepOneMoved
+//
+//  History behind live loads the next point in history where there is a
+//  gap, from inside OnInstructionStart, and the program counter is
+//  then another instruction's. The hook is called for that one, wherever
+//  it is, before it runs.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MachineRunner::StepOneMoved()
+{
+    EmuCpu  & cpu = *m_parts.cpu;
+
+
+
+    if (m_debugHook->ShouldStopBefore (cpu.GetPC()))
+    {
+        return 0;
     }
 
     cpu.StepOne();
