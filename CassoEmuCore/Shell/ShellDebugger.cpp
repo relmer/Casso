@@ -1068,12 +1068,11 @@ void ShellDebugger::GoToDebugMemory (int window, const std::string & text)
 
 void ShellDebugger::SetDebugSoundMuted (int channel, bool isMuted)
 {
-    MockingboardCard             * card = m_machine.GetRefs().mockingboard;
-    std::lock_guard<std::mutex>    viewHeld (m_viewModel.GetLock());
+    std::lock_guard<std::mutex>  viewHeld (m_viewModel.GetLock());
 
 
 
-    if (card != nullptr)
+    for (MockingboardCard * card : m_machine.GetRefs().mockingboards)
     {
         card->SetSoundMuted (channel, isMuted);
     }

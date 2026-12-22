@@ -53,11 +53,21 @@ struct VideoPosition
     uint32_t  cycleInLine = 0;
 };
 
+//  A drive of a second Disk II card, with an empty path for an empty drive.
+struct DebugSecondCardDisk
+{
+    int          slot  = 0;
+    int          drive = 0;     // from 0
+    std::string  path;
+};
+
 struct DebugMachineInfo
 {
     std::string               name;
     std::string               title;
-    std::vector<std::string>  disks;
+    std::vector<std::string>  disks;        // the main Disk II card's drives
+
+    std::vector<DebugSecondCardDisk>  secondCardDisks;
 
     //  The cards' and ports' bus registers, for the operand tips.
     std::vector<DiagnosticsIoRegister>  ioRegisters;
@@ -318,5 +328,5 @@ public:
 
     // The address the Mockingboard's page starts at; false where the machine
     // has none, which is the default.
-    virtual bool  TryGetMockingboardBase (Word &) const { return false; }
+    virtual std::vector<Word>  GetMockingboardBases () const { return {}; }
 };

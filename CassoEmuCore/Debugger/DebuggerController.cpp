@@ -422,6 +422,14 @@ std::vector<std::wstring> DebuggerController::GetAllowedFolders (const ChannelCl
         }
     }
 
+    for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+    {
+        if (!disk.path.empty())
+        {
+            folders.push_back (GetFolder (TextEncoding::NarrowToWide (disk.path)));
+        }
+    }
+
     if (session.GetFiles().HasDebugFile())
     {
         folders.push_back (GetFolder (session.GetFiles().GetDebugFilePath()));

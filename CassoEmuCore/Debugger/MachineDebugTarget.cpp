@@ -1134,8 +1134,9 @@ const Microcode * MachineDebugTarget::GetInstructionSet() const
 //  MachineDebugTarget::GetMachineInfo
 //
 //  The machine's name, its devices' bus registers, the card and ROM file in
-//  each slot that is turned on, the system ROM's file, and slot 6's two drives, with an empty entry for an empty
-//  drive. A machine with no Disk II controller has no drives.
+//  each slot that is turned on, the system ROM's file, and each Disk II
+//  card's two drives, with an empty entry for an empty drive. A machine
+//  with no Disk II controller has no drives.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1178,6 +1179,14 @@ DebugMachineInfo MachineDebugTarget::GetMachineInfo() const
     for (int drive = 0; drive < DiskBayTable::kDriveCount; ++drive)
     {
         info.disks.push_back (disks.IsMounted (kDiskSlot, drive) ? disks.GetSourcePath (kDiskSlot, drive) : std::string());
+    }
+
+    for (int bay : GetDiskBays())
+    {
+        for (int drive = 0; bay != kDiskSlot && drive < DiskBayTable::kDriveCount; ++drive)
+        {
+            info.secondCardDisks.push_back ({ bay, drive, disks.IsMounted (bay, drive) ? disks.GetSourcePath (bay, drive) : std::string() });
+        }
     }
 
     return info;
@@ -1296,23 +1305,22 @@ std::vector<const IDiagnosticsProvider *> MachineDebugTarget::GetDiagnosticsProv
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineDebugTarget::TryGetMockingboardBase
+//  MachineDebugTarget::GetMockingboardBases
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::TryGetMockingboardBase (Word & base) const
+std::vector<Word> MachineDebugTarget::GetMockingboardBases() const
 {
-    const MockingboardCard  * card = m_host.GetRefs().mockingboard;
+    std::vector<Word>  bases;
 
 
 
-    if (card == nullptr)
+    for (const MockingboardCard * card : m_host.GetRefs().mockingboards)
     {
-        return false;
+        bases.push_back (card->GetStart());
     }
 
-    base = card->GetStart();
-    return true;
+    return bases;
 }
 
 

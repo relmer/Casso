@@ -120,7 +120,7 @@ public:
     static bool             TryConnectHeatMap     (MachineHost & host, AccessHeatMap * map);
 
     std::vector<const IDiagnosticsProvider *>  GetDiagnosticsProviders () const override;
-    bool                                       TryGetMockingboardBase  (Word & base) const override;
+    std::vector<Word>                          GetMockingboardBases    () const override;
 
 private:
     static void         ConfigureBankMap  (MachineHost & host, HeatBankMap & bankMap);

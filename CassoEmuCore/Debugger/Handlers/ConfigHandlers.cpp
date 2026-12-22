@@ -456,6 +456,11 @@ void ConfigHandlers::Disk (DebugSession & session, const DebugCommand & command,
             message.lines.push_back (std::format ("Slot {}, drive {}: {}", kDiskSlot, drive + 1, info.disks[drive].empty() ? "empty" : info.disks[drive]));
         }
 
+        for (const DebugSecondCardDisk & disk : info.secondCardDisks)
+        {
+            message.lines.push_back (std::format ("Slot {}, drive {}: {}", disk.slot, disk.drive + 1, disk.path.empty() ? "empty" : disk.path));
+        }
+
         reply.data = message;
     }
     else if (verb == "SLOT")
