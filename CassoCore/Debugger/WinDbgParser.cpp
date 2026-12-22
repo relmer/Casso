@@ -39,7 +39,7 @@ static constexpr WinDbgCommand s_kCommands[] =
     { "bc",       "BPC"   },
     { "bd",       "BPD"   },
     { "be",       "BPE"   },
-    { "ba",       "BPMR"  },
+    { "ba",       "BPM"   },
     { "db",       "D"     },
     { "dw",       "D"     },
     { "dd",       "D"     },

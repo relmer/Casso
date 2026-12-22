@@ -117,7 +117,7 @@ static constexpr CommandModeHelp::Entry  s_kWinDbg[] =
     { "pa",       C::RunningAndStepping, "pa addr",           "Run to addr",                                 "G"             },
     { "ta",       C::RunningAndStepping, "ta addr",           "Run to addr",                                 "G"             },
     { "bp",       C::Breakpoints,        "bp addr",           "Set an execution breakpoint",                 "BP BPX"        },
-    { "ba",       C::Breakpoints,        "ba r1|w1|e1 addr",  "Break on a read, write or execution of addr", "BPM BPMR BPMW" },
+    { "ba",       C::Breakpoints,        "ba r1|w1|e1 addr",  "Break on r (read or write), w or e (execute)", "BPM BPMR BPMW" },
     { "bl",       C::Breakpoints,        "bl",                "List the breakpoints",                        "BPL"           },
     { "bc",       C::Breakpoints,        "bc id",             "Clear a breakpoint",                          "BPC"           },
     { "bd",       C::Breakpoints,        "bd id",             "Disable a breakpoint",                        "BPD"           },

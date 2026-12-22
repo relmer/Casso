@@ -33,7 +33,7 @@ own marker for commands a debugger adds (R-037).
 | `bp addr` / `bp file:line` | execution breakpoint | `BP` |
 | `bl` | list breakpoints and access breakpoints | `BPL` |
 | `bc n\|*`, `bd n\|*`, `be n\|*` | clear, disable, enable | `BPC`, `BPD`, `BPE` |
-| `ba r1\|w1\|e1 addr` | access breakpoint on one byte: read, write, execute | `BPMR`, `BPMW`, `BP` |
+| `ba r1\|w1\|e1 addr` | access breakpoint on one byte: `r` a read or a write, as in WinDbg, `w` a write, `e` execution | `BPM`, `BPMW`, `BP` |
 | `db addr [l n]` | bytes with ASCII, 16 per line | `D` |
 | `dw addr [l n]`, `dd addr [l n]` | words, double words, little-endian | `D` grouped |
 | `da addr` | ASCII string to a zero | `D` |
@@ -81,7 +81,8 @@ Follows WinDbg's documented layouts:
 - `db`: `0300  a9 41 8d 00 04 60 ...  .A....` with two spaces between the
   address and the bytes and between the bytes and the ASCII.
 - `bl`: one line per breakpoint, `0 e 0300 0001 (0001)  start`, with `e` or
-  `d` for enabled or disabled, and `ba` entries marked `w1`/`r1`/`e1`.
+  `d` for enabled or disabled, and an `r` or `w` entry of `ba` marked `rw1` or `w1`. An `e` entry
+  is an execution breakpoint, with no mark.
 - `u`: `0300 a941  lda #$41`, address, bytes, then the instruction, and a
   symbol line (`start:`) before a labeled address.
 - `k`: `# call site  target        how` header, then one frame per line;

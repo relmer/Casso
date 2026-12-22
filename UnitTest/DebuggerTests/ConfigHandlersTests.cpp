@@ -564,7 +564,7 @@ namespace DebuggerTests
 
 
                 (void) rig.session.ExecuteLine ("MODE WINDBG", CommandMode::AppleWin);
-                Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on a read, write or execution of addr"), rig.RunOk (".help ba").text.at (0));
+                Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on r (read or write), w or e (execute)"), rig.RunOk (".help ba").text.at (0));
                 Assert::IsTrue   (rig.RunOk (".help bpm").text.at (0).starts_with ("!BPM"), L"a Casso command answers as WinDbg types it");
             }
         }
@@ -743,7 +743,7 @@ namespace DebuggerTests
             Assert::IsTrue   (rig.session.GetMode() == CommandMode::AppleWin);
             Assert::IsTrue   (list.status == CommandStatus::Ok);
             Assert::AreEqual (std::string ("WinDbg help sections:"), std::get<MessageData> (list.data).lines.at (0));
-            Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on a read, write or execution of addr"), std::get<MessageData> (entry.data).lines.at (0));
+            Assert::AreEqual (std::string ("ba r1|w1|e1 addr: Break on r (read or write), w or e (execute)"), std::get<MessageData> (entry.data).lines.at (0));
         }
 
 

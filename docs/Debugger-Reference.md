@@ -2712,7 +2712,7 @@ Each command has the effect of the AppleWin command beside it.
 | `t`, `p`, `gu` | step into, over, out | `T`, `P`, `RTS` |
 | `g [addr]`, `pa addr`, `ta addr` | resume, or run to an address | `G` |
 | `bp addr`, ``bp `file:line` `` | execution breakpoint | `BP` |
-| `ba r1\|w1\|e1 addr` | stop on a read, a write, or execution of one byte; a larger size covers more | `BPMR`, `BPMW`, `BP` |
+| `ba r1\|w1\|e1 addr` | stop on a read or a write (`r`), a write (`w`), or execution (`e`) of one byte; a larger size covers more | `BPM`, `BPMW`, `BP` |
 | `bl`, `bc n\|*`, `bd n\|*`, `be n\|*` | list, clear, disable, enable | `BPL`, `BPC`, `BPD`, `BPE` |
 | `db`, `dw`, `dd`, `da` `addr [l n]` | bytes, words, double words, a string to a zero | `D` |
 | `eb addr b ...`, `ew addr w ...`, `ea addr "text"` | deposit | `MEB`, `MEW` |

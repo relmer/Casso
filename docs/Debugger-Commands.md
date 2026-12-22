@@ -875,7 +875,7 @@ WinDbg commands:
     t-                        Step back into
     ta addr                   Run to addr
   Breakpoints
-    ba r1|w1|e1 addr          Break on a read, write or execution of addr
+    ba r1|w1|e1 addr          Break on r (read or write), w or e (execute)
     bc id                     Clear a breakpoint
     bd id                     Disable a breakpoint
     be id                     Enable a breakpoint
