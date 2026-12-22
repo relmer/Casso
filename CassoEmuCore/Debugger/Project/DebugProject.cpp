@@ -11,6 +11,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/Handlers/BreakpointGroupHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Handlers/SymbolHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
@@ -245,7 +246,10 @@ void DebugProject::ApplyEngine (DebugSession & session, std::vector<std::string>
 
     for (const std::string & line : engineScript)
     {
-        RunScriptLine (session, line, created, run);
+        if (!BrkHandlers::IsUnavailable (session, line))
+        {
+            RunScriptLine (session, line, created, run);
+        }
     }
 
     session.SetCycleMarker (cycleMarker);

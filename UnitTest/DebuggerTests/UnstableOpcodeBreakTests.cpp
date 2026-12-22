@@ -2,9 +2,11 @@
 
 #include "Debugger/AppleWinFormatter.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/ConfigHandlers.h"
 #include "Debugger/Handlers/ExecutionHandlers.h"
 #include "Debugger/Project/DebugProject.h"
 #include "HandlerTestRig.h"
+#include "Ui/Debugger/BreakpointImport.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -273,6 +275,75 @@ namespace DebuggerTests
 
             off.ApplyEngine (second.session, failures);
             Assert::IsFalse (second.session.GetStops().HasUnstableBreak());
+        }
+
+
+
+        //  A project saved with the break on opens on a 65C02 with no
+        //  failed line for it, and its breakpoints are set there.
+        TEST_METHOD (AProjectWithItOpensOnA65C02)
+        {
+            Rig                       first;
+            Rig                       second ("Apple2eEnhanced");
+            DebugProject              project;
+            std::vector<std::string>  failures;
+
+
+
+            first.RunOk ("BRKUNSTABLE ON");
+            first.RunOk ("BP 0300");
+            project.CaptureEngine (first.session);
+
+            project.ApplyEngine (second.session, failures);
+
+            //  The rig has no watch handlers, so the script's watch lines fail.
+            Assert::IsTrue   (std::ranges::none_of (failures, [] (const std::string & line) { return line.contains ("BRKUNSTABLE"); }), L"no failed line for the break");
+            Assert::IsFalse  (second.session.GetStops().HasUnstableBreak());
+            Assert::AreEqual ((size_t) 1, second.session.GetBreakpoints().GetAll().size());
+        }
+
+
+
+        //  So do BPLOAD and LOAD for a file BPSAVE wrote. RUN is for a script
+        //  the user wrote, and the line is an error there, as it is typed.
+        TEST_METHOD (ASavedScriptWithItLoadsOnA65C02)
+        {
+            Rig             rig ("Apple2eEnhanced");
+            ConfigHandlers  config;
+            Reply           reply;
+
+
+
+            rig.session.AddHandler (&config);
+            AssertSucceeded (rig.files.WriteAllText (L"C:\\Work\\bps.txt", "BPC *\r\nBRKUNSTABLE ON\r\nBP 0300\r\n"), L"WriteAllText");
+
+            for (const char * verb : { "BPLOAD bps.txt", "LOAD bps.txt" })
+            {
+                reply = rig.RunOk (verb);
+
+                Assert::IsFalse  (rig.session.GetStops().HasUnstableBreak());
+                Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size(), L"the breakpoint after the line is set");
+                Assert::IsTrue   (std::ranges::none_of (reply.text, [] (const std::string & line) { return line.contains ("unstable"); }), L"nothing about the line");
+            }
+
+            rig.RunFails ("RUN bps.txt", "not available");
+        }
+
+
+
+        //  The Breakpoints pane's import doesn't count the line as skipped.
+        TEST_METHOD (AnImportWithItCountsNoSkippedLineOnA65C02)
+        {
+            Rig  rig ("Apple2eEnhanced");
+            int  skipped = 0;
+
+
+
+            skipped = BreakpointImport::Run (rig.session, "BPC *\nBRKUNSTABLE ON\nBP 0300\n",
+                                             [&rig] (const std::string & line, CommandMode mode) { return rig.session.ExecuteLine (line, mode); });
+
+            Assert::AreEqual (0, skipped);
+            Assert::AreEqual ((size_t) 1, rig.session.GetBreakpoints().GetAll().size());
         }
     };
 }

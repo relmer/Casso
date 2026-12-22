@@ -661,7 +661,8 @@ $0300", and with no breakpoint's id; a breakpoint at the same instruction is
 reported instead. The stable undocumented opcodes, such as `LAX` and `SBX`,
 run on. `BRKUNSTABLE OFF` turns it off, and `BRKUNSTABLE` alone reports the
 setting, which is off by default. A reverse run stops on it too. A 65C02 has no
-unstable opcodes, so `BRKUNSTABLE ON` is an error on a machine with one.
+unstable opcodes, so `BRKUNSTABLE ON` is an error on a machine with one, and
+loading a debug project or a `BPSAVE` file that has it skips it there.
 `BPC *` clears it with the breakpoints, `BPSAVE` writes it, the debug project
 saves it, and opening another machine or loading a machine state turns it off.
 

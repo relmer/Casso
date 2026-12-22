@@ -731,3 +731,32 @@ bool BrkHandlers::IsBrkOn (const std::string & text)
 
     return selector == kBrkSelector && isOn == true;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BrkHandlers::IsUnavailable
+//
+//  BRKUNSTABLE ON on a machine with a 65C02, in any case and spacing.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool BrkHandlers::IsUnavailable (const DebugSession & session, const std::string & line)
+{
+    std::istringstream  words (line);
+    std::string         name;
+    std::string         setting;
+    std::string         extra;
+    bool                isLine = false;
+
+
+
+    words >> name >> setting >> extra;
+
+    isLine = SymbolTable::ToUpper (name) == "BRKUNSTABLE" && SymbolTable::ToUpper (setting) == "ON" && extra.empty();
+
+    return isLine && !session.GetStops().HasUnstableOpcodes();
+}

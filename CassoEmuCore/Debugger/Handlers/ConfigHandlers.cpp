@@ -17,6 +17,7 @@
 #include "Debugger/IMachineControl.h"
 #include "Debugger/ITapeControl.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Debugger/WinDbgParser.h"
 #include "Devices/Tape/ITapeAudioDecoder.h"
@@ -307,6 +308,38 @@ bool ConfigHandlers::HasTextAfterQuotedName (const std::string & name)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ConfigHandlers::RemoveUnavailable
+//
+//  A saved script without the breaks this machine's CPU can't have. LOAD and
+//  BPLOAD skip those lines; a script RUN runs has them, and they fail.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string ConfigHandlers::RemoveUnavailable (const DebugSession & session, const std::string & content)
+{
+    std::istringstream  in (content);
+    std::string         line;
+    std::string         rest;
+
+
+
+    while (std::getline (in, line))
+    {
+        if (!BrkHandlers::IsUnavailable (session, line))
+        {
+            rest += line + "\n";
+        }
+    }
+
+    return rest;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ConfigHandlers::RunFile
 //
 //  LOAD runs its lines as AppleWin lines, which is what SAVE writes; RUN
@@ -361,6 +394,11 @@ void ConfigHandlers::RunFile (DebugSession & session, const std::string & name, 
     if (content.starts_with ("\xEF\xBB\xBF"))
     {
         content.erase (0, 3);
+    }
+
+    if (mode.has_value())
+    {
+        content = RemoveUnavailable (session, content);
     }
 
     s_scriptDepth++;

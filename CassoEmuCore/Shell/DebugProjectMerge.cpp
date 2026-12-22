@@ -5,6 +5,7 @@
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/BreakpointHandlers.h"
+#include "Debugger/Handlers/BrkHandlers.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "Shell/DebugViewModel.h"
 #include "Shell/EmulatorShellInternal.h"
@@ -258,6 +259,11 @@ void DebugProjectMerge::RunLines()
                 section = line;
                 place   = 0;
                 mergedIds.clear();
+                continue;
+            }
+
+            if (BrkHandlers::IsUnavailable (session, line))
+            {
                 continue;
             }
 
