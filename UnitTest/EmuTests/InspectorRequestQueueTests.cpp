@@ -117,6 +117,43 @@ public:
 
 
 
+    //  FR-117: the comparison is with the disk as it went in, after any number
+    //  of saves, and a reload starts it over with the file's new bytes.
+    TEST_METHOD (AsInsertedGivesTheBytesTheDiskWentInWithAfterSaves)
+    {
+        FakeSource              source;
+        InspectorRequestQueue   queue;
+        vector<InspectorReply>  replies;
+        vector<Byte>            inserted (NibbleFormat::kImageByteSize, 0x22);
+        vector<Byte>            saved    (NibbleFormat::kImageByteSize, 0x33);
+        vector<Byte>            again    (NibbleFormat::kImageByteSize, 0x44);
+        vector<Byte>            reloaded (NibbleFormat::kImageByteSize, 0x55);
+
+
+
+        source.image.LoadFromBytes (DiskFormat::Dsk, inserted, "fake.dsk");
+        source.image.MarkSaved (saved);
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        source.image.MarkSaved (again);
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        source.image.LoadFromBytes (DiskFormat::Dsk, reloaded, "fake.dsk");
+        queue.Post ({ InspectorRequestKind::CopyAsInserted, 0, 0, {}, -1 });
+        queue.Drain (source);
+
+        queue.TakeReplies (replies);
+
+        Assert::AreEqual (static_cast<size_t> (3), replies.size());
+        Assert::IsTrue (*replies[0].sourceBytes == inserted, L"the bytes as inserted after one save");
+        Assert::IsTrue (*replies[1].sourceBytes == inserted, L"the bytes as inserted after two saves");
+        Assert::IsTrue (*replies[2].sourceBytes == reloaded, L"the file's bytes after a reload");
+    }
+
+
+
     TEST_METHOD (AnotherDiskOrNoDiskDoesNothing)    {
         FakeSource              source;
         InspectorRequestQueue   queue;

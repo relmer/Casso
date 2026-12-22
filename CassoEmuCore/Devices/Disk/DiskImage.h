@@ -212,9 +212,12 @@ public:
     void             NoteSaved           () { m_saveCount++; }
     uint64_t         GetSaveCount        () const { return m_saveCount; }
 
-    //  The file's bytes as the disk was inserted or last reloaded. A save
-    //  leaves them, so they give the disk as it went in.
+    //  The file's bytes as last read or saved.
     const vector<Byte> &  GetSourceBytes () const { return m_rawSourceBytes; }
+
+    //  The file's bytes as the disk was inserted or last reloaded, for the
+    //  inspector's "As inserted" comparison (FR-117). Saves don't change them.
+    const vector<Byte> &  GetInsertedBytes () const { return m_insertedBytes.has_value() ? *m_insertedBytes : m_rawSourceBytes; }
 
     //  Records that a track's bits were replaced wholesale, which the bulk
     //  writers below must do because they bypass WriteBit and so bypass the
@@ -405,6 +408,10 @@ private:
     bool                           m_fileNoPermission     = false;
     bool                           m_sourceCrcMismatch    = false;
     vector<Byte>                   m_rawSourceBytes;
+
+    //  Set by the first save after the disk is inserted or reloaded. Without
+    //  a value, m_rawSourceBytes has the bytes as inserted.
+    std::optional<vector<Byte>>    m_insertedBytes;
     WozMetadata                    m_wozMetadata;
     vector<uint64_t>               m_trackGeneration;
     uint64_t                       m_imageId              = 0;

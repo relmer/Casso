@@ -675,7 +675,7 @@ public:
         const DiskImage &  image = *machine.GetDiskStore().GetImage (kSlot, kDrive);
 
         now = DiskCopy::MakeFromImage (image, 1, kImagePath, 0, false);
-        hr = InspectorImageLoader::LoadBytes (image.GetSourceBytes(), kImagePath, false, inserted, reason);
+        hr = InspectorImageLoader::LoadBytes (image.GetInsertedBytes(), kImagePath, false, inserted, reason);
         Assert::IsTrue (SUCCEEDED (hr), reason.c_str());
 
         DiskAnalyzer::Analyze (now,      DecodeSettings::MakeStandard(), a);

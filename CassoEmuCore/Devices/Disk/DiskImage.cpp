@@ -1037,6 +1037,11 @@ void DiskImage::ClearDirty()
 
 void DiskImage::MarkSaved (const vector<Byte> & savedBytes)
 {
+    if (!m_insertedBytes.has_value())
+    {
+        m_insertedBytes = move (m_rawSourceBytes);
+    }
+
     m_rawSourceBytes = savedBytes;
 
     ClearDirty();
@@ -1202,6 +1207,7 @@ void DiskImage::LoadFromBytes (DiskFormat fmt, const vector<Byte> & raw, const s
     m_loaded         = false;
     m_dirty          = false;
     m_rawSourceBytes = raw;
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
     m_damagedTracks.clear();
     m_damagedQuarterTracks.clear();
@@ -1287,6 +1293,7 @@ HRESULT DiskImage::Load (const string & filePath)
     m_dirty          = false;
     m_format         = DiskFormat::Dsk;
     m_rawSourceBytes = move (raw);
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
     InitWholeTrackMap();
 
@@ -1337,6 +1344,7 @@ void DiskImage::Eject()
 
     m_filePath.clear();
     m_rawSourceBytes.clear();
+    m_insertedBytes.reset();
     m_wozMetadata.Clear();
     m_trackBits.assign            (kDefaultTrackCount, vector<Byte> ());
     m_trackBitCounts.assign       (kDefaultTrackCount, 0);
