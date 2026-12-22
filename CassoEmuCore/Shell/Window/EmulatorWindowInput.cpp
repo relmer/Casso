@@ -1296,6 +1296,7 @@ ShellKeyRouting::State EmulatorShell::GetKeyRoutingState() const
 
 
     state.pointerMode         = m_input->GetPointerMode();
+    state.isContextMenuOpen   = m_host != nullptr && m_host->GetContextMenu().IsVisible();
     state.toolbarOwnsKeyboard = m_chrome->GetToolbar().OwnsKeyboard() || m_chrome->GetStatus().GetBar().OwnsKeyboard();
     state.isChromeFocused     = m_chromeFocusIndex != s_kChromeFocusNone;
     state.isMenuOpen          = m_chrome->GetMainMenu().IsOpen();
@@ -1335,6 +1336,10 @@ void EmulatorShell::DispatchShellKey (
         // The pointer is captured and hidden, so Esc is the only way out and
         // has to work whatever else is up.
         m_input->SetPointerMapping (InputMappingMode::Off);
+        break;
+
+    case ShellKeyOwner::ContextMenu:
+        (void) m_host->GetContextMenu().OnKey (vk);
         break;
 
     case ShellKeyOwner::Toolbar:

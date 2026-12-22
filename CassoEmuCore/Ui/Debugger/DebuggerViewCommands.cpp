@@ -64,6 +64,7 @@ void DebuggerViewCommands::AddRequests (DebuggerViewSnapshot & snapshot) const
 
     snapshot.suggestion       = m_suggestion;
     snapshot.suggestionSerial = m_suggestionSerial;
+    snapshot.findProgress     = m_findProgress;
 
     snapshot.canUndoBreakpoints  = m_breakpointHistory.CanUndo();
     snapshot.canRedoBreakpoints  = m_breakpointHistory.CanRedo();
@@ -106,7 +107,8 @@ Reply DebuggerViewCommands::ExecuteLine (DebugSession & session, const std::stri
 //  The echo takes the prompt of the mode the line was typed in, as batch
 //  writes it, not the mode a MODE line leaves in force. A line sent with its
 //  own mode runs in that mode alone and leaves the session's as it was.
-//  The files the reply writes out are links in the console.
+//  The files the reply writes out are links in the console. HISTORY FIND
+//  reports its progress to the window and can be canceled from it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -115,13 +117,36 @@ std::vector<std::string> DebuggerViewCommands::ExecuteConsoleLine (
     const std::string           & line,
     std::optional<CommandMode>    lineMode)
 {
-    CommandMode               mode  = lineMode.value_or (session.GetMode());
-    std::vector<std::string>  lines;
-    Reply                     reply;
+    CommandMode                 mode     = lineMode.value_or (session.GetMode());
+    TraceFindProgress         * previous = session.GetFindProgress();
+    std::vector<std::string>    lines;
+    Reply                       reply;
+    bool                        redo     = false;
+    int                         count    = 0;
 
 
 
+    //  UNDO and REDO take back the console's own lines; every other line
+    //  that changes the registers or memory is a step for them.
+    if (ConsoleUndo::TryParse (line, redo, count))
+    {
+        lines.push_back (DebugSession::GetPrompt (mode) + line);
+
+        for (const std::string & each : m_consoleUndo.Undo (session.GetTarget(), session.GetRunState() == RunState::Paused, redo, count))
+        {
+            lines.push_back (each);
+        }
+
+        return lines;
+    }
+
+    m_consoleUndo.Begin (session.GetTarget(), session.GetRunState() == RunState::Paused);
+
+    session.SetFindProgress (m_findProgress.get());
     reply = ExecuteWindowLine (session, line, mode);
+    session.SetFindProgress (previous);
+
+    m_consoleUndo.End (session.GetTarget(), session.GetRunState() == RunState::Paused, line);
 
     m_suggestion = reply.suggestion;
     ++m_suggestionSerial;
@@ -563,8 +588,9 @@ void DebuggerViewCommands::ImportBreakpoints (
     CHRF (hr, lines.push_back (std::format ("{} could not be read.", path)));
 
     skipped = BreakpointImport::Run (session, script, run);
-    line    = std::format ("Imported the breakpoints{}; skipped {} line{} that {} not breakpoints.",
-                           session.GetHostFiles().GetPathEcho (path, "from"), skipped, skipped == 1 ? "" : "s", skipped == 1 ? "is" : "are");
+    line    = skipped == 0 ? std::format ("Imported the breakpoints{}.", session.GetHostFiles().GetPathEcho (path, "from"))
+                           : std::format ("Imported the breakpoints{}; skipped {} line{} that {} not breakpoints.",
+                                          session.GetHostFiles().GetPathEcho (path, "from"), skipped, skipped == 1 ? "" : "s", skipped == 1 ? "is" : "are");
     lines.push_back (ConsoleLinks::LinkFiles (line, { TextEncoding::WideToNarrow (session.GetHostFiles().ResolvePath (path)) }));
 
 Error:

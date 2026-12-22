@@ -3,6 +3,7 @@
 #include "Render/DxuiRenderIcons.h"
 #include "Render/DxuiSvgPath.h"
 #include "DxuiTextRenderer.h"
+#include "Theme/DxuiColor.h"
 
 
 
@@ -124,9 +125,11 @@ Error:
 
 HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip, float yDip, float sizeDip, uint32_t foreground, uint32_t accent)
 {
-    HRESULT                       hr        = S_OK;
-    D2D1_MATRIX_3X2_F             saved     = {};
-    float                         scale     = 0.0f;
+    HRESULT                       hr                = S_OK;
+    D2D1_MATRIX_3X2_F             saved             = {};
+    float                         scale             = 0.0f;
+    bool                          isOnLight         = false;
+    constexpr float               kDarkInkLuminance = 0.18f;    // light themes' ink is far darker, dark themes' far lighter
 
 
 
@@ -136,7 +139,8 @@ HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip
     CBRA (m_renderer.m_drawing);
     CBRA (icon.pathData != nullptr && icon.box > 0.0f);
 
-    scale = sizeDip / icon.box;
+    isOnLight = DxuiColor::ComputeRelativeLuminance (foreground) < kDarkInkLuminance;
+    scale     = sizeDip / icon.box;
     m_renderer.m_d2dContext->GetTransform (&saved);
     m_renderer.m_d2dContext->SetTransform (D2D1::Matrix3x2F::Scale (scale, scale) * D2D1::Matrix3x2F::Translation (xDip, yDip) * saved);
 
@@ -145,7 +149,9 @@ HRESULT DxuiRenderIcons::FillVectorIcon (const DxuiVectorIcon & icon, float xDip
         const DxuiVectorIconLayer     & layer    = icon.layers[i];
         ComPtr<ID2D1PathGeometry>       geometry;
         ComPtr<ID2D1SolidColorBrush>    brush;
-        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (layer.accent ? accent : foreground);
+        uint32_t                        ink      = (isOnLight && layer.colorOnLight != 0) ? layer.colorOnLight : layer.color;
+        uint32_t                        argb     = (ink != 0 && accent != foreground) ? ink : (layer.accent ? accent : foreground);
+        D2D1_COLOR_F                    color    = m_renderer.ColorFromArgb (argb);
         bool                            banded   = layer.bandTop != layer.bandBottom;
 
         hr = GetIconLayerGeometry (icon, layer, &geometry);

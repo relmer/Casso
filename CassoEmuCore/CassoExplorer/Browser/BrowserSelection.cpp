@@ -354,12 +354,6 @@ bool BrowserSelection::TryGetSelectedShellIds (std::vector<std::wstring> & outId
         return !outIds.empty();
     }
 
-    //  CassoLink's items drag as the files they are written to.
-    if (m_source.TryGetSelectedCassoLinkPaths (outIds))
-    {
-        return true;
-    }
-
     if (!HasShellRows (m_source.GetLocation().kind, m_source.IsHomeLocation()))
     {
         return false;

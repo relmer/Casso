@@ -83,6 +83,8 @@ public:
     static std::wstring  GetFileName   (const std::wstring & path);
     static std::wstring  Combine       (const std::wstring & folder, const std::wstring & relative);
 
+    static bool          IsHashOf      (const DebugSourceFile & record, const std::string & text);
+
 private:
     bool  TryFolder (const DebugSourceFile & record, const std::wstring & folder, const std::wstring & fileName,
                      SourceLookup & result, std::wstring & nameOnly);

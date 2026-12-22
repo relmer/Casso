@@ -8,6 +8,7 @@
 #include "Core/UnicodeSymbols.h"
 #include "Debugger/SymbolDescriptions.h"
 #include "Ui/Debugger/ColorLegend.h"
+#include "Ui/Debugger/CVariableTips.h"
 #include "Ui/Debugger/DebuggerLayout.h"
 #include "Ui/Debugger/DensePaneList.h"
 #include "Ui/Debugger/DisassemblyCells.h"
@@ -116,6 +117,61 @@ bool DisassemblySymbols::TryGetSourceSymbolTip (const DxuiListView & list, POINT
     }
 
     SourceLineText::AppendSymbolDetails (text, found->name, found->address, found->isConstant, *snapshot, m_symbolComments.GetComment (m_latest.Get(), m_windowHost, found->address, found->name));
+    anchor = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblySymbols::TryGetCVariableTip
+//
+//  A row that is not an instruction's is a source line of the view's rows,
+//  with the file and line it was made from.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DisassemblySymbols::TryGetCVariableTip (POINT clientPx, RECT & anchor, std::wstring & text) const
+{
+    const DebuggerViewSnapshot    * snapshot = m_latest.Get();
+    DxuiListView                  * list     = nullptr;
+    const DisassemblyOptions::Row * source   = nullptr;
+    RECT                            bounds   = {};
+    int                             view     = -1;
+    int                             row      = -1;
+    size_t                          column   = 0;
+    int                             ch       = 0;
+    std::string                     tip;
+
+
+
+    list = m_group.FindCodeListAt (clientPx, view);
+
+    if (snapshot == nullptr || list == nullptr)
+    {
+        return false;
+    }
+
+    bounds = list->GetBounds();
+
+    if (!list->TryHitTestCellChar (POINT { clientPx.x - bounds.left, clientPx.y - bounds.top }, row, column, ch) ||
+        m_group.GetCodeLineOfRow (view, row) >= 0 || row >= (int) m_group.GetView (view).GetRows().size())
+    {
+        return false;
+    }
+
+    source = &m_group.GetView (view).GetRows()[(size_t) row];
+    tip    = CVariableTips::GetCellTip (*snapshot, source->fileId, source->sourceLine, list->GetCellsOfRow (row)[column].text, ch);
+
+    if (tip.empty())
+    {
+        return false;
+    }
+
+    text   = TextEncoding::NarrowToWide (tip);
     anchor = RECT { clientPx.x, clientPx.y, clientPx.x + 1, clientPx.y + 1 };
     return true;
 }

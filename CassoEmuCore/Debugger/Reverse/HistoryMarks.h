@@ -36,14 +36,14 @@ enum class HistoryMarkKind
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  HistoryMark
+//  HistoryTimelineMark
 //
 //  One mark: its kind, the instruction position and the history cycle it is
 //  drawn at, and for a fork, how many branches begin there.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-struct HistoryMark
+struct HistoryTimelineMark
 {
     HistoryMarkKind  kind     = HistoryMarkKind::Reset;
     uint64_t         position = 0;
@@ -86,7 +86,7 @@ public:
     //  Reads the records added since the last call and returns true with
     //  every mark in position order when any mark or keyframe has come or
     //  gone; false, with outMarks untouched, when none has.
-    bool             Update        (const KeyframeStore & keyframes, const InputJournal & journal, uint64_t endPosition, uint64_t endCycle, std::vector<HistoryMark> & outMarks);
+    bool             Update        (const KeyframeStore & keyframes, const InputJournal & journal, uint64_t endPosition, uint64_t endCycle, std::vector<HistoryTimelineMark> & outMarks);
     void             Clear         ();
 
 private:
@@ -101,7 +101,7 @@ private:
     bool  DropOutside       (const KeyframeStore & keyframes, const InputJournal & journal);
     bool  HasKeyframeMoved  (const KeyframeStore & keyframes);
     bool  HaveBranchesMoved (const KeyframeStore & keyframes);
-    void  AddForks          (std::vector<HistoryMark> & outMarks) const;
+    void  AddForks          (std::vector<HistoryTimelineMark> & outMarks) const;
 
     std::deque<RecordMark>       m_records;
     size_t                       m_scanned       = 0;

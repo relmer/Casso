@@ -406,6 +406,7 @@ bool CommLogController::TryGetTipAt (POINT clientPx, DxuiTip & tip)
     }
 
     tip.placement = DxuiTip::Placement::FollowPointer;
+    tip.isDelayed = true;
     return true;
 }
 

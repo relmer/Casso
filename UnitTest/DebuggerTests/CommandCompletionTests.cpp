@@ -40,6 +40,24 @@ namespace DebuggerTests
 
 
 
+        //  Pasted text whose first word is no command offers nothing.
+        TEST_METHOD (ALineThatIsNoCommandOffersNothing)
+        {
+            CommandCompletion  completion;
+            std::wstring       result;
+
+
+
+            completion.SetMode    (CommandMode::AppleWin);
+            completion.SetSymbols ({ L"ERROR" });
+
+            Assert::AreEqual (std::wstring(), completion.GetGhost (L"[3:27 PM] Loaded the debug project for Apple //e", true, {}));
+            Assert::IsFalse  (completion.TryComplete (L"[3:27 PM] Loaded the debug project for Apple //e", true, result));
+            Assert::AreEqual (std::wstring (L"RROR"), completion.GetGhost (L"bp e", true, {}), L"a command's argument still completes");
+        }
+
+
+
         TEST_METHOD (Suggestion_ShowsGrayAndTabTakesIt)
         {
             CommandCompletion  completion;
@@ -89,6 +107,21 @@ namespace DebuggerTests
 
 
 
+        TEST_METHOD (History_MatchesInEitherCase)
+        {
+            CommandCompletion          completion;
+            std::vector<std::wstring>  history = { L"BP main" };
+            std::wstring               result;
+
+
+
+            Assert::AreEqual (std::wstring (L" main"), completion.GetGhost (L"bp", true, history));
+            Assert::IsTrue   (completion.TryAcceptHistory (L"bp", history, result));
+            Assert::AreEqual (std::wstring (L"bp main"), result, L"the typed text keeps its case");
+        }
+
+
+
         TEST_METHOD (Tab_CompletesTheModesCommandsAndCycles)
         {
             CommandCompletion  completion;
@@ -133,6 +166,31 @@ namespace DebuggerTests
             Assert::IsTrue   (completion.TryAcceptHistory (L"w cou", {}, right));
             Assert::AreEqual (std::wstring (L"w count"), right, L"Right arrow takes the gray text");
             Assert::AreEqual (std::wstring(), completion.GetGhost (L"draw", true, {}), L"the command word is no symbol");
+        }
+
+
+        //  A command that takes only keywords, such as SRC [ON|OFF|CLEAR],
+        //  completes its keywords and no symbols.
+        TEST_METHOD (Tab_CompletesACommandsKeywordsAndNoSymbols)
+        {
+            CommandCompletion  completion;
+            std::wstring       result;
+
+
+
+            completion.SetMode    (CommandMode::AppleWin);
+            completion.SetSymbols ({ L"OFFBSR1", L"onward" });
+
+            Assert::AreEqual (std::wstring (L"f"), completion.GetGhost (L"src of", true, {}), L"OFF, not OFFBSR1");
+            Assert::IsTrue   (completion.TryComplete (L"src cl", true, result));
+            Assert::AreEqual (std::wstring (L"src clear"), result, L"in the case typed");
+            Assert::IsTrue   (completion.TryComplete (L"SRC O", true, result));
+            Assert::AreEqual (std::wstring (L"SRC ON"), result);
+            Assert::IsTrue   (completion.TryComplete (result, true, result));
+            Assert::AreEqual (std::wstring (L"SRC OFF"), result, L"no symbol among the matches");
+            Assert::IsTrue   (completion.TryComplete (result, true, result));
+            Assert::AreEqual (std::wstring (L"SRC ON"), result);
+            Assert::AreEqual (std::wstring (L"FBSR1"), completion.GetGhost (L"bp OF", true, {}), L"a command that takes an address completes symbols");
         }
 
 

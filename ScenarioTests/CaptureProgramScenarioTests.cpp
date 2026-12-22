@@ -511,6 +511,10 @@ public:
 
 
 
+        //  The program waits between arcs by counting cycles, so on a drive
+        //  that turns slow an arc lands early.
+        rig.machine.GetRefs().diskController->SetDriveLag (false);
+
         turn      = GetTrackBits (rig, kLow).size();
         before[0] = GetTrackBits (rig, kLow);
         before[1] = GetTrackBits (rig, kHigh);
@@ -1226,6 +1230,53 @@ public:
             //  A WOZ has a quarter track as its nearer whole track; Casso's image
             //  has quarter tracks 0 to 3 as track 0.
             Assert::IsTrue (IsRotationOf (captured, GetTrackBits (rig, (quarter + 1) / 4 * 4)), std::format (L"Quarter track {}", quarter).c_str());
+        }
+    }
+
+
+    //  The capture of the two tracks, started after seven sectors of track 0
+    //  were read. The disk is then at a start phase where the capture took
+    //  15 reads instead of 6 before the drive turned slow.
+    TEST_METHOD (TwoTracks_CaptureAfterSevenSectorReads_ReadsEachTrackThreeTimes)
+    {
+        ProgramRig                               rig (MakeDisk());
+        std::vector<Byte>                        module;
+        CassoLinkCapture::Result                 result;
+        DiskImage                                woz;
+        std::vector<CassoLinkCapture::Progress>  reports;
+        std::vector<Byte>                        data;
+        CassoLinkStatus                          status;
+
+
+
+        for (int sector = 0; sector < 7; sector++)
+        {
+            const Byte  sectors[] = { (Byte) sector };
+
+            AssertSucceeded (rig.host->ReadSectors (1, 0, sectors, data, status));
+            Assert::AreEqual ((Byte) 0, status.error);
+        }
+
+        AssertSucceeded (LinkProgram::BuildCaptureModule (module));
+        AssertSucceeded (CassoLinkCapture::Capture (*rig.host, 1, module, "2026-11-11T00:00:00Z", [&reports] (const CassoLinkCapture::Progress & where) { reports.push_back (where); }, result, 1));
+        AssertSucceeded (WozLoader::Load (result.woz, woz));
+
+        Assert::AreEqual ((size_t) 6, reports.size(), L"Three reads of each whole track");
+        Assert::AreEqual (0, result.betweenRead,      L"Nothing between two standard tracks is read");
+
+        for (int quarter : { 0, 4 })
+        {
+            std::vector<uint8_t>  captured;
+            int                   slot = woz.ResolveQuarterTrack (quarter);
+
+            Assert::IsTrue (slot >= 0);
+
+            for (size_t at = 0; at < woz.GetTrackBitCount (slot); at++)
+            {
+                captured.push_back (woz.ReadBit (slot, at));
+            }
+
+            Assert::IsTrue (IsRotationOf (captured, GetTrackBits (rig, quarter)), std::format (L"Quarter track {}", quarter).c_str());
         }
     }
 

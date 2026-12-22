@@ -2,6 +2,9 @@
 
 #include "Ui/Settings/HardwarePage.h"
 
+#include "Core/JsonParser.h"
+#include "HResultAssert.h"
+
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
 
@@ -44,6 +47,21 @@ public:
     //  A SCSI CARD'S DRIVES ARE ROWS UNDER ITS SLOT, each with its image,
     //  after the card's Casso firmware switch. No hard disk has a real timing
     //  row.
+    TEST_METHOD (MakeSpeedChoices_MultiplesOfTheCpuClock)
+    {
+        std::vector<std::wstring>  fast  = HardwarePage::MakeSpeedChoices (4'000'000);
+        std::vector<std::wstring>  plain = HardwarePage::MakeSpeedChoices (1'020'484);
+
+
+
+        Assert::AreEqual ((size_t) 3, fast.size());
+        Assert::AreEqual (std::wstring (L"4 MHz"), fast[0]);
+        Assert::AreEqual (std::wstring (L"8 MHz"), fast[1]);
+        Assert::AreEqual (std::wstring (L"1 MHz"), plain[0]);
+        Assert::AreEqual (std::wstring (L"2 MHz"), plain[1]);
+    }
+
+
     TEST_METHOD (BuildNodes_BlockCardDrivesAndRealTiming)
     {
         std::vector<HardwareEntry>  entries;
@@ -69,6 +87,30 @@ public:
         Assert::AreEqual (std::wstring (L"SCSI ID 6: Apple Hard Disk 20SC (Stock hard disk.hdv)"), nodes[0].children[0].children[2].label);
         Assert::IsTrue   (nodes[0].children[0].children[1].children.empty(), L"no real timing row for ID 1");
         Assert::IsTrue   (nodes[0].children[0].children[2].children.empty(), L"no real timing row for ID 6");
+    }
+
+
+    //  A SIDER'S TWO DRIVES ARE ROWS UNDER ITS SLOT, each with its model and
+    //  image.
+    TEST_METHOD (BuildNodes_SiderListsBothDrives)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::vector<DxuiTreeNode>   nodes;
+        HardwareEntry               sider = MakeEntry (HardwareEntryKind::Slot, "Slot 7: Sider host adapter", CapabilityFlag::Optional, true);
+
+
+
+        sider.slot       = 7;
+        sider.type       = "sider-card";
+        sider.ports      = { "sider-20mb", "sider-10mb" };
+        sider.portImages = { "C:\\disks\\Main.sider", "" };
+        entries.push_back (sider);
+
+        nodes = HardwarePage::BuildNodes (entries);
+
+        Assert::AreEqual<size_t> (2u, nodes[0].children[0].children.size(), L"one row per drive and no firmware switch");
+        Assert::AreEqual (std::wstring (L"Drive 1: Sider 20 MB (Main.sider)"), nodes[0].children[0].children[0].label);
+        Assert::AreEqual (std::wstring (L"Drive 2: Sider 10 MB (no image)"),   nodes[0].children[0].children[1].label);
     }
 
 
@@ -218,6 +260,23 @@ public:
     }
 
 
+    //  A machine with the //e family's MMU gets a checkable "No-slot clock"
+    //  leaf after the mouse. Any other machine's tree doesn't have the leaf.
+    TEST_METHOD (BuildNodes_NoSlotClockNodeOnlyWhenSupported)
+    {
+        std::vector<DxuiTreeNode>  with    = HardwarePage::BuildNodes ({}, false, true, /*supportsNoSlotClock*/ true, /*on*/ false);
+        std::vector<DxuiTreeNode>  without = HardwarePage::BuildNodes ({}, false, true);
+
+
+
+        Assert::AreEqual<size_t> (1u, with.size(), L"just the clock leaf");
+        Assert::AreEqual (std::wstring (L"No-slot clock"), with[0].label);
+        Assert::IsFalse (with[0].checked, L"the off preference -> unchecked node");
+        Assert::IsTrue  (with[0].capabilityFlag == DxuiTreeCapabilityFlag::Optional);
+        Assert::IsTrue  (with[0].children.empty());
+        Assert::IsTrue  (without.empty(), L"no clock row without an MMU device");
+    }
+
     // The second drive connects live from the Storage menu and its
     // right-click menu, so no machine's tree offers it -- under either of
     // the names it used to have here.
@@ -327,6 +386,151 @@ public:
         Assert::AreEqual<size_t> (3, devices.size());
         Assert::AreEqual (2, selected);
         Assert::AreEqual (std::wstring (L"COM9 at 9600 baud"), labels[2]);
+    }
+
+    TEST_METHOD (RunningCards_ShowTheRunningCard)
+    {
+        MachineCardChange  change { "Slot 4", "Empty", "Mockingboard A (sound)" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Slot 4: Empty"), HardwarePage::MakeRunningCardLabel (change));
+        Assert::AreEqual (std::wstring (L"The Apple //e is running with the slot configuration from its history. Changes take effect when it's power-cycled."),
+                          HardwarePage::MakeRunningCardsNotice (L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipGivesTheSavedAndTheSettingsCard)
+    {
+        MachineCardChange  emptySaved    { "Slot 4", "Empty", "Mockingboard A (sound)" };
+        MachineCardChange  otherCard     { "Slot 4", "Mockingboard A (sound)", "Mockingboard C (sound)" };
+        MachineCardChange  emptySettings { "Slot 4", "Mockingboard A (sound)", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"This slot is empty in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard A (sound)."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will contain Mockingboard C (sound)."),
+                          HardwarePage::MakeRunningCardTip (otherCard, L"Apple //e"));
+        Assert::AreEqual (std::wstring (L"This slot contains Mockingboard A (sound) in the history that loaded with this machine. "
+                                        L"When the Apple //e is power-cycled, this slot will be empty."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //e"));
+    }
+
+    TEST_METHOD (RunningCards_TipUsesPortWordingForAPort)
+    {
+        MachineCardChange  emptySaved    { "Port serial1", "Empty", "ImageWriter II" };
+        MachineCardChange  emptySettings { "Port serial1", "ImageWriter II", "Empty" };
+
+
+
+        Assert::AreEqual (std::wstring (L"Nothing is attached to this port in the history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, ImageWriter II will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySaved, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"ImageWriter II is attached to this port in the history that loaded with this machine. "
+                                        L"When the Apple //c is power-cycled, nothing will be attached to this port."),
+                          HardwarePage::MakeRunningCardTip (emptySettings, L"Apple //c"));
+    }
+
+    //  A machine with a Slots tab lists its slots' running cards there, so
+    //  the page has the infobar and a row for each port only.
+    TEST_METHOD (RunningCards_ShowAnInfobarAndARowForEachPort)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        MachineCardChange   port { "Port serial1", "Empty", "ImageWriter II" };
+
+
+
+        LoadMachine (st, "Apple2e", false);
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" }, port });
+
+        Assert::IsTrue   (page.IsRunningCardsNoticeShown());
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue   (page.GetRunningCardsNotice().GetSeverity() == DxuiInfoBar::Severity::Warning);
+        Assert::AreEqual (std::wstring (L"Port serial1: Empty"), page.GetRunningCardRow (0).GetText());
+        Assert::IsTrue   (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsTrue   (page.GetRunningCardTip (0).IsVisible(), L"an info icon follows the row");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (port, L"Apple //e"), page.GetRunningCardTip (0).GetText());
+        Assert::IsFalse  (page.GetRunningCardRow (1).IsVisible());
+        Assert::IsFalse  (page.GetRunningCardTip (1).IsVisible());
+    }
+
+    //  With only slots changed, the page has the infobar and no rows.
+    TEST_METHOD (RunningCards_SlotsListedOnTheSlotsTab)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2e", false);
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsTrue  (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenOnTheCardsInSettings)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2e");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", {});
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsFalse (page.GetRunningCardRow (0).IsVisible());
+        Assert::IsFalse (page.GetRunningCardTip (0).IsVisible());
+    }
+
+    TEST_METHOD (RunningCards_AreHiddenForAnotherMachine)
+    {
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+
+
+
+        LoadMachine (st, "Apple2c");
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { { "Slot 4", "Empty", "Mockingboard A (sound)" } });
+
+        Assert::IsFalse (page.IsRunningCardsNoticeShown());
+    }
+
+private:
+
+    //  A banked system ROM loads as a //c, which has no Slots tab.
+    static void LoadMachine (SettingsPanelState & st, const std::string & machineId, bool isBanked = true)
+    {
+        JsonValue       v;
+        JsonParseError  e;
+        std::string     text = std::format (R"JSON({{
+            "$cassoMachineVersion": 1,
+            "name": "{}",
+            "cpu": "65C02",
+            "timing": {{ "clockSpeed": 1023000 }},
+            "ram": [ {{ "address": "0x0000", "size": "0xC000" }} ],
+            "systemRom": {{ "address": "0xC000", "file": "x.rom"{} }},
+            "internalDevices": [ {{ "type": "keyboard" }} ]
+        }})JSON", machineId, isBanked ? R"(, "romBankSize": "0x4000")" : "");
+
+
+
+        AssertSucceeded (JsonParser::Parse (text, v, e), L"test fixture JSON must parse");
+        AssertSucceeded (st.LoadFromMachine (machineId, v, v), L"the machine must load");
     }
 };
 

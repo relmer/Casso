@@ -11,6 +11,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/DiskBreakSpecText.h"
 #include "Debugger/Handlers/BasicHandlers.h"
+#include "Core/TextEncoding.h"
 
 
 
@@ -111,24 +112,25 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Breakpoint & entry)
 
 
 
-    info.id        = entry.id;
-    info.kind      = entry.kind;
-    info.address   = entry.first;
-    info.last      = entry.last;
-    info.opcode    = entry.opcode;
-    info.value     = entry.value;
-    info.condition = entry.condition.text;
-    info.enabled   = entry.enabled;
-    info.temporary = entry.temporary;
-    info.stops     = entry.stops;
-    info.hits      = entry.hits;
-    info.symbol    = entry.symbol;
-    info.name      = entry.name;
-    info.log       = entry.log;
-    info.group     = entry.group;
-    info.disk      = entry.disk;
-    info.resolved  = entry.resolved;
-    info.basicName = entry.basicName;
+    info.id            = entry.id;
+    info.kind          = entry.kind;
+    info.address       = entry.first;
+    info.last          = entry.last;
+    info.opcode        = entry.opcode;
+    info.value         = entry.value;
+    info.condition     = entry.condition.text;
+    info.enabled       = entry.enabled;
+    info.temporary     = entry.temporary;
+    info.stops         = entry.stops;
+    info.hits          = entry.hits;
+    info.symbol        = entry.symbol;
+    info.name          = entry.name;
+    info.log           = entry.log;
+    info.group         = entry.group;
+    info.moreAddresses = entry.moreAddresses;
+    info.disk          = entry.disk;
+    info.resolved      = entry.resolved;
+    info.basicName     = entry.basicName;
     return info;
 }
 
@@ -176,7 +178,8 @@ BreakpointInfo BreakpointHandlers::MakeInfo (const Watchpoint & entry)
 //  A condition is written back as BPR with its register first, so `A=41`
 //  becomes `BPR A =41`. An I/O entry has no command of its own and is
 //  written as the memory watchpoint it behaves as. An IF expression follows
-//  the entry's own arguments.
+//  the entry's own arguments. A breakpoint at several addresses is written as
+//  one BP with each address, by address rather than symbol.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -188,12 +191,18 @@ std::string BreakpointHandlers::MakeDefinition (const BreakpointInfo & info)
                                                  : std::format ("{:04X}", info.address);
     size_t                        op             = info.condition.find_first_of ("<>=!");
     std::string                   clause         = info.condition.empty() ? std::string() : " IF " + info.condition;
+    std::string                   places         = range;
 
 
+
+    for (Word address : info.moreAddresses)
+    {
+        places += std::format (" {:04X}", address);
+    }
 
     switch (info.kind)
     {
-    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() ? range : info.symbol) + clause;
+    case BreakpointKind::Address:       return "BP " + (info.symbol.empty() || !info.moreAddresses.empty() ? places : info.symbol) + clause;
     case BreakpointKind::Register:      return "BPR " + info.condition.substr (0, op) + " " + info.condition.substr (op == std::string::npos ? 0 : op);
     case BreakpointKind::Opcode:        return std::format ("BRKOP {:02X}", info.opcode) + clause;
     case BreakpointKind::Brk:           return "BRK ON" + clause;
@@ -311,9 +320,11 @@ std::string BreakpointHandlers::Describe (const BreakpointInfo & info)
 
 void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    Word        last = command.hasA2 ? command.a2 : command.a1;
-    int         id   = 0;
-    Breakpoint  entry;
+    Word               last   = command.hasA2 ? command.a2 : command.a1;
+    int                id     = 0;
+    Breakpoint         entry;
+    std::vector<Word>  places = command.moreAddresses;
+    std::vector<Word>  moreOfPlaces;
 
 
 
@@ -322,10 +333,15 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
         return;
     }
 
+    places.push_back (command.a1);
+    std::ranges::sort (places);
+    places.erase (std::unique (places.begin(), places.end()), places.end());
+    moreOfPlaces.assign (places.begin() + 1, places.end());
+
     for (const Breakpoint & existing : command.isDuplicateAllowed ? std::vector<Breakpoint>() : session.GetBreakpoints().GetAll())
     {
-        if (existing.kind == BreakpointKind::Address && existing.first == command.a1 && existing.last == last &&
-            existing.condition.text == command.expression.text)
+        if (existing.kind == BreakpointKind::Address && existing.first == places.front() && existing.last == (moreOfPlaces.empty() ? last : places.front()) &&
+            existing.condition.text == command.expression.text && existing.moreAddresses == moreOfPlaces)
         {
             reply.SetError (CommandStatus::Error, "breakpoint already set",
                             std::format ("Breakpoint #{} is already set at ${:04X}.", existing.id, command.a1));
@@ -333,8 +349,20 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
         }
     }
 
-    id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
-    session.GetBreakpoints().TrySetSymbol (id, command.symbol);
+    if (command.moreAddresses.empty())
+    {
+        id = session.GetBreakpoints().AddAddress (command.a1, last, command.expression);
+    }
+    else
+    {
+        id = session.GetBreakpoints().AddAddresses (places, command.expression);
+    }
+
+    if (command.moreAddresses.empty())
+    {
+        session.GetBreakpoints().TrySetSymbol (id, command.symbol);
+    }
+
     session.OnStopConditionsChanged();
     session.GetBreakpoints().TryFind (id, entry);
     reply.data = BreakpointSetData { MakeInfo (entry) };
@@ -351,15 +379,26 @@ void BreakpointHandlers::SetAddress (DebugSession & session, const DebugCommand 
 //  BP file:line. The file is the debug file's record of that name, or of that
 //  name without its folders. A line that produced no code moves to the next
 //  one that did, and the reply says so. A line that produced code in more
-//  than one place, a macro body line, gets a breakpoint at each.
+//  than one place, a macro body line or a loop's condition, gets one
+//  breakpoint with each address, listed in ascending order on one line. An
+//  address that a breakpoint with the same condition already stops at is
+//  left out and the reply lists it; a line with every address already set is
+//  an error, as a single address is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugCommand & command, Reply & reply)
 {
-    int                                   line    = (int) command.count;
-    int                                   target  = 0;
+    int                                   line      = (int) command.count;
+    int                                   target    = 0;
+    int                                   id        = 0;
     std::vector<std::pair<Word, Word>>    ranges;
+    std::vector<Word>                     addresses;
+    std::vector<Word>                     fresh;
+    std::string                           places;
+    std::string                           covered;
+    int                                   coverId   = -1;
+    int                                   firstId   = -1;
     MessageData                           message;
 
 
@@ -371,18 +410,92 @@ void BreakpointHandlers::SetSourceLine (DebugSession & session, const DebugComma
 
     for (const std::pair<Word, Word> & range : ranges)
     {
-        int  id = session.GetBreakpoints().AddAddress (range.first, range.first, command.expression);
-
-        message.lines.push_back (std::format ("Breakpoint #{} at ${:04X}, {} line {}.", id, range.first, command.text, target));
+        addresses.push_back (range.first);
     }
+
+    std::ranges::sort (addresses);
+    addresses.erase (std::unique (addresses.begin(), addresses.end()), addresses.end());
+
+    if (!command.isDuplicateAllowed)
+    {
+        for (const Word address : addresses)
+        {
+            coverId = GetCoveringId (session, address, command.expression);
+
+            if (coverId < 0)
+            {
+                fresh.push_back (address);
+                continue;
+            }
+
+            covered += std::format ("{}${:04X} is already set by breakpoint #{}", covered.empty() ? "" : ", ", address, coverId);
+            firstId  = (firstId < 0) ? coverId : firstId;
+        }
+
+        if (fresh.empty())
+        {
+            for (const Word address : addresses)
+            {
+                places += std::format ("${:04X}, ", address);
+            }
+
+            reply.SetError (CommandStatus::Error, "breakpoint already set",
+                            std::format ("Skipped duplicate breakpoint: #{} at {}{} line {}{}.", firstId, places, command.text, target,
+                                         command.expression.IsEmpty() ? std::string() : " if " + command.expression.text));
+            return;
+        }
+
+        addresses = fresh;
+    }
+
+    id = session.GetBreakpoints().AddAddresses (addresses, command.expression);
+
+    for (const Word address : addresses)
+    {
+        places += std::format ("${:04X}, ", address);
+    }
+
+    message.lines.push_back (std::format ("Breakpoint #{} at {}{} line {}{}.", id, places, command.text, target,
+                                          command.expression.IsEmpty() ? std::string() : " if " + command.expression.text));
 
     if (target != line)
     {
-        message.lines.push_back (std::format ("Line {} has no code, so the breakpoint is on line {}.", line, target));
+        message.lines.push_back (GetNoCodeNotice (line, target));
+    }
+
+    if (!covered.empty())
+    {
+        message.lines.push_back (covered + ".");
     }
 
     session.OnStopConditionsChanged();
     reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetCoveringId
+//
+//  The id of an execution breakpoint with this condition that already stops at
+//  the address, or -1.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+int BreakpointHandlers::GetCoveringId (DebugSession & session, Word address, const Expression & condition)
+{
+    for (const Breakpoint & existing : session.GetBreakpoints().GetAll())
+    {
+        if (existing.kind == BreakpointKind::Address && existing.condition.text == condition.text && existing.IsExecutionAt (address))
+        {
+            return existing.id;
+        }
+    }
+
+    return -1;
 }
 
 
@@ -403,6 +516,7 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 {
     std::optional<int>  fileId;
     std::optional<int>  found;
+    std::optional<int>  lineCount;
 
 
 
@@ -412,11 +526,19 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
         return false;
     }
 
-    fileId = FindSourceFile (session.GetFiles().GetDebugFile(), command.text);
+    fileId = FindSourceFile (session.GetFiles().GetDebugFile().files, command.text);
 
     if (!fileId.has_value())
     {
-        reply.SetError (CommandStatus::Error, "no such file", std::format ("The debug file has no source file {}.", command.text));
+        reply.SetError (CommandStatus::Error, "no such file", GetUnknownSourceFileError (command.text, session.GetFiles().GetDebugFilePath()));
+        return false;
+    }
+
+    lineCount = session.GetFiles().TryGetSourceLineCount (*fileId);
+
+    if (lineCount.has_value() && command.count > (uint32_t) *lineCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid line", GetInvalidLineError (command.count, command.text));
         return false;
     }
 
@@ -427,14 +549,79 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 
     if (!found.has_value())
     {
-        reply.SetError (CommandStatus::Error, "no code", std::format ("No line from {} onward in {} has code.", command.count, command.text));
+        reply.SetError (CommandStatus::Error, "no code", GetPastLastCodeError (command.count, command.text));
         return false;
     }
 
     target = *found;
-    ranges = session.GetFiles().GetLineTable().GetRanges (*fileId, target);
+    ranges = session.GetFiles().GetLineTable().GetStatementRanges (*fileId, target);
 
     return !ranges.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetUnknownSourceFileError
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetUnknownSourceFileError (const std::string & file, const std::wstring & debugFilePath)
+{
+    return std::format ("{} has no debug info in {}.", file, TextEncoding::WideToUtf8 (fs::path (debugFilePath).filename().wstring()));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetInvalidLineError
+//
+//  A line beyond the last line of the source file, when the file could be read.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetInvalidLineError (uint32_t line, const std::string & file)
+{
+    return std::format ("Line {} is not a valid line in {}.", line, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetPastLastCodeError
+//
+//  A line in the file, or in a file that could not be read, with no code at or
+//  after it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetPastLastCodeError (uint32_t line, const std::string & file)
+{
+    return std::format ("Line {} is past the last generated code in {}.", line, file);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  BreakpointHandlers::GetNoCodeNotice
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string BreakpointHandlers::GetNoCodeNotice (int line, int target)
+{
+    return std::format ("Line {} has no code, so the breakpoint was set on line {}.", line, target);
 }
 
 
@@ -449,7 +636,7 @@ bool BreakpointHandlers::TryResolveSourceLine (DebugSession & session, const Deb
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::optional<int> BreakpointHandlers::FindSourceFile (const DebugFile & file, const std::string & name)
+std::optional<int> BreakpointHandlers::FindSourceFile (const std::vector<DebugSourceFile> & files, const std::string & name)
 {
     auto  isSame   = [] (const std::string & a, const std::string & b) { return _stricmp (a.c_str(), b.c_str()) == 0; };
     auto  baseName = [] (const std::string & path)
@@ -461,7 +648,7 @@ std::optional<int> BreakpointHandlers::FindSourceFile (const DebugFile & file, c
 
 
 
-    for (const DebugSourceFile & each : file.files)
+    for (const DebugSourceFile & each : files)
     {
         if (isSame (each.name, name))
         {
@@ -469,7 +656,7 @@ std::optional<int> BreakpointHandlers::FindSourceFile (const DebugFile & file, c
         }
     }
 
-    for (const DebugSourceFile & each : file.files)
+    for (const DebugSourceFile & each : files)
     {
         if (isSame (baseName (each.name), baseName (name)))
         {
@@ -598,7 +785,7 @@ bool BreakpointHandlers::TryValidateCondition (
 
 
 
-    if (condition.postfix.empty())
+    if (condition.IsEmpty())
     {
         return true;
     }
@@ -785,10 +972,11 @@ void BreakpointHandlers::Enable (DebugSession & session, const DebugCommand & co
 //
 //  BPEDIT # definition: the definition is parsed as its own line and must be
 //  one of the setting commands. An edit from the debugger window has the
-//  definition as a command, and nothing is parsed. A source line's definition is the address
-//  its line's code starts at, the first where a macro body line has several.
-//  The old entry is removed and the new one takes its id, enabled state and
-//  flags, with its hit count at zero.
+//  definition as a command, and nothing is parsed. A source line's definition
+//  is every address its line's statements start at, in the one breakpoint. A
+//  line with no code moves to the next one with code, and the reply has a
+//  notice saying so. The old entry is removed and the new one takes its id,
+//  enabled state and flags, with its hit count at zero.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -802,6 +990,8 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
     bool                 isWatchpoint = false;
     bool                 isValueKind  = false;
     bool                 isValid      = false;
+    std::vector<Word>    moreAddresses;
+    std::string          notice;
 
 
 
@@ -840,6 +1030,18 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
         parsed.command.a1    = ranges.front().first;
         parsed.command.a2    = ranges.front().first;
         parsed.command.hasA2 = false;
+
+        for (size_t i = 1; i < ranges.size(); i++)
+        {
+            moreAddresses.push_back (ranges[i].first);
+        }
+
+        std::ranges::sort (moreAddresses);
+
+        if (target != (int) parsed.command.count)
+        {
+            notice = GetNoCodeNotice ((int) parsed.command.count, target);
+        }
     }
 
     if (!TryMakeEntry (parsed.command, id, old, breakpoint, watchpoint, isWatchpoint))
@@ -875,8 +1077,15 @@ void BreakpointHandlers::Edit (DebugSession & session, const DebugCommand & comm
     }
     else
     {
+        breakpoint.moreAddresses = moreAddresses;
         session.GetBreakpoints().TryAdopt (breakpoint);
         reply.data = BreakpointSetData { MakeInfo (breakpoint) };
+    }
+
+    if (!notice.empty())
+    {
+        reply.text.push_back (notice);
+        reply.hasNotice = true;
     }
 
     session.OnStopConditionsChanged();

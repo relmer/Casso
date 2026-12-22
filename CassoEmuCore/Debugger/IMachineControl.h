@@ -2,6 +2,8 @@
 
 #include "Pch.h"
 
+#include "SavedStateChoice.h"
+
 
 
 
@@ -44,5 +46,6 @@ public:
     virtual HRESULT  SaveScreenshot (const std::wstring & path, int & width, int & height) = 0;
 
     //  Closes Casso as File > Exit does, after the current reply is sent.
-    virtual void     Exit           () = 0;
+    //  A choice replaces the --saved-state choice for this close.
+    virtual void     Exit           (std::optional<SavedStateChoice> choice) = 0;
 };

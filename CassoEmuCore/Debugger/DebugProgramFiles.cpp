@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/TextEncoding.h"
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/DebugProgramFiles.h"
 #include "Debugger/IDebugTarget.h"
@@ -24,7 +25,177 @@ void DebugProgramFiles::SetDebugFile (DebugFile file, const std::wstring & path,
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Build (m_debugFile);
+    m_sourceTexts.clear();
+    m_codeSegments.clear();
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
     m_filesRevision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::SetSourceTexts
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::SetSourceTexts (const std::map<int, std::vector<std::string>> & sources)
+{
+    m_sourceTexts = sources;
+    m_filesRevision++;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TryGetSourceLineCount
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<int> DebugProgramFiles::TryGetSourceLineCount (int file) const
+{
+    auto  found = m_sourceTexts.find (file);
+
+
+
+    return (found != m_sourceTexts.end()) ? std::optional<int> ((int) found->second.size()) : std::nullopt;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TryGetSourceText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugProgramFiles::TryGetSourceText (int file, int line, std::string & text) const
+{
+    auto  found = m_sourceTexts.find (file);
+
+
+
+    if (found == m_sourceTexts.end() || line < 1 || line > (int) found->second.size())
+    {
+        return false;
+    }
+
+    text = found->second[(size_t) line - 1];
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::SetCodeCheck
+//
+//  The check runs at the next CheckProgram with the PC in a segment.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::SetCodeCheck (std::vector<CodeSegment> segments)
+{
+    m_codeSegments   = std::move (segments);
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::CheckCode
+//
+//  Once, at the first check with the PC in the ELF's code, its executable
+//  segments are compared with memory. On a mismatch the C info is turned off,
+//  CheckProgram marks the file stale so its lines and symbols are hidden, and
+//  a console line reports it. Data segments are not compared, since the
+//  program changes them.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::CheckCode (Word pc)
+{
+    bool         isInCode = false;
+    bool         isMatch  = true;
+    std::string  name;
+
+
+
+    if (m_codeSegments.empty() || m_isCodeChecked)
+    {
+        return;
+    }
+
+    for (const CodeSegment & segment : m_codeSegments)
+    {
+        isInCode = isInCode || (pc >= segment.address && pc - segment.address < segment.bytes.size());
+    }
+
+    if (!isInCode)
+    {
+        return;
+    }
+
+    m_isCodeChecked = true;
+
+    for (const CodeSegment & segment : m_codeSegments)
+    {
+        for (size_t i = 0; i < segment.bytes.size() && isMatch; i++)
+        {
+            Byte  value = 0;
+
+
+
+            isMatch = m_target.TryPeek ((Word) (segment.address + i), value) && value == segment.bytes[i];
+        }
+    }
+
+    if (isMatch)
+    {
+        return;
+    }
+
+    name             = TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring());
+    m_isCodeMismatch = true;
+    m_debugFile.cDebugInfo.reset();
+    m_filesRevision++;
+    m_notices.push_back (std::format ("The program in memory doesn't match {}, so its C debug info is off. Load the ELF that was built with this program.", name));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::TakeNotices
+//
+//  The console lines from the checks since the last call.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<std::string> DebugProgramFiles::TakeNotices()
+{
+    std::vector<std::string>  notices = std::move (m_notices);
+
+
+
+    m_notices.clear();
+    return notices;
 }
 
 
@@ -266,13 +437,15 @@ void DebugProgramFiles::CheckProgram()
 
 
 
+    CheckCode (pc);
+
     if (m_programChecks == nullptr)
     {
         return;
     }
 
     checks                  = *m_programChecks;
-    checks.isDebugFileStale = HasDebugFile() && !ProgramCheck::IsMatch (checks.debugFile, peek, set);
+    checks.isDebugFileStale = HasDebugFile() && (m_isCodeMismatch || !ProgramCheck::IsMatch (checks.debugFile, peek, set));
 
     for (auto it = checks.tables.begin(); it != checks.tables.end(); )
     {
@@ -327,7 +500,7 @@ std::vector<std::string> DebugProgramFiles::GetStaleFileNames() const
         return names;
     }
 
-    if (m_programChecks->isDebugFileStale)
+    if (IsDebugFileStale())
     {
         names.push_back (TextEncoding::WideToUtf8 (fs::path (m_debugFilePath).filename().wstring()));
     }
@@ -375,6 +548,9 @@ void DebugProgramFiles::ClearDebugFile()
     m_debugFileTable.reset();
     m_debugFileData.Clear();
     m_lineTable.Clear();
+    m_codeSegments.clear();
+    m_isCodeChecked  = false;
+    m_isCodeMismatch = false;
     m_filesRevision++;
 }
 
@@ -596,7 +772,7 @@ void DebugProgramFiles::TakeView (DebugSessionView & out) const
     if (out.files == nullptr || out.filesRevision != m_filesRevision)
     {
         out.files         = std::make_shared<const DebugSessionFiles> (DebugSessionFiles { m_debugFile, m_debugFilePath, m_debugFileKey,
-                                                                                           m_debugFileTable, m_lineTable, m_debugFileData });
+                                                                                           m_debugFileTable, m_lineTable, m_debugFileData, m_sourceTexts });
         out.filesRevision = m_filesRevision;
     }
 }
@@ -627,6 +803,27 @@ void DebugProgramFiles::InstallView (const DebugSessionView & view)
         m_debugFileTable = view.files->table;
         m_lineTable      = view.files->lineTable;
         m_debugFileData  = view.files->data;
+        m_sourceTexts    = view.files->sourceTexts;
         m_filesRevision  = view.filesRevision;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::GetSoftStackAddress
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Word> DebugProgramFiles::GetSoftStackAddress() const
+{
+    if (m_debugFile.cDebugInfo == nullptr)
+    {
+        return std::nullopt;
+    }
+
+    return m_debugFile.cDebugInfo->registerMap.GetRc0();
 }

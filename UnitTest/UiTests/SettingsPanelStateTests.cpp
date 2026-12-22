@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Settings/SettingsPanelState.h"
+#include "Ui/Settings/SettingsApplyController.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/HardwarePage.h"
 #include "SettingsRecordingSink.h"
@@ -442,6 +443,85 @@ public:
     }
 
 
+    //  The no-slot clock is on unless the machine's document turns it off, and
+    //  a machine with the //e family's MMU is the one that offers it.
+    TEST_METHOD (NoSlotClock_DefaultsOn_AndIsOfferedOnlyWithAnMmu)
+    {
+        SettingsPanelState  e;
+        SettingsPanelState  plus;
+        SettingsPanelState  three;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded (e.LoadFromMachine     ("Apple2e",    v, v));
+        AssertSucceeded (plus.LoadFromMachine  ("Apple2Plus", v, v));
+        AssertSucceeded (three.LoadFromMachine ("Apple3",     v, v));
+
+        Assert::IsTrue  (e.GetPrefs().noSlotClock);
+        Assert::IsFalse (e.IsDirty());
+        Assert::IsTrue  (e.IsNoSlotClockAvailable());
+        Assert::IsFalse (plus.IsNoSlotClockAvailable());
+        Assert::IsFalse (three.IsNoSlotClockAvailable());
+    }
+
+
+    TEST_METHOD (NoSlotClock_Toggled_IsDirtyAndRequiresReset)
+    {
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        st.SetNoSlotClock (false);
+        Assert::IsTrue (st.IsDirty());
+        Assert::IsTrue (st.RequiresReset(), L"the machine is rebuilt to add or remove the clock");
+
+        st.SetNoSlotClock (true);
+        Assert::IsFalse (st.RequiresReset());
+    }
+
+
+    TEST_METHOD (NoSlotClock_Off_RoundTripsThroughJson)
+    {
+        SettingsPanelState  st;
+        SettingsPanelState  reloaded;
+        JsonValue           v    = ParseOrFail (kFixtureJson);
+        JsonValue           saved;
+        std::string         text;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        st.SetNoSlotClock (false);
+        saved = st.BuildCurrentJson();
+        text  = WriteCompactOrFail (saved);
+
+        Assert::IsTrue (text.find ("\"noSlotClock\":false") != std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+
+        AssertSucceeded (reloaded.LoadFromMachine ("Apple2e", saved, saved));
+        Assert::IsFalse (reloaded.GetPrefs().noSlotClock);
+    }
+
+
+    TEST_METHOD (NoSlotClock_On_WritesNoKey)
+    {
+        SettingsPanelState  st;
+        JsonValue           v = ParseOrFail (kFixtureJson);
+        std::string         text;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", v, v));
+
+        text = WriteCompactOrFail (st.BuildCurrentJson());
+
+        Assert::IsTrue (text.find ("noSlotClock") == std::string::npos, TextEncoding::NarrowToWide (text).c_str());
+    }
+
     TEST_METHOD (FastTapeLoading_DefaultsOnAndRoundTrips)
     {
         SettingsPanelState  st;
@@ -467,6 +547,28 @@ public:
         Assert::IsFalse  (reloaded.tapeAutoStop);
         Assert::AreEqual (0.25f, sink.lastTapeVolume);
         Assert::IsFalse  (sink.lastTapeAutoStop);
+    }
+
+
+    TEST_METHOD (FastFloppyLoading_DefaultsOnAndRoundTrips)
+    {
+        SettingsPanelState  st;
+        JsonValue           v       = ParseOrFail (kFixtureJson);
+        RecordingSink       sink;
+        JsonValue           outJson;
+        SettingsUiPrefs     reloaded;
+
+        st.LoadFromMachine ("X", v, v);
+        Assert::IsTrue (st.GetPrefs().fastFloppyLoading, L"on when the machine has never saved it");
+
+        st.SetFastFloppyLoading (false);
+        Assert::IsTrue (st.IsDirty());
+
+        AssertSucceeded (st.Apply (sink, outJson));
+        Assert::IsFalse (sink.lastFastFloppyLoading, L"Apply hands the setting to the shell");
+
+        AssertSucceeded (SettingsJson::ExtractUiPrefs (outJson, reloaded));
+        Assert::IsFalse (reloaded.fastFloppyLoading, L"and writes it");
     }
 
 
@@ -1426,12 +1528,13 @@ public:
 
     TEST_METHOD (MachineTab_List_Selection_Rebuilds_Downstream_State)
     {
-        SettingsPanelState  st;
-        HardwarePage        page;
-        JsonValue           machineA = ParseOrFail (kFixtureJson);
-        JsonValue           machineB = ParseOrFail (kFixtureJsonWithFlags);
-        RECT                rect     = { 0, 0, 640, 480 };
-        DxuiDpiScaler       scaler;
+        SettingsPanelState               st;
+        std::unique_ptr<HardwarePage>    pageOwner = std::make_unique<HardwarePage>();   // heap: the page overflows the frame (C6262)
+        HardwarePage                   & page      = *pageOwner;
+        JsonValue                        machineA  = ParseOrFail (kFixtureJson);
+        JsonValue                        machineB  = ParseOrFail (kFixtureJsonWithFlags);
+        RECT                             rect      = { 0, 0, 640, 480 };
+        DxuiDpiScaler                    scaler;
         std::vector<std::string> machines = { "machineA", "machineB" };
 
 
@@ -1970,3 +2073,37 @@ public:
 };
 
 
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SettingsOkLabelTests
+//
+//  A card or slot change applied with OK power-cycles the machine, and a
+//  machine type change switches machines; with both, the switch
+//  takes precedence.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+TEST_CLASS (SettingsOkLabelTests)
+{
+public:
+
+    TEST_METHOD (OkSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring (L"OK"),                  SettingsApplyController::GetOkLabel (false, false));
+        Assert::AreEqual (std::wstring (L"OK (power cycle)"),    SettingsApplyController::GetOkLabel (false, true));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  false));
+        Assert::AreEqual (std::wstring (L"OK (switch machine)"), SettingsApplyController::GetOkLabel (true,  true));
+    }
+
+
+    TEST_METHOD (ThePendingNoticeSaysWhatHappens)
+    {
+        Assert::AreEqual (std::wstring(),                                                 SettingsApplyController::GetPendingNotice (false, false, L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to power cycle the machine."), SettingsApplyController::GetPendingNotice (false, true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch to the Apple //c."), SettingsApplyController::GetPendingNotice (true,  true,  L"Apple //c"));
+        Assert::AreEqual (std::wstring (L"Pending. Press OK to switch machines."),         SettingsApplyController::GetPendingNotice (true,  false, std::wstring()));
+    }
+};

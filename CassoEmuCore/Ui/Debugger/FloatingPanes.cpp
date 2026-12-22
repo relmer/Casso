@@ -380,7 +380,10 @@ void FloatingPanes::Sync()
     for (const auto & entry : m_windows)
     {
         const std::vector<std::wstring> &  panes = m_windowPanes[entry.first];
-        bool                               shown = visible && std::ranges::any_of (panes, [this] (const std::wstring & pane) { return m_host.IsPaneShown (pane); });
+        bool                               shown = visible && std::ranges::any_of (panes, [this] (const std::wstring & pane)
+        {
+            return m_host.IsPaneShown (pane) && (!m_onlyShown.has_value() || std::ranges::find (*m_onlyShown, pane) != m_onlyShown->end());
+        });
 
         if ((IsWindowVisible (entry.second->GetHwnd()) != FALSE) != shown)
         {
@@ -781,6 +784,26 @@ void FloatingPanes::DockBackWindow (const std::wstring & window)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FloatingPanes::TryGetScreenRect
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FloatingPanes::TryGetScreenRect (const std::wstring & pane, RECT & rect) const
+{
+    DxuiDockedWindow  * window = Find (pane);
+
+
+
+    return window != nullptr && window->GetHwnd() != nullptr && IsWindowVisible (window->GetHwnd()) != FALSE &&
+           GetWindowRect (window->GetHwnd(), &rect) != FALSE;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FloatingPanes::Show
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1153,6 +1176,48 @@ std::wstring IFloatingPanesHost::GetMonitorKey (const RECT & rectPx) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  FloatingPanes::GetDefaultRect
+//
+//  A floating window with no saved place opens over the middle of the
+//  debugger window, in proportion to it: the owner's arrangement of
+//  2026-12-18 for the profiler.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT FloatingPanes::GetDefaultRect() const
+{
+    constexpr double  kLeft   = 0.148;
+    constexpr double  kTop    = 0.236;
+    constexpr double  kWidth  = 0.693;
+    constexpr double  kHeight = 0.529;
+    RECT              owner   = {};
+    RECT              rect    = {};
+    LONG              width   = 0;
+    LONG              height  = 0;
+
+
+
+    if (m_host.GetFloatOwner() == nullptr || !GetWindowRect (m_host.GetFloatOwner(), &owner))
+    {
+        return rect;
+    }
+
+    width       = owner.right  - owner.left;
+    height      = owner.bottom - owner.top;
+    rect.left   = owner.left + (LONG) (width  * kLeft);
+    rect.top    = owner.top  + (LONG) (height * kTop);
+    rect.right  = rect.left  + (LONG) (width  * kWidth);
+    rect.bottom = rect.top   + (LONG) (height * kHeight);
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  FloatingPanes::Float
 //
 //  A window for a floating window the layout has, at the place it has for
@@ -1183,6 +1248,12 @@ void FloatingPanes::Float (const std::wstring & key)
     for (const DxuiPaneLayout::Floating & floating : site.GetPaneLayout().GetFloating())
     {
         rect = (floating.window == key) ? floating.rectDip : rect;
+    }
+
+    //  A window the default layout floats has no saved place yet.
+    if (rect.right <= rect.left || rect.bottom <= rect.top)
+    {
+        rect = GetDefaultRect();
     }
 
     params.title            = m_host.GetPaneTitle (pane);
@@ -1263,6 +1334,8 @@ void FloatingPanes::Float (const std::wstring & key)
 
         m_host.ShowDockToMenu (p, clientPx);
     });
+    window->GetSite().SetOnTitleExtra ([this] (const std::wstring & p) { m_host.PressTitleKey (p); },
+                                       [this] (const std::wstring & p, bool focused) { m_host.FocusTitleKey (p, focused); });
     window->GetSite().SetOnClosePane ([this] (const std::wstring & p) { m_host.ClosePane (p); },
                                       [this] (const std::wstring & p) { return m_host.CanClosePane (p); });
     window->GetSite().SetOnTearOff   ([this, key] (const std::wstring & p, POINT windowPx) { TearOut (key, p, windowPx); });
@@ -1277,6 +1350,7 @@ void FloatingPanes::Float (const std::wstring & key)
         DropCarriedTab (key);
         SetFade (key, false);
         m_host.GetFloatDockSite()->CancelDrag();
+        EndDropWindow();
         HideDragMarks();
         m_host.Repaint();
 
@@ -1396,6 +1470,8 @@ void FloatingPanes::Dock (const std::wstring & key)
 
         m_host.OnFloatDocked (pane, window.get());
     }
+
+    m_docked.push_back (std::move (window));
 }
 
 
@@ -1513,9 +1589,9 @@ bool FloatingPanes::RouteCommand (const std::wstring & pane, int commandId)
 //
 //  While a floating window is moved by its title bar, draw the debugger
 //  window's drop zones under the cursor, and dock the pane on the zone where
-//  it is released. Where another floating window covers the debugger
-//  window, the pointer is not over the docked panes beneath it, so the drag
-//  targets nothing there, as it does off the site.
+//  it is released. Over another floating window the drag targets that
+//  window's tabs instead: its guide's center and its tab strip, and a drop
+//  there makes the dragged panes tabs in it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1527,12 +1603,13 @@ void FloatingPanes::OnDrag (const std::wstring & window, POINT screenPx, bool en
     RECT                  area   = site.GetBounds();
     bool                  inside = false;
     DxuiMouseEvent        ev;
+    std::wstring          target = FindWindowUnder (window, screenPx);
 
 
 
     ScreenToClient (m_host.GetFloatOwner(), &client);
 
-    if (IsOverAnotherWindow (window, screenPx))
+    if (!target.empty())
     {
         client = s_kOffSite;
     }
@@ -1542,6 +1619,8 @@ void FloatingPanes::OnDrag (const std::wstring & window, POINT screenPx, bool en
         DropCarriedTab (pane);
         SetFade        (pane, false);
     }
+
+    TrackDropWindow (window, target, screenPx);
 
     inside = client.x >= area.left && client.x < area.right && client.y >= area.top && client.y < area.bottom;
 
@@ -1556,11 +1635,24 @@ void FloatingPanes::OnDrag (const std::wstring & window, POINT screenPx, bool en
         ev.kind        = DxuiMouseEventKind::Move;
         ev.positionDip = client;
         (void) site.OnMouse (ev);
-        SetFade (pane, site.GetStripTargetGroup() >= 0);
+        SetFade (pane, site.GetStripTargetGroup() >= 0 || (!m_dropWindow.empty() && FindSite (m_dropWindow)->GetStripTargetGroup() >= 0));
         ShowDragMarks();
         m_host.Repaint();
         return;
     }
+
+    if (!m_dropWindow.empty() && DropIntoWindow (window))
+    {
+        site.CancelDrag();
+        EndDropWindow();
+        HideDragMarks();
+        MarkSyncNeeded();
+        m_host.SaveLayout();
+        m_host.Repaint();
+        return;
+    }
+
+    EndDropWindow();
 
     if (!site.IsDragging())
     {
@@ -1662,23 +1754,43 @@ void FloatingPanes::ActivateIfFloating (const std::wstring & window)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  FloatingPanes::IsOverAnotherWindow
+//  FloatingPanes::FindWindowUnder
 //
-//  Whether a floating window other than the one dragged is under a screen
-//  point. Floating windows are owned by the debugger window, so each is
-//  above it.
+//  The topmost floating window other than the one dragged under a screen
+//  point, or empty. Floating windows are owned by the debugger window, so
+//  each is above it. A window whose panes are docked is hidden and kept for
+//  reuse, and isn't counted. A window made without an HWND, as a test makes
+//  one, is under the point when its rect holds it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool FloatingPanes::IsOverAnotherWindow (const std::wstring & window, POINT screenPx) const
+std::wstring FloatingPanes::FindWindowUnder (const std::wstring & window, POINT screenPx) const
 {
     RECT  rect = {};
 
 
 
+    for (HWND hwnd = GetTopWindow (nullptr); hwnd != nullptr; hwnd = GetWindow (hwnd, GW_HWNDNEXT))
+    {
+        for (const auto & [key, each] : m_windows)
+        {
+            if (key == window || each == nullptr || each->GetHwnd() != hwnd || !IsWindowVisible (hwnd))
+            {
+                continue;
+            }
+
+            rect = each->GetScreenRect();
+
+            if (PtInRect (&rect, screenPx))
+            {
+                return key;
+            }
+        }
+    }
+
     for (const auto & [key, each] : m_windows)
     {
-        if (key == window || each == nullptr)
+        if (key == window || each == nullptr || each->GetHwnd() != nullptr)
         {
             continue;
         }
@@ -1687,11 +1799,132 @@ bool FloatingPanes::IsOverAnotherWindow (const std::wstring & window, POINT scre
 
         if (PtInRect (&rect, screenPx))
         {
-            return true;
+            return key;
         }
     }
 
-    return false;
+    return std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloatingPanes::TrackDropWindow
+//
+//  The drag over floating window `target`, or over none when it is empty:
+//  that window's site runs a drag of tab drops alone, for its guide and its
+//  tab strip, and the window left behind ends its own.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FloatingPanes::TrackDropWindow (const std::wstring & window, const std::wstring & target, POINT screenPx)
+{
+    DxuiDockSite    * site   = nullptr;
+    POINT             client = screenPx;
+    DxuiMouseEvent    ev;
+
+
+
+    if (target != m_dropWindow)
+    {
+        EndDropWindow();
+    }
+
+    if (target.empty() || !m_windows.contains (target))
+    {
+        return;
+    }
+
+    site = &m_windows.at (target)->GetSite();
+
+    if (!site->IsDragging())
+    {
+        site->SetDragMarksDrawnElsewhere (true);
+        site->SetDragTabsOnly            (true);
+        site->BeginGroupDrag             (m_windowPanes[window], GetActivePane (window));
+    }
+
+    m_dropWindow = target;
+
+    if (m_windows.at (target)->GetHwnd() != nullptr)
+    {
+        ScreenToClient (m_windows.at (target)->GetHwnd(), &client);
+    }
+    else
+    {
+        client.x -= m_windows.at (target)->GetScreenRect().left;
+        client.y -= m_windows.at (target)->GetScreenRect().top;
+    }
+
+    ev.kind        = DxuiMouseEventKind::Move;
+    ev.positionDip = client;
+    (void) site->OnMouse (ev);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloatingPanes::EndDropWindow
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FloatingPanes::EndDropWindow()
+{
+    DxuiDockSite  * site = m_windows.contains (m_dropWindow) ? &m_windows.at (m_dropWindow)->GetSite() : nullptr;
+
+
+
+    if (site != nullptr)
+    {
+        site->CancelDrag();
+        site->SetDragTabsOnly            (false);
+        site->SetDragMarksDrawnElsewhere (false);
+        m_windows.at (m_dropWindow)->Invalidate();
+    }
+
+    m_dropWindow.clear();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FloatingPanes::DropIntoWindow
+//
+//  The dragged window's panes become tabs of the window under the drop: at
+//  the strip's gap over its tabs, or last on its guide's center. False when
+//  the drop is on neither.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool FloatingPanes::DropIntoWindow (const std::wstring & window)
+{
+    DxuiDockSite              & site   = m_windows.at (m_dropWindow)->GetSite();
+    const DxuiDockDropZone    * zone   = site.GetHoveredZone();
+    DxuiPaneLayout            & layout = m_host.GetFloatDockSite()->EditPaneLayout();
+    std::wstring                into   = layout.GetFloatingWindow (GetActivePane (m_dropWindow));
+    size_t                      index  = SIZE_MAX;
+
+
+
+    if (site.GetStripTargetGroup() >= 0)
+    {
+        index = (size_t) std::max (site.GetStripTargetIndex(), 0);
+    }
+    else if (zone == nullptr || zone->kind != DxuiDockDropZone::Kind::Tab)
+    {
+        return false;
+    }
+
+    return layout.FloatInto (m_windowPanes[window], into, index, GetActivePane (window));
 }
 
 
@@ -1721,6 +1954,19 @@ void FloatingPanes::ShowDragMarks()
     BAIL_OUT_IF (m_host.GetTheme() == nullptr, S_OK);
 
     site.SetDragMarksDrawnElsewhere (true);
+
+    if (!m_dropWindow.empty() && m_windows.contains (m_dropWindow))
+    {
+        DxuiDockedWindow  & target = *m_windows.at (m_dropWindow);
+
+        GetClientRect  (target.GetHwnd(), &client);
+        ClientToScreen (target.GetHwnd(), &origin);
+        OffsetRect     (&client, origin.x, origin.y);
+
+        hr = m_dragOverlay.Show (owner, client, target.GetSite().GetDragMarks (*m_host.GetTheme()));
+        CHRA (hr);
+        BAIL_OUT_IF (true, S_OK);
+    }
 
     GetClientRect  (owner, &client);
     ClientToScreen (owner, &origin);

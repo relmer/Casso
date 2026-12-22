@@ -375,6 +375,27 @@ public:
     }
 
 
+    //  A menu opened for display only ends that way when it closes, so the
+    //  user's next open takes the pointer.
+    TEST_METHOD (OpenForDisplay_EndsAtTheClose)
+    {
+        DxuiMenuBar  bar;
+
+
+        bar.SetItems (MakeTestItems());
+        bar.OpenForDisplay (1);
+
+        Assert::IsTrue  (bar.IsOpen());
+        Assert::IsTrue  (bar.IsOpenForDisplay());
+
+        bar.Close();
+        bar.Open (1, false);
+
+        Assert::IsTrue  (bar.IsOpen());
+        Assert::IsFalse (bar.IsOpenForDisplay());
+    }
+
+
     TEST_METHOD (Enter_DispatchesHighlightedRowAndCloses)
     {
         DxuiMenuBar                   bar;

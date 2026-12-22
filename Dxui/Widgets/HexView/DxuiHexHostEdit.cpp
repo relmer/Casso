@@ -185,7 +185,7 @@ bool DxuiHexHostEdit::PickEditStyle (const EditColors & colors, const EditByteSt
 
 uint32_t DxuiHexHostEdit::GetChangedInk (uint32_t background)
 {
-    constexpr uint32_t  kDarkChanged  = 0xFFFF6B68;
+    constexpr uint32_t  kDarkChanged  = 0xFFFF9F9D;
     constexpr uint32_t  kLightChanged = 0xFFD00000;
     constexpr uint32_t  kBlack        = 0xFF000000;
     constexpr float     kRowShade     = 0.15f;

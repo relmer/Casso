@@ -114,6 +114,10 @@ public:
     virtual std::optional<int>           GetViewMenuRank  (const DebuggerViewSnapshot * snapshot) const { (void) snapshot; return DebuggerLayout::GetViewMenuRank (GetId()); }
     virtual std::wstring                 GetViewMenuGroup () const { return DebuggerLayout::GetViewMenuGroup (GetId()); }
 
+    //  The section of its cascade the row is in. A separator divides rows of
+    //  different sections; none divides rows with no section.
+    virtual std::optional<int>           GetViewMenuSection () const { return std::nullopt; }
+
     //  The boxes the pane lays over its cells, which stay the window's last
     //  children so they paint over the dock.
     virtual std::vector<IDxuiControl *>  GetOverlays    () const { return {}; }

@@ -4,6 +4,7 @@
 
 class DebuggerPaneFrame;
 class KeyHintLine;
+class TraceFindView;
 class TracePane;
 
 
@@ -30,6 +31,7 @@ public:
 
     //  HISTORY SAVE to a file the user picks.
     void                             Save              ();
+    bool                             IsSaveEnabled     () const;
 
     const std::wstring             & GetId             () const override;
     std::wstring                     GetTitle          () const override { return L"Trace"; }
@@ -40,7 +42,7 @@ public:
     IDxuiControl                   * GetContent        () const override;
     std::vector<IDxuiControl *>      GetControls       () const override;
     std::vector<DxuiListView *>      GetLists          () const override { return { m_list }; }
-    IDxuiFindTarget                * GetFindView       () const override { return m_list; }
+    IDxuiFindTarget                * GetFindView       () const override;
     DebuggerPaneFrame              * GetFindFrame      () const override { return m_frame.get(); }
     bool                             HasTextLists      () const override { return false; }   // monospace, as the disassembly is
     void                             Apply             (const DebuggerViewSnapshot & snapshot) override;
@@ -64,8 +66,10 @@ private:
     IPaneCommands                       & m_paneCommands;
     const LatestSnapshot                & m_latest;
     const DebuggerPaneLook              & m_look;
+    std::filesystem::path                 m_traceFolder;   // the folder of the last trace saved
     DxuiListView                        * m_list         = nullptr;
     KeyHintLine                         * m_hint         = nullptr;
     std::unique_ptr<TracePane>            m_model;
     std::unique_ptr<DebuggerPaneFrame>    m_frame;
+    std::unique_ptr<TraceFindView>        m_findView;
 };

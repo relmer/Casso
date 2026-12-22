@@ -37,7 +37,9 @@ public:
     //  pointer to offer.
     static bool  HasItems  (const DebugProject & project);
 
-    void         Offer     (const DebugProject & old, const std::string & intoLabel);
+    //  Offers the old project's items that the open project's lines don't
+    //  have; nothing when it has all of them.
+    void         Offer     (const DebugProject & old, const std::string & intoLabel, const std::vector<std::string> & openLines);
     bool         HasOffer  ();
     void         OnConfirm ();
 

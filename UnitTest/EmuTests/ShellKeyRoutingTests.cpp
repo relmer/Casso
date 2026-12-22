@@ -110,6 +110,23 @@ public:
     }
 
 
+    TEST_METHOD (AnOpenContextMenuClaimsEveryKeyAheadOfTheChrome)
+    {
+        ShellKeyRouting::State  state = MakeIdle();
+
+
+        state.isContextMenuOpen   = true;
+
+        Assert::IsTrue (ShellKeyOwner::ContextMenu == ShellKeyRouting::GetKeyOwner (state, VK_ESCAPE));
+        Assert::IsTrue (ShellKeyOwner::ContextMenu == ShellKeyRouting::GetKeyOwner (state, kLetterVk));
+
+        state.toolbarOwnsKeyboard = true;
+        state.isChromeFocused     = true;
+
+        Assert::IsTrue (ShellKeyOwner::ContextMenu == ShellKeyRouting::GetKeyOwner (state, VK_ESCAPE));
+    }
+
+
     //  Precedence. These pin the ORDER of the pre-checks, which is otherwise
     //  recorded nowhere and is easy to reorder without noticing.
     TEST_METHOD (PaddleEscapeBeatsThePickerAndTheRing)
@@ -190,7 +207,7 @@ public:
 
         for (InputMappingMode mode : kModes)
         {
-            for (int bits = 0; bits < 8; bits++)
+            for (int bits = 0; bits < 16; bits++)
             {
                 for (WPARAM vk : kVks)
                 {
@@ -202,6 +219,7 @@ public:
                     state.toolbarOwnsKeyboard = (bits & 1) != 0;
                     state.isChromeFocused     = (bits & 2) != 0;
                     state.isMenuOpen          = (bits & 4) != 0;
+                    state.isContextMenuOpen   = (bits & 8) != 0;
 
                     owner = ShellKeyRouting::GetKeyOwner (state, vk);
                     visited++;
@@ -221,7 +239,7 @@ public:
 
         // A sweep over an empty set passes while checking nothing, and so does
         // one where no combination ever claimed.
-        Assert::AreEqual (192, visited);
+        Assert::AreEqual (384, visited);
         Assert::IsTrue (claimed > 0);
     }
 };

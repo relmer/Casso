@@ -340,6 +340,56 @@ void DxuiDockSite::ArrangeSlid()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiDockSite::GetPaneOfGroup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DxuiDockSite::GetPaneOfGroup (const IDxuiControl * control) const
+{
+    if (control == &m_groups.GetSlid())
+    {
+        return GetPaneOf (m_groups.GetSlid().GetActiveContent());
+    }
+
+    for (const std::unique_ptr<DxuiTabGroup> & group : m_groups.GetAll())
+    {
+        if (group.get() == control)
+        {
+            return GetPaneOf (group->GetActiveContent());
+        }
+    }
+
+    return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiDockSite::SetChromeStops
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiDockSite::SetChromeStops (bool on)
+{
+    m_chromeStops = on;
+
+    m_groups.GetSlid().SetKeyboardStops (on);
+
+    for (const std::unique_ptr<DxuiTabGroup> & group : m_groups.GetAll())
+    {
+        group->SetKeyboardStops (on);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiDockSite::WireGroup
 //
 //  A group's handlers find their pane when they run, since the site refills
@@ -350,6 +400,8 @@ void DxuiDockSite::ArrangeSlid()
 
 void DxuiDockSite::WireGroup (DxuiTabGroup * group)
 {
+    group->SetKeyboardStops (m_chromeStops);
+
     group->SetOnActivated ([this, group] (int index)
     {
         if (!m_arranging && m_layout.Activate (GetPaneOf (group->GetContent (index))))
@@ -445,6 +497,11 @@ void DxuiDockSite::WireGroup (DxuiTabGroup * group)
         OnTitleButton (button, GetPaneOf (group->GetContent (index)), pointDip);
     });
 
+    group->SetOnTitleExtraFocus (m_onTitleExtraFocus ? std::function<void (int, bool)> ([this, group] (int index, bool focused)
+    {
+        m_onTitleExtraFocus (GetPaneOf (group->GetContent (index)), focused);
+    }) : nullptr);
+
     group->SetOnCloseTab (m_onClosePane ? DxuiTabGroup::CloseTabFn ([this, group] (int index)
     {
         OnTitleButton (DxuiTabGroup::TitleButton::Close, GetPaneOf (group->GetContent (index)), POINT {});
@@ -519,6 +576,14 @@ void DxuiDockSite::OnTitleButton (DxuiTabGroup::TitleButton button, const std::w
         if (m_onClosePane && (!m_canClosePane || m_canClosePane (pane)))
         {
             m_onClosePane (pane);
+        }
+
+        break;
+
+    case DxuiTabGroup::TitleButton::Extra:
+        if (m_onTitleExtra)
+        {
+            m_onTitleExtra (pane);
         }
 
         break;

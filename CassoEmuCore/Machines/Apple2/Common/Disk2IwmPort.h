@@ -52,6 +52,9 @@ public:
     Iwm        & GetIwm ()       { return m_iwm; }
     const Iwm  & GetIwm () const { return m_iwm; }
 
+    void      SetDriveLag (bool isOn)  { m_buses[0].SetDriveLag (isOn); m_buses[1].SetDriveLag (isOn); }
+    uint32_t  GetCellNs   () const     { return m_buses[0].GetCellNs(); }
+
 private:
     uint64_t  GetNow        ();
     void      SyncMotor     ();

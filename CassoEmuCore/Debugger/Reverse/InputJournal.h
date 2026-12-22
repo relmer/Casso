@@ -45,6 +45,8 @@ enum class InputKind : uint8_t
     HostState,
     StateLoad,
     NetworkCall,
+    ClockRead,
+    HardDiskAttach,
 };
 
 // Saved history stores a kind by its value, so a new kind goes last, and
@@ -89,8 +91,8 @@ enum class InputLine : uint16_t
 //  One journaled input: the position and cycle at which the CPU thread
 //  applied it, what it was, and its arguments. Only a disk mount carries text
 //  (the image path), so the payload is empty on nearly every record. Data
-//  holds what does not fit a byte: both mouse deltas, a mouse target, or a
-//  Joyport jack's switches.
+//  holds what does not fit a byte: both mouse deltas, a mouse target, a
+//  Joyport jack's switches, or the host time a no-slot clock read.
 //
 //  An observed record was made by a device during the instruction at its
 //  position; any other was applied at the boundary before that instruction.

@@ -98,6 +98,24 @@ bool ShellHistory::IsRecording() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellHistory::HasHistory
+//
+//  UI thread: whether history is being recorded and has a beginning, which
+//  the CPU thread sets once the first keyframe is taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellHistory::HasHistory()
+{
+    return IsRecording() && m_thumbnails.GetPlayhead().HasBegun();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellHistory::IsBehindLive
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -317,6 +335,17 @@ void ShellHistory::StartRecording()
 
     controller = m_reverseHost->IsRecording() ? &m_reverseHost->GetController() : nullptr;
 
+    //  Without a debugger, the calls go to a record here from the start of
+    //  history, so a debugger opened later starts with them.
+    if (controller != nullptr && m_context.GetDebugController() == nullptr)
+    {
+        m_liveCalls.Start (*controller);
+    }
+    else
+    {
+        m_liveCalls.Drop();
+    }
+
     //  A history begun again: the timelines' pictures were of the old one,
     //  and the next are drawn on a machine built as this one is, as are the
     //  heat map's rebuilds and its look-ups of last accesses, and the call
@@ -377,10 +406,13 @@ void ShellHistory::StartRecording()
 
 void ShellHistory::StopRecording()
 {
+    m_liveCalls.Drop();
     m_eventLogs.Stop();
 
     m_thumbnails.Attach (nullptr);
     m_barThumbnails.Attach (nullptr);
+    m_thumbnails.GetPlayhead().SetRecording (false);
+    m_barThumbnails.GetPlayhead().SetRecording (false);
 
     if (m_reverseHost != nullptr)
     {
@@ -729,7 +761,7 @@ void ShellHistory::RunCommand (
         m_context.AddConsoleLines ({ GetLandingText (result.outcome) });
     }
 
-    NoteLanded (result);
+    NoteLanded (command, result);
 
     m_host.DrawFrame();
 
@@ -821,11 +853,14 @@ void ShellHistory::NoteMoved (ReverseCommand command)
 //  ShellHistory::NoteLanded
 //
 //  Reported the way a step's stop is, with the outcome in the stop's
-//  history, and the views built again.
+//  history, and the views built again. A reverse run that lands on a
+//  breakpoint was stopped by it, and is reported as a run forward to it is.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void ShellHistory::NoteLanded (const ReverseResult & result)
+void ShellHistory::NoteLanded (
+    ReverseCommand         command,
+    const ReverseResult  & result)
 {
     EmuCpu     * cpu = m_machine.GetCpu();
     StopEvent    stop;
@@ -842,13 +877,29 @@ void ShellHistory::NoteLanded (const ReverseResult & result)
     stop.registers = cpu->GetCpu6502()->GetRegisters();
     stop.history   = result.outcome;
 
+    if (command == ReverseCommand::ReverseContinue && m_context.GetDebugSession() != nullptr)
+    {
+        for (const Breakpoint & bp : m_context.GetDebugSession()->GetBreakpoints().GetAll())
+        {
+            if (bp.enabled && bp.stops && bp.kind == BreakpointKind::Address && bp.IsExecutionAt (stop.pc))
+            {
+                stop.reason       = StopReason::Breakpoint;
+                stop.breakpointId = bp.id;
+                break;
+            }
+        }
+    }
+
     if (result.outcome == ReverseOutcome::NoCaller)
     {
         m_context.AddConsoleLines ({ s_kNoCallerText });
     }
 
+    //  A notice of the last run forward, such as a step out's, is for that
+    //  run only.
     if (m_context.GetDebugSession() != nullptr)
     {
+        m_context.GetDebugSession()->ClearRunNotice();
         m_context.GetDebugSession()->OnStopped (stop);
     }
 
@@ -1170,7 +1221,7 @@ void ShellHistory::FinishRewind()
     //  rewind is the drag's release, after which the heat map is rebuilt.
     NoteMoving();
     NoteMoved  (ReverseCommand::Seek);
-    NoteLanded (result);
+    NoteLanded (ReverseCommand::Seek, result);
 }
 
 
@@ -1397,6 +1448,9 @@ bool ShellHistory::TryPublishPlayhead()
 
 
 
+    m_thumbnails.GetPlayhead().SetRecording    (IsRecording());
+    m_barThumbnails.GetPlayhead().SetRecording (IsRecording());
+
     if (!IsRecording() || cpu == nullptr)
     {
         return false;
@@ -1441,13 +1495,13 @@ bool ShellHistory::TryPublishPlayhead()
 
 void ShellHistory::PublishMarks()
 {
-    ReverseController         & controller  = m_reverseHost->GetController();
-    EmuCpu                    * cpu         = m_machine.GetCpu();
-    bool                        isBehind    = m_reverseHost->IsBehindLive();
-    uint64_t                    endPosition = isBehind ? controller.GetSeeker().GetLiveEndPosition() : m_machine.GetRunner().GetPosition();
-    uint64_t                    endCycle    = isBehind ? controller.GetSeeker().GetLiveEndCycle()    : cpu->GetHistoryCycles();
-    std::vector<HistoryMark>    marks;
-    std::vector<KeyframeBranch> branches;
+    ReverseController               & controller  = m_reverseHost->GetController();
+    EmuCpu                          * cpu         = m_machine.GetCpu();
+    bool                              isBehind    = m_reverseHost->IsBehindLive();
+    uint64_t                          endPosition = isBehind ? controller.GetSeeker().GetLiveEndPosition() : m_machine.GetRunner().GetPosition();
+    uint64_t                          endCycle    = isBehind ? controller.GetSeeker().GetLiveEndCycle()    : cpu->GetHistoryCycles();
+    std::vector<HistoryTimelineMark>  marks;
+    std::vector<KeyframeBranch>       branches;
 
 
 
@@ -1580,8 +1634,9 @@ void ShellHistory::SyncHeat (bool isAttached)
 
 void ShellHistory::ServiceCalls()
 {
-    ReverseController  * controller = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
-    bool                 isLinked   = controller != nullptr;
+    ReverseController  * controller  = (m_reverseHost != nullptr) ? &m_reverseHost->GetController() : nullptr;
+    bool                 isLinked    = controller != nullptr;
+    bool                 isRecording = false;
 
 
 
@@ -1589,6 +1644,11 @@ void ShellHistory::ServiceCalls()
     {
         return;
     }
+
+    //  The debugger's call record goes on while its window is closed as long
+    //  as history is on, so its copies at keyframes go on too.
+    isRecording = m_context.GetDebugController()->IsOpen() || (m_reverseHost != nullptr && m_reverseHost->IsRecording());
+    m_context.GetDebugController()->GetSession().GetCallRecords().SetRecording (isRecording);
 
     m_context.GetDebugController()->GetCallHistory().Attach (controller, isLinked ? &m_callReplayer : nullptr);
     m_context.GetDebugController()->GetCallHistory().Service();

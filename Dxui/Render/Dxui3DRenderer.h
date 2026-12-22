@@ -279,6 +279,27 @@ public:
     HRESULT  BeginShadowPass (int slot, UINT texels);
     void     EndShadowPass   ();
 
+    // Screen-space ambient occlusion. Between Begin and End, every draw that
+    // tests and writes depth writes ONLY depth, into a buffer the size of
+    // the target the scene is drawn into, with the caller's mvp and
+    // viewport; every other draw is skipped. Submit the opaque bodies with
+    // the same matrices and viewport the color pass uses, so the pixels line
+    // up. End computes the occlusion from that depth and blurs it, using
+    // `proj`, the camera projection the scene's viewProj ends in, and its
+    // inverse.
+    //
+    // SetOcclusionEnabled turns on reading it for later draws: their ambient
+    // light is scaled by the occlusion at their pixel. Turn it off before
+    // drawing into any other target.
+    HRESULT  BeginOcclusionPass  (int width, int height);
+    HRESULT  EndOcclusionPass    (const float proj[16], const float invProj[16]);
+    void     SetOcclusionEnabled (bool enabled) { m_occlusionOn = enabled; }
+
+    // The occlusion's sampling radius in the scene's units (mm), and the
+    // exponent that deepens it.
+    static constexpr float  kOcclusionRadius   = 8.0f;
+    static constexpr float  kOcclusionStrength = 1.5f;
+
     // Capture of the environment a mirror finish reflects: six square faces
     // of one cube map, in D3D's order (+X, -X, +Y, -Y, +Z, -Z). Between Begin
     // and End every draw lands in that face, depth-tested against the cube's
@@ -366,11 +387,36 @@ private:
                         bool                       useDepth,
                         ID3D11DepthStencilState  * depthState);
 
-    HRESULT  CreateShaders      ();
+    HRESULT  CreateShaders       ();
     HRESULT  CreatePipelineState ();
-    HRESULT  EnsureVertexBuffer (size_t requiredVerts);
-    HRESULT  EnsureShadowMap    (int slot, UINT texels);
-    void     IssueShadowDraw    (ID3D11Buffer * vertexBuffer, size_t vertexCount);
+    HRESULT  EnsureVertexBuffer  (size_t requiredVerts);
+    HRESULT  EnsureShadowMap     (int slot, UINT texels);
+    void     IssueShadowDraw     (ID3D11Buffer * vertexBuffer, size_t vertexCount);
+    HRESULT  EnsureOcclusion     (int width, int height);
+    void     IssueOcclusionDraw  (ID3D11Buffer * vertexBuffer, size_t vertexCount, const D3D11_VIEWPORT & viewportPx);
+
+    // The occlusion pre-pass's depth, the raw occlusion, and the blurred
+    // result the scene shader reads.
+    ComPtr<ID3D11Texture2D>           m_occDepthTex;
+    ComPtr<ID3D11DepthStencilView>    m_occDsv;
+    ComPtr<ID3D11ShaderResourceView>  m_occDepthSrv;
+    ComPtr<ID3D11Texture2D>           m_occRawTex;
+    ComPtr<ID3D11RenderTargetView>    m_occRawRtv;
+    ComPtr<ID3D11ShaderResourceView>  m_occRawSrv;
+    ComPtr<ID3D11Texture2D>           m_occTex;
+    ComPtr<ID3D11RenderTargetView>    m_occRtv;
+    ComPtr<ID3D11ShaderResourceView>  m_occSrv;
+    ComPtr<ID3D11VertexShader>        m_occVs;
+    ComPtr<ID3D11PixelShader>         m_occPs;
+    ComPtr<ID3D11PixelShader>         m_occBlurPs;
+    ComPtr<ID3D11Buffer>              m_occBuffer;
+    ComPtr<ID3D11RenderTargetView>    m_occSavedRtv;
+    ComPtr<ID3D11DepthStencilView>    m_occSavedDsv;
+    int                               m_occWidth     = 0;
+    int                               m_occHeight    = 0;
+    bool                              m_occPassOn    = false;   // inside Begin/EndOcclusionPass
+    bool                              m_occReady     = false;   // the blurred result is current
+    bool                              m_occlusionOn  = false;   // draws read it
 
     // One light's depth of the whole scene. Depth-only: no color target is
     // bound while it is being filled, and the SRV is what the color pass

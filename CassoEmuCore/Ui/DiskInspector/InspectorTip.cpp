@@ -272,8 +272,8 @@ void InspectorTip::AddTaken (const InspectorViewContext & context, int quarterTr
 //
 //  InspectorTip::BuildNibbleTip
 //
-//  A nibble's value and sector, its cell and its own cells (its eight bits
-//  and any extra zero cells), the colors of the spot, on flux its mean cell
+//  A nibble's value and sector, its cell and its span (its eight bits and
+//  every zero cell up to the next nibble), the colors of the spot, on flux its mean cell
 //  time (FR-037), the random-bit cells after it, and its sector's role in
 //  the Files overlay.
 //
@@ -288,9 +288,9 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
 
     const FramedTrack   & framed   = track.framed;
     const FramedNibble  & n        = framed.nibbles[nibble];
-    uint32_t              next     = framed.nibbles[(nibble + 1) % framed.nibbles.size()].startCell;
-    uint32_t              width    = (next + framed.cellCount - n.startCell) % std::max<uint32_t> (framed.cellCount, 1);
-    uint32_t              own      = kBitsCells + n.extraZeroCells;
+    uint32_t              width    = LatchFramer::GetSpanCells (framed, static_cast<size_t> (nibble));
+    uint32_t              random   = LatchFramer::CountRandom (framed, static_cast<size_t> (nibble));
+    uint32_t              extra    = (width > kBitsCells) ? width - kBitsCells : 0;
     int                   sector   = PlatterGeometry::GetSectorAt (track, n.startCell);
     int                   qt       = (context.model != nullptr) ? context.model->GetQuarterTrack() : -1;
     bool                  isTimed  = isTimingMode && IsTimed (track);
@@ -301,9 +301,7 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
 
 
 
-    width = (width == 0) ? framed.cellCount : width;
-    own   = std::min (own, width);
-    line  = std::format (L"Nibble ${:02X} at offset {}", n.value, InspectorFormat::FormatHexOffset (nibble));
+    line = std::format (L"Nibble ${:02X} at offset {}", n.value, InspectorFormat::FormatHexOffset (nibble));
 
     if (sector >= 0)
     {
@@ -323,12 +321,12 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
                                   : std::wstring (L"Data field with no address field before it"));
     }
 
-    //  A nibble's own cells: the "+N" (or for a sync nibble, the width) in
-    //  the Nibbles tab.
+    //  A nibble's span: the "+N" (or for a sync nibble, the width) in the
+    //  Nibbles tab.
     line = std::format (L"Cell {}: ", NumberFormat::FormatInteger (n.startCell));
-    line += (n.extraZeroCells == 0) ? InspectorText::FormatCount (static_cast<int> (own), L"cell", L"cells")
-                                    : std::format (L"{}: 8 bits and {}", InspectorText::FormatCount (static_cast<int> (own), L"cell", L"cells"),
-                                                   InspectorText::FormatCount (n.extraZeroCells, L"extra zero cell", L"extra zero cells"));
+    line += (extra == 0) ? InspectorText::FormatCount (static_cast<int> (width), L"cell", L"cells")
+                         : std::format (L"{}: 8 bits and {}", InspectorText::FormatCount (static_cast<int> (width), L"cell", L"cells"),
+                                        InspectorText::FormatCount (static_cast<int> (extra), L"extra zero cell", L"extra zero cells"));
     tip.AddLine (line);
 
     tip.AddKinds (context, track, firstCell, cellCount, !isTimed);
@@ -338,12 +336,12 @@ InspectorTip InspectorTip::BuildNibbleTip (const InspectorViewContext & context,
         tip.AddTiming (context, track, n.startCell, width, isTimed);
     }
 
-    //  Cells with no flux transition for too long, which the drive reads as
-    //  random bits rather than as part of this nibble.
-    if (width > own)
+    //  The zero cells of the span that come too long after a flux
+    //  transition, where the drive reads random bits.
+    if (random > 0)
     {
-        tip.AddLine (std::format (L"Then {} with no flux transitions, which the drive reads as random bits",
-                                  InspectorText::FormatCount (static_cast<int> (width - own), L"cell", L"cells")));
+        tip.AddLine (std::format (L"No flux transition comes in time for {} of them, so the drive reads random bits there",
+                                  NumberFormat::FormatInteger (random)));
     }
 
     //  The Files overlay colors whole tracks only.

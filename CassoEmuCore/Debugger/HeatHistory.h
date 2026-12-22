@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/AccessHeatMap.h"
+#include "Debugger/HeatCountDelta.h"
 #include "Debugger/HeatRebuildJob.h"
 #include "Debugger/Reverse/IHistoryObserver.h"
 #include "Debugger/Reverse/KeyframeStore.h"
@@ -70,8 +71,11 @@ class MachineHost;
 //  gathered meanwhile is kept and the rebuilt heat merged into it. The
 //  window is replayed in parts, the newest seconds first, each merged as it
 //  comes in, so a long fade time shows the recent heat at once and the
-//  older fills in after. During a drag of the timeline, the rebuild waits
-//  for the drag to end; in cumulative mode, for fading mode to be chosen.
+//  older fills in after. A window stops at a boundary keyframe, which a
+//  replay loads, so the heat as of each boundary a window can reach is
+//  kept, and a rebuild from one starts from it, faded, as the live map
+//  does. During a drag of the timeline, the rebuild waits for the drag to
+//  end; in cumulative mode, for fading mode to be chosen.
 //
 //  Everything here runs on the thread that runs the machine.
 //
@@ -122,9 +126,30 @@ public:
     HeatAccessState  LookUpLastAccess (HeatSpace space, bool isWrite, Word address, HeatLastAccess & outAccess);
 
     void      OnKeyframeAdding  (uint64_t position, std::vector<Byte> & outSide) override;
+    void      OnBoundaryTaken   (uint64_t position) override;
     void      OnKeyframeLoaded  (uint64_t position) override;
 
 private:
+    //  The heat as of a boundary keyframe's cycle, as entries and their
+    //  heat, for a rebuild whose window starts there.
+    struct BoundaryHeat
+    {
+        uint64_t               position = 0;
+        uint64_t               cycle    = 0;
+        std::vector<uint32_t>  entries;
+        std::vector<float>     heat;
+    };
+
+    //  The counts of a keyframe that went, perhaps to a branch, before a
+    //  record had them.
+    struct ParkedStretch
+    {
+        uint64_t                 checksum = 0;   // the keyframe's
+        HeatCountDelta::Stretch  stretch;
+    };
+
+    static constexpr size_t  kMaxParked = 64;
+
     //  Where, in seconds of machine time before the machine, a rebuild's
     //  window is cut into parts, so its newest part is short and comes in
     //  at once.
@@ -139,19 +164,28 @@ private:
     double    GetWindowSeconds  () const { return m_map.GetFadeSeconds() * kWindowFades; }
 
     void      OnKeyframeDrop    (KeyframeDrop drop);
+    void      FollowDrop        (KeyframeDrop drop);
+    void      TrimPending       (KeyframeDrop drop);
+    void      ParkPending       (uint64_t position, uint64_t checksum);
+    void      RestoreParked     ();
+    bool      HasRecordOf       (uint64_t position);
     bool      TryFindKeyframe   (uint64_t position, size_t & outIndex) const;
     bool      TryWalk           (size_t from, size_t to, std::vector<int64_t> & ioTotals);
     bool      TryApplyStretch   (size_t index, bool isSubtracting, std::vector<int64_t> & ioTotals);
     void      SetAnchor         (uint64_t position, const std::vector<int64_t> & totals);
     void      DropAnchor        ();
     void      RequestRebuild    ();
+    void      SetHeatAside      (uint64_t cycle);
+    void      DropOldBoundaries (uint64_t cycle);
+    bool      AddBoundaryHeat   (uint64_t position, uint64_t cycle, std::vector<float> & ioHeat) const;
     size_t    FindWindowStart   (size_t target, uint64_t cycle) const;
     void      FindPartStarts    (size_t start, size_t target, uint64_t position, uint64_t cycle, std::vector<size_t> & outStarts) const;
     HRESULT   AddPart           (size_t index, uint64_t endPosition, uint64_t endCycle, HeatRebuildJob & ioJob);
     HRESULT   CopyInputs        (size_t journalIndex, uint64_t position, std::vector<InputRecord> & outInputs) const;
     HRESULT   FindInStretch     (size_t index, uint64_t endPosition, uint64_t endCycle, const HeatRebuildJob::Query & query, bool & outIsFound, HeatLastAccess & outAccess);
     bool      HasCountIn        (size_t index, size_t entry, bool & outHasSide);
-    bool      TryGetCounts      (size_t index, const Byte *& outBytes, size_t & outSize) const;
+    bool      TryGetCounts      (size_t index, const std::vector<Byte> *& outDelta);
+    bool      TryLoadRecord     (size_t holder);
 
     //  The last access a query asks for, in the stretches before the machine.
     HeatAccessState  SearchHistory (const HeatRebuildJob::Query & query, HeatLastAccess & outAccess);
@@ -169,9 +203,16 @@ private:
     std::vector<int64_t>             m_now;
     std::vector<int64_t>             m_walk;
     std::vector<Byte>                m_delta;
-    std::vector<Byte>                m_counts;
-    std::vector<uint64_t>            m_bits;
-    SnapshotCompressor               m_compressor;
+
+    //  The stretches not yet in a record, oldest first, and the record last
+    //  read, by the position of the keyframe it is kept with.
+    std::vector<HeatCountDelta::Stretch>  m_pending;
+    std::vector<HeatCountDelta::Stretch>  m_record;
+    uint64_t                              m_recordAt   = UINT64_MAX;
+    std::vector<ParkedStretch>            m_parked;
+    std::vector<Byte>                     m_counts;
+    std::vector<uint64_t>                 m_bits;
+    SnapshotCompressor                    m_compressor;
 
     //  The written bits at the oldest keyframe, kept as history dropped the
     //  one before it, and that keyframe's position; none while empty.
@@ -184,6 +225,19 @@ private:
     bool                             m_isRebuildDue   = false;
     bool                             m_isDragging     = false;
     bool                             m_isCumulative   = false;
+
+    //  The heat shown when the rebuild in flight went out, as of m_asideCycle,
+    //  and the parts of the rebuild merged so far, faded to that cycle. The
+    //  shown heat stays on the map until the last part is in, then the
+    //  rebuilt heat takes its place in one step.
+    std::vector<float>               m_aside;
+    std::vector<float>               m_rebuilt;
+    uint64_t                         m_asideCycle     = 0;
+
+    //  The heat at each boundary keyframe a rebuild's window can still reach,
+    //  oldest first. A rebuild stops at a boundary, and the live map has
+    //  the heat from before it, so the rebuild starts from this heat.
+    std::vector<BoundaryHeat>        m_boundaryHeat;
 
     //  Last accesses looked up in history, by entry, for the position they
     //  were looked up at.

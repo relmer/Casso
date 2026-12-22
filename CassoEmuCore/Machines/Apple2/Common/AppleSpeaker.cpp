@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "Core/StateReader.h"
 #include "Core/StateWriter.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -164,4 +165,26 @@ HRESULT AppleSpeaker::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleSpeaker::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleSpeaker::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  group { "Speaker", {} };
+
+
+
+    group.rows.push_back (MakeTextRow ("Cone",  (m_speakerState > 0.0f) ? "Out" : "In"));
+    group.rows.push_back (MakeFlagRow ("Muted", m_isMuted));
+
+    snapshot.groups.push_back (std::move (group));
 }

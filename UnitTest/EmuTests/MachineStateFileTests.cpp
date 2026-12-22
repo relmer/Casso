@@ -8,6 +8,7 @@
 #include "Shell/EmulatorShell.h"
 #include "Shell/HeadlessMachineFactory.h"
 #include "Shell/MachineBuilder.h"
+#include "Core/MachineCards.h"
 #include "Shell/MachineStateFile.h"
 #include "Core/StateHash.h"
 #include "Core/StateWriter.h"
@@ -448,9 +449,9 @@ public:
     }
 
 
-    //  A file as Casso wrote it before states had a time and a thumbnail:
-    //  format version 1, section version 1, nothing after the machine state.
-    TEST_METHOD (AVersionOneStateLoadsWithNoTimeOrThumbnail)
+    //  A payload section as Casso wrote it before states had a time and a
+    //  thumbnail: section version 1, nothing after the machine state.
+    TEST_METHOD (AVersionOnePayloadLoadsWithNoTimeOrThumbnail)
     {
         constexpr uint16_t     kVersionOne = 1;
         TestMachine            machine ("Apple2e");
@@ -473,13 +474,13 @@ public:
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        versionOne = Assemble (kVersionOne, kVersionOne, contents);
+        versionOne = Assemble (MachineStateFile::kFormatVersion, kVersionOne, contents);
 
         machine.GetRunner().RunCycles (s_kStateRunCycles);
         expected = Take (machine);
 
         hr = MachineStateFile::Parse (versionOne, contents, error);
-        AssertSucceeded (hr, L"a version 1 file parses");
+        AssertSucceeded (hr, L"a version 1 payload parses");
         Assert::AreEqual<uint64_t> (0, contents.savedAtUtc, L"with no save time");
         Assert::IsTrue (contents.thumbnailPng.empty(), L"and no thumbnail");
 
@@ -567,67 +568,52 @@ public:
     }
 
 
-    //  A file as Casso wrote it before states were compressed: format
-    //  version 2, section version 2, the payload stored as is.
-    TEST_METHOD (AVersionTwoStateLoadsWithItsTimeAndThumbnail)
+    //  A file from a test build before states listed their cards fails as an
+    //  old format, whatever else it has.
+    TEST_METHOD (AStateFromBeforeTheCardListIsAnOldFormat)
     {
-        constexpr uint16_t     kVersionTwo = 2;
         TestMachine            machine ("Apple2e");
         FileLog                log;
-        std::vector<Byte>      thumbnail   = { 0x89, 'P', 'N', 'G', 4, 5, 6 };
         std::vector<Byte>      bytes;
-        std::vector<Byte>      versionTwo;
         MachineStateContents   contents;
+        MachineStateContents   parsed;
         MachineStateError      error;
-        uint64_t               savedAt     = 0;
-        Snapshot               expected;
-        Snapshot               actual;
-        HRESULT                hr          = S_OK;
+        uint16_t               version  = 0;
+        HRESULT                hr       = S_OK;
 
 
 
         Prepare (machine, log, true);
         machine.GetRunner().RunCycles (s_kStateWarmupCycles);
 
-        hr = MachineStateFile::Build (machine, thumbnail, bytes, error);
-        AssertSucceeded (hr, L"Build");
+        bytes = Build (machine);
 
         hr = MachineStateFile::Parse (bytes, contents, error);
         AssertSucceeded (hr, L"Parse");
 
-        savedAt    = contents.savedAtUtc;
-        versionTwo = Assemble (kVersionTwo, kVersionTwo, contents);
-
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        expected = Take (machine);
-
-        hr = MachineStateFile::Parse (versionTwo, contents, error);
-        AssertSucceeded (hr, L"format version 2 parses");
-        Assert::AreEqual<uint64_t> (savedAt, contents.savedAtUtc, L"with its save time");
-        Assert::IsTrue (contents.thumbnailPng == thumbnail, L"and its thumbnail");
-
-        Load (machine, versionTwo);
-        machine.GetRunner().RunCycles (s_kStateRunCycles);
-        actual = Take (machine);
-
-        AssertSame (expected, actual);
+        for (version = 1; version < MachineStateFile::kOldestFormatVersion; version++)
+        {
+            hr = MachineStateFile::Parse (Assemble (version, MachineStateFile::kPayloadVersion, contents), parsed, error);
+            Assert::AreEqual (MachineStateFile::kOldFormat, hr, std::format (L"format version {} must not load", version).c_str());
+            Assert::AreEqual (std::string ("old state format"), error.label);
+        }
     }
 
 
-    //  From format version 4 the bytes after the payload are the history
-    //  section. A file in version 3 has none, and bytes there make it
+    //  From format version 5 the bytes after the payload are the history
+    //  section. A file in version 4 has none, and bytes there make it
     //  damaged.
-    TEST_METHOD (AVersionFourStateHasItsHistorySectionAfterThePayload)
+    TEST_METHOD (AVersionFiveStateHasItsHistorySectionAfterThePayload)
     {
-        constexpr uint16_t     kVersionThree = 3;
+        constexpr uint16_t     kVersionFour = 4;
         TestMachine            machine ("Apple2e");
         FileLog                log;
-        std::vector<Byte>      history       = { 'H', 'I', 'S', 'T', 1, 2, 3 };
+        std::vector<Byte>      history      = { 'H', 'I', 'S', 'T', 1, 2, 3 };
         std::vector<Byte>      bytes;
-        std::vector<Byte>      versionThree;
+        std::vector<Byte>      versionFour;
         MachineStateContents   contents;
         MachineStateError      error;
-        HRESULT                hr            = S_OK;
+        HRESULT                hr           = S_OK;
 
 
 
@@ -640,16 +626,16 @@ public:
         AssertSucceeded (hr, L"Parse");
         Assert::IsTrue (contents.historySection == history, L"the section after the payload");
 
-        versionThree = Assemble (kVersionThree, MachineStateFile::kPayloadVersion, contents);
+        versionFour = Assemble (kVersionFour, MachineStateFile::kPayloadVersion, contents);
 
-        hr = MachineStateFile::Parse (versionThree, contents, error);
-        AssertSucceeded (hr, L"format version 3 parses");
+        hr = MachineStateFile::Parse (versionFour, contents, error);
+        AssertSucceeded (hr, L"format version 4 parses");
         Assert::IsTrue (contents.historySection.empty(), L"with no history");
 
-        versionThree.insert (versionThree.end(), history.begin(), history.end());
+        versionFour.insert (versionFour.end(), history.begin(), history.end());
 
-        hr = MachineStateFile::Parse (versionThree, contents, error);
-        Assert::IsTrue   (FAILED (hr), L"a version 3 file with bytes after its payload");
+        hr = MachineStateFile::Parse (versionFour, contents, error);
+        Assert::IsTrue   (FAILED (hr), L"a version 4 file with bytes after its payload");
         Assert::AreEqual (std::string ("damaged state file"), error.label);
     }
 
@@ -781,6 +767,7 @@ public:
         std::vector<Byte>                bytes;
         MachineStateContents             contents;
         MachineStateError                error;
+        std::vector<MachineCardChange>   changes;
         SavedDisk                        damaged;
         HRESULT                          hr          = S_OK;
 
@@ -801,7 +788,7 @@ public:
         contents.machineName = L"Apple2c";
         contents.disks       = { damaged };
 
-        hr = shell->LoadMachineStateBytes (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), error);
+        hr = shell->LoadMachineStateBytes (Assemble (MachineStateFile::kFormatVersion, MachineStateFile::kPayloadVersion, contents), error, changes);
 
         Assert::IsTrue   (FAILED (hr), L"the state loads");
         Assert::AreEqual (std::string ("damaged disk in state"), error.label, L"the disk's error");

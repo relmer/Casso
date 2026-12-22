@@ -41,13 +41,16 @@ public:
     //  long the host waits for it after typing the command that runs it.
     static constexpr Byte    kLoaderReady       = 0xA5;
     static constexpr DWORD   kLoaderReadyWaitMs = 3000;
+    static constexpr size_t  kSeenBytesListed   = 16;       // of the bytes that arrived in the ready byte's place, in the activity log
 
     //  Ctrl-X, which GETLN takes as cancel line, in Applesoft and the monitor.
     static constexpr const char *  kCancelLine = "\x18";
 
     //  The lines to type: Ctrl-X, CALL -151, the serial loader, and the
-    //  command that runs it, each with its carriage return.
+    //  command that runs it, each with its carriage return. With forScc, the
+    //  loader is the one for a IIgs's modem port.
     static HRESULT  BuildLines (std::vector<std::string> & outLines);
+    static HRESULT  BuildLines (bool forScc, std::vector<std::string> & outLines);
 
     //  What the loader reads: the page count, the shim starting at the given
     //  speed padded with zeros to whole pages, and the XOR of those pages.
@@ -55,7 +58,7 @@ public:
 
     //  Waits for the loader's ready byte, skipping anything before it, then
     //  sends the transfer.
-    static HRESULT  SendShim (IByteStream & stream, const std::vector<Byte> & transfer);
+    static HRESULT  SendShim (IByteStream & stream, const std::vector<Byte> & transfer, std::vector<Byte> * outSeen = nullptr);
 
     //  Types the lines into the stream a character at a time, waiting
     //  charPauseUs after each character and pauseMs after each line. Stops

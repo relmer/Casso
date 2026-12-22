@@ -11,7 +11,9 @@
 //  MockExpressionContext
 //
 //  Registers, 64 KB of memory and a symbol map, all set directly by tests.
-//  Addresses listed in unreadable fail TryPeek, as I/O does.
+//  Addresses listed in unreadable fail TryPeek, as I/O does. A text in
+//  cValues reads as a C expression with that value, and one in cErrors as a
+//  C expression that fails with that reason.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -20,10 +22,32 @@ class MockExpressionContext : public IDebugExpressionContext
 public:
     std::map<std::string, Word>  registers  = { { "A", 0x41 }, { "X", 0x01 }, { "Y", 0x02 }, { "P", 0x30 }, { "S", 0xFF }, { "PC", 0x0300 } };
     std::map<std::string, Word>  symbols    = { { "HOME", 0xFC58 }, { "COUT", 0xFDED } };
-    std::vector<Byte>            memory     = std::vector<Byte> (0x10000, 0);
-    std::set<Word>               unreadable = { 0xC000 };
-    NumberSyntax                 syntax     = NumberSyntax::AppleWin;
-    uint64_t                     revision   = 0;
+    std::vector<Byte>                   memory     = std::vector<Byte> (0x10000, 0);
+    std::set<Word>                      unreadable = { 0xC000 };
+    NumberSyntax                        syntax     = NumberSyntax::AppleWin;
+    uint64_t                            revision   = 0;
+    std::map<std::string, int32_t>      cValues;
+    std::map<std::string, std::string>  cErrors;
+
+    bool IsCExpression (const std::string & text) const override
+    {
+        return cValues.contains (text) || cErrors.contains (text);
+    }
+
+    HRESULT EvaluateC (const std::string & text, int32_t & value, std::string & error) const override
+    {
+        auto  found = cValues.find (text);
+
+        if (found == cValues.end())
+        {
+            value = 0;
+            error = cErrors.at (text);
+            return E_FAIL;
+        }
+
+        value = found->second;
+        return S_OK;
+    }
 
     NumberSyntax GetNumberSyntax() const override
     {

@@ -7,11 +7,15 @@
 #include "Debugger/Reverse/HistoryThumbnails.h"
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Source/SourceService.h"
+#include "Debugger/TraceFinder.h"
 #include "Seams/IHostDialogs.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewState.h"
 #include "Ui/Debugger/ReverseBudget.h"
 #include "Ui/UiCommandTypes.h"
+
+class ICc65NoticePrefs;
+class IDebuggerWalkthroughPrefs;
 
 
 
@@ -63,6 +67,12 @@ public:
     //  Where the trace pane reads from: an entry, or the newest when empty.
     virtual void  SetDebuggerTraceTop     (std::optional<uint64_t> first) = 0;
 
+    //  A find in the trace pane over all of history, run in the background by
+    //  the machine's thread, and the one under way stopped. A host with no
+    //  machine runs none.
+    virtual void  StartDebuggerTraceFind  (const TraceFindRequest & request) { (void) request; }
+    virtual void  CancelDebuggerTraceFind () {}
+
     //  An event log pane's request for the machine. And every delta for the
     //  panes made since the last call. A host with no machine, as a test's
     //  is, sends nothing and has none.
@@ -89,12 +99,20 @@ public:
     //  the snapshots only while one is.
     virtual void  SetDebuggerBasicShown   (bool isVisible)                 { (void) isVisible; }
 
+    //  The C frame selected in the Call stack pane, by its index among the
+    //  snapshot's C frames: Watches shows its locals.
+    virtual void  SetDebuggerCFrame       (size_t frame)                   { (void) frame; }
+
     //  A memory window's Go to text, resolved on the CPU thread; the window
     //  acts on it when a snapshot carries the answer.
     virtual void  GoToDebuggerMemory      (int window, const std::string & text) = 0;
 
     //  A find's match in a code view, brought into view and selected there.
     virtual void  SelectDebuggerCode      (int view, Word address)               { (void) view; (void) address; }
+
+    //  A code view's find is about to search: every line's text is made on
+    //  the CPU thread and arrives with a later snapshot.
+    virtual void  RequestDebuggerFindText ()                                     { }
 
     //  Scrolls the code pane by instructions, through the whole address space.
     virtual void  ScrollDebuggerCode      (int lines, int view) = 0;
@@ -149,6 +167,19 @@ public:
     virtual void            SetDebuggerSkipNoticeShown (bool isShown)   { (void) isShown; }
     virtual int             GetDebuggerTextZoomPercent ()               { return 100; }
     virtual void            SetDebuggerTextZoomPercent (int percent)    { (void) percent; }
+
+    //  The Imaginary registers pane's choice of registers, as its segmented
+    //  control numbers them; -1 when none was saved, as in a test's host.
+    virtual int             GetDebuggerSoftRegisterView ()              { return -1; }
+    virtual void            SetDebuggerSoftRegisterView (int view)      { (void) view; }
+
+    //  The preferences behind the cc65 notice infobar. A host that keeps no
+    //  preferences, as a test's is, has none, and no infobar is shown.
+    virtual ICc65NoticePrefs  * GetCc65NoticePrefs ()                       { return nullptr; }
+
+    //  The preferences behind the walkthroughs. A host with none, as a
+    //  test's is, has no walkthrough open by itself.
+    virtual IDebuggerWalkthroughPrefs * GetWalkthroughPrefs ()              { return nullptr; }
 
     //  Whether the CPU thread is replaying history to reach a point in it
     //  right now, which no snapshot can report since none is built until it

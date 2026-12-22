@@ -240,15 +240,7 @@ HRESULT KeyframeArena::PlaceNext (
     m_sideBytes   += entry->info.sideBytes;
     m_unplaced--;
 
-    if (entry->info.isWhole)
-    {
-        m_groupWhole = packed.size();
-        m_groupDiffs = 0;
-    }
-    else
-    {
-        m_groupDiffs += packed.size();
-    }
+    NoteGroupPacked (packed.size(), entry->info.isWhole);
 
 Error:
     return hr;
@@ -470,12 +462,11 @@ void KeyframeArena::RecountNewestGroup()
 
     m_groupLength = m_count - groupStart;
     m_wholeBytes  = GetEntry (groupStart).info.stateBytes;
-    m_groupWhole  = GetPackedBytes (GetEntry (groupStart).info);
-    m_groupDiffs  = 0;
+    NoteGroupPacked (GetPackedBytes (GetEntry (groupStart).info), true);
 
     for (i = groupStart + 1; i < m_count; i++)
     {
-        m_groupDiffs += GetPackedBytes (GetEntry (i).info);
+        NoteGroupPacked (GetPackedBytes (GetEntry (i).info), false);
     }
 }
 
@@ -497,6 +488,78 @@ void KeyframeArena::ResetGroup()
     m_wholeBytes  = 0;
     m_groupWhole  = 0;
     m_groupDiffs  = 0;
+    m_diffCount   = 0;
+    m_recentDiff  = 0;
+    m_firstDiffs  = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeArena::NoteGroupPacked
+//
+//  A keyframe of the newest group was packed. A whole snapshot starts the
+//  group's counts over. A difference moves the average of recent
+//  differences toward its size, and the average once the first kFirstDiffs
+//  were placed is what later ones are compared with.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyframeArena::NoteGroupPacked (size_t packedBytes, bool isWhole)
+{
+    if (isWhole)
+    {
+        m_groupWhole = packedBytes;
+        m_groupDiffs = 0;
+        m_diffCount  = 0;
+        m_recentDiff = 0;
+        m_firstDiffs = 0;
+        return;
+    }
+
+    m_groupDiffs += packedBytes;
+    m_diffCount++;
+
+    if (m_diffCount == 1)
+    {
+        m_recentDiff = (double) packedBytes;
+    }
+    else
+    {
+        m_recentDiff += ((double) packedBytes - m_recentDiff) / kRecentWeight;
+    }
+
+    if (m_diffCount == kFirstDiffs)
+    {
+        m_firstDiffs = m_recentDiff;
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeArena::GetGroupDrift
+//
+//  How many bytes larger the newest group's recent differences pack than
+//  its first ones: zero until kFirstDiffs are placed, or while they have
+//  not grown.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+size_t KeyframeArena::GetGroupDrift() const
+{
+    if (m_diffCount <= kFirstDiffs || m_recentDiff <= m_firstDiffs)
+    {
+        return 0;
+    }
+
+    return (size_t) (m_recentDiff - m_firstDiffs);
 }
 
 
@@ -534,6 +597,9 @@ void KeyframeArena::Clear()
     m_wholeBytes  = 0;
     m_groupWhole  = 0;
     m_groupDiffs  = 0;
+    m_diffCount   = 0;
+    m_recentDiff  = 0;
+    m_firstDiffs  = 0;
     m_isFull      = false;
 }
 

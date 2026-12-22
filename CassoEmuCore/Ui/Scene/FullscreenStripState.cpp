@@ -106,8 +106,6 @@ StripEffects FullscreenStripState::Tick (const StripInputs & inputs)
             break;
     }
 
-    m_indicator = (m_mode == StripMode::Hidden) && inputs.anyDriveActive;
-
     return effects;
 }
 

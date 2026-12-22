@@ -82,13 +82,14 @@ void CallStackHistory::Attach (
 
     if (history != m_history)
     {
+        //  Copies adopted before the first history is attached are that
+        //  history's.
         if (m_history != nullptr)
         {
             m_history->GetCapturer().SetKeyframeListener (this, nullptr);
             m_history->GetKeyframes().SetDropListener (this, nullptr);
+            m_copies.Clear();
         }
-
-        m_copies.Clear();
 
         if (history != nullptr)
         {
@@ -300,7 +301,8 @@ HRESULT CallStackHistory::MakeJob (
     count = keyframes->GetArena().GetCount();
     BAIL_OUT_IF (count == 0, S_OK);
 
-    outJob.isContinued = isContinued;
+    outJob.isContinued      = isContinued;
+    outJob.softStackAddress = m_session.GetFiles().GetSoftStackAddress();
 
     if (isContinued)
     {
@@ -880,11 +882,28 @@ void CallStackHistory::OnRecordChanged (
 
     Stop();
 
-    m_isWhole     = hasKind && (kind == CallBreakKind::PowerOn || (kind == CallBreakKind::Reset && wasWhole));
-    m_wholeRecord = record;
-    m_seenRecord  = record;
-    m_isDue       = isOn && isMidRun;
-    m_began       = m_machine.GetRunner().GetPosition();
+    m_isWhole        = hasKind && (kind == CallBreakKind::PowerOn || (kind == CallBreakKind::Reset && (wasWhole || m_isAdoptedWhole)));
+    m_isAdoptedWhole = false;
+    m_wholeRecord    = record;
+    m_seenRecord     = record;
+    m_isDue          = isOn && isMidRun;
+    m_began          = m_machine.GetRunner().GetPosition();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CallStackHistory::AdoptCopies
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CallStackHistory::AdoptCopies (CallRecordCopies && copies)
+{
+    m_copies         = std::move (copies);
+    m_isAdoptedWhole = true;
 }
 
 

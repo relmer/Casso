@@ -52,7 +52,19 @@ public:
     void  KrunchAppleDisk         (const Location & location);
     void  WriteLinkDisk           (const Location & drive);
     void  SaveLinkDisk            (const std::string & name);
+    void  SaveLinkDisk            (const CassoLinkSettings & settings);
     bool  TryFindLink             (const std::string & name, CassoLinkSettings & outSettings) const;
+
+    //  The file pickers for the user's ProDOS or SOS disk, and for where a
+    //  CassoLink disk is saved; false when canceled.
+    bool  BrowseUsersDisk         (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk);
+    bool  BrowseSavePath          (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath);
+
+    //  The CassoLink disk's write job on a drive, without the dialogs. With no
+    //  onNoDisk, a drive with no disk gets an error with Try again. With
+    //  showJobWindow false, the job opens no CassoLink job window.
+    void  StartLinkDiskWrite      (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk,
+                                   std::function<void()> onNoDisk = {}, bool showJobWindow = true);
 
     //  The Write to CassoLink floppy submenu for `image`, inserted in `items`
     //  at `at`, when the image is a 5.25-inch one (CassoLinkDriveManagerMenu.cpp).
@@ -67,9 +79,6 @@ private:
     //  when canceled.
     bool  ChooseLinkDisk     (const std::wstring & title, const std::wstring & confirm, bool destructive, const std::vector<LinkDiskChoices::Choice> & choices,
                               LinkDiskChoices::Size & ioSize, bool showSize, LinkDiskChoices::Kind & outKind, std::wstring & outUsersDisk, std::wstring * outSavePath = nullptr);
-    bool  BrowseUsersDisk    (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioDisk);
-    bool  BrowseSavePath     (HWND owner, LinkDiskChoices::Kind kind, LinkDiskChoices::Size size, std::wstring & ioPath);
-    void  StartLinkDiskWrite (const std::wstring & title, const std::string & link, int number, LinkDiskChoices::Kind kind, const std::wstring & usersDisk);
 
     std::wstring  GetOverwriteTarget (const std::wstring & driveId) const;
 

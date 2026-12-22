@@ -70,9 +70,11 @@ public:
                               size_t                   groupLength,
                               size_t                   slotCount,
                               size_t                   groupDiffs,
+                              size_t                   groupDrift,
                               size_t                   groupWhole);
 
 private:
+    static constexpr size_t  kMostWholes   = 8;      // a group's differences pack to at most this many of its whole snapshots
     static constexpr size_t  kPackSlack    = 4096;
     static constexpr size_t  kPackOverhead = 8;
     static constexpr size_t  kStateGrowth  = 16;

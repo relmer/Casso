@@ -265,4 +265,21 @@ public:
         Assert::IsTrue (Peak (source, kRate / 100) > 0.001f, L"tick audible");
         Assert::IsFalse (source.IsTickActive());
     }
+
+
+    //  A Sider's seek ticks.
+    TEST_METHOD (HardDisk_SiderSeekTicks)
+    {
+        HardDiskAudioSource  source (0.2f);
+        BlockDeviceEvent     event;
+
+
+
+        source.SetSampleRate (kRate);
+        event.kind = BlockDeviceKind::Sider;
+        event.op   = BlockDeviceOp::Seek;
+        source.OnBlockDeviceEvent (event);
+        Assert::IsTrue (source.IsTickActive());
+        Assert::IsTrue (Peak (source, kRate / 100) > 0.001f, L"tick audible");
+    }
 };

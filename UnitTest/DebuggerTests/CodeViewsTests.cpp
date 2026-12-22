@@ -2,7 +2,9 @@
 
 #include "Ui/Debugger/Panes/BreakpointsPane.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CommandModeNames.h"
+#include "Debugger/DebugFile.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "Debugger/DebuggerController.h"
 #include "Debugger/MonitorParser.h"
@@ -433,6 +435,90 @@ namespace DebuggerViewStateTests
             s_now += 1;
             after  = rig.view.Build (rig.controller.GetSession(), false);
             Assert::IsTrue (GetPcIndex (after) >= 5 && GetPcIndex (after) <= 15, L"then the PC, in the middle");
+        }
+
+
+        //  A program whose debug file has C debug info.
+        static DebugFile MakeCFile()
+        {
+            DebugFile  file;
+
+
+
+            file.cDebugInfo = std::make_shared<CDebugInfo>();
+            return file;
+        }
+
+
+        //  A C program that loads while the PC is on a line in view, away from
+        //  the middle, puts the PC in the middle of the view that follows it;
+        //  a later stop in view moves only the marker.
+        TEST_METHOD (ALoadedCProgramPutsThePcInTheMiddleOfTheFollowingView)
+        {
+            std::unique_ptr<MachineRig>   owned    = std::make_unique<MachineRig>();
+            MachineRig                  & rig      = *owned;
+            DebuggerViewSnapshot          snapshot;
+            Cpu6502Registers              r        = rig.controller.GetSession().GetTarget().GetRegisters();
+
+
+
+            rig.view.GetCodeViews().SetCodeLines (20);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            r.pc = snapshot.code[5].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (5, GetPcIndex (snapshot), L"before the load the PC stays where it is on screen");
+
+            rig.controller.GetSession().GetFiles().SetDebugFile (MakeCFile(), L"C:\\Work\\prog.sys.elf");
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (10, GetPcIndex (snapshot), L"the load puts the PC in the middle");
+
+            r.pc = snapshot.code[12].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (12, GetPcIndex (snapshot), L"a later stop in view moves only the marker");
+        }
+
+
+        //  In a C program a stopped PC within kEdgeLines of the top or bottom
+        //  of the view is brought to the middle; in any other program the
+        //  view moves only when the PC is off it.
+        TEST_METHOD (ACProgramsPcNearAnEdgeIsBroughtToTheMiddle)
+        {
+            std::unique_ptr<MachineRig>   owned    = std::make_unique<MachineRig>();
+            MachineRig                  & rig      = *owned;
+            DebuggerViewSnapshot          snapshot;
+            Cpu6502Registers              r        = rig.controller.GetSession().GetTarget().GetRegisters();
+
+
+
+            rig.view.GetCodeViews().SetCodeLines (20);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            r.pc = snapshot.code[18].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (18, GetPcIndex (snapshot), L"without C debug info the view does not move");
+
+            rig.controller.GetSession().GetFiles().SetDebugFile (MakeCFile(), L"C:\\Work\\prog.sys.elf");
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (10, GetPcIndex (snapshot), L"the load centers the PC");
+
+            r.pc = snapshot.code[CodeViews::kCodeLines - CodeViews::kEdgeLines].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (10, GetPcIndex (snapshot), L"a PC near the bottom edge is brought to the middle");
+
+            r.pc = snapshot.code[CodeViews::kEdgeLines - 1].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (10, GetPcIndex (snapshot), L"and one near the top edge");
+
+            r.pc = snapshot.code[CodeViews::kEdgeLines].address;
+            rig.controller.GetSession().GetTarget().SetRegisters (r);
+            snapshot = rig.view.Build (rig.controller.GetSession());
+            Assert::AreEqual (CodeViews::kEdgeLines, GetPcIndex (snapshot), L"a PC just inside the margin stays");
         }
 
 

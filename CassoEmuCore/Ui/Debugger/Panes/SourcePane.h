@@ -78,6 +78,10 @@ public:
     //  line produced in the gutter, after the glyph margin.
     void  SetHeat       (const std::optional<HeatMapView::Palette> & palette);
 
+    //  Whether the line number cell is drawn; rows are rebuilt when it
+    //  changes.
+    void  SetLineNumbersShown (bool shown);
+
     //  The outline drawn in the glyph margin of a line a bookmark is on,
     //  around the line's breakpoint when it has one.
     void  SetBookmarkMark (std::shared_ptr<const DxuiIconImage> mark) { m_bookmarkMark = std::move (mark); }
@@ -110,9 +114,10 @@ public:
     void  SetOnBrowse     (std::function<void ()> fn) { m_onBrowse = std::move (fn); }
 
     //  The 1-based line at the top of the view, and a line to put there, for
-    //  a document saved and reopened.
+    //  a document saved and reopened, or in the middle, for a line the user
+    //  goes to.
     int   GetTopSourceLine () const;
-    void  SetTopSourceLine (int line);
+    void  SetTopSourceLine (int line, bool isCentered = false);
 
     //  A code row was selected: its line is scrolled to and selected when it
     //  is in this file.
@@ -137,10 +142,14 @@ public:
     std::optional<Word>  GetFocusAddress () const;
     void                 OnDoubleClick   (POINT atDip);
 
+    //  Sets or clears the breakpoint on the line the keyboard is on, or on
+    //  the next line with code; false when no line from there on has code.
+    bool                 ToggleFocusBreakpoint ();
+
     //  The glyph margin, as the disassembly's gutter: the pointer over it
-    //  puts the gray breakpoint on a line with code, true when that line
-    //  changed; and a press on it sets or clears the line's breakpoint,
-    //  true when the press was on the margin.
+    //  puts the gray breakpoint on a line with code, or the next one, true
+    //  when that line changed; and a press on it sets or clears that line's
+    //  breakpoint, true when the press was on the margin.
     bool  SetGutterHover (POINT atDip);
     bool  ClickGutter    (POINT atDip);
 
@@ -171,10 +180,15 @@ public:
     //  Between the invocation and the body line, inside a macro: the window's
     //  to switch, through SetOnToggleBody.
     void  ToggleBody    ();
+    bool  CanToggleBody () const { return m_state.has_value() && m_state->depth > 0 && m_onToggleBody != nullptr; }
 
     //  The file and line the PC is at, the body's when it is shown.
     int   GetShownFileId () const;
     int   GetShownLine   () const;
+
+    //  The file line and 1-based column of the focused row, the column at
+    //  the caret when the caret is on that row; false with no row focused.
+    bool  TryGetCursor   (int & line, int & column) const;
 
     //  The PC's branch, jump or call arrow, as the disassembly pane draws it,
     //  from the marked line to the line its target starts, in pixels; false
@@ -195,18 +209,32 @@ public:
     //  that defines a macro of that name in the pane's file, none if no line
     //  does.
     std::wstring        GetWordAt         (POINT atDip) const;
+
+    //  The C expression ending at the identifier under a point, `p->x` over
+    //  the x of that text.
+    std::wstring        GetCExpressionAt  (POINT atDip) const;
+
+    //  The line under a point and the id of the file the pane shows, which a
+    //  tip over a variable looks its function up by.
+    std::optional<int>  GetLineAt         (POINT atDip) const;
+    int                 GetFileId         () const { return m_fileId; }
     std::optional<int>  FindMacroLine     (const std::wstring & name) const;
     bool                IsOperandSymbolAt (POINT atDip, const std::vector<SymbolInfo> & symbols) const;
 
 private:
-    void                LoadFile        (int fileId);
-    void                Rebuild         ();
-    void                ShowLooseBanner ();
-    void                ScrollTo        (int line);
-    std::optional<int>  GetLineAt       (POINT atDip) const;
-    int                 GetRowOfLine    (int line) const;
-    bool                HasCode         (int line) const;
-    std::string         GetFileName     (int fileId) const;
+    //  A C line this near the top or bottom of the view, or nearer, is put
+    //  in the middle by a scroll to it.
+    static constexpr int  kEdgeLines = 2;
+
+    bool                TryGetTextAt       (POINT atDip, std::wstring & text, int & ch) const;
+    void                LoadFile           (int fileId);
+    void                Rebuild            ();
+    void                ShowLooseBanner    ();
+    void                ScrollTo           (int line);
+    int                 GetRowOfLine       (int line) const;
+    std::optional<int>  FindBreakpointLine (int row) const;
+    bool                HasCode            (int line) const;
+    std::string         GetFileName        (int fileId) const;
 
     DxuiTextView    * m_view   = nullptr;
     DxuiInfoBar     * m_banner = nullptr;
@@ -220,17 +248,18 @@ private:
 
     std::optional<DebuggerViewSnapshot::SourceState>               m_state;
     std::wstring                                                   m_loadedFor;
-    int                                                            m_docFileId        = -1;
-    int                                                            m_pendingTopLine   = 0;
-    int                                                            m_fileId           = -1;
-    SourceMatch                                                    m_match            = SourceMatch::NotFound;
-    bool                                                           m_isDropped        = false;
-    int                                                            m_droppedAt        = -1;
+    int                                                            m_docFileId          = -1;
+    int                                                            m_pendingTopLine     = 0;
+    bool                                                           m_pendingCentered    = false;
+    int                                                            m_fileId             = -1;
+    SourceMatch                                                    m_match              = SourceMatch::NotFound;
+    bool                                                           m_isDropped          = false;
+    int                                                            m_droppedAt          = -1;
     std::wstring                                                   m_foundPath;
     std::vector<std::wstring>                                      m_lines;
-    int                                                            m_macroLevel       = 0;
-    int                                                            m_rowsLine         = -1;
-    bool                                                           m_followPending    = false;
+    int                                                            m_macroLevel         = 0;
+    int                                                            m_rowsLine           = -1;
+    bool                                                           m_followPending      = false;
     std::set<int>                                                  m_rowsBreakpoints;
     std::set<int>                                                  m_rowsBookmarks;
     std::set<Word>                                                 m_bookmarkAddresses;
@@ -244,14 +273,15 @@ private:
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  m_heatLevels;
     std::shared_ptr<const DebuggerViewSnapshot::HeatColumnLevels>  m_rowsHeatLevels;
     std::set<std::pair<int, int>>                                  m_rowsUnmatched;   // the unmatched lines the rows were built with
-    bool                                                           m_isStyleStale     = false;
-    bool                                                           m_isLoose          = false;
-    bool                                                           m_isLooseSource    = false;
-    SourceSyntax::Assembler                                        m_assemblerChoice  = SourceSyntax::Assembler::Any;
-    SourceSyntax::Assembler                                        m_detected         = SourceSyntax::Assembler::As65;
-    SourceSyntax::Listing                                          m_listing          = SourceSyntax::Listing::None;
-    bool                                                           m_isC              = false;
-    int                                                            m_rowsFileId       = -2;
-    int                                                            m_hoverLine        = -1;
-    int                                                            m_rowsHover        = -1;
+    bool                                                           m_isStyleStale       = false;
+    bool                                                           m_isLineNumbersShown = true;
+    bool                                                           m_isLoose            = false;
+    bool                                                           m_isLooseSource      = false;
+    SourceSyntax::Assembler                                        m_assemblerChoice    = SourceSyntax::Assembler::Any;
+    SourceSyntax::Assembler                                        m_detected           = SourceSyntax::Assembler::As65;
+    SourceSyntax::Listing                                          m_listing            = SourceSyntax::Listing::None;
+    bool                                                           m_isC                = false;
+    int                                                            m_rowsFileId         = -2;
+    int                                                            m_hoverLine          = -1;
+    int                                                            m_rowsHover          = -1;
 };

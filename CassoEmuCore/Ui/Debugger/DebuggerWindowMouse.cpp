@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Ui/Debugger/Cc65NoticeInfobar.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/Panes/DisassemblyViews.h"
 #include "Ui/Debugger/Panes/SourceDocumentPanes.h"
@@ -48,13 +49,15 @@ bool DebuggerWindow::RouteWindowMouse (const DxuiMouseEvent & ev)
 //
 //  The pointer leaving the window closes its tip. A press hides any tip at
 //  once: a button it lands on may open a dialog or a menu, and the tip would
-//  stay up over it.
+//  stay up over it. A press in a pane opens that pane's walkthrough topic
+//  the first time.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void DebuggerWindow::NotePointer (const DxuiMouseEvent & ev)
 {
     const std::wstring  & routing = m_floating->GetRoutingPane();
+    std::wstring          pane;
 
 
 
@@ -65,10 +68,14 @@ void DebuggerWindow::NotePointer (const DxuiMouseEvent & ev)
 
     if (ev.kind == DxuiMouseEventKind::Down)
     {
+        pane = routing.empty() ? m_dockSite->GetPaneAt (ev.positionDip) : routing;
+
         GetRoutedTips().OnPress();
         m_openingFocus.OnUserInput();
-        m_stopFocus.OnInput (IsCommandPane (routing.empty() ? m_dockSite->GetPaneAt (ev.positionDip) : routing));
+        m_stopFocus.OnInput (IsCommandPane (pane));
         m_lastPressPx = POINT { ev.positionDip.x, ev.positionDip.y };
+
+        NoteWalkthroughPane (pane);
     }
 }
 
@@ -208,7 +215,8 @@ bool DebuggerWindow::RouteCtrlMouse (const DxuiMouseEvent & ev)
 //  timeline, so the pointer leaving the timeline for either is handled here,
 //  which closes the timeline's preview. The status bar's zoom popup lies over
 //  everything while it is open. The menu bar comes before the command bar:
-//  each has its strip and whatever menu it has open. Then the panes' info
+//  each has its strip and whatever menu it has open. The cc65 infobar's
+//  buttons come next. Then the panes' info
 //  buttons at the ends of the toolbars, and each pane's bar.
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -227,6 +235,18 @@ bool DebuggerWindow::RouteChromeMouse (const DxuiMouseEvent & ev)
 
     if (isDocked && (RouteStatusBarMouse (ev) || RouteMenuBarMouse (ev)))
     {
+        return true;
+    }
+
+    //  A press on a button focuses it, so Tab goes on from the infobar.
+    if (isDocked && m_cc65Notice != nullptr && ev.kind == DxuiMouseEventKind::Down && m_cc65Notice->GetButtonAt (ev.positionDip) != nullptr)
+    {
+        SetFocusedControl (m_cc65Notice->GetButtonAt (ev.positionDip));
+    }
+
+    if (isDocked && m_cc65Notice != nullptr && m_cc65Notice->RouteMouse (ev))
+    {
+        Invalidate();
         return true;
     }
 

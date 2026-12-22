@@ -136,6 +136,11 @@ public:
     //  is then on the stack. CURLIN has the last line run until a line is
     //  typed, for CONT.
     bool  IsAtPrompt   (Byte stackPointer) const;
+
+    //  Whether the pointers to the variables, the arrays and the strings
+    //  follow the program in order, with whole variables between them.
+    //  Another program in memory leaves them anywhere.
+    bool  HasTables    () const;
     void  GetVariables (std::vector<BasicVariable> & variables) const;
     void  GetArrays    (std::vector<BasicArray> & arrays) const;
     void  GetFrames    (std::vector<BasicFrame> & frames) const;

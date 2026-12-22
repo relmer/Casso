@@ -16,6 +16,7 @@ class IDxuiHostClient;
 class DxuiCaptionBar;
 struct DxuiTitleChip;
 class DxuiTooltip;
+struct DxuiTypographySpec;
 
 // Opaque declaration rather than including IDxuiHostClient.h: this header keeps
 // the client interface to a forward declaration (it only ever holds a pointer),
@@ -479,6 +480,14 @@ public:
     void                SetTheme                (const IDxuiTheme * theme);
     const IDxuiTheme  * GetTheme                () const { return m_theme; }
 
+    //  The theme's typography, attached to the window so the window, its
+    //  popups and the windows it owns draw in it.
+    const DxuiTextRenderer::Typography &  GetTypography () const { return m_typography; }
+
+    //  Sets a typography's body face, glow and glyph color from a theme's
+    //  spec. A spec without font bytes is the system face.
+    static void  ApplyTypographySpec (const DxuiTypographySpec & spec, DxuiTextRenderer::Typography & typography);
+
     //  The one menu this window raises for a right-click, created on first
     //  use. Owned here so every context menu in the window shares one popup
     //  and one set of callbacks; see DxuiContextMenu::Show.
@@ -637,6 +646,14 @@ public:
     void          SetOwnsPaintPumpForTest    (bool ownsPaintPump) { m_ownsPaintPump = ownsPaintPump; }
     void          SetDpiForTest              (UINT dpi) { m_scaler.SetDpi (dpi); }
     void          RelayoutRootForTest        (const RECT & clientPx) { MaybeRelayoutRoot (clientPx); }
+
+    //  The overlay pass, with a painter and text renderer of the test's:
+    //  false when no overlay is up, otherwise true once its paint has run.
+    bool          PaintOverlayForTest        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme);
+
+    //  A message to the client as the window procedure passes it: whether
+    //  the client took it.
+    bool          SendClientMessageForTest   (UINT msg, WPARAM wp, LPARAM lp) { LRESULT  result = 0; return DispatchClientMessage (msg, wp, lp, result); }
 
     //
     //  Shared-device accessors. Full-ownership mode creates the D3D11
@@ -1040,6 +1057,7 @@ private:
     std::unique_ptr<DxuiTooltip>      m_captionTip;
     DxuiFocusManager                  m_focusManager;
     const IDxuiTheme *                m_theme              = nullptr;
+    DxuiTextRenderer::Typography      m_typography;
     std::unique_ptr<DxuiPopupMenu>    m_contextMenu;
     HMENU                             m_systemMenu         = nullptr;   // taken before the system menu style is dropped
 

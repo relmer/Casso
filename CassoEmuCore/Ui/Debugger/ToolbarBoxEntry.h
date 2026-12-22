@@ -42,9 +42,10 @@ public:
                                     bool                hovered,
                                     bool                pressed,
                                     bool                labeled) override;
-    const wchar_t *  GetTooltipAt  (int x, int y, RECT & anchor) const override;
-    bool             OnClick       (int x, int y) override;
-    int              GetMinWidthPx (bool labeled, const DxuiDpiScaler & scaler, IDxuiTextRenderer * text) const override { (void) labeled; (void) text; return scaler.ToPx (kGapDip + m_labelWidthDip + m_boxWidthDip); }
+    const wchar_t  * GetTooltipAt   (int x, int y, RECT & anchor) const override;
+    IDxuiControl   * GetFocusTarget () const override { return m_box; }
+    bool             OnClick        (int x, int y) override;
+    int              GetMinWidthPx  (bool labeled, const DxuiDpiScaler & scaler, IDxuiTextRenderer * text) const override { (void) labeled; (void) text; return scaler.ToPx (kGapDip + m_labelWidthDip + m_boxWidthDip); }
 
     static constexpr float  kLabelFontDip = 12.0f;
 

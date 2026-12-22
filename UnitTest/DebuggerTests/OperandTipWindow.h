@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerWindow.h"
 #include "Ui/Debugger/IDebuggerWindowHost.h"
@@ -12,7 +13,13 @@
 namespace OperandResultTipTests
 {
     //  A host that does nothing; the tests read only the window's own state.
-    using TipHost = NullDebuggerWindowHost;
+    //  The host of most tip tests: the layout before 2026-12-15, so the
+    //  disassembly is in front.
+    class TipHost : public NullDebuggerWindowHost
+    {
+    public:
+        std::string  GetDebuggerLayout () override { return ClassicDebuggerLayout::MakeText(); }
+    };
 
 
 
@@ -30,6 +37,8 @@ namespace OperandResultTipTests
     class SourceTipHost : public NullDebuggerWindowHost
     {
     public:
+        std::string  GetDebuggerLayout () override { return ClassicDebuggerLayout::MakeText(); }
+
         std::string  GetDebuggerDisassemblyOptions() override { return options; }
 
         SourceLookup  FindDebuggerSource (const DebugSourceFile &, const std::wstring &, const std::string &) override

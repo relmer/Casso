@@ -69,6 +69,24 @@ public:
         "<rect x=\"7.25\" y=\"9.5\" width=\"1.5\" height=\"3\" rx=\".75\" fill=\"{ACC}\"/>"
         "</svg>";
 
+    //  The cassowary of Casso's application icon, traced as an outline, for Add
+    //  to Casso. Remove from Casso adds File Explorer's accent slash over it,
+    //  as File Explorer's own Unpin does over its pin.
+    static constexpr const char *     kCassowarySvg =
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\">"
+        "<path fill=\"{BODY}\" stroke=\"{INK}\" stroke-linejoin=\"round\" d=\""
+        "M5.65 0.9Q6.3 0.78 6.48 0.78Q6.67 0.78 7.04 1Q7.41 1.21 7.78 1.59Q8.15 1.96 8.43 2.36Q8.71 2.76 9.02 3.45"
+        "Q9.33 4.13 9.58 4.93Q9.83 5.74 10.17 7.6Q10.51 9.46 11.22 10.11Q11.93 10.76 12.28 11.38Q12.62 12 12.55 12.15"
+        "Q12.49 12.31 11.81 11.97Q11.13 11.62 10.54 11.47Q9.95 11.32 9.39 11.32Q8.84 11.32 8.31 11.56Q7.78 11.81 7.54 11.84"
+        "Q7.29 11.87 7.16 11.97Q7.04 12.06 6.98 12.52Q6.92 12.99 7.19 13.45Q7.47 13.92 7.47 14.23Q7.47 14.54 7.54 14.63"
+        "Q7.6 14.72 7.72 15Q7.85 15.28 5.8 15.28Q3.76 15.28 3.6 14.41Q3.45 13.55 3.57 11.9Q3.69 10.26 3.82 9.7"
+        "Q3.94 9.15 4.25 8.5Q4.56 7.85 4.9 7.47Q5.24 7.1 5.37 6.67Q5.49 6.23 5.4 5.21Q5.3 4.19 4.72 3.01"
+        "Q4.13 1.83 4.56 1.43Q4.99 1.03 5.65 0.9Z\"/>"
+        "</svg>";
+    static constexpr const char *     kRemoveSlashSvg =
+        "<path fill=\"{ACC}\" d=\"M.146.146a.5.5 0 0 1 .708 0l15 15a.5.5 0 0 1-.708.708l-15-15a.5.5 0 0 1 0-.708Z\"/>"
+        "</svg>";
+
     //  File Explorer's three icon colors in each theme: its outline, its accent
     //  and the light theme's fill inside an outline.
     static constexpr const char *     kDarkInk     = "#E0DFDF";

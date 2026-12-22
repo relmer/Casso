@@ -61,12 +61,12 @@ public:
 class MarkRig
 {
 public:
-    KeyframeStore             store;
-    InputJournal              journal;
-    HistoryMarks              marks;
-    std::vector<HistoryMark>  list;
-    uint64_t                  position     = 0;
-    bool                      isConfigured = false;
+    KeyframeStore                     store;
+    InputJournal                      journal;
+    HistoryMarks                      marks;
+    std::vector<HistoryTimelineMark>  list;
+    uint64_t                          position     = 0;
+    bool                              isConfigured = false;
 
 
 

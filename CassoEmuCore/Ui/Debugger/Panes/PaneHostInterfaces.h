@@ -3,6 +3,7 @@
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerKeySchemes.h"
 #include "Ui/Debugger/TextDialog.h"
+#include "Ui/Debugger/TraceSaveDialog.h"
 #include "Seams/IHostDialogs.h"
 
 //  A context menu's rows: each its label and what choosing it does.
@@ -329,6 +330,13 @@ public:
     //  listings match.
     virtual void  SyncHeatRecording () = 0;
     virtual bool  IsCodeHeatOn      () const = 0;
+
+    //  The source documents' heat and line numbers, on by default and saved
+    //  with the disassembly options; a toggle applies to every document.
+    virtual bool  IsSourceHeatOn          () const = 0;
+    virtual bool  IsSourceLineNumbersOn   () const = 0;
+    virtual void  ToggleSourceHeat        () = 0;
+    virtual void  ToggleSourceLineNumbers () = 0;
 };
 
 
@@ -360,6 +368,9 @@ public:
     virtual std::optional<Byte>          RunByteDialog (const std::wstring & title, const std::wstring & label, const std::wstring & description) = 0;
     virtual std::optional<std::wstring>  RunTextDialog (const std::wstring & title, const std::wstring & label, const std::wstring & placeholder,
                                                         TextDialog::CheckFn check) = 0;
+
+    //  The choices for saving the trace, none when canceled.
+    virtual std::optional<TraceSaveDialog::Fields>  RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks & marks, TraceSaveDialog::BrowseFn browse) = 0;
 
     //  The file pickers, none for a window with no host.
     virtual IHostDialogs  * GetHostDialogs () = 0;

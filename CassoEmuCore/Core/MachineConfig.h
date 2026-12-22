@@ -174,6 +174,8 @@ struct PortConfig
     bool                realTiming = false;   // a hard disk's spin-up and seek delays
     string              firmwarePath;         // a drive's own controller ROM, resolved by the loader; empty when missing
     vector<PortConfig>  chain;                // a //c disk port's SmartPort chain, in order
+
+    bool  operator== (const PortConfig &) const = default;
 };
 
 
@@ -190,7 +192,12 @@ static constexpr int           kDiskIiPortCount = 2;
 // alone would leave short.
 static constexpr const char *  kpszLanguageCardDevice = "language-card";
 static constexpr const char *  kpszLanguageCardKey    = "languageCard";   // top-level: slot 0 has a Language Card
+static constexpr const char *  kpszFastFloppiesKey    = "fastFloppies";   // top-level: false loads every floppy at the user's speed
 static constexpr uint32_t      kLanguageCardRamK      = 16;
+
+// Top-level key: the no-slot clock under the //e family's internal ROM.
+static constexpr const char *  kpszNoSlotClockKey    = "noSlotClock";
+static constexpr const char *  kpszAcceleratorKey    = "accelerator";    // top-level: false starts the //c Plus at 1 MHz
 
 // The Super Serial Card, where its firmware lives under the asset roots, and
 // the firmware's size: Apple's 341-0065-A, 2 KB.
@@ -280,6 +287,8 @@ struct SlotConfig
     // Why a card or a drive the entry lists was not installed; empty when
     // everything was.
     string              deviceProblem;
+
+    bool  operator== (const SlotConfig &) const = default;
 };
 
 
@@ -361,6 +370,7 @@ struct MachineConfig
     // Timing (parsed from "timing" section)
     VideoStandard               videoStandard     = VideoStandard::NTSC;
     uint32_t                    clockSpeed        = kAppleCpuClock;
+    uint32_t                    cpuClockSpeed     = 0;                // when an accelerator runs the CPU faster than the machine; else 0
     uint32_t                    cyclesPerScanline = kCyclesPerScanline;
     uint32_t                    scanlinesPerFrame = kNtscScanlines;
     uint32_t                    cyclesPerFrame    = kAppleCyclesPerFrame;
@@ -392,6 +402,18 @@ struct MachineConfig
     // top-level "languageCard". A machine whose definition has one ignores it.
     bool                        languageCard = false;
 
+    // A machine with the //e family's MMU has a no-slot clock under its internal
+    // ROM, from the document's top-level "noSlotClock". Other machines ignore it.
+    bool                        noSlotClock  = true;
+
+    // Whether the //c Plus starts with its accelerator on, from the document's
+    // top-level "accelerator". Other machines ignore it.
+    bool                        accelerator  = true;
+
+    // False when this machine loads every floppy at the user's speed, from
+    // the document's top-level "fastFloppies". Absent means true.
+    bool                        fastFloppies = true;
+
     // Set on the copy `--launch` boots. UserConfigStore doesn't write
     // UserPrefs.json while the running machine's config has it. JSON never
     // sets it.
@@ -400,6 +422,10 @@ struct MachineConfig
     // The slot a temporary ][ or ][+ starts after power on, since its ROM
     // boots only a Disk II card; 0 for none. JSON never sets it.
     int                         bootSlot          = 0;
+
+    // The clock the CPU runs at, which an accelerator raises above the
+    // machine's.
+    uint32_t  GetCpuClockHz () const { return (cpuClockSpeed != 0) ? cpuClockSpeed : clockSpeed; }
 
     // True when an enabled slot hosts the given device type -- e.g. a query for
     // "parallel-printer" tells the UI whether this machine can print. A slot the

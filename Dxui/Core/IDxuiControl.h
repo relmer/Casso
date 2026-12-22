@@ -220,6 +220,11 @@ public:
     // viewport rather than its bounds.
     virtual RECT  GetTabGroupPlace () const                                     { return GetBounds(); }
 
+    // A control that sorts in the tab order where another does, just ahead of
+    // it: a pane's bar control, which lies above the pane's list and would
+    // otherwise sort by its bounds among the controls of the panes beside.
+    virtual const IDxuiControl *  GetTabAnchor () const                         { return nullptr; }
+
     // Scrolls a scrolling container just far enough to show a descendant the
     // keyboard just focused. Nothing for a container that does not scroll.
     virtual void  RevealDescendant (const IDxuiControl & descendant)            { (void) descendant; }
@@ -241,6 +246,13 @@ public:
     //  container's tip is the tip of its front child under the point, or else
     //  the container's tip text or function.
     virtual bool  TryGetTip       (POINT pointPx, DxuiTip & tip) const;
+
+    //  The part of the control the keyboard is on, in the pixels of its
+    //  mouse events, whose tip is the one hovering there opens; empty for
+    //  none. By default it is the bounds of a control with tip text, and
+    //  empty for a tip function, whose tip depends on the point. A control
+    //  with parts, such as a toolbar's buttons, returns the focused part.
+    virtual RECT  GetKeyboardPartRect () const                                  { return m_tip.empty() ? RECT {} : GetBounds(); }
 
     //  True for a control whose mouse events, cursor and tip points are
     //  relative to the control's top-left rather than to the client area,

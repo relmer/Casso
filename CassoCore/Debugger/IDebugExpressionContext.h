@@ -53,4 +53,12 @@ public:
     //  to be a symbol. Zero, the default, is for a name whose value is worked
     //  out at each lookup.
     virtual uint64_t      GetSymbolRevision (const std::string & name) const                 { (void) name; return 0; }
+
+    //  Whether a name in the text is a C variable of the loaded program, and
+    //  the text's value as a C expression at the stop. The defaults have no
+    //  C program.
+    virtual bool     IsCExpression (const std::string & text) const                               { (void) text; return false; }
+    virtual HRESULT  EvaluateC     (const std::string & text, int32_t & value, std::string & error) const { (void) text; value = 0; error = kpszNoCProgram; return E_NOTIMPL; }
+
+    static constexpr const char  * kpszNoCProgram = "No C program is loaded.";
 };

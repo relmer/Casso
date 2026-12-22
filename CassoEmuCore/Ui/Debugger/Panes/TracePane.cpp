@@ -4,6 +4,7 @@
 #include "Ui/Debugger/DebuggerStatusText.h"
 
 #include "Debugger/AppleWinFormatter.h"
+#include "Debugger/TraceRowText.h"
 #include "Core/TextEncoding.h"
 
 
@@ -58,10 +59,12 @@ void TracePane::Apply (const DebuggerViewSnapshot::TraceState & trace)
 
 
 
-    m_first   = trace.first;
-    m_total   = total;
-    m_entries = trace.entries;
-    m_next    = trace.next;
+    m_first     = trace.first;
+    m_total     = total;
+    m_entries   = trace.entries;
+    m_next      = trace.next;
+    m_markStart = trace.markStart;
+    m_markEnd   = trace.markEnd;
 
     if (resized)
     {
@@ -176,6 +179,56 @@ void TracePane::SetPcStyle (std::shared_ptr<const DxuiIconImage> marker, uint32_
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  TracePane::SetStopIcon
+//
+//  The dot is centered in an image of the marker's size, so the cycle counts
+//  of its row line up with every other row's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TracePane::SetStopIcon (const std::shared_ptr<const DxuiIconImage> & icon)
+{
+    auto  fitted = std::make_shared<DxuiIconImage>();
+    int   dx     = 0;
+    int   dy     = 0;
+    int   x      = 0;
+    int   y      = 0;
+
+
+
+    if (icon == nullptr || m_blankMarker == nullptr)
+    {
+        m_stopIcon = icon;
+        return;
+    }
+
+    fitted->width  = m_blankMarker->width;
+    fitted->height = m_blankMarker->height;
+    fitted->bgraPremul.assign ((size_t) fitted->width * fitted->height, 0);
+
+    dx = (fitted->width  - icon->width)  / 2;
+    dy = (fitted->height - icon->height) / 2;
+
+    for (y = 0; y < icon->height; y++)
+    {
+        for (x = 0; x < icon->width; x++)
+        {
+            if (x + dx >= 0 && x + dx < fitted->width && y + dy >= 0 && y + dy < fitted->height)
+            {
+                fitted->bgraPremul[(size_t) (y + dy) * fitted->width + x + dx] = icon->bgraPremul[(size_t) y * icon->width + x];
+            }
+        }
+    }
+
+    m_stopIcon = std::move (fitted);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  TracePane::ProvideRow
 //
 //  A row outside the window read last is blank until its read arrives.
@@ -184,18 +237,23 @@ void TracePane::SetPcStyle (std::shared_ptr<const DxuiIconImage> marker, uint32_
 
 void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) const
 {
-    static constexpr size_t  kColumns = 7;
+    static constexpr size_t  kColumns = TraceRowText::kColumns;
     uint64_t                 index    = (uint64_t) row;
     const TraceRecord      * record   = nullptr;
-    std::string              access;
     std::string              bytes;
+    TraceRowText::Cells      cells;
+    size_t                   c        = 0;
+    bool                     isStart  = false;
+    bool                     isEnd    = false;
+    std::wstring             word;
 
 
 
     out.assign (kColumns, DxuiListView::Cell());
 
     //  The instructions to run next have only their address, bytes, label and
-    //  instruction; the PC's, the first, has the PC's marker and row color.
+    //  instruction; the PC's, the first, has the PC's marker and row color,
+    //  or the breakpoint's dot when a breakpoint stopped there.
     if (index >= m_total && index - m_total < m_next.size())
     {
         record = &m_next[(size_t) (index - m_total)];
@@ -212,7 +270,7 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
 
         if (index == m_total)
         {
-            out[0].icon = m_pcMarker;
+            out[0].icon = (m_isAtBreakpoint && m_stopIcon != nullptr) ? m_stopIcon : m_pcMarker;
 
             for (DxuiListView::Cell & cell : out)
             {
@@ -240,29 +298,34 @@ void TracePane::ProvideRow (int row, std::vector<DxuiListView::Cell> & out) cons
         return;
     }
 
-    if (record->hasAccess)
+    //  The same text a search of all of history matches.
+    TraceRowText::GetCells (*record, cells);
+
+    for (c = 0; c < kColumns; c++)
     {
-        access = std::format ("{} {:04X}={:02X} {}", record->accessIsWrite ? 'W' : 'R',
-                              record->accessAddress, record->accessData, record->accessSymbol);
-    }
-
-    bytes = AppleWinFormatter::FormatTraceBytes (*record);
-
-    out[0].icon = m_blankMarker;
-    out[0].text = DebuggerStatusText::FormatCount (record->cycles);
-    out[1].text = std::format (L"{:04X}", record->pc);
-    out[2].text = TextEncoding::NarrowToWide (bytes);
-    out[3].text = TextEncoding::NarrowToWide (record->symbol);
-    out[4].text = TextEncoding::NarrowToWide (record->instruction);
-    out[5].text = std::format (L"A={:02X} X={:02X} Y={:02X} SP={:02X} ", record->a, record->x, record->y, record->sp);
-    out[6].text = TextEncoding::NarrowToWide (access);
-
-    for (char ch : AppleWinFormatter::FormatFlags (record->p))
-    {
-        out[5].text += (wchar_t) ch;
+        out[c].text = std::move (cells[c]);
     }
 
     AddColors (out, m_colors);
+
+    //  The rows HISTORY SAVE ... MARKS saves from and to.
+    isStart = m_markStart.has_value() && *m_markStart == record->cycles;
+    isEnd   = m_markEnd.has_value()   && *m_markEnd   == record->cycles;
+
+    //  The word replaces the marker at the column's left edge, padded so the
+    //  cycles of both mark rows line up.
+    if (isStart || isEnd)
+    {
+        word        = isStart ? L"Start" : L"End";
+        out[0].icon = nullptr;
+        out[0].text = std::format (L"{:<6}{}", word, out[0].text);
+        out[0].colorRanges.push_back ({ 0, (int) word.size(), m_markWord });
+
+        for (DxuiListView::Cell & cell : out)
+        {
+            cell.background = m_markRowArgb;
+        }
+    }
 }
 
 
@@ -417,4 +480,28 @@ std::optional<Word> TracePane::GetRowPc (int row) const
     }
 
     return m_entries[(size_t) (index - m_first)].pc;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TracePane::GetRowCycle
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> TracePane::GetRowCycle (int row) const
+{
+    uint64_t  index = (uint64_t) row;
+
+
+
+    if (row < 0 || index < m_first || index - m_first >= m_entries.size())
+    {
+        return std::nullopt;
+    }
+
+    return m_entries[(size_t) (index - m_first)].cycles;
 }

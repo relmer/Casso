@@ -17,7 +17,6 @@ class DisassemblyGutter;
 class MemoryWindowGroup;
 class SourceDocumentGroup;
 class SourcePane;
-class ToolbarCheckEntry;
 
 
 
@@ -189,7 +188,6 @@ private:
     SourceDocumentGroup                                                  & m_sources;
     std::array<DisassemblyViewPane *, DebuggerViewState::kMaxCodeViews>    m_views            = {};
     DisassemblyOptions                                                     m_options;
-    std::vector<std::unique_ptr<ToolbarCheckEntry>>                        m_optionEntries;
     int                                                                    m_active           = 0;
     std::array<bool, DebuggerViewState::kMaxCodeViews>                     m_isOpen           = { true };
     std::shared_ptr<const DebuggerViewSnapshot::SymbolsState>              m_fittedSymbols;

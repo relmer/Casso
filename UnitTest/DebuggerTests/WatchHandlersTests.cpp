@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/Handlers/WatchHandlers.h"
 #include "HandlerTestRig.h"
 #include "TestHelpers.h"
@@ -414,5 +415,152 @@ namespace DebuggerTests
 
             Assert::IsTrue (pointers == rig.RunOk ("ZPL").text, L"the replayed pointers match the saved ones");
         }
-    };
+
+
+        static constexpr Word      kBounces      = 0x2010;
+        static constexpr uint32_t  kPc           = 0x2100;
+        static constexpr Byte      kBouncesValue = 7;
+
+
+        //  A program with the global `bounces`, an unsigned int, and a function
+        //  `step` at $2100 with a local `pos`. The PC is outside `step`.
+        static void LoadCInfo (Rig & rig)
+        {
+            DebugFile                    file;
+            std::shared_ptr<CDebugInfo>  info     = std::make_shared<CDebugInfo>();
+            CFunction                    step;
+            CBlock                       block;
+            CVariable                    bounces  = { .name = "bounces", .type = 0, .unit = 0, .scope = CVariableScope::Global };
+            CVariable                    pos      = { .name = "pos",     .type = 0, .unit = 0, .scope = CVariableScope::Local };
+
+
+
+            info->types.push_back ({ .kind = CType::Kind::Base, .name = "unsigned int", .byteSize = 2, .encoding = CBaseEncoding::Unsigned });
+            info->files = { "a.c" };
+            info->units.push_back ({ .name = "src/a.c", .file = 0 });
+
+            bounces.location.kind              = CLocationKind::Expression;
+            bounces.location.expression.pieces = { { .kind = CPieceKind::Address, .size = 2, .address = kBounces } };
+            pos.location.kind                  = CLocationKind::Expression;
+            pos.location.expression.pieces     = { { .kind = CPieceKind::Address, .size = 2, .address = kBounces } };
+
+            info->variables.push_back (bounces);
+            info->variables.push_back (pos);
+            info->units[0].globals.push_back (0);
+            block.variables.push_back (1);
+            info->blocks.push_back (block);
+
+            step.name   = "step";
+            step.ranges = { { kPc, kPc + 0x100 } };
+            step.block  = 0;
+            info->functions.push_back (step);
+
+            file.cDebugInfo = info;
+            rig.session.GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\prog.sys.elf");
+            rig.target.memory[kBounces] = kBouncesValue;
+            rig.target.registers.pc     = (Word) kPc;
+        }
+
+
+        static const WatchEntry & GetEntry (const Reply & reply)
+        {
+            const WatchListData  & list = std::get<WatchListData> (reply.data);
+
+
+
+            Assert::AreEqual ((size_t) 1, list.entries.size(), L"the reply lists the watch");
+            return list.entries[0];
+        }
+
+
+        //  With C debug info loaded, text with a C variable in it is a C watch:
+        //  its rows are the evaluator's, its value is the first row's, and a
+        //  variable is editable where a computed value has no place to write.
+        //  It saves as it was typed.
+        TEST_METHOD (W_ExprWithACVariableIsACWatchWithRows)
+        {
+            Rig                 rig;
+            Reply               reply;
+            const WatchEntry  * variable = nullptr;
+
+
+
+            LoadCInfo (rig);
+
+            reply    = rig.RunOk ("W EXPR bounces");
+            variable = &GetEntry (reply);
+
+            Assert::AreEqual ((size_t) 1, variable->cRows.size(), L"one row for a scalar");
+            Assert::AreEqual (std::string ("7"), variable->valueText.value_or (""), L"the value is the first row's");
+            Assert::IsTrue   (variable->error.empty());
+            Assert::IsTrue   (variable->isValueEditable, L"a variable can be written");
+            Assert::AreEqual (std::string ("bounces"), variable->expression);
+            Assert::IsTrue   (WatchHandlers::MakeScript (rig.session, WatchListKind::Watch).find ("WA EXPR bounces") != std::string::npos, L"a C watch saves as typed");
+
+            rig.target.memory[kBounces] = (Byte) (kBouncesValue + 1);
+            reply = rig.RunOk ("WL");
+
+            Assert::AreEqual (std::string ("8"), GetEntry (reply).valueText.value_or (""), L"WL reads the value again");
+        }
+
+
+        TEST_METHOD (W_ExprOfACComputedValueHasTheValueAndNoLocation)
+        {
+            Rig                 rig;
+            Reply               reply;
+            const WatchEntry  * entry = nullptr;
+
+
+
+            LoadCInfo (rig);
+
+            reply = rig.RunOk ("W EXPR bounces + 1");
+            entry = &GetEntry (reply);
+
+            Assert::AreEqual (std::string ("8"), entry->valueText.value_or (""));
+            Assert::IsFalse  (entry->cRows.empty(), L"a computed value has a row");
+            Assert::IsTrue   (entry->cRows[0].targets.empty(), L"a computed value has nowhere to write");
+        }
+
+
+        //  A C name that is not in scope at the PC is a C watch with the reason
+        //  as its error and no value.
+        TEST_METHOD (W_ExprOfACNameOutOfScopeHasItsReasonAsItsError)
+        {
+            Rig                 rig;
+            Reply               reply;
+            const WatchEntry  * entry = nullptr;
+
+
+
+            LoadCInfo (rig);
+            rig.target.registers.pc = 0x0300;
+
+            reply = rig.RunOk ("W EXPR pos");
+            entry = &GetEntry (reply);
+
+            Assert::AreEqual (std::string ("'pos' isn't in scope here"), entry->error);
+            Assert::IsFalse  (entry->valueText.has_value(), L"no value");
+            Assert::IsFalse  (entry->cRows.empty(), L"the row with the reason");
+            Assert::IsTrue   (entry->cRows[0].isError);
+
+            rig.target.registers.pc = (Word) kPc;
+            reply = rig.RunOk ("WL");
+
+            Assert::IsTrue (GetEntry (reply).error.empty(), L"the name is in scope inside step");
+        }
+
+
+        //  Without C debug info, the same text is a symbol or an expression,
+        //  never a C watch.
+        TEST_METHOD (W_ExprIsNotACWatchWithoutCDebugInfo)
+        {
+            Rig    rig;
+            Reply  reply = rig.RunOk ("W EXPR bounces");
+
+
+
+            Assert::IsTrue  (GetEntry (reply).cRows.empty(), L"no C rows");
+            Assert::IsFalse (GetEntry (reply).error.empty(), L"a name that is not a symbol has why in its error");
+        }    };
 }

@@ -634,7 +634,7 @@ namespace DebuggerTests
 
             reply = rig.RunOk ("BLOAD prog.bin 300");
             Assert::AreEqual ((size_t) 2, reply.text.size());
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user from C:\\Work\\prog.sym."), reply.text.at (1));
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user from C:\\Work\\prog.sym."), reply.text.at (1));
             Assert::AreEqual (std::string ("$0300 START (user)"), rig.RunOk ("SYM START").text.at (0));
 
             rig.files.WriteAllText (L"C:\\Work\\prog.dbg",
@@ -648,7 +648,7 @@ namespace DebuggerTests
 
             reply = rig.RunOk ("BLOAD prog.bin 300");
             Assert::AreEqual ((size_t) 2, reply.text.size(), L"the debug file, not both");
-            Assert::AreEqual (std::string ("Loaded 1 symbols into user and 1 source lines from C:\\Work\\prog.dbg."), reply.text.at (1));
+            Assert::AreEqual (std::string ("Loaded 1 symbol into user and 1 source line from C:\\Work\\prog.dbg."), reply.text.at (1));
             Assert::IsTrue   (rig.session.GetFiles().HasDebugFile());
 
             rig.files.WriteAllText (L"C:\\Work\\lone.bin", std::string ("\x60", 1));

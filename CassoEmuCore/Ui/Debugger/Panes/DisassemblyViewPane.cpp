@@ -138,7 +138,8 @@ void DisassemblyViewPane::CreateControls()
                                              [this] { return GetFindLines(); },
                                              [this] (bool isTop) { return GetFindStart (isTop); },
                                              [this] (Word address) { SelectFound (address); },
-                                             [this] (int fileId, int line, std::wstring & text) { return m_group.GetSourceText().TryGet (fileId, line, text); });
+                                             [this] (int fileId, int line, std::wstring & text) { return m_group.GetSourceText().TryGet (fileId, line, text); },
+                                             [this] { RequestFindLines(); });
 
     if (m_view == 0)
     {
@@ -182,6 +183,46 @@ std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>> DisassemblyVi
 
 
     return (snapshot != nullptr && snapshot->isPaused) ? snapshot->codeFind : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyViewPane::RequestFindLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyViewPane::RequestFindLines()
+{
+    IDebuggerWindowHost  * host = m_windowHost;
+
+
+
+    if (host != nullptr)
+    {
+        host->RequestDebuggerFindText();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyViewPane::ApplyFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyViewPane::ApplyFind()
+{
+    if (m_find != nullptr)
+    {
+        m_find->ApplyLines();
+    }
 }
 
 

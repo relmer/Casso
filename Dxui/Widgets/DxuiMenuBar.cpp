@@ -473,6 +473,7 @@ void DxuiMenuBar::Open (int menuIndex, bool keyboardActivated)
 
         m_dropdown.Hide();
         m_dropdown.SetRevealSuppressed (wasOpen);
+        m_dropdown.SetDisplayOnly      (m_isNextDisplayOnly);
 
         if (s_open != nullptr && s_open != this)
         {
@@ -486,6 +487,28 @@ void DxuiMenuBar::Open (int menuIndex, bool keyboardActivated)
 
         ShowOpenMenu();
     }
+
+    m_isNextDisplayOnly = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::OpenForDisplay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::OpenForDisplay (int menuIndex)
+{
+    Close();
+
+    m_isNextDisplayOnly = true;
+    Open (menuIndex, false);
+
+    m_dropdown.SetDisplayOnly (m_dropdown.IsVisible());
 }
 
 
@@ -573,6 +596,11 @@ void DxuiMenuBar::CloseOpenOutside (HWND hwnd, POINT pointPx)
 
 
     if (bar == nullptr || bar->m_popupHost == nullptr || hwnd == nullptr || bar->m_popupHost->GetHwnd() != hwnd)
+    {
+        return;
+    }
+
+    if (bar->m_dropdown.IsDisplayOnly())
     {
         return;
     }
@@ -1072,7 +1100,8 @@ bool DxuiMenuBar::HandleMouseDown (int x, int y)
 //
 //  A release over an enabled row picks it. No press on the same row is
 //  required, which is the bar's long-standing behavior: the press that
-//  opened the menu was on the title, and the release lands on the row.
+//  opened the menu was on the title, and the release lands on the row. The
+//  menu stays open after a release over a submenu's row, for the submenu.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1091,7 +1120,11 @@ bool DxuiMenuBar::HandleMouseUp (int x, int y)
         entry = &m_items[(size_t) m_openIndex].submenu[(size_t) hit];
     }
 
-    if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
+    if (entry != nullptr && entry->kind == DxuiPopupMenuItem::Kind::Submenu)
+    {
+        handled = true;
+    }
+    else if (entry != nullptr && entry->command != nullptr && entry->command->IsEnabled() && entry->command->dispatch)
     {
         m_dropdown.ActivateRow (hit);
         handled = true;
@@ -1463,6 +1496,64 @@ RECT DxuiMenuBar::GetDropdownRect() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiMenuBar::GetSubmenuRect
+//
+//  The open menu's open cascade; empty when no cascade is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiMenuBar::GetSubmenuRect() const
+{
+    RECT  rect = {};
+
+
+
+    if (m_isOpen && m_dropdown.IsVisible() && m_dropdown.HasOpenChild())
+    {
+        rect = m_dropdown.GetChild()->GetRect();
+    }
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::OpenSubmenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::OpenSubmenu (const std::wstring & label)
+{
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
+
+
+
+    if (!m_isOpen || !m_dropdown.IsVisible())
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        if (rows[i].kind == DxuiPopupMenuItem::Kind::Submenu && rows[i].command != nullptr && rows[i].command->label == label)
+        {
+            m_dropdown.SetHighlight ((int) i);
+            m_dropdown.OnKey (VK_RIGHT);
+            return;
+        }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiMenuBar::GetMenuStripContentWidthPx
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -1729,5 +1820,5 @@ bool DxuiMenuBar::ShouldShowMnemonicCues (bool openedByKeyboard) const
         return true;
     }
 
-    return openedByKeyboard || m_cuesToggled || (DxuiInputState::GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
+    return openedByKeyboard || m_cuesToggled || m_hasFocus || (DxuiInputState::GetAsyncKeyState (VK_MENU) & 0x8000) != 0;
 }

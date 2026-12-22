@@ -70,6 +70,19 @@ namespace DebuggerTests
         }
 
 
+        //  PANEL SHOW prints a panel; its name may contain a space.
+        TEST_METHOD (Panel_Show_PrintsAPanel)
+        {
+            AppleWinParseResult  show = ParseOk ("panel show Disk II");
+
+
+
+            Assert::AreEqual ((int) DebugVerb::ShowPanel, (int) show.command.verb);
+            Assert::AreEqual (std::string ("Disk II"),    show.command.text);
+            ParseFails ("PANEL SHOW", ParseStatus::Invalid);
+        }
+
+
         //  A panel's title can hold a space, and FindProvider matches titles,
         //  so every word after the verb is the name.
         TEST_METHOD (Panel_NameWithSpace_IsOneName)
@@ -537,6 +550,151 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("my  syms.sym"),   ParseOk ("SYM LOAD my  syms.sym").command.text);
             Assert::AreEqual (std::string ("a\tb.sym"),       ParseOk ("SYM SAVE a\tb.sym").command.text);
             Assert::AreEqual (std::string ("trace  one.txt"), ParseOk ("HISTORY SAVE trace  one.txt").command.text);
+            Assert::AreEqual (std::string ("LDA  #$41"),     ParseOk ("HISTORY FIND BACK CASE FROM 99 MAX 3 LIMIT 5 LDA  #$41").command.text);
+        }
+
+
+
+        //  HISTORY SAVE's last word is a span when it is from:to in cycles,
+        //  with either side left out, or LAST; otherwise it is part of the
+        //  file name.
+        TEST_METHOD (Engine_HistorySaveSpan)
+        {
+            AppleWinParseResult  both  = ParseOk ("HISTORY SAVE trace one.txt 100:2000");
+            AppleWinParseResult  open  = ParseOk ("HISTORY SAVE trace.txt 100:");
+            AppleWinParseResult  start = ParseOk ("HISTORY SAVE trace.txt :2000");
+            AppleWinParseResult  last  = ParseOk ("HISTORY SAVE trace.txt last");
+            AppleWinParseResult  name  = ParseOk ("HISTORY SAVE 100:200");
+            AppleWinParseResult  word  = ParseOk ("HISTORY SAVE trace a:b");
+
+
+
+            Assert::AreEqual (std::string ("trace one.txt"), both.command.text);
+            Assert::AreEqual ((uint64_t) 100,                both.command.fromCycle.value());
+            Assert::AreEqual ((uint64_t) 2000,               both.command.toCycle.value());
+
+            Assert::AreEqual ((uint64_t) 100,                open.command.fromCycle.value());
+            Assert::IsFalse  (open.command.toCycle.has_value());
+
+            Assert::IsFalse  (start.command.fromCycle.has_value());
+            Assert::AreEqual ((uint64_t) 2000,               start.command.toCycle.value());
+
+            Assert::AreEqual (std::string ("trace.txt"),     last.command.text);
+            Assert::IsTrue   (last.command.isFromLastStop);
+
+            Assert::AreEqual (std::string ("100:200"),       name.command.text, L"one word is the file name");
+            Assert::IsFalse  (name.command.fromCycle.has_value());
+
+            Assert::AreEqual (std::string ("trace a:b"),     word.command.text, L"not cycles, so part of the name");
+        }
+
+
+
+        TEST_METHOD (Engine_HistorySaveRangesAndCycleColumn)
+        {
+            AppleWinParseResult  hits      = ParseOk ("HISTORY SAVE trace one.txt HITS");
+            AppleWinParseResult  hitsOf    = ParseOk ("HISTORY SAVE trace.txt hits 3");
+            AppleWinParseResult  frames    = ParseOk ("HISTORY SAVE trace.txt FRAMES 5");
+            AppleWinParseResult  count     = ParseOk ("HISTORY SAVE trace.txt count 1000");
+            AppleWinParseResult  marks     = ParseOk ("HISTORY SAVE trace.txt MARKS");
+            AppleWinParseResult  off       = ParseOk ("HISTORY SAVE trace.txt CYCLES OFF");
+            AppleWinParseResult  from0     = ParseOk ("HISTORY SAVE trace.txt LAST CYCLES FROM0");
+            AppleWinParseResult  both      = ParseOk ("HISTORY SAVE trace.txt MARKS cycles off");
+            AppleWinParseResult  other     = ParseOk ("HISTORY SAVE trace.txt COUNT 20 CYCLES FROM0");
+            AppleWinParseResult  name      = ParseOk ("HISTORY SAVE hits");
+            AppleWinParseResult  cycles    = ParseOk ("HISTORY SAVE cycles off");
+
+
+
+            Assert::AreEqual ((int) HistoryRange::Hits,   (int) hits.command.historyRange);
+            Assert::AreEqual (std::string ("trace one.txt"), hits.command.text);
+            Assert::IsFalse  (hits.command.rangeArgument.has_value());
+
+            Assert::AreEqual ((int) HistoryRange::Hits,   (int) hitsOf.command.historyRange);
+            Assert::AreEqual ((uint64_t) 3,               hitsOf.command.rangeArgument.value());
+            Assert::AreEqual (std::string ("trace.txt"),  hitsOf.command.text);
+
+            Assert::AreEqual ((int) HistoryRange::Frames, (int) frames.command.historyRange);
+            Assert::AreEqual ((uint64_t) 5,               frames.command.rangeArgument.value());
+
+            Assert::AreEqual ((int) HistoryRange::Count,  (int) count.command.historyRange);
+            Assert::AreEqual ((uint64_t) 1000,            count.command.rangeArgument.value());
+
+            Assert::AreEqual ((int) HistoryRange::Marks,  (int) marks.command.historyRange);
+            Assert::AreEqual (std::string ("trace.txt"),  marks.command.text);
+
+            Assert::AreEqual ((int) TraceCycleColumn::Off,           (int) off.command.cycleColumn);
+            Assert::AreEqual ((int) HistoryRange::None,              (int) off.command.historyRange);
+            Assert::AreEqual (std::string ("trace.txt"),             off.command.text);
+
+            Assert::AreEqual ((int) TraceCycleColumn::FromFirstLine, (int) from0.command.cycleColumn);
+            Assert::IsTrue   (from0.command.isFromLastStop,                  L"a cycle span still follows the column option");
+
+            Assert::AreEqual ((int) HistoryRange::Marks,             (int) both.command.historyRange);
+            Assert::AreEqual ((int) TraceCycleColumn::Off,           (int) both.command.cycleColumn);
+
+            Assert::AreEqual ((int) HistoryRange::Count,             (int) other.command.historyRange);
+            Assert::AreEqual ((int) TraceCycleColumn::FromFirstLine, (int) other.command.cycleColumn);
+
+            Assert::AreEqual (std::string ("hits"),         name.command.text,   L"one word is the file name");
+            Assert::AreEqual ((int) HistoryRange::None,     (int) name.command.historyRange);
+            Assert::AreEqual (std::string ("cycles off"),   cycles.command.text, L"leaves no file name");
+            Assert::AreEqual ((int) TraceCycleColumn::Absolute, (int) cycles.command.cycleColumn);
+
+            ParseFails ("HISTORY SAVE t FRAMES 0", ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t COUNT 0",  ParseStatus::Invalid);
+        }
+
+
+
+        TEST_METHOD (Engine_HistorySaveFilterAndCollapse)
+        {
+            AppleWinParseResult  both    = ParseOk ("HISTORY SAVE trace one.txt LAST COLLAPSE IF A == 0");
+            AppleWinParseResult  only    = ParseOk ("HISTORY SAVE trace.txt collapse");
+            AppleWinParseResult  name    = ParseOk ("HISTORY SAVE collapse");
+
+
+
+            Assert::AreEqual (std::string ("trace one.txt"), both.command.text);
+            Assert::IsTrue   (both.command.isFromLastStop);
+            Assert::IsTrue   (both.command.isCollapsed);
+            Assert::IsFalse  (both.command.expression.IsEmpty(), L"the IF condition is parsed");
+
+            Assert::AreEqual (std::string ("trace.txt"), only.command.text);
+            Assert::IsTrue   (only.command.isCollapsed);
+            Assert::IsTrue   (only.command.expression.IsEmpty());
+
+            Assert::AreEqual (std::string ("collapse"), name.command.text, L"a lone word is the file name");
+            Assert::IsFalse  (name.command.isCollapsed);
+
+            ParseFails ("HISTORY SAVE trace.txt IF ",   ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE trace.txt IF ((", ParseStatus::Invalid);
+        }
+
+
+
+        TEST_METHOD (Engine_HistoryMark)
+        {
+            AppleWinParseResult  start = ParseOk ("HISTORY MARK START");
+            AppleWinParseResult  end   = ParseOk ("history mark end 1234");
+            AppleWinParseResult  clear = ParseOk ("HISTORY MARK CLEAR");
+
+
+
+            Assert::AreEqual ((int) DebugVerb::MarkHistory,  (int) start.command.verb);
+            Assert::AreEqual ((int) HistoryMark::Start,      (int) start.command.historyMark);
+            Assert::IsFalse  (start.command.fromCycle.has_value());
+
+            Assert::AreEqual ((int) HistoryMark::End,        (int) end.command.historyMark);
+            Assert::AreEqual ((uint64_t) 1234,               end.command.fromCycle.value());
+
+            Assert::AreEqual ((int) HistoryMark::Clear,      (int) clear.command.historyMark);
+
+            ParseFails ("HISTORY MARK",           ParseStatus::Invalid);
+            ParseFails ("HISTORY MARK MIDDLE",    ParseStatus::Invalid);
+            ParseFails ("HISTORY MARK START 1F",  ParseStatus::Invalid);
+            ParseFails ("HISTORY MARK START 1 2", ParseStatus::Invalid);
+            ParseFails ("HISTORY MARK CLEAR 1",   ParseStatus::Invalid);
         }
 
 
@@ -571,6 +729,7 @@ namespace DebuggerTests
             Assert::AreEqual ((uint32_t) 0,                 from.command.count);
 
             ParseFails ("HISTORY SAVE",       ParseStatus::Invalid);
+            ParseFails ("HISTORY SAVE t 9:9", ParseStatus::Invalid);
             ParseFails ("HISTORY 1F",         ParseStatus::Invalid);
             ParseFails ("HISTORY 10 0",       ParseStatus::Invalid);
             ParseFails ("HISTORY 10 20 30",   ParseStatus::Invalid);
@@ -743,7 +902,7 @@ namespace DebuggerTests
         //  Arguments past the ones a command reads are an error, not dropped.
         TEST_METHOD (BreakpointCommands_ExtraArgumentsAreAnError)
         {
-            ParseFails ("BP 300 400",      ParseStatus::Invalid);
+            ParseFails ("BPA 300 400",     ParseStatus::Invalid);
             ParseFails ("BPA 300 IF A=1",  ParseStatus::Invalid);
             ParseFails ("BPA 300 BEFORE",  ParseStatus::Invalid);
             ParseFails ("BPC 1 2",         ParseStatus::Invalid);
@@ -753,6 +912,20 @@ namespace DebuggerTests
             ParseFails ("BP 300 IFA=41",   ParseStatus::Invalid);
             ParseOk    ("BP 300 IF A=1");
             ParseOk    ("BPA 300");
+        }
+
+
+        //  BP with several addresses is one breakpoint; the first is a1.
+        TEST_METHOD (Breakpoint_SeveralAddressesAreOneBreakpoint)
+        {
+            DebugCommand  command = ParseOk ("BP 300 400 500 IF A=1").command;
+
+
+
+            Assert::AreEqual ((Word) 0x300, command.a1);
+            Assert::AreEqual ((size_t) 2, command.moreAddresses.size());
+            Assert::AreEqual ((Word) 0x500, command.moreAddresses[1]);
+            ParseFails ("BP 300:310 400", ParseStatus::Invalid);
         }
 
 

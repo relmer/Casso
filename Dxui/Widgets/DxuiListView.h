@@ -576,6 +576,9 @@ public:
     //  does in Explorer.
     void  ClearSelection        ()                               { SetSelectedRows ({}, -1); if (m_onSelectionChanged) { m_onSelectionChanged (-1); } }
     void  SetOnActivateRow      (std::function<void (int)>  cb)  { m_onActivateRow      = std::move (cb); }
+    //  Ctrl+double-click on a row, in a list that activates on double-click.
+    //  The row is left selected.
+    void  SetOnCtrlActivateRow  (std::function<void (int)>  cb)  { m_onCtrlActivateRow  = std::move (cb); }
 
     //  Paste (Ctrl+V and Edit > Paste) on the list; with none, Paste is off.
     void  SetOnPaste            (std::function<void()>      cb)  { m_onPaste            = std::move (cb); }
@@ -773,6 +776,7 @@ public:
     bool                            QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override;
     bool                            InvokeCommand     (DxuiStandardCommand command) override;
     void                            OnFocusChanged    (bool focused) override;
+    void                            OnFocusEntered    (bool forward) override;
     DxuiAccessibleRole              GetAccessibleRole () const override { return DxuiAccessibleRole::ListView; }
 
 private:
@@ -979,6 +983,7 @@ private:
     bool                       m_contentHidden       = false;
     std::function<void (int)>         m_onSelectionChanged;
     std::function<void (int)>         m_onActivateRow;
+    std::function<void (int)>         m_onCtrlActivateRow;
     std::function<void (int, int)>    m_onColumnResized;
     std::function<void()>             m_onPaste;
     CheckToggledFn                    m_onCheckToggled;

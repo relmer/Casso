@@ -11,6 +11,7 @@
 #include "Debugger/DebugSession.h"
 #include "Debugger/MemoryMap.h"
 #include "Sha1.h"
+#include "Utils.h"
 #include "Core/AppleSingleCodec.h"
 #include "Ui/Debugger/DroppedFiles.h"
 
@@ -568,6 +569,18 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
         loaded += count;
     }
 
+    //  An ELF is a program to run: the PC goes to its entry point.
+    if (image.format == BinaryFormat::Elf && image.entry.has_value())
+    {
+        Cpu6502Registers  registers = session.GetTarget().GetRegisters();
+
+
+
+        registers.pc = *image.entry;
+        session.GetTarget().SetRegisters (registers);
+        data.entry = image.entry;
+    }
+
     session.GetFiles().NoteBinaryLoad (Sha1::ToHex (Sha1::Compute (std::span<const uint8_t> ((const uint8_t *) content.data(), content.size()))),
                             image.segments.empty() ? (Word) 0 : image.segments.front().address,
                             name.substr (name.find_last_of ("/\\") + 1), session.GetHostFiles().ResolvePath (name));
@@ -578,7 +591,7 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
     data.isLoad      = true;
     data.requested   = (uint32_t) requested;
     data.transferred = (uint32_t) loaded;
-    data.companion   = LoadCompanion (session, *files, name, reply);
+    data.companion   = LoadCompanion (session, *files, name, image.format == BinaryFormat::Elf, reply);
     reply.data       = data;
 }
 
@@ -590,23 +603,24 @@ void MemoryHandlers::LoadBinary (DebugSession & session, const DebugCommand & co
 //
 //  MemoryHandlers::LoadCompanion
 //
-//  A debug file (.dbg) or, failing that, a symbol file (.sym) beside the
-//  binary under the same base name is loaded with it, as SYM LOAD would.
-//  Returns that load's one line of reply, or empty when there is no such
-//  file.
+//  The program's debug info, loaded as SYM LOAD would: an ELF program is its
+//  own; otherwise the first of <program>.elf, a debug file (.dbg), and a
+//  symbol file (.sym) beside it under the same base name. Returns that load's
+//  reply, one line for a .dbg or .sym file and every line for an ELF, or
+//  empty when there is no such file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-std::string MemoryHandlers::LoadCompanion (DebugSession & session, IFileSystem & files, const std::string & name, Reply & reply)
+std::string MemoryHandlers::LoadCompanion (DebugSession & session, IFileSystem & files, const std::string & name, bool isElf, Reply & reply)
 {
-    static constexpr const char * kExtensions[] = { ".dbg", ".sym" };
-    size_t                        slash         = name.find_last_of ("/\\:");
-    size_t                        dot           = name.rfind ('.');
-    std::string                   base          = name;
-    std::string                   resolved;
-    std::string                   line;
-    DebugCommand                  symbols;
-    Reply                         loaded;
+    size_t                    slash         = name.find_last_of ("/\\:");
+    size_t                    dot           = name.rfind ('.');
+    std::string               base          = name;
+    std::vector<std::string>  candidates;
+    std::string               resolved;
+    std::string               line;
+    DebugCommand              symbols;
+    Reply                     loaded;
 
 
 
@@ -615,13 +629,15 @@ std::string MemoryHandlers::LoadCompanion (DebugSession & session, IFileSystem &
         base = name.substr (0, dot);
     }
 
-    for (const char * extension : kExtensions)
+    candidates = isElf ? std::vector<std::string> { name } : std::vector<std::string> { name + ".elf", base + ".dbg", base + ".sym" };
+
+    for (const std::string & sibling : candidates)
     {
-        std::string  sibling = base + extension;
+        bool  isElfFile = sibling.ends_with (".elf") || isElf;
 
 
 
-        if (sibling == name || !files.Exists (session.GetHostFiles().ResolvePath (sibling)))
+        if ((sibling == name && !isElf) || !files.Exists (session.GetHostFiles().ResolvePath (sibling)))
         {
             continue;
         }
@@ -633,21 +649,26 @@ std::string MemoryHandlers::LoadCompanion (DebugSession & session, IFileSystem &
         loaded              = session.Execute (symbols);
         AppleWinFormatter::Format (loaded);
 
-        //  The file was never typed, so its line always gives the path it
-        //  was read from.
-        if (loaded.status == CommandStatus::Ok && !loaded.text.empty())
+        if (loaded.status != CommandStatus::Ok || loaded.text.empty())
         {
-            line = loaded.text.front();
-
-            if (line.ends_with ('.') && line.find (" from ") == std::string::npos)
-            {
-                line.insert (line.size() - 1, " from " + resolved);
-            }
-
-            return line;
+            return loaded.error.detail.empty() ? std::string() : std::format ("{} was not loaded: {}", sibling, loaded.error.detail);
         }
 
-        return loaded.error.detail.empty() ? std::string() : std::format ("{} was not loaded: {}", sibling, loaded.error.detail);
+        //  The file was never typed, so its line always gives the path it
+        //  was read from.
+        line = loaded.text.front();
+
+        if (line.ends_with ('.') && line.find (" from ") == std::string::npos)
+        {
+            line.insert (line.size() - 1, " from " + resolved);
+        }
+
+        for (size_t i = 1; isElfFile && i < loaded.text.size(); i++)
+        {
+            line += "\n" + loaded.text[i];
+        }
+
+        return line;
     }
 
     return std::string();
@@ -868,7 +889,7 @@ void MemoryHandlers::LoadBasic (DebugSession & session, const DebugCommand & com
         }
     }
 
-    reply.data = MessageData { { std::format ("Loaded {} lines, {} bytes, as the BASIC program{}.", lines, bytes.size(), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
+    reply.data = MessageData { { std::format ("Loaded {} {}, {} {}, as the BASIC program{}.", lines, Utils::GetSingularOrPluralForm ((long long) lines, "line", "lines"), bytes.size(), Utils::GetSingularOrPluralForm ((long long) bytes.size(), "byte", "bytes"), session.GetHostFiles().GetPathEcho (name, "from", reply)) } };
 }
 
 

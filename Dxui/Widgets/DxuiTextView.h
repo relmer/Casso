@@ -20,6 +20,7 @@
 #include "IDxuiTextScroller.h"
 
 struct DxuiIconImage;
+class DxuiTextViewPainter;
 
 
 
@@ -139,6 +140,15 @@ public:
     //  first and last row. The view scrolls as little as it can with the
     //  row in view. Off by default; -1 is no row.
     void  SetRowFocus      (bool on)              { m_rowFocus = on; }
+
+    //  With a caret cell, a blinking caret is drawn in that cell while the
+    //  view has the focus. The arrow keys move it by character and row,
+    //  Ctrl+Left and Ctrl+Right by word, Home and End to the ends of the
+    //  cell, Ctrl+Home and Ctrl+End to the first and last row, and Page Up
+    //  and Page Down a page. Shift with any of them selects. Ctrl+Up and
+    //  Ctrl+Down scroll a line; the caret stays on its row. With row focus
+    //  on, the focused row is the caret's row. -1, the default, is no caret.
+    void  SetCaretCell     (int cell)             { m_caretCell = cell; }
     int   GetFocusRow      () const               { return m_focusRow; }
     void  SetFocusRow      (int row);
 
@@ -210,6 +220,10 @@ public:
     //  default, every column scrolls.
     void   SetFirstClippedColumn (int column) { m_layout.SetFirstClippedColumn (column); Rebuild(); }
 
+    //  The first `count` cells of each row stay in place when the text
+    //  scrolls sideways, as line numbers do. None by default.
+    void   SetFixedCells (int count) { m_fixedCells = (std::max) (0, count); }
+
     //  A line's height and the space above its text, in pixels, once the
     //  view has been painted; zero before.
     int    GetCellHeightPx () const               { return m_layout.GetCellHeightPx(); }
@@ -274,6 +288,7 @@ public:
     void          SelectAll        ()                                { m_selection.SelectAll(); }
     void          ClearSelection   ()                                { m_selection.Clear(); }
     bool          HasSelection     () const                          { return m_selection.HasSelection(); }
+    Position      GetCaret         () const                          { return m_selection.GetCaret(); }
     std::wstring  GetSelectionText () const override                 { return m_selection.GetText(); }
     void          CopySelection    () const                          { m_selection.Copy (m_hwnd); }
 
@@ -378,7 +393,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnMouse           (const DxuiMouseEvent & ev) override { return m_input.OnMouse (ev); }
     LPCWSTR             GetCursorForPoint (POINT clientPx) const override;
-    bool                OnKey             (const DxuiKeyEvent   & ev) override { return m_input.OnKey (ev); }
+    bool                OnKey             (const DxuiKeyEvent   & ev) override { return TryMoveCaret (ev) || m_input.OnKey (ev); }
     void                OnFocusChanged    (bool focused) override { m_isFocused = focused; }
     bool                QueryCommand      (DxuiStandardCommand command, bool & outEnabled) const override { return m_input.QueryCommand (command, outEnabled); }
     bool                InvokeCommand     (DxuiStandardCommand command) override { return m_input.InvokeCommand (command); }
@@ -398,6 +413,12 @@ private:
 
     void              Rebuild           ();
     void              RestoreZoomAnchor ();
+    bool              TryMoveCaret      (const DxuiKeyEvent & ev);
+    Position          GetCaretTarget    (Position from, WPARAM vk, bool ctrl) const;
+    Position          ClampToCaretCell  (Position pos) const;
+    int               GetCaretCellBase  (int row) const;
+    int               GetCaretCellSize  (int row) const;
+    bool              IsCaretOn         () const;
     int               GetTextColumns    (bool scrollbar) const;
     float             GetTextWidthPx    (bool scrollbar) const;
     void              MeasureCharacters (IDxuiTextRenderer & text, const DxuiFontHandle & font);
@@ -405,6 +426,8 @@ private:
     void              EnsureCellSize    (IDxuiTextRenderer & text, const IDxuiTheme & theme);
     void              SetFindMarks      () { m_find.SetScrollMarks (m_vertScroll, m_layout.GetLineCount()); }
     int               GetTextLeft       () const;
+    void              PaintLines        (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme, DxuiTextViewPainter & linePainter,
+                                         const DxuiFontHandle & font, float clipLeft, float clipRight, int last) const;
     int               GetPadLeftPx      () const;
     int               GetGutterLeftPx   () const;
     int               GetTextBaseLeft   () const;
@@ -475,9 +498,15 @@ private:
     int                m_hoverSpan     = -1;
 
     int                m_leftColumn    = 0;
+    int                m_fixedCells    = 0;
     bool               m_rowFocus      = false;
     int                m_focusRow      = -1;
     bool               m_isFocused     = false;
+    int                m_caretCell     = -1;
+    int                m_caretColumn   = -1;      // the column for Up and Down, -1 for the caret's column
+    Position           m_caretMovedTo;            // where the keys last put the caret; a click elsewhere drops the column
+    mutable int64_t    m_blinkAnchorMs = 0;       // when the caret was last moved, so it is on while it moves
+    mutable Position   m_blinkAt;
     int                m_highlightRow  = -1;
     int                m_highlightCell = 0;
 

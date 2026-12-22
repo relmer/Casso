@@ -10,6 +10,7 @@ Run:  python scripts/GenDebuggerIcons.py
 """
 
 import math
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -183,7 +184,6 @@ def crescent(cx, cy, r, cut_x, cut_y, segments=24):
 W = BOX / 7.5   # the bar's stroke
 
 STEP_DOT = disc(10.0, CY + 7.2, 2.2)
-BACK_DOT = disc(4.0,  CY - 6.0, 2.2)
 
 
 def step_over(mirror):
@@ -204,6 +204,57 @@ def step_over(mirror):
 ACCENT = True
 INK    = False
 
+# A faint violet rewind circle around the forward icon, drawn smaller to fit
+# inside it: the mark of a command that goes back through history. The rim
+# runs counterclockwise from the lower left to an arrowhead at the upper left.
+BACK_INK    = 0xFFA78BFA
+# The circle fills its 32 DIP button less the toolbar's 2 DIP margins; the
+# icon inside is the bar's 18 DIP icon size.
+BACK_SCALE  = 18.0 / 28.0
+BACK_RADIUS = 9.2
+BACK_START  = math.radians(160.0)
+BACK_END    = math.radians(-150.0)
+
+
+def rewind_circle():
+    rim   = arc_points(10.0, CY, BACK_RADIUS, BACK_RADIUS, BACK_START, BACK_END, 32)
+    tip   = rim[-1]
+    dx    = math.sin(BACK_END)
+    dy    = -math.cos(BACK_END)
+    head  = 2.6
+    arm_a = (tip[0] - head * (dx - dy), tip[1] - head * (dy + dx))
+    arm_b = (tip[0] - head * (dx + dy), tip[1] - head * (dy - dx))
+
+    return (stroke(rim, 1.4) + stroke([arm_a, tip, arm_b], 1.4), ACCENT, 0.4, BACK_INK)
+
+
+def shrink(path, scale):
+    """An absolute path scaled toward the icon's center."""
+    out     = []
+    command = ''
+    axis    = 0
+
+    for token in re.findall(r'[MLCHVZ]|-?\d+(?:\.\d+)?', path):
+        if token.isalpha():
+            command = token
+            axis    = 0
+            out.append(token)
+            continue
+
+        is_x  = command == 'H' or (command != 'V' and axis % 2 == 0)
+        value = 10.0 + (float(token) - 10.0) * scale if is_x else CY + (float(token) - CY) * scale
+        axis += 1
+        out.append(fmt(value) if out[-1].isalpha() else ' ' + fmt(value))
+
+    return ''.join(out)
+
+
+def backward(name, comment):
+    forward_comment, layers = DEBUGGER[name]
+    smaller = [([shrink(sub, BACK_SCALE) for sub in subpaths], accent, opacity) for subpaths, accent, opacity, *_ in layers]
+    return (f'{comment}: {forward_comment[0].lower()}{forward_comment[1:]}, smaller, inside a faint rewind circle', [rewind_circle()] + smaller)
+
+
 # name -> (comment, [(sub-paths, accent, opacity)])
 DEBUGGER = {
     'Run':          ('A triangle pointing right',
@@ -220,17 +271,14 @@ DEBUGGER = {
     'RunToCursor':  ('An arrow right, ending at an upright bar',
                      [(arrow((0.4, CY), (14.4, CY), 6.0, W), ACCENT, 1.0),
                       (stroke([(18.4, CY - 8.4), (18.4, CY + 8.4)], W), INK, 1.0)]),
-    'StepBackInto': ('An arrow up and to the left, into a dot',
-                     [(arrow((17.6, CY + 7.6), (8.0, CY - 2.0), 4.8, W) + [BACK_DOT], ACCENT, 1.0)]),
-    'StepBackOver': ('An arc over a dot, ending in an arrow down on the left',
-                     [(step_over(True), ACCENT, 1.0)]),
-    'StepBackOut':  ('An arrow down and to the right, away from a dot',
-                     [(arrow((8.0, CY - 2.0), (17.6, CY + 7.6), 4.8, W) + [BACK_DOT], ACCENT, 1.0)]),
-    'ReverseRun':   ('A triangle pointing left',
-                     [([polygon([(16.4, CY - 8.4), (2.0, CY), (16.4, CY + 8.4)])], ACCENT, 1.0)]),
     'ShowNext':     ('A plain arrow pointing right',
                      [(arrow((1.6, CY), (18.4, CY), 6.8, W), INK, 1.0)]),
 }
+
+DEBUGGER['StepBackInto'] = backward('StepInto', 'Step back into')
+DEBUGGER['StepBackOver'] = backward('StepOver', 'Step back over')
+DEBUGGER['StepBackOut']  = backward('StepOut',  'Step back out')
+DEBUGGER['ReverseRun']   = backward('Run',      'Reverse continue')
 
 
 def load_file():
@@ -302,11 +350,21 @@ def file_arrow(out):
     return [(stroke([(18.4, CY - 7.2), (18.4, CY + 7.2)], T) + arrow(start, tip, 5.6, T), INK, 1.0)]
 
 
+# The flame of the heat toggles, as fixed paths in a 16-unit box.
+HEAT_BOX   = 16.0
+HEAT_PATHS = [
+    'M9.3 -1.63C10.6 2.65 15.8 4.79 15.8 10.68C15.8 14.95 12.29 17.63 8 17.63C3.71 17.63 0.2 14.95 0.2 11C0.2 8 1.5 5.65 3.45 3.72C3.84 5.43 4.62 6.61 5.79 7.36C5.92 4.04 7.22 0.94 9.3 -1.63Z',
+    'M8.99 0.94C7.4 2.99 6.41 5.47 6.32 8.13C5.43 7.53 4.84 6.59 4.54 5.22C3.06 6.76 2.07 8.64 2.07 11.04C2.07 14.21 4.74 16.35 8 16.35C11.26 16.35 13.93 14.21 13.93 10.78C13.93 6.07 9.98 4.36 8.99 0.94Z',
+    'M8 9.71C9.69 11.21 10.6 12.6 10.08 13.99C9.69 15.06 6.31 15.06 5.92 13.99C5.4 12.6 6.31 11.21 8 9.71Z',
+]
+
 BREAKPOINTS = {
     'DeleteAll':  ('Two breakpoint marks, one behind the other, under a cross', balls(True)),
     'DisableAll': ('Two breakpoint marks, one behind the other',               balls(False)),
     'GoToSource': ('Lines of text and an arrow into the first',                go_to(False)),
     'GoToCode':   ('Lines of text behind a bracket',                           go_to(True)),
+    'Heat':       ('A flame, outlined in the foreground ink as the other monoline icons\nare, for the heat toggles',
+                   [(HEAT_PATHS, INK, 1.0)], HEAT_BOX),
     'Export':     ('An arrow pointing left, away from a bar',                  file_arrow(True)),
     'Import':     ('An arrow pointing right, into a bar',                      file_arrow(False)),
 }
@@ -399,21 +457,24 @@ def write(path, namespace, about, icons):
     out(f'namespace {namespace}')
     out('{')
 
-    for name, (comment, layers) in icons.items():
+    for name, (comment, layers, *box) in icons.items():
+        box   = box[0] if box else BOX
         index = 0
         paths = []
 
         out('')
-        out(f'    //  {comment}')
+        for line in comment.split('\n'):
+            out(f'    //  {line}')
         out(f'    static constexpr DxuiVectorIconLayer  s_k{name}Layers[] =')
         out('    {')
 
-        for subpaths, accent, opacity in layers:
+        for subpaths, accent, opacity, *color in layers:
             mask = sum(1 << (index + i) for i in range(len(subpaths)))
             index += len(subpaths)
             paths += subpaths
             flag  = 'true ' if accent else 'false'
-            out(f'        {{ 0x{mask:02X}u, {flag}, 0.0f, 0.0f, {opacity:.1f}f }},')
+            ink   = f', 0x{color[0]:08X}u' if color else ''
+            out(f'        {{ 0x{mask:02X}u, {flag}, 0.0f, 0.0f, {opacity:.1f}f{ink} }},')
 
         assert index <= 32, name
 
@@ -424,7 +485,7 @@ def write(path, namespace, about, icons):
         for piece in wrap(''.join(paths)):
             out(f'        L"{piece}"')
         lines[-1] += ','
-        out(f'        {BOX:.1f}f, s_k{name}Layers, std::size (s_k{name}Layers)')
+        out(f'        {box:.1f}f, s_k{name}Layers, std::size (s_k{name}Layers)')
         out('    };')
         out('')
 

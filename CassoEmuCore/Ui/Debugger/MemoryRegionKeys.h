@@ -78,6 +78,12 @@ public:
     //  span several parts of the system ROM: "ROM: Applesoft BASIC, Monitor".
     static std::wstring  GetRangeLabel (uint16_t key, Word first, int count, const SlotCards & cards, const std::string & machineId);
 
+    //  The soft switches that select what a section starting at `first`
+    //  shows, as Apple's manuals write them: "HIRES, PAGE2, 80STORE" for
+    //  hi-res page 1 on the //e. Empty where no switch selects it. Main
+    //  RAM's sections have key 0.
+    static std::wstring  GetSwitches   (uint16_t key, Word first, const SlotCards & cards, const std::string & machineId);
+
     //  ROM's key with the part of the system ROM at an address, kRegionRom
     //  where no part is known.
     static uint16_t      GetRomPartKey (const std::string & machineId, Word address);

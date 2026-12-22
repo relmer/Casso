@@ -540,16 +540,16 @@ void EmulatorShell::SaveHardDiskImage (int slot, int drive, const std::string & 
 
 DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & driveTitle, const std::wstring & fileName)
 {
+
     DialogDefinition  def;
 
 
 
     def.title = L"Change hard disk image";
     def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} restarts the machine now.", driveTitle, fileName), false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
+    def.body.push_back (DialogTextRun { std::format (L"Changing the image in {} to {} requires a reboot.", driveTitle, fileName), false, std::wstring() });
+    def.buttons.push_back (DialogButton { L"Reboot", kHardDiskChangeReboot, true,  false, false });
+    def.buttons.push_back (DialogButton { L"Cancel", 0,                     false, true,  false });
 
     return def;
 }
@@ -562,14 +562,14 @@ DialogDefinition EmulatorShell::MakeHardDiskChangeDialog (const std::wstring & d
 //
 //  EmulatorShell::ChangeHardDiskImage
 //
-//  UI thread. On Restart the image is attached on the CPU thread, which
-//  restarts the machine once it is attached; on Cancel nothing changes.
+//  UI thread. On Reboot the image is attached on the CPU thread, which
+//  reboots the machine once it is attached; on Cancel nothing changes.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void EmulatorShell::ChangeHardDiskImage (const DeskDrive & drive, const std::wstring & path)
 {
-    ChangeHardDiskImage (drive.slot, drive.drive, ShellDeskScene::GetDriveTitle (drive), path);
+    ChangeHardDiskImage (drive.slot, drive.drive, m_scene->GetDriveTitle (drive), path);
 }
 
 
@@ -595,7 +595,7 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
     choice = ShowModalDialog (MakeHardDiskChangeDialog (driveTitle, fs::path (path).filename().wstring()));
 
-    if (choice == kHardDiskChangeRestart)
+    if (choice == kHardDiskChangeReboot)
     {
         PostCommand (IDM_HARDDISK_ATTACH, std::format ("{} {} {}", slot, drive, TextEncoding::WideToUtf8 (path)));
     }
@@ -607,42 +607,32 @@ void EmulatorShell::ChangeHardDiskImage (int slot, int drive, const std::wstring
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  EmulatorShell::MakePortDriveDialog
+//  EmulatorShell::GetPortDriveLine
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-DialogDefinition EmulatorShell::MakePortDriveDialog (PortDriveChange change, const std::string & device)
+std::wstring EmulatorShell::GetPortDriveLine (PortDriveChange change, const std::string & device, const std::wstring & machine)
 {
-    DialogDefinition  def;
-    std::wstring      action;
+    std::wstring  action;
 
 
 
     switch (change)
     {
         case PortDriveChange::PlugIn:
-            def.title = L"Plug in a drive";
-            action    = std::format (L"Plugging in {}", GetPortDriveText (device));
+            action = std::format (L"Plugging in {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Unplug:
-            def.title = L"Unplug a drive";
-            action    = std::format (L"Unplugging {}", GetPortDriveText (device));
+            action = std::format (L"Unplugging {}", GetPortDriveText (device));
             break;
 
         case PortDriveChange::Swap:
-            def.title = L"Swap a drive";
-            action    = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
+            action = std::format (L"Swapping {} for {}", GetPortDriveText (device), GetPortDriveText (DiskPortChainRule::GetSwapDevice (device)));
             break;
     }
 
-    def.icon  = DialogIcon::Warning;
-    def.body.push_back (DialogTextRun { action + L" restarts the machine now.", false, std::wstring() });
-    def.body.push_back (DialogTextRun { L"Anything the running program hasn't saved is lost.", false, std::wstring() });
-    def.buttons.push_back (DialogButton { L"Restart", kHardDiskChangeRestart, true,  false, false });
-    def.buttons.push_back (DialogButton { L"Cancel",  0,                      false, true,  false });
-
-    return def;
+    return std::format (L"{} power cycles the {} and discards its history.", action, machine);
 }
 
 
@@ -690,15 +680,11 @@ const wchar_t * EmulatorShell::GetPortDriveText (const std::string & device)
 
 void EmulatorShell::ChangePortDrive (PortDriveChange change, const std::string & device, size_t nth)
 {
-    int  choice = 0;
-
-
-
     m_chrome->HideTooltips();
 
-    choice = ShowModalDialog (MakePortDriveDialog (change, device));
-
-    if (choice == kHardDiskChangeRestart)
+    // The power cycle warning is the only confirmation, so it appears with
+    // or without saved history.
+    if (ShowHistoryWarning (HistoryWarning::PowerCycle, GetPortDriveLine (change, device, GetMachineDisplayName())))
     {
         SaveMachineSettings ([&device, change, nth] (SettingsPanelState & state)
         {
@@ -1162,7 +1148,7 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         return;
     }
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (ShellDeskScene::GetDriveTitle (drive)));
+    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     // A machine's second Disk II is connected and disconnected here.
     if (isDiskIi && !isFirst && !DiskPortChainRule::IsOffered (m_machine.GetConfig()))
@@ -1198,6 +1184,14 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
         items.push_back (DxuiPopupMenuItem::ForCommand (commands.Find (s_kSalvage[menu])));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kInspect[menu]),   L"Inspect &disk...")));
         items.push_back (DxuiPopupMenuItem::ForCommand (MakeRelabeled (commands.Find (s_kThumbnail[menu]), L"Save screenshot as the disk's thu&mbnail")));
+
+        auto  realSpeed = std::make_shared<DxuiCommand>();
+
+        realSpeed->label     = L"Load at &real speed";
+        realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
+        realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::FiveQuarterInch, 6, drive.drive); };
+        realSpeed->isEnabled = [this, drive] () { return !m_disks->GetMountedImagePath (drive.drive).empty(); };
+        items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
     }
     else
     {
@@ -1214,6 +1208,20 @@ void EmulatorShell::ShowFloppyContextMenu (const DeskDrive & drive, int x, int y
 
         items.push_back (DxuiPopupMenuItem::ForCommand (insert));
         items.push_back (DxuiPopupMenuItem::ForCommand (eject));
+
+        if (drive.model == DeskDriveModel::UniDisk35 || drive.model == DeskDriveModel::Apple35Drive ||
+            drive.model == DeskDriveModel::Apple35Plus)
+        {
+            auto  realSpeed = std::make_shared<DxuiCommand>();
+
+
+
+            realSpeed->label     = L"Load at &real speed";
+            realSpeed->dispatch  = [this, drive] () { m_disks->ToggleRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
+            realSpeed->isChecked = [this, drive] () { return m_disks->IsRealSpeed (FloppyMedium::ThreePointFiveInch, drive.slot, drive.drive); };
+            realSpeed->isEnabled = [this, drive] () { return !m_scene->GetDriveImagePath (drive).empty(); };
+            items.push_back (DxuiPopupMenuItem::ForCommand (realSpeed));
+        }
     }
 
     if (DiskPortChainRule::IsOffered (m_machine.GetConfig()))
@@ -1323,7 +1331,7 @@ void EmulatorShell::ShowDriveContextMenu (const DeskDrive & drive, int x, int y)
         return;
     }
 
-    items.push_back (DxuiPopupMenuItem::ForHeader (ShellDeskScene::GetDriveTitle (drive)));
+    items.push_back (DxuiPopupMenuItem::ForHeader (m_scene->GetDriveTitle (drive)));
 
     if (ShellDeskScene::IsHardDisk (drive))
     {

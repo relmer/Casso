@@ -7,6 +7,7 @@
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/Disk/DiskImageStore.h"
+#include "Devices/Disk/MountDiagnosis.h"
 #include "Devices/Floppy35/Gcr35Track.h"
 #include "Devices/RomDevice.h"
 #include "FakeDiskFileIo.h"
@@ -96,6 +97,7 @@ public:
         std::vector<TestMachine::BlockCard>  cards;
         std::vector<Byte>                    floppy (Gcr35Track::kBlocksTwoSides * Gcr35Track::kDataBytes, 0);
         std::wstring                         error;
+        MountDiagnosis                       diagnosis;
         size_t                               i = 0;
 
 
@@ -123,8 +125,8 @@ public:
 
         machine.PowerCycle();
 
-        AssertSucceeded (machine.GetStorage().InsertFloppy35 (5, 0, "unidisk.po", error), L"the UniDisk 3.5's disk");
-        AssertSucceeded (machine.GetStorage().InsertFloppy35 (4, 0, "apple35.po", error), L"the 3.5 drive's disk");
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 5, 0, "unidisk.po", diagnosis, error), L"the UniDisk 3.5's disk");
+        AssertSucceeded (machine.GetStorage().InsertFloppy (FloppyMedium::ThreePointFiveInch, 4, 0, "apple35.po", diagnosis, error), L"the 3.5 drive's disk");
 
         machine.GetRunner().RunCycles (s_kWarmupFrames * s_kFrameCycles);
 

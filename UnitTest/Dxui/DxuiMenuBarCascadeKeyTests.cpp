@@ -96,6 +96,30 @@ public:
     }
 
 
+    TEST_METHOD (OpenSubmenuOpensTheCascadeWithThatLabel)
+    {
+        DxuiMenuBar  bar;
+        RECT         submenu = {};
+
+
+
+        bar.SetItems (MakeItems());
+        bar.Open (1, false);
+
+        bar.OpenSubmenu (L"Registers");
+        submenu = bar.GetSubmenuRect();
+        Assert::IsTrue (IsRectEmpty (&submenu) != FALSE, L"a row with no cascade opens nothing");
+
+        bar.OpenSubmenu (L"Disassembly");
+        submenu = bar.GetSubmenuRect();
+        Assert::IsFalse (IsRectEmpty (&submenu) != FALSE, L"the cascade is open");
+        Assert::IsTrue (bar.IsOpen());
+        Assert::AreEqual (1, bar.OpenIndex());
+        Assert::IsTrue (bar.HandleKey (VK_ESCAPE));
+        Assert::IsTrue (bar.IsOpen(), L"Escape closed the cascade it opened, and left View open");
+    }
+
+
     TEST_METHOD (RightOnTheLastLevelMovesToTheNextMenu)
     {
         DxuiMenuBar  bar;

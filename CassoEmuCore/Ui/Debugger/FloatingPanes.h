@@ -33,6 +33,8 @@ public:
     virtual bool                           CanClosePane      (const std::wstring & pane) const = 0;
     virtual void                           ClosePane         (const std::wstring & pane) = 0;
     virtual void                           ShowDockToMenu    (const std::wstring & pane, POINT clientPx) = 0;
+    virtual void                           PressTitleKey     (const std::wstring & pane) { (void) pane; }
+    virtual void                           FocusTitleKey     (const std::wstring & pane, bool focused) { (void) pane; (void) focused; }
     virtual void                           SaveLayout        () = 0;
     virtual void                           Repaint           () = 0;
 
@@ -154,6 +156,22 @@ public:
     void  MarkSyncNeeded () { m_isSyncNeeded = true; m_host.RequestFloatSync(); }
     void  Sync           ();
 
+    //  While set, a floating window is visible only when it has one of these
+    //  panes, so a walkthrough's card isn't hidden behind another one.
+    void  SetOnlyShown   (std::optional<std::vector<std::wstring>> panes) { m_onlyShown = std::move (panes); m_host.RequestFloatSync(); }
+
+    //  The screen rectangle of a pane's visible floating window.
+    bool  TryGetScreenRect (const std::wstring & pane, RECT & rect) const;
+
+    //  Destroys the windows of the panes docked since the last call. Sync
+    //  moves a docked pane's window here rather than destroying it, so it is
+    //  destroyed after the frame places the pane's bars in the host window
+    //  again. Destroying a window can move the focus, which paints the host
+    //  window at once, and a bar set to the closed window's text renderer
+    //  read freed memory.
+    void    ReleaseDocked  ()       { m_docked.clear(); }
+    size_t  GetDockedCount () const { return m_docked.size(); }
+
     void  RequestFloat      (const std::wstring & pane, POINT clientPx);
     void  RequestFloatGroup (const std::vector<std::wstring> & panes, const std::wstring & active, POINT clientPx);
     void  TearOff           (const std::wstring & pane, POINT clientPx);
@@ -190,10 +208,14 @@ private:
     static constexpr POINT  s_kOffSite = { INT_MIN / 2, INT_MIN / 2 };
 
     void          Float               (const std::wstring & window);
+    RECT          GetDefaultRect      () const;
     void          Dock                (const std::wstring & window);
     void          PlaceUnderGrab      (const std::wstring & pane);
     void          OnDrag              (const std::wstring & window, POINT screenPx, bool ended);
-    bool          IsOverAnotherWindow (const std::wstring & window, POINT screenPx) const;
+    std::wstring  FindWindowUnder     (const std::wstring & window, POINT screenPx) const;
+    void          TrackDropWindow     (const std::wstring & window, const std::wstring & target, POINT screenPx);
+    void          EndDropWindow       ();
+    bool          DropIntoWindow      (const std::wstring & window);
     void          ActivateIfFloating  (const std::wstring & window);
     void          RememberPlace       (const std::wstring & window);
     void          ShowDragMarks       ();
@@ -209,6 +231,8 @@ private:
 
     IFloatingPanesHost                                         & m_host;
     std::map<std::wstring, std::unique_ptr<DxuiDockedWindow>>    m_windows;
+    std::optional<std::vector<std::wstring>>                     m_onlyShown;
+    std::vector<std::unique_ptr<DxuiDockedWindow>>               m_docked;        // windows of docked panes, until ReleaseDocked
     std::map<std::wstring, std::vector<std::wstring>>            m_windowPanes;
     std::map<std::wstring, IDxuiControl *>                       m_focus;         // each floating pane's focused control, by pane
     std::map<std::wstring, std::unique_ptr<DxuiTooltip>>         m_tips;
@@ -216,6 +240,7 @@ private:
     DxuiDragOverlay                                              m_dragOverlay;
     std::wstring                                                 m_routingPane;
     std::wstring                                                 m_tornOffPane;
+    std::wstring                                                 m_dropWindow;    // the floating window a drag is over, whose tabs it targets
     std::wstring                                                 m_movedPane;     // floated by Move to new window, to activate once its window is up
     std::map<std::wstring, RECT>                                 m_lastFloat;     // each pane's floating place when it last came to rest, by pane
     POINT                                                        m_tearGrab    = {};

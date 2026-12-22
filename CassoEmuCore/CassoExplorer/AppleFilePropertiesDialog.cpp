@@ -412,7 +412,7 @@ void AppleFilePropertiesDialog::OnCreate()
 
     for (const FileEntry & entry : m_entries)
     {
-        bytes += entry.hasEofBytes ? entry.eofBytes : (uint64_t) entry.sizeUnits * CatalogModel::GetUnitBytes (m_kind);
+        bytes += entry.hasEofBytes ? entry.eofBytes : (uint64_t) entry.sizeUnits * CatalogModel::GetUnitBytes (entry, m_kind);
     }
 
     m_size.SetText (CassoExplorerProperties::FormatBytes (bytes));

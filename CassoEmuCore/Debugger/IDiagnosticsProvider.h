@@ -44,4 +44,7 @@ public:
     static DiagnosticsRow  MakeHexRow  (const std::string & label, uint32_t value, int digits);
     static DiagnosticsRow  MakeByteRow (const std::string & label, Byte value, const std::array<const char *, 8> & bitNames);
     static DiagnosticsRow  MakeTextRow (const std::string & label, const std::string & value);
+
+    //  The provider with this id or title, in any case, or null.
+    static const IDiagnosticsProvider * Find (const std::vector<const IDiagnosticsProvider *> & providers, const std::string & name);
 };

@@ -41,7 +41,7 @@ struct SavedDisk
 //  A machine state file, read: which machine and ROM set saved it, the disks
 //  in it, the machine's own state blob (MachineStateStream::SaveState), and from
 //  version 2 the time it was saved (a UTC FILETIME as one 64-bit value) and
-//  a PNG thumbnail of the screen, and from version 4 the bytes of the
+//  a PNG thumbnail of the screen, and from version 5 the bytes of the
 //  history section, empty when the file has none (SavedHistory). A
 //  version-1 state has a zero time and no thumbnail.
 //
@@ -101,11 +101,14 @@ struct MachineStateError
 //                    bytes), the machine state blob, and from version 2 the
 //                    time it was saved and a PNG thumbnail of the screen
 //
+//  Version 4 is the oldest that loads: an earlier state's machine state blob
+//  has no list of the cards it was saved with (MachineCards).
+//
 //  From version 3 the payload is stored compressed: its size before
 //  compression (8 bytes), then the section packed with the Windows
 //  Compression API's MSZIP algorithm (deflate) in buffer mode.
 //
-//  From version 4 a history section may follow the payload, which the
+//  From version 5 a history section may follow the payload, which the
 //  payload size and hash do not cover; SavedHistory checks it.
 //
 //  All values are little-endian. The size and hash are checked before
@@ -117,11 +120,13 @@ struct MachineStateError
 class MachineStateFile
 {
 public:
-    static constexpr const wchar_t *  kExtension      = L"cassostate";
-    static constexpr uint16_t         kFormatVersion  = 4;
-    static constexpr size_t           kHeaderSize     = 28;
-    static constexpr uint32_t         kPayloadTag     = IMachineState::MakeTag ('S', 'F', 'I', 'L');
-    static constexpr uint16_t         kPayloadVersion = 2;
+    static constexpr const wchar_t *  kExtension           = L"cassostate";
+    static constexpr uint16_t         kFormatVersion       = 5;
+    static constexpr uint16_t         kOldestFormatVersion = 4;   // earlier states have no list of their cards
+    static constexpr HRESULT          kOldFormat           = HRESULT_FROM_WIN32 (ERROR_UNSUPPORTED_TYPE);
+    static constexpr size_t           kHeaderSize          = 28;
+    static constexpr uint32_t         kPayloadTag          = IMachineState::MakeTag ('S', 'F', 'I', 'L');
+    static constexpr uint16_t         kPayloadVersion      = 2;
 
     static HRESULT  Build (MachineHost & machine, std::vector<Byte> & outBytes, MachineStateError & outError);
     static HRESULT  Build (MachineHost & machine, const std::vector<Byte> & thumbnailPng, std::vector<Byte> & outBytes, MachineStateError & outError);
@@ -143,8 +148,7 @@ public:
 private:
     static constexpr size_t    kMagicSize                  = 8;
     static constexpr uint16_t  kFirstVersionWithThumbnail  = 2;
-    static constexpr uint16_t  kFirstCompressedVersion     = 3;
-    static constexpr uint16_t  kFirstVersionWithHistory    = 4;
+    static constexpr uint16_t  kFirstVersionWithHistory    = 5;
     static constexpr size_t    kMaxUnpackedPayloadBytes    = 512ull * 1024 * 1024;
     static constexpr DWORD     kCompressionAlgorithm       = COMPRESS_ALGORITHM_MSZIP;
 

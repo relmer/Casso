@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
 #include "Ui/Chrome/CassoTheme.h"
@@ -29,6 +31,9 @@ namespace DebuggerPaneMenuTests
 
     class MenuHost : public NullDebuggerWindowHost
     {
+    public:
+        std::string  GetDebuggerLayout() override { return ClassicDebuggerLayout::MakeText(); }
+
     public:
         void  SetDebuggerCodeAddress (std::optional<Word> address, int) override { addresses.push_back (address); }
 

@@ -128,6 +128,10 @@ struct FileEntry
     int          user           = 0;
     bool         isReadOnly     = false;
     bool         isSystem       = false;
+
+    //  Bytes in one of sizeUnits where the volume's unit size varies, as a
+    //  CP/M block does; 0 means the usual unit of the volume's kind.
+    uint32_t     unitBytes      = 0;
 };
 
 
@@ -172,6 +176,10 @@ struct VolumeListing
 
     //  ProDOS: the computers the volume starts.
     StartupSystems            startup;
+
+    //  Bytes in one of totalUnits and freeUnits where the volume's unit size
+    //  varies, as a CP/M block does; 0 means the usual unit of its kind.
+    uint32_t                  unitBytes       = 0;
 };
 
 

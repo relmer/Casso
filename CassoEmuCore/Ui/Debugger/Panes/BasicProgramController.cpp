@@ -521,6 +521,28 @@ void BasicProgramController::ToggleBreakpoint (Word line)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BasicProgramController::ToggleFocusBreakpoint
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void BasicProgramController::ToggleFocusBreakpoint()
+{
+    std::optional<Word>  line = (m_list != nullptr) ? m_model->GetLineOfRow (m_list->GetSelectedRow()) : std::nullopt;
+
+
+
+    if (line.has_value())
+    {
+        ToggleBreakpoint (*line);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BasicProgramController::FindBreakpoint
 //
 //  The id of the breakpoint on a line of the program.

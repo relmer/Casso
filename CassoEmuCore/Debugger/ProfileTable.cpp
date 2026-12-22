@@ -70,7 +70,7 @@ void ProfileTable::Record (Word pc, Byte opcode, Byte cycles, Byte penalties)
 
 void ProfileTable::Reset()
 {
-    m_byOpcode.fill (OpcodeCounts());
+    m_byOpcode.assign (kOpcodeCount, OpcodeCounts());
     m_penalties    = PenaltyCycles();
     m_byAddress.clear();
     m_totalCycles  = 0;

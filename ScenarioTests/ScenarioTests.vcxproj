@@ -172,8 +172,11 @@
     </ClCompile>
     <ClCompile Include="AutoStateSafetyTests.cpp" />
     <ClCompile Include="BasicCorpusFixtureTests.cpp" />
+    <ClCompile Include="CDebugFixtureTests.cpp" />
+    <ClCompile Include="CSourceDebuggingTests.cpp" />
     <ClCompile Include="DebuggerOpenScenarioTests.cpp" />
     <ClCompile Include="BlockCountTests.cpp" />
+    <ClCompile Include="BootRuleHarnessTests.cpp" />
     <ClCompile Include="DiskFileCommitScenarioTests.cpp" />
     <ClCompile Include="DiskCommandRealDiskTests.cpp" />
     <ClCompile Include="RealDiskFixtures.cpp" />
@@ -181,6 +184,9 @@
     <ClCompile Include="ImageClassifierScenarioTests.cpp" />
     <ClCompile Include="BlockModeTests.cpp" />
     <ClCompile Include="InspectorPerformanceTests.cpp" />
+    <ClCompile Include="EmulationPerformanceTests.cpp" />
+    <ClCompile Include="IdleDevicePerformanceTests.cpp" />
+    <ClCompile Include="..\UnitTest\Dxui\MockDxuiPainter.cpp" />
     <ClCompile Include="GutenbergTests.cpp" />
     <ClCompile Include="TapeRecordingTests.cpp" />
     <ClCompile Include="GameDataTests.cpp" />
@@ -212,11 +218,15 @@
     <ClCompile Include="CassoLinkEthernetTests.cpp" />
     <ClCompile Include="CassoLinkBlockEmulatorTests.cpp" />
     <ClCompile Include="CassoLinkMame35Tests.cpp" />
+    <ClCompile Include="CassoLinkMameSiderTests.cpp" />
     <ClCompile Include="CassoLinkUthernetBlockTests.cpp" />
     <ClCompile Include="CassoLinkUthernetVirtualDriveTests.cpp" />
     <ClCompile Include="CassoLinkSosDiskTests.cpp" />
     <ClCompile Include="CassoLinkSccTests.cpp" />
     <ClCompile Include="CassoLinkAdtProAudioTests.cpp" />
+    <ClCompile Include="CassoLinkWizardAdtProTests.cpp" />
+    <ClCompile Include="CassoLinkWizardExternalTests.cpp" />
+    <ClCompile Include="CassoLinkWizardSetupTests.cpp" />
     <ClCompile Include="CassoLinkCassetteTests.cpp" />
     <ClCompile Include="CassoLinkThirteenSectorTests.cpp" />
     <ClCompile Include="NestedContainerTests.cpp" />
@@ -228,6 +238,7 @@
     <ClCompile Include="CassoLinkHardwareTests.cpp" />
     <ClCompile Include="VisiCalcTests.cpp" />
     <ClCompile Include="PartitionTests.cpp" />
+    <ClCompile Include="SiderChdTests.cpp" />
     <ClCompile Include="ResourceForkTests.cpp" />
     <ClCompile Include="FileTypeFixtureTests.cpp" />
     <ClCompile Include="DurableCommitFileTests.cpp" />
@@ -244,6 +255,7 @@
     <ClCompile Include="SavedHistoryScenarioTests.cpp" />
     <ClCompile Include="LongRunReplayTests.cpp" />
     <ClCompile Include="DebugEventReplayRateTests.cpp" />
+    <ClCompile Include="TraceReplayRateTests.cpp" />
     <ClCompile Include="Disk2SectorEventTests.cpp" />
     <ClCompile Include="DiskBreakpointMachineTests.cpp" />
     <ClCompile Include="ReverseDiskWriteTests.cpp" />
@@ -281,6 +293,7 @@
     <ClCompile Include="..\UnitTest\EmuTests\FileMapTestImages.cpp" />
     <ClCompile Include="..\UnitTest\Inspector\RepairFixtures.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\GuestSession.cpp" />
+    <ClCompile Include="..\UnitTest\EmuTests\InlineWorkQueue.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\EmbeddedMachineJson.cpp" />
     <ClCompile Include="ExeManifestTests.cpp" />
     <ClCompile Include="..\UnitTest\EmuTests\TestMachine.cpp" />
@@ -293,7 +306,11 @@
     <ClCompile Include="UthernetSoftwareTests.cpp" />
     <ClCompile Include="..\UnitTest\NetworkTests\W5100Driver.cpp" />
     <ClCompile Include="BlankProDosBootTests.cpp" />
+    <ClCompile Include="NoSlotClockBootTests.cpp" />
     <ClCompile Include="BlockDeviceBootTests.cpp" />
+    <ClCompile Include="SiderCommandLog.cpp" />
+    <ClCompile Include="SiderInstallTests.cpp" />
+    <ClCompile Include="SiderMameTests.cpp" />
     <ClCompile Include="Floppy35BootTests.cpp" />
     <ClCompile Include="LaunchBootTests.cpp" />
     <ClCompile Include="PickerTimingTests.cpp" />
@@ -303,7 +320,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />
+    <ClInclude Include="SiderCommandLog.h" />
     <ClInclude Include="PacedRun.h" />
+    <ClInclude Include="MachineTime.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />
   </ItemGroup>

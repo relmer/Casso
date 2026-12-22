@@ -13,6 +13,7 @@
 #include "Devices/Disk/DiskImage.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/IDisk2EventSink.h"
+#include "Shell/CpuCommandDispatcher.h"
 #include "Shell/MachineHost.h"
 
 
@@ -416,6 +417,13 @@ HRESULT Replayer::LoadState (
 
 
     hr = m_isOverMounted ? m_machine.GetStateStream().LoadStateOverMountedMedia (reader) : m_machine.GetStateStream().LoadState (reader);
+
+    // A state from before a hard disk image change has the image from then.
+    if (SUCCEEDED (hr))
+    {
+        m_machine.GetStorage().MatchHardDiskImages();
+    }
+
     CHR (hr);
 
     m_machine.GetRunner().SetPosition (position);
@@ -483,8 +491,8 @@ Error:
 //
 //  ApplyInput
 //
-//  A record a device holds goes back to that device. A reset or power cycle
-//  is made again on the machine, and the reset callback called; a power
+//  A record a device holds goes back to that device. A reset, reboot or power
+//  cycle is made again on the machine, and the reset callback called; a power
 //  cycle draws the same memory as it did live, since every keyframe holds
 //  the Prng, and leaves the drives on the disks in their bays. A drive's
 //  write-protect switch is set on its disk. A mount, an eject or a change to
@@ -505,7 +513,7 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     bool         isPowerCycle = record.kind == InputKind::PowerCycle;
     bool         isHostState  = record.kind == InputKind::HostState;
     bool         isDriveWp    = record.kind == InputKind::DriveWriteProtect;
-    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect;
+    bool         isMedia      = record.kind == InputKind::DiskMount || record.kind == InputKind::DiskEject || record.kind == InputKind::ImageWriteProtect || record.kind == InputKind::HardDiskAttach;
     bool         isStateLoad  = record.kind == InputKind::StateLoad;
     DiskImage  * image        = nullptr;
 
@@ -530,6 +538,10 @@ HRESULT Replayer::ApplyInput (const InputRecord & record)
     {
         hr = m_machine.GetHostInput().LoadState (record.payload);
         CHR (hr);
+    }
+    else if (isReset && (record.detail & CpuCommandDispatcher::kResetReboots) != 0)
+    {
+        m_machine.Reboot();
     }
     else if (isReset)
     {

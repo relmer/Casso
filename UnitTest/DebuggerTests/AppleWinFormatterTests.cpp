@@ -359,6 +359,27 @@ namespace DebuggerTests
         }
 
 
+        TEST_METHOD (TraceLine_CycleColumnOffOrFromTheFirstLine)
+        {
+            TraceRecord  entry;
+
+
+
+            entry.cycles      = 5682;
+            entry.pc          = 0x0305;
+            entry.opcode      = 0xE8;
+            entry.length      = 1;
+            entry.instruction = "INX";
+
+            Assert::AreEqual (std::string ("        5682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry));
+            Assert::AreEqual (std::string ("0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::Off, 5000));
+            Assert::AreEqual (std::string ("         682  0305  E8                 INX            A=00 X=00 Y=00 SP=00 ........"),
+                              AppleWinFormatter::FormatTraceLine (entry, TraceCycleColumn::FromFirstLine, 5000));
+        }
+
+
         TEST_METHOD (TraceBytes_AnEntryNotYetDisassembledShowsAllThree)
         {
             TraceRecord  record;
@@ -408,6 +429,28 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("Saved 12 bytes from $0000; the file and the range differ in size"), Render (file)[0]);
             Assert::AreEqual (std::string ("Cycles: 1234"),               Render (CyclesData { 1234 })[0]);
             Assert::AreEqual (std::string ("Mode: MONITOR"),              Render (ModeData { CommandMode::Monitor })[0]);
+        }
+
+
+
+        //  An ELF's debug info reply has a row for each of its lines.
+        TEST_METHOD (AnElfCompanionIsOneRowPerLine)
+        {
+            FileIoData                file;
+            std::vector<std::string>  lines;
+
+
+
+            file.isLoad      = true;
+            file.address     = 0x2000;
+            file.transferred = 1009;
+            file.companion   = "Loaded 105 user symbols from bounce.sys.elf.\nLoaded debug info for 6 C functions in 2 source files.";
+
+            lines = Render (file);
+
+            Assert::AreEqual ((size_t) 3, lines.size());
+            Assert::AreEqual (std::string ("Loaded 105 user symbols from bounce.sys.elf."),            lines[1]);
+            Assert::AreEqual (std::string ("Loaded debug info for 6 C functions in 2 source files."), lines[2]);
         }
 
 

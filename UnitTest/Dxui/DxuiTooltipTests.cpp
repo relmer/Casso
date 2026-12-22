@@ -123,6 +123,46 @@ public:
         Assert::IsFalse (t.IsVisible());
     }
 
+    //  A tip with a link stays up long enough for the pointer to cross the
+    //  gap from its anchor to the link.
+    TEST_METHOD (LinkTip_StaysUpWhileThePointerMovesToTheLink)
+    {
+        DxuiTooltip  t;
+        bool         clicked = false;
+
+        t.SetDwellOpenMs  (0);
+        t.SetDwellCloseMs (0);
+        t.SetLink (L"Learn more", [&clicked]() { clicked = true; });
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (0);
+        Assert::IsTrue (t.HasLink());
+
+        t.RequestHide (1000);
+        t.Tick (1399);
+        Assert::IsTrue (t.IsVisible());
+
+        t.Tick (1400);
+        Assert::IsFalse (t.IsVisible());
+        Assert::IsFalse (clicked);
+    }
+
+    TEST_METHOD (LinkTip_ClearingTheLinkHidesAtOnce)
+    {
+        DxuiTooltip  t;
+
+        t.SetDwellOpenMs  (0);
+        t.SetDwellCloseMs (0);
+        t.SetLink (L"Learn more", []() {});
+        t.SetLink (L"", nullptr);
+        t.RequestShow (MakeRect (0, 0, 50, 20), L"x", 0);
+        t.Tick (0);
+        Assert::IsFalse (t.HasLink());
+
+        t.RequestHide (1000);
+        t.Tick (1000);
+        Assert::IsFalse (t.IsVisible());
+    }
+
     static bool  IsActiveForTest()   { return s_isActive; }
 
     static inline bool  s_isActive = true;
@@ -479,6 +519,33 @@ public:
         Assert::AreEqual (placed.left + 60, popup->GetPlacedRectScreenPx().left);
 
         t.HideImmediate();
+    }
+
+
+    //  A tip destroyed with its balloon up closes the balloon. Left open, the
+    //  balloon's close callback read the freed tip when the window hosting it
+    //  was destroyed later.
+    TEST_METHOD (ATipDestroyedWithItsBalloonUpClosesIt)
+    {
+        DxuiHwndSource                 host;
+        std::unique_ptr<DxuiTooltip>   tip   = std::make_unique<DxuiTooltip>();
+        DxuiPopupHost                * popup = nullptr;
+
+
+
+        tip->SetPopupHost       (&host);
+        tip->SetPointerMeasurer (GetTallPointer);
+        tip->SetPointerLocator  (FindNoPointer);
+
+        tip->RequestShowNow (MakeRect (100, 200, 101, 201), L"$0400", 0);
+
+        popup = tip->GetActivePopup();
+        Assert::IsNotNull (popup);
+        Assert::IsTrue    (popup->IsOpen());
+
+        tip.reset();
+
+        Assert::IsFalse (popup->IsOpen(), L"the balloon closes with its tip");
     }
 
     //  A tip's tab-separated parts start at the same columns on every line,

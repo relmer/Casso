@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "../Dxui/MockDxuiPainter.h"
 #include "../Dxui/MockDxuiTextRenderer.h"
@@ -59,7 +61,7 @@ namespace ColorLegendTests
 
         IHostDialogs &  GetHostDialogs()         noexcept override { return m_dialogs; }
         std::string     GetDebuggerKeyScheme()            override { return {}; }
-        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerLayout()               override { return ClassicDebuggerLayout::MakeText(); }
         std::string     GetDebuggerOpenViews()            override { return {}; }
 
         SourceLookup  FindDebuggerSource (const DebugSourceFile &, const std::wstring &, const std::string &) override { return {}; }
@@ -219,7 +221,13 @@ namespace ColorLegendTests
                 }
             }
 
-            Assert::AreEqual ((size_t) ColorLegend::Pane::Count, seen.size(), L"every pane has a key");
+            for (int pane = 0; pane < (int) ColorLegend::Pane::Count; pane++)
+            {
+                bool  hasNote = ColorLegend::GetPaneNote ((ColorLegend::Pane) pane) != nullptr;
+                bool  hasKey  = std::ranges::find (seen, (ColorLegend::Pane) pane) != seen.end();
+
+                Assert::IsTrue (hasNote || hasKey, L"every pane has a key or a note");
+            }
         }
 
 

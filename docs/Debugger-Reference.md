@@ -13,7 +13,7 @@ do is documented here, with links there for the syntax.
 
 1. [Ways in](#ways-in): [opening the window](#opening-the-window),
    [attaching](#attaching), [batch mode](#batch-mode)
-2. [The window](#the-window): [menus](#menus),
+2. [The window](#the-window): [menus](#menus), [walkthroughs](#walkthroughs),
    [the command bar](#the-command-bar), [the console](#the-console),
    [the status bar](#the-status-bar), [panes and docking](#panes-and-docking),
    [registers and stack](#registers-and-stack)
@@ -52,18 +52,25 @@ do is documented here, with links there for the syntax.
 9. [Applesoft](#applesoft): [BASIC breakpoints and steps](#basic-breakpoints-and-steps),
    [loading and saving programs](#loading-and-saving-programs),
    [Applesoft in the window](#applesoft-in-the-window)
-10. [Profiling and trace](#profiling-and-trace): [the profiler](#the-profiler),
+10. [C programs](#c-programs): [building and loading](#building-and-loading-a-c-program),
+    [C watches and locals](#c-watches-and-locals),
+    [C expressions](#c-expressions), [C conditions](#c-conditions),
+    [stepping and the call stack in C](#stepping-and-the-call-stack-in-c),
+    [RC and RS registers and the soft stack](#rc-and-rs-registers-and-the-soft-stack),
+    [C over MCP](#c-over-mcp), [cc65 programs](#cc65-programs),
+    [limits](#c-debugging-limits)
+11. [Profiling and trace](#profiling-and-trace): [the profiler](#the-profiler),
     [the Profiler pane](#the-profiler-pane),
     [the flame graph and timeline](#the-flame-graph-and-timeline),
     [the stopwatch](#the-stopwatch), [the instruction trace](#the-instruction-trace)
-11. [Projects](#projects)
-12. [Command modes and scripting](#command-modes-and-scripting):
+12. [Projects](#projects)
+13. [Command modes and scripting](#command-modes-and-scripting):
     [command modes](#command-modes), [GSSquared mode](#gssquared-mode),
     [WinDbg mode](#windbg-mode), [output format](#output-format),
     [getting help](#getting-help), [mistyped commands](#mistyped-commands),
     [Casso commands](#casso-commands), [the debug channel](#the-debug-channel),
     [MCP](#mcp)
-13. [Colors and keys](#colors-and-keys): [themes](#themes),
+14. [Colors and keys](#colors-and-keys): [themes](#themes),
     [color keys](#color-keys), [key schemes](#key-schemes)
 
 ## Ways in
@@ -207,6 +214,22 @@ once the machine has been stopped for a moment with no step, so it costs
 nothing while you step; until then, and while the machine runs, the find
 searches the rows on screen.
 
+In the Trace pane, typing searches the rows already read, as in any list. Enter,
+F3 and the down arrow search all of history from the selected row toward newer
+instructions, and Shift+Enter, Shift+F3 and the up arrow toward older ones,
+rebuilding from history the rows not rebuilt yet. The search runs in the
+background on all of the host's cores, and the debugger and the machine go on
+running. While it runs, the bar has "Searching... 40%". The match is
+selected and scrolled to, and the bar has its cycle ("Match at cycle
+1,234,567") in place of a count, since counting every match would replay all
+of history. A search stops at either end of history rather than going round,
+and the bar has "No more matches back to the start of history" or "No more
+matches up to the newest instruction". Escape stops a running search, and the bar has
+"Search canceled"; the next Escape closes the bar, and closing the bar
+stops the search too. The match case, whole word and regular expression
+toggles apply, and only the visible columns are searched, with the text in the
+rows.
+
 ### Menus
 
 - **File**: Open source file..., Open symbol or debug file..., Unload symbol
@@ -216,7 +239,7 @@ searches the rows on screen.
   program..., Save BASIC program..., Open project..., Save project as...,
   Project settings... and Close.
 - **Edit**: Copy, Select all, Find, Find next and Find previous.
-- **Machine**: Reset and Power cycle.
+- **Machine**: Reset, Power cycle, and Reboot.
 - **View**: every pane, in sections divided by separators. The code first:
   the disassembly views and the source files, each a submenu, then Call stack,
   Breakpoints, Bookmarks and the symbol tables. Then the machine's state and
@@ -229,9 +252,35 @@ searches the rows on screen.
   into, Step back over, Step back out, Reverse continue and Go live; Step by
   source line, Trace and Step filters....
 - **Tools**: Keyboard scheme, Theme and Options....
+- **Help**: Walkthroughs.
 
 What the colors mean is behind each pane's info button; see
-[color keys](#color-keys). The debugger has no Help menu.
+[color keys](#color-keys).
+
+### Walkthroughs
+
+The first time the machine is paused with the debugger open, a welcome card
+offers a tour of the window. **Take the tour** steps through each part of the
+window with a card beside it, and a pane behind another tab comes to the front
+for its card. A card about a menu opens the menu, and its submenu where the
+card is about one, and the profiler's card opens the profiler and closes it
+again after. The heat map's cards open the range set list, and a byte's tip
+and menu. **No thanks** closes the card and turns off the walkthroughs that
+open by themselves. **Show later** closes it until you open the debugger again
+and the machine is paused. **Don't show again** closes it for good.
+
+A short walkthrough opens the first time you go back in time, load a debug file
+with source, open the heat map, a log or a device panel, the BASIC program, or
+the profiler. A debug file with C debug info opens debugging C, and any other
+opens debugging assembly. Clicking in one of those panes that is already open
+counts too, but only while the machine is paused. The tour of
+the window includes the cards of going back in time, the heat map, and the logs
+and device panels, so those walkthroughs don't open after it. Debugging
+assembly, C, and BASIC, and the profiler, are tours of their panes. **Help >
+Walkthroughs** opens any walkthrough at any time, pausing the machine first if
+it's running. **Intro to the debugger** there is the tour of the window. **Tools > Options... >
+General** turns off the walkthroughs that open by themselves, and **Reset
+walkthroughs** lets each open again.
 
 ### The command bar
 
@@ -254,7 +303,8 @@ The console has a toolbar with **Dialect**, which sets the
 
 The command box completes as PowerShell does. Tab completes the command word
 from the current mode's commands, and pressing it again steps through the
-other matches; Shift+Tab steps back. The newest earlier line that starts with
+other matches; Shift+Tab steps back. Where nothing completes, Tab moves the
+focus to the next stop, as it does from an empty box. The newest earlier line that starts with
 what is typed appears in gray, and Right arrow at the end of the line takes it.
 F8 steps back through the earlier lines that start with what is typed, and F7
 lists the earlier lines to pick from, above the command line with the newest
@@ -265,6 +315,13 @@ whole while it is highlighted.
 with or without the mode's prefix, as does Ctrl+L in the command box or
 **Clear** on the output's context menu. The command box and its earlier lines
 are left as they are.
+
+`UNDO` takes back the newest console line that changed the registers or
+memory, such as `R A 12`, `MEB 2000 AA` or `F 2100:2103 55`, and `REDO` puts
+it back. Either takes a count, as in `UNDO 3`, and works in every command mode
+with or without the mode's prefix. Only lines typed in the console are undone;
+undo a pane's edits with that pane's **Undo** and **Redo**. Running the machine
+clears what can be undone, since the old values are out of date.
 
 Every command that changes breakpoints, watches, memory, registers, flags,
 symbols, disks or settings prints one line about what changed, such as
@@ -295,6 +352,9 @@ A status bar runs along the bottom of the window. From the right:
   debugger opens.
 - **Speed**, the emulator's: 1x, 2x or Maximum. Clicking it opens a menu of
   the three, which sets the speed as the emulator's speed menu does.
+- **Step by source line** or **Step by instruction**, the unit the step
+  commands go by. Clicking it switches between the two, as
+  **Debug > Step by source line** does.
 - **History full**, the share of the reverse-execution memory budget the
   history uses, with a meter that is green while empty and blends smoothly to
   blue as it fills. A full budget is not a fault: the oldest snapshots make
@@ -307,6 +367,10 @@ A status bar runs along the bottom of the window. From the right:
 - **Scanline:cycle**, where the video beam is, in decimal and then in hex
   as `VIDEOINFO` prints it, for example `192:1 ($0C0:01)`. Clicking it turns
   **Show beam on screen** on and off.
+- **Ln, Col**, the line and column of the cursor in the source document last
+  used, for example `Ln 12, Col 5`. The column is the caret's on the focused
+  line, and 1 on a line the keys moved to. It is blank while no source line
+  is focused.
 - At the left, **Replaying history** while a reverse command or a seek is
   replaying history to get to its point. Once a reverse run, a step back over
   or a step back out has searched for longer than about 200 ms, the note adds
@@ -378,6 +442,9 @@ lines or Neither), and a Preview. **View > Disassembly** opens another view.
   file load, in place of a width it was dragged to or a project saved.
 - With source rows, the view counts only the instructions whose rows are in
   view: a stop on one below them brings the view to put the PC in the middle.
+- While a C program is loaded, a stop with the PC within two lines of the top
+  or bottom row of the view that follows it also puts the PC in the middle.
+  Loading the program puts the PC in the middle at once.
 - While paused, dragging the PC's yellow arrow to another instruction sets the
   PC there without running anything, as **Set next statement** on a row's
   context menu does.
@@ -511,8 +578,11 @@ level. A source line between the instructions has the heat of the
 instructions it assembled to. The heading's tip has the scales' definitions.
 
 With the option on, the source view fills a space for each byte, up to four,
-ahead of each line's number, over the first range of bytes the line assembled
-to, and the BASIC program pane has a **Heat** column that colors each line by
+ahead of each line's number, over the range of bytes the line assembled to. A C
+line that compiled to code in several places, as a loop or an inlined call
+does, has the range with the hottest byte. A C line with no row in the ELF's
+line table, because the compiler attributed its code to other lines, has no
+heat. The BASIC program pane has a **Heat** column that colors each line by
 how often BASIC began it: hotter for more often, with no color for a line that
 hasn't run. A line of several statements, split by colons, has its busiest
 statement's color there, and where its statements differ in heat, each is also
@@ -530,7 +600,8 @@ on, as it is while the heat map is visible.
 Every kind of breakpoint is a row of the [Breakpoints pane](#the-breakpoints-pane)
 and of `BPL`. `BPL`, `BPC`, `BPD`, `BPE`, `BPCHANGE`, `BPEDIT` and `BPSAVE`
 treat every kind alike; their syntax is in
-[Debugger-Commands.md](Debugger-Commands.md). Watches (`W`, `WL`, `WC`) are in
+[Debugger-Commands.md](Debugger-Commands.md). `BPLOAD` runs a script `BPSAVE`
+wrote, which replaces the breakpoints with the saved ones. Watches (`W`, `WL`, `WC`) are in
 [watches](#watches), the Applesoft breakpoints in
 [BASIC breakpoints and steps](#basic-breakpoints-and-steps), and the break on
 a read of unwritten RAM in
@@ -542,6 +613,13 @@ a read of unwritten RAM in
 double-click on a code line sets or clears one. `BP file:line` sets a
 breakpoint on the first instruction of a source line, at each place a macro
 body line was expanded.
+`BP addr addr ...` sets one breakpoint at each address. `BPSAVE`, a debug project
+and the `bl` and GSSquared breakpoint lists write all of them, and a source line
+breakpoint is written the same way, by its addresses.
+
+A source line that already has a breakpoint with the same condition is not set again: the reply is `breakpoint already set` with `Skipped duplicate breakpoint: #3 at $20FA, $2101, calls.c line 76.` When only some of the line's addresses are set, the new breakpoint has the addresses that are not, and the reply adds `$20FA is already set by breakpoint #0.`
+
+A line with no code moves the breakpoint to the next line that has code, and the reply says so: `Line 97 has no code, so the breakpoint was set on line 98.` A line past the end of the source file is `Line 200 is not a valid line in calls.c.` A line in the file with no code at or after it is `Line 140 is past the last generated code in calls.c.` When the source file can't be read beside the debug file, the second form is used for any line after the last one with code.
 
 An execution breakpoint set by a symbol's name, as `BP COUT`, is a function
 breakpoint: its Kind is "Function", `BPSAVE` writes it by name, and when a
@@ -749,6 +827,10 @@ BPR IF P.C && A >= 80
 BP COUT IF *FB == 0
 ```
 
+While a C program's debug info is loaded, a condition that has a C variable
+in it is a C expression, with C's numbers and operators: see
+[C conditions](#c-conditions).
+
 ### Breakpoint name
 
 After `BPNAME 3 "Loop top"`, breakpoint or data breakpoint #3 has that name, and
@@ -800,7 +882,8 @@ A field is checked when the focus moves off it, and OK checks the whole
 breakpoint first, against the debugger's symbols and breakpoints: a definition
 that does not parse, a number out of range, an unknown name in the condition,
 or an execution breakpoint already set is reported under the fields, and the
-dialog stays open. The Address field takes an address, a symbol or a range, as
+dialog stays open. While C debug info is loaded the Condition field also takes a C expression;
+see [C conditions](#c-conditions). The Address field takes an address, a symbol or a range, as
 `300:3FF` or `300,100`; Memory's Address has Read and Write on one line, and
 Value takes a range. A Disk event has a field for each of its arguments, the
 volume in decimal, and the address and data prologues and the 13-sector format
@@ -896,7 +979,7 @@ batch run replies that they are not available.
 | `DISK INSERT [D1\|D2] file`, `DISK EJECT [D1\|D2]` | inserts or ejects a disk, drive 1 by default |
 | `SCREEN` | lists the text screen as displayed, 40 or 80 columns |
 | `SCREENSHOT [file]` | saves the machine's picture as a PNG file, by default `casso-screenshot-` and the date and time in the current directory |
-| `EXIT` | closes Casso, as File > Exit does |
+| `EXIT [KEEP\|REPLACE\|ASK]` | closes Casso, as File > Exit does. `KEEP` or `REPLACE` keeps or replaces the machine state an earlier session saved, with no prompt, and `ASK` prompts first |
 
 A paused machine doesn't read the keyboard, so the text `PASTE` types stays in
 the paste buffer until the machine runs again.
@@ -1219,8 +1302,20 @@ Merlin 8/16 listing, which becomes a source view.
   lines as it spans.
 - A Merlin or ca65 listing displayed as source has its address and byte
   columns, colored as an address and bytes, ahead of its colored source.
+- The toolbar has **Show heat** (the flame) and **Show line numbers** (`#`),
+  both on by default and saved between sessions; **Go to disassembly**, for
+  the focused line's code; **Show macro body**, inside a macro, to switch
+  between the call and the body; and Find.
+- A blinking caret marks your place in the text. The arrow keys move it,
+  Ctrl+Left and Ctrl+Right by word, Home and End to the ends of the line,
+  Ctrl+Home and Ctrl+End to the ends of the file, and Page Up and Page Down
+  a page. Ctrl+Up and Ctrl+Down scroll a line without moving the caret. Press Shift with them to select. The caret's line and column are
+  on the status bar.
 - With heat on, the source view has the heat of each line's bytes; see
   [heat columns](#heat-columns).
+- In a C file, a step to a line off screen, or within two lines of the top or
+  bottom of the view, puts that line in the middle of the view. Other
+  source files put a line that is off screen a third of the way down.
 
 ### The Symbols pane
 
@@ -1343,7 +1438,9 @@ $0300`. A load that would stop short loads nothing and is an error: a file
 smaller than the length you pass, or one that would run past `$FFFF`. When a
 debug file (`.dbg`) or, failing that, a symbol file (`.sym`) sits beside the
 binary under the same base name, `BLOAD` loads it too, as `SYM LOAD` would,
-and reports it in one more line.
+and reports it in one more line. An llvm-mos ELF file loads as a program, and
+a file `<program>.elf` beside a program loads as its debug file; see
+[C programs](#building-and-loading-a-c-program).
 
 Every file command's reply includes the file's path only when you typed it
 relative, and then as the absolute path it resolved to.
@@ -1355,6 +1452,7 @@ relative, and then as the absolute path it resolved to.
 | `AS` | AppleSingle | from the ProDOS aux type, unless you pass one |
 | `HEX` | Intel HEX | from the file; passing one is an error |
 | `SREC` | Motorola S-record | from the file; passing one is an error |
+| none | llvm-mos ELF, found from its contents | from the file; passing one is an error |
 
 `BSAVE` and the Monitor's `W` write raw bytes. The Monitor's `R` reads raw
 bytes: `300.3FFR "data.bin"`. In batch and on the channel, `R` and `W` require
@@ -1373,8 +1471,9 @@ the command each one ran and its reply.
 in [Debugger-Commands.md](Debugger-Commands.md). The console's `W` is
 AppleWin's address watch, and `W EXPR text` is the typed form.
 
-The Watches pane has an ID column: **Auto** for what the instruction at the
-PC and the one just run touch, the watch's number for a watch, and ZPn for a
+The Autos pane, a tab beside Watches and Locals, has what the instruction at
+the PC and the one just run touch, with a blank ID column. The Watches pane
+has an ID column with the watch's number for a watch, and ZPn for a
 zero-page pointer. What is typed in the add row is watched as what it is,
 resolved once: a register's value, the word at an address or a symbol
 (followed to wherever the symbol moves), or an expression's value, each read
@@ -1398,7 +1497,11 @@ on a Memory pane's menu over a byte in zero page, run `ZP`.
 ### The heat map
 
 The heat map is a tab beside **Memory 1** in the default layout, and **View >
-Heat map** (Ctrl+Alt+H) brings it forward. It displays the whole 64 KB address
+Heat map** (Ctrl+Alt+H) brings it forward. Each memory region, such as zero
+page, the text and hi-res pages, the I/O, each slot's ROM, and the ROM, is
+outlined and labeled. Where the outline's top edge has room, the label lists
+the soft switches that select the region, as `Hi-res page 1 (HIRES, PAGE2,
+80STORE)`. It displays the whole 64 KB address
 space as a grid, one cell an address, filling the pane: each row has a power of
 two of addresses from 1 to 1,024, so every row starts at a round address and
 its label down the left (such as $0400) is the first address in it. The row
@@ -1410,8 +1513,9 @@ one-pixel cell, and in rows of 1,024, and narrower in a pane too narrow for
 even one cell at the zoom's width), and always the zoom's height. A row never
 runs past the pane, so the map never scrolls across: a larger zoom puts fewer
 addresses in a row and more rows down the map. Each address is drawn in the
-color of what touched it: code (the bytes of every instruction run) in the
-disassembly's instruction color, reads in green and writes in red. An address
+color of what touched it most: code (the bytes of every instruction run) from
+yellow through orange to red, reads from blue to pale cyan, and writes from
+purple to pink, further along each scale the more often it happened. An address
 nothing touched is a dark gray (a light gray on a light theme), and every cell
 is set apart from its neighbors by a one-pixel gap of the page. **All**, **Code**, **Data** and **Changed**
 above the map choose what it displays: everything, with code ahead of data
@@ -1713,9 +1817,12 @@ the keyframes where any of them changed, it packs to about 64 bytes each.
 ### Device panels
 
 The **View > Device panels** submenu lists the machine's devices: the Disk II
-controller, the //e MMU and its memory map, the video switches, the keyboard,
-the Mockingboard, the printer card, the Super Serial Card, the //c's two serial
-ports, the Uthernet II, the cassette deck and the clock. Each opens as a pane
+controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
+memory map, the language card on a ][ or ][+, the video switches, the
+keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
+attached, the No-Slot Clock, the speaker, the Mockingboard, the printer card,
+the Super Serial Card, the //c's two serial ports, the Uthernet II, the
+cassette deck, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
@@ -1935,7 +2042,7 @@ when a BASIC line breakpoint is set.
   it ran; see [heat columns](#heat-columns).
 - **Watches** lists the variables while the machine is stopped in a running
   program. The Automatic section has the ones the statement being run uses,
-  then in italics the ones the statement just run used, so a step past
+  then the ones the statement just run used, so a step past
   `I = I + 1` lists I there too; a value that changed since the last stop is in
   the changed color. `W` with a variable or array element as Applesoft writes
   it, such as `A$`, `N%` or `X(2,3)`, watches it, as it does a plain name the
@@ -1951,6 +2058,289 @@ when a BASIC line breakpoint is set.
   into view in the program pane.
 
 At the `]` prompt no line is marked.
+
+## C programs
+
+A program built with llvm-mos and `-g` has DWARF 5 debug info in its ELF
+file. With that file loaded, the debugger lists a function's parameters and
+locals with their C types, expands structs, arrays and pointers, evaluates C
+expressions in watches and breakpoint conditions, steps by C statement, and
+lists inlined functions on the call stack. [Tutorial 9](Debugger-Tutorial.md#9-debugging-a-c-program-built-with-llvm-mos)
+is a walk-through. A cc65 program has source lines and breakpoints only; see
+[cc65 programs](#cc65-programs).
+
+### Building and loading a C program
+
+```text
+mos-apple2-clang -Os -g -o prog.sys prog.c
+```
+
+`prog.sys` is a ProDOS SYS file that loads at $2000, and it can be run from
+the monitor. The linker writes the ELF file `prog.sys.elf` beside it. The
+debugger finds an ELF by its contents, not its extension.
+
+| To | Use | Result |
+|---|---|---|
+| Run the program | `BLOAD prog.sys.elf`, or **File > Load file into memory...** | The ELF's segments are in memory at their addresses, the PC is at its entry point, and its debug info is loaded. The reply has the entry point and the count of C functions and source files. An address is an error, since the ELF has the load addresses. |
+| Read only the debug info | `SYM LOAD prog.sys.elf`, or **File > Open symbol or debug file...** | The symbols, the C source lines and the C debug info are loaded. The program is not touched. |
+| Load a program that has its ELF beside it | `BLOAD prog.sys` | `prog.sys.elf` loads as a debug file, source-statement stepping turns on, and an open debugger window opens the source with the PC's line in the middle of the document, or `main`'s line while the PC has no source line, and puts the PC in the middle of the disassembly. Without it, `prog.dbg` and then `prog.sym` beside the program load, as for any binary. |
+
+An ELF with no DWARF 5 debug info loads its symbols only, and the reply has the
+line `<file> has no DWARF 5 debug info, so only its symbols are loaded. Build
+with -g for C debugging.` Source paths in the ELF are relative; they are
+looked for beside the ELF, then in the folders where sources were found before.
+
+At the first stop with the PC in the ELF's code, the code segments are
+compared with memory. When they differ, the file's C info is turned off, and
+the console has the line `The program in memory doesn't match <file>, so its C
+debug info is off. Load the ELF that was built with this program.` Data
+segments aren't compared, since the program changes them. When an ELF and a
+cc65 debug file are loaded for the same addresses, the later load replaces the
+earlier one, as for any two debug files.
+
+### C watches and locals
+
+While the PC is in C code with debug info, the **Locals** pane has the
+parameters and locals in scope at the PC of the selected frame,
+the inlined function's when the PC is in one. A block's variables are listed
+only while the PC is inside the block. Each row has the variable's C type in
+the Type column, and its value read from wherever the compiler put it at the
+PC: a register, a zero-page byte, a soft stack slot, or a constant.
+
+The Autos, Locals and Watches panes are tabs of one group, in that order.
+A layout saved before the Autos pane gets it as a tab beside Watches. The
+Autos pane is in the View menu with or without C debug info. The Locals pane appears when the debug info of an
+llvm-mos ELF file loads and goes away when no C debug info is loaded, as the
+Imaginary registers and Soft stack panes do. A pane closed while the info is
+loaded stays closed until the next ELF file loads; **View > Locals** opens it
+again. It has no add row, so a C watch is typed into the Watches pane.
+
+- A struct, union or array has a triangle in a slot before its name. While a
+  list has such a row, a row with no triangle has the same slot blank, so
+  names at one depth line up with each other. A list with no such row, as
+  Autos and Locals often are, has no slot, and its names start at the
+  column's left edge. The Right arrow opens it and
+  the Left arrow closes it; so do one click on the slot, which is at least a
+  row high, Enter and a double-click. Its members or elements are listed under
+  it, one step in. A pointer opens to what it points to. The Left arrow on a
+  member selects its parent row.
+- A value that can't be read has the reason in the Value cell, in the error
+  color. A variable with no location at the PC is a dimmed `<not live here>`
+  when the debug info puts it elsewhere at other addresses, and its tip has
+  the places and the range (`in RC3 from $20F0 to $20FB`). It is a dimmed
+  `<optimized out>` when it never has a location. A struct's summary has the
+  same short forms: `{whole=<not live here>, ...}`. A variable with a constant value shows the value. The
+  other texts are `not available` where the location can't be read, such as a register of an
+  outer frame with no history at its call, `'x' isn't in scope here`,
+  `'x' has no member 'm'`, or `can't read memory at $hhhh`. A struct's members
+  are read one at a time, so one member can have no value while the others
+  have values.
+- In a C function with line info, the Autos pane's rows are C
+  variables rather than registers and addresses: everything the current source
+  line reads or writes, in the order the line has it. They are parameters,
+  locals and globals, and each member expression such as `p->x`, `p.y` or `a[2]`
+  is a row after its variable. A variable that has members, such as
+  a pointer or a struct, is a row that starts closed. Then, in red, what
+  the statement above the line in the source assigned: the target of `=` or of
+  a compound assignment such as `+=`, and the operand of `++` or `--`. What
+  that statement only read is not listed, and a variable it assigned that the
+  line also uses is listed once. For an element or member, such as
+  `gGrid[r][col]` or `p->y`, there are two rows: the variable it is in, in red,
+  and the element or member itself, in red. Opened, the rows down to the element
+  or member are red, as `[0]` and then `[1]` inside it, picked by the
+  subscripts' values when the statement ran. As in Visual Studio, any row whose value changed since the last stop is
+  red, opened rows included, and no row is in italics. The text is read as C: names in
+  comments and string literals, and called functions, are not rows. The
+  statement above is the nearest line above with code; a brace in the first
+  column ends the search, so a function's first statement has no statement above. A stop
+  that is not in a C function with line info has the register and address rows.
+- Typing a C expression in the add row adds a C watch, with the expression's
+  type in the Type column. Its rows are read again at every stop, against the
+  selected frame; a global is always in scope.
+- A scalar's value is edited in place, as any watch's is. The new value is
+  written to the variable's location. A struct, union or array has no value
+  to edit, and editing a value that is a constant in the optimized code is an error:
+  `This value is a constant in the optimized code, so it can't be edited.`
+- A global or file static that shares its name with one in another file is
+  listed as `file.c::name`, and typed that way.
+- Hovering a C variable in a source document, or in a source row of a
+  disassembly view, has a tip with its type, name
+  and value, and a line for each member, element or target one level down.
+  A local that is not in scope in any frame has no tip.
+
+### C expressions
+
+A watch or a breakpoint condition is a C expression when a name in it, other
+than a member after `.` or `->`, is a C variable of the loaded program: a
+parameter, a local, a global or a file static, whether or not it is in scope
+at the PC. Any other text is read by the evaluator of the other expressions, so
+`$C000.b`, `@A` and `10 + 5` read as they do in
+[a condition](#conditions): there, a bare number is hex and `10 + 5` is $15.
+
+A C expression has C's operators and precedence over:
+
+- variables, `.` and `->` members, `[ ]` elements, `*` and `&`;
+- casts to a type of the program, such as `(uint8_t) x` or `(struct ball *) p`;
+- numbers and character constants as C writes them;
+- `@A`, `@X`, `@Y`, `@P`, `@S` and `@PC`, the CPU registers as in other
+  expressions, and the soft registers `RC0` to `RC31` and `RS0` to `RS15`.
+
+Numbers are C's, so a bare number is decimal:
+
+| Written | Value |
+|---|---|
+| `10` | decimal 10 |
+| `010` | octal, 8 |
+| `0x10` | hex, 16 |
+| `$10` | hex, 16, unless the program has a variable called `$10` |
+
+`bounces > 10` compares with decimal 10. A literal can have the `u` and `l`
+suffixes, and values have C's integer types and promotions. Calls and
+assignments are errors: `Function calls aren't supported in watches.` and
+`Assignments aren't supported in watches; edit the value instead.`
+
+While the PC is in C code, a name is the variable in scope, then an RC or RS
+register, then a symbol. Elsewhere a symbol comes first. A name that is a
+variable of the program but isn't in scope is an error, never a symbol.
+
+```text
+b->x + b->dx
+rowBase[y]
+bounces > 10 && b->y == 23
+(uint8_t) (bounces + 1)
+RC2 == 0
+```
+
+### C conditions
+
+`BP`, `BPX` and the other breakpoint commands take a C expression after `IF`,
+and so does the **Condition** field of the breakpoint dialog while C debug
+info is loaded: `BP bounce.c:101 IF bounces > 2`. The dialog checks
+a C condition with the C parser, against the program's variables and types, so
+a syntax error, a call or an assignment is an error when the breakpoint is
+set. It can't check scope: a local is in scope only where the breakpoint
+stops, so the dialog accepts a local's name. With no C debug info loaded, a C
+name is an unknown symbol, which is an error in the dialog.
+
+A C condition is evaluated against the innermost frame at each hit. A false one
+neither stops the machine nor counts a hit. One that can't be evaluated, such
+as a variable out of scope, stops the program with the reason, so the stop line
+ends with `IF <condition> can't be evaluated: <reason>`.
+
+### Stepping and the call stack in C
+
+With `SRC ON`, **Debug > Step by source line**, or the focus in the source
+pane, a step goes by C statement:
+
+- Step into stops at the first statement of another line, or of an inlined
+  call it enters. A function the compiler inlined has no `JSR`; step into
+  enters it at its first statement.
+- Step over stops at the next statement of the same function or its caller,
+  running through calls and inlined calls.
+- Step out of an inlined call stops at the first statement after it, in the
+  function that contains it. Step out of a function stops right after the call
+  returns, on the caller's line.
+- A line the compiler split into several ranges is one stop per statement
+  boundary its line table marks, not one per range.
+
+The call stack pane lists the C frames first, innermost first. A row has the
+file and line in the **Call site** column, the function in **Routine**, and
+`C`, or `C, inlined` for a function the compiler inlined, in **Origin**; a
+frame in code with no C function has its address and `no C function`. Enter or
+a double-click on a C row selects that frame, so the Watches pane lists its
+parameters and locals, and brings its line into view in the source. A caller's
+line is its call site. Each call of a recursive function is a separate frame, with separate soft
+stack slots. An inlined function shares the soft stack
+frame of the function that contains it.
+
+A caller's variable that is in A, X, Y or an RC register reads from history at
+the call, where history has that point, and `not available` otherwise. A frame
+found only by the stack walk has no soft stack locals.
+
+### RC and RS registers and the soft stack
+
+While llvm-mos debug info is loaded, the **Imaginary registers** pane lists
+**RC0** to **RC31**, the bytes of zero page llvm-mos uses as registers, and
+**RS0** to **RS15**, the words over each pair of them. Each register is a cell
+such as `RC5  $1F` or `RS0  $BF00`. The cells fill down a column and then
+across, in as many columns as fit the pane's width, so a wide pane has all 48
+at once and a narrow one scrolls. A register that changed since the last stop
+is in the color the Registers pane uses for a changed value. The tip over RS0
+is **RS0 (soft stack pointer)**; a changed RS0 has that line and the
+usual changed-value line below it.
+
+A segmented control at the top of the pane chooses **RC (8-bit)**, **RS
+(16-bit)** or **Both**. The choice is saved with the debugger's other
+settings, and **Both** is the default. RS0 is in every choice: in **RC (8-bit)**
+it is the last cell, after RC31.
+
+Tab goes to the segmented control and then to the cells, and Shift+Tab goes
+back, at any text size. The segmented control takes the focus from a Tab or a
+click, and from nothing else: activating another pane does not move it there. The arrow
+keys move between cells, Home and End go to the first and last, and Page Up and Page Down
+go to the top and bottom of a column. Enter, F2 or a double-click edits the
+selected value in place while the machine is paused: Enter commits it and
+Escape cancels. An RC cell takes a byte and an RS cell a word, and each writes
+zero page. Ctrl+Z and Ctrl+Y undo and redo an RC edit. `R` lists the
+registers, each with its label, eight to a line: `RC0:  00    RC1:  11 ...`, then `RS0:  BEFE  RS1:  0000 ...`. A register's label and value are joined by no-break spaces, so a long line wraps between registers and never between a register and its value. `R RC3 5` or `R RS1 1234` sets one. Without llvm-mos debug info
+they are not registers.
+
+The pane appears when the debug info of an llvm-mos ELF file loads, and goes
+away when no C debug info is loaded, as with no debug file or a cc65 one. A pane closed
+while the info is loaded stays closed until the next ELF file loads; **View >
+Imaginary registers** opens it again.
+
+The **Soft stack** pane has a line with RS0, such as **RS0 (soft stack
+pointer): $BEFE**, over a list of the soft stack. Each row has the **Function**
+whose frame has the bytes, the **Address**, up to eight **Bytes**, and the
+**Local** that has them, or `(no local)` in the muted color. A function's
+name is on every row of its frame, and in the muted color on every row after the
+first, so each frame starts where a name is not muted. A function's
+rows run from its RS0 up to that of the next function out, or to the top of the
+soft stack for the outermost. A frame past 512 bytes ends in a row of `...`, and
+a byte that can't be read is `??`. A variable of an inlined function labels a row
+of the function that contains it, with the inlined function's name and
+`(inlined)` as the row's function. A double-click or Enter on a row goes to its
+address in memory. The pane appears and goes away
+with the Imaginary registers pane, and stays closed after a close until the
+next ELF file loads. The Registers and Stack panes have only their usual rows.
+
+### C over MCP
+
+With llvm-mos debug info loaded, the `registers` reply has the maps `rc`, with
+a number for each of `RC0` to `RC31`, and `rs`, with one for each of `RS0` to
+`RS15`. A stop reply in C code has `frames`, a list of the C frames, innermost
+first, each with `function`, `file`, `line` and `inlined`; a stop on a C
+condition that couldn't be evaluated has `conditionError`. The reply to a
+`BLOAD` of an ELF has `entry`, the PC it set. [DebuggerForAgents.md](DebuggerForAgents.md)
+has the tools.
+
+### cc65 programs
+
+A cc65 debug file (`ca65 -g`, `ld65 --dbgfile`) has no types, no globals, and
+no reliable locations for local variables, so it has no C values. Source lines, breakpoints and stepping work. When a cc65 debug file
+with C symbols loads, the console and MCP replies end with the line
+
+```text
+<file> is a cc65 debug file. cc65 debug files have no types, no globals, and no reliable locations for local variables. Source lines, breakpoints, and stepping work. For full C debugging, build with llvm-mos.
+```
+
+with `<file>` the file's name without folders. The window also has an infobar
+with that text the first time a path loads. **Don't show
+again** and the close button are stops in the window's Tab walk, and a click on one focuses it. **Don't show again** turns it off for
+every file, and the choice is saved. The close button, by a click or by Enter or
+Space on it, takes the infobar down for that path. A debug file with no C
+symbols has no notice. **Tools > Options... > C debugging > Show the cc65 debug
+file notice** turns the infobar back on, and it shows again for files it was
+shown for before.
+
+### C debugging limits
+
+- A function entered by a `JMP`, a tail call, has no frame: the
+  function that jumped isn't on the call stack, as in any debugger with no
+  unwind info.
+- Code with no line in the ELF, such as the SDK's runtime or an interrupt
+  handler, has no source line; the call stack lists it by address.
 
 ## Profiling and trace
 
@@ -2045,29 +2435,127 @@ the second, and `CYCLES PART` reports the cycles in between.
 ### The instruction trace
 
 With `HISTORY ON`, every instruction the machine runs is saved, up to the
-newest 100,000: the cycle count, the registers before it, and the memory access it
+newest 1,000,000: the cycle count, the registers before it, and the memory access it
 made, with symbols. `HISTORY OFF` stops recording without clearing the trace.
 
 While history recording is on, the trace starts where history starts,
 `HISTORY ON` or not, and the window's Trace switch is unavailable: the window
 turns the live ring on only while the trace pane is visible and the machine
 runs at 1x, the only time the newest instructions are watched as they come.
-Older instructions are rebuilt from history by replaying it, at once while the
-machine is stopped and in the background while it runs, and the 100,000 newest
-are a cache that makes the newest quick to list. While the machine runs, the
-trace ends at history's newest keyframe unless `HISTORY ON` is set, and then
-the ring has the instructions since. A row history cannot replay, because its
-disks were changed since, reads "Not available". `HISTORY SAVE` writes at most
-the newest 1,000,000 entries.
+Older instructions are rebuilt from history by replaying it, on every core of
+the host, at once while the machine is stopped and in the background while it
+runs. The 1,000,000 newest are a cache that makes the newest quick to list,
+and the rebuilt ones a cache of up to as many again; the debugger setting
+`traceWindowEntries` sets both. While the machine runs, the trace ends at
+history's newest keyframe unless `HISTORY ON` is set, and then the ring has
+the instructions since. A row history cannot replay, because its disks were
+changed since, reads "Not available".
+
+`HISTORY SAVE` with no span writes the newest 1,000,000 entries. With a span
+in cycles, or `LAST` for the instructions since the last stop, it writes at
+most 5,000,000. For a longer run, start Casso with `--trace`. A window or a span that
+starts before history reports the cycle history starts at.
 
 ```text
 HISTORY                  the newest 20 entries
 HISTORY 1175751201 40    40 entries from the first at or after that cycle (decimal)
-HISTORY SAVE run.txt     every retained entry
+HISTORY SAVE run.txt     the newest 1,000,000 entries
+HISTORY SAVE run.txt 1175751201:1176000000
+                         the entries from the first cycle up to the second
+HISTORY SAVE run.txt LAST
+                         the entries since the last stop
 ```
 
 Each entry is identified by its cycle count, which no later instruction
 changes.
+
+`HISTORY SAVE` can choose its entries by an event or a count instead of a
+cycle span. The same caps apply: at most 5,000,000 instructions.
+
+```text
+HISTORY SAVE run.txt HITS      between the last two hits of the breakpoint that stopped
+HISTORY SAVE run.txt HITS 3    between the last two hits of breakpoint 3
+HISTORY SAVE run.txt FRAMES 2  the newest 2 video frames
+HISTORY SAVE run.txt COUNT 500 the newest 500 instructions
+HISTORY SAVE run.txt MARKS     from the start mark to the end mark
+```
+
+`HITS` takes an address breakpoint. A hit is an entry at one of its
+addresses. When the machine is stopped at the breakpoint, that stop is the
+newest hit, so the save runs from the hit before it up to the stop. Otherwise
+it runs from the second newest hit up to, but not including, the newest.
+A breakpoint with fewer than two hits fails with "too few hits". `FRAMES` and
+`COUNT` take a number above 0, and a trace shorter than the number is saved
+whole.
+
+`HISTORY MARK START [cycle]` and `HISTORY MARK END [cycle]` set the marks
+`MARKS` spans, at a cycle in decimal or with none at the newest entry.
+`HISTORY MARK CLEAR` clears both. The end mark must be after the start mark.
+`MARKS` with one mark set saves from the start mark to the newest entry, or
+from the oldest entry to the end mark, and fails with "no marks" when neither
+is set. As with a cycle span, the entry at the end mark is not saved.
+
+`CYCLES OFF` omits the cycle column, and `CYCLES FROM0` makes the first line
+saved cycle 0, so two runs' saves can be compared with a text diff.
+Either goes after the file name and the span:
+
+```text
+HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
+HISTORY SAVE run.txt LAST CYCLES OFF
+```
+
+`COLLAPSE` writes a loop once: when a run of up to 64 instructions repeats
+straight after itself, the run is written once, followed by a line such as
+`; the 3 instructions above ran 120 more times`.
+
+`IF condition` saves only the instructions for which the condition is true,
+evaluated as a breakpoint's condition is, against the registers before the
+instruction ran. Memory is not available there, since the trace stores only
+each instruction's last data access, so a condition that reads memory is
+never true. `IF` comes last, after every other option:
+
+```text
+HISTORY SAVE run.txt LAST COLLAPSE
+HISTORY SAVE run.txt COUNT 5000 IF X == 0
+```
+
+While the machine is paused, File > "Save trace..." and the Trace pane's `S`
+open a dialog with the same choices: the file, which entries to save, the
+cycle column, collapsing loops, and a filter. The file starts as a new name
+with the date and time, in the folder of the last trace saved or in
+Documents; Browse picks another. The entries of the last run or step are
+chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
+matching `HISTORY SAVE` in the console. A filter that can't be read is
+reported when its box loses focus. On a row of the Trace pane, "Trace start
+here" and "Trace end here" set the marks `MARKS` saves between, and the
+marked rows are tinted and labeled Start and End.
+
+`HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
+searches all of history for text in the trace pane's visible columns, as the
+pane's find does, ignoring case unless `CASE` is given. It searches from the
+oldest entry toward the newest, or with `BACK` from the newest toward the
+oldest; `FROM` starts at a cycle instead, and `BACK FROM` searches the entries
+before it. Each match is listed as `HISTORY` lists it, up to `MAX` matches (1
+by default, 100 at most), followed by "No more matches up to the newest
+instruction." or "No more matches back to the start of history." when the
+search gets to the end ("No matches ..." when nothing matched).
+
+Typed in the console, the search has no time limit unless `LIMIT` is given.
+While it runs, the percentage of history searched and the matches so far
+appear on a line under the output, and Esc in the command box cancels it. The
+matches found are listed, then "Search canceled at cycle N, 2 matches found.
+To go on, use HISTORY FIND FROM N ..." with the command to continue.
+
+Through MCP and in other callers that wait for the reply, the search stops
+after `LIMIT` seconds, 10 by default, with "Stopped after 10 seconds, 40%
+searched, at cycle N. To go on, use HISTORY FIND FROM N ..." and the command
+to continue. Through MCP, run it with the `command` tool.
+
+```
+HISTORY FIND JSR $FDED           the oldest call to COUT
+HISTORY FIND BACK MAX 5 STA $C0  the five newest matches
+HISTORY FIND FROM 1175751201 LIMIT 60 ROMIN
+```
 
 The trace costs nothing while it is off.
 
@@ -2366,8 +2854,8 @@ and addresses) mean what the text is and are not listed.
   muted color; and the boxes around the Language Card's banks and aux RAM.
 - **Memory map**: main RAM, aux RAM, each Language Card bank, ROM, slot ROM and
   I/O, each in a color of the theme's, with a key below the map.
-- **Heat map**: code in the disassembly's instruction color, an operand byte
-  dimmer, reads in green and writes in red; with Blend on, magenta for
+- **Heat map**: code from yellow to red, an operand byte dimmer, reads from
+  blue to pale cyan and writes from purple to pink; with Blend on, magenta for
   self-modifying code; a cell tinted toward the symbol color for an address
   with a symbol; outlines in the PC's yellow for the PC, cyan for the stack
   pointer, the breakpoint red for a breakpoint, green for a read data
@@ -2406,8 +2894,8 @@ and in the command bar's tips.
 In every scheme a reverse command's key is its forward command's key with Alt
 added. In the AppleWin and GSSquared schemes the debugger window takes
 Alt+Space and Alt+Enter, so they do not open the window menu. In every scheme,
-Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, and Pause runs
-or pauses it, as in the emulator window.
+Ctrl+Shift+R resets the machine, Ctrl+Shift+P power-cycles it, Ctrl+Shift+B
+reboots it, and Pause runs or pauses it, as in the emulator window.
 
 Every scheme has the same keys to open a pane, or bring it forward, and focus
 it, and the View menu has each pane's key beside it. They are Visual Studio's

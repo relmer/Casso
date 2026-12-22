@@ -51,6 +51,7 @@ private:
     static constexpr Word  kStackPage = 0x0100;
 
     DxuiWindow                          & m_paneWindow;
+    IDebuggerWindowHost * const         & m_windowHost;
     IPaneReplies                        & m_paneReplies;
     IPaneRouting                        & m_paneRouting;
     IPaneNavigator                      & m_paneNavigator;

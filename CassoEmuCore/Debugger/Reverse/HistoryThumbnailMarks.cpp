@@ -14,7 +14,7 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryThumbnails::SetMarks (std::vector<HistoryMark> marks)
+void HistoryThumbnails::SetMarks (std::vector<HistoryTimelineMark> marks)
 {
     {
         std::lock_guard<std::mutex>  held (m_lock);
@@ -39,13 +39,15 @@ void HistoryThumbnails::SetMarks (std::vector<HistoryMark> marks)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryThumbnails::GetMarks (std::vector<DxuiStripMark> & outMarks)
+void HistoryThumbnails::GetMarks (
+    int                           strip,
+    std::vector<DxuiStripMark>  & outMarks)
 {
-    std::vector<HistoryMark>  marks;
-    DxuiStripMark             strip;
-    std::wstring              top;
-    std::wstring              bottom;
-    uint64_t                  endCycle = m_playhead.GetEndCycle();
+    std::vector<HistoryTimelineMark>  marks;
+    DxuiStripMark                     placed;
+    std::wstring                      top;
+    std::wstring                      bottom;
+    uint64_t                          endCycle = m_playhead.GetEndCycle();
 
 
 
@@ -53,24 +55,30 @@ void HistoryThumbnails::GetMarks (std::vector<DxuiStripMark> & outMarks)
 
     {
         std::lock_guard<std::mutex>  held (m_lock);
+        StripState                 * state = FindStrip (strip);
 
-        for (const HistoryMark & mark : m_marks)
+        if (state == nullptr)
         {
-            strip.offset = HistoryCellGrid::GetPlayheadOffset (m_cells, mark.cycle, endCycle);
+            return;
+        }
 
-            if (strip.offset < 0.0f)
+        for (const HistoryTimelineMark & mark : m_marks)
+        {
+            placed.offset = HistoryCellGrid::GetPlayheadOffset (state->cells, mark.cycle, endCycle);
+
+            if (placed.offset < 0.0f)
             {
                 continue;
             }
 
-            strip.art     = (mark.kind == HistoryMarkKind::Fork) ? DxuiStripMarkArt::Branch : DxuiStripMarkArt::Glyph;
-            strip.glyph   = GetMarkGlyph (mark.kind);
-            strip.count   = mark.count;
-            strip.id      = mark.position;
-            strip.hasRows = mark.kind == HistoryMarkKind::Fork;
-            strip.tip     = GetMarkText (mark.kind);
+            placed.art     = (mark.kind == HistoryMarkKind::Fork) ? DxuiStripMarkArt::Branch : DxuiStripMarkArt::Glyph;
+            placed.glyph   = GetMarkGlyph (mark.kind);
+            placed.count   = mark.count;
+            placed.id      = mark.position;
+            placed.hasRows = mark.kind == HistoryMarkKind::Fork;
+            placed.tip     = GetMarkText (mark.kind);
 
-            outMarks.push_back (strip);
+            outMarks.push_back (placed);
             marks.push_back    (mark);
         }
     }
@@ -81,6 +89,29 @@ void HistoryThumbnails::GetMarks (std::vector<DxuiStripMark> & outMarks)
         {
             outMarks[i].tip += L" at " + top;
         }
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HistoryThumbnails::StripView::GetMarks
+//
+//  The strip is for viewing only, so its fork marks have no flyout, where a
+//  click would switch branches.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HistoryThumbnails::StripView::GetMarks (std::vector<DxuiStripMark> & outMarks)
+{
+    m_owner.GetMarks (m_id, outMarks);
+
+    for (DxuiStripMark & mark : outMarks)
+    {
+        mark.hasRows = false;
     }
 }
 
@@ -311,7 +342,7 @@ HistoryThumbnails::Image HistoryThumbnails::GetBranchPicture (uint32_t branchId)
         {
             std::lock_guard<std::mutex>  held (m_lock);
 
-            last = (int) m_cells.size() - 1;
+            last = (int) FindStrip (kFirstStrip)->cells.size() - 1;
         }
 
         picture = GetPreviewImage (last);
@@ -380,7 +411,7 @@ HRESULT HistoryThumbnails::TrySubmitBranch (
     m_job.isPreview = true;
     m_job.branchId  = id;
 
-    hr = Submit();
+    hr = Submit (kFirstStrip);
     CHR (hr);
 
     outIsSubmitted = true;

@@ -63,4 +63,5 @@ private:
     bool            m_isPressHidden = false;
     std::wstring    m_pressedText;
     std::wstring    m_lastText;
+    RECT            m_followAnchor  = {};
 };

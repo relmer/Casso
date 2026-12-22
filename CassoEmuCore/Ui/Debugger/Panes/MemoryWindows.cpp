@@ -515,6 +515,8 @@ void MemoryWindowGroup::CreateControls()
 {
     m_bar = m_paneWindow.CreateChild<DxuiToolbar>();
     m_box = m_paneWindow.CreateChild<DxuiTextInput>();
+
+    m_bar->SetKeyboardStops (true);
 }
 
 
@@ -959,6 +961,7 @@ void MemoryWindowGroup::Apply (const DebuggerViewSnapshot & snapshot)
 
         each->GetModel().SetTextColors (m_look.GetTextColors());
         each->GetModel().SetPaused     (snapshot.isPaused);
+        each->GetModel().SetCycles     (snapshot.cycles);
         each->GetModel().SetSlotCards  (snapshot.slotCards);
         each->GetModel().SetMachineId  (snapshot.machineId);
         each->GetModel().SetMemoryImage (snapshot.memoryImage);
@@ -1338,7 +1341,8 @@ bool MemoryWindowGroup::RouteContentMouse (const DxuiMouseEvent & ev)
 //
 //  Typing into a window is an edit, which the address tip would sit over;
 //  the next move of the pointer brings it back. Characters go to the
-//  window's bytes, and Ctrl+Z and Ctrl+Y undo and redo its edits.
+//  window's bytes, and Ctrl+Z and Ctrl+Y undo and redo its edits. Alt+Down
+//  in the address box opens its list.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1347,6 +1351,15 @@ bool MemoryWindowGroup::RouteEditKey (const DxuiKeyEvent & ev, IDxuiControl * fo
     MemoryWindowPane  * window = GetFocused();
 
 
+
+    //  Alt+Down or F4 in the address box opens its earlier addresses, as in
+    //  a combo box.
+    if (focused != nullptr && focused == m_box && ev.kind == DxuiKeyEventKind::Down && m_bar != nullptr &&
+        ((ev.vk == VK_DOWN && ev.alt && !ev.ctrl) || (ev.vk == VK_F4 && !ev.alt && !ev.ctrl)))
+    {
+        m_bar->OpenDropDownList (MemoryBarCommands::kAddress);
+        return true;
+    }
 
     if (window == nullptr || focused != window->GetView())
     {
@@ -1447,6 +1460,44 @@ bool MemoryWindowGroup::TryGetTipAt (POINT clientPx, DxuiTip & tip)
 
             tip.placement   = DxuiTip::Placement::FollowPointer;
             tip.isDelayed   = true;
+            tip.isMonospace = true;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowGroup::TryGetCaretTip
+//
+//  The tip of the byte at the caret of the focused window's view, as the
+//  pointer's tip over it, against the byte, after the open delay.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryWindowGroup::TryGetCaretTip (const IDxuiControl * focused, DxuiTip & tip)
+{
+    for (MemoryWindowPane * window : GetOpenWindows())
+    {
+        DxuiHexView  * view = window->GetView();
+
+        if (view == focused && view->IsVisible() && view->TryGetCaretTip (tip.anchor, tip.text))
+        {
+            HeatStrip::Tip  heat = window->GetModel().GetHeatTip (view->GetCaret());
+
+            if (!heat.text.empty())
+            {
+                tip.text += L"\n\n" + heat.text;
+                tip.bars  = std::move (heat.bars);
+            }
+
+            tip.placement   = DxuiTip::Placement::AtAnchor;
             tip.isMonospace = true;
             return true;
         }

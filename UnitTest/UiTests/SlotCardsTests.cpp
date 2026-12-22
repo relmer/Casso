@@ -2,7 +2,10 @@
 
 #include "Core/JsonParser.h"
 #include "Core/JsonWriter.h"
+#include "Core/MachineCards.h"
+#include "Core/TextEncoding.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Ui/Settings/HardwarePage.h"
 #include "Ui/Settings/SlotsPage.h"
 #include "Ui/Settings/SettingsJson.h"
 #include "Ui/Settings/SettingsPanelState.h"
@@ -122,6 +125,79 @@ public:
 
         Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2Plus", 4, kpszApple35CardDevice, {}, error));
         Assert::IsTrue (error.find (L"works in") != std::wstring::npos);
+    }
+
+
+    TEST_METHOD (SetCard_SiderHasTwoPortsAndSuggestsSlot7)
+    {
+        std::vector<HardwareEntry>  entries;
+        std::wstring                error;
+        const BlockCardSpec       * spec = BlockDeviceCatalog::FindCard (kpszSiderCardDevice);
+
+
+
+        Assert::IsNotNull (spec);
+        Assert::AreEqual (2, spec->portCount, L"one card runs two drives");
+        Assert::AreEqual (std::string (kpszSider20Device), std::string (spec->drives[0]), L"the 20 MB drive is the default");
+        Assert::AreEqual (std::string (kpszSider10Device), std::string (spec->drives[1]));
+
+        AssertSucceeded (SlotCards::SetCard (entries, "Apple2eEnhanced", 7, kpszSiderCardDevice, {}, error));
+        Assert::AreEqual (std::string ("Slot 7: Sider host adapter"), entries[0].displayName);
+        Assert::AreEqual (std::string (kpszSider20Device), entries[0].ports[0]);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2c", 7, kpszSiderCardDevice, {}, error), L"the //c has no slots");
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED), SlotCards::SetCard (entries, "Apple2cPlus", 7, kpszSiderCardDevice, {}, error), L"the //c Plus has no slots");
+    }
+
+
+    //  THE SIDER IS OFFERED ON THE MACHINES WITH SLOTS, with a 10 MB and a
+    //  20 MB drive.
+    TEST_METHOD (Choices_SiderOnMachinesWithSlots)
+    {
+        const BlockDriveSpec  * tenMb    = BlockDeviceCatalog::FindDrive (kpszSider10Device);
+        const BlockDriveSpec  * twentyMb = BlockDeviceCatalog::FindDrive (kpszSider20Device);
+
+
+
+        for (const char * machine : { "Apple2", "Apple2Plus", "Apple2e", "Apple2eEnhanced" })
+        {
+            for (const SlotCardChoice & choice : SlotCards::GetChoices (machine, {}))
+            {
+                if (choice.device == kpszSiderCardDevice)
+                {
+                    Assert::IsTrue (choice.allowed, TextEncoding::NarrowToWide (machine).c_str());
+                }
+            }
+        }
+
+        Assert::IsNotNull (tenMb);
+        Assert::IsNotNull (twentyMb);
+        Assert::AreEqual (std::string ("Sider 10 MB"), std::string (tenMb->label));
+        Assert::AreEqual (std::string ("Sider 20 MB"), std::string (twentyMb->label));
+        Assert::AreEqual ((uint32_t) (10'027'008 / 512), tenMb->maxBlocks);
+        Assert::AreEqual ((uint32_t) (20'054'016 / 512), twentyMb->maxBlocks);
+    }
+
+
+    //  "CREATE BLANK IMAGE" MAKES ZEROS OF THE MODEL'S SIZE, saved as .sider.
+    TEST_METHOD (BlankImage_ZerosOfTheModelsSize)
+    {
+        std::vector<Byte>  image;
+
+
+
+        AssertSucceeded (SlotCards::MakeBlankImage (kpszSider10Device, image));
+        Assert::AreEqual ((size_t) 10'027'008, image.size());
+        Assert::IsTrue   (std::all_of (image.begin(), image.end(), [] (Byte b) { return b == 0; }));
+
+        AssertSucceeded (SlotCards::MakeBlankImage (kpszSider20Device, image));
+        Assert::AreEqual ((size_t) 20'054'016, image.size());
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_NOT_FOUND), SlotCards::MakeBlankImage ("disk-ii-drive", image));
+        Assert::IsTrue   (image.empty());
+
+        Assert::AreEqual (std::string (".sider"), std::string (SlotCards::GetBlankImageExtension (kpszSider20Device)));
+        Assert::AreEqual (std::string (".hdv"),   std::string (SlotCards::GetBlankImageExtension (kpszHd20scDevice)));
     }
 
 
@@ -621,5 +697,107 @@ public:
 
         Assert::IsFalse (st.IsSlotFilled (7), L"slot 7 stays empty");
         Assert::IsTrue  (page.GetPromptText().find (L"slot 3") != std::wstring::npos, page.GetPromptText().c_str());
+    }
+
+
+    //  Only a slot with a change has a running card that differs.
+    TEST_METHOD (RunningCards_FindTheSlotsThatDiffer)
+    {
+        std::vector<MachineCardChange>  changes = { { "Slot 4", "Empty", "Mockingboard A (sound)" },
+                                                    { "Port serial1", "Empty", "ImageWriter II" },
+                                                    { "Slot 7", "Uthernet II", "Empty" } };
+
+
+
+        Assert::AreEqual (0,  SlotsPage::FindRunningChange (changes, 4));
+        Assert::AreEqual (2,  SlotsPage::FindRunningChange (changes, 7));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange (changes, 1));
+        Assert::AreEqual (-1, SlotsPage::FindRunningChange ({}, 4));
+    }
+
+
+    //  A running card's description matches its choice, with the drives on
+    //  its ports and a settings difference ignored. A card turned off is an
+    //  empty slot.
+    TEST_METHOD (RunningCards_FindTheRunningChoice)
+    {
+        std::vector<SlotCardChoice>  choices = SlotCards::GetChoices ("Apple2e", {});
+        int                          profile = -1;
+        std::string                  name;
+
+
+
+        for (size_t i = 0; i < choices.size(); i++)
+        {
+            profile = (choices[i].device == kpszProFileCardDevice) ? (int) i : profile;
+        }
+
+        Assert::IsTrue (profile >= 0);
+        name = TextEncoding::WideToUtf8 (choices[(size_t) profile].label);
+
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, "Empty"));
+        Assert::AreEqual (0,       SlotsPage::FindRunningChoice (choices, name + " (turned off)"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + ": ProFile"));
+        Assert::AreEqual (profile, SlotsPage::FindRunningChoice (choices, name + " (different settings)"));
+        Assert::AreEqual (-1,      SlotsPage::FindRunningChoice (choices, "No such card"));
+    }
+
+
+    //  A slot's note follows the running card's tip after a blank line,
+    //  and a slot without a note has the running card's tip alone.
+    TEST_METHOD (RunningCards_TipIncludesTheSlotNote)
+    {
+        Assert::AreEqual (std::wstring (L"Running.\n\nNote."), SlotsPage::MakeRunningSlotTip (L"Running.", L"Note."));
+        Assert::AreEqual (std::wstring (L"Running."),          SlotsPage::MakeRunningSlotTip (L"Running.", L""));
+    }
+
+    //  A slot whose running card differs lists the running card, with an
+    //  info tip that contains the card in settings, and the page has the
+    //  infobar. Slot 4 in settings has its card.
+    TEST_METHOD (Page_ListsTheRunningCardWithATip)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+        MachineCardChange   change { "Slot 4", "Empty", "Mockingboard C (sound)" };
+        DxuiComboBox      * slot4   = nullptr;
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2e", L"Apple //e", { change });
+        slot4 = &page.GetSlotDropdown (4);
+
+        Assert::AreEqual (std::wstring (L"Empty"), slot4->GetItems()[(size_t) slot4->GetSelectedIndex()]);
+        Assert::IsTrue   (page.GetRunningTip (4).IsVisible());
+        Assert::IsTrue   (page.GetRunningTip (4).IsFocusable(), L"the tip is a tab stop");
+        Assert::AreEqual (HardwarePage::MakeRunningCardTip (change, L"Apple //e"), page.GetRunningTip (4).GetText());
+        Assert::IsFalse  (page.GetRunningTip (6).IsVisible());
+        Assert::IsFalse  (page.GetAdviceTip (4).IsVisible(), L"the running tip includes the note");
+        Assert::IsTrue   (page.GetRunningCardsNotice().IsVisible());
+        Assert::AreEqual (HardwarePage::MakeRunningCardsNotice (L"Apple //e"), page.GetRunningCardsNotice().GetText());
+        Assert::IsTrue   (st.IsSlotFilled (4), L"slot 4 is filled in settings");
+    }
+
+
+    //  The running cards are another machine's, so the page lists the
+    //  settings.
+    TEST_METHOD (Page_RunningCardsHiddenForAnotherMachine)
+    {
+        SettingsPanelState  st;
+        SlotsPage           page;
+        JsonValue           machine = Parse (kMachineJson);
+
+
+
+        AssertSucceeded (st.LoadFromMachine ("Apple2e", machine, machine));
+        page.SetState (&st);
+        page.SetRunningCardChanges ("Apple2Plus", L"Apple ][+", { { "Slot 4", "Empty", "Mockingboard C (sound)" } });
+
+        Assert::IsFalse (page.GetRunningTip (4).IsVisible());
+        Assert::IsFalse (page.GetRunningCardsNotice().IsVisible());
+        Assert::IsTrue  (page.GetSlotDropdown (4).GetItems()[(size_t) page.GetSlotDropdown (4).GetSelectedIndex()].starts_with (L"Mockingboard"));
     }
 };

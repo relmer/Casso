@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Window/Managers/ExplorerClipboard.h"
+#include "CassoExplorer/Window/Managers/ExplorerBusyWork.h"
 #include "CassoExplorer/Window/ExplorerContext.h"
 #include "CassoExplorer/Window/IExplorerWindow.h"
 #include "CassoExplorer/CassoExplorerBrowser.h"
@@ -179,7 +180,7 @@ void ExplorerClipboard::FinishCut()
     }
 
     outcome = cut.onDrive ? m_context.actions.GetAppleDrive().RunDeletion (cut.drive)
-                          : m_context.actions.DeleteEntries (cut.image, cut.catalogPaths);
+                          : ExplorerBusyWork::Run (m_context, L"Deleting files", [&] () { return m_context.actions.DeleteEntries (cut.image, cut.catalogPaths); });
 
     m_context.verbs.ReportOutcome (outcome, L"Move");
     m_context.folderSync.RefreshAfterHostChange();
@@ -439,8 +440,11 @@ void ExplorerClipboard::PasteIntoVolume()
         return;
     }
 
-    outcome = source.fromImage ? m_context.actions.CopyEntriesInto (source.image, source.kind, source.catalogPaths, location.path, targetKind, inner)
-                               : m_context.actions.PutInto (location.path, targetKind, inner, source.hostPaths, m_context.prompts.MakeAddressPrompt());
+    outcome = ExplorerBusyWork::Run (m_context, L"Copying files", [&] ()
+    {
+        return source.fromImage ? m_context.actions.CopyEntriesInto (source.image, source.kind, source.catalogPaths, location.path, targetKind, inner)
+                                : m_context.actions.PutInto (location.path, targetKind, inner, source.hostPaths, m_context.prompts.MakeAddressPrompt());
+    });
 
     m_context.undo.PushPut (outcome, location.path, inner);
     m_context.verbs.ReportOutcome (outcome, L"Put");

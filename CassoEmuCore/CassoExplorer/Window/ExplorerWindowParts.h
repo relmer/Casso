@@ -31,8 +31,10 @@
 #include "CassoExplorer/Window/Managers/ExplorerTabManager.h"
 #include "CassoExplorer/Window/Managers/ExplorerThemes.h"
 #include "CassoExplorer/Window/Managers/ExplorerTips.h"
+#include "CassoExplorer/Window/Managers/ExplorerWalkthroughs.h"
 #include "CassoExplorer/Window/Managers/FullSendWindowManager.h"
 #include "CassoExplorer/Window/Managers/CassoLinkJobManager.h"
+#include "CassoExplorer/Window/Managers/CassoLinkWizardManager.h"
 #include "CassoExplorer/Window/Panes/ExplorerAddressBar.h"
 #include "CassoExplorer/Window/Panes/ExplorerListPane.h"
 #include "CassoExplorer/Window/Panes/ExplorerPickerBar.h"
@@ -119,6 +121,7 @@ struct ExplorerWindowParts
     CassoLinkListActions                    linkListActions  { context };
     FullSendWindowManager                   fullSendWindows  { context };
     CassoLinkJobManager                     linkJobs         { context };
+    CassoLinkWizardManager                  linkWizard       { context };
     ExplorerDragDrop                        dragDrop         { context };
     ExplorerTabManager                      tabManager       { context };
     ExplorerPreviewManager                  preview          { context };
@@ -145,4 +148,5 @@ struct ExplorerWindowParts
     ExplorerPickerMode                      pickerMode       { context };
     ExplorerPickerBar                       pickerBar        { context };
     ExplorerPickerSearch                    pickerSearch     { context };
+    ExplorerWalkthroughs                    walkthroughs     { context };
 };

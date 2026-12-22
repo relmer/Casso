@@ -23,6 +23,25 @@ static constexpr int       s_kPointerBelowGapDip = 4;    // below the pointer's 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ~DxuiTooltip
+//
+//  Releases a balloon that is up. Its close callback refers to the
+//  tip, and the host would otherwise run it after the tip is freed, as when
+//  a tip is destroyed before the window that hosts its balloon.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiTooltip::~DxuiTooltip()
+{
+    ReleaseActivePopup();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ComputeVisibleMs
 //
 //  How long a tip stays up: the system's tip lifetime, or long enough to
@@ -322,8 +341,23 @@ RECT DxuiTooltip::GetPlacementAnchor() const
     RECT   anchor  = m_anchor;
     POINT  pointer = {};
     HWND   owner   = (m_popupHost != nullptr) ? m_popupHost->GetHwnd() : nullptr;
+    float  widthPx = 0.0f;
+    float  tallPx  = 0.0f;
+    LONG   boxW    = 0;
+    LONG   left    = 0;
 
 
+
+    //  A balloon held to a span is placed against an anchor as wide as it is,
+    //  centered on the anchor's, then moved in to fit.
+    if (!m_isPointerTip && m_hasSpan && MeasureBoxPx (widthPx, tallPx, m_spanText))
+    {
+        boxW = (LONG) std::ceil (widthPx);
+        left = (anchor.left + anchor.right) / 2 - boxW / 2;
+        left = std::max (m_spanLeft, std::min (left, m_spanRight - boxW));
+
+        return RECT { left, anchor.top, left + boxW, anchor.bottom };
+    }
 
     if (!m_isPointerTip)
     {
@@ -454,6 +488,13 @@ void DxuiTooltip::RequestShow (const RECT & anchor, const std::wstring & text, i
         m_anchor       = anchor;
         m_text         = text;
         m_isPointerTip = isAtPointer;
+
+        //  The pointer is back on the control: a tip with a link that was
+        //  about to go stays up.
+        if (!changed && !m_linkText.empty())
+        {
+            m_hideAtMs = GetHoverHideAtMs (nowMs);
+        }
 
         // THE DEADLINE SURVIVES A RE-REQUEST for the same tip. Consumers
         // re-issue RequestShow on every mouse-move over the same control, so
@@ -786,7 +827,7 @@ void DxuiTooltip::RequestHide (int64_t nowMs)
 
     if (m_visible)
     {
-        m_hideAtMs = nowMs + (int64_t) m_dwellCloseMs;
+        m_hideAtMs = nowMs + (int64_t) (m_linkText.empty() ? m_dwellCloseMs : std::max (m_dwellCloseMs, kLinkGraceMs));
     }
 }
 
@@ -873,6 +914,12 @@ void DxuiTooltip::Tick (int64_t nowMs)
 
         ShowPopup();
 
+    }
+
+    //  A tip with a link stays up while the pointer is on it.
+    if (m_visible && m_hideAtMs != 0 && nowMs >= m_hideAtMs && !m_fadingOut && !m_linkText.empty() && IsPointerOverPopup())
+    {
+        m_hideAtMs = nowMs + (int64_t) kLinkGraceMs;
     }
 
     // Time up: start the fade rather than vanish on the frame. The tip stays
@@ -1115,6 +1162,16 @@ void DxuiTooltip::ShowPopup()
                                           ? kFadeMs : 0;
         showParams.revealFade       = true;
         showParams.renderContent    = [this] (IDxuiPainter & p, IDxuiTextRenderer & t) { RenderPopup (p, t); };
+
+        if (!m_linkText.empty())
+        {
+            m_isLinkHot                = false;
+            showParams.input           = DxuiPopupInput::Interactive;
+            showParams.grabsCapture    = false;
+            showParams.onMoveInside    = [this] (POINT localPx) { OnPopupMove (localPx); };
+            showParams.onClickInside   = [this] (POINT localPx) { OnPopupClick (localPx); };
+        }
+
         //  When the host closes the balloon itself, as when another popup
         //  takes its place, the tip is marked hidden, so the next request
         //  opens it again. A balloon this tip released is no longer the
@@ -1347,6 +1404,27 @@ bool DxuiTooltip::MeasureBoxPx (
     }
 
     margins  = body.GetContentMargins (GetPadXPx(), GetPadYPx());
+
+    //  Put the link on a separate line, half a line under the text.
+    if (!m_linkText.empty())
+    {
+        float  lineHPx = fontPx * DxuiTooltipBody::kEstLineHeightEm;
+
+
+
+        hr = measure (m_linkText.c_str(), fontPx, maxWPx, m_linkWPx, m_linkHPx);
+
+        if (FAILED (hr) || m_linkHPx <= 0.0f)
+        {
+            m_linkWPx = std::min ((float) m_linkText.size() * fontPx * DxuiTooltipBody::kEstCharWidthEm, maxWPx);
+            m_linkHPx = lineHPx;
+        }
+
+        m_linkTopPx = margins.top + std::ceil (textHPx) + lineHPx / 2.0f;
+        textWPx     = std::max (textWPx, m_linkWPx);
+        textHPx     = std::ceil (textHPx) + lineHPx / 2.0f + m_linkHPx;
+    }
+
     textWPx += body.GetCornerTagPx (measure);
     widthPx  = std::ceil (textWPx) + margins.left + margins.right;
     heightPx = std::ceil (textHPx) + margins.top  + margins.bottom;
@@ -1362,15 +1440,14 @@ bool DxuiTooltip::MeasureBoxPx (
         widthPx = std::max (widthPx, body.GetFrameWidthPx (measure));
     }
 
-    //  A tip that follows the pointer from cell to cell stays at the largest size
-    //  it has had since it opened, so a cell whose text is shorter, or whose
-    //  last lines are yet to come, doesn't narrow the balloon and widen it
-    //  again as the pointer moves.
+    //  A tip that follows the pointer from cell to cell stays at the largest
+    //  width it has had since it opened, so a cell whose text is shorter
+    //  doesn't narrow the balloon and widen it again as the pointer moves. Its
+    //  height fits each cell, so a short cell has no empty space under it.
     if (m_isInstant)
     {
-        widthPx           = std::max (widthPx,  m_instantMaxPx.width);
-        heightPx          = std::max (heightPx, m_instantMaxPx.height);
-        m_instantMaxPx    = { widthPx, heightPx };
+        widthPx              = std::max (widthPx, m_instantMaxPx.width);
+        m_instantMaxPx.width = widthPx;
     }
 
     return isMeasured;
@@ -1771,15 +1848,145 @@ void DxuiTooltip::RenderPopup (IDxuiPainter & painter, IDxuiTextRenderer & text)
 
     body.DrawCornerTag (text, width - margins.right, margins.top, fontPx * DxuiTooltipBody::kEstLineHeightEm);
 
+    if (!m_linkText.empty())
+    {
+        hr = text.DrawString (m_linkText.c_str(), margins.left, m_linkTopPx, m_linkWPx + 1.0f, m_linkHPx,
+                              m_linkArgb, fontPx, body.GetFace(), DxuiTextHAlign::Left, DxuiTextVAlign::Top, DxuiFontWeight::Normal, false);
+        IGNORE_RETURN_VALUE (hr, S_OK);
+
+        if (m_isLinkHot)
+        {
+            painter.FillRect (margins.left, m_linkTopPx + m_linkHPx - borderPx, m_linkWPx, borderPx, m_linkArgb);
+        }
+    }
+
     hr = text.DrawString (m_text.c_str(),
                           margins.left,
                           margins.top,
                           width  - margins.left - margins.right,
-                          height - margins.top  - margins.bottom,
+                          (!m_linkText.empty() ? m_linkTopPx : height - margins.bottom) - margins.top,
                           m_textArgb,
                           fontPx,
                           body.GetFace());
     IGNORE_RETURN_VALUE (hr, S_OK);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetLink
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::SetLink (const std::wstring & text, LinkFn onClick)
+{
+    m_linkText  = text;
+    m_onLink    = std::move (onClick);
+    m_isLinkHot = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsPointerOverPopup
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsPointerOverPopup() const
+{
+    POINT  pointer = {};
+    RECT   placed  = {};
+
+
+
+    if (m_activePopup == nullptr || m_activePopup->GetHwnd() == nullptr || !GetCursorPos (&pointer))
+    {
+        return false;
+    }
+
+    return GetWindowRect (m_activePopup->GetHwnd(), &placed) && PtInRect (&placed, pointer);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  IsOverLink
+//
+//  The link's line, in the popup's pixels.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DxuiTooltip::IsOverLink (POINT localPx) const
+{
+    float  left = GetShownBody().GetContentMargins (GetPadXPx(), GetPadYPx()).left;
+
+
+
+    return !m_linkText.empty()
+        && (float) localPx.x >= left && (float) localPx.x < left + m_linkWPx
+        && (float) localPx.y >= m_linkTopPx && (float) localPx.y < m_linkTopPx + m_linkHPx;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPopupMove
+//
+//  The link is underlined while the pointer is on it.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::OnPopupMove (POINT localPx)
+{
+    bool  hot = IsOverLink (localPx);
+
+
+
+    if (hot != m_isLinkHot && m_activePopup != nullptr)
+    {
+        m_isLinkHot = hot;
+        m_activePopup->MarkDirty();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  OnPopupClick
+//
+//  A click on the link hides the tip and then calls the link's function,
+//  which can open a window over the tip's place.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiTooltip::OnPopupClick (POINT localPx)
+{
+    LinkFn  onLink;
+
+
+
+    if (IsOverLink (localPx) && m_onLink)
+    {
+        onLink = m_onLink;
+
+        HideImmediate();
+        onLink();
+    }
 }
 
 

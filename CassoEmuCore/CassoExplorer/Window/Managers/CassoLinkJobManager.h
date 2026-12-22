@@ -35,6 +35,10 @@ public:
     void  ShowWindow ();
     bool  HasJobs    () const { return !m_jobs.empty(); }
 
+    //  The next disk job on the connection opens no window when it starts or
+    //  ends; its tab is listed when the window is opened.
+    void  HideNextJobWindow (const std::string & link) { m_hideNext.insert (link); }
+
     //  A read that couldn't read every sector: its tab offers a raw capture
     //  of the disk or a read again with those sectors written as zeros.
     void  SetOffer   (const std::string & link, std::function<void()> captureRaw, std::function<void()> readAgain);
@@ -46,11 +50,12 @@ private:
     struct Job
     {
         std::shared_ptr<LinkOperation>  operation;
-        ULONGLONG                       startedMs   = 0;   // once it runs
-        ULONGLONG                       endedMs     = 0;   // once it ends
-        ULONGLONG                       seenMs      = 0;   // when it was first seen
-        bool                            isUnseen    = false;
-        bool                            isCanceling = false;
+        ULONGLONG                       startedMs    = 0;   // once it runs
+        ULONGLONG                       endedMs      = 0;   // once it ends
+        ULONGLONG                       seenMs       = 0;   // when it was first seen
+        bool                            isUnseen     = false;
+        bool                            isCanceling  = false;
+        bool                            isWindowless = false;   // opens no window when it starts or ends
     };
 
     struct Offer
@@ -73,6 +78,7 @@ private:
     ExplorerContext                      & m_context;
     std::map<std::string, Job>             m_jobs;
     std::map<std::string, Offer>           m_offers;
+    std::set<std::string>                  m_hideNext;     // connections whose next disk job opens no window
     std::string                            m_selected;
     std::unique_ptr<CassoLinkJobDialog>    m_window;
     bool                                   m_isShowing = false;    // Show is running, and the window's refresh can't show it again

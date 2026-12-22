@@ -2,8 +2,10 @@
 
 #include "Ui/Debugger/BreakpointHistory.h"
 #include "Ui/Debugger/BreakpointImport.h"
+#include "Ui/Debugger/ConsoleUndo.h"
 #include "Ui/Debugger/DebuggerActions.h"
 #include "Ui/Debugger/DebuggerViewSnapshot.h"
+#include "Debugger/TraceFindProgress.h"
 
 class CodeViews;
 class DebugSession;
@@ -78,6 +80,9 @@ public:
     //  the suggestion and the breakpoints' undo state into the snapshot.
     void  AddRequests (DebuggerViewSnapshot & snapshot) const;
 
+    //  The console's HISTORY FIND progress and cancel. Any thread.
+    TraceFindProgress & GetFindProgress () { return *m_findProgress; }
+
 private:
     void   MoveMemoryPane       (DebugSession & session, const std::string & name, const std::string & argument, Reply & reply);
     void   GoToMemory           (int window, Word address);
@@ -100,6 +105,7 @@ private:
     std::wstring                                 m_showPane;
     uint32_t                                     m_showPaneSerial     = 0;
     std::string                                  m_suggestion;
+    ConsoleUndo                                  m_consoleUndo;
     uint32_t                                     m_suggestionSerial   = 0;
     std::vector<std::string>                     m_actionReply;
     uint32_t                                     m_actionReplySerial  = 0;
@@ -107,4 +113,5 @@ private:
     bool                                         m_isActionReplyBoxed = false;
     bool                                         m_isActionReplyError = false;
     BreakpointHistory                            m_breakpointHistory;
+    std::shared_ptr<TraceFindProgress>           m_findProgress       = std::make_shared<TraceFindProgress>();
 };

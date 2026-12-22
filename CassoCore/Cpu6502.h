@@ -92,6 +92,12 @@ public:
     // it far from the loop and change the loop's speed by 15%.
     __forceinline bool            TryStepInterrupt()
     {
+        //  A jammed CPU ignores interrupts; only a reset restarts it.
+        if (m_isJammed)
+        {
+            return false;
+        }
+
         if (m_nmiPending)
         {
             m_nmiPending = false;

@@ -43,8 +43,8 @@ public:
     static constexpr Byte      kTdre       = 0x10;
     static constexpr Byte      kSlotIndex  = 0x20;
     static constexpr Word      kStub       = 0x0300;
-    static constexpr Word      kCapBuf     = 0x5A00;
-    static constexpr Word      kCardCapBuf = 0x5B00;
+    static constexpr Word      kCapBuf     = 0x5B00;
+    static constexpr Word      kCardCapBuf = 0x5C00;
     static constexpr Word      kCapEnd     = 0x9000;
     static constexpr size_t    kReadBytes  = kCapEnd - kCapBuf;
     static constexpr size_t    kCardBytes  = kCapEnd - kCardCapBuf;

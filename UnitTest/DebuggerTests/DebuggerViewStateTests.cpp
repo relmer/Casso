@@ -3,6 +3,7 @@
 #include "Ui/Debugger/Panes/BreakpointsPane.h"
 #include "Ui/Debugger/RunActions.h"
 
+#include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CommandModeNames.h"
 #include "Debugger/DebugHandlerSet.h"
 #include "Debugger/DebuggerController.h"
@@ -566,6 +567,40 @@ namespace DebuggerViewStateTests
 
 
 
+        TEST_METHOD (CRegistersAreTheirOwnRowsWhileCDebugInfoIsLoaded)
+        {
+            MachineRig                   rig;
+            DebuggerViewSnapshot         snapshot;
+            DebugFile                    file;
+            std::shared_ptr<CDebugInfo>  info = std::make_shared<CDebugInfo>();
+
+
+
+            info->registerMap.SetRc0 (0x80);
+            file.cDebugInfo = info;
+            rig.controller.GetSession().GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\calls.sys.elf");
+
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            Assert::AreEqual ((size_t) 9, snapshot.registers.size(), L"the Registers pane has only its own rows");
+            Assert::AreEqual ((size_t) (32 + 16), snapshot.softRegisters.size(), L"RC0-RC31 and RS0-RS15");
+            Assert::AreEqual (std::string ("RC0"), snapshot.softRegisters[0].name);
+            Assert::AreEqual (std::string ("RS0"), snapshot.softRegisters[32].name);
+        }
+
+
+        TEST_METHOD (NoSoftRegisterRowsWithoutCDebugInfo)
+        {
+            MachineRig            rig;
+            DebuggerViewSnapshot  snapshot = rig.view.Build (rig.controller.GetSession());
+
+
+
+            Assert::AreEqual ((size_t) 9, snapshot.registers.size());
+            Assert::IsTrue   (snapshot.softRegisters.empty());
+        }
+
+
         TEST_METHOD (MemoryRowsCarryTheirRegion)
         {
             MachineRig            rig;
@@ -1035,6 +1070,36 @@ namespace DebuggerViewStateTests
         }
 
 
+        //  A line that produced code in three places has the first as its
+        //  range and the other two as its more ranges, in address order.
+        TEST_METHOD (ALineWithCodeInSeveralPlacesHasEveryRange)
+        {
+            MachineRig            rig;
+            DebugFile             file;
+            DebuggerViewSnapshot  snapshot;
+            std::pair<int, int>   loop = { 0, 4 };
+
+
+
+            file.major    = 2;
+            file.files    = { { 0, "main.c", 45, 0, "", 0 } };
+            file.segments.push_back ({ 0, "CODE", 0x0300, 0x40 });
+            file.spans    = { { 0, 0, 0x30, 2 }, { 1, 0, 0x00, 3 }, { 2, 0, 0x10, 4 }, { 3, 0, 0x20, 1 } };
+            file.lines    = { { 0, 0, 4, DebugLineType::Asm, 0, { 0 } },
+                              { 1, 0, 3, DebugLineType::Asm, 0, { 1 } },
+                              { 2, 0, 4, DebugLineType::Asm, 0, { 2 } },
+                              { 3, 0, 5, DebugLineType::Asm, 0, { 3 } } };
+
+            rig.controller.GetSession().GetFiles().SetDebugFile (std::move (file), L"C:\\Work\\main.dbg", "key");
+            snapshot = rig.view.Build (rig.controller.GetSession());
+
+            Assert::AreEqual ((Word) 0x0310, snapshot.source->lineRanges->at (loop).first, L"the lowest range is the first");
+            Assert::AreEqual ((size_t) 1, snapshot.source->lineMoreRanges->at (loop).size());
+            Assert::AreEqual ((Word) 0x0330, snapshot.source->lineMoreRanges->at (loop)[0].first, L"the later range is in the more ranges");
+            Assert::IsFalse  (snapshot.source->lineMoreRanges->contains ({ 0, 5 }), L"a line with one range has no entry");
+        }
+
+
         //  The same file loaded again at another offset moves every line.
         TEST_METHOD (ReloadingAtAnotherOffsetMovesTheLines)
         {
@@ -1127,6 +1192,13 @@ namespace DebuggerViewStateTests
             Assert::AreEqual (std::wstring (L"a.s is not the file that was assembled, so lines may not match.\n"
                                             L"Stopped inside a macro. Its body line is a.s line 5."),
                               SourceBannerText::GetBannerText (SourceMatch::Mismatch, "a.s", true, 1, false, "a.s", 5));
+        }
+
+
+        TEST_METHOD (ACSourceMismatchSaysWhichSymbolsLoaded)
+        {
+            Assert::AreEqual (std::wstring (L"a.c doesn't match the symbols loaded from calls.sys.elf, so the lines may not match."),
+                              SourceBannerText::GetBannerText (SourceMatch::Mismatch, "a.c", true, 0, false, "", 0, "", 0, L"C:\\build\\calls.sys.elf"));
         }
 
 

@@ -34,6 +34,7 @@ class IInstructionObserver;
 class IIoEventSource;
 class IMachineControl;
 class ITapeControl;
+class TraceFindProgress;
 struct DebugSessionView;
 enum class HostAccess;
 
@@ -111,12 +112,12 @@ public:
 
     // One line in the session's mode, parsed and executed; the reply echoes
     // the line. FormatReply renders a reply's text in the session's mode.
-    Reply  ExecuteLine           (const std::string & line) { return m_interpreter.ExecuteLine (line, m_mode); }
+    Reply  ExecuteLine           (const std::string & line) { return m_parts->interpreter.ExecuteLine (line, m_mode); }
 
     // The same, in a mode the caller chose for this one line. The session's
     // own mode is left as it was, so a channel request naming a mode does not
     // switch the mode every other client is using.
-    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { return m_interpreter.ExecuteLine (line, mode); }
+    Reply  ExecuteLine           (const std::string & line, CommandMode mode) { return m_parts->interpreter.ExecuteLine (line, mode); }
 
     //  A command that changes registers or memory, refused while the machine runs.
     static bool  IsMachineWrite  (DebugVerb verb);
@@ -147,7 +148,7 @@ public:
 
     //  Takes the values the Applesoft variable breakpoints compare against
     //  from memory as it is now, for a machine that moved through history.
-    void   TakeBasicValues       () { m_basicMonitor.TakeValues (*this); }
+    void   TakeBasicValues       () { m_parts->basicMonitor.TakeValues (*this); }
     void   OnUserPaused          ();
     void   OnUserResumed         ();
 
@@ -165,19 +166,19 @@ public:
 
     // The mode of the line being run, which a pipe request sets for itself;
     // the session's mode outside a line.
-    CommandMode                GetLineMode     () const { return m_interpreter.GetLineMode().value_or (m_mode); }
+    CommandMode                GetLineMode     () const { return m_parts->interpreter.GetLineMode().value_or (m_mode); }
     OutputFormat               GetOutputFormat () const { return m_outputFormat; }
     void                       SetOutputFormat (OutputFormat format) { m_outputFormat = format; }
     std::optional<uint64_t>    GetBudget       () const { return m_budget; }
     LogLevel                   GetLogLevel     () const { return m_logLevel; }
     void                       SetLogLevel     (LogLevel level) { m_logLevel = level; }
     IDebugTarget             & GetTarget       ()       { return m_target; }
-    BreakpointTable          & GetBreakpoints  ()       { return m_breakpoints; }
-    WatchpointTable          & GetWatchpoints  ()       { return m_watchpoints; }
-    WatchTable               & GetWatches      ()       { return m_watches; }
-    WatchTable               & GetZeroPage     ()       { return m_zeroPage; }
-    WatchTable               & GetBookmarks    ()       { return m_bookmarks; }
-    DataBlockTable           & GetDataBlocks   ()       { return m_dataBlocks; }
+    BreakpointTable          & GetBreakpoints  ()       { return m_parts->breakpoints; }
+    WatchpointTable          & GetWatchpoints  ()       { return m_parts->watchpoints; }
+    WatchTable               & GetWatches      ()       { return m_parts->watches; }
+    WatchTable               & GetZeroPage     ()       { return m_parts->zeroPage; }
+    WatchTable               & GetBookmarks    ()       { return m_parts->bookmarks; }
+    DataBlockTable           & GetDataBlocks   ()       { return m_parts->dataBlocks; }
 
     //  The blocks the debug file's data directives laid down. They are data
     //  while the file matches memory and no data directive covers them; after
@@ -185,20 +186,20 @@ public:
     //  again.
     bool                 TryFindData      (Word address, DataBlockEntry & block, DataOrigin & origin) const;
     void                 RemoveData       (Word first, Word last);
-    SymbolTable        & GetSymbols       ()       { return m_symbols; }
-    const SymbolTable  & GetSymbols       () const { return m_symbols; }
+    SymbolTable        & GetSymbols       ()       { return m_parts->symbols; }
+    const SymbolTable  & GetSymbols       () const { return m_parts->symbols; }
 
     //  The session's parts: the program's debug files and symbol loads, the
     //  call-stack record, the host file rules for paths typed to commands,
     //  the command line interpreter, and the stop monitor.
-    DebugProgramFiles        & GetFiles       ()       { return m_files; }
-    const DebugProgramFiles  & GetFiles       () const { return m_files; }
-    CallRecordKeeper         & GetCallRecords ()       { return m_callRecords; }
-    const CallRecordKeeper   & GetCallRecords () const { return m_callRecords; }
-    DebugHostFiles           & GetHostFiles   ()       { return m_hostFiles; }
-    const DebugHostFiles     & GetHostFiles   () const { return m_hostFiles; }
-    DebugLineInterpreter     & GetInterpreter ()       { return m_interpreter; }
-    const DebugStopMonitor   & GetStops       () const { return m_stops; }
+    DebugProgramFiles        & GetFiles       ()       { return m_parts->files; }
+    const DebugProgramFiles  & GetFiles       () const { return m_parts->files; }
+    CallRecordKeeper         & GetCallRecords ()       { return m_parts->callRecords; }
+    const CallRecordKeeper   & GetCallRecords () const { return m_parts->callRecords; }
+    DebugHostFiles           & GetHostFiles   ()       { return m_parts->hostFiles; }
+    const DebugHostFiles     & GetHostFiles   () const { return m_parts->hostFiles; }
+    DebugLineInterpreter     & GetInterpreter ()       { return m_parts->interpreter; }
+    const DebugStopMonitor   & GetStops       () const { return m_parts->stops; }
 
     // Whether the program in memory is the one each loaded file was made for
     // (ProgramCheck), checked at each stop and when a check is set while
@@ -225,13 +226,13 @@ public:
     uint64_t              GetCycleMarker  () const        { return m_cycleMarker; }
 
     //  The id the next breakpoint or watchpoint takes; the two share ids.
-    int                   GetNextId       () const        { return m_nextId; }
-    void                  SetNextId       (int nextId)    { m_nextId = nextId; }
+    int                   GetNextId       () const        { return m_parts->nextId; }
+    void                  SetNextId       (int nextId)    { m_parts->nextId = nextId; }
     void                  SetCycleMarker  (uint64_t cycle) { m_cycleMarker = cycle; }
     uint64_t              GetTripCycles   (uint64_t total) const { return (total >= m_cycleMarker) ? total - m_cycleMarker : total; }
 
     // The routines a step into runs as a step over, in every dialect.
-    const StepFilter    & GetStepFilter  () const { return m_stepFilter; }
+    const StepFilter    & GetStepFilter  () const { return m_parts->stepFilter; }
 
     //  Each symbol or debug file loaded, with the table and the offset, for
     //  a debug project to load again (DebugProgramFiles::SymbolLoad).
@@ -289,11 +290,29 @@ public:
     //  Why the machine last stopped, and at which breakpoint, if one.
     StopReason          GetLastStopReason     () const { return m_lastStopReason; }
     std::optional<int>  GetLastStopBreakpoint () const { return m_lastStopBreakpoint; }
+    const std::string & GetLastStopText       () const { return m_lastStopText; }
+
+    //  The cycle on history's clock the run up to now began at: the stop
+    //  before this one while paused, the last stop while running, and 0
+    //  before any.
+    uint64_t            GetLastRunStart       () const { return (m_state == RunState::Paused) ? m_previousStopCycle : m_lastStopCycle; }
+
+    //  The cycles HISTORY MARK START and END set, which HISTORY SAVE MARKS
+    //  spans; either is absent until set.
+    struct TraceMarks
+    {
+        std::optional<uint64_t>  start;
+        std::optional<uint64_t>  end;
+    };
+
+    TraceMarks        & GetTraceMarks       ()       { return m_traceMarks; }
+    const TraceMarks  & GetTraceMarks       () const { return m_traceMarks; }
 
     //  A line about how the last run was made, such as a step out with no
     //  call on record to return from, empty when there is nothing to report.
     //  The next run clears it.
     const std::string &  GetRunNotice         () const { return m_runNotice; }
+    void                 ClearRunNotice       ()       { m_runNotice.clear(); }
 
 
     void   SetInstructionObserver (IInstructionObserver * observer) { m_instructionObserver = observer; }
@@ -304,8 +323,15 @@ public:
     // formatted.
     using ScriptLineRunner = std::function<Reply (const std::string &, CommandMode)>;
 
-    void                       SetScriptLineRunner (ScriptLineRunner runner)       { m_scriptLineRunner = std::move (runner); }
-    const ScriptLineRunner   & GetScriptLineRunner () const                        { return m_scriptLineRunner; }
+    void                       SetScriptLineRunner (ScriptLineRunner runner)       { m_parts->scriptLineRunner = std::move (runner); }
+    const ScriptLineRunner   & GetScriptLineRunner () const                        { return m_parts->scriptLineRunner; }
+
+    // HISTORY FIND reports how far it is and checks for a cancel through the
+    // progress when one is set, as the window's console sets it, and runs with
+    // no time limit unless LIMIT is given. Without one, as for MCP, it stops at
+    // its time limit.
+    void                       SetFindProgress     (TraceFindProgress * progress)      { m_findProgress = progress; }
+    TraceFindProgress        * GetFindProgress     () const                            { return m_findProgress; }
 
     // The rest of a script whose line started a run that goes on after the
     // line returns, as G does in the window: the host runs it once the
@@ -325,8 +351,8 @@ public:
     // it was taken. Empty where nothing is recorded.
     using ReverseRequester = std::function<bool (ReverseCommand, uint64_t)>;
 
-    void                       SetReverseRequester (ReverseRequester requester)    { m_reverseRequester = std::move (requester); }
-    const ReverseRequester   & GetReverseRequester () const                        { return m_reverseRequester; }
+    void                       SetReverseRequester (ReverseRequester requester)    { m_parts->reverseRequester = std::move (requester); }
+    const ReverseRequester   & GetReverseRequester () const                        { return m_parts->reverseRequester; }
 
     // A reverse command the requester took has not run yet. The machine is
     // paused all the while, so a script waits on this as it waits on a run.
@@ -343,45 +369,45 @@ public:
     // and returns whether it took the request. Empty where there is no host.
     using StateFileRequester = std::function<bool (StateFileRequest, const std::wstring &)>;
 
-    void                       SetStateFileRequester (StateFileRequester requester) { m_stateFileRequester = std::move (requester); }
-    const StateFileRequester & GetStateFileRequester () const                       { return m_stateFileRequester; }
+    void                       SetStateFileRequester (StateFileRequester requester) { m_parts->stateFileRequester = std::move (requester); }
+    const StateFileRequester & GetStateFileRequester () const                       { return m_parts->stateFileRequester; }
 
     // PROJECT: the host's debug projects, given the words after PROJECT and
     // the reply to fill. Empty where there is no host, and PROJECT is then
     // not available.
     using ProjectRequester = std::function<void (const std::string &, Reply &)>;
 
-    void                       SetProjectRequester   (ProjectRequester requester)   { m_projectRequester = std::move (requester); }
+    void                       SetProjectRequester   (ProjectRequester requester)   { m_parts->projectRequester = std::move (requester); }
 
     // Behind live, an edit of registers or memory discards recorded history,
     // so the guard is asked first with the line the edit came from, and the
     // edit is made only when it returns true. Empty where nothing is recorded.
     using HistoryGuard = std::function<bool (const DebugCommand &)>;
 
-    void                       SetHistoryGuard     (HistoryGuard guard)            { m_historyGuard = std::move (guard); }
+    void                       SetHistoryGuard     (HistoryGuard guard)            { m_parts->historyGuard = std::move (guard); }
     // BPV: stop when the video scanline enters the range, once.
-    void   SetVideoBreak         (uint32_t first, uint32_t last) { m_stops.GetBeamBreaks().SetVideoBreak (first, last); UpdateHookInstalled(); }
-    void   ClearVideoBreak       ()       { m_stops.GetBeamBreaks().ClearVideoBreak(); UpdateHookInstalled(); }
+    void   SetVideoBreak         (uint32_t first, uint32_t last) { m_parts->stops.GetBeamBreaks().SetVideoBreak (first, last); UpdateHookInstalled(); }
+    void   ClearVideoBreak       ()       { m_parts->stops.GetBeamBreaks().ClearVideoBreak(); UpdateHookInstalled(); }
 
     // BPBEAM and FRAME: stop when the beam reaches a place in the frame,
     // given as the cycle within it, after passing it `passes - 1` times.
     // A break for one run goes at the run's stop, whatever stopped it.
-    void   SetBeamBreak          (uint32_t cycleInFrame, uint32_t passes = 1, bool isForOneRun = false) { m_stops.GetBeamBreaks().SetBeamBreak (cycleInFrame, passes, isForOneRun); UpdateHookInstalled(); }
-    void   ClearBeamBreak        (bool isForOneRun = false) { m_stops.GetBeamBreaks().ClearBeamBreak (isForOneRun); UpdateHookInstalled(); }
+    void   SetBeamBreak          (uint32_t cycleInFrame, uint32_t passes = 1, bool isForOneRun = false) { m_parts->stops.GetBeamBreaks().SetBeamBreak (cycleInFrame, passes, isForOneRun); UpdateHookInstalled(); }
+    void   ClearBeamBreak        (bool isForOneRun = false) { m_parts->stops.GetBeamBreaks().ClearBeamBreak (isForOneRun); UpdateHookInstalled(); }
 
     // BRKUNINIT: stop after a read of RAM nothing has written since power-on,
     // reported as a watchpoint hit is, with the address and the instruction.
-    void   SetUnwrittenBreak     (bool isOn) { m_stops.SetUnwrittenBreak (isOn); UpdateHookInstalled(); }
+    void   SetUnwrittenBreak     (bool isOn) { m_parts->stops.SetUnwrittenBreak (isOn); UpdateHookInstalled(); }
 
     // DebugHook: the stop conditions consulted before each instruction.
     // None is pending while the debugger is detached, which a run's stop
     // conditions must not pause the machine for.
-    bool   ShouldStopBefore         (Word pc) override { return m_stops.ShouldStopBefore (pc); }
-    bool   HasPendingStop           () const override  { return m_isAttached && m_stops.HasPendingStop(); }
+    bool   ShouldStopBefore         (Word pc) override { return m_parts->stops.ShouldStopBefore (pc); }
+    bool   HasPendingStop           () const override  { return m_isAttached && m_parts->stops.HasPendingStop(); }
     void   OnInstruction            (Word pc) override;
     void   OnInterrupt              (Word pc) override;
-    bool   ShouldStopAtRunStart     (Word pc) override { return m_stops.ShouldStopAtRunStart (pc); }
-    bool   ShouldStopAfterInterrupt (Word pc) override { return m_stops.ShouldStopAfterInterrupt (pc); }
+    bool   ShouldStopAtRunStart     (Word pc) override { return m_parts->stops.ShouldStopAtRunStart (pc); }
+    bool   ShouldStopAfterInterrupt (Word pc) override { return m_parts->stops.ShouldStopAfterInterrupt (pc); }
 
     // IRunObserver
     void  OnStopped      (const StopEvent & stop) override;
@@ -393,6 +419,8 @@ public:
     bool      TryPeekIo          (Word address, Byte & value) const override;
     bool      TryResolveSymbol   (const std::string & name, Word & address) const override;
     uint64_t  GetSymbolRevision  (const std::string & name) const override;
+    bool      IsCExpression      (const std::string & text) const override;
+    HRESULT   EvaluateC          (const std::string & text, int32_t & value, std::string & error) const override;
 
 private:
     bool     TryExecuteEngineCommand (const DebugCommand & command, Reply & reply);
@@ -409,6 +437,7 @@ private:
     void     ExecuteStepFilter       (const DebugCommand & command, Reply & reply);
     void     ExecuteBasicStep        (const DebugCommand & command, Reply & reply);
     void     UpdateHookInstalled     ();
+    void     NoteStopCycle           ();
     void     RefreshHookFilter       ();
     bool     IsProfiling             () const;
     void     PauseForNextStep        () override;
@@ -419,31 +448,50 @@ private:
     static bool         TryGetFlagMask         (const std::string & name, Byte & mask);
     static void         SetError               (Reply & reply, CommandStatus status, const std::string & label, const std::string & detail);
 
+    //  The session's tables, monitors and runners, on the heap so a session
+    //  built as a local stays small (C6262).
+    struct Parts
+    {
+        IDebugTarget             & target;
+        DebugSession             & session;
+        DebugHostFiles             hostFiles;
+        int                        nextId       = 0;
+        BreakpointTable            breakpoints  { nextId };
+        WatchpointTable            watchpoints  { nextId };
+        DiskBreakpointMonitor      diskMonitor  { breakpoints, target };
+        BasicStopMonitor           basicMonitor { breakpoints };
+        DebugStopMonitor           stops        { target, session, breakpoints, watchpoints, diskMonitor, basicMonitor };
+        WatchTable                 watches;
+        WatchTable                 zeroPage;
+        WatchTable                 bookmarks;
+        DataBlockTable             dataBlocks;
+        SymbolTable                symbols;
+        DebugProgramFiles          files        { target, symbols };
+        std::deque<std::string>    recentHitLogs;
+        StepFilter                 stepFilter;
+        CallRecordKeeper           callRecords  { target, watchpoints };
+        DebugHookFilter            hookFilter;
+        DebugLineInterpreter       interpreter  { session };
+        ScriptLineRunner           scriptLineRunner;
+        ReverseRequester           reverseRequester;
+        StateFileRequester         stateFileRequester;
+        ProjectRequester           projectRequester;
+        HistoryGuard               historyGuard;
+        CountedStepRunner          countedSteps { session };
+
+        Parts (IDebugTarget & debugTarget, DebugSession & owner) : target (debugTarget), session (owner) {}
+    };
+
     IDebugTarget                        & m_target;
     IDebugNotificationSink              & m_sink;
+    std::unique_ptr<Parts>                m_parts;
     std::vector<IDebugCommandHandler *>   m_handlers;
     IInstructionObserver                * m_instructionObserver = nullptr;
     IIoEventSource                      * m_ioEventSource       = nullptr;
     ITapeControl                        * m_tapeControl         = nullptr;
     IMachineControl                     * m_machineControl      = nullptr;
-    DebugHostFiles                        m_hostFiles;
 
-    int                                   m_nextId        = 0;
-    BreakpointTable                       m_breakpoints   { m_nextId };
-    WatchpointTable                       m_watchpoints   { m_nextId };
-    DiskBreakpointMonitor                 m_diskMonitor   { m_breakpoints, m_target };
-    BasicStopMonitor                      m_basicMonitor  { m_breakpoints };
-    DebugStopMonitor                      m_stops         { m_target, *this, m_breakpoints, m_watchpoints, m_diskMonitor, m_basicMonitor };
-    WatchTable                            m_watches;
-    WatchTable                            m_zeroPage;
-    WatchTable                            m_bookmarks;
-    DataBlockTable                        m_dataBlocks;
-    SymbolTable                           m_symbols;
-    DebugProgramFiles                     m_files         { m_target, m_symbols };
-    std::deque<std::string>               m_recentHitLogs;
     uint64_t                              m_cycleMarker   = 0;
-    StepFilter                            m_stepFilter;
-    CallRecordKeeper                      m_callRecords   { m_target, m_watchpoints };
     std::vector<Word>                     m_searchResults;
     std::vector<MemoryRegion>             m_searchRegions;
     uint64_t                              m_searchSerial  = 0;
@@ -457,25 +505,23 @@ private:
     std::optional<uint64_t>               m_budget;
     bool                                  m_hookInstalled = false;
     bool                                  m_isAttached    = true;
-    DebugHookFilter                       m_hookFilter;
 
     //  Why the machine last stopped.
-    StopReason                            m_lastStopReason = StopReason::Pause;
+    StopReason                            m_lastStopReason    = StopReason::Pause;
     std::optional<int>                    m_lastStopBreakpoint;
+    std::string                           m_lastStopText;      // the last stop's reason, as the console reports it
+    uint64_t                              m_lastStopCycle     = 0;
+    uint64_t                              m_previousStopCycle = 0;
+    TraceMarks                            m_traceMarks;
 
-    DebugLineInterpreter          m_interpreter        { *this };
-    ScriptLineRunner              m_scriptLineRunner;
     std::optional<PendingScript>  m_pendingScript;
-    ReverseRequester              m_reverseRequester;
     bool                          m_isReversePending   = false;
     std::vector<Word>             m_branchTargets;
-    StateFileRequester            m_stateFileRequester;
-    ProjectRequester              m_projectRequester;
-    HistoryGuard                  m_historyGuard;
+
+    TraceFindProgress   * m_findProgress = nullptr;
 
     //  A counted step over, step out or source step runs as that many single
     //  steps: the one to start after each step completes, how many are left,
     //  and the cycles the steps before it took.
     std::string                           m_runNotice;
-    CountedStepRunner                     m_countedSteps { *this };
 };

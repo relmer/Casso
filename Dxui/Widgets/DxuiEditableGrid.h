@@ -70,6 +70,10 @@ public:
     void  SetEditorHwnd      (HWND hwnd)                  { m_editor.SetHwnd (hwnd); }
     void  SetEditorMaxLength (size_t maxLength)       { m_editor.SetMaxLength (maxLength); }
 
+    //  Whether the grid ends in the hint row that adds a row; on by default.
+    //  A grid with none lists only the rows the host sets.
+    void  SetHasAddRow       (bool hasAddRow)        { m_hasAddRow = hasAddRow; RebuildRows(); }
+
     //  Whether rows have grippers and can be dragged to another place; on by
     //  default. Set before the columns.
     void  SetRowsMovable (bool isMovable)            { m_isMovable = isMovable; }
@@ -98,7 +102,7 @@ public:
     void  SetOnBeginEdit  (BeginFn fn)     { m_begin    = std::move (fn); }
 
     int   GetDataRowCount () const               { return (int) m_rows.size(); }
-    bool  IsAddRow        (int row) const        { return row == GetDataRowCount(); }
+    bool  IsAddRow        (int row) const        { return m_hasAddRow && row == GetDataRowCount(); }
     int   ToGridColumn    (int listColumn) const { return listColumn - 1; }
     int   GetGridColumnAt (int xPx) const;
 
@@ -197,4 +201,5 @@ private:
     int                        m_dropRow      = -1;
     bool                       m_isEnding     = false;
     bool                       m_isMovable    = true;
+    bool                       m_hasAddRow    = true;
 };

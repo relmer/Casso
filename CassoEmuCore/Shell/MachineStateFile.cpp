@@ -207,8 +207,9 @@ Error:
 //  payload hash are checked first, so a damaged or cut-short file fails here
 //  with ERROR_INVALID_DATA, and a file a newer Casso wrote with
 //  ERROR_REVISION_MISMATCH, whether the header or the payload section has
-//  the newer version. A compressed payload is unpacked after those checks.
-//  The bytes after the payload are the history section, unchecked here.
+//  the newer version, and a file from a test build before version 4 with
+//  kOldFormat. The payload is unpacked after those checks. The bytes after
+//  the payload are the history section, unchecked here.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -220,7 +221,6 @@ HRESULT MachineStateFile::Parse (
     HRESULT             hr       = S_OK;
     bool                isNewer  = false;
     uint16_t            version  = 0;
-    const Byte        * data     = nullptr;
     size_t              size     = 0;
     std::vector<Byte>   section;
 
@@ -231,20 +231,12 @@ HRESULT MachineStateFile::Parse (
     hr = CheckHeader (bytes, version, size, outError);
     CHR (hr);
 
-    data = bytes.data() + kHeaderSize;
-
     outContents.historySection.assign (bytes.begin() + (ptrdiff_t) (kHeaderSize + size), bytes.end());
 
-    if (version >= kFirstCompressedVersion)
-    {
-        hr = UnpackPayload (data, size, section);
-        CHRF (hr, outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
+    hr = UnpackPayload (bytes.data() + kHeaderSize, size, section);
+    CHRF (hr, outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
 
-        data = section.data();
-        size = section.size();
-    }
-
-    hr      = ReadPayload (data, size, outContents);
+    hr      = ReadPayload (section.data(), section.size(), outContents);
     isNewer = hr == HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH);
     CBRFEx (!isNewer, hr, outError = MakeError ("newer state format", "The file was saved by a newer version of Casso."));
     CHRF   (hr,       outError = MakeError ("damaged state file", "The file is not a complete Casso machine state."));
@@ -486,6 +478,7 @@ HRESULT MachineStateFile::CheckHeader (
     bool              hasMagic       = false;
     uint64_t          version        = 0;
     bool              isKnownVersion = false;
+    bool              isCurrent      = false;
     uint64_t          payloadSize    = 0;
     uint64_t          hash           = 0;
     bool              isWholeFile    = false;
@@ -499,15 +492,18 @@ HRESULT MachineStateFile::CheckHeader (
     CBRFEx (hasMagic, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("not a machine state", "The file is not a Casso machine state."));
 
     version        = ReadLittleEndian (bytes.data() + kVersionOffset, sizeof (uint16_t));
-    isKnownVersion = version != 0 && version <= kFormatVersion;
+    isKnownVersion = version <= kFormatVersion;
     CBRFEx (isKnownVersion, HRESULT_FROM_WIN32 (ERROR_REVISION_MISMATCH), outError = MakeError ("newer state format", "The file was saved by a newer version of Casso."));
+
+    isCurrent = version >= kOldestFormatVersion;
+    CBRFEx (isCurrent, kOldFormat, outError = MakeError ("old state format", "The file was saved by a test build of Casso whose states can't be loaded."));
 
     outVersion = static_cast<uint16_t> (version);
 
     payloadSize = ReadLittleEndian (bytes.data() + kSizeOffset, sizeof (uint64_t));
     hash        = ReadLittleEndian (bytes.data() + kHashOffset, sizeof (uint64_t));
 
-    //  From version 4 a history section may follow the payload.
+    //  From version 5 a history section may follow the payload.
     isWholeFile = (version >= kFirstVersionWithHistory) ? payloadSize <= bytes.size() - kHeaderSize : payloadSize == bytes.size() - kHeaderSize;
     CBRFEx (isWholeFile, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), outError = MakeError ("damaged state file", "The state file is incomplete or was modified."));
 

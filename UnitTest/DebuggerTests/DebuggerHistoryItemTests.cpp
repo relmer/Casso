@@ -140,7 +140,7 @@ namespace DebuggerHistoryItemTests
         {
             std::wstring  text = DebuggerStatusText::GetHistoryText (MakeFilling (63, 134000000000000000ull), L"en-US");
 
-            Assert::IsTrue (text.starts_with (L"History since "),              text.c_str());
+            Assert::IsTrue (text.starts_with (L"Wayback Machine starts at "),              text.c_str());
             Assert::IsTrue (text.ends_with (L"M, buffer remaining 37%"),       text.c_str());
 
             text = DebuggerStatusText::GetHistoryText (MakeFilling (0, 134000000000000000ull), L"de-DE");
@@ -167,7 +167,7 @@ namespace DebuggerHistoryItemTests
             for (const std::wstring & text : texts)
             {
                 full  |= text.starts_with (L"History begins at 11:58:58 PM (Power + 99:59:59, cycle 9,999,999,999,999)");
-                since |= text == L"History since 10:58:58 AM, buffer remaining 100%";
+                since |= text == L"Wayback Machine starts at 10:58:58 AM, buffer remaining 100%";
                 off   |= text == L"History off";
             }
 

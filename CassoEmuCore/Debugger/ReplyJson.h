@@ -55,6 +55,8 @@ private:
     static JsonValue    MakeNumber          (int64_t value);
     static JsonValue    MakeString          (const std::string & value);
     static JsonValue    MakeRegisters       (const Cpu6502Registers & registers);
+    static void         AddSoftRegisters    (const CSoftRegisters::Bytes & bytes, Members & members);
+    static JsonValue    MakeStopFrames      (const std::vector<StopFrame> & frames);
     static JsonValue    MakeData            (const ReplyData & data);
     static JsonValue    MakeMemory          (const MemoryData & data);
     static JsonValue    MakeRegionSpans     (const std::vector<RegionSpan> & spans);
@@ -67,6 +69,7 @@ private:
     static JsonValue    MakeCompare         (const CompareData & data);
     static JsonValue    MakeDataBlocks      (const DataBlockListData & data);
     static JsonValue    MakeStepFilter      (const StepFilterData & data);
+    static JsonValue    MakePanel           (const PanelData & data);
     static JsonValue    MakeCallStack       (const CallStackData & data);
     static JsonValue    MakeCallFrame       (const CallStackFrame & frame);
     static JsonValue    MakeProfile         (const ProfileData & data);

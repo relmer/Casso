@@ -48,6 +48,9 @@ public:
     //  written, as the monitor's tape record that starts the link.
     HRESULT  PlayHalves       (std::span<const double> halvesUs);
 
+    //  The time left to play of the output queued.
+    double   GetPlayingMs     () const { return m_audio->GetPlayingMs(); }
+
     //  The input's peak level, 0 to 1.
     float    GetInputLevel    () const { return m_decoder.GetLevel(); }
 

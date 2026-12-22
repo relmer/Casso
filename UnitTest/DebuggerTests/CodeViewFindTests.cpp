@@ -17,8 +17,9 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  A code view's find over the paused machine's lines for the whole address
 //  space: matches in the address, bytes, label and instruction columns, none
 //  in a hidden column or the annotation, the next match from the selected
-//  line with a wrap at the end of memory, and the rows on screen searched
-//  while the machine runs.
+//  line with a wrap at the end of memory, and a search made before the lines
+//  arrive that waits for them. The find text is made only after a find requests it,
+//  and only for the lines that changed.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -75,6 +76,7 @@ namespace DebuggerTests
             std::optional<Word>           selected;
             Word                          top      = 0;
             std::vector<Word>             selects;
+            int                           requests = 0;
             CodeViewFind                  find;
 
             Rig() :
@@ -82,7 +84,8 @@ namespace DebuggerTests
                       [this] { return lines; },
                       [this] (bool isTop) { return isTop ? std::optional<Word> (top) : selected; },
                       [this] (Word address) { selects.push_back (address); selected = address; },
-                      nullptr)
+                      nullptr,
+                      [this] { requests++; })
             {
                 DisassemblyCells::Configure   (list);
                 DisassemblyCells::ShowColumns (list, options);
@@ -208,27 +211,61 @@ namespace DebuggerTests
         }
 
 
-        //  While the machine runs there are no lines, and the rows on screen
-        //  are searched instead; nothing is selected through the machine.
-        TEST_METHOD (WhileRunningTheRowsOnScreenAreSearched)
+        //  A search made before the lines arrive requests them and waits; it
+        //  searches every line once they come, never the rows on screen.
+        TEST_METHOD (ASearchBeforeTheLinesArriveWaitsForThem)
         {
-            Rig  rig;
-            int  index = 0;
-            int  count = 0;
+            Rig           rig;
+            int           index  = 0;
+            int           count  = 0;
+            std::wstring  status;
+            std::wstring  sent;
 
 
 
             rig.lines = nullptr;
+            rig.find.SetFindStatusSink ([&sent] (const std::wstring & text) { sent = text; });
 
             (void) rig.find.SelectMatch (L"COUT", false, false, false, true, index, count);
 
-            Assert::IsTrue (rig.selects.empty());
+            Assert::IsTrue   (rig.selects.empty(), L"nothing found before the lines");
+            Assert::AreEqual (0, count);
+            Assert::AreEqual (1, rig.requests);
+            Assert::IsTrue   (rig.find.IsPending());
+            Assert::IsTrue   (rig.find.TryGetFindStatus (status));
+
+            rig.find.ApplyLines();
+
+            Assert::IsTrue (rig.find.IsPending(), L"still waiting with no lines");
+
+            rig.lines = MakeLines();
+            rig.find.ApplyLines();
+
+            Assert::IsFalse  (rig.find.IsPending());
+            Assert::AreEqual ((int) 0xF000, (int) rig.selects.back(), L"far from any row on screen");
+            Assert::AreEqual (std::wstring (L"1 of 1"), sent);
         }
 
-        //  Steps that follow each other quickly don't make the find text; a
-        //  pause with no step for the idle delay does, and the views are
-        //  built again for it.
-        TEST_METHOD (TheFindTextIsMadeOncePausedWithoutAStep)
+
+        //  Opening the find requests the lines before anything is typed.
+        TEST_METHOD (OpeningTheFindAsksForTheLines)
+        {
+            Rig  rig;
+
+
+
+            rig.find.PrepareFind();
+            Assert::AreEqual (0, rig.requests, L"the lines are here");
+
+            rig.lines = nullptr;
+            rig.find.PrepareFind();
+            Assert::AreEqual (1, rig.requests);
+        }
+
+
+        //  Steps don't make the find text; a find's request does, on the next
+        //  build, and a later step leaves it to the next request.
+        TEST_METHOD (TheFindTextIsMadeOnlyWhenAFindAsks)
         {
             ControllerRig         rig;
             DebugSession        & session = rig.controller.GetSession();
@@ -242,14 +279,89 @@ namespace DebuggerTests
             session.GetTarget().SetRegisters (r);
             snapshot = rig.view.BuildCaptured (session, true);
 
-            Assert::IsTrue  (snapshot.codeFind == nullptr, L"not between steps");
-            Assert::IsFalse (rig.view.GetCodeViews().IsFindTextDue (GetTickCount64()), L"not before the delay");
-            Assert::IsTrue  (rig.view.GetCodeViews().IsFindTextDue (GetTickCount64() + DebuggerViewState::kFindTextIdleMs), L"due after it");
+            Assert::IsTrue (snapshot.codeFind == nullptr, L"not without a request");
 
-            rig.view.GetCodeViews().SetFindTextIdle (0);
+            rig.view.GetCodeViews().RequestFindText();
             snapshot = rig.view.BuildCaptured (session, true);
 
-            Assert::IsTrue  (snapshot.codeFind != nullptr && !snapshot.codeFind->empty(), L"made once idle");
+            Assert::IsTrue  (snapshot.codeFind != nullptr && !snapshot.codeFind->empty(), L"made once asked");
+            Assert::IsFalse (rig.view.GetCodeViews().IsFindTextRequested());
+
+            (void) session.ExecuteLine ("F 6000,3 4C 34 12", CommandMode::AppleWin);
+            snapshot = rig.view.BuildCaptured (session, true);
+
+            Assert::IsTrue (snapshot.codeFind == nullptr, L"not made again without a request");
+        }
+
+
+        //  A step to the next instruction rebuilds the list, but no bytes
+        //  changed, so only the lines around the PC, where the PC can cut an
+        //  instruction, are made again.
+        TEST_METHOD (AStepWithNoCodeChangeRemakesFewLines)
+        {
+            ControllerRig         rig;
+            DebugSession        & session = rig.controller.GetSession();
+            Cpu6502Registers      r       = session.GetTarget().GetRegisters();
+            DebuggerViewSnapshot  snapshot;
+            std::optional<Word>   next;
+
+
+
+            rig.view.GetCodeViews().RequestFindText();
+            snapshot = rig.view.BuildCaptured (session, true);
+
+            Assert::IsTrue (snapshot.codeFind != nullptr);
+            Assert::IsTrue (rig.view.GetCodeViews().GetFindLinesMade() > 0);
+
+            for (const DebuggerViewSnapshot::CodeLine & line : *snapshot.codeFind)
+            {
+                next = (!next.has_value() && line.address > r.pc) ? std::optional<Word> (line.address) : next;
+            }
+
+            Assert::IsTrue (next.has_value());
+
+            r.pc = *next;
+            session.GetTarget().SetRegisters (r);
+            rig.view.GetCodeViews().RequestFindText();
+            snapshot = rig.view.BuildCaptured (session, true);
+
+            Assert::IsTrue   (snapshot.codeFind != nullptr);
+            Assert::IsTrue (rig.view.GetCodeViews().GetFindLinesMade() <= 4, std::format (L"{} lines made again", rig.view.GetCodeViews().GetFindLinesMade()).c_str());
+        }
+
+
+        //  Bytes written while paused make only those lines' text again,
+        //  and a search after the change finds the new text.
+        TEST_METHOD (AByteChangeRemakesOnlyItsLines)
+        {
+            ControllerRig         rig;
+            DebugSession        & session = rig.controller.GetSession();
+            DebuggerViewSnapshot  snapshot;
+            size_t                made    = 0;
+            bool                  isNew   = false;
+
+
+
+            (void) session.ExecuteLine ("F 6000,3 4C 34 12", CommandMode::AppleWin);
+            rig.view.GetCodeViews().RequestFindText();
+            snapshot = rig.view.BuildCaptured (session, true);
+
+            Assert::IsTrue (snapshot.codeFind != nullptr);
+
+            (void) session.ExecuteLine ("F 6000,3 4C 78 56", CommandMode::AppleWin);
+            rig.view.GetCodeViews().RequestFindText();
+            snapshot = rig.view.BuildCaptured (session, true);
+            made     = rig.view.GetCodeViews().GetFindLinesMade();
+
+            Assert::IsTrue (snapshot.codeFind != nullptr);
+            Assert::IsTrue (made > 0 && made < 8, std::format (L"only the changed lines, not {}", made).c_str());
+
+            for (const DebuggerViewSnapshot::CodeLine & line : *snapshot.codeFind)
+            {
+                isNew = isNew || (line.address == 0x6000 && line.bytes == "4C 78 56");
+            }
+
+            Assert::IsTrue (isNew);
         }
 
 
@@ -265,10 +377,11 @@ namespace DebuggerTests
 
 
 
-            rig.view.GetCodeViews().SetFindTextIdle (0);
+            rig.view.GetCodeViews().RequestFindText();
             (void) rig.view.BuildCaptured (session, true);
 
             session.GetSymbols().Add (SymbolTableId::User, "ZZFINDME", pc);
+            rig.view.GetCodeViews().RequestFindText();
             snapshot = rig.view.BuildCaptured (session, true);
 
             Assert::IsTrue (snapshot.codeFind != nullptr);
@@ -294,13 +407,12 @@ namespace DebuggerTests
 
 
 
-            rig.view.GetCodeViews().SetFindTextIdle (0);
             (void) session.ExecuteLine ("F 6000,3 4C 34 12", CommandMode::AppleWin);
-            (void) rig.view.BuildCaptured (session, true);
+            rig.view.GetCodeViews().RequestFindText();
             snapshot = rig.view.BuildCaptured (session, true);
 
             (void) session.ExecuteLine ("F 6000,3 4C 78 56", CommandMode::AppleWin);
-            (void) rig.view.BuildCaptured (session, true);
+            rig.view.GetCodeViews().RequestFindText();
             snapshot = rig.view.BuildCaptured (session, true);
 
             Assert::IsTrue (snapshot.codeFind != nullptr);

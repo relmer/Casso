@@ -51,6 +51,7 @@ PaneBarSlot::~PaneBarSlot() = default;
 void PaneBarSlot::Create()
 {
     m_bar = m_paneWindow.CreateChild<DxuiToolbar>();
+    m_bar->SetKeyboardStops (true);
 }
 
 

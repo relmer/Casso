@@ -337,6 +337,83 @@ std::wstring MemoryRegionKeys::GetRangeLabel (uint16_t key, Word first, int coun
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryRegionKeys::GetSwitches
+//
+//  The //e and //c bank zero page and the stack with ALTZP, and 80STORE
+//  turns PAGE2 into the switch between main and aux text page 1 and hi-res
+//  page 1. The language card's switches are at $C080-$C08F; it is built
+//  into the //e and //c, and on an older Apple it is the card in slot 0.
+//  The //e's INTCXROM puts its internal firmware over the slots' ROM, and
+//  SLOTC3ROM puts slot 3's back.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring MemoryRegionKeys::GetSwitches (uint16_t key, Word first, const SlotCards & cards, const std::string & machineId)
+{
+    struct RamSwitches
+    {
+        Word             first;
+        Word             end;
+        const wchar_t *  withAux;
+        const wchar_t *  withoutAux;
+    };
+
+    static constexpr RamSwitches  kRam[] =
+    {
+        { 0x0000, 0x0200, L"ALTZP",                 L""             },
+        { 0x0400, 0x0800, L"TEXT, PAGE2, 80STORE",  L"TEXT, PAGE2"  },
+        { 0x0800, 0x0C00, L"TEXT, PAGE2",           L"TEXT, PAGE2"  },
+        { 0x2000, 0x4000, L"HIRES, PAGE2, 80STORE", L"HIRES, PAGE2" },
+        { 0x4000, 0x6000, L"HIRES, PAGE2",          L"HIRES, PAGE2" },
+    };
+
+    constexpr Word  kSlotRom   = 0xC100;
+    constexpr Word  kLcRam     = 0xD000;
+    constexpr Word  kSlot3Page = 0xC3;
+    bool            isIie      = machineId.starts_with ("Apple2e");
+    bool            hasAux     = isIie || machineId.starts_with ("Apple2c");
+    bool            isRom      = key == kRegionRom || IsRomPart (key);
+    bool            isSlotRom  = key == kRegionExpansionRom || (key > kRegionSlotRom && key < kRegionSlotRom + kSlotCount) || (isRom && first >= kSlotRom && first < kLcRam);
+
+
+
+    if (key == 0)
+    {
+        for (const RamSwitches & span : kRam)
+        {
+            if (first >= span.first && first < span.end)
+            {
+                return hasAux ? span.withAux : span.withoutAux;
+            }
+        }
+
+        return {};
+    }
+
+    if (key == kRegionLcBank1 || key == kRegionLcBank2 || (isRom && first >= kLcRam && (hasAux || !cards[0].empty())))
+    {
+        return L"$C080-$C08F";
+    }
+
+    if (key == kRegionAux)
+    {
+        return (first >= kLcRam) ? L"ALTZP" : L"RAMRD, RAMWRT";
+    }
+
+    if (isIie && isSlotRom)
+    {
+        return ((first >> 8) == kSlot3Page) ? L"SLOTC3ROM, INTCXROM" : L"INTCXROM";
+    }
+
+    return {};
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryRegionKeys::GetCardText
 //
 //  A card's display name after a label's colon, in sentence case: a common

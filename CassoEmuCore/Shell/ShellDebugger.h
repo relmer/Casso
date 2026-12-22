@@ -155,9 +155,12 @@ public:
     void    ShowDebugCode        (int view, std::optional<Word> address) override    { m_viewModel.ShowCode (view, address); }
     void    SetDebugMemoryWindow (int id, std::optional<Word> address) override      { m_viewModel.SetMemoryWindow (id, address); }
     void    SetDebugTraceView    (std::optional<uint64_t> first) override            { m_viewModel.SetTraceView (first); }
+    void    StartDebugTraceFind  (const TraceFindRequest & request) override;
+    void    CancelDebugTraceFind () override;
     void    SetDebugEventLog     (DebugLogKind kind, const DebugLogRequest & request) override { m_eventLogs.ApplyRequest (kind, request); }
     void    GoToDebugMemory      (int window, const std::string & text) override;
     void    SelectDebugCode      (int view, Word address) override                   { m_viewModel.SelectCode (view, address); }
+    void    RequestDebugFindText () override                                         { m_viewModel.GetState().GetCodeViews().RequestFindText(); m_viewModel.MarkDirty(); }
     void    ScrollDebugCode      (int lines, int view) override                      { m_viewModel.ScrollCode (lines, view); }
     void    HoldDebugCode        (bool isHeld, int view) override                    { m_viewModel.HoldCode (isHeld, view); }
     void    RunDebugActions      () override;
@@ -168,6 +171,7 @@ public:
     void  SetDebugTraceShown       (bool shown) override                             { m_viewModel.SetTraceShown (shown); }
     void  SetDebugSoundMuted       (int channel, bool isMuted) override;
     void  SetDebugBasicShown       (bool isVisible) override                         { m_viewModel.SetBasicShown (isVisible); }
+    void  SetDebugCFrame           (size_t frame) override                           { m_viewModel.SetCFrame (frame); }
     void  SetDebugHeatMapOptions   (const HeatMapOptions & options) override         { m_viewModel.SetHeatMapOptions (options); }
     void  ResetDebugHeatMap        () override;
     void  SetDebugHeatMapHover     (std::optional<Word> address) override            { m_viewModel.SetHeatMapHover (address); }
@@ -192,6 +196,8 @@ public:
     void                CloseDebuggerCodeView       (int view) override;
     void                SetDebuggerMemoryWindow     (int id, std::optional<Word> address) override;
     void                SetDebuggerTraceTop         (std::optional<uint64_t> first) override;
+    void                StartDebuggerTraceFind      (const TraceFindRequest & request) override;
+    void                CancelDebuggerTraceFind     () override;
     void                SendDebuggerEventLogRequest (DebugLogKind kind, const DebugLogRequest & request) override;
     void                TakeDebuggerEventLogs       (DebugLogDeltas & deltas) override { m_mailbox.TakeEventLogs (deltas); }
     std::string         GetDebuggerEventLogOptions  (DebugLogKind kind) override { return m_prefs.GetDebuggerEventLogOptions (kind); }
@@ -201,8 +207,10 @@ public:
     void                SetDebuggerTraceShown       (bool shown) override;
     void                SetDebuggerSoundMuted       (int channel, bool isMuted) override;
     void                SetDebuggerBasicShown       (bool isVisible) override;
+    void                SetDebuggerCFrame           (size_t frame) override;
     void                GoToDebuggerMemory          (int window, const std::string & text) override;
     void                SelectDebuggerCode          (int view, Word address) override;
+    void                RequestDebuggerFindText     () override;
     void                ScrollDebuggerCode          (int lines, int view) override;
     void                HoldDebuggerCode            (int view, bool isHeld) override;
     void                OnDebuggerWindowClosed      () override;
@@ -241,7 +249,11 @@ public:
     bool                                  IsDebuggerSkipNoticeShown        () override { return m_prefs.IsDebuggerSkipNoticeShown(); }
     void                                  SetDebuggerSkipNoticeShown       (bool isShown) override { m_prefs.SetDebuggerSkipNoticeShown (isShown); }
     int                                   GetDebuggerTextZoomPercent       () override { return m_prefs.GetDebuggerTextZoomPercent(); }
+    ICc65NoticePrefs                    * GetCc65NoticePrefs               () override { return &m_prefs; }
+    IDebuggerWalkthroughPrefs           * GetWalkthroughPrefs              () override { return &m_prefs; }
     void                                  SetDebuggerTextZoomPercent       (int percent) override { m_prefs.SetDebuggerTextZoomPercent (percent); }
+    int                                   GetDebuggerSoftRegisterView      () override { return m_prefs.GetDebuggerSoftRegisterView(); }
+    void                                  SetDebuggerSoftRegisterView      (int view) override { m_prefs.SetDebuggerSoftRegisterView (view); }
     std::string                           GetDebuggerDisassemblyOptions    () override { return m_prefs.GetDebuggerDisassemblyOptions(); }
     void                                  SetDebuggerDisassemblyOptions    (const std::string & text) override { m_prefs.SetDebuggerDisassemblyOptions (text); }
     std::string                           GetDebuggerHeatMapOptions        () override { return m_prefs.GetDebuggerHeatMapOptions(); }
@@ -318,6 +330,7 @@ private:
     CpuManagerRunDriver  * GetDebugRunDriver  () override { return m_debugRunDriver; }
     void                   AddConsoleLines    (const std::vector<std::string> & lines) override;
     void                   GetQuestionOwner   (bool isActiveOnly, HWND & owner, const IDxuiTheme * & theme) override;
+    void                   WakeUiThread       () override;
 
     void         ServicePendingScript      ();
     void         ServiceEventLogs          ();

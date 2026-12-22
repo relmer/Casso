@@ -119,12 +119,14 @@ public:
 
     //  The machine's instruction count, which stamps when a disk left its bay.
     void                        SetPositionSource         (const uint64_t * source) { m_positionSource = source; }
+    uint64_t                    GetPosition               () const                  { return (m_positionSource != nullptr) ? *m_positionSource : 0; }
 
     //  Called after a disk is mounted, ejected, swapped for a changed file, or
     //  has its write protection changed in its file: the change reverse
     //  execution records as a boundary in history. Not called while
     //  replaying, nor for SeatMedia.
     void                        SetMediaChangeListener    (std::function<void ()> listener) { m_bays.SetMediaChangeListener (std::move (listener)); }
+    void                        NotifyMediaChanged        () const                          { m_bays.NotifyMediaChanged(); }
 
     DiskFlusher               & GetFlusher                () { return m_flusher;       }
     DiskSalvager              & GetSalvager               () { return m_salvager;      }

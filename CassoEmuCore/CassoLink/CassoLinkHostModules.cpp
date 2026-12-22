@@ -630,6 +630,64 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CassoLinkHost::SiderProbe
+//
+//  The reply is one packet as the program's sendpage builds it: the part as
+//  its sequence number, the page and the page's CRC, low byte first.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::SiderProbe (Byte part, Byte slot, Byte page, std::array<Byte, kSiderPageBytes> & outPage)
+{
+    HRESULT                hr      = S_OK;
+    CassoLinkPacket        packet;
+    std::vector<Byte>      request = { part, slot, page };
+    std::span<const Byte>  bytes;
+    Word                   crc     = 0;
+    bool                   valid   = false;
+
+
+
+    outPage.fill (0);
+
+    hr = RequestModule (CassoLinkCodec::kSiderProbe, request, packet);
+    CHR (hr);
+
+    valid = packet.command == CassoLinkCodec::kSiderProbe && packet.payload.size() == 1 + kSiderPageBytes + 2 && packet.payload[0] == part;
+    CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    bytes = std::span<const Byte> (packet.payload).subspan (1, kSiderPageBytes);
+    crc   = (Word) (packet.payload[1 + kSiderPageBytes] | (packet.payload[2 + kSiderPageBytes] << 8));
+    valid = CassoLinkCodec::ComputeCrc (bytes) == crc;
+    CBREx (valid, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    std::copy (bytes.begin(), bytes.end(), outPage.begin());
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::BuildSiderModule
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT CassoLinkHost::BuildSiderModule (std::vector<Byte> & outModule) const
+{
+    return LinkProgram::BuildSiderModule (outModule, m_programChip, m_faultProgram);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CassoLinkHost::BuildCaptureModule
 //
 ////////////////////////////////////////////////////////////////////////////////

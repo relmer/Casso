@@ -118,6 +118,7 @@ SerialCardPage::SerialCardPage (std::wstring title)
     m_switchesNote.SetTextRole    (DxuiTextRole::Muted);
     m_switchesNote.SetFontSizeDip (s_kNoteFontDp);
     m_switchesNote.SetText        (s_kpszSwitchesNote);
+    m_switchesNote.SetTextAlign   (DxuiTextHAlign::Right, DxuiTextVAlign::Center);
     m_switchesView.SetOnToggle  ([this] (SscBank bank, int number) { OnSwitchToggled (bank, number); });
 
     // After the view, so their focus rings draw over its switches.
@@ -232,8 +233,8 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     int   x            = rect.left + pad;
     int   y            = rect.top  + pad;
     int   controlsX    = x + labelWidth;
-    int   dropWidth    = (m_dropdownPx > 0) ? m_dropdownPx : GetDropdownWidthPx (scaler, rect.right - pad - controlsX);
-    int   noteWidth    = std::min (std::max (dropWidth, scaler.ToPx (s_kDropdownWidthDp) + rowGap + buttonWidth), (int) rect.right - pad - controlsX);
+    int   dropWidth    = (int) rect.right - pad - controlsX;
+    int   noteWidth    = dropWidth;
     int   switchWidth  = scaler.ToPx (SscSwitchesView::kWidthDip);
     int   toggleWidth  = scaler.ToPx (s_kToggleWidthDp);
     int   bannerWidth  = (rect.right - rect.left) - pad * 2;
@@ -248,17 +249,9 @@ void SerialCardPage::Layout (const RECT & rect, const DxuiDpiScaler & scaler)
     m_lastRect   = rect;
     m_lastScaler = scaler;
 
-    // Every drop-down is as wide as the widest one in any mode, and nothing on
-    // the page runs past its right edge: notes wrap there and the switches
-    // line up with it.
-    if (m_widestDropdownPx <= 0)
-    {
-        GetLargestMinWidthPx (scaler);
-    }
-
-    dropWidth    = std::min (m_widestDropdownPx > 0 ? m_widestDropdownPx : dropWidth, dropWidth);
+    // Every drop-down runs to the page's right padding. Notes wrap there and
+    // the switches line up with it.
     bannerWidth  = std::min (bannerWidth, controlsX + dropWidth - x);
-    noteWidth    = std::min (noteWidth, dropWidth);
     bannerHeight = static_cast<int> (std::ceil (m_firmwareBanner.GetPreferredHeightPx (static_cast<float> (bannerWidth), scaler)));
 
     // Only when the firmware is missing, beside its download button.

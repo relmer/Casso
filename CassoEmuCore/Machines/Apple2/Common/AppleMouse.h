@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 
 #include "Core/ICycleSink.h"
@@ -63,7 +64,7 @@ struct InputRecord;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleMouse : public ICycleSink, public IMachineState
+class AppleMouse : public ICycleSink, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleMouse() = default;
@@ -179,6 +180,11 @@ public:
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('M', 'O', 'U', 'S');
     static constexpr uint16_t  kStateVersion = 1;
+
+    //  IDiagnosticsProvider: the motion not yet latched, the direction lines, and the interrupts.
+    std::string  GetDiagnosticsId    () const override { return "mouse"; }
+    std::string  GetDiagnosticsTitle () const override { return "Mouse"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 protected:
     void  UpdateIrqLines     ();

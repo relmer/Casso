@@ -81,16 +81,15 @@ public:
     static constexpr const char *  kSignOffText =
         "THANKS FOR WATCHING THE CASSO DEMO.";
 
-    //  A track read is 18 sector slots -- see read_track's comment on why it
-    //  over-reads -- which is 1.125 revolutions, about 750k cycles once head
-    //  stepping and resync are counted. Thirteen tracks is therefore ~9.8M,
-    //  and the 10M this used to be was not the 5x headroom its comment
-    //  claimed: at nine tracks it was already only ~1.4x, and the thirteenth
-    //  track ran off the end of it. The symptom was subtle enough to be worth
-    //  naming -- the demo's RWTS stores the 6-bit values first and merges the
-    //  2-bit auxiliaries in a second pass, so a read cut short mid-sector
-    //  leaves bytes that look like the right data shifted right by two.
-    static constexpr uint64_t  kDemoCycleBudget  = 20'000'000ULL;   // 20M cycles ≈ 19.6 sec emulated, ~2x what 13 tracks need
+    //  A track read lasts until all 16 sectors are in. The decode after each
+    //  sector runs past the start of the next one, so a revolution reads
+    //  about every other sector, and a track takes about two revolutions
+    //  plus head stepping. The 10M this used to be ran out before the
+    //  thirteenth track under an earlier loader. The symptom was subtle: the
+    //  demo's RWTS stores the 6-bit values first and merges the 2-bit
+    //  auxiliaries in a second pass, so a read cut short mid-sector results
+    //  in bytes that look like the right data shifted right by two.
+    static constexpr uint64_t  kDemoCycleBudget  = 20'000'000ULL;   // 20M cycles ≈ 19.6 sec emulated
 
 
     // Walks up from the test's working directory (x64\Debug) looking for a

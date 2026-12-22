@@ -54,6 +54,8 @@ private:
     static void  InsertTape      (DebugSession & session, TapeDeck & deck, const std::string & name, Reply & reply);
     static void  Log             (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Echo            (const DebugCommand & command, Reply & reply);
+    static void  ListPanels      (DebugSession & session, Reply & reply);
+    static void  ShowPanel       (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Print           (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  PrintFormatted  (DebugSession & session, const DebugCommand & command, Reply & reply);
     static void  Help            (DebugSession & session, const DebugCommand & command, Reply & reply);

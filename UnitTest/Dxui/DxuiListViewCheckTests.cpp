@@ -100,6 +100,7 @@ public:
         ConfigureList (list, 5);
         list.SetOnCheckToggled ([&] (int row, size_t column, bool checked) { toggles.push_back ({ row, column, checked }); });
         list.SetOnSortColumn   ([&] (int column) { sorts.push_back (column); });
+        list.SetShowHeader     (true);
         list.ClickRow (0, false, false);
 
         (void) list.OnKey (MakeKey (DxuiKeyEventKind::Down, VK_TAB));

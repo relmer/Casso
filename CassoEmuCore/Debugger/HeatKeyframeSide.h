@@ -12,8 +12,9 @@ class SnapshotCompressor;
 //
 //  HeatKeyframeSide
 //
-//  What the heat map keeps beside a keyframe: the counts made over the
-//  stretch before it, packed (HeatCountDelta), and which RAM had been written
+//  What the heat map keeps beside a keyframe: a record of the counts made
+//  over the stretches before it, or a mark that the counts of the stretch
+//  before it are in a later record (HeatCountDelta), and which RAM had been written
 //  as of it (AccessHeatMap's written bits). The side starts with the size of
 //  the counts, as a number seven bits a byte, then the counts, then the
 //  bits, packed with the snapshots' compressor when that saves anything, or

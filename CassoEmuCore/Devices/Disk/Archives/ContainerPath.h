@@ -15,7 +15,8 @@ class IFileSystem;
 //  One container on the way to a location. The first step is a host file,
 //  whose name is its UTF-8 path; a ZIP member's name is its path in the
 //  ZIP, and an image's or archive's file is its path on the volume, with
-//  '/' between folders. A gzip step's name is unused.
+//  '/' between folders. A gzip step's name is unused, and so is the
+//  name of a CHD step, the drive in a MAME CHD file.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -29,6 +30,7 @@ struct ContainerStep
         ImageFile,
         ArchiveRecord,
         Partition,
+        Chd,
     };
 
     Kind         kind = Kind::HostFile;
@@ -115,5 +117,6 @@ private:
     static HRESULT      WriteVolume        (const Level & parent, const std::string & file, std::span<const Byte> bytes, std::vector<Byte> & outParent, std::string & outError);
     static std::string  GetLeafName        (const std::string & path);
     static std::string  StripGzipExtension (const std::string & name);
+    static std::string  GetChdInnerName    (const std::string & name);
     static bool         HasExtension       (const std::string & name, std::string_view extension);
 };

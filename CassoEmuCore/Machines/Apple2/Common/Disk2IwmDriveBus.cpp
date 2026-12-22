@@ -3,6 +3,7 @@
 #include "Machines/Apple2/Common/Disk2IwmDriveBus.h"
 #include "Machines/Apple2/Common/Disk2Drive.h"
 #include "Machines/Apple2/Common/Disk2Lines.h"
+#include "Devices/Floppy35/Iwm.h"
 
 
 
@@ -14,11 +15,34 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Disk2IwmDriveBus::Disk2IwmDriveBus (Disk2Lines & lines, Disk2Drive & drive, int index) :
+Disk2IwmDriveBus::Disk2IwmDriveBus (Disk2Lines & lines, Disk2Drive & drive, const Iwm & iwm, int index) :
     m_lines (lines),
     m_drive (drive),
+    m_iwm   (iwm),
     m_index (index)
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Disk2IwmDriveBus::GetCellNs
+//
+//  Nominal while writing or with the lag off, and longer by the lag while
+//  reading.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t Disk2IwmDriveBus::GetCellNs() const
+{
+    bool  isLagging = m_isDriveLagOn && !m_iwm.IsWriting();
+
+
+
+    return isLagging ? kCellNs + kLagNs : kCellNs;
 }
 
 

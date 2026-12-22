@@ -843,15 +843,19 @@ public:
     }
 
 
-    TEST_METHOD (StartupForm_StartsOrSkips_AndClosingConfirmsNothing)
+    TEST_METHOD (StartupForm_SkipCancelAndEscape_StartWithoutADisk)
     {
         auto           rig     = std::make_unique<Rig>();
         auto           closing = std::make_unique<Rig>();
         PickerRequest  request = StartupDiskPicker::MakeRequest (L"Apple //e", ReceivingDrive { ReceivingDriveKind::Floppy525, 0 }, L"Drive 1", { { L"ProDOS Users Disk", L"C:\\Stock\\ProDOS Users Disk.dsk", false } },
                                                                   { { L"casso-rocks", L"C:\\Demos\\casso-rocks.dsk", true } });
-        PickerRequest  copy    = request;
+        PickerRequest  copy     = request;
+        PickerRequest  other    = request;
         PickerOutcome  outcome;
         PickerOutcome  closed;
+        PickerOutcome  escaped;
+        DxuiKeyEvent   escape;
+        auto           escaping = std::make_unique<Rig>();
 
 
 
@@ -881,7 +885,23 @@ public:
         closing->parts->pickerMode.Cancel();
 
         Assert::IsTrue (closing->window.closed);
-        Assert::IsFalse (closed.isConfirmed, L"closing quits Casso");
+        Assert::IsFalse (closed.isConfirmed);
+        Assert::IsTrue (StartupDiskPicker::GetPickedPath (closed).empty());
+
+        escaping->app.picker  = &other;
+        escaping->app.outcome = &escaped;
+        escaping->Open();
+        escape.kind = DxuiKeyEventKind::Down;
+        escape.vk   = VK_ESCAPE;
+
+        Assert::IsTrue (escaping->parts->pickerMode.HandleKey (escape));
+        Assert::IsTrue (escaping->window.closed);
+        Assert::IsFalse (escaped.isConfirmed);
+        Assert::IsTrue (StartupDiskPicker::GetPickedPath (escaped).empty());
+
+        outcome.isConfirmed = true;
+        outcome.path        = L"C:\\Stock\\ProDOS Users Disk.dsk";
+        Assert::AreEqual (outcome.path, StartupDiskPicker::GetPickedPath (outcome));
     }
 
 

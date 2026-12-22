@@ -217,6 +217,9 @@ namespace DebuggerTests
         }
 
 
+        //  Not in the sanitized build. The file is large only for the time
+        //  limit, and under the sanitizer the time is mostly its overhead.
+#ifndef __SANITIZE_ADDRESS__
         //  A large file reads in far less than quadratic time:
         //  duplicates in any case are found with one sort, not a scan per
         //  symbol, and the first of a name is the one taken.
@@ -252,6 +255,7 @@ namespace DebuggerTests
             Assert::AreEqual ((Word) 0x0005, Find (symbols, "name5"), L"the first of a name is taken");
             Assert::IsTrue   (elapsed < 5000, std::format (L"{} ms", elapsed).c_str());
         }
+#endif
 
 
 

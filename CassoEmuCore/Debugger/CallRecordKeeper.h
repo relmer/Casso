@@ -42,6 +42,10 @@ public:
     CallStackMechanism             GetMechanism       () const                        { return m_mechanism; }
     void                           SetMechanism       (CallStackMechanism mechanism)  { m_mechanism = mechanism; }
 
+    //  RC0's address while llvm-mos debug info is loaded, for the RS0 and
+    //  registers each recorded call stores.
+    void                           SetSoftStackLocator (std::function<std::optional<Word> ()> locate) { m_recorder.SetSoftStackLocator (std::move (locate)); }
+
     //  The chain to PC, with each frame's target looked up in the symbol
     //  tables; with entries, calls to other addresses are dropped.
     CallStackData                  GetCallStack       (const SymbolTable & symbols, const std::set<Word> * entries);

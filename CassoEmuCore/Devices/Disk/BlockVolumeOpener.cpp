@@ -6,6 +6,7 @@
 #include "Devices/Disk/FileBlockStore.h"
 #include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
+#include "Devices/Disk/Partitions/SiderLayout.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
 #include "Machines/Apple2/Common/HfsVolume.h"
 #include "Machines/Apple2/Common/ProDosVolume.h"
@@ -34,6 +35,7 @@ bool BlockVolumeOpener::TryOpen (IDiskFileIo                    & fileIo,
     bool                is2mg    = false;
     bool                isProDos = false;
     bool                isHfs    = false;
+    bool                isSider  = false;
     uint64_t            offset   = 0;
     uint64_t            length   = 0;
     FileStamp           stamp;
@@ -76,6 +78,12 @@ bool BlockVolumeOpener::TryOpen (IDiskFileIo                    & fileIo,
     BAIL_OUT_IF (length < kMinBytes, S_OK);
 
     outStore = std::make_unique<FileBlockStore> (fileIo, imagePath, offset, (uint32_t) std::min<uint64_t> (length / IBlockStore::kBlockBytes, UINT32_MAX));
+
+    //  A .hdv that is a Sider drive is a set of partitions, not one volume.
+    hr = SiderLayout::IsDrive (*outStore, isSider);
+    CHR (hr);
+
+    BAIL_OUT_IF (isSider, S_OK);
 
     {
         BlockImage  image (*outStore);

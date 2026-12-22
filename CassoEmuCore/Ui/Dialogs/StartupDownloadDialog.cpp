@@ -9,6 +9,7 @@
 
 #include "DialogDefinition.h"
 #include "../Chrome/CassoTheme.h"
+#include "AssetBootstrap.h"
 #include "Core/UnicodeSymbols.h"
 
 
@@ -388,6 +389,15 @@ float StartupDownloadDialog::MeasureSourceColumnPx (
 
         sourcePx = std::max (sourcePx, std::ceil (w) + kGutterDp * ctx.dpiScale);
 
+        // A backup's label replaces the primary's when the primary fails.
+        for (const std::wstring & label : entry.sourceLabels)
+        {
+            hr = ctx.text->MeasureString (label.c_str(), fontPx, DxuiTheme::GetUiFace(), w, h);
+            IGNORE_RETURN_VALUE (hr, S_OK);
+
+            sourcePx = std::max (sourcePx, std::ceil (w) + kGutterDp * ctx.dpiScale);
+        }
+
         hr = ctx.text->MeasureString (entry.displayName.c_str(), fontPx, DxuiTheme::GetUiFace(), w, h);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -397,6 +407,35 @@ float StartupDownloadDialog::MeasureSourceColumnPx (
     ceilingPx = m.fullW - namePx - m.statusW - m.colGap * 2.0f;
 
     return std::max (std::min (sourcePx, ceilingPx), floorPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetSourceText
+//
+//  The label of the source being tried or that served the file, for a
+//  catalog asset; the fixed origin otherwise.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const std::wstring & StartupDownloadDialog::GetSourceText (const StartupAssetEntry & entry)
+{
+    size_t  index = 0;
+
+
+
+    if (entry.sourceIndex == nullptr || entry.sourceLabels.empty())
+    {
+        return entry.source;
+    }
+
+    index = std::min (entry.sourceIndex->load(), entry.sourceLabels.size() - 1);
+
+    return entry.sourceLabels[index];
 }
 
 
@@ -462,7 +501,7 @@ void StartupDownloadDialog::PaintEntryRow (
     cb.SetSingleLineLabel (true);   // ellipsize; never wrap into the next row
     cb.Paint              (*ctx.painter, *ctx.text, *ctx.theme);
 
-    sourceLabel.SetText (entry.source);
+    sourceLabel.SetText (GetSourceText (entry));
     sourceLabel.SetRect ({ (LONG) (m.x + cbAvailW + m.colGap), (LONG) y,
                            (LONG) (m.x + cbAvailW + m.colGap + m.sourceW), (LONG) (y + m.rowH) });
     sourceLabel.Paint   (*ctx.text);
@@ -686,6 +725,9 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
     std::wstring                           title;
     std::wstring                           intro;
     std::wstring                           prevGroup;
+
+
+
     introLines = 1;
 
 
@@ -818,7 +860,7 @@ StartupDownloadResult StartupDownloadDialog::Show (HINSTANCE                hIns
                 {
                     state.downloading = true;
                     state.showStatus  = true;
-                    dlg.GetDownloadButton()->SetLabel   (L"Downloading...");
+                    dlg.SetDialogButtonLabel (dlg.GetDownloadButton(), L"Downloading...");
                     dlg.GetDownloadButton()->SetEnabled (false);
 
                     if (dlg.GetSkipButton() != nullptr)

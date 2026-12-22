@@ -68,12 +68,16 @@ namespace StateLoadHistoryTests
 
         static void Load (ShellRig & rig, const std::vector<Byte> & bytes)
         {
-            MachineStateError  error;
-            HRESULT            hr = rig.shell->LoadMachineStateBytes (bytes, error);
+            MachineStateError     error;
+            MachineStateContents  contents;
+            HRESULT               hr = MachineStateFile::Parse (bytes, contents, error);
 
 
 
-            AssertSucceeded (hr, L"LoadMachineStateBytes");
+            AssertSucceeded (hr, L"Parse");
+
+            hr = rig.shell->ApplyMachineState (contents, error);
+            AssertSucceeded (hr, L"ApplyMachineState");
         }
 
 

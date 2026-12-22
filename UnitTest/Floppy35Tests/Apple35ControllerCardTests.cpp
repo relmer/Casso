@@ -54,6 +54,7 @@ public:
     static constexpr uint64_t  kCardHz     = 2'045'454;
     static constexpr size_t    kRomSize    = 0x8000;
     static constexpr size_t    kResetLow   = 0x7FFC;
+    static constexpr uint64_t  kPassCycles = 5;
 
 
     //  A ROM whose code, at $8000, stores `value` to `address` and loops.
@@ -119,6 +120,81 @@ public:
         cpu.RunUntil (cpu.GetCycles() + 40);
 
         Assert::AreEqual (before, memory.reads, L"the NOPs come from the mapped page");
+    }
+
+
+    //  A CPU at $0400 in NOP, JMP $0400, five cycles a pass.
+    static void StartPassLoop (FlatMemory & memory, DeviceCpu & cpu)
+    {
+        Cpu6502Registers  regs = {};
+
+
+
+        memory.bytes[0x0400] = 0xEA;
+        memory.bytes[0x0401] = 0x4C;
+        memory.bytes[0x0402] = 0x00;
+        memory.bytes[0x0403] = 0x04;
+
+        Assert::AreEqual (S_OK, cpu.Initialize (memory));
+        cpu.Reset();
+
+        regs    = cpu.GetRegisters();
+        regs.pc = 0x0400;
+        cpu.SetRegisters (regs);
+    }
+
+
+    static uint64_t SkipWholePasses (uint64_t cyclesLeft)
+    {
+        return cyclesLeft / kPassCycles * kPassCycles;
+    }
+
+
+    //  A skipped run ends at the same cycle and address as one that runs
+    //  every pass, in far fewer instructions.
+    TEST_METHOD (DeviceCpu_SkippedIdlePassesEndWhereRunPassesEnd)
+    {
+        constexpr uint64_t  kTarget = 1003;
+
+        FlatMemory  skipMemory;
+        FlatMemory  runMemory;
+        DeviceCpu   skipping;
+        DeviceCpu   running;
+
+
+
+        StartPassLoop (skipMemory, skipping);
+        StartPassLoop (runMemory, running);
+        skipping.SetIdleLoop (0x0400, kPassCycles, SkipWholePasses);
+
+        skipping.RunUntil (kTarget);
+        running.RunUntil (kTarget);
+
+        Assert::AreEqual (running.GetCycles(), skipping.GetCycles());
+        Assert::AreEqual (running.GetPC(), skipping.GetPC());
+        Assert::IsTrue (skipping.GetInstructions() <= 2);
+        Assert::IsTrue (running.GetInstructions() > 100);
+    }
+
+
+    //  Between frames, the CPU stops in the loop less than a pass short.
+    TEST_METHOD (DeviceCpu_BetweenFramesStopsAtTheIdleLoop)
+    {
+        constexpr uint64_t  kTarget = 1003;
+
+        FlatMemory  memory;
+        DeviceCpu   cpu;
+
+
+
+        StartPassLoop (memory, cpu);
+        cpu.SetIdleLoop (0x0400, kPassCycles, SkipWholePasses);
+
+        cpu.RunUntil (kTarget, CatchUpKind::BetweenFrames);
+
+        Assert::AreEqual ((Word) 0x0400, cpu.GetPC());
+        Assert::IsTrue (cpu.GetCycles() < kTarget && kTarget - cpu.GetCycles() < kPassCycles);
+        Assert::AreEqual ((uint64_t) 0, cpu.GetInstructions());
     }
 
 

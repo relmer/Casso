@@ -1369,12 +1369,13 @@ namespace DebuggerTests
         //  says, rather than listing from $0000.
         TEST_METHOD (List_Bare_ContinuesFromTheLastListing)
         {
-            MachineRig               rig;
-            Reply                    first;
-            Reply                    next;
-            const DisassemblyData  * listed = nullptr;
-            const DisassemblyData  * more   = nullptr;
-            Word                     after  = 0;
+            std::unique_ptr<MachineRig>    rigOwner = std::make_unique<MachineRig>();   // heap: the rig overflows the frame (C6262)
+            MachineRig                   & rig      = *rigOwner;
+            Reply                          first;
+            Reply                          next;
+            const DisassemblyData        * listed   = nullptr;
+            const DisassemblyData        * more     = nullptr;
+            Word                           after    = 0;
             std::string              nops   = "300:";
 
 

@@ -62,9 +62,17 @@ public:
 
     static constexpr const wchar_t *  kRecorderLabel = L"Cassette recorder";
 
+    //  The segments of a new Sider image's Partitions choice.
+    static constexpr int  kDefaultPartitions = 0;
+    static constexpr int  kCustomPartitions  = 1;
+
 private:
-    DrivePickers::Hooks  MakeHooks      ();
-    bool                 Insert         (const PickerDrive & drive, const std::wstring & path, std::wstring & outError);
+    DrivePickers::Hooks  MakeHooks           ();
+    bool                 Insert              (const PickerDrive & drive, const std::wstring & path, std::wstring & outError);
+    std::string          GetHardDiskDevice   (const DriveAddress & address) const;
+    bool                 CreateBlankSider    (const PickerDrive & drive, const std::string & device, std::wstring & outPath);
+    bool                 StartSiderInstaller (const PickerDrive & drive, const std::string & device, const std::wstring & imagePath);
+    HRESULT              BuildDefaultSider   (const std::string & device, std::vector<Byte> & outImage, std::wstring & outError);
 
     std::unique_ptr<class ExplorerPickerHost>  MakeHost (PickerRequest request, HWND owner, bool cascade);
 

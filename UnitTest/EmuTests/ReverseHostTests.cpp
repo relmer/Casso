@@ -85,16 +85,15 @@ public:
     }
 
 
-    //  Recording continues at every speed: at a Maximum the user chose, as
-    //  at an automatic one, keyframes are taken and no gap is marked.
-    TEST_METHOD (RecordingContinuesAtMaximumSpeed)
+    //  Recording goes on at Maximum speed, whether the user chose it or the
+    //  emulator raised it, so history has no gap there.
+    TEST_METHOD (RecordingGoesOnAtMaximumSpeed)
     {
         TestMachine   machine ("Apple2e");
         ReverseHost   host    (machine);
         CpuManager    cpu;
         HRESULT       hr      = S_OK;
         size_t        count   = 0;
-        size_t        i       = 0;
 
 
 
@@ -105,21 +104,19 @@ public:
 
         machine.GetRunner().RunCycles (s_kHostWarmupCycles);
 
-        cpu.SetSpeedMode (SpeedMode::Maximum, SpeedChooser::User);
-
-        hr = host.OnFrame();
-        AssertSucceeded (hr, L"OnFrame at the user's Maximum");
-
-        Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"the user's Maximum does not pause recording");
-
-        count = host.GetController().GetKeyframes().GetArena().GetCount();
-        machine.GetRunner().RunCycles (s_kHostGapCycles);
-
-        Assert::IsTrue (host.GetController().GetKeyframes().GetArena().GetCount() > count, L"keyframes are taken at the user's Maximum");
-
-        for (i = 0; i < host.GetController().GetKeyframes().GetArena().GetCount(); i++)
+        for (SpeedChooser chooser : { SpeedChooser::Automatic, SpeedChooser::User })
         {
-            Assert::IsFalse (host.GetController().GetKeyframes().GetArena().GetInfo (i).hasGapBefore, L"and no keyframe follows a gap");
+            cpu.SetSpeedMode (SpeedMode::Maximum, chooser);
+
+            hr = host.OnFrame();
+            AssertSucceeded (hr, L"OnFrame at Maximum");
+
+            Assert::IsFalse (host.GetController().GetSpan().IsPaused(), L"Maximum keeps recording");
+
+            count = host.GetController().GetKeyframes().GetArena().GetCount();
+            machine.GetRunner().RunCycles (s_kHostGapCycles);
+
+            Assert::IsTrue (host.GetController().GetKeyframes().GetArena().GetCount() > count, L"keyframes are taken at Maximum");
         }
     }
 

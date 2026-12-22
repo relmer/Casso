@@ -55,7 +55,7 @@ const std::vector<DebuggerCommands::Row> & DebuggerCommands::GetRows()
         { kReverseContinue, L"Reverse continue", s_kGlyphDrawn,       L"Run backward to the latest breakpoint",                 DxuiToolbar::Kind::Command, 2, false, true  },
         { kShowNext,        L"Show next",        s_kGlyphShowNext,    L"Bring the code panes to the next statement",           DxuiToolbar::Kind::Command, 3, false, true  },
         { kTrace,           L"Trace",            s_kGlyphTrace,       L"Record every instruction the machine runs",            DxuiToolbar::Kind::Toggle,  3, true,  false },
-        { kLoadFile,        L"Load file into memory", s_kGlyphLoadFile, L"Load a file into memory, as BLOAD does",            DxuiToolbar::Kind::Command, 4, false, true  },
+        { kLoadFile,        L"BLOAD file into memory", s_kGlyphLoadFile, L"",                                                   DxuiToolbar::Kind::Command, 4, false, true  },
     };
 
 
@@ -108,6 +108,20 @@ DebuggerCommands::DebuggerCommands (Handlers handlers)
             command->tipText   = [this] { return Find (IsPausing() ? kPause : kRun)->GetTipText(); };
         }
 
+        //  While history recording is on, the switch is unavailable, and its
+        //  tip reads why.
+        if (id == kTrace)
+        {
+            command->tipText = [this]
+            {
+                std::shared_ptr<DxuiCommand>  trace = Find (kTrace);
+
+
+
+                return (m_handlers.isEnabled && !m_handlers.isEnabled (kTrace)) ? trace->label + L"\n" + kpszTraceInHistoryTip : trace->tip;
+            };
+        }
+
         if (row.checkable)
         {
             command->isChecked = [this, id]
@@ -150,6 +164,10 @@ std::vector<DxuiToolbar::Entry> DebuggerCommands::BuildEntries() const
         entry.kind     = row.kind;
         entry.group    = row.group;
         entry.iconOnly = row.iconOnly;
+
+        //  A reverse command's rewind circle fills its button, around the
+        //  forward icon drawn at the bar's icon size.
+        entry.fillsButton = row.id == kStepBackInto || row.id == kStepBackOver || row.id == kStepBackOut || row.id == kReverseContinue;
 
         if (row.id != kTrace)
         {
@@ -291,7 +309,8 @@ std::shared_ptr<DxuiCommand> DebuggerCommands::Find (int id) const
 //  DebuggerCommands::GetTip
 //
 //  The entry's title with the key that runs it in the scheme in force, as
-//  Visual Studio writes its toolbar tips, then what it does.
+//  Visual Studio writes its toolbar tips, then what it does when the entry
+//  has a description.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -301,7 +320,7 @@ std::wstring DebuggerCommands::GetTip (const Row & row, const std::wstring & acc
 
 
 
-    return title + L"\n" + row.tip;
+    return row.tip[0] == L'\0' ? title : title + L"\n" + row.tip;
 }
 
 

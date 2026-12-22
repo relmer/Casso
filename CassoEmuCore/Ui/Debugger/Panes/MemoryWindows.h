@@ -154,6 +154,7 @@ public:
     bool                             OnMappedAction         (DebuggerKeySchemes::Action action, IDxuiControl * focused) override;
     bool                             SubmitTextBox          (DxuiTextInput * box) override;
     bool                             TryGetTipAt            (POINT clientPx, DxuiTip & tip);
+    bool                             TryGetCaretTip         (const IDxuiControl * focused, DxuiTip & tip);
 
 private:
     //  A Compare's window and the serial of the snapshot's differences it

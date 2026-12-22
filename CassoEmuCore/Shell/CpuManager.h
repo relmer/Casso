@@ -126,12 +126,23 @@ public:
     bool       IsUserMaximumSpeed () const noexcept { return GetUserSpeedMode() == SpeedMode::Maximum; }
     void       SetSpeedMode       (SpeedMode mode, SpeedChooser chooser) noexcept;
 
-    //  The speed the emulator actually runs at: Maximum while a fast tape load
-    //  has the override set, the user's choice otherwise. The user's choice
-    //  is never overwritten, so it applies again when the override ends.
-    SpeedMode  GetEffectiveSpeedMode () const noexcept;
-    void       SetMaximumOverride    (bool isOn) noexcept { m_maximumOverride.store (isOn, std::memory_order_release); }
-    bool       IsMaximumOverride     () const noexcept   { return m_maximumOverride.load (std::memory_order_acquire); }
+    //  The speed the emulator actually runs at: Maximum while a fast tape or
+    //  floppy load has a turbo reason set, the user's choice otherwise. The
+    //  user's choice is never overwritten, so it applies again when the load
+    //  ends.
+    SpeedMode    GetEffectiveSpeedMode () const noexcept;
+    void         SetTurboReason        (TurboReason reason) noexcept { m_turboReason.store (reason, std::memory_order_release); }
+    TurboReason  GetTurboReason        () const noexcept             { return m_turboReason.load (std::memory_order_acquire); }
+
+    //  The turbo reason for the status bar. It remains set through the pauses
+    //  between a load's reads.
+    void         SetShownTurboReason   (TurboReason reason) noexcept { m_shownTurboReason.store (reason, std::memory_order_release); }
+    TurboReason  GetShownTurboReason   () const noexcept             { return m_shownTurboReason.load (std::memory_order_acquire); }
+
+    //  Why the //c Plus's accelerator is running at the machine's clock, for the
+    //  status bar.
+    void            SetSlowdownReason (SlowdownReason reason) noexcept { m_slowdownReason.store (reason, std::memory_order_release); }
+    SlowdownReason  GetSlowdownReason () const noexcept                { return m_slowdownReason.load (std::memory_order_acquire); }
 
     //  Frames paced at the video rate whatever the speed, as a rewind draws
     //  them.
@@ -165,13 +176,15 @@ private:
 
     std::thread                   m_thread;
 
-    std::atomic<bool>       m_running         { true };
-    std::atomic<bool>       m_paused          { false };
-    std::atomic<bool>       m_isParked        { true };   // written under m_pauseMutex
-    std::atomic<SpeedMode>  m_speedMode       { SpeedMode::Authentic };
-    std::atomic<SpeedMode>  m_userSpeed       { SpeedMode::Authentic };   // the last speed the user chose
-    std::atomic<bool>       m_maximumOverride { false };
-    std::atomic<bool>       m_isPaceForced    { false };
+    std::atomic<bool>            m_running          { true };
+    std::atomic<bool>            m_paused           { false };
+    std::atomic<bool>            m_isParked         { true };   // written under m_pauseMutex
+    std::atomic<SpeedMode>       m_speedMode        { SpeedMode::Authentic };
+    std::atomic<SpeedMode>       m_userSpeed        { SpeedMode::Authentic };   // the last speed the user chose
+    std::atomic<TurboReason>     m_turboReason      { TurboReason::None };
+    std::atomic<TurboReason>     m_shownTurboReason { TurboReason::None };
+    std::atomic<SlowdownReason>  m_slowdownReason   { SlowdownReason::None };
+    std::atomic<bool>            m_isPaceForced     { false };
 
     std::mutex                    m_pauseMutex;
     std::condition_variable       m_pauseCV;
@@ -191,5 +204,6 @@ private:
     CommandFn      m_onCommand;
     FrameFn        m_onFrame;
     ServiceFn      m_onService;
+    bool           m_isServiceDue = false;   // CPU thread: a frame stopped, so the next wait is skipped
     ThreadExitFn   m_onThreadExit;
 };

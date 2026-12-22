@@ -122,6 +122,38 @@ public:
     }
 
 
+    TEST_METHOD (RebootRemountsTheDisksAndRebootsWithoutAPowerCycle)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_MACHINE_REBOOT, "", target);
+
+        Assert::AreEqual ((size_t) 2, target.calls.size(), L"a reboot is a remount and a reboot, nothing else");
+        Assert::AreEqual (std::string ("RemountDisks"), target.calls[0]);
+        Assert::AreEqual (std::string ("Reboot"),       target.calls[1]);
+    }
+
+
+    TEST_METHOD (AResetPowerCycleOrMachineSwitchCancelsAnInstall)
+    {
+        Notebook  target;
+
+        //  Each one ends the SiderWare installer before its closing text
+        //  appears, so the install's speed is cleared here.
+        Dispatch (IDM_MACHINE_RESET, "", target);
+        Assert::AreEqual (1, target.installCancels);
+
+        Dispatch (IDM_MACHINE_POWERCYCLE, "", target);
+        Assert::AreEqual (2, target.installCancels);
+
+        Dispatch (IDM_FILE_OPEN, "Apple2eEnhanced", target);
+        Assert::AreEqual (3, target.installCancels);
+
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "6", target);
+        Assert::AreEqual (3, target.installCancels);
+    }
+
+
     TEST_METHOD (AResetCarriesTheAppleKeysThatWereDownWhenItWasAskedFor)
     {
         Notebook  target;
@@ -272,10 +304,10 @@ public:
     }
 
 
-    //  ONCE A HARD DISK'S NEW IMAGE IS ATTACHED, the machine restarts, as a
-    //  power cycle restarts it. When the image doesn't attach, the machine
-    //  runs on.
-    TEST_METHOD (HardDiskAttachRestartsTheMachine)
+    //  ONCE A HARD DISK'S NEW IMAGE IS ATTACHED, the machine reboots, as
+    //  Reboot does: a media change is not a power cycle. When the image
+    //  doesn't attach, the machine runs on.
+    TEST_METHOD (HardDiskAttachRebootsTheMachine)
     {
         Notebook  attached;
         Notebook  failed;
@@ -286,14 +318,43 @@ public:
 
         Assert::AreEqual ((size_t) 3, attached.calls.size());
         Assert::AreEqual (std::string ("AttachHardDisk 7 2 C:\\My Disks\\big disk.hdv"), attached.calls[0]);
-        Assert::AreEqual (std::string ("PowerCycle"),   attached.calls[1]);
-        Assert::AreEqual (std::string ("RemountDisks"), attached.calls[2]);
+        Assert::AreEqual (std::string ("RemountDisks"), attached.calls[1]);
+        Assert::AreEqual (std::string ("Reboot"),       attached.calls[2]);
 
         failed.attachResult = HRESULT_FROM_WIN32 (ERROR_FILE_NOT_FOUND);
         Dispatch (IDM_HARDDISK_ATTACH, "7 2 C:\\gone.hdv", failed);
         Dispatch (IDM_HARDDISK_ATTACH, "junk", failed);
 
-        Assert::AreEqual ((size_t) 1, failed.calls.size(), L"no restart, and garbage is dropped");
+        Assert::AreEqual ((size_t) 1, failed.calls.size(), L"no reboot, and garbage is dropped");
+    }
+
+
+    TEST_METHOD (AHardDiskSaveAsSavesWithoutARebootAndDropsGarbage)
+    {
+        Notebook  target;
+
+        Dispatch (IDM_HARDDISK_SAVE_AS, "7 0 C:\\My Disks\\saved disk.po", target);
+        Dispatch (IDM_HARDDISK_SAVE_AS, "junk", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size(), L"no reboot, and garbage is dropped");
+        Assert::AreEqual (std::string ("SaveHardDiskAs 7 0 C:\\My Disks\\saved disk.po"), target.calls[0]);
+    }
+
+
+    //  A START FROM A SLOT ONCE goes to the machine with its slot; a slot
+    //  outside 1 to 7, or garbage, is dropped.
+    TEST_METHOD (StartFromSlotOnce_GoesToTheMachine)
+    {
+        Notebook  target;
+
+
+
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "6", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "9", target);
+        Dispatch (IDM_START_FROM_SLOT_ONCE, "junk", target);
+
+        Assert::AreEqual ((size_t) 1, target.calls.size());
+        Assert::AreEqual (std::string ("StartFromSlotOnce 6"), target.calls[0]);
     }
 
 
@@ -491,6 +552,7 @@ private:
     public:
 
         std::vector<std::string>  calls;
+        int                       installCancels = 0;
 
         HRESULT  SwitchMachine (const std::wstring & name) override
         {
@@ -508,7 +570,11 @@ private:
             }
         }
 
+        void     HoldEscapeThroughReset() override { calls.push_back ("HoldEscape"); }
         void     PowerCycle() override      { calls.push_back ("PowerCycle"); }
+        void     Reboot() override          { calls.push_back ("Reboot"); }
+        void     CancelInstall() override   { installCancels++; }
+        void     StartFromSlotOnce (int slot) override { calls.push_back (std::format ("StartFromSlotOnce {}", slot)); }
         void     StepInstruction() override { calls.push_back ("StepInstruction"); }
         void     SaveTrace() override       { calls.push_back ("SaveTrace"); }
 
@@ -555,6 +621,11 @@ private:
             return S_OK;
         }
 
+        void  SetDiskRealSpeed (FloppyMedium medium, int slot, int drive, bool isRealSpeed) override
+        {
+            calls.push_back (std::format ("SetDiskRealSpeed {} {} {} {}", (int) medium, slot, drive, isRealSpeed));
+        }
+
         void     ResolvePendingChange (int slot, int drive, int action, const std::string & savePath) override
         {
             calls.push_back (std::format ("ResolvePendingChange {} {} {} {}", slot, drive, action, savePath));
@@ -576,6 +647,12 @@ private:
         {
             calls.push_back (std::format ("AttachHardDisk {} {} {}", slot, drive, path));
             return attachResult;
+        }
+
+        HRESULT  SaveHardDiskAs (int slot, int drive, const std::string & path) override
+        {
+            calls.push_back (std::format ("SaveHardDiskAs {} {} {}", slot, drive, path));
+            return S_OK;
         }
 
         void     SetDriveAudioEnabled (bool enabled) override

@@ -572,6 +572,82 @@ void ShellDebugger::SetDebuggerTraceTop (std::optional<uint64_t> first)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  StartDebuggerTraceFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::StartDebuggerTraceFind (const TraceFindRequest & request)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [request] (IDebugCommandTarget & target) { target.StartDebugTraceFind (request); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelDebuggerTraceFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::CancelDebuggerTraceFind()
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [] (IDebugCommandTarget & target) { target.CancelDebugTraceFind(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  StartDebugTraceFind
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::StartDebugTraceFind (const TraceFindRequest & request)
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceFinder().Start (m_debugController->GetSession(), request);
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CancelDebugTraceFind
+//
+//  CPU thread.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::CancelDebugTraceFind()
+{
+    if (m_debugController == nullptr)
+    {
+        return;
+    }
+
+    m_debugController->GetTraceFinder().Cancel (m_debugController->GetTarget());
+    m_viewModel.MarkDirty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SendDebuggerEventLogRequest
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -656,6 +732,21 @@ void ShellDebugger::SetDebuggerSoundMuted (int channel, bool isMuted)
 void ShellDebugger::SetDebuggerBasicShown (bool isVisible)
 {
     m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [isVisible] (IDebugCommandTarget & target) { target.SetDebugBasicShown (isVisible); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SetDebuggerCFrame
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::SetDebuggerCFrame (size_t frame)
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [frame] (IDebugCommandTarget & target) { target.SetDebugCFrame (frame); });
 }
 
 
@@ -750,6 +841,36 @@ void ShellDebugger::GoToDebuggerMemory (int window, const std::string & text)
 void ShellDebugger::SelectDebuggerCode (int view, Word address)
 {
     m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [view, address] (IDebugCommandTarget & target) { target.SelectDebugCode (view, address); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WakeUiThread
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::WakeUiThread()
+{
+    PostMessageW (m_host.GetMainWindow(), WM_NULL, 0, 0);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RequestDebuggerFindText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ShellDebugger::RequestDebuggerFindText()
+{
+    m_cpuManager.PostCommand (IDM_DEBUG_VIEW, [] (IDebugCommandTarget & target) { target.RequestDebugFindText(); });
 }
 
 
@@ -1196,6 +1317,8 @@ void ShellDebugger::NotifyDebugReset (bool isPowerCycle)
         m_debugSession->OnReset (isPowerCycle);
     }
 
+    m_history.GetLiveCalls().OnReset (isPowerCycle);
+
     //  Ctrl-Open-Apple-Reset boots the disk in drive 1 as a power cycle
     //  does: the firmware reads Open Apple after the reset and cold starts.
     if (isPowerCycle || (keyboard != nullptr && keyboard->IsOpenAppleDown()))
@@ -1472,13 +1595,6 @@ void ShellDebugger::ServiceDebugger()
         m_history.ServiceCalls();
         ServiceEventLogs();
 
-        //  A code view's find text is made once a pause has gone without a
-        //  step for a moment; the views are built again then to make it.
-        if (!m_viewModel.IsDirty() && m_viewModel.GetState().GetCodeViews().IsFindTextDue (GetTickCount64()))
-        {
-            m_viewModel.MarkDirty();
-        }
-
         m_view.Publish();
     }
 
@@ -1502,7 +1618,22 @@ void ShellDebugger::ServiceDebugger()
 
 void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controller)
 {
+    CallRecord        liveRecord;
+    CallRecordCopies  liveCopies;
+
+
+
     m_debugController = std::move (controller);
+
+    //  The calls from before the debugger opened, and their copies at
+    //  keyframes, become the debugger's, so its call stack starts with them.
+    m_history.GetLiveCalls().Stop();
+
+    if (m_history.GetLiveCalls().TryTake (liveRecord, liveCopies) && m_debugController->GetSession().GetCallRecords().IsRecording())
+    {
+        m_debugController->GetSession().GetCallRecords().Adopt (liveRecord);
+        m_debugController->GetCallHistory().AdoptCopies (std::move (liveCopies));
+    }
 
     SetDebugRunDriver  (&m_debugController->GetRunDriver());
     SetDebugSession    (&m_debugController->GetSession());
@@ -1513,7 +1644,13 @@ void ShellDebugger::AttachDebugger (std::unique_ptr<DebuggerController> controll
     //  The trace's older instructions are history's, rebuilt at once while
     //  the machine is stopped and in the background while it runs.
     m_eventLogs.GetTraceHistory().SetIsStopped ([this] { return m_cpuManager.IsPaused(); });
+    m_eventLogs.GetTraceHistory().SetWindowLength ((size_t) m_settings.traceWindowEntries);
+    m_debugController->GetTarget().GetTrace().SetWindowLength ((size_t) m_settings.traceWindowEntries);
     m_eventLogs.GetProfileHistory().SetIsStopped ([this] { return m_cpuManager.IsPaused(); });
+
+    //  A HISTORY FIND from the console has no time limit and runs on the CPU
+    //  thread, so closing the window or stopping the CPU thread ends it.
+    m_viewModel.GetState().GetCommands().GetFindProgress().SetStopTest ([this] { return !m_view.IsWindowShown() || !m_cpuManager.IsRunning(); });
     m_debugController->GetHandlers().GetExecution().SetHistoryProfiler ([this] (uint64_t fromCycle, std::optional<uint64_t> toCycle, std::string & error)
     {
         return m_eventLogs.GetProfileHistory().Build (fromCycle, error, toCycle);
@@ -1681,6 +1818,13 @@ void ShellDebugger::ServiceEventLogs()
         {
             m_viewModel.MarkDirty();
         }
+    }
+
+    //  A find in the trace pane over history; each change of where it is
+    //  goes out in the next snapshot.
+    if (m_debugController != nullptr && m_debugController->GetTraceFinder().Pump (m_debugController->GetTarget()))
+    {
+        m_viewModel.MarkDirty();
     }
 
     if (m_eventLogs.TakeDeltas (deltas))

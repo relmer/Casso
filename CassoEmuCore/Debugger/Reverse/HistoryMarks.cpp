@@ -121,15 +121,15 @@ uint64_t HistoryMarks::EstimateCycle (
 ////////////////////////////////////////////////////////////////////////////////
 
 bool HistoryMarks::Update (
-    const KeyframeStore        & keyframes,
-    const InputJournal         & journal,
-    uint64_t                     endPosition,
-    uint64_t                     endCycle,
-    std::vector<HistoryMark>   & outMarks)
+    const KeyframeStore               & keyframes,
+    const InputJournal                & journal,
+    uint64_t                            endPosition,
+    uint64_t                            endCycle,
+    std::vector<HistoryTimelineMark>  & outMarks)
 {
-    HistoryMark  mark;
-    bool         isChanged = false;
-    size_t       i         = 0;
+    HistoryTimelineMark  mark;
+    bool                 isChanged = false;
+    size_t               i         = 0;
 
 
 
@@ -176,7 +176,7 @@ bool HistoryMarks::Update (
 
     AddForks (outMarks);
 
-    std::stable_sort (outMarks.begin(), outMarks.end(), [] (const HistoryMark & a, const HistoryMark & b) { return a.position < b.position; });
+    std::stable_sort (outMarks.begin(), outMarks.end(), [] (const HistoryTimelineMark & a, const HistoryTimelineMark & b) { return a.position < b.position; });
 
     return true;
 }
@@ -380,15 +380,15 @@ bool HistoryMarks::HaveBranchesMoved (const KeyframeStore & keyframes)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HistoryMarks::AddForks (std::vector<HistoryMark> & outMarks) const
+void HistoryMarks::AddForks (std::vector<HistoryTimelineMark> & outMarks) const
 {
-    HistoryMark  mark;
+    HistoryTimelineMark  mark;
 
 
 
     for (const KeyframeBranch & branch : m_branches)
     {
-        auto  same = std::find_if (outMarks.begin(), outMarks.end(), [&branch] (const HistoryMark & each) { return each.kind == HistoryMarkKind::Fork && each.position == branch.forkPosition; });
+        auto  same = std::find_if (outMarks.begin(), outMarks.end(), [&branch] (const HistoryTimelineMark & each) { return each.kind == HistoryMarkKind::Fork && each.position == branch.forkPosition; });
 
 
 

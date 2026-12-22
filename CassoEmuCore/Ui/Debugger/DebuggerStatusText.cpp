@@ -45,6 +45,21 @@ std::wstring DebuggerStatusText::GetZoomText (float zoom)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebuggerStatusText::GetCursorText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetCursorText (std::optional<std::pair<int, int>> cursor)
+{
+    return cursor.has_value() ? std::format (L"Ln {}, Col {}", cursor->first, cursor->second) : std::wstring();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebuggerStatusText::GetZoomResetTip
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -162,7 +177,7 @@ std::wstring DebuggerStatusText::GetHistoryText (
             return std::format (L"History buffer remaining {}%", left);
         }
 
-        return std::format (L"History since {}, buffer remaining {}%", clock, left);
+        return std::format (L"Wayback Machine starts at {}, buffer remaining {}%", clock, left);
     }
 
     emulated = FormatTime (status.beginCycle, locale);
@@ -238,7 +253,7 @@ std::vector<std::wstring> DebuggerStatusText::GetHistoryFitTexts (LPCWSTR locale
         clock      = FormatClock (time, locale);
 
         texts.push_back (std::format (L"History begins at {} (Power + {}, cycle {})", clock, emulated, cycle));
-        texts.push_back (std::format (L"History since {}, buffer remaining 100%", clock));
+        texts.push_back (std::format (L"Wayback Machine starts at {}, buffer remaining 100%", clock));
     }
 
     texts.push_back (L"History off");
@@ -308,6 +323,49 @@ std::wstring DebuggerStatusText::GetReplayText (const ReplayProgress & progress,
     }
 
     return TextEncoding::NarrowToWide (runNotice);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetReplayText (with the stop)
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetReplayText (const ReplayProgress & progress, const std::string & runNotice, const std::wstring & stopText)
+{
+    std::wstring  text = GetReplayText (progress, runNotice);
+
+
+
+    return (text.empty() && !progress.isReplaying) ? stopText : text;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerStatusText::GetStopText
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerStatusText::GetStopText (StopReason reason, const std::string & describe)
+{
+    bool  isQuiet = reason == StopReason::Step || reason == StopReason::BasicStep || reason == StopReason::RunTo || reason == StopReason::Budget;
+
+
+
+    if (isQuiet || describe.empty())
+    {
+        return std::wstring();
+    }
+
+    return L"Stopped: " + TextEncoding::NarrowToWide (describe);
 }
 
 

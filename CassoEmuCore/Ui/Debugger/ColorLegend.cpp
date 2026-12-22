@@ -39,8 +39,6 @@ const std::vector<ColorLegend::Entry> & ColorLegend::GetEntries()
         { Pane::Source,         Meaning::Result,            Swatch::Text    },
         { Pane::Registers,      Meaning::Changed,           Swatch::Text    },
         { Pane::Watch,          Meaning::Changed,           Swatch::Text    },
-        { Pane::Watch,          Meaning::PreviousAutoWatch, Swatch::Italic  },
-        { Pane::Watch,          Meaning::PreviousStatement, Swatch::Italic  },
         { Pane::Watch,          Meaning::DisabledWatch,     Swatch::Text    },
         { Pane::Stack,          Meaning::Changed,           Swatch::Text    },
         { Pane::CallStack,      Meaning::UnverifiedFrame,   Swatch::Text    },
@@ -175,10 +173,48 @@ const wchar_t * ColorLegend::GetPaneTitle (Pane pane)
     case Pane::DiskHead:    return L"Disk head";
     case Pane::Breakpoints: return L"Breakpoints";
     case Pane::StatusBar:   return L"Status bar";
+    case Pane::SoftStack:   return L"Soft stack";
+    case Pane::SoftRegisters: return L"Imaginary registers";
     case Pane::Count:       break;
     }
 
     return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ColorLegend::GetPaneNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * ColorLegend::GetPaneNote (Pane pane)
+{
+    const wchar_t  * note = nullptr;
+
+
+
+    switch (pane)
+    {
+    case Pane::SoftStack:
+        note = L"llvm-mos puts a function's locals on the soft stack only when the function can be reentered, such as a recursive "
+               L"function. Other functions' locals have fixed addresses, so they have no frame here.";
+        break;
+
+    case Pane::SoftRegisters:
+        note = L"llvm-mos treats bytes in zero page as extra registers, because the 6502 has only A, X, and Y. RC0 to RC31 are "
+               L"single bytes, and RS0 to RS15 each pair two of them for a 16-bit pointer. Functions pass arguments and return "
+               L"values in them, and RS0 is the soft stack pointer.";
+        break;
+
+    default:
+        break;
+    }
+
+    return note;
 }
 
 
@@ -235,8 +271,6 @@ const wchar_t * ColorLegend::GetText (Meaning meaning)
     case Meaning::Changed:            return L"Changed since the last stop";
     case Meaning::Annotation:         return L"What this instruction reads";
     case Meaning::Result:             return L"Result: what this instruction leaves behind";
-    case Meaning::PreviousAutoWatch:  return L"Touched by the previous instruction";
-    case Meaning::PreviousStatement:  return L"Used by the BASIC statement just run";
     case Meaning::DisabledWatch:      return L"Disabled watch";
     case Meaning::UnverifiedFrame:    return L"Unverified frame: it may no longer be a live call";
     case Meaning::LastReturn:         return L"Last return: the call has returned and left the stack";
@@ -323,8 +357,6 @@ uint32_t ColorLegend::GetArgb (Meaning meaning, const Palette & palette)
     case Meaning::Changed:            return palette.text.changed;
     case Meaning::Annotation:         return palette.text.annotation;
     case Meaning::Result:             return palette.text.result;
-    case Meaning::PreviousAutoWatch:  return palette.muted;
-    case Meaning::PreviousStatement:  return palette.muted;
     case Meaning::DisabledWatch:      return palette.muted;
     case Meaning::UnverifiedFrame:    return palette.muted;
     case Meaning::LastReturn:         return palette.muted;

@@ -129,10 +129,10 @@
 //  byte-identical DRAM at every PowerCycle, which is the first thing needed
 //  to chase a flaky illegal-opcode fault.
 //
-//  VideoTiming is owned at the SHELL level rather than per machine so all
-//  three machine kinds share one 17,030-cycle frame counter behind $C019
-//  (RDVBLBAR); a per-machine copy would restart the beam on every switch
-//  (FR-033 / T055).
+//  The machine host creates its VideoTiming, and the shell has one host
+//  for every machine switch, so all three machine kinds share one
+//  17,030-cycle frame counter behind $C019 (RDVBLBAR) and a switch doesn't
+//  restart the beam (FR-033 / T055).
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -175,11 +175,6 @@ EmulatorShell::EmulatorShell() :
     m_history      = &m_debugger->GetHistory();
     m_inputHost    = std::make_unique<InputHost> (*this);
     m_input        = std::make_unique<ShellInput> (*m_inputHost, m_machine, *m_debugger);
-
-    // / FR-033 / T055. //e video timing model — owned at the
-    // shell level so all three machine kinds (][/][+/]e) share the same
-    // 17,030-cycle frame counter for $C019 (RDVBLBAR) reads.
-    m_machine.SetVideoTiming (make_unique<VideoTiming>());
 
     // A pause stops the machine on the instruction boundary after it is asked
     // for, rather than at the end of the frame the CPU thread is running.
@@ -683,6 +678,55 @@ bool EmulatorShell::AreDrivesOnStrip() const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  EmulatorShell::TryGetHoverPoint
+//
+//  Hover reveals poll the cursor, which moves over every window on the
+//  screen. A pointer over Casso while another program is active, or over a
+//  window in front of Casso, doesn't count. A popup Casso owns, such as a
+//  menu, counts as Casso.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool EmulatorShell::TryGetHoverPoint (POINT & outPt) const
+{
+    HRESULT  hr            = S_OK;
+    HWND     foreground    = nullptr;
+    HWND     underPointer  = nullptr;
+    POINT    screenPt      = {};
+    bool     hasCursor     = false;
+    bool     isActive      = false;
+    bool     isUncovered   = false;
+    bool     isConverted   = false;
+
+
+
+    CBR (m_hwnd != nullptr);
+
+    foreground = GetForegroundWindow();
+    isActive   = foreground != nullptr && GetAncestor (foreground, GA_ROOTOWNER) == m_hwnd;
+    CBR (isActive);
+
+    hasCursor = DxuiInputState::GetCursorPos (&screenPt) != FALSE;
+    CBR (hasCursor);
+
+    underPointer = WindowFromPoint (screenPt);
+    isUncovered  = underPointer != nullptr && GetAncestor (underPointer, GA_ROOTOWNER) == m_hwnd;
+    CBR (isUncovered);
+
+    outPt       = screenPt;
+    isConverted = ScreenToClient (m_hwnd, &outPt) != FALSE;
+    CBR (isConverted);
+
+Error:
+    return SUCCEEDED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LayoutDriveRowForTest
 //
 //  The flat drive band's row, for the band layout tests: lays the row out in
@@ -962,6 +1006,11 @@ void EmulatorShell::InitAssetPathsAndStores()
 
     m_disks->Initialize (*m_settings->GetConfigStore(), m_settings->GetFileSystem(), m_imageWatchDisabled);
 
+    m_machine.GetStorage().SetHardDiskReturnListener ([this] (int slot, int drive, const std::string & path, HRESULT hr)
+    {
+        m_disks->OnHardDiskReturned (slot, drive, path, hr);
+    });
+
     m_audio->AttachTape (&m_machine.GetTape().GetDeck(),
                          [this] () { return m_machine.GetCpu() != nullptr ? *m_machine.GetCpu()->GetBusCyclePtr() : 0; });
 
@@ -1035,6 +1084,7 @@ void EmulatorShell::PrimeChromeThemeEarly()
     }
 
 Error:
+    m_disks->SeedRealSpeedDisks (m_settings->GetPrefs().realSpeedDisks);
     m_scene->ApplyChromeThemeByName (m_settings->GetPrefs().activeTheme);
     return;
 }
@@ -1113,6 +1163,8 @@ HRESULT EmulatorShell::BuildMachineDevices (const MachineConfig & config)
     }
 
     QueueUthernetNotices();
+
+    m_disks->ApplyStartupRealSpeed();
 
 Error:
     return hr;
@@ -1243,6 +1295,9 @@ HRESULT EmulatorShell::InitializeUiShell()
 
     hr = m_uiShell.Initialize (&m_renderer->GetD3D());
     CHR (hr);
+
+    //  Chrome text is measured in the face the window draws it in.
+    m_uiShell.GetTextRenderer().SetTypographyWindow (m_hwnd);
 
     hr = WireUiShellChromeAndThemes();
     CHR (hr);
@@ -1633,4 +1688,19 @@ void EmulatorShell::SetPrngSeed (uint64_t seed)
 void EmulatorShell::PowerCycle()
 {
     m_machineManager->PowerCycle();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Reboot
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void EmulatorShell::Reboot()
+{
+    m_machineManager->Reboot();
 }

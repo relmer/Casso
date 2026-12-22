@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 
@@ -21,7 +22,7 @@ class MemoryBus;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class AppleSpeaker : public MemoryDevice, public IMachineState
+class AppleSpeaker : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     AppleSpeaker ();
@@ -70,6 +71,11 @@ public:
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('S', 'P', 'K', 'R');
     static constexpr uint16_t  kStateVersion = 1;
+
+    //  IDiagnosticsProvider: where the cone is, and whether the host muted it.
+    std::string  GetDiagnosticsId    () const override { return "speaker"; }
+    std::string  GetDiagnosticsTitle () const override { return "Speaker"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     float               m_speakerState      = -0.25f;

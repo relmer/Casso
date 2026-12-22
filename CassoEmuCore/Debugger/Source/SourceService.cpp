@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Debugger/Source/SourceService.h"
+#include "Md5.h"
 #include "Sha1.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/Source/SourcePathList.h"
@@ -127,7 +128,8 @@ bool SourceService::TryFolder (const DebugSourceFile & record, const std::wstrin
     std::vector<FileSystemEntry>  entries;
     std::wstring                  path;
     std::string                   text;
-    HRESULT                       hr     = m_files.EnumerateEntries (folder, entries);
+    bool                          isHashed = !record.sha1.empty() || !record.md5.empty();
+    HRESULT                       hr       = m_files.EnumerateEntries (folder, entries);
 
 
 
@@ -149,7 +151,7 @@ bool SourceService::TryFolder (const DebugSourceFile & record, const std::wstrin
         //  decides: it is taken over the text with its line endings made
         //  alike, so a file checked out with CRLF matches a record written
         //  from LF text, whose size differs.
-        if (record.sha1.empty() && entry.sizeBytes != record.size)
+        if (!isHashed && entry.sizeBytes != record.size)
         {
             nameOnly = nameOnly.empty() ? path : nameOnly;
             continue;
@@ -162,9 +164,9 @@ bool SourceService::TryFolder (const DebugSourceFile & record, const std::wstrin
             continue;
         }
 
-        if (record.sha1.empty() || Sha1::ComputeTextHex (text) == record.sha1)
+        if (!isHashed || IsHashOf (record, text))
         {
-            result.match = record.sha1.empty() ? SourceMatch::Unverified : SourceMatch::Exact;
+            result.match = isHashed ? SourceMatch::Exact : SourceMatch::Unverified;
             result.path  = path;
             result.text  = std::move (text);
             return true;
@@ -193,7 +195,6 @@ SourceLookup SourceService::MatchDropped (const std::vector<DebugSourceFile> & f
                                           const std::string & programKey, int & recordIndex)
 {
     SourceLookup  result;
-    std::string   hash;
     std::wstring  fileName = GetFileName (droppedPath);
     HRESULT       hr       = m_files.ReadAllText (droppedPath, result.text);
 
@@ -208,11 +209,10 @@ SourceLookup SourceService::MatchDropped (const std::vector<DebugSourceFile> & f
     }
 
     result.path = droppedPath;
-    hash        = Sha1::ComputeTextHex (result.text);
 
     for (size_t i = 0; i < files.size() && recordIndex < 0; i++)
     {
-        if (!files[i].sha1.empty() && files[i].sha1 == hash)
+        if (IsHashOf (files[i], result.text))
         {
             recordIndex  = (int) i;
             result.match = SourceMatch::Exact;
@@ -226,7 +226,7 @@ SourceLookup SourceService::MatchDropped (const std::vector<DebugSourceFile> & f
         if (_wcsicmp (recorded.c_str(), fileName.c_str()) == 0)
         {
             recordIndex  = (int) i;
-            result.match = files[i].sha1.empty() ? SourceMatch::Unverified : SourceMatch::Mismatch;
+            result.match = (files[i].sha1.empty() && files[i].md5.empty()) ? SourceMatch::Unverified : SourceMatch::Mismatch;
         }
     }
 
@@ -353,3 +353,32 @@ std::wstring SourceService::Combine (const std::wstring & folder, const std::wst
 
     return (!joined.empty() && (joined[0] == L'\\' || joined[0] == L'/')) ? L"\\" + result : result;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SourceService::IsHashOf
+//
+//  True when the record has a hash and the text matches it. A record has the
+//  SHA-1 of a Merlin or cc65 debug file, or the MD5 of a DWARF line table.
+//  Both are taken over the text with its line endings made alike.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool SourceService::IsHashOf (const DebugSourceFile & record, const std::string & text)
+{
+    if (!record.sha1.empty())
+    {
+        return Sha1::ComputeTextHex (text) == record.sha1;
+    }
+
+    return !record.md5.empty() && Md5::ComputeTextHex (text) == record.md5;
+}
+
+
+
+
+

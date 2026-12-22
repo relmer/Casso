@@ -22,6 +22,7 @@ enum class ShellKeyOwner
     Guest,
     PaddleExit,     // Esc, which returns the pointer mapping to Off
     Rewind,         // F2, which runs the machine backward while it is down
+    ContextMenu,    // an open right-click menu
     Toolbar,        // an open picker, or a flyout opened by keyboard
     Chrome          // the keyboard-focus ring, or an open menu
 };
@@ -65,13 +66,14 @@ public:
     struct State
     {
         InputMappingMode  pointerMode         = InputMappingMode::Off;
+        bool              isContextMenuOpen   = false;
         bool              toolbarOwnsKeyboard = false;
         bool              isChromeFocused     = false;
         bool              isMenuOpen          = false;
     };
 
-    //  Precedence runs paddle, then toolbar, then chrome, matching the order
-    //  the pre-checks run in. It matters: a picker can be open while the
+    //  Precedence runs paddle, then context menu, then toolbar, then chrome,
+    //  matching the order the pre-checks run in. It matters: a picker can be open while the
     //  focus ring is also active, and the picker is the one that owns the key.
     static ShellKeyOwner  GetKeyOwner (const State & state, WPARAM vk);
 

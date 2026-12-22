@@ -2,8 +2,10 @@
 
 #include "CassoLink/Audio/DualCassetteByteStream.h"
 #include "CassoLink/Audio/WasapiCassetteAudio.h"
+#include "Seams/UdpServerByteStream.h"
 #include "Seams/Win32ByteStreamFactory.h"
 #include "Seams/Win32ComPort.h"
+#include "Seams/Win32HostNetwork.h"
 #include "Seams/Win32TcpStream.h"
 #include "Seams/Win32UdpStream.h"
 
@@ -175,6 +177,36 @@ HRESULT Win32ByteStreamFactory::OpenUdp (const std::string & host, uint16_t port
 
 
     hr = stream->Open (host, port);
+    CHR (hr);
+
+    outStream = std::move (stream);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Win32ByteStreamFactory::OpenUdpServer
+//
+//  The stream has the network, so Winsock stays started until the socket
+//  is closed.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Win32ByteStreamFactory::OpenUdpServer (uint16_t port, std::unique_ptr<IByteStream> & outStream)
+{
+    HRESULT                               hr      = S_OK;
+    std::shared_ptr<Win32HostNetwork>     network = std::make_shared<Win32HostNetwork>();
+    std::unique_ptr<UdpServerByteStream>  stream;
+
+
+
+    hr = UdpServerByteStream::Open (*network, network, port, stream);
     CHR (hr);
 
     outStream = std::move (stream);

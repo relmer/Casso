@@ -520,6 +520,7 @@ HRESULT KeyframeStore::SubmitJob (
                                                              m_arena.GetGroupLength(),
                                                              m_arena.GetCapacity(),
                                                              m_arena.GetGroupDiffs(),
+                                                             m_arena.GetGroupDrift(),
                                                              m_arena.GetGroupWhole());
     bool          isDropped   = false;
     bool          isGrown     = false;

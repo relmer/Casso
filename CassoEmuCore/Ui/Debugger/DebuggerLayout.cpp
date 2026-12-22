@@ -11,14 +11,26 @@
 
 static constexpr DebuggerLayout::DiagnosticsPanel  s_kDiagnosticsPanels[] =
 {
-    { "clock",        L"Clock"        },
-    { "keyboard",     L"Keyboard"     },
-    { "video",        L"Video"        },
-    { "mmu",          L"MMU"          },
-    { "disk",         L"Disk II"      },
-    { "mockingboard", L"Mockingboard" },
-    { "printer",      L"Printer"      },
-    { "cassette",     L"Cassette"     },
+    { "clock",         L"CPU timing"        },
+    { "keyboard",      L"Keyboard"          },
+    { "game",          L"Game port"         },
+    { "mouse",         L"Mouse"             },
+    { "joyport",       L"Sirius Joyport"    },
+    { "video",         L"Video"             },
+    { "mmu",           L"MMU"               },
+    { "language-card", L"Language Card"     },
+    { "no-slot-clock", L"No-Slot Clock"     },
+    { "speaker",       L"Speaker"           },
+    { "disk",          L"Disk II"           },
+    { "hard-disks",    L"Hard disks"        },
+    { "floppy35",      L"3.5-inch drives"   },
+    { "mockingboard",  L"Mockingboard"      },
+    { "serial-port-1", L"Serial port 1"     },
+    { "serial-port-2", L"Serial port 2"     },
+    { "serial-card",   L"Super Serial Card" },
+    { "uthernet",      L"Uthernet II"       },
+    { "printer",       L"Printer"           },
+    { "cassette",      L"Cassette"          },
 };
 
 static constexpr const wchar_t * s_kpszDiagnosticsPrefix = L"diag-";
@@ -144,7 +156,7 @@ bool DebuggerLayout::TryGetDiagnosticsId (const std::wstring & pane, std::string
 std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 {
     std::vector<std::wstring>  ids = { kCode, kSource, kConsole, kRegisters, kBreakpoints, kWatches, kStack, kCallStack, kTrace, kHeatMap, kHeatRanges, kDiskLog, kInputLog,
-                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks };
+                                       kVideoLog, kSoundLog, kSerialLog, kNetworkLog, kBasicProgram, kSymbols, kMachineSymbols, kBookmarks, kStepFilters, kProfiler, kDataBlocks, kAutos, kLocals, kSoftRegisters, kSoftStack };
 
 
 
@@ -184,7 +196,7 @@ std::vector<std::wstring> DebuggerLayout::GetPaneIds()
 DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
 {
     DxuiPaneLayout             layout;
-    std::vector<std::wstring>  ids    = GetPaneIds();
+    std::vector<std::wstring>  ids        = GetPaneIds();
 
 
 
@@ -203,6 +215,27 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
         return MakeDefault();
     }
 
+    AddMissing (layout);
+    return layout;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::AddMissing
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebuggerLayout::AddMissing (DxuiPaneLayout & layout)
+{
+    std::vector<std::wstring>  ids        = GetPaneIds();
+    bool                       addedAutos = false;
+
+
+
     //  A memory window or the heat map the text lacks joins the first memory
     //  window, and the trace and a
     //  device panel the console, as they open by default; the call stack
@@ -210,13 +243,70 @@ DxuiPaneLayout DebuggerLayout::Restore (const std::wstring & text)
     //  right edge.
     for (const std::wstring & pane : ids)
     {
-        if (!layout.Contains (pane))
+        std::wstring  successor;
+
+
+
+        if (layout.Contains (pane))
+        {
+            continue;
+        }
+
+        successor = GetDefaultTabSuccessor (layout, pane);
+
+        if (successor.empty() || !layout.AddBefore (pane, successor))
         {
             layout.Add (pane, GetDefaultTabHost (layout, pane));
         }
+
+        addedAutos = addedAutos || pane == kAutos;
     }
 
-    return layout;
+    //  The Autos tab reads first among its neighbors, and is the one in
+    //  front when a saved layout gets it.
+    if (addedAutos || FixVariableTabOrder (layout))
+    {
+        layout.Activate (kAutos);
+    }
+}
+
+
+
+
+
+////
+//
+//  DebuggerLayout::FixVariableTabOrder
+//
+//  A layout saved before the Autos tab moved ahead of Locals and Watches
+//  restores them as Watches, Locals, Autos. That exact order is put back to
+//  Autos, Locals, Watches; any other order is a user's arrangement and is
+//  left alone. Returns true when the tabs moved.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerLayout::FixVariableTabOrder (DxuiPaneLayout & layout)
+{
+    std::vector<std::wstring>  group   = layout.GetGroup (kAutos);
+    int                        autos   = 0;
+    int                        locals  = 0;
+    int                        watches = 0;
+
+
+
+    autos   = (int) (std::find (group.begin(), group.end(), kAutos)   - group.begin());
+    locals  = (int) (std::find (group.begin(), group.end(), kLocals)  - group.begin());
+    watches = (int) (std::find (group.begin(), group.end(), kWatches) - group.begin());
+
+    if (locals == (int) group.size() || watches == (int) group.size() || !(watches < locals && locals < autos))
+    {
+        return false;
+    }
+
+    layout.TabWithAt (kAutos,   kLocals, watches);
+    layout.TabWithAt (kWatches, kLocals, autos + 1);
+
+    return true;
 }
 
 
@@ -355,6 +445,24 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
         return kStack;
     }
 
+    //  A layout saved before the autos, the locals, the imaginary registers
+    //  and the soft stack had panes gets them as tabs beside the watches, the
+    //  registers and the stack, so the panes already placed keep their sizes.
+    if ((pane == kAutos || pane == kLocals) && layout.Contains (kWatches))
+    {
+        return kWatches;
+    }
+
+    if (pane == kSoftRegisters && layout.Contains (kRegisters))
+    {
+        return kRegisters;
+    }
+
+    if (pane == kSoftStack && layout.Contains (kStack))
+    {
+        return kStack;
+    }
+
     if ((pane == kTrace || pane == kDiskLog || pane == kInputLog || pane == kVideoLog || pane == kSoundLog || pane == kSerialLog || pane == kNetworkLog) && layout.Contains (kConsole))
     {
         return kConsole;
@@ -373,6 +481,35 @@ std::wstring DebuggerLayout::GetDefaultTabHost (const DxuiPaneLayout & layout, c
     if ((pane == kSymbols || pane == kMachineSymbols || pane == kBookmarks || pane == kStepFilters || pane == kDataBlocks) && layout.Contains (kBreakpoints))
     {
         return kBreakpoints;
+    }
+
+    return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerLayout::GetDefaultTabSuccessor
+//
+//  The pane a restored layout puts a missing pane ahead of in its tab group,
+//  or none. The autos, the locals and the watches read in that order whichever
+//  of them the saved layout already has.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring DebuggerLayout::GetDefaultTabSuccessor (const DxuiPaneLayout & layout, const std::wstring & pane)
+{
+    if (pane == kAutos && layout.Contains (kLocals))
+    {
+        return kLocals;
+    }
+
+    if ((pane == kAutos || pane == kLocals) && layout.Contains (kWatches))
+    {
+        return kWatches;
     }
 
     return L"";
@@ -435,7 +572,11 @@ std::optional<int> DebuggerLayout::GetViewMenuRank (const std::wstring & pane)
         { kStepFilters,    95 },
         { kRegisters,     100 },
         { kStack,         101 },
-        { kWatches,       102 },
+        { kAutos,         102 },
+        { kLocals,        103 },
+        { kWatches,       104 },
+        { kSoftRegisters, 105 },
+        { kSoftStack,     106 },
         { kDataBlocks,    120 },
         { kHeatMap,       121 },
         { kHeatRanges,    122 },
@@ -507,16 +648,24 @@ int DebuggerLayout::GetDevicePanelOrder (const std::string & id)
 {
     static const std::pair<const char *, int>  kOrder[] =
     {
-        { "disk",         0 },
-        { "cassette",     0 },
-        { "keyboard",     1 },
-        { "mouse",        1 },
-        { "game",         1 },
-        { "video",        2 },
-        { "mockingboard", 3 },
-        { "serial",       4 },
-        { "printer",      4 },
-        { "uthernet",     5 },
+        { "clock",         0 },
+        { "mmu",           0 },
+        { "language-card", 0 },
+        { "no-slot-clock", 0 },
+        { "disk",          1 },
+        { "hard-disks",    1 },
+        { "floppy35",      1 },
+        { "cassette",      1 },
+        { "keyboard",      2 },
+        { "mouse",         2 },
+        { "game",          2 },
+        { "joyport",       2 },
+        { "video",         3 },
+        { "speaker",       4 },
+        { "mockingboard",  4 },
+        { "serial",        5 },
+        { "printer",       5 },
+        { "uthernet",      5 },
     };
     int  order = 6;
 
@@ -684,103 +833,47 @@ std::set<std::wstring> DebuggerLayout::ParseBasicOpened (const std::string & tex
 //
 //  DebuggerLayout::MakeDefault
 //
-//  Built by the same operations a user would perform, so the default is a
-//  layout like any other and saves and restores the same way.
-//
-//  On the left the disassembly over the console, which has the trace, the
-//  event logs and the device panels as tabs; on the right the registers
-//  beside the stack, then watches, call stack, breakpoints and memory, top to
-//  bottom, with the heat map a tab beside the memory windows.
+//  The owner's arrangement of 2026-12-15, in the text a layout saves as,
+//  with the source documents between the trace and the disassembly and the
+//  heat map's ranges behind the heat map (FR-264):
+//  each split a fraction of its parent, so it fits a monitor of any size or
+//  shape. A pane it lacks joins the place Restore gives a pane missing from
+//  a saved layout.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 DxuiPaneLayout DebuggerLayout::MakeDefault()
 {
-    DxuiPaneLayout  layout  = DxuiPaneLayout::MakeSingle (kCode);
-    std::wstring    memory1 = GetMemoryPaneId (1);
+    static constexpr const wchar_t  * s_kpszTree =
+        L"(split h 0.7479 (split h 0.6150 (split v 0.8001 "
+        L"(tabs 0 \"console\" \"trace\" \"source\" \"source2\" \"source3\" \"source4\" \"source5\" \"source6\" \"source7\" \"source8\" \"code\" \"code2\" \"code3\" \"code4\" \"basicprogram\") "
+        L"(split v 0.5000 (tabs 0 \"disklog\" \"inputlog\" \"videolog\" \"soundlog\" \"seriallog\" \"networklog\" \"profiler\" \"diag-clock\" \"diag-keyboard\" \"diag-video\" \"diag-mmu\" \"diag-disk\" \"diag-printer\" \"diag-cassette\") "
+        L"(split h 0.5000 (tabs 0 \"autos\" \"locals\" \"watches\") "
+        L"(tabs 0 \"breakpoints\" \"softregisters\" \"softstack\" \"callstack\" \"registers\" \"stack\")))) "
+        L"(split v 0.1979 (tabs 0 \"symbols\" \"machinesymbols\" \"bookmarks\" \"stepfilters\" \"datablocks\") "
+        L"(tabs 0 \"memory2\" \"memory3\" \"memory4\"))) "
+        L"(split v 0.2909 (tabs 0 \"memory1\") "
+        L"(tabs 0 \"heatmap\" \"heatranges\")))";
 
 
 
-    layout.Add        (kConsole,     L"");
-    layout.DockToSide (kConsole,     kCode,        DxuiDockSide::Bottom);
-    layout.Add        (kRegisters,   L"");
-    layout.Add        (kWatches,     L"");
-    layout.DockToSide (kWatches,     kRegisters,   DxuiDockSide::Bottom);
-    layout.Add        (kCallStack,   L"");
-    layout.DockToSide (kCallStack,   kWatches,     DxuiDockSide::Bottom);
-    layout.Add        (kBreakpoints, L"");
-    layout.DockToSide (kBreakpoints, kCallStack,   DxuiDockSide::Bottom);
-    layout.Add        (memory1,      L"");
-    layout.DockToSide (memory1,      kBreakpoints, DxuiDockSide::Bottom);
-    layout.Add        (kStack,       L"");
-    layout.DockToSide (kStack,       kRegisters,   DxuiDockSide::Right);
+    DxuiPaneLayout  layout;
 
-    for (int window = 2; window <= DebuggerViewState::kMaxMemoryWindows; window++)
+
+
+    if (!DxuiPaneLayout::TryParse (std::wstring (L"dxui-layout 1\ntree ") + s_kpszTree + L"\n", layout))
     {
-        layout.Add (GetMemoryPaneId (window), memory1);
+        return DxuiPaneLayout::MakeSingle (kCode);
     }
 
-    //  The heat map is a tab beside the memory windows, since a cell clicked
-    //  on it is shown in one, and the ranges it can be focused on beside it.
-    layout.Add (kHeatMap,    memory1);
-    layout.Add (kHeatRanges, memory1);
-
-    for (int view = 1; view < DebuggerViewState::kMaxCodeViews; view++)
-    {
-        layout.Add (GetCodePaneId (view), kCode);
-    }
-
-    layout.Add (kTrace,    kConsole);
-    layout.Add (kDiskLog,  kConsole);
-    layout.Add (kInputLog, kConsole);
-    layout.Add (kVideoLog, kConsole);
-    layout.Add (kSoundLog, kConsole);
-    layout.Add (kSerialLog, kConsole);
-    layout.Add (kNetworkLog, kConsole);
-
-    //  The BASIC program is a tab of the disassembly, the profiler of the
-    //  console, and both symbols panes, the bookmarks, the step filters and
-    //  the data ranges of the breakpoints.
-    layout.Add (kBasicProgram,   kCode);
-    layout.Add (kProfiler,       kConsole);
-    layout.Add (kSymbols,        kBreakpoints);
-    layout.Add (kMachineSymbols, kBreakpoints);
-    layout.Add (kBookmarks,      kBreakpoints);
-    layout.Add (kStepFilters,    kBreakpoints);
-    layout.Add (kDataBlocks,     kBreakpoints);
-
-    for (const DiagnosticsPanel & panel : s_kDiagnosticsPanels)
-    {
-        layout.Add (GetDiagnosticsPaneId (panel.id), kConsole);
-    }
-
-    //  The source documents sit left of the disassembly, and show only
-    //  while a debug file is loaded.
-    layout.Add        (kSource,      L"");
-    layout.DockToSide (kSource,      kCode,        DxuiDockSide::Left);
-
-    for (int slot = 1; slot < SourceDocuments::kMaxDocuments; slot++)
-    {
-        layout.Add (GetSourcePaneId (slot), kSource);
-    }
-
-    layout.Activate (kSource);
-    layout.Activate (kCode);
+    //  A device panel the text lacks joins the console's tabs in front, so
+    //  the console is brought forward again.
+    AddMissing (layout);
     layout.Activate (kConsole);
-    layout.Activate (memory1);
 
-    //  The left column about three fifths of the width, the disassembly two
-    //  fifths of its height, and the right column's rows about equal, the
-    //  registers and the stack sharing the first. A path is the split's
-    //  place in the tree, one digit a level.
-    layout.SetRatio (L"",     0.615f);
-    layout.SetRatio (L"0",    0.41f);
-    layout.SetRatio (L"00",   0.35f);
-    layout.SetRatio (L"1",    0.20f);
-    layout.SetRatio (L"10",   0.50f);
-    layout.SetRatio (L"11",   0.25f);
-    layout.SetRatio (L"111",  0.37f);
-    layout.SetRatio (L"1111", 0.50f);
+    //  The profiler floats over the middle of the window, where it has room
+    //  for its columns; FloatingPanes::GetDefaultRect places it.
+    (void) layout.Float (kProfiler, std::wstring(), RECT {});
 
     return layout;
 }
@@ -789,7 +882,7 @@ DxuiPaneLayout DebuggerLayout::MakeDefault()
 
 
 
-////////////////////////////////////////////////////////////////////////////////
+////
 //
 //  DebuggerLayout::GetCommandBarDock
 //

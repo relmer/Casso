@@ -22,8 +22,16 @@ void TooltipCoordinator::Update (POINT clientPx)
     OperandTipController & operandTips = m_sources.GetOperandTips();
     DxuiTip                tip;
     bool                   isColorTip  = false;
+    POINT                  pointer     = {};
 
 
+
+    if (m_isKeyTip && DxuiInputState::GetCursorPos (&pointer) != FALSE && pointer.x == m_keyTipPointer.x && pointer.y == m_keyTipPointer.y)
+    {
+        return;
+    }
+
+    m_isKeyTip = false;
 
     operandTips.SetColorTip (nullptr);
     tips.SetSuppressed (m_sources.IsAnyMenuOpen());
@@ -76,4 +84,19 @@ bool TooltipCoordinator::TryGetTip (POINT clientPx, DxuiTip & tip, bool & isColo
 
     isColorTip = tip.isColorKey;
     return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  TooltipCoordinator::NoteKeyTip
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void TooltipCoordinator::NoteKeyTip()
+{
+    m_isKeyTip = DxuiInputState::GetCursorPos (&m_keyTipPointer) != FALSE;
 }

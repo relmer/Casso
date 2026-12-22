@@ -53,6 +53,7 @@ public:
 
         IDM_MACHINE_RESET,
         IDM_MACHINE_POWERCYCLE,
+        IDM_MACHINE_REBOOT,
 
 
         IDM_MACHINE_PAUSE,
@@ -98,6 +99,7 @@ public:
         { L"IDM_EDIT_PASTE",                IDM_EDIT_PASTE                },
         { L"IDM_MACHINE_RESET",             IDM_MACHINE_RESET             },
         { L"IDM_MACHINE_POWERCYCLE",        IDM_MACHINE_POWERCYCLE        },
+        { L"IDM_MACHINE_REBOOT",            IDM_MACHINE_REBOOT            },
         { L"IDM_MACHINE_PAUSE",             IDM_MACHINE_PAUSE             },
         { L"IDM_MACHINE_STEP",              IDM_MACHINE_STEP              },
         { L"IDM_MACHINE_SPEED_1X",          IDM_MACHINE_SPEED_1X          },
@@ -291,6 +293,29 @@ public:
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_INSPECT2) == WindowCommandRoute::Disk);
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_THUMBNAIL1) == WindowCommandRoute::Disk);
         Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_DISK_THUMBNAIL2) == WindowCommandRoute::Disk);
+    }
+
+
+    TEST_METHOD (Reboot_Routes_To_The_Machine_Handler)
+    {
+        std::unique_ptr<EmulatorShell>  shell    = std::make_unique<EmulatorShell>();
+        WindowCommandManager            commands (*shell);
+
+
+
+        Assert::IsTrue (WindowCommandManager::GetCommandRoute (IDM_MACHINE_REBOOT) == WindowCommandRoute::Machine);
+        Assert::IsTrue (commands.IsHandled (IDM_MACHINE_REBOOT));
+    }
+
+
+    //  The toolbar button, Ctrl+Shift+B and the debugger's Reboot all send
+    //  IDM_MACHINE_REBOOT. Memory, cards and disks survive a reboot, so it is
+    //  posted as it is, with no warning; only a power cycle warns.
+    TEST_METHOD (Reboot_Is_Posted_Without_The_Power_Cycle_Warning)
+    {
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_REBOOT)     == MachineRestart::Reboot);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_RESET)      == MachineRestart::Reset);
+        Assert::IsTrue (WindowCommandManager::GetMachineRestart (IDM_MACHINE_POWERCYCLE) == MachineRestart::PowerCycle);
     }
 
 

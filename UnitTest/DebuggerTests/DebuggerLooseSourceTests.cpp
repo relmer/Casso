@@ -1,5 +1,7 @@
 #include "Pch.h"
 
+#include "DebuggerTests/ClassicDebuggerLayout.h"
+
 #include "CaptureTests/FakeHostDialogs.h"
 #include "Ui/Chrome/CassoTheme.h"
 #include "Ui/Debugger/DebuggerLayout.h"
@@ -57,7 +59,7 @@ namespace DebuggerLooseSourceTests
 
         IHostDialogs &  GetHostDialogs()         noexcept override { return dialogs; }
         std::string     GetDebuggerKeyScheme()            override { return {}; }
-        std::string     GetDebuggerLayout()               override { return {}; }
+        std::string     GetDebuggerLayout()               override { return ClassicDebuggerLayout::MakeText(); }
         std::string     GetDebuggerOpenViews()            override { return {}; }
 
         //  A debug file's source, by the name in its record.

@@ -5,6 +5,7 @@
 #include "Debugger/DebuggerController.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/DebugSessionView.h"
+#include "Debugger/Reverse/ReverseHost.h"
 #include "EmuTests/FixtureRomSource.h"
 #include "EmuTests/InlineWorkQueue.h"
 #include "InMemoryPipeTransport.h"
@@ -56,6 +57,11 @@ namespace CallHistoryShellTests
     //  queue the test runs, and every command reaches the shell as the CPU
     //  thread hands it one.
     //
+    //  The calls from before the debugger opens are dropped unless
+    //  isLiveKept, so the debugger's record is rebuilt from history, as it is
+    //  when history began mid-run. isRomOnly omits the program, and the ROM
+    //  boots to the Applesoft prompt.
+    //
     ////////////////////////////////////////////////////////////////////////////////
 
     class ShellRig
@@ -76,7 +82,7 @@ namespace CallHistoryShellTests
 
 
 
-        ShellRig()
+        explicit ShellRig (bool isLiveKept = false, bool isRomOnly = false)
         {
             MachineBuildServices                  services;
             MachineBuilder                        builder    (shell->GetMachine(), services);
@@ -91,7 +97,11 @@ namespace CallHistoryShellTests
             AssertSucceeded (hr, L"the shell's machine builds");
 
             shell->GetMachine().PowerCycle();
-            LoadProgram (shell->GetMachine());
+
+            if (!isRomOnly)
+            {
+                LoadProgram (shell->GetMachine());
+            }
 
             shell->GetDebugger().PrepareFramebuffers();
             shell->GetDebugger().GetHistory().GetCallReplayer().SetWorkQueue (&queue);
@@ -99,6 +109,11 @@ namespace CallHistoryShellTests
             Dispatch (IDM_DEBUG_REVERSE_OPTIONS, [=] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (true, kBudgetMb); });
 
             RunTo (kOpenAt);
+
+            if (!isLiveKept)
+            {
+                shell->GetDebugger().GetHistory().GetLiveCalls().Drop();
+            }
 
             controller = std::make_unique<DebuggerController> (shell->GetMachine(), ControllerRig::Paused (shell->GetCpuManager()), transport, files, nullptr, 1);
 
@@ -292,6 +307,36 @@ namespace CallHistoryShellTests
         static constexpr int  kViewWaitMs     = 5000;
         static constexpr int  kBuildPassingMs = (int) DebuggerViewState::kBuildIntervalMs * 3;
 
+        //  Instructions enough for a few keyframes, and for the measurement.
+        static constexpr uint64_t  kKeyframesApart    = 200000;
+        static constexpr uint64_t  kMeasuredPositions = 2000000;
+
+
+
+        static void ReportCopies (ShellRig & rig, const wchar_t * workload)
+        {
+            const CallRecordCopies  & copies    = rig.debugger->GetCallHistory().GetCopies();
+            const ReverseHost       * history   = rig.shell->GetDebugger().GetHistory().GetReverseHost();
+            const KeyframeArena     & arena     = history->GetController().GetKeyframes().GetArena();
+            size_t                    copyCount = copies.GetCount();
+            size_t                    copyBytes = copies.GetUsedByteCount();
+            size_t                    keyCount  = arena.GetCount();
+            size_t                    keyBytes  = arena.GetByteCount();
+            std::wstring              line;
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            line = std::format (L"{}: {} copies, {} bytes ({:.1f} per copy); {} keyframes, {} bytes ({:.0f} per keyframe)",
+                                workload, copyCount, copyBytes, copyCount ? (double) copyBytes / copyCount : 0.0,
+                                keyCount, keyBytes, keyCount ? (double) keyBytes / keyCount : 0.0);
+            Logger::WriteMessage (line.c_str());
+
+            Assert::IsTrue (copyCount > 0,                                             line.c_str());
+            Assert::IsTrue (copyBytes * CallStackHistory::kCopyBudgetParts < keyBytes, line.c_str());
+        }
+
 
 
         //  The debugger opened mid-run: a pass of the CPU thread requests the
@@ -437,6 +482,90 @@ namespace CallHistoryShellTests
             rig.Dispatch (IDM_DEBUG_REVERSE_OPTIONS, [=] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (false, ShellRig::kBudgetMb); });
 
             Assert::IsTrue (rig.shell->GetHistory().GetCaption().empty(), L"with history off, the note is gone");
+        }
+
+
+        //  The calls from power-on before the debugger opened are the
+        //  debugger's at once, with no rebuild, and its copies of the record
+        //  at keyframes go on from them.
+        TEST_METHOD (TheDebuggerTakesTheCallsRecordedBeforeItOpened)
+        {
+            ShellRig  rig (true);
+            size_t    copies = 0;
+
+
+
+            Assert::IsTrue (ShellRig::HasCalls (rig.GetRecord()), L"the calls made before the debugger opened");
+
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            Assert::IsFalse  (rig.debugger->GetCallHistory().IsRebuilding(), L"no rebuild is requested");
+            Assert::AreEqual ((size_t) 0, rig.queue.GetPendingCount(),       L"nothing waits on the worker");
+
+            copies = rig.debugger->GetCallHistory().GetCopies().GetCount();
+            rig.RunTo (ShellRig::kOpenAt + kKeyframesApart);
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            Assert::IsTrue (rig.debugger->GetCallHistory().GetCopies().GetCount() > copies, L"copies are made at the keyframes after");
+        }
+
+
+        //  With the debugger's window closed, its call record goes on while
+        //  history is on, so opening it again doesn't take a rebuild; with
+        //  history off, the record stops.
+        TEST_METHOD (ClosingTheWindowKeepsTheCallRecordWhileHistoryRecords)
+        {
+            ShellRig  rig (true);
+            uint64_t  generation = 0;
+            size_t    copies     = 0;
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            generation = rig.GetGeneration();
+            copies     = rig.debugger->GetCallHistory().GetCopies().GetCount();
+
+            rig.debugger->Close();
+            rig.RunTo (ShellRig::kOpenAt + kKeyframesApart);
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            Assert::IsTrue   (rig.debugger->GetSession().GetCallRecords().IsRecording(), L"the record goes on with the window closed");
+            Assert::AreEqual (generation, rig.GetGeneration(),                           L"without starting again");
+            Assert::IsTrue   (rig.debugger->GetCallHistory().GetCopies().GetCount() > copies, L"and with its copies");
+
+            rig.Dispatch (IDM_DEBUG_REVERSE_OPTIONS, [=] (IDebugCommandTarget & debug) { debug.ApplyReverseOptions (false, ShellRig::kBudgetMb); });
+            rig.shell->GetDebugger().ServiceDebugger();
+
+            Assert::IsFalse (rig.debugger->GetSession().GetCallRecords().IsRecording(), L"with history off, it stops");
+        }
+
+
+        //  The space the copies of the call record take at keyframes, next to
+        //  the keyframes', for the nested calls and for the ROM's Applesoft
+        //  prompt. Reported, and bounded by the copies' share of history's
+        //  budget (CallStackHistory::kCopyBudgetParts).
+        TEST_METHOD (TheCopiesSpaceIsMeasured)
+        {
+            ShellRig  rig (true);
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+            rig.RunTo (ShellRig::kOpenAt + kMeasuredPositions);
+            ReportCopies (rig, L"nested calls");
+        }
+
+
+        TEST_METHOD (TheCopiesSpaceIsMeasuredAtThePrompt)
+        {
+            ShellRig  rig (true, true);
+
+
+
+            rig.shell->GetDebugger().ServiceDebugger();
+            rig.RunTo (ShellRig::kOpenAt + kMeasuredPositions);
+            ReportCopies (rig, L"Applesoft prompt");
         }
 
 

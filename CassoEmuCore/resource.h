@@ -22,6 +22,9 @@
 #define IDM_EDIT_COPY_SCREENSHOT    40006
 #define IDM_EDIT_PASTE              40007
 
+//  Cold-starts the software without a power cycle: memory, the cards and the
+//  inserted disks stay. MachineHost::Reboot contains the steps for each model.
+#define IDM_MACHINE_REBOOT          40009
 #define IDM_MACHINE_RESET           40010
 #define IDM_MACHINE_POWERCYCLE      40011
 #define IDM_MACHINE_PAUSE           40012
@@ -254,6 +257,17 @@
 #define IDM_DISK_INSPECT3           40604
 #define IDM_DISK_THUMBNAIL3         40605
 
+// Set a floppy drive's real speed mark on the CPU thread. Not a menu row.
+// The payload is "medium slot drive 0|1".
+#define IDM_FLOPPY_REALSPEED        40606
+
+// Save a hard disk whose image is in memory to a new file, on the CPU thread.
+// Not a menu row. The payload is "slot drive path".
+#define IDM_HARDDISK_SAVE_AS        40630
+// Start once from a slot, given as the payload, when the machine next stops
+// in slot 6's ROM or at the monitor's prompt, as C600G does.
+#define IDM_START_FROM_SLOT_ONCE    40620
+
 #define IDM_HELP_KEYMAP             40040
 #define IDM_HELP_CHECK_UPDATES      40041
 #define IDM_HELP_ABOUT              40042
@@ -347,6 +361,7 @@
 #define IDR_MODEL_PROFILE_MESH               416
 #define IDR_MODEL_UNIDISK35_MESH             418
 #define IDR_MODEL_APPLE35_MESH               420
+#define IDR_MODEL_SIDER_MESH                 422
 
 // Embedded ImageWriter II mechanical sound set (extracted to
 // %LOCALAPPDATA%\Casso\ImageWriter II Sounds\ by EnsureImageWriterSounds).

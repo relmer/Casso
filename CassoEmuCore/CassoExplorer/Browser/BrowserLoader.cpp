@@ -715,11 +715,6 @@ HRESULT BrowserLoader::LoadRoot (const std::wstring & id)
         AddCassoLinkItems();
     }
 
-    if (m_parts.sources.links != nullptr && TreeModel::TryParseLinkId (id, link, slot, drive) && drive == 0 && IsAdtProServer (TextEncoding::WideToNarrow (link)))
-    {
-        AddAdtProHelpItem();
-    }
-
 Error:
     return hr;
 }
@@ -978,16 +973,13 @@ void BrowserLoader::RevisitLink (const Location & location)
 //
 //  BrowserLoader::AddCassoLinkItems
 //
-//  CassoLink.dsk and the help, after the machines. Each has the path it is
-//  written to when it is opened or dragged, in the temporary folder.
+//  Add a CassoLink connection, after the machines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void BrowserLoader::AddCassoLinkItems()
 {
-    wchar_t           temp[MAX_PATH] = {};
-    DWORD             length         = GetTempPathW (MAX_PATH, temp);
-    FileSystemEntry   add;
+    FileSystemEntry  add;
 
 
 
@@ -996,23 +988,6 @@ void BrowserLoader::AddCassoLinkItems()
     m_parts.list.rows.back().cassoLinkItem = CatalogRow::CassoLinkItem::AddMachine;
     m_parts.list.rows.back().isDirectory   = true;            // no size, and listed with the machines
     m_parts.list.rows.back().typeText.clear();
-
-    for (CatalogRow::CassoLinkItem item : { CatalogRow::CassoLinkItem::BootDisk, CatalogRow::CassoLinkItem::Help })
-    {
-        FileSystemEntry  entry;
-        bool             disk = item == CatalogRow::CassoLinkItem::BootDisk;
-
-        entry.name = disk ? L"CassoLink.dsk" : L"What's CassoLink.md";
-        m_parts.list.rows.push_back (CatalogModel::FromHostEntry (entry, disk, m_parts.list.rootChildren.size() + m_parts.list.rows.size()));
-        m_parts.list.rows.back().cassoLinkItem = item;
-        m_parts.list.rows.back().sizeBytes     = disk ? NibbleFormat::kImageByteSize : wcslen (GetCassoLinkHelp());
-        m_parts.list.rows.back().hostPath      = (length > 0) ? std::wstring (temp) + entry.name : std::wstring();
-
-        if (!disk && m_parts.sources.shellIcons != nullptr && !m_parts.sources.shellIcons->GetTypeName (m_parts.list.rows.back().hostPath, false).empty())
-        {
-            m_parts.list.rows.back().typeText = m_parts.sources.shellIcons->GetTypeName (m_parts.list.rows.back().hostPath, false);
-        }
-    }
 }
 
 
@@ -1033,240 +1008,8 @@ bool BrowserLoader::IsAdtProServer (const std::string & name) const
 
     return std::any_of (links.begin(), links.end(), [&name] (const CassoLinkSettings & settings)
     {
-        return settings.name == name && settings.transport == LinkTransport::AdtProServer;
+        return settings.name == name && settings.IsAdtProServer();
     });
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::AddAdtProHelpItem
-//
-//  The server's help, after its folder, a virtual file written to the
-//  temporary folder only when it is opened or dragged; nothing is written
-//  to the user's Documents for it.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-void BrowserLoader::AddAdtProHelpItem()
-{
-    wchar_t           temp[MAX_PATH] = {};
-    DWORD             length         = GetTempPathW (MAX_PATH, temp);
-    FileSystemEntry   entry;
-
-
-
-    entry.name = L"What's an ADTPro-compatible server.md";
-    m_parts.list.rows.push_back (CatalogModel::FromHostEntry (entry, false, m_parts.list.rootChildren.size() + m_parts.list.rows.size()));
-    m_parts.list.rows.back().cassoLinkItem = CatalogRow::CassoLinkItem::AdtProHelp;
-    m_parts.list.rows.back().sizeBytes     = wcslen (GetAdtProHelp());
-    m_parts.list.rows.back().hostPath      = (length > 0) ? std::wstring (temp) + entry.name : std::wstring();
-
-    if (m_parts.sources.shellIcons != nullptr && !m_parts.sources.shellIcons->GetTypeName (m_parts.list.rows.back().hostPath, false).empty())
-    {
-        m_parts.list.rows.back().typeText = m_parts.sources.shellIcons->GetTypeName (m_parts.list.rows.back().hostPath, false);
-    }
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::GetHelpText
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * BrowserLoader::GetHelpText (CatalogRow::CassoLinkItem item)
-{
-    return (item == CatalogRow::CassoLinkItem::AdtProHelp) ? GetAdtProHelp() : GetCassoLinkHelp();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::PrepareCassoLinkItems
-//
-//  The boot disk is the universal one, at 115,200 baud on a serial port; a
-//  Wi-Fi modem's disk, which dials this PC, is saved from its connection's
-//  menu.
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BrowserLoader::PrepareCassoLinkItems()
-{
-    HRESULT            hr    = S_OK;
-    std::vector<Byte>  bytes;
-    std::string        help;
-
-
-
-    for (int row : m_parts.list.selectedRows)
-    {
-        const CatalogRow *  item  = (row >= 0 && (size_t) row < m_parts.list.rows.size()) ? &m_parts.list.rows[(size_t) row] : nullptr;
-        bool                named = false;
-
-        if (item == nullptr || item->cassoLinkItem == CatalogRow::CassoLinkItem::None || item->cassoLinkItem == CatalogRow::CassoLinkItem::AddMachine)
-        {
-            continue;
-        }
-
-        named = !item->hostPath.empty();
-        CBREx (named, E_UNEXPECTED);
-
-        if (item->cassoLinkItem == CatalogRow::CassoLinkItem::BootDisk)
-        {
-            hr = LinkProgram::BuildUniversalBootDisk (LinkShimOptions(), bytes);
-            CHR (hr);
-        }
-        else
-        {
-            help  = TextEncoding::WideToNarrow (GetHelpText (item->cassoLinkItem));
-            bytes = std::vector<Byte> (help.begin(), help.end());
-        }
-
-        hr = m_parts.operations.GetFileIo().WriteAllBytes (TextEncoding::WideToNarrow (item->hostPath), bytes);
-        CHR (hr);
-    }
-
-Error:
-    return SUCCEEDED (hr);
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::TryGetSelectedCassoLinkPaths
-//
-////////////////////////////////////////////////////////////////////////////////
-
-bool BrowserLoader::TryGetSelectedCassoLinkPaths (std::vector<std::wstring> & outPaths) const
-{
-    outPaths.clear();
-
-    for (int row : m_parts.list.selectedRows)
-    {
-        bool  item = row >= 0 && (size_t) row < m_parts.list.rows.size() && m_parts.list.rows[(size_t) row].cassoLinkItem != CatalogRow::CassoLinkItem::None
-                  && m_parts.list.rows[(size_t) row].cassoLinkItem != CatalogRow::CassoLinkItem::AddMachine;
-
-        if (!item)
-        {
-            outPaths.clear();
-            return false;
-        }
-
-        outPaths.push_back (m_parts.list.rows[(size_t) row].hostPath);
-    }
-
-    return !outPaths.empty();
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::GetAdtProHelp
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * BrowserLoader::GetAdtProHelp()
-{
-    return L"# What's an ADTPro-compatible server?\r\n"
-           L"\r\n"
-           L"[ADTPro](https://adtpro.com) is a program for an Apple II that sends and receives whole disks as "
-           L"image files, over a serial cable or a network. This connection serves the standard ADTPro client "
-           L"on the Apple as ADTPro's server does, from the folder listed under it.\r\n"
-           L"\r\n"
-           L"## Using it\r\n"
-           L"\r\n"
-           L"1. Start ADTPro on the Apple, set to this connection's speed.\r\n"
-           L"2. Use ADTPro's menu on the Apple as with ADTPro's server:\r\n"
-           L"   - **Send** puts a disk from the Apple into the folder as an image.\r\n"
-           L"   - **Receive** writes an image from the folder onto a disk in the Apple.\r\n"
-           L"   - **Dir** lists the folder, and **CD** moves into a folder inside it.\r\n"
-           L"   - **VSDrive** serves Virtual.po and Virtual2.po from the folder as drives the Apple can open.\r\n"
-           L"\r\n"
-           L"## Notes\r\n"
-           L"\r\n"
-           L"- Files dropped onto the folder in Casso Explorer land there, ready for **Receive**.\r\n"
-           L"- The connection is open while Casso Explorer runs, so the PC is there when the Apple starts ADTPro.\r\n"
-           L"- A request for a file or folder outside the folder fails, so the Apple cannot read or write "
-           L"anything else on this PC.\r\n"
-           L"- A CassoLink connection can do more: browse catalogs, copy single files, and read or write whole "
-           L"disks from Casso Explorer. Boot CassoLink.dsk on the Apple for it.\r\n";
-}
-
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-//
-//  BrowserLoader::GetCassoLinkHelp
-//
-////////////////////////////////////////////////////////////////////////////////
-
-const wchar_t * BrowserLoader::GetCassoLinkHelp()
-{
-    return L"# What's CassoLink?\r\n"
-           L"\r\n"
-           L"CassoLink moves files and whole disks between **Casso Explorer** and an **Apple II**: a real one on a "
-           L"serial cable or a Wi-Fi modem, or one running in Casso.\r\n"
-           L"\r\n"
-           L"## Connecting an Apple\r\n"
-           L"\r\n"
-           L"1. **Add the connection.** Choose *Add a CassoLink connection* from See more (**...**), or from the CassoLink "
-           L"folder, and pick how the Apple is connected:\r\n"
-           L"   - **Serial**: a null modem cable from the Apple //c's port 2, or a Super Serial Card, to a COM port "
-           L"or a USB serial adapter.\r\n"
-           L"   - **Wi-Fi modem**: a serial Wi-Fi modem on the Apple's port 2.\r\n"
-           L"   - **Uthernet II**: the card in a ][+ or //e on this PC's network. Booted from CassoLink.dsk, the Apple "
-           L"gets an address by DHCP and is listed under CassoLink without being added.\r\n"
-           L"   - **Emulated**: an Apple running in Casso, with its serial port on TCP. A running Casso is listed "
-           L"under CassoLink without being added.\r\n"
-           L"2. **Start CassoLink on the Apple**, either way:\r\n"
-           L"   - Boot **CassoLink.dsk** from the CassoLink folder: drag it into Casso, or write it to a floppy. "
-           L"The //c's serial ports, a Super Serial Card in any slot and an Uthernet II are all detected, and the "
-           L"link is made on the first one this PC connects to. For a Wi-Fi modem, save the disk from the "
-           L"connection's menu instead, so it dials this PC.\r\n"
-           L"   - With no disk, on a serial cable: at the Apple's prompt, type `IN#2` (on a Super Serial Card, "
-           L"`IN#` and its slot), then press Return; type "
-           L"`Ctrl+A 14B`, then press Return; then choose *Bootstrap the Apple* from the connection's menu. The rest "
-           L"is typed in over the cable.\r\n"
-           L"   - With no disk, on a ][+ or //e: connect this PC's sound output to the Apple's cassette input, and "
-           L"choose *Bootstrap from the cassette input* from the connection's menu.\r\n"
-           L"3. **Click the connection** under CassoLink. Its drives are listed once the connection is made.\r\n"
-           L"\r\n"
-           L"## Once connected\r\n"
-           L"\r\n"
-           L"- Open a drive to browse its catalog, and select a file to preview it.\r\n"
-           L"- Drag files to and from a drive to copy them.\r\n"
-           L"- Drag a drive to a folder to make an image of the whole disk, or drag an image onto a drive to write "
-           L"it to the disk.\r\n"
-           L"- After changing the disk in a drive, open the drive again, or press F5, to read the new disk.\r\n"
-           L"- Choose *Write CassoLink to disk* from a drive's menu to make a boot disk on the Apple itself.\r\n"
-           L"\r\n"
-           L"## Full Send\r\n"
-           L"\r\n"
-           L"Press F on the Apple to archive a stack of floppies, then Space to begin. Each new disk is saved to the "
-           L"Full Send folder under CassoLink.\r\n"
-           L"\r\n"
-           L"To recognize a disk already sent without reading all of it, CassoLink compares a few tracks, which can "
-           L"match on different disks. When a disk matches, it isn't read, and the Apple asks whether to send it "
-           L"anyway. Casso Explorer's status lists the image it matches. If you send it, its whole contents are compared, and an "
-           L"exact copy is discarded and counted as a duplicate.\r\n";
 }
 
 
@@ -1279,7 +1022,7 @@ const wchar_t * BrowserLoader::GetCassoLinkHelp()
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory)
+HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string & directory, int system)
 {
     ImageContents  contents;
     HRESULT        hrReadOnly = S_OK;
@@ -1302,7 +1045,7 @@ HRESULT BrowserLoader::LoadImage (const std::wstring & path, const std::string &
         m_parts.list.listing = std::move (contents.listing);
         m_parts.list.kind    = contents.kind;
 
-        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions))
+        if (!contents.result.Succeeded() && AddPartitionRows (path, contents.layout, contents.partitions, system))
         {
             return S_OK;
         }
@@ -1430,12 +1173,13 @@ HRESULT BrowserLoader::LoadCard (const std::wstring & path)
 //
 //  BrowserLoader::AddPartitionRows
 //
-//  The partitions of an image that has no catalog, one row for each. False
-//  for an image with no partitions.
+//  The partitions of an image that has no catalog, one row for each, or with
+//  a `system`, each of that VolumeKind. False for an image with no
+//  partitions.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries)
+bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayoutKind layout, const std::vector<PartitionEntry> & entries, int system)
 {
     HRESULT  hrReadOnly = S_OK;
 
@@ -1448,11 +1192,16 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
 
     for (const PartitionEntry & entry : entries)
     {
+        if (system != 0 && (int) entry.partition.volumeKind != system)
+        {
+            continue;
+        }
+
         CatalogRow  row;
         bool        isVolume = !entry.partition.damaged && !PhysicalCards::IsOnCard (path) && (entry.partition.volumeKind != VolumeKind::Unknown || entry.partition.isHfs);
 
         row.name          = DiskImageCatalog::GetPartitionLabel (path, entry, false);
-        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition, damaged" : L" partition");
+        row.typeText      = TextEncoding::NarrowToWide (PartitionLayout::GetLayoutName (layout)) + (entry.partition.damaged ? L" partition (damaged)" : L" partition");
         row.sizeBytes     = entry.byteCount;
         row.isDiskImage   = true;
         row.isPartition   = true;
@@ -1465,6 +1214,13 @@ bool BrowserLoader::AddPartitionRows (const std::wstring & path, PartitionLayout
         {
             row.name     = TextEncoding::NarrowToWide (PartitionAccess::GetVolumeLabel (entry));
             row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.isHfs ? VolumeKind::Hfs : entry.partition.volumeKind))) + L" volume in " + DiskImageCatalog::GetPartitionLabel (path, entry, false);
+        }
+
+        //  A Sider partition's name is its volume's name, so the type is the
+        //  operating system alone.
+        if (isVolume && layout == PartitionLayoutKind::Sider)
+        {
+            row.typeText = TextEncoding::NarrowToWide (std::string (VolumeImage::GetSystemName (entry.partition.volumeKind))) + L" volume";
         }
 
         m_parts.list.rows.push_back (std::move (row));
@@ -1629,12 +1385,13 @@ Error:
 
 HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
 {
-    HRESULT       hr      = S_OK;
-    std::wstring  link;
-    std::string   message;
-    int           slot    = 0;
-    int           drive   = 0;
-    bool          parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    HRESULT               hr      = S_OK;
+    std::wstring          link;
+    std::string           message;
+    int                   slot    = 0;
+    int                   drive   = 0;
+    bool                  parsed  = TreeModel::TryParseLinkId (location.path, link, slot, drive) && drive != 0;
+    LinkTreeEntry::Drive  row;
 
 
 
@@ -1642,6 +1399,12 @@ HRESULT BrowserLoader::LoadAppleDrive (const Location & location)
     {
         m_parts.list.listError = DiskMessageText::FormatLinkError (HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE), std::string());
         return HRESULT_FROM_WIN32 (ERROR_INVALID_DRIVE);
+    }
+
+    //  A Sider's whole drive lists its partitions, as the tree does.
+    if (m_parts.tree.TryGetLinkDrive (location.path, row) && row.isWholeDrive && row.partition == 0)
+    {
+        return LoadRoot (location.path);
     }
 
     if (m_parts.sources.links->IsWritingDisk (TextEncoding::WideToNarrow (link), drive))

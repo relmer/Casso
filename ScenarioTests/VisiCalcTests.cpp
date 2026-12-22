@@ -31,6 +31,10 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  come from scripts/FetchAsimovSamples.ps1; the test is skipped when they
 //  are absent.
 //
+//  It runs only on request, as it takes several minutes. Run it after a change
+//  to the VisiCalc parser or evaluator:
+//  scripts/RunTests.ps1 -Scenario -Filter OnDemand_CompanionSheets
+//
 //  VisiCalc 1.x reads and writes 13-sector disks only, as it predates DOS
 //  3.3, so the 16-sector companion disks are loaded in 2.08.
 //
@@ -137,7 +141,7 @@ public:
         return rows;
     }
 
-    TEST_METHOD (CompanionSheets_MatchVisiCalcAfterARecalculation)
+    TEST_METHOD (OnDemand_CompanionSheets_MatchVisiCalcAfterARecalculation)
     {
         FixtureProvider    fixtures;
         TestMachine        machine ("Apple2Plus");

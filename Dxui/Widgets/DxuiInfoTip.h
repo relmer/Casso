@@ -47,6 +47,10 @@ public:
 
     void  SetText      (const std::wstring & text) { m_text = text; }
 
+    //  The tip's text appears, unpinned, while the tip has the keyboard focus,
+    //  as on hover. Off by default.
+    void  SetShowsOnFocus (bool showsOnFocus) { m_showsOnFocus = showsOnFocus; }
+
     //  How serious the tip is, with the same levels as an info banner. Info
     //  is the gray "i"; a warning is the warning triangle in the warning
     //  color, and an error the error mark in the error color.
@@ -91,8 +95,9 @@ private:
     std::vector<std::vector<std::wstring>>  m_tableRows;
     DxuiTooltip                             m_tooltip;
     DxuiDpiScaler                           m_scaler;
-    bool                                    m_isHovered = false;
-    bool                                    m_isFocused = false;
+    bool                                    m_isHovered    = false;
+    bool                                    m_isFocused    = false;
+    bool                                    m_showsOnFocus = false;
 
     DxuiInfoBar::Severity  m_severity = DxuiInfoBar::Severity::Info;
 };

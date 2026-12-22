@@ -343,6 +343,9 @@ public:
     //  arguments it tolerates, which it reads as a disk, and which it refuses.
     static CommandLineOptions::EmulatorOptions  ParseEmulator (int argc, char * argv[]);
 
+    //  A --saved-state value: keep, replace or ask, in any case.
+    static bool  TryParseSavedStateChoice (const std::string & text, SavedStateChoice & choice);
+
     //  One documented option of the emulator GUI, as data. The usage text is
     //  composed from these, so the program cannot describe an option it does
     //  not take or take one it does not describe.
@@ -615,6 +618,11 @@ private:
 
     //  Records a --seed value, or refuses the command line over a bad one.
     static void  ApplySeed               (const std::string & text,
+                                          CommandLineOptions::EmulatorOptions & parsed);
+
+    //  Records a --saved-state choice, or refuses the command line over a bad
+    //  one.
+    static void  ApplySavedState         (const std::string & text,
                                           CommandLineOptions::EmulatorOptions & parsed);
 
     //  Records a --cleanup-old process id, or refuses the command line over a

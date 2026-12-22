@@ -345,6 +345,25 @@ bool ExplorerBootWorker::IsPending (const std::wstring & path) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ExplorerBootWorker::BootFirst
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ExplorerBootWorker::BootFirst (const std::wstring & path)
+{
+    std::lock_guard  lock (m_lock);
+
+
+
+    m_queue.MoveToFront (path);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ExplorerBootWorker::WaitUntilIdle
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -400,6 +419,9 @@ ExplorerBootWorker::Result ExplorerBootWorker::Check (const std::wstring & path,
         fileIo = m_fileIo;
         given  = m_given;
     }
+
+    //  Thumbnail boots run at below-normal priority so the UI stays responsive.
+    limits.isBackground = true;
 
     isKnown = BootImage::IsKnownExtension (narrow);
     CBREx (isKnown, HRESULT_FROM_WIN32 (ERROR_NOT_SUPPORTED));

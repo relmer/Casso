@@ -1778,6 +1778,28 @@ bool DxuiListView::OnRelease (int lx, int ly, bool inside)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DxuiListView::OnFocusEntered
+//
+//  Focus brought in by Shift+Tab starts on the header, when it is shown, so
+//  walking the window backward runs the list's stops in reverse.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiListView::OnFocusEntered (bool forward)
+{
+    if (!forward && m_kbColNavEnabled && !m_kbColResize && m_showHeader)
+    {
+        m_header.m_kbColFocus = 1;
+        m_header.ApplyBodyHeaderFocus();
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DxuiListView::OnFocusChanged
 //
 //  Mirrors the list-focused flag the widget renders with. Losing focus
@@ -1870,6 +1892,14 @@ bool DxuiListView::OnKey (const DxuiKeyEvent & ev)
     if (dispatches)
     {
         handled = m_kbColResize ? m_header.OnKeyColumnResizeNav (ev) : m_header.OnKeyBodyHeaderNav (ev);
+    }
+    else if (ev.kind == DxuiKeyEventKind::Down && ev.vk == VK_RETURN && !ev.ctrl && !ev.alt && !ev.shift &&
+             GetSelectedRow() >= 0 && m_onActivateRow)
+    {
+        //  Enter activates the selected row, as a double-click does, in a
+        //  list without keyboard column navigation too.
+        m_onActivateRow (GetSelectedRow());
+        handled = true;
     }
 
     return handled;

@@ -339,6 +339,61 @@ bool LatchFramer::IsNoiseNibble (Byte value)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  LatchFramer::GetSpanCells
+//
+//  The cells from a nibble's start to the next nibble's start: its eight
+//  bits, its extra zero cells, and any random-bit cells between them. A
+//  track with one nibble spans the whole track.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t LatchFramer::GetSpanCells (const FramedTrack & track, size_t nibble)
+{
+    uint32_t  n     = std::max<uint32_t> (track.cellCount, 1);
+    uint32_t  start = track.nibbles[nibble].startCell;
+    uint32_t  next  = track.nibbles[(nibble + 1) % track.nibbles.size()].startCell;
+    uint32_t  span  = (next + n - start % n) % n;
+
+
+
+    return (span == 0) ? track.cellCount : span;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  LatchFramer::CountRandom
+//
+//  The random-bit cells after a nibble's eight bits, up to the next nibble.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t LatchFramer::CountRandom (const FramedTrack & track, size_t nibble)
+{
+    uint32_t  n     = track.cellCount;
+    uint32_t  span  = GetSpanCells (track, nibble);
+    uint32_t  count = 0;
+    uint32_t  k     = 0;
+
+
+
+    for (k = kNibbleCells; k < span && n > 0; k++)
+    {
+        count += (track.isRandomCell[(track.nibbles[nibble].startCell + k) % n] != 0) ? 1 : 0;
+    }
+
+    return count;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  LatchFramer::CollectRegions
 //
 //  Runs of random cells, one region each. A run that wraps the index is one

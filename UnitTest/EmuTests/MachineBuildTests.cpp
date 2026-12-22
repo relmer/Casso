@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Core/MachineConfig.h"
+#include "Core/TextEncoding.h"
 #include "Devices/RamDevice.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
 #include "Machines/Apple2/Apple2e/Apple2eSoftSwitchBank.h"
@@ -54,6 +55,77 @@ static constexpr Word  s_kRomSpaceStart = 0xC000;
 TEST_CLASS (MachineBuildTests)
 {
 public:
+
+    //  Sends the clock's 64-bit unlock pattern, bit 0 first, as writes of
+    //  address bit 0 to $C300.
+    static void SendUnlockPattern (NoSlotClock & clock)
+    {
+        static constexpr Byte  kPattern[] = { 0xC5, 0x3A, 0xA3, 0x5C, 0xC5, 0x3A, 0xA3, 0x5C };
+
+        for (Byte patternByte : kPattern)
+        {
+            for (int bit = 0; bit < 8; bit++)
+            {
+                clock.OnInternalRomAccess ((Word) (0xC300 | ((patternByte >> bit) & 1)), 0);
+            }
+        }
+    }
+
+
+    TEST_METHOD (TheMachinesWithAnMmuHaveANoSlotClock)
+    {
+        for (const char * id : { "Apple2e", "Apple2eEnhanced", "Apple2c" })
+        {
+            TestMachine  machine (id);
+
+
+
+            Assert::IsNotNull (machine.GetMmu(), TextEncoding::NarrowToWide (id).c_str());
+            Assert::IsNotNull (machine.GetMmu()->GetNoSlotClock(), TextEncoding::NarrowToWide (id).c_str());
+        }
+    }
+
+
+    TEST_METHOD (TheMachinesWithoutAnMmuHaveNoNoSlotClock)
+    {
+        for (const char * id : { "Apple2", "Apple2Plus" })
+        {
+            TestMachine  machine (id);
+
+
+
+            Assert::IsNull (machine.GetMmu(), TextEncoding::NarrowToWide (id).c_str());
+        }
+    }
+
+
+    TEST_METHOD (TurningTheSettingOffLeavesTheMachineWithoutAClock)
+    {
+        TestMachine  machine ("Apple2e", [] (MachineConfig & config) { config.noSlotClock = false; });
+
+
+
+        Assert::IsNull (machine.GetMmu()->GetNoSlotClock());
+    }
+
+
+    TEST_METHOD (ResetsReachTheClock)
+    {
+        TestMachine  machine ("Apple2e");
+        NoSlotClock * clock = machine.GetMmu()->GetNoSlotClock();
+
+
+
+        SendUnlockPattern (*clock);
+        Assert::IsTrue (clock->IsUnlocked(), L"the pattern unlocks the clock");
+
+        machine.SoftReset();
+        Assert::IsFalse (clock->IsUnlocked(), L"a reset abandons the unlock");
+
+        SendUnlockPattern (*clock);
+        machine.PowerCycle();
+        Assert::IsFalse (clock->IsUnlocked(), L"a power cycle does too");
+    }
 
     TEST_METHOD (TheProductionBuilderBuildsAnAppleIIe)
     {

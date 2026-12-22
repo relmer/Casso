@@ -113,15 +113,37 @@ void HeatMapBands::Arrange (
     long  afterPx,
     long  labelLinePx)
 {
+    m_contentH = Measure (columns, pitch, headerPx, sectionHeaderPx, afterPx, labelLinePx, m_placed);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapBands::Measure
+//
+////////////////////////////////////////////////////////////////////////////////
+
+long HeatMapBands::Measure (
+    int                    columns,
+    long                   pitch,
+    long                   headerPx,
+    long                   sectionHeaderPx,
+    long                   afterPx,
+    long                   labelLinePx,
+    std::vector<Placed>  & out) const
+{
     long  y = 0;
 
 
 
-    m_placed.assign (m_bands.size(), Placed {});
+    out.assign (m_bands.size(), Placed {});
 
     for (size_t i = 0; i < m_bands.size(); i++)
     {
-        Placed  & placed   = m_placed[i];
+        Placed  & placed   = out[i];
         int       count    = std::max (1, m_bands[i].count);
         bool      isHeaded = HasHeader (i);
 
@@ -135,7 +157,7 @@ void HeatMapBands::Arrange (
         y = placed.rowsTop + std::max (placed.rows * pitch, isHeaded ? labelLinePx : 0L) + (m_bands[i].isSection ? afterPx : 0L);
     }
 
-    m_contentH = y;
+    return y;
 }
 
 

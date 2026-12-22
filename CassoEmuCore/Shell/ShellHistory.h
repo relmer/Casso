@@ -5,6 +5,7 @@
 #include "Debugger/Reverse/ReplayControl.h"
 #include "Debugger/Reverse/ReverseCommand.h"
 #include "Debugger/Reverse/ReverseOutcome.h"
+#include "Shell/LiveCallRecord.h"
 #include "Shell/SavedHistory.h"
 #include "Shell/ScratchCallReplayer.h"
 #include "Shell/ScratchHeatReplayer.h"
@@ -114,6 +115,7 @@ public:
     bool                  HasReverseHost () const { return m_reverseHost != nullptr; }
     bool                  IsRecording    () const;
     bool                  IsBehindLive   () const;
+    bool                  HasHistory     ();
     ReverseHost         * GetReverseHost ()       { return m_reverseHost.get(); }
     const ReverseHost   * GetReverseHost () const { return m_reverseHost.get(); }
     void                  SyncInputGate  ();
@@ -183,6 +185,9 @@ public:
     void                  ReportCuts      ();
     ScratchCallReplayer & GetCallReplayer () { return m_callReplayer; }
 
+    //  The call record while history is on and no debugger exists.
+    LiveCallRecord      & GetLiveCalls      () { return m_liveCalls; }
+
 private:
     bool         TryPublishPlayhead ();
     void         PublishMarks       ();
@@ -190,7 +195,7 @@ private:
     void         FinishRewind       ();
     void         NoteMoving         ();
     void         NoteMoved          (ReverseCommand command);
-    void         NoteLanded         (const ReverseResult & result);
+    void         NoteLanded         (ReverseCommand command, const ReverseResult & result);
     HRESULT      StartFromSaved     ();
     HRESULT      RestoreMediaIds    (const std::vector<SavedBayMedium> & media);
     std::string  GetLandingText     (ReverseOutcome outcome);
@@ -237,6 +242,7 @@ private:
     ScratchHeatReplayer             m_heatReplayer;
     ScratchHeatReplayer             m_heatFinder;
     ScratchCallReplayer             m_callReplayer;
+    LiveCallRecord                  m_liveCalls         { m_machine };
 
     std::atomic<bool>               m_isReplaying       { false };          // set by the CPU thread while a reverse command runs
     std::atomic<bool>               m_isLandingReplyDue { false };          // a SEEK or LIVE typed at the console: its landing is reported there

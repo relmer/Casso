@@ -99,6 +99,16 @@ public:
     bool                             ResetContentZoom    () override;
     bool                             TryGetTipAt         (POINT clientPx, DxuiTip & tip);
     void                             AddContentMenuItems (POINT clientPx, PaneMenuItems & items) override;
+
+    //  A byte's tip as the pointer resting on the middle of its cell gets it,
+    //  and that point; false where the cell isn't in view. RequestByteAccess
+    //  requests the byte's last reader and writer from the machine, and the
+    //  tip lists them once HasByteAccess is true. EndByteAccess ends the
+    //  request.
+    bool                             TryGetByteTip       (Word address, DxuiTip & tip, POINT & clientPx);
+    void                             RequestByteAccess   (Word address) { SendHover (address); }
+    bool                             HasByteAccess       (Word address) const { return m_hover != nullptr && m_hover->address == address; }
+    void                             EndByteAccess       ()             { SendHover (std::nullopt); }
     std::vector<IDxuiControl *>      GetPressTargets     () const override { return { m_box }; }
     std::vector<DxuiTextInput *>     GetTextBoxes        () const override { return { m_box }; }
     bool                             SubmitTextBox       (DxuiTextInput * box) override;

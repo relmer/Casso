@@ -14,14 +14,148 @@
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-CodeViewFind::CodeViewFind (DxuiListView & list, const DisassemblyOptions & options, LinesFn lines, WhereFn where, SelectFn select, SourceFn source) :
+CodeViewFind::CodeViewFind (DxuiListView & list, const DisassemblyOptions & options, LinesFn lines, WhereFn where, SelectFn select, SourceFn source, RequestFn request) :
     m_list    (list),
     m_options (options),
     m_lines   (std::move (lines)),
     m_where   (std::move (where)),
     m_select  (std::move (select)),
-    m_source  (std::move (source))
+    m_source  (std::move (source)),
+    m_request (std::move (request))
 {
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::GetLines
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const CodeViewFind::Lines> CodeViewFind::GetLines() const
+{
+    std::shared_ptr<const Lines>  lines = m_lines();
+
+
+
+    if (lines == nullptr && m_request)
+    {
+        m_request();
+    }
+
+    return lines;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::PrepareFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViewFind::PrepareFind()
+{
+    (void) GetLines();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::ApplyLines
+//
+//  The search that waited runs over every line, and its count goes to the
+//  find box.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CodeViewFind::ApplyLines()
+{
+    std::shared_ptr<const Lines>  lines;
+    PendingSearch                 search;
+    DxuiFindResult                result = DxuiFindResult::NotFound;
+    int                           index  = 0;
+    int                           count  = 0;
+
+
+
+    if (!m_pending.has_value())
+    {
+        return;
+    }
+
+    lines = m_lines();
+
+    if (lines == nullptr)
+    {
+        return;
+    }
+
+    search = std::move (*m_pending);
+    m_pending.reset();
+
+    result = search.isInView ? RunSelectMatchInView (*lines, search, index, count) : RunSelectMatch (*lines, search, index, count);
+
+    if (m_sink)
+    {
+        m_sink ((result == DxuiFindResult::NotFound || count == 0) ? std::wstring (L"No results") : std::format (L"{} of {}", index, count));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::TryGetFindStatus
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViewFind::TryGetFindStatus (std::wstring & outStatus) const
+{
+    if (!m_pending.has_value())
+    {
+        return false;
+    }
+
+    outStatus = L"Searching...";
+    return true;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::TryCancelFind
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CodeViewFind::TryCancelFind()
+{
+    if (!m_pending.has_value())
+    {
+        return false;
+    }
+
+    m_pending.reset();
+
+    if (m_sink)
+    {
+        m_sink (L"Search canceled");
+    }
+
+    return true;
 }
 
 
@@ -201,20 +335,49 @@ std::wstring CodeViewFind::GetSelectionText() const
 
 DxuiFindResult CodeViewFind::SelectMatch (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, bool forward, int & outIndex, int & outCount)
 {
-    std::shared_ptr<const Lines>  lines  = m_lines();
-    std::vector<Word>             found;
-    std::optional<Word>           from;
-    int                           chosen = -1;
-    DxuiFindResult                result = DxuiFindResult::NotFound;
+    std::shared_ptr<const Lines>  lines  = GetLines();
+    PendingSearch                 search = { needle, matchCase, wholeWord, isRegex, forward, false };
 
 
+
+    m_pending.reset();
+    outIndex = 0;
+    outCount = 0;
 
     if (lines == nullptr)
     {
-        return m_list.SelectMatch (needle, matchCase, wholeWord, isRegex, forward, outIndex, outCount);
+        m_pending = std::move (search);
+        return DxuiFindResult::Found;
     }
 
-    found    = Search (*lines, needle, matchCase, wholeWord, isRegex);
+    return RunSelectMatch (*lines, search, outIndex, outCount);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::RunSelectMatch
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiFindResult CodeViewFind::RunSelectMatch (const Lines & lines, const PendingSearch & search, int & outIndex, int & outCount)
+{
+    const std::wstring  & needle    = search.needle;
+    bool                  matchCase = search.matchCase;
+    bool                  wholeWord = search.wholeWord;
+    bool                  isRegex   = search.isRegex;
+    bool                  forward   = search.forward;
+    std::vector<Word>     found;
+    std::optional<Word>   from;
+    int                   chosen    = -1;
+    DxuiFindResult        result    = DxuiFindResult::NotFound;
+
+
+
+    found    = Search (lines, needle, matchCase, wholeWord, isRegex);
     from     = m_where (false);
     m_list.HighlightFindMatches (needle, matchCase, wholeWord, isRegex);
     outIndex = 0;
@@ -259,19 +422,47 @@ DxuiFindResult CodeViewFind::SelectMatch (const std::wstring & needle, bool matc
 
 DxuiFindResult CodeViewFind::SelectMatchInView (const std::wstring & needle, bool matchCase, bool wholeWord, bool isRegex, int & outIndex, int & outCount)
 {
-    std::shared_ptr<const Lines>  lines  = m_lines();
-    std::vector<Word>             found;
-    Word                          top    = 0;
-    int                           chosen = 0;
+    std::shared_ptr<const Lines>  lines  = GetLines();
+    PendingSearch                 search = { needle, matchCase, wholeWord, isRegex, true, true };
 
 
+
+    m_pending.reset();
+    outIndex = 0;
+    outCount = 0;
 
     if (lines == nullptr)
     {
-        return m_list.SelectMatchInView (needle, matchCase, wholeWord, isRegex, outIndex, outCount);
+        m_pending = std::move (search);
+        return DxuiFindResult::Found;
     }
 
-    found    = Search (*lines, needle, matchCase, wholeWord, isRegex);
+    return RunSelectMatchInView (*lines, search, outIndex, outCount);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CodeViewFind::RunSelectMatchInView
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DxuiFindResult CodeViewFind::RunSelectMatchInView (const Lines & lines, const PendingSearch & search, int & outIndex, int & outCount)
+{
+    const std::wstring  & needle    = search.needle;
+    bool                  matchCase = search.matchCase;
+    bool                  wholeWord = search.wholeWord;
+    bool                  isRegex   = search.isRegex;
+    std::vector<Word>     found;
+    Word                  top       = 0;
+    int                   chosen    = 0;
+
+
+
+    found    = Search (lines, needle, matchCase, wholeWord, isRegex);
     top      = m_where (true).value_or (0);
     m_list.HighlightFindMatches (needle, matchCase, wholeWord, isRegex);
     outIndex = 0;

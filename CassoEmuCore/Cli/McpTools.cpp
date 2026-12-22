@@ -28,14 +28,14 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "list_instances", "List the running Casso instances whose debugger is open: process id, title, machine and disks.",
       R"({"type":"object","properties":{}})", &McpTools::ListInstances },
 
-    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it.",
-      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"}}})", &McpTools::Launch },
+    { "launch", "Start Casso with its debugger open and attach to it. The other tools then act on it, and close can close it. To debug or test something, pass saved_state \"keep\", or close waits on a \"Replace the saved machine state?\" prompt.",
+      R"({"type":"object","properties":{"machine":{"type":"string","description":"Machine name, such as Apple2eEnhanced or Apple2c"},"disk1":{"type":"string","description":"Disk image for drive 1"},"disk2":{"type":"string","description":"Disk image for drive 2"},"title":{"type":"string","description":"Window title prefix"},"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"When Casso starts with a disk, whether closing it replaces the machine state saved by an earlier session: keep, replace, or ask in a prompt. The default is ask."}}})", &McpTools::Launch },
 
     { "attach", "Choose the Casso the other tools act on, by process id.",
       R"({"type":"object","properties":{"pid":{"type":"integer"}},"required":["pid"]})", &McpTools::Attach },
 
-    { "close", "Close a Casso this server launched.",
-      R"({"type":"object","properties":{}})", &McpTools::Close },
+    { "close", "Close a Casso this server launched. Pass saved_state \"keep\" unless the launch did, or close waits on a \"Replace the saved machine state?\" prompt.",
+      R"({"type":"object","properties":{"saved_state":{"type":"string","enum":["keep","replace","ask"],"description":"Whether to replace the machine state saved by an earlier session, for this close: keep, replace, or ask in a prompt. The default is the launch's choice."}}})", &McpTools::Close },
 
     { "command", "Run one debugger command line, as typed in the debugger's console, and return its reply. A command that writes a host file fails when the file exists, unless overwrite is true.",
       R"({"type":"object","properties":{"line":{"type":"string"},"overwrite":{"type":"boolean","description":"Let a write replace a file that exists; false by default"},"mode":{"type":"string","enum":["applewin","monitor","gssquared","windbg","casso"],"description":"Command mode; applewin by default"}},"required":["line"]})", &McpTools::Command },
@@ -55,8 +55,8 @@ const McpTools::Tool McpTools::s_kTools[] =
     { "registers", "Show the CPU registers and flags.",
       R"({"type":"object","properties":{}})", &McpTools::Registers },
 
-    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text or a number. Returns the registers as they then are.",
-      R"({"type":"object","properties":{"a":{"type":["string","integer"]},"x":{"type":["string","integer"]},"y":{"type":["string","integer"]},"s":{"type":["string","integer"]},"p":{"type":["string","integer"]},"pc":{"type":["string","integer"],"description":"Hex, such as 3A00"}}})", &McpTools::SetRegisters },
+    { "set_registers", "Set CPU registers: any of A, X, Y, S and P as a byte and PC as a word, each as hex text. Returns the registers as they then are.",
+      R"({"type":"object","properties":{"a":{"type":"string","description":"Hex, such as 41"},"x":{"type":"string","description":"Hex"},"y":{"type":"string","description":"Hex"},"s":{"type":"string","description":"Hex"},"p":{"type":"string","description":"Hex"},"pc":{"type":"string","description":"Hex, such as 0803"}}})", &McpTools::SetRegisters },
 
     { "read_memory", "Read bytes of memory.",
       R"({"type":"object","properties":{"address":{"type":"string","description":"Hex address or symbol, such as 0300 or $C000"},"bank":{"type":"string","description":"MAIN or AUX for $0000-$BFFF, or LC1, LC2, AUXLC1 or AUXLC2 for a language card bank at $D000-$FFFF; the memory the CPU has switched in by default"},"length":{"type":"integer","description":"Bytes; 16 by default, at most 4096"}},"required":["address"]})", &McpTools::ReadMemory },
@@ -96,6 +96,9 @@ const McpTools::Tool McpTools::s_kTools[] =
 
     { "read_screen", "Read the text screen as displayed.",
       R"({"type":"object","properties":{}})", &McpTools::ReadScreen },
+
+    { "read_panel", "Read a device panel's rows, such as the Mockingboard's or the Disk II's, as they are now. With no panel, list the machine's panels.",
+      R"({"type":"object","properties":{"panel":{"type":"string","description":"A panel's id or title, from the list"}}})", &McpTools::ReadPanel },
 
     { "screenshot", "Take a screenshot of the machine's picture, as a PNG image.",
       R"({"type":"object","properties":{}})", &McpTools::Screenshot },
@@ -609,6 +612,7 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 {
     std::wstring           commandLine = L"--debugger";
     std::string            error;
+    std::string            savedState;
     uint32_t               processId   = 0;
     ULONGLONG              waited      = 0;
     ULONGLONG              total       = 0;
@@ -629,6 +633,14 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         }
     }
 
+    if (!TryGetSavedState (arguments, "ask", savedState, error))
+    {
+        result.Fail (error);
+        return;
+    }
+
+    commandLine += std::format (L" --saved-state {}", TextEncoding::NarrowToWide (savedState));
+
     processId = m_launcher.Launch (commandLine, error);
 
     if (processId == 0)
@@ -637,7 +649,7 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
         return;
     }
 
-    m_launched.insert (processId);
+    m_launched[processId] = savedState;
 
     //  The time a dialog is open, such as the ROM downloads, doesn't count
     //  toward the timeout, up to kLaunchDialogTimeoutMs in all.
@@ -684,6 +696,37 @@ void McpTools::Launch (const JsonValue & arguments, McpToolResult & result)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  McpTools::TryGetSavedState
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool McpTools::TryGetSavedState (
+    const JsonValue    & arguments,
+    const std::string  & fallback,
+    std::string        & savedState,
+    std::string        & error)
+{
+    bool  isValid = true;
+
+
+
+    savedState = GetString (arguments, "saved_state", fallback);
+
+    if (savedState != "keep" && savedState != "replace" && savedState != "ask")
+    {
+        error   = std::format ("saved_state is keep, replace or ask, not \"{}\".", savedState);
+        isValid = false;
+    }
+
+    return isValid;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  McpTools::Attach
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -720,15 +763,18 @@ void McpTools::Attach (const JsonValue & arguments, McpToolResult & result)
 //
 //  McpTools::Close
 //
-//  EXIT, then the process waited for. A Casso the user started stays open.
+//  EXIT with the saved state choice, then the process waited for. A Casso
+//  the user started stays open.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void McpTools::Close (const JsonValue &, McpToolResult & result)
+void McpTools::Close (const JsonValue & arguments, McpToolResult & result)
 {
-    uint32_t           processId = m_processId;
+    uint32_t           processId  = m_processId;
     McpChannelResult   channel;
-    ULONGLONG          waited    = 0;
+    ULONGLONG          waited     = 0;
+    std::string        savedState;
+    std::string        error;
 
 
 
@@ -738,7 +784,15 @@ void McpTools::Close (const JsonValue &, McpToolResult & result)
         return;
     }
 
-    m_channel->Execute ("EXIT", "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
+    if (!TryGetSavedState (arguments, m_launched[processId], savedState, error))
+    {
+        result.Fail (error);
+        return;
+    }
+
+    std::ranges::transform (savedState, savedState.begin(), [] (char c) { return (char) std::toupper ((unsigned char) c); });
+
+    m_channel->Execute ("EXIT " + savedState, "applewin", kDefaultBudget, false, kCommandTimeoutMs, channel);
     m_channel.reset();
 
     for (waited = 0; waited < kCloseTimeoutMs && m_launcher.IsRunning (processId); waited += kPollMs)
@@ -925,7 +979,9 @@ void McpTools::SetRegisters (const JsonValue & arguments, McpToolResult & result
         }
         else if (arguments.HasInt (name, number))
         {
-            lines.push_back (std::format ("R {} {:X}", upper, number));
+            //  A bare 803 could be decimal or hex, so only hex text is taken.
+            result.Fail (std::format ("Give {} as hex text, such as \"0803\", not as a number.", name));
+            return;
         }
     }
 
@@ -1066,14 +1122,17 @@ void McpTools::Disassemble (const JsonValue & arguments, McpToolResult & result)
 {
     std::string  address = GetString (arguments, "address");
     int          length  = GetInt (arguments, "length", 0);
-    std::string  line    = "U";
+    std::string  line;
 
 
 
-    if (!address.empty())
+    //  A bare U continues from the last listing, so no address is the PC.
+    if (address.empty())
     {
-        line += " " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
+        address = "PC";
     }
+
+    line = "U " + address + ((length > 0) ? std::format (",{:X}", std::min (length, kMaxReadLength)) : std::string());
 
     RunLine (line, result);
 }
@@ -1510,6 +1569,25 @@ void McpTools::EjectDisk (const JsonValue & arguments, McpToolResult & result)
 void McpTools::ReadScreen (const JsonValue &, McpToolResult & result)
 {
     RunLine ("SCREEN", result);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  McpTools::ReadPanel
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void McpTools::ReadPanel (const JsonValue & arguments, McpToolResult & result)
+{
+    std::string  panel = GetString (arguments, "panel");
+
+
+
+    RunLine (panel.empty() ? std::string ("PANEL LIST") : "PANEL SHOW " + panel, result);
 }
 
 

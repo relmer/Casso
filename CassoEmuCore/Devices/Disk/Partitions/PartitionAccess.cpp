@@ -1,7 +1,10 @@
 #include "Pch.h"
 
 #include "Devices/Disk/Partitions/PartitionAccess.h"
+#include "Devices/Disk/Archives/ContainerPath.h"
 #include "Devices/Disk/Archives/GzipFile.h"
+#include "Devices/Disk/FileBlockStore.h"
+#include "Devices/Disk/IDiskFileIo.h"
 #include "Devices/Disk/Containers/ImageContainer.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Machines/Apple2/Common/IVolume.h"
@@ -80,7 +83,7 @@ Error:
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries)
+HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & outKind, std::vector<PartitionEntry> & outEntries, LabelReads reads)
 {
     HRESULT                 hr = S_OK;
     std::vector<Partition>  partitions;
@@ -101,7 +104,23 @@ HRESULT PartitionAccess::ListStore (IBlockStore & store, PartitionLayoutKind & o
         entry.step      = GetStepName (partition);
         entry.byteCount = GetByteCount (partition);
 
-        ReadVolumeLabel (store, entry);
+        //  A Sider's table has each volume's name, so only a ProDOS or Pascal
+        //  volume name, which the label adds, is read.
+        if (reads == LabelReads::Minimal && !partition.name.empty() && !partition.damaged)
+        {
+            if (partition.volumeKind == VolumeKind::ProDos && partition.span == PartitionSpan::WholeBlocks && !partition.dosSectors)
+            {
+                ReadProDosName (store, entry);
+            }
+            else if (partition.volumeKind == VolumeKind::Pascal && !partition.dosSectors)
+            {
+                ReadPascalName (store, entry);
+            }
+        }
+        else
+        {
+            ReadVolumeLabel (store, entry);
+        }
 
         outEntries.push_back (std::move (entry));
     }
@@ -299,6 +318,157 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  PartitionAccess::DetectCpmPartition
+//
+//  For a path that isn't a partition, or whose image can't be read,
+//  `outCpm` is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PartitionAccess::DetectCpmPartition (IDiskFileIo & fileIo, const std::string & path, std::optional<CpmDiskParameters> & outCpm)
+{
+    HRESULT            hr          = S_OK;
+    bool               isPartition = false;
+    int                index       = 0;
+    ContainerPath      parsed;
+    ContainerPath      parent;
+    std::string        parentPath;
+    std::vector<Byte>  parentBytes;
+    FileStamp          stamp;
+    HRESULT            statHr      = S_OK;
+
+
+
+    outCpm.reset();
+
+    BAIL_OUT_IF (!ContainerPath::IsNested (path), S_OK);
+
+    parsed      = ContainerPath::Parse (path);
+    isPartition = parsed.steps.size() > 1 && parsed.steps.back().kind == ContainerStep::Kind::Partition &&
+                  TryParseStepName (parsed.steps.back().name, index);
+    BAIL_OUT_IF (!isPartition, S_OK);
+
+    parent.steps.assign (parsed.steps.begin(), parsed.steps.end() - 1);
+    parentPath = parent.ToString();
+
+    statHr = fileIo.Stat (parentPath, stamp);
+
+    if (SUCCEEDED (statHr) && IsBlockFile (parent.steps.back().name, stamp.sizeBytes))
+    {
+        FileBlockStore  store (fileIo, parentPath, 0, (uint32_t) (stamp.sizeBytes / IBlockStore::kBlockBytes));
+
+        hr = GetCpmParameters (store, parent.steps.back().name, index, outCpm);
+        CHR (hr);
+    }
+    else
+    {
+        hr = fileIo.ReadAllBytes (parentPath, parentBytes);
+        CHR (hr);
+
+        hr = GetCpmParameters (parentBytes, parent.steps.back().name, index, outCpm);
+        CHR (hr);
+    }
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::GetCpmParameters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PartitionAccess::GetCpmParameters (
+    const std::vector<Byte>           & fileBytes,
+    const std::string                 & name,
+    int                                 index,
+    std::optional<CpmDiskParameters>  & outCpm)
+{
+    HRESULT            hr    = S_OK;
+    bool               isRaw = false;
+    std::vector<Byte>  blocks;
+    Partition          partition;
+    std::string        error;
+
+
+
+    outCpm.reset();
+
+    hr = OpenBlocks (fileBytes, name, blocks, isRaw);
+    CHR (hr);
+
+    {
+        MemoryBlockStore  store (std::move (blocks));
+
+        hr = FindPartition (store, name, index, partition, error);
+        CHR (hr);
+    }
+
+    outCpm = partition.cpm;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::GetCpmParameters
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT PartitionAccess::GetCpmParameters (
+    IBlockStore                       & store,
+    const std::string                 & name,
+    int                                 index,
+    std::optional<CpmDiskParameters>  & outCpm)
+{
+    HRESULT      hr = S_OK;
+    Partition    partition;
+    std::string  error;
+
+
+
+    outCpm.reset();
+
+    hr = FindPartition (store, name, index, partition, error);
+    CHR (hr);
+
+    outCpm = partition.cpm;
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::IsBlockFile
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool PartitionAccess::IsBlockFile (const std::string & name, uint64_t byteCount)
+{
+    return ImageContainer::GetKind (name, (size_t) byteCount) == ImageContainerKind::Blocks && byteCount > kFloppyBytes;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  PartitionAccess::Replace
 //
 //  A file loaded as a disk image is saved through VolumeImage, in the form
@@ -395,6 +565,7 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
     HRESULT             hr        = S_OK;
     bool                isSectors = partition.dosSectors || partition.span != PartitionSpan::WholeBlocks;
     bool                fits      = false;
+    bool                sameSize  = false;
     std::vector<Byte>   sectors;
     SectorDecodeReport  report;
     std::string         leaf      = GetLeafName (imageName);
@@ -405,6 +576,10 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
 
     hr = VolumeImage::Load (imageBytes, imageName, sectors, report);
     CHRF (hr, outError = std::format ("{} doesn't open as a disk image.", leaf));
+
+    //  A Sider partition is replaced only by an image of its size.
+    sameSize = partition.layout != PartitionLayoutKind::Sider || sectors.size() == GetByteCount (partition);
+    CBRFEx (sameSize, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = DescribeSizeMismatch (leaf, sectors.size(), partition));
 
     fits = sectors.size() <= GetByteCount (partition);
     CBRFEx (fits, HRESULT_FROM_WIN32 (ERROR_BAD_LENGTH), outError = std::format ("{} is larger than partition {}.", leaf, partition.index));
@@ -420,6 +595,40 @@ HRESULT PartitionAccess::ConvertImage (const Partition          & partition,
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::DescribeSizeMismatch
+//
+//  The image's size and the partition's, with the byte counts after them
+//  when both round to the same text.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string PartitionAccess::DescribeSizeMismatch (const std::string & leaf, uint64_t imageBytes, const Partition & partition)
+{
+    uint64_t     partitionBytes = GetByteCount (partition);
+    std::string  imageSize      = FormatSize (imageBytes);
+    std::string  partitionSize  = FormatSize (partitionBytes);
+
+
+
+    if (imageSize == partitionSize)
+    {
+        imageSize     += std::format (" ({} bytes)", imageBytes);
+        partitionSize += std::format (" ({} bytes)", partitionBytes);
+    }
+
+    return std::format ("{} is {} and partition {} is {}. The disk image size must match the partition size.",
+                        leaf,
+                        imageSize,
+                        partition.index,
+                        partitionSize);
 }
 
 
@@ -446,7 +655,7 @@ HRESULT PartitionAccess::OpenBlocks (const std::vector<Byte> & fileBytes, const 
 
 
     outBlocks.clear();
-    outIsRaw = container == ImageContainerKind::Blocks && fileBytes.size() > kFloppyBytes;
+    outIsRaw = IsBlockFile (name, fileBytes.size());
 
     if (outIsRaw)
     {
@@ -808,7 +1017,7 @@ void PartitionAccess::ReadVolumeLabel (IBlockStore & store, PartitionEntry & ioE
     hr = PartitionLayout::ReadPartition (store, ioEntry.partition, sectors);
     CHR (hr);
 
-    volume = VolumeImage::CreateVolume (ioEntry.partition.volumeKind, sectors);
+    volume = VolumeImage::CreatePartitionVolume (ioEntry.partition.volumeKind, sectors, ioEntry.partition.cpm);
     BAIL_OUT_IF (volume == nullptr, S_OK);
 
     hr = volume->Enumerate (listing);
@@ -860,6 +1069,52 @@ void PartitionAccess::ReadHfsName (IBlockStore & store, PartitionEntry & ioEntry
 
     length = std::min<size_t> (block[kNameAt], kMostNameBytes);
     ioEntry.volumeName.assign ((const char *) &block[kNameAt + 1], length);
+
+Error:
+    return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PartitionAccess::ReadPascalName
+//
+//  A Pascal volume's name is in its directory's first entry, at block 2: the
+//  first blocks of the partition are read, not the whole volume.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void PartitionAccess::ReadPascalName (IBlockStore & store, PartitionEntry & ioEntry)
+{
+    static constexpr size_t  kDirectoryOffset = 2 * IBlockStore::kBlockBytes;
+    static constexpr size_t  kNameLength      = 6;
+    static constexpr size_t  kName            = 7;
+    static constexpr size_t  kNameMax         = 7;
+
+
+
+    HRESULT            hr        = S_OK;
+    Partition          start     = ioEntry.partition;
+    bool               halves    = start.span != PartitionSpan::WholeBlocks;
+    size_t             unitBytes = halves ? IBlockStore::kBlockBytes / 2 : IBlockStore::kBlockBytes;
+    std::vector<Byte>  sectors;
+    size_t             length    = 0;
+
+
+
+    start.blockCount = std::min (start.blockCount, (uint32_t) ((kDirectoryOffset + kName + kNameMax + unitBytes - 1) / unitBytes));
+
+    hr = PartitionLayout::ReadPartition (store, start, sectors);
+    CHR (hr);
+    BAIL_OUT_IF (sectors.size() < kDirectoryOffset + kName + kNameMax, S_OK);
+
+    length = sectors[kDirectoryOffset + kNameLength];
+    BAIL_OUT_IF (length == 0 || length > kNameMax, S_OK);
+
+    ioEntry.volumeName.assign ((const char *) &sectors[kDirectoryOffset + kName], length);
 
 Error:
     return;
@@ -974,6 +1229,12 @@ std::string PartitionAccess::GetPartitionLabel (const Partition & partition)
 
 std::string PartitionAccess::GetVolumeLabel (const PartitionEntry & entry)
 {
+    //  A Sider's table has a name for every volume, such as "Volume 3" or "A:".
+    if (entry.partition.layout == PartitionLayoutKind::Sider && !entry.partition.name.empty())
+    {
+        return entry.partition.name;
+    }
+
     if (!entry.volumeName.empty())
     {
         return entry.volumeName;

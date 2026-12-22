@@ -114,6 +114,24 @@ struct DxuiFontHandle
 
 
 
+//
+//  A theme's typography: the body face's font bytes and size scale, the
+//  text glow, and whether glyphs are drawn in the text color. The defaults
+//  are the system face with no glow. The bytes are owned by the theme and
+//  stay valid for the process lifetime.
+//
+struct DxuiTypographySpec
+{
+    const void  * bodyFaceBytes     = nullptr;
+    size_t        bodyFaceByteCount = 0;
+    float         bodyFaceScale     = 1.0f;
+    uint8_t       glowAlpha         = 0;
+    float         glowRadiusEm      = 0.0f;
+    bool          monochromeGlyphs  = false;
+};
+
+
+
 class IDxuiTheme
 {
 public:
@@ -457,6 +475,9 @@ public:
     virtual DxuiFontHandle  CaptionFont   () const = 0;
     virtual DxuiFontHandle  HeadingFont   () const = 0;
     virtual DxuiFontHandle  MonospaceFont () const = 0;
+
+    // The body face and glow every window drawn in this theme uses.
+    virtual DxuiTypographySpec  GetTypography () const { return {}; }
 
     // Metrics (device-independent pixels). `BodyLineHeightDip` feeds the
     // focus-manager row-epsilon heuristic in Phase 6.

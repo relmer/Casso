@@ -44,6 +44,109 @@ std::wstring SourceLineText::GetWordAt (const std::wstring & line, int ch)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SourceLineText::GetCExpressionAt
+//
+//  The chain is read back from the identifier under the character: each
+//  `.` or `->` takes the identifier before it, and a numeric subscript
+//  between them. A character just past an identifier takes that identifier.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::wstring SourceLineText::GetCExpressionAt (const std::wstring & line, int ch)
+{
+    auto    isIdentifier = [] (wchar_t c) { return iswalnum (c) || c == L'_'; };
+    size_t  at           = (size_t) std::max (ch, 0);
+    size_t  start        = 0;
+    size_t  end          = 0;
+    size_t  before       = 0;
+    size_t  separator    = 0;
+    size_t  open         = 0;
+
+
+
+    if (at >= line.size() || !isIdentifier (line[at]))
+    {
+        at = (at > 0 && at - 1 < line.size() && isIdentifier (line[at - 1])) ? at - 1 : line.size();
+    }
+
+    if (at >= line.size() || line.substr (0, at).find (L"//") != std::wstring::npos)
+    {
+        return {};
+    }
+
+    for (start = at; start > 0 && isIdentifier (line[start - 1]); start--)
+    {
+    }
+
+    for (end = at; end < line.size() && isIdentifier (line[end]); end++)
+    {
+    }
+
+    if (iswdigit (line[start]))
+    {
+        return {};
+    }
+
+    before = start;
+
+    for (;;)
+    {
+        if (before >= 2 && line[before - 1] == L'>' && line[before - 2] == L'-')
+        {
+            separator = 2;
+        }
+        else if (before >= 1 && line[before - 1] == L'.')
+        {
+            separator = 1;
+        }
+        else
+        {
+            break;
+        }
+
+        before -= separator;
+
+        while (before > 0 && line[before - 1] == L']')
+        {
+            for (open = before - 1; open > 0 && iswdigit (line[open - 1]); open--)
+            {
+            }
+
+            if (open == 0 || open == before - 1 || line[open - 1] != L'[')
+            {
+                return {};
+            }
+
+            before = open - 1;
+        }
+
+        if (before == 0 || !isIdentifier (line[before - 1]))
+        {
+            return {};
+        }
+
+        for (open = before; open > 0 && isIdentifier (line[open - 1]); open--)
+        {
+        }
+
+        if (iswdigit (line[open]))
+        {
+            return {};
+        }
+
+        before = open;
+        start  = open;
+    }
+
+    return line.substr (start, end - start);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SourceLineText::IsMacroDefinition
 //
 //  The first two words of the line, before a comment, compared with the

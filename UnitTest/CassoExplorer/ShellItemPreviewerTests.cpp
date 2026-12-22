@@ -78,7 +78,6 @@ public:
         bool                   IsImageLocation              () const override  { return false; }
         bool                   IsVolumeLocation             () const override  { return false; }
         const VolumeListing  & GetListing                   () const override  { return m_listing; }
-        bool                   TryGetSelectedCassoLinkPaths (std::vector<std::wstring> &) const override  { return false; }
         void                   UpdatePreviewAndStatus       () override        {}
 
     private:
