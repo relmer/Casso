@@ -20,13 +20,13 @@
 **Goal**: the "before" numbers for SC-003, measured on the current code. No task in this phase changes the protocol or the program.
 
 - [x] T001 Copy `CassoLinkFastGuestTests.cpp` from the 054 worktree into `ScenarioTests/` and add it to `ScenarioTests/ScenarioTests.vcxproj`
-- [ ] T002 Add tests for the throughput counters (bytes each way, elapsed time, line-busy share, and no line-busy figure without a baud rate) with a mock stream and clock in `UnitTest/CassoLink/CassoLinkThroughputTests.cpp`, and add the file to `UnitTest/UnitTest.vcxproj`
-- [ ] T003 Add the counters to `CassoEmuCore/CassoLink/CassoLinkHost.h` and `CassoLinkHost.cpp`, and write them to the session trace at the end of each operation in `CassoEmuCore/CassoLink/CassoLinkSession.cpp` (FR-014, R8)
-- [ ] T004 Add on-demand whole-disk read, whole-disk write, and block transfer scenarios for each machine and transport of SC-003 in `ScenarioTests/CassoLinkThroughputTests.cpp`, using the rigs of `CassoLinkFastGuestTests.cpp`, `CassoLinkIIgsTests.cpp`, `CassoLinkMame35Tests.cpp`, and `CassoLinkUthernetBlockTests.cpp`, and add the file to `ScenarioTests/ScenarioTests.vcxproj`
-- [ ] T005 Add `scripts/LinkThroughput.ps1`: run those scenarios one at a time under a time limit, gather the figures from the trace, and write a "before" or "after" column to `specs/058-cassolink-heartbeat/throughput.md`
-- [ ] T006 Run `scripts/LinkThroughput.ps1` for the "before" column of `specs/058-cassolink-heartbeat/throughput.md`: Casso //e and //c at Normal and Maximum, //c Plus and IIgs, serial at 115,200 baud, Uthernet II, and MAME unthrottled (SC-003)
+- [x] T002 Add tests for the throughput counters (bytes each way, elapsed time, line-busy share, and no line-busy figure without a baud rate) with a mock stream and clock in `UnitTest/CassoLink/CassoLinkThroughputTests.cpp`, and add the file to `UnitTest/UnitTest.vcxproj`
+- [x] T003 Add the counters to `CassoEmuCore/CassoLink/CassoLinkHost.h` and `CassoLinkHost.cpp`, and write them to the session trace at the end of each operation in `CassoEmuCore/CassoLink/CassoLinkSession.cpp` (FR-014, R8)
+- [x] T004 Add on-demand whole-disk read, whole-disk write, and block transfer scenarios for each machine and transport of SC-003 in `ScenarioTests/CassoLinkThroughputTests.cpp`, using the rigs of `CassoLinkFastGuestTests.cpp`, `CassoLinkIIgsTests.cpp`, `CassoLinkMame35Tests.cpp`, and `CassoLinkUthernetBlockTests.cpp`, and add the file to `ScenarioTests/ScenarioTests.vcxproj`
+- [x] T005 Add `scripts/LinkThroughput.ps1`: run those scenarios one at a time under a time limit, gather the figures from the trace, and write a "before" or "after" column to `specs/058-cassolink-heartbeat/throughput.md`
+- [x] T006 Run `scripts/LinkThroughput.ps1` for the "before" column of `specs/058-cassolink-heartbeat/throughput.md`: Casso //e and //c at Normal and Maximum, //c Plus and IIgs, serial at 115,200 baud, Uthernet II, and MAME unthrottled (SC-003)
 - [ ] T007 Measure the owner's real //c for the same column through `ScenarioTests/CassoLinkHardwareTests.cpp` or Casso Explorer's session trace, with the owner at the machine (SC-003)
-- [ ] T008 Run the fast-guest matrix of quickstart.md step 4 on the current code, add the failing cells to `specs/058-cassolink-heartbeat/throughput.md`, and commit the phase
+- [x] T008 Run the fast-guest matrix of quickstart.md step 4 on the current code, add the failing cells to `specs/058-cassolink-heartbeat/throughput.md`, and commit the phase
 
 **Checkpoint**: `throughput.md` has a committed "before" column. Phase 2 and later depend on it.
 

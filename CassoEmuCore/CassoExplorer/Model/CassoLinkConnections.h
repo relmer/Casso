@@ -378,6 +378,7 @@ private:
         void                       OnOperationQueued     (const std::shared_ptr<LinkOperation> & operation) override;
         void                       OnActivity            (const std::string & text) override;
         void                       OnTrace               (bool sent, const std::string & text) override;
+        void                       OnThroughput          (const std::string & text) override;
         void                       OnFinished            (const LinkOperation & operation, const std::string & text) override;
         void                       OnAdtProSend          (const std::string & fileName, int blocksSent, int totalBlocks, bool isComplete) override;
         void                       OnReceived            (size_t bytes, size_t requests) override;

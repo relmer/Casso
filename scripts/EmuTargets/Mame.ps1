@@ -75,6 +75,16 @@
 .PARAMETER Unthrottled
     MAME runs as fast as the PC allows, not at the machine's speed.
 
+.PARAMETER Baud
+    IIgsModem only. The speed of MAME's null modem: 9600, the default, 19200 or
+    115200. MAME reads it from a configuration in
+    %TEMP%\CassoEmuTargets\cfg-IIgsModem. At 115200, IIgsModem115200.lua is run
+    unless -Script is given.
+
+.PARAMETER Listen
+    IIgsModem only. The modem port's socket listens, as the IIgsSsc target's
+    does, for a universal disk with no dial command.
+
 .PARAMETER HardImage
     IIeSider only. A raw Sider image: 20,054,016 bytes (612 cylinders) or
     10,027,008 bytes (306 cylinders), with 4 heads, 32 sectors a track and
@@ -107,6 +117,9 @@ param (
     [string] $Script,
     [switch] $Headless,
     [switch] $Unthrottled,
+    [ValidateSet (9600, 19200, 115200)]
+    [int]    $Baud = 9600,
+    [switch] $Listen,
     [string] $HardImage,
     [string] $ExtractHard,
     [switch] $Stop
@@ -136,6 +149,30 @@ function Export-HardImage
     {
         throw "chdman extracthd failed with exit code $LASTEXITCODE."
     }
+}
+
+#  MAME's null modem runs at 9,600 baud unless the machine's configuration sets
+#  another speed. The file is written again for each run, since MAME writes its
+#  settings back when it exits.
+function Add-NullModemConfig ([string] $System, [string] $Tag, [int] $Speed)
+{
+    $cfgFolder = Join-Path $env:TEMP "CassoEmuTargets\cfg-$Target"
+    $value     = @{ 9600 = 7; 19200 = 9; 115200 = 13 }[$Speed]
+
+    New-Item -ItemType Directory -Force $cfgFolder | Out-Null
+    Set-Content (Join-Path $cfgFolder "$System.cfg") @"
+<?xml version="1.0"?>
+<mameconfig version="10">
+    <system name="$System">
+        <input>
+            <port tag="$($Tag):RS232_TXBAUD" type="CONFIG" mask="255" defvalue="7" value="$value" />
+            <port tag="$($Tag):RS232_RXBAUD" type="CONFIG" mask="255" defvalue="7" value="$value" />
+        </input>
+    </system>
+</mameconfig>
+"@
+
+    $script:machine += @('-cfg_directory', "`"$cfgFolder`"")
 }
 
 if ($Stop)
@@ -177,7 +214,7 @@ if (($HardImage -or $ExtractHard) -and $Target -ne 'IIeSider')
 
 switch ($Target)
 {
-    'IIgsModem' { $machine = @('apple2gs', '-modem', 'null_modem', '-bitb', "socket.127.0.0.1:$Port") }
+    'IIgsModem' { $machine = @('apple2gs', '-modem', 'null_modem', '-bitb', "socket.$($Listen ? '0.0.0.0' : '127.0.0.1'):$Port") }
     'IIgsSsc'   { $machine = @('apple2gs', '-sl7', 'ssc', '-sl7:ssc:rs232', 'null_modem', '-bitb', "socket.0.0.0.0:$Port") }
     'IIcPlus'   { $machine = @('apple2cp', '-modem', 'null_modem', '-bitb', "socket.0.0.0.0:$Port") }
     'IIeSuperDrive' { $machine = @('apple2ee', '-sl2', 'ssc', '-sl2:ssc:rs232', 'null_modem', '-bitb', "socket.0.0.0.0:$Port", '-sl7', 'superdrive') }
@@ -227,27 +264,17 @@ if ($Target -eq 'IIeSider')
         $machine += @('-hard', "`"$hardChd`"")
     }
 
-    #  MAME's null modem runs at 9,600 baud unless the machine's configuration
-    #  sets another speed. The file is written again for each run, since MAME
-    #  writes its settings back when it exits.
-    $cfgFolder = Join-Path $env:TEMP 'CassoEmuTargets\cfg-IIeSider'
-    $nullModem = ':sl2:ssc:rs232:null_modem'
-    $baud115k  = 13
+    Add-NullModemConfig 'apple2ee' ':sl2:ssc:rs232:null_modem' 115200
+}
 
-    New-Item -ItemType Directory -Force $cfgFolder | Out-Null
-    Set-Content (Join-Path $cfgFolder 'apple2ee.cfg') @"
-<?xml version="1.0"?>
-<mameconfig version="10">
-    <system name="apple2ee">
-        <input>
-            <port tag="$($nullModem):RS232_TXBAUD" type="CONFIG" mask="255" defvalue="7" value="$baud115k" />
-            <port tag="$($nullModem):RS232_RXBAUD" type="CONFIG" mask="255" defvalue="7" value="$baud115k" />
-        </input>
-    </system>
-</mameconfig>
-"@
+if ($Target -eq 'IIgsModem' -and $Baud -ne 9600)
+{
+    Add-NullModemConfig 'apple2gs' ':modem:null_modem' $Baud
 
-    $machine += @('-cfg_directory', "`"$cfgFolder`"")
+    if ($Baud -eq 115200 -and -not $Script)
+    {
+        $Script = Join-Path $PSScriptRoot 'IIgsModem115200.lua'
+    }
 }
 
 if ($Target -in 'IIgsSsc', 'IIeSuperDrive')

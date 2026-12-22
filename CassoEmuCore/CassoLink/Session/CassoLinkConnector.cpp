@@ -433,6 +433,7 @@ HRESULT CassoLinkConnector::Connect (std::stop_token stop, DWORD openAt)
     }
 
     m_driveMap = driveMap;
+    m_linkBaud = linkBaud;
 
     {
         std::lock_guard<std::mutex>  lock (m_lock);
@@ -918,6 +919,26 @@ Error:
     }
 
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkConnector::GetLineBaud
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DWORD CassoLinkConnector::GetLineBaud() const
+{
+    if (m_session.m_settings.IsEthernet() || m_session.m_settings.transport == LinkTransport::Cassette)
+    {
+        return 0;
+    }
+
+    return m_linkBaud;
 }
 
 

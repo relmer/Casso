@@ -202,6 +202,7 @@
     <ClCompile Include="LargeVolumeTests.cpp" />
     <ClCompile Include="CollectionScaleTests.cpp" />
     <ClCompile Include="CassoLinkFastGuestTests.cpp" />
+    <ClCompile Include="CassoLinkThroughputTests.cpp" />
     <ClCompile Include="CassoLinkBlockTests.cpp" />
     <ClCompile Include="CassoLinkAppleIIITests.cpp" />
     <ClCompile Include="CassoLinkIIgsTests.cpp" />
@@ -289,6 +290,7 @@
   <ItemGroup>
     <ClInclude Include="EmulatorLink.h" />
     <ClInclude Include="SiderCommandLog.h" />
+    <ClInclude Include="FastGuestRig.h" />
     <ClInclude Include="PacedRun.h" />
     <ClInclude Include="RealDiskFixtures.h" />
     <ClInclude Include="Pch.h" />

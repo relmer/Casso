@@ -88,6 +88,9 @@ public:
     HRESULT             AwaitProgram        (std::stop_token stop, DWORD timeoutMs, bool & outReady);
     bool                IsPeerGone          ();
 
+    //  The speed the program was set to, or 0 for a link with no baud rate.
+    DWORD               GetLineBaud         () const;
+
 private:
     friend class CassoLinkSession;
 
@@ -109,6 +112,7 @@ private:
     bool                                        m_peerSeen         = false;
     uint64_t                                    m_peerOffSinceMs   = 0;
     DWORD                                       m_openBaud         = 0;
+    DWORD                                       m_linkBaud         = 0;
     bool                                        m_prompted         = false;
 
     //  Why the line was dropped, for the activity text; the session's thread

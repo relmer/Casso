@@ -964,7 +964,9 @@ void CassoLinkSession::Run (std::stop_token stop)
         operation->state = LinkOperationState::Running;
         m_sink.OnProgress (operation);
 
+        m_host->StartThroughput (m_connector.GetLineBaud());
         hr = Execute (*operation);
+        m_sink.OnThroughput (std::format ("Throughput: {}: {}", DescribeOperation (*operation), m_host->GetThroughput().Describe()));
 
         {
             std::lock_guard<std::mutex>  lock (m_connector.m_lock);

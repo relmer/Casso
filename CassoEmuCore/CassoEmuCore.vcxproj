@@ -375,6 +375,7 @@
     <ClCompile Include="CassoLink\LinkAudioBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkBootstrap.cpp" />
     <ClCompile Include="CassoLink\LinkFault.cpp" />
+    <ClCompile Include="CassoLink\LinkThroughput.cpp" />
     <ClCompile Include="Seams\Win32ProcessProbe.cpp" />
     <ClCompile Include="Devices\AciaByteSourceEndpoint.cpp" />
     <ClCompile Include="Devices\SerialByteQueue.cpp" />
@@ -2512,6 +2513,7 @@
     <ClInclude Include="CassoLink\LinkAudioBootstrap.h" />
     <ClInclude Include="CassoLink\LinkBootstrap.h" />
     <ClInclude Include="CassoLink\LinkFault.h" />
+    <ClInclude Include="CassoLink\LinkThroughput.h" />
     <ClInclude Include="Seams\IProcessProbe.h" />
     <ClInclude Include="Machines\Apple2\Common\SectorReadObserver.h" />
     <ClInclude Include="Devices\AciaByteSourceEndpoint.h" />

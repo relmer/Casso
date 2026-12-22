@@ -8,6 +8,7 @@
 #include "CassoLink/CassoLinkClient.h"
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/LinkFault.h"
+#include "CassoLink/LinkThroughput.h"
 
 class IByteStream;
 class CassoLinkVirtualDrives;
@@ -297,6 +298,11 @@ public:
     using TraceFn = std::function<void (bool sent, const std::string & text)>;
 
     void     SetTraceSink    (TraceFn sink) { m_trace = std::move (sink); }
+
+    //  The bytes on the line each way and the time since StartThroughput, on a
+    //  line at aud, or 0 for a link with no baud rate.
+    void            StartThroughput (DWORD baud);
+    LinkThroughput  GetThroughput   () const;
 
     //  Called for each reply sent to a virtual drive request, with the
     //  model the installer's status request identified, or empty.
@@ -713,6 +719,10 @@ private:
     std::atomic<Byte>               m_hostKey         { CassoLinkCodec::kKeyNone };
     std::atomic<uint64_t>           m_lastHeardMs     { 0 };
     std::atomic<uint64_t>           m_lastPacketMs    { 0 };   // the last packet sent or decoded
+    std::atomic<uint64_t>           m_sentBytes       { 0 };   // on the line, since StartThroughput
+    std::atomic<uint64_t>           m_receivedBytes   { 0 };
+    std::atomic<uint64_t>           m_countingFromMs  { 0 };
+    std::atomic<DWORD>              m_lineBaud        { 0 };
     Byte                            m_progressStart   = 0;
     Byte                            m_barDrive        = 0;
     Byte                            m_progressEnd     = 0;

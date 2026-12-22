@@ -60,6 +60,7 @@ HRESULT CassoLinkHost::Fill (size_t count, DWORD timeoutMs, bool & outFilled)
         BAIL_OUT_IF (got == 0, S_OK);
 
         m_lastHeardMs = m_stream->GetTickMs();
+        m_receivedBytes += got;
         m_adtProServer.ReportReceived (got, 0);
         TakeReceived (std::span<const Byte> (chunk, got));
     }
@@ -98,6 +99,8 @@ HRESULT CassoLinkHost::DiscardReceived()
     {
         hr = m_stream->Read (chunk, sizeof (chunk), 0, got);
         CHR (hr);
+
+        m_receivedBytes += got;
     }
 
 Error:
@@ -117,6 +120,48 @@ Error:
 DWORD CassoLinkHost::GetSilenceMs() const
 {
     return (DWORD) std::min<uint64_t> (m_stream->GetTickMs() - m_lastHeardMs, MAXDWORD);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::StartThroughput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CassoLinkHost::StartThroughput (DWORD baud)
+{
+    m_sentBytes      = 0;
+    m_receivedBytes  = 0;
+    m_countingFromMs = m_stream->GetTickMs();
+    m_lineBaud       = baud;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CassoLinkHost::GetThroughput
+//
+////////////////////////////////////////////////////////////////////////////////
+
+LinkThroughput CassoLinkHost::GetThroughput() const
+{
+    LinkThroughput  figures;
+
+
+
+    figures.sentBytes     = m_sentBytes;
+    figures.receivedBytes = m_receivedBytes;
+    figures.elapsedMs     = m_stream->GetTickMs() - m_countingFromMs;
+    figures.baud          = m_lineBaud;
+
+    return figures;
 }
 
 
@@ -223,6 +268,8 @@ HRESULT CassoLinkHost::Send (std::span<const Byte> bytes)
         bytes = text;
     }
 
+    m_sentBytes += bytes.size();
+
     if (m_pcFault.IsArmed())
     {
         return FaultInjectingByteStream::WriteWithFault (*m_stream, m_pcFault, bytes, m_adtProServer.m_activity);
@@ -261,6 +308,8 @@ HRESULT CassoLinkHost::FlushReply()
         CassoLinkCodec::EncodeAdtProDatagram (m_packetNumber, m_pendingReply, datagram);
         m_pendingReply.clear();
     }
+
+    m_sentBytes += datagram.size();
 
     hr = m_stream->Write (datagram.data(), datagram.size());
     CHR (hr);
