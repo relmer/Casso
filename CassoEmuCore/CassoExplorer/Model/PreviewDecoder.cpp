@@ -1119,7 +1119,7 @@ HRESULT PreviewDecoder::RenderByType (
                 //  indicates its language.
                 if (kind == VolumeKind::Cpm)
                 {
-                    outContent.language = LanguageSyntax::GetLanguageForName (entry.name);
+                    outContent.language = LanguageSyntax::GetLanguageForCpmName (entry.name);
                 }
             }
             else if (LooksLikeText (payload.bytes))

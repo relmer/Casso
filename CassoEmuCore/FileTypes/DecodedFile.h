@@ -103,11 +103,12 @@ enum class DisassemblyCpu { None, Mos6502, Mos6502Undocumented, Wdc65C02, Wdc658
 //  SourceLanguage
 //
 //  The programming language of lines of source text, colored as that
-//  language in a preview; None for text that isn't colored.
+//  language in a preview; None for text that isn't colored. Z80 is 8080
+//  assembly too, and Basic is Microsoft's.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-enum class SourceLanguage { None, Pascal, Fortran };
+enum class SourceLanguage { None, Pascal, Fortran, Z80, C, Basic };
 
 
 
