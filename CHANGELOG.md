@@ -33,8 +33,9 @@ Entries before versioning was introduced use dates only.
   constant varies from chip to chip.
 - Choose what is on the //c's and //c Plus's serial ports and disk port on
   the new Ports tab in Settings.
-- Attach the ImageWriter II to a Super Serial Card or either //c serial port,
-  and to more than one connector at once.
+- Connect an ImageWriter II, a modem, a COM port on the PC, or a TCP connection
+  to a Super Serial Card or either //c serial port. Dial out and take
+  incoming calls over the Internet with the modem's Hayes `AT` commands.
 - Choose whether a parallel card has the ImageWriter II attached, on the
   Slots tab.
 
