@@ -313,8 +313,10 @@ Error:
 //  the state's bytes, the write was Casso's flush of this disk, as at exit,
 //  where the state is saved before the flush. The bay then gets the file's
 //  current identity and has nothing left to flush. With any other bytes, or no
-//  file, a change is noted as the file watcher notes one, and the change
-//  monitor acts on it at its next pass. A flush before that pass finds the
+//  file, a change is noted and the change monitor acts on it at its next pass.
+//  For a disk whose writes were all in the file at the save, the file's
+//  contents are mounted with no question. A disk with unflushed writes gets
+//  the question any outside change gets. A flush before that pass finds the
 //  identities differ and writes to a new file, so the changed file is never
 //  overwritten.
 //
@@ -387,7 +389,7 @@ HRESULT DiskImageStore::MountRestored (
 
     if (!isCurrent)
     {
-        m_changeMonitor.NoteExternalChange (path, ExternalChangeIntent::Unstated);
+        m_changeMonitor.NoteExternalChange (path, isUnwritten ? ExternalChangeIntent::Unstated : ExternalChangeIntent::ChangedSinceSave);
     }
 
     EmitBayChange (slot, drive, BayChange::Inserted);

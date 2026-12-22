@@ -1920,10 +1920,10 @@ either again.
   not replaced.
 - **Disk image file changed outside Casso since the automatic save**: the
   resumed machine starts with the disk as the state saved it, as loading a
-  state does, and the change is then treated as one made while the disk was
-  mounted. With no unsaved guest writes, a prompt offers the changed file or
-  the disk in the drive. Unsaved guest writes go to a new file first. The
-  changed file is never overwritten by the disk from the state.
+  state does. With no unsaved guest writes, the changed file is then mounted
+  without a question or a notice. Unsaved guest writes go to a new file first,
+  and a prompt offers the changed file or the disk in the drive. The changed
+  file is never overwritten by the disk from the state.
 - **Machine kind no longer available** (its definition removed or renamed):
   its automatic state is not resumed; FR-222 applies when that machine was the
   one running at exit.

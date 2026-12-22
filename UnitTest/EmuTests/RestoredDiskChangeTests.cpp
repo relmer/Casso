@@ -20,7 +20,7 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  RestoredDiskChangeTests
 //
 //  A disk mounted from a machine state whose image file was written after the
-//  save: the changed file is offered or taken up, and never overwritten.
+//  save: the changed file is mounted or offered, and never overwritten.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -93,12 +93,78 @@ public:
         Assert::IsTrue (saved.bytes == Read (rig, kSlot), L"the machine resumes with the state's disk");
 
         Settle (rig);
-        Assert::AreEqual<size_t> (1, rig.questions.size(), L"the change is offered, as a watcher's is");
-
-        rig.store.GetChangeActions().ResolvePendingChange (kSlot, kDrive, ChangeAction::ReloadInPlace, "");
 
         Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot), L"the file's bytes are mounted");
+        Assert::AreEqual<size_t> (0, rig.questions.size(), L"with no question");
+        Assert::AreEqual<size_t> (0, rig.reports.size(), L"and no notice, since nothing indicates what changed it");
         Assert::AreEqual<size_t> (0, rig.PreservedPaths().size(), L"and no copy was needed");
+        Assert::AreEqual (0, rig.restarts);
+        Assert::IsTrue   (rig.store.GetSharedState (kSlot, kDrive)->GetIdentity().Matches (rig.identities[kImagePath]));
+    }
+
+
+    //  Each change after the reload is an ordinary one.
+    TEST_METHOD (AChangeAfterTheReloadIsAsked)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+        Restore (rig, kSlot, kImagePath, saved, false);
+        Settle (rig);
+
+        rig.WriteImage (kImagePath, kSavedFill);
+        rig.FireAndSettle (kImagePath);
+
+        Assert::AreEqual<size_t> (1, rig.questions.size());
+    }
+
+
+    //  The guest wrote after the resume and before the pass, so two versions
+    //  exist: its disk goes to a new file and a question goes up.
+    TEST_METHOD (AGuestWriteBeforeThePassIsAsked)
+    {
+        SharedImageRig  rig;
+        Saved           saved   = Save (rig, kImagePath);
+        vector<Byte>    changed;
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+        changed = rig.files[kImagePath];
+
+        Restore (rig, kSlot, kImagePath, saved, false);
+        WriteAsGuest (rig, kSlot);
+        Settle (rig);
+
+        Assert::AreEqual<size_t> (1, rig.questions.size(), L"the user picks a version");
+        Assert::AreEqual<size_t> (0, rig.reports.size());
+        Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk is in a new file");
+        Assert::IsTrue (changed == rig.files[kImagePath], L"the changed file has its bytes");
+    }
+
+
+    TEST_METHOD (ChangedFilesInTwoSlotsAreBothMounted)
+    {
+        SharedImageRig  rig;
+        Saved           saved = Save (rig, kImagePath);
+        Saved           other = Save (rig, kOtherPath);
+
+
+
+        rig.WriteImage (kImagePath, kNewFill);
+        rig.WriteImage (kOtherPath, kNewFill);
+
+        Restore (rig, kOtherSlot, kOtherPath, other, false);
+        Restore (rig, kSlot,      kImagePath, saved, false);
+        Settle (rig);
+
+        Assert::IsTrue (rig.files[kOtherPath] == Read (rig, kOtherSlot), L"slot 5's changed file");
+        Assert::IsTrue (rig.files[kImagePath] == Read (rig, kSlot),      L"slot 6's changed file");
+        Assert::AreEqual<size_t> (0, rig.questions.size());
+        Assert::AreEqual<size_t> (0, rig.reports.size());
     }
 
 
@@ -138,6 +204,7 @@ public:
         Settle (rig);
 
         Assert::IsTrue (changed == rig.files[kImagePath], L"the changed file has its bytes");
+        Assert::AreEqual<size_t> (1, rig.questions.size(), L"and the user picks a version");
         Assert::AreEqual<size_t> (1, rig.PreservedPaths().size(), L"the guest's disk is in a new file");
         Assert::IsTrue (saved.bytes == rig.files[rig.PreservedPaths()[0]], L"with the state's bytes");
     }
