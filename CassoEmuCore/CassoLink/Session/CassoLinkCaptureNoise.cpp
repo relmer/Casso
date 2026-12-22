@@ -492,8 +492,10 @@ void CassoLinkCapture::AnchorRead (std::span<const Byte> ring, const std::unorde
 //
 //  The windows of a read that were found in a revolution of `length` bytes,
 //  less each run of windows whose offset in the read is more than
-//  length / s_kLoneFarOf from the offset of the window before it, when the
-//  window after it has an offset within kAlignBytes of that window's. A
+//  length / s_kLoneFarOf from the offset of the last window left in, when the
+//  window after it has an offset within kAlignBytes of that window's. The
+//  last window left in is compared, not the last one found: next to a run
+//  that is dropped, the run after it is far from it too, and isn't lone. A
 //  window that occurs once in the revolution can occur again in the read, and
 //  its place there isn't the revolution's; the bytes around it can't be
 //  mapped from it. After a drift, where a stretch with no flux changes its
@@ -508,6 +510,7 @@ void CassoLinkCapture::DropLoneHits (size_t length, std::vector<std::pair<size_t
 {
     ptrdiff_t                               tooFar = (ptrdiff_t) (length / s_kLoneFarOf);
     std::vector<std::pair<size_t, size_t>>  remaining;
+    ptrdiff_t                               latest = 0;    // the offset of the last window left in
     size_t                                  first  = 0;
     auto                                    offset = [&] (size_t at) { return (ptrdiff_t) ioHits[at].first - (ptrdiff_t) ioHits[at].second; };
 
@@ -523,13 +526,14 @@ void CassoLinkCapture::DropLoneHits (size_t length, std::vector<std::pair<size_t
             end++;
         }
 
-        lone = first > 0 && end < ioHits.size() &&
-               std::abs (offset (end)   - offset (first - 1)) <= (ptrdiff_t) kAlignBytes &&
-               std::abs (offset (first) - offset (first - 1)) > tooFar;
+        lone = !remaining.empty() && end < ioHits.size() &&
+               std::abs (offset (end)   - latest) <= (ptrdiff_t) kAlignBytes &&
+               std::abs (offset (first) - latest) > tooFar;
 
         if (!lone)
         {
             remaining.insert (remaining.end(), ioHits.begin() + first, ioHits.begin() + end);
+            latest = offset (end - 1);
         }
 
         first = end;

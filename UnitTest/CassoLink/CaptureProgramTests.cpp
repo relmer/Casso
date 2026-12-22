@@ -3044,6 +3044,8 @@ public:
         Hits  first  = start;
         Hits  end    = { { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 700 + kFalse, 700 } };
         Hits  last   = end;
+        Hits  twice  = { { kLap + 100, 100 }, { kLap + 300 + kFalse, 300 }, { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 700 + kFalse, 700 }, { kLap + 900, 900 } };
+        Hits  among  = { { kLap + 100, 100 }, { kLap + 500, 500 }, { kLap + 501, 501 }, { kLap + 900, 900 } };
 
 
 
@@ -3051,11 +3053,13 @@ public:
         CassoLinkCapture::DropLoneHits (kLength, after);
         CassoLinkCapture::DropLoneHits (kLength, first);
         CassoLinkCapture::DropLoneHits (kLength, last);
+        CassoLinkCapture::DropLoneHits (kLength, twice);
 
         Assert::IsTrue (lone  == left,  L"The run at the second place is removed");
         Assert::IsTrue (after == drift, L"Windows after a drift are left in");
         Assert::IsTrue (first == start, L"A read's first window is left in");
         Assert::IsTrue (last  == end,   L"A read's last window is left in");
+        Assert::IsTrue (twice == among, L"The windows between two runs at second places are left in");
     }
 
 
