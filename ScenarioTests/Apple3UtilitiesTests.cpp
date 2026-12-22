@@ -1,8 +1,12 @@
 #include "Pch.h"
 
+#include "Devices/BlockDevice/BlockDeviceCatalog.h"
+#include "Devices/BlockDevice/ProFileDrive.h"
+#include "EmuTests/FakeDiskFileIo.h"
 #include "EmuTests/GuestSession.h"
 #include "EmuTests/TestMachine.h"
 #include "HResultAssert.h"
+#include "Machines/Apple3/Apple3ProFileCard.h"
 #include "Machines/Apple3/Apple3System.h"
 #include "Machines/Apple3/Apple3TextCells.h"
 #include "Machines/Apple2/Common/Denibblizer.h"
@@ -25,7 +29,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //  SOS.DRIVER with four Disk /// drives, SOS boots with it and uses .D4, the
 //  Utilities format a disk, and the Confidence Program makes its external
 //  drive test diskette from that disk and runs its seek, read, write and
-//  align tests on it.
+//  align tests on it. The Utilities also format a ProFile and copy files to
+//  and from it.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -47,6 +52,9 @@ public:
     static constexpr int           kSecondsPerStep      = 8;
     static constexpr int           kSecondsToSettle     = 3;
     static constexpr int           kSecondsForDiskTests = 70;
+    static constexpr int           kSecondsToCopy       = 120;
+    static constexpr int           kProFileSlot         = 4;
+    static constexpr uint32_t      kProFileDriverBlocks = 9728;
     static constexpr const char *  kpszUtilities        = "Disks/Apple/apple3-system-utilities.dsk";
     static constexpr const char *  kpszBusinessBasic    = "Disks/Apple/apple3-business-basic.dsk";
     static constexpr const char *  kpszConfidence       = "Disks/Apple/apple3-confidence-test.dsk";
@@ -220,12 +228,29 @@ public:
     }
 
 
+    //  One external drive, and the slot 4 card's ProFile of the given kind.
+    static void Configure (MachineConfig & config, const char * proFileDevice)
+    {
+        config.externalDrives = 1;
+
+        for (SlotConfig & slot : config.slots)
+        {
+            if (slot.slot == kProFileSlot)
+            {
+                Assert::AreEqual ((size_t) 1, slot.ports.size(), L"the ProFile card has one drive");
+                slot.ports[0].device = proFileDevice;
+            }
+        }
+    }
+
+
     //  Boots the System Utilities in .D1 with one external drive.
     struct UtilitiesMachine
     {
         TestMachine  machine;
 
-        UtilitiesMachine() : machine ("Apple3", [] (MachineConfig & config) { config.externalDrives = 1; })
+        explicit UtilitiesMachine (const char * proFileDevice = kpszProFile5Device)
+            : machine ("Apple3", [proFileDevice] (MachineConfig & config) { Configure (config, proFileDevice); })
         {
             MountBytes (machine, kDrive1, "utilities.dsk", DiskFormat::Dsk, GuestSession::RequireRepoImage (kpszUtilities));
 
@@ -240,6 +265,27 @@ public:
             RunSeconds (machine, kSecondsPerStep);
             Type (machine, "F");
             RunSeconds (machine, kSecondsPerStep);
+        }
+
+        //  The File handling menu's Copy command, from the main menu, up to
+        //  its prompts.
+        void OpenCopy()
+        {
+            Type (machine, "F");
+            RunSeconds (machine, kSecondsToSettle);
+            Type (machine, "C");
+            RunSeconds (machine, kSecondsToSettle);
+        }
+
+        //  Copies files and waits for the prompt that follows the last one.
+        void Copy (const std::string & from, const std::string & to, const std::string & lastCopied)
+        {
+            Type (machine, from + "\r");
+            RunSeconds (machine, kSecondsToSettle);
+            Type (machine, to + "\r");
+
+            Assert::IsTrue (RunUntilScreenHas (machine, lastCopied,         kSecondsToCopy), GetScreenWide (machine).c_str());
+            Assert::IsTrue (RunUntilScreenHas (machine, "RETURN to accept", kSecondsToCopy), GetScreenWide (machine).c_str());
         }
     };
 
@@ -365,6 +411,115 @@ public:
 
         Assert::AreEqual (std::string ("FMT1"), listing.volumeName);
         Assert::AreEqual ((uint32_t) 280, listing.totalUnits);
+    }
+
+
+    //  Every file of one volume is on the other, with the same type, auxiliary
+    //  type and contents.
+    static void CheckSameFiles (const std::vector<Byte> & expected, const std::vector<Byte> & actual)
+    {
+        VolumeListing  listing;
+
+
+
+        AssertSucceeded (ProDosVolume (expected).Enumerate (listing), L"the source volume is read");
+        Assert::IsFalse (listing.entries.empty(), L"the source volume has files");
+
+        for (const FileEntry & entry : listing.entries)
+        {
+            std::vector<Byte>  expectedBytes;
+            std::vector<Byte>  actualBytes;
+            Byte               expectedType = 0;
+            Byte               actualType   = 0;
+            Word               expectedAux  = 0;
+            Word               actualAux    = 0;
+            std::wstring       name         = TextEncoding::Utf8ToWide (entry.name);
+
+
+
+            AssertSucceeded (ProDosReader::ExtractFile (expected, entry.name, expectedBytes, expectedType, expectedAux), name.c_str());
+            AssertSucceeded (ProDosReader::ExtractFile (actual,   entry.name, actualBytes,   actualType,   actualAux),   name.c_str());
+
+            Assert::IsTrue   (expectedBytes == actualBytes, name.c_str());
+            Assert::AreEqual (expectedType, actualType,     name.c_str());
+            Assert::AreEqual (expectedAux,  actualAux,      name.c_str());
+        }
+    }
+
+
+    //  The Utilities format .PROFILE, copy the Utilities disk's files to it,
+    //  and copy the largest one back to a blank floppy. The files in the
+    //  drive's image and on the floppy match the originals. The volume has the
+    //  size in the device information block of Apple's .PROFILE 1.30, which
+    //  doesn't read the drive's size.
+    static void CheckProFile (const char * proFileDevice, uint32_t capacity)
+    {
+        constexpr const char *  kpszImage   = "profile.po";
+        constexpr const char *  kpszLargest = "SYSTEM.STARTUP";
+        constexpr size_t        kBlockBytes = 512;
+
+        //  The drive's media accesses the files until the machine is destroyed.
+        FakeDiskFileIo       io;
+        UtilitiesMachine     rig (proFileDevice);
+        ProFileDrive       & drive     = rig.machine.GetApple3()->GetProFileCard (kProFileSlot)->GetDrive();
+        std::vector<Byte>    utilities = GuestSession::RequireRepoImage (kpszUtilities);
+        std::vector<Byte>    original;
+        std::vector<Byte>    returned;
+        std::wstring         error;
+        VolumeListing        listing;
+        Byte                 fileType  = 0;
+        Word                 auxType   = 0;
+
+
+
+        Assert::AreEqual (capacity, drive.GetCapacity());
+
+        io.files[kpszImage]  = std::vector<Byte> ((size_t) capacity * kBlockBytes);
+        io.stamps[kpszImage] = FileStamp { io.files[kpszImage].size(), 1 };
+
+        AssertSucceeded (drive.GetMedia().Attach (io, kpszImage, capacity, {}, error), error.c_str());
+
+        rig.OpenFormat();
+        Type (rig.machine, ".PROFILE\r");
+        RunSeconds (rig.machine, kSecondsToSettle);
+        Type (rig.machine, "HD\r");
+        Assert::IsTrue (RunUntilScreenHas (rig.machine, "Formatting successful", kSecondsToFormat), GetScreenWide (rig.machine).c_str());
+
+        AssertSucceeded (ProDosVolume (io.files[kpszImage]).Enumerate (listing), L"the formatted volume is read");
+        Assert::AreEqual (std::string ("HD"), listing.volumeName);
+        Assert::AreEqual (kProFileDriverBlocks, listing.totalUnits);
+        Assert::IsTrue   (listing.entries.empty(), L"the formatted volume is empty");
+
+        PressSpecial (rig.machine, AppleSpecialKey::Escape);
+        RunSeconds   (rig.machine, kSecondsToSettle);
+        PressSpecial (rig.machine, AppleSpecialKey::Escape);
+        RunSeconds   (rig.machine, kSecondsToSettle);
+
+        rig.OpenCopy();
+        rig.Copy (".D1/=", ".PROFILE/=", std::format ("/HD/{}", kpszLargest));
+
+        CheckSameFiles (utilities, io.files[kpszImage]);
+
+        //  Back through the driver's reads, to a floppy.
+        MountBytes (rig.machine, kDrive2, "back.dsk", DiskFormat::Dsk, MakeBlankVolume ("BACK"));
+        rig.Copy (std::format (".PROFILE/{}", kpszLargest), std::format (".D2/{}", kpszLargest), std::format ("/BACK/{}", kpszLargest));
+
+        AssertSucceeded (ProDosReader::ExtractFile (utilities,                           kpszLargest, original, fileType, auxType));
+        AssertSucceeded (ProDosReader::ExtractFile (GetDiskBytes (rig.machine, kDrive2), kpszLargest, returned, fileType, auxType));
+        Assert::IsTrue (original == returned, L"the file read back from the ProFile matches");
+    }
+
+
+    TEST_METHOD (Utilities_FormatAndCopyFilesOnA5MbProFile)
+    {
+        CheckProFile (kpszProFile5Device, 9728);
+    }
+
+
+    //  The driver uses the first half of a 10 MB drive.
+    TEST_METHOD (Utilities_FormatAndCopyFilesOnA10MbProFile)
+    {
+        CheckProFile (kpszProFile10Device, 19456);
     }
 
 

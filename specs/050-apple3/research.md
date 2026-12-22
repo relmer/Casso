@@ -646,13 +646,43 @@ recognizes a switched disk by a motor that does not start until the head
 steps (SOS 1.3 `DISK3`, `DRVSETUP`, `DSWITCH`), and the emulator has no such
 state, so after a disk is ejected the test stays at its prompt.
 
-**ProFile.** With a ProFile in slot 4, the Utilities' List devices command
-lists `.PROFILE`. Formatting it fails with "I/O Error during format
-operation". A trace of the card's registers has block reads of 2 to 5 and
-then a block 0 write with verify, with 14 bytes sent through `$C0C0` before
-the driver aborts. The driver sends the first bytes one at a time and the
-rest of a block through the pseudo DMA code in the ROM at `$F800`. That code
-executes `SBC #1` and `BEQ` pairs while the card moves bytes in the page the
-zero page register (`$FFD0`) selects. The emulator has no model of that, so
-nothing behind the ROM code reads or writes the card. A block read returns 8
-bytes, and the rest of the buffer is not filled.
+**ProFile.** With a ProFile in slot 4, the Utilities list `.PROFILE`, format
+it, copy files to it and copy files from it (2026-12-21). Before the block
+transfer below was added, formatting failed with "I/O Error during format
+operation".
+
+*The transfer.* The driver moves most of a block with the ROM's page `$F8`,
+which is `SBC #1` and `BEQ` pairs. From Apple's schematics (main logic board
+050-0039-H, ProFile interface 050-5007-A) and the driver listing:
+
+- A read of `$F800-$F8FF` with the ROM selected asserts `/DMAOK` at the slots.
+  A card asserts `/DMAI` in return while its latch is set. An access to
+  `$Cn00` sets the latch, and `$C020` clears it.
+- `/DMAI` puts the zero page register (`$FFD0`) on the high byte of the RAM
+  address. The low byte is the CPU's. The CPU reads the ROM in the same cycle.
+- The card drives R/W from its CRW line, line 1 of the `$Cn00` latch: high
+  for drive to RAM, low for RAM to drive. Each cycle moves one byte.
+- A taken `BEQ` reads the byte after it, and then the target's low byte in
+  page `$F8`, since the target is on another page. Both reads move a byte,
+  and the driver's counts include them.
+
+*The failing write, traced.* The driver sends the 512 data bytes of block 0 as
+1 byte through `$C0C0`, 200 and 256 bytes through `$F838` and `$F800`, 2 bytes
+through `$C0C0`, 48 bytes from `$F802` to the `BEQ` at `$F82E`, and 5 bytes
+through `$C0C0`. The 48 are 46 bytes in line and the 2 reads of the taken
+branch. Six check bytes follow. The 14 bytes that the first trace had at
+`$C0C0` were the 8 single data bytes and the 6 check bytes. The drive had
+fewer than 512 data bytes at the next handshake and did not accept the write.
+Block reads lost the same bytes, and the driver did not detect that.
+
+*In the emulator.* `Apple3PseudoDma` moves the bytes after each instruction
+in page `$F8`, from the instruction's address and cycle count, through the bus
+at page `$00`. `/DMAOK` is also asserted for page `$F9` with the alternate
+stack selected. The driver runs with the primary stack, so that case is not
+emulated.
+
+*Size.* `.PROFILE` 1.30 has a fixed size of 9,728 blocks in its device
+information block, and does not read the size of the drive. A 10 MB ProFile
+formats as a 9,728-block volume, and the driver returns an error for a block
+past that. No driver for the full 10 MB is in the documents or on the disks
+here.
