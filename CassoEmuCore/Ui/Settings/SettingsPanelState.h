@@ -187,7 +187,6 @@ struct HardwareEntry
     // changed for the printer.
     std::string  switchesSw1BeforePrinter;
 
-
     // The network card's settings; defaults for every other device.
     NetworkCardSettings  network;
 };
@@ -474,7 +473,8 @@ public:
     int                             FindSerialCard          (int slot) const { return m_connectors.FindSerialCard (slot); }
     bool                            HasEnabledSerialCard    () const { return m_connectors.HasEnabledSerialCard(); }
     HRESULT                         SetSerialCardSwitches   (int slot, const std::string & sw1, const std::string & sw2) { return m_connectors.SetSerialCardSwitches (slot, sw1, sw2); }
-    HRESULT                         SetSerialCardAttachment (int slot, const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (slot, device, path); }    const HardwareEntry *           GetNetworkCard          () const { return m_connectors.GetNetworkCard(); }
+    HRESULT                         SetSerialCardAttachment (int slot, const std::string & device, const std::string & path) { return m_connectors.SetSerialCardAttachment (slot, device, path); }
+    const HardwareEntry *           GetNetworkCard          () const { return m_connectors.GetNetworkCard(); }
     bool                            HasEnabledNetworkCard   () const { return m_connectors.HasEnabledNetworkCard(); }
     HRESULT                         SetNetworkCardMac       (const std::string & text, std::string & outError) { return m_connectors.SetNetworkCardMac (text, outError); }
     void                            SetNetworkLanAccess     (bool lanAccess) { m_connectors.SetNetworkLanAccess (lanAccess); }

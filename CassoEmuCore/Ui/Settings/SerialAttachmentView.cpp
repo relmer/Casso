@@ -1022,6 +1022,11 @@ std::wstring SerialAttachmentView::GetItemNote (int item) const
     {
         note = (m_kind == Kind::Card) ? L"The ImageWriter II requires printer mode."
                                       : L"What the port sends is printed on the emulated ImageWriter II.";
+
+        if (m_kind != Kind::Card && !m_printerNote.empty())
+        {
+            note += L" " + m_printerNote;
+        }
     }
     else if (device.starts_with ("tcp:"))
     {

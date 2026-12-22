@@ -645,11 +645,11 @@ void MachineConnectors::DetachSerialPorts()
 
     WithdrawSerialPorts();
 
-    m_serialPorts     = {};
-    m_serialBridges   = {};
-    m_serialEndpoints = {};
-    m_serialOnCard    = {};
-    m_serialTcpPorts  = {};
+    m_serialPorts      = {};
+    m_serialBridges    = {};
+    m_serialEndpoints  = {};
+    m_serialOnCard     = {};
+    m_serialTcpPorts   = {};
     m_printerEndpoints = {};
     m_parallelCards    = {};
     m_parallelPrinters = {};

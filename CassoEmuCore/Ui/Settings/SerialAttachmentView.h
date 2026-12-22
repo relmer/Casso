@@ -80,6 +80,10 @@ public:
     // A note under None while it is selected, such as why the connector
     // was emptied; empty for no note.
     void  SetEmptyNote     (std::wstring note)        { m_emptyNote = std::move (note); }
+
+    // A sentence after the ImageWriter II's note on a built-in port; empty
+    // for none.
+    void  SetPrinterNote   (std::wstring note)        { m_printerNote = std::move (note); }
     void  SetCassoLinkPort (uint16_t port);
     int   Layout           (int x, int y, int labelWidth, int controlsWidth, const Metrics & metrics, const DxuiDpiScaler & scaler);
 
@@ -207,6 +211,7 @@ private:
     ChangeFn                    m_onChange;
     std::wstring                m_noteText;
     std::wstring                m_emptyNote;
+    std::wstring                m_printerNote;
 
     DxuiLabel                  m_attachLabel;
     DxuiComboBox               m_attach;

@@ -107,10 +107,11 @@
 ## Phase 9: Documentation and verification
 
 - [x] T041 Search the tree for text that refers to the Printing tab as the place to connect the printer, or to the Serial ports or Disk port tab, and correct it, including `docs/`
-- [ ] T042 With the owner's approval to open Casso, walk quickstart.md: every scenario, and the keyboard walk on every page and option combination, at the owner's display scale. Capture each tab for the owner's review of the wording
+- [x] T042 With the owner's approval to open Casso, walk quickstart.md: every scenario, and the keyboard walk on every page and option combination, at the owner's display scale. Capture each tab for the owner's review of the wording. Shift+Tab was tested only in unit tests, not on screen
 - [x] T043 Run the full unit tests with `scripts/RunTests.ps1` and `scripts/CheckStyle.ps1 -Mode Tree`, and fix what they find
 - [x] T044 Update `README.md` where it mentions the Disk port tab and the printer's setting, and add the `CHANGELOG.md` entries
 - [ ] T045 Commit, push `060-ports-tab`, and report the branch, what was verified, and what is left. Merge into `047-serial-connectivity` only with the owner's approval
+- [ ] T046 After 060 is merged to master, check that GitHub issue relmer/Casso#87 is fully covered by what specs 047 and 060 shipped. Draft a closing comment and show it to the owner. Post it and close the issue only after the owner approves. If part of #87 is not covered, list what remains in the draft and leave the issue open
 
 ## Dependencies
 

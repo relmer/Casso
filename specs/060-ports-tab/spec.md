@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Clarified
+**Status**: Implemented
 
 **Input**: User description: "Ports settings tab for the Apple //c and //c Plus, and printer attachment moved to its connector on every machine."
 
@@ -144,7 +144,7 @@ A keyboard user tabs through the Ports tab the same way as the Slots tab: Tab mo
 **Serial ports**
 
 - **FR-005**: Port 1 and Port 2 MUST offer the same devices in the same order: those of spec 047, the ImageWriter II, and every serial device a later feature adds.
-- **FR-006**: No behavior may differ between Port 1 and Port 2 except the row label, the default for a new configuration, and the number of the CassoLink TCP port (6501 and 6502).
+- **FR-006**: No behavior may differ between Port 1 and Port 2 except the row label, the default for a new configuration, the number of the CassoLink TCP port (6501 and 6502), and the ImageWriter II's note. On Port 2 the note adds that the port doesn't add a line feed after each line, so lines print over each other unless the software turns line feeds on.
 - **FR-007**: A new //c or //c Plus configuration MUST attach the ImageWriter II to Port 1 and set Port 2 to "None". An existing configuration with no saved connector change MUST get the same default.
 - **FR-008**: A serial port's detail pane MUST contain the device dropdown, a note on the chosen device, and every option spec 047 has for that device, including an editable TCP port number.
 - **FR-009**: Changing a serial port's device or the printer's attachment MUST take effect on the running machine when the sheet closes with OK, with no restart.

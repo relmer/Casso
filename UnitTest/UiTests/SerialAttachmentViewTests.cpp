@@ -448,6 +448,32 @@ namespace SerialAttachmentViewTestNs
         }
 
 
+        //  A sentence the page sets for the printer on a built-in port
+        //  follows the printer's note, and a card's note doesn't have it.
+        TEST_METHOD (APortsPrinterSentenceFollowsThePrintersNote)
+        {
+            ViewRig  card;
+            ViewRig  port (SerialAttachmentView::Kind::BuiltInPort);
+
+
+
+            card.view.SetPrinterNote (L"Lines print over each other.");
+            port.view.SetPrinterNote (L"Lines print over each other.");
+
+            card.view.SetChoice ({ kpszImageWriterDevice, "" });
+            card.Lay();
+            port.view.SetChoice ({ kpszImageWriterDevice, "" });
+            port.Lay();
+
+            Assert::AreEqual (std::wstring (L"The ImageWriter II requires printer mode."), card.view.GetNoteText());
+            Assert::AreEqual (std::wstring (L"What the port sends is printed on the emulated ImageWriter II. Lines print over each other."), port.view.GetNoteText());
+
+            port.view.SetChoice ({ kpszSerialLoopback, "" });
+            port.Lay();
+            Assert::IsTrue (port.view.GetNoteText().find (L"over each other") == std::wstring::npos, L"another device has its note alone");
+        }
+
+
         //  A note the page sets for an empty connector is under None while
         //  None is selected.
         TEST_METHOD (AnEmptyConnectorsNoteIsUnderNone)
