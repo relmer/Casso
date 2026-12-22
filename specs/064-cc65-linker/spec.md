@@ -249,6 +249,9 @@ with Casso's tools, and compare with the original bytes.
 - **FR-007**: `.setcpu "6502X"` and its command-line form MUST select the
   undocumented NMOS opcodes that ca65 has.
 - **FR-008**: Relocatable addresses in the listing MUST be printed as in ca65.
+- **FR-008a**: `.macpack` MUST work for the macro packages built into ca65
+  that apply to the supported processors and targets. Each of the others is
+  an error that states the package.
 
 #### ld65
 
@@ -295,13 +298,14 @@ with Casso's tools, and compare with the original bytes.
 
 - **FR-017**: `CassoCli cl65` MUST assemble each assembly source and link the
   results, with cl65's options for the assembler and the linker, including
-  `-c`, `-Wa`, `-Wl`, `--asm-args` and `--ld-args`.
+  `-c`, `-Wa`, `-Wl`, `--asm-args` and `--ld-args`. `--dbgfile <file>` is
+  accepted as a short form of `-Wl --dbgfile,<file>`.
 - **FR-018**: `cl65` MUST accept `.o` and `.lib` inputs and pass them to the
   link.
 - **FR-019**: A C source, or an option that only the C compiler has, MUST get
   a "not supported" error.
 - **FR-020**: `run --ca65` MUST assemble and link through the same path as
-  `cl65`.
+  `cl65`, and accept `-t`, `-C` and `-D`.
 - **FR-020a**: With no `-t` and no `-C`, `cl65` and `run --ca65` MUST build
   for `apple2` with the `apple2-asm` layout. `ld65` with neither is an error.
 - **FR-021**: `--dos-bin`, `--flat`, `--disk`, `--as`, `--type`, `--startup`

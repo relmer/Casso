@@ -45,12 +45,12 @@
 - [ ] T020 [P] [US2] Add `UnitTest/Ld65ConfigTests.cpp`: every attribute in data-model.md, and each error with its line
 - [ ] T021 [US2] Write Casso's built-in configurations in `CassoCore/Cc65/Configs/` with cc65's file titles, embed them, and select them by `-t` and by title (FR-011)
 - [ ] T022 [US2] Implement `CassoCore/Cc65/Cc65SearchPaths.cpp`: command-line folders, then the folder lists passed in for `CA65_INC`, `LD65_LIB`, `LD65_CFG`, `LD65_OBJ` and `CC65_HOME`; the modes read the environment (FR-016a, FR-016b)
-- [ ] T023 [US2] Implement symbol resolution in `CassoCore/Cc65/Ld65Linker.cpp`: imports to exports, address size checks, `SYMBOLS` entries, weak symbols, `--define`, `--force-import`; unresolved and duplicate errors list every module (FR-014)
+- [ ] T023 [US2] Implement symbol resolution in `CassoCore/Cc65/Ld65Linker.cpp`: imports to exports, address size checks, `SYMBOLS` entries, weak symbols, `--define`, `--force-import`; unresolved and duplicate errors list every module, and circular references between exports are errors (FR-014)
 - [ ] T024 [US2] Implement segment placement: load and run areas, `align`, `align_load`, `start`, `offset`, `fill`, `optional`, `define`, overflow errors with the area and the byte count
 - [ ] T025 [US2] Define the linker's symbols (`__NAME_LOAD__`, `__NAME_RUN__`, `__NAME_SIZE__`, memory area `START`, `SIZE`, `LAST`, `FILEOFFS`) and the condes tables
 - [ ] T026 [US2] Evaluate fragment expressions with range checks for each size and signedness, and link-time assertions
 - [ ] T027 [US2] Write `bin` output files in `CassoCore/Cc65/Ld65Outputs.cpp`, with fill between segments and several files from `FILES`
-- [ ] T028 [US2] Add the `ld65` grammar in `CassoCore/CommandLineParserLd65.cpp` and `CassoEmuCore/Cli/Ld65Mode.cpp`, with Casso's output options (contracts/cli.md); an ld65 option Casso does not honor is an error
+- [ ] T028 [US2] Add the `ld65` grammar in `CassoCore/CommandLineParserLd65.cpp` and `CassoEmuCore/Cli/Ld65Mode.cpp`, with Casso's output options (contracts/cli.md); an ld65 option Casso does not honor is an error, and so is an output path equal to an input path
 - [ ] T029 [P] [US2] Add `UnitTest/Ld65LinkTests.cpp`: placement, symbols, errors, condes, assertions, with modules built in the tests
 - [ ] T030 [US2] Gate: real objects link to the real bytes with Casso's `ld65`, with cc65's configurations and with Casso's built-in ones (FR-011a)
 
@@ -89,7 +89,7 @@
 - [ ] T044 [US5] Implement `-W <level>` and `--relax-checks` in the ca65 engine, each checked against the real tool
 - [ ] T045 [US5] Implement `-x` and `--list-bytes` in the listing; implement or make errors of `-S`, `--pagelength` and `--warn-align-waste` (FR-006)
 - [ ] T046 [P] [US5] Add tests for each option in `UnitTest/Ca65OutputTests.cpp` and update the option tables in `CassoCore/CommandLineParserCa65.cpp`
-- [ ] T047 [US5] Check `.macpack` and the macro packages built into ca65 (`generic`, `longbranch`, `cbm`, `cpu`, `apple2`) against the real tool, and write Casso's versions for the ones in scope
+- [ ] T047 [US5] Check `.macpack` and the macro packages built into ca65 (`generic`, `longbranch`, `cbm`, `cpu`, `apple2`) against the real tool, and write Casso's versions for the ones in scope (FR-008a)
 
 ## Phase 9: User Story 6 - Undocumented opcodes and ca65 disassembly (P3)
 
@@ -102,7 +102,7 @@
 - [ ] T051 Redesign the general help page for the three cc65 commands and write the `ld65` and `cl65` pages in `CassoEmuCore/Cli/CommandLine.cpp`; show the text to the owner
 - [ ] T052 Update `docs/Assembler.md`, `README.md` and `CHANGELOG.md`; credit cc65 as the reference for the formats
 - [ ] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
-- [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build
+- [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build; time the `libsrc` link and compare it with the real linker's
 - [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
 
 ## Dependencies

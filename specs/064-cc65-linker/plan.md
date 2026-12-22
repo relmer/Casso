@@ -112,24 +112,23 @@ follow `CommandLineParserCa65.cpp`: one file for each grammar.
 
 1. **Object model and codec.** `Cc65Object`, the reader, and the expression
    codec, tested on objects from the real `ca65` saved as byte arrays.
-2. **ca65 writes objects.** Split `Ca65Layout`; add imports, exports,
+2. **ca65 writes objects (US1).** Split `Ca65Layout`; add imports, exports,
    `.global`, free segments, `.condes`, assertions for link time, line
    info, scopes and spans. Remove the subset-boundary rows that the linker
    makes unnecessary. Gate: real `ld65` links Casso's objects to the real
    bytes.
-3. **Configuration.** Scanner and parser for `.cfg`, the built-in files, and
-   search paths.
-4. **Linker.** Module selection, symbol resolution, segment placement,
+3. **Configuration and linker (US2).** Scanner and parser for `.cfg`, the
+   built-in files, and search paths. Module selection, symbol resolution, segment placement,
    linker-defined symbols, condes tables, expression evaluation with range
    checks, binary output. Gate: Casso's `ld65` links real objects to the real
    bytes.
-5. **Libraries.** Index, on-demand modules, groups. Gate: library sources
+4. **Libraries (US3).** Index, on-demand modules, groups. Gate: library sources
    linked against a real `apple2.lib`.
-6. **Map, label and debug files.**
-7. **`cl65` and `run --ca65`.** The 023 fixtures move to `cl65`.
-8. **Option fixes and `6502X`.**
-9. **`disasm --ca65`,** once the `disasm` branch is in 035.
-10. **Help, docs, changelog, and the full comparison run.**
+5. **Map, label and debug files.**
+6. **`cl65` and `run --ca65` (US4).** The 023 fixtures move to `cl65`.
+7. **Option fixes and macro packages (US5).**
+8. **`6502X` and `disasm --ca65` (US6),** the second once the `disasm` branch is in 035.
+9. **Help, docs, changelog, and the full comparison run.**
 
 One commit for each phase, pushed.
 
