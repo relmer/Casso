@@ -1107,7 +1107,7 @@ public:
 
         DriveRunsByDrive  runs = MakeRunsOf (store, world.denExternal);
 
-        Assert::AreEqual (std::wstring (L"Delete the run from 2026-12-11 09:30 on \"Den external\"? This can't be undone."),
+        Assert::AreEqual (L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp ("2026-12-11T09:30:15Z")) + L" on \"Den external\"? This can't be undone.",
                           DriveTestTreeActions::GetDeleteText (store.GetCatalog(), runs, RunNode (world.denExternal, run.id)));
     }
 

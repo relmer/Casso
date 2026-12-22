@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "CassoExplorer/Model/DrivePageModel.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -235,6 +236,7 @@ public:
         DrivePageModel              model;
         Computer                    computer = MakeComputer();
         std::vector<DiagnosticRun>  runs (2);
+        std::wstring                lastTest = DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp ("2026-12-12T09:15:00Z"));
 
 
 
@@ -246,8 +248,8 @@ public:
         Assert::AreEqual (std::string ("Doug"), model.GetLabel());
         Assert::AreEqual (std::wstring (L"Disk ]["), model.GetKindText());
         Assert::AreEqual (std::wstring (L"Slot 6, drive 1 on Den"), model.GetWhereText());
-        Assert::AreEqual (std::wstring (L"Last tested Dec 12"), model.GetLastTestedText());
-        Assert::AreEqual (std::wstring (L"Disk ][ \u00B7 Slot 6, drive 1 on Den \u00B7 Last tested Dec 12"), model.GetHeader().GetSubtitleText());
+        Assert::AreEqual (L"Last tested " + lastTest, model.GetLastTestedText());
+        Assert::AreEqual (std::wstring (L"Disk ][ \u00B7 Slot 6, drive 1 on Den \u00B7 Last tested ") + lastTest, model.GetHeader().GetSubtitleText());
         Assert::IsTrue (DriveBadgeKind::Warning == model.GetHeader().badgeKind);
         Assert::AreEqual (std::wstring (L"Not verified"), model.GetHeader().badgeText);
 

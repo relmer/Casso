@@ -147,6 +147,10 @@ public:
     static std::wstring  FormatTimestamp  (const std::string & timestamp);
     static std::wstring  GetShortDate     (const std::string & timestamp);
 
+    //  A run's UTC timestamp in local time, "2026-12-13T02:20:30", for the
+    //  two above. `zone` is null for this computer's time zone.
+    static std::string   GetLocalTimestamp (const std::string & timestamp, const TIME_ZONE_INFORMATION * zone = nullptr);
+
     static DriveRunSummary  GetRunSummary (const DiagnosticRun & run);
 
     //  The health of one test's report. A report whose run did not complete

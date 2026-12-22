@@ -103,7 +103,7 @@ std::wstring RunPageModel::GetTitleText (const DiagnosticRun & run)
         }
     }
 
-    return what + L", " + DriveTestTreeModel::FormatTimestamp (run.timestamp);
+    return what + L", " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (run.timestamp));
 }
 
 

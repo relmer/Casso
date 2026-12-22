@@ -222,9 +222,9 @@ public:
 
         Assert::AreEqual<size_t> (3, roots[0].children[0].children.size());
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r3"), roots[0].children[0].children[0].id);
-        Assert::AreEqual (std::wstring (L"Dec 12, full suite"), roots[0].children[0].children[0].label);
+        Assert::AreEqual (DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp ("2026-12-12T08:00:00Z")) + L", full suite", roots[0].children[0].children[0].label);
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r2"), roots[0].children[0].children[1].id);
-        Assert::AreEqual (std::wstring (L"Dec 11, test"), roots[0].children[0].children[1].label);
+        Assert::AreEqual (DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp ("2026-12-11T08:00:00Z")) + L", test", roots[0].children[0].children[1].label);
         Assert::AreEqual (DriveTestTreeModel::MakeRunNodeId (drive, "r1"), roots[0].children[0].children[2].id);
     }
 
@@ -290,6 +290,25 @@ public:
 
 
 
+    TEST_METHOD (GetLocalTimestamp_IsInTheTimeZone)
+    {
+        TIME_ZONE_INFORMATION  west = {};
+        TIME_ZONE_INFORMATION  east = {};
+
+
+
+        west.Bias = 8 * 60;
+        east.Bias = -(5 * 60 + 30);
+
+        Assert::AreEqual (std::string ("2026-12-22T00:21:49"), DriveTestTreeModel::GetLocalTimestamp ("2026-12-22T08:21:49Z", &west));
+        Assert::AreEqual (std::string ("2026-12-31T21:05:00"), DriveTestTreeModel::GetLocalTimestamp ("2027-01-01T05:05:00Z", &west), L"the day, month, and year before");
+        Assert::AreEqual (std::string ("2026-12-23T01:30:00"), DriveTestTreeModel::GetLocalTimestamp ("2026-12-22T20:00:00Z", &east), L"the day after");
+        Assert::AreEqual (std::string ("soon"),                DriveTestTreeModel::GetLocalTimestamp ("soon", &west));
+        Assert::AreEqual (std::string ("2026-99-22T08:21:49Z"), DriveTestTreeModel::GetLocalTimestamp ("2026-99-22T08:21:49Z", &west), L"not a date");
+    }
+
+
+
     TEST_METHOD (GetComputerText_HasTheShortLinkInParenthesesWhenConnected)
     {
         Computer  computer;
@@ -347,7 +366,7 @@ public:
 
         run.status = DiagnosticStatus::NoDisk;
 
-        Assert::AreEqual (std::wstring (L"2026-12-12 08:30"), summary.date);
+        Assert::AreEqual (DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp ("2026-12-12T08:30:59Z")), summary.date);
         Assert::AreEqual (std::wstring (L"Full suite"), summary.kind);
         Assert::AreEqual (std::wstring (L"Complete"), summary.status);
         Assert::AreEqual (std::wstring (L"No disk"), DriveTestTreeModel::GetRunSummary (run).status);
@@ -361,7 +380,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Dec 12"), DriveTestTreeModel::GetLastTestText (runs));
+        Assert::AreEqual (DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp ("2026-12-12T09:15:00Z")), DriveTestTreeModel::GetLastTestText (runs));
         Assert::AreEqual (std::wstring(), DriveTestTreeModel::GetLastTestText ({}));
     }
 

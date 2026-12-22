@@ -3,6 +3,7 @@
 #include "DriveRunFixtures.h"
 #include "CassoExplorer/Model/DrivePageModel.h"
 #include "CassoExplorer/Model/DriveRunBuilder.h"
+#include "CassoExplorer/Model/DriveTestTreeModel.h"
 #include "CassoExplorer/Model/RunPageModel.h"
 #include "CassoLink/Diagnostics/CrossCheck.h"
 #include "CassoLink/Diagnostics/DriveSpeedTest.h"
@@ -31,6 +32,13 @@ public:
     using End = DriveRunFixtures::End;
 
     static constexpr const char *  kNow = "2026-12-13T10:20:30Z";
+
+
+    //  kNow as a page's title has it, in this computer's time zone.
+    static std::wstring  GetNowText()
+    {
+        return DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (kNow));
+    }
 
 
     static Drive  MakeDrive()
@@ -105,7 +113,7 @@ public:
 
 
         Assert::IsTrue (page.IsValid());
-        Assert::AreEqual (std::wstring (L"Speed test, 2026-12-13 10:20"), page.GetHeader().title);
+        Assert::AreEqual (L"Speed test, " + GetNowText(), page.GetHeader().title);
         Assert::AreEqual<size_t> (3, page.GetHeader().parts.size());
         Assert::AreEqual (std::wstring (L"Doug"),     page.GetHeader().parts[0]);
         Assert::AreEqual (std::wstring (L"Den"),      page.GetHeader().parts[1]);
@@ -117,9 +125,9 @@ public:
 
     TEST_METHOD (Header_EachKindHasItsTitle)
     {
-        Assert::AreEqual (std::wstring (L"Format and verify, 2026-12-13 10:20"),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
-        Assert::AreEqual (std::wstring (L"Raw track capture, 2026-12-13 10:20"), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
-        Assert::AreEqual (std::wstring (L"Stepper test, 2026-12-13 10:20"),      MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetHeader().title);
+        Assert::AreEqual (L"Format and verify, " + GetNowText(),  MakePage (MakeRun (DriveTestKind::Verify,  End::Complete)).GetHeader().title);
+        Assert::AreEqual (L"Raw track capture, " + GetNowText(), MakePage (MakeRun (DriveTestKind::Capture, End::Complete)).GetHeader().title);
+        Assert::AreEqual (L"Stepper test, " + GetNowText(),      MakePage (MakeRun (DriveTestKind::Stepper, End::Complete)).GetHeader().title);
     }
 
 
@@ -306,7 +314,7 @@ public:
         runs.push_back (MakeRun (DriveTestKind::Speed, End::Complete));
         page.Set (drive, &computer, true, runs);
 
-        Assert::AreEqual (std::wstring (L"Last tested Dec 13"), page.GetLastTestedText());
+        Assert::AreEqual (L"Last tested " + DriveTestTreeModel::GetShortDate (DriveTestTreeModel::GetLocalTimestamp (kNow)), page.GetLastTestedText());
         Assert::IsTrue (page.GetTiles()[0].health == DriveHealth::Good, L"the speed tile");
     }
 
@@ -354,7 +362,7 @@ public:
 
 
 
-        Assert::AreEqual (std::wstring (L"Alignment test, 2026-12-13 10:20"), page.GetHeader().title);
+        Assert::AreEqual (L"Alignment test, " + GetNowText(), page.GetHeader().title);
         Assert::IsTrue (section.kind == RunSectionKind::Alignment);
         Assert::AreEqual (std::wstring (L"Alignment test"), section.heading);
         Assert::AreEqual<size_t> (AlignmentTest::kTrackCount, section.alignment.tracks.size());
@@ -464,7 +472,7 @@ public:
 
         section = MakePage (run).GetSections()[0];
 
-        Assert::AreEqual (std::wstring (L"Cross-check, 2026-12-13 10:20"), RunPageModel::GetTitleText (run));
+        Assert::AreEqual (L"Cross-check, " + GetNowText(), RunPageModel::GetTitleText (run));
         Assert::IsTrue (section.kind == RunSectionKind::CrossCheck);
         Assert::AreEqual (std::wstring (L"Cross-check"), section.heading);
         Assert::AreEqual (std::wstring (L"The drives read each other's disks cleanly, and both speeds are in range."), section.summaryText);
@@ -547,7 +555,7 @@ public:
 
         page = MakePage (run);
 
-        Assert::AreEqual (std::wstring (L"Full suite, 2026-12-13 10:20"), page.GetHeader().title);
+        Assert::AreEqual (L"Full suite, " + GetNowText(), page.GetHeader().title);
         Assert::AreEqual<size_t> (3, page.GetSections().size());
         Assert::AreEqual (std::wstring (L"Disk check"),         page.GetSections()[0].heading);
         Assert::AreEqual (std::wstring (L"The disk was checked and track 0 was formatted."), page.GetSections()[0].summaryText);

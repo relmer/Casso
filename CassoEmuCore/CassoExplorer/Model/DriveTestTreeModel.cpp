@@ -418,7 +418,7 @@ std::wstring DriveTestTreeModel::GetRunText (const DiagnosticRun & run)
         what = GetTestName (run.reports.front().testId);
     }
 
-    return GetShortDate (run.timestamp) + L", " + what;
+    return GetShortDate (GetLocalTimestamp (run.timestamp)) + L", " + what;
 }
 
 
@@ -530,7 +530,7 @@ std::wstring DriveTestTreeModel::GetLastTestText (const std::vector<DiagnosticRu
         newest = (std::max) (newest, run.timestamp);
     }
 
-    return newest.empty() ? std::wstring() : GetShortDate (newest);
+    return newest.empty() ? std::wstring() : GetShortDate (GetLocalTimestamp (newest));
 }
 
 
@@ -605,6 +605,45 @@ std::wstring DriveTestTreeModel::GetShortDate (const std::string & timestamp)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DriveTestTreeModel::GetLocalTimestamp
+//
+//  Text that is not a UTC timestamp, or not a real date, is returned as it
+//  is.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::string DriveTestTreeModel::GetLocalTimestamp (const std::string & timestamp, const TIME_ZONE_INFORMATION * zone)
+{
+    SYSTEMTIME   utc    = {};
+    SYSTEMTIME   local  = {};
+    std::string  result = timestamp;
+
+
+
+    if (DiagnosticReport::IsValidTimestamp (timestamp))
+    {
+        utc.wYear   = (WORD) std::stoi (timestamp.substr (0,  4));
+        utc.wMonth  = (WORD) std::stoi (timestamp.substr (5,  2));
+        utc.wDay    = (WORD) std::stoi (timestamp.substr (8,  2));
+        utc.wHour   = (WORD) std::stoi (timestamp.substr (11, 2));
+        utc.wMinute = (WORD) std::stoi (timestamp.substr (14, 2));
+        utc.wSecond = (WORD) std::stoi (timestamp.substr (17, 2));
+
+        if (SystemTimeToTzSpecificLocalTime (zone, &utc, &local))
+        {
+            result = std::format ("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}", local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute, local.wSecond);
+        }
+    }
+
+    return result;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DriveTestTreeModel::GetRunSummary
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -615,7 +654,7 @@ DriveRunSummary DriveTestTreeModel::GetRunSummary (const DiagnosticRun & run)
 
 
 
-    summary.date = FormatTimestamp (run.timestamp);
+    summary.date = FormatTimestamp (GetLocalTimestamp (run.timestamp));
     summary.kind = (run.kind == DiagnosticRunKind::Suite) ? L"Full suite" : L"Single test";
 
     switch (run.status)

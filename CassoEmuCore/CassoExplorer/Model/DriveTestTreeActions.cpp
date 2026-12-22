@@ -848,7 +848,7 @@ std::wstring DriveTestTreeActions::GetDeleteText (const DiagnosticCatalogData & 
 
             if (run.id == selection.runId)
             {
-                text = L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (run.timestamp) + L" on " + Quote (drive->label) + L"?";
+                text = L"Delete the run from " + DriveTestTreeModel::FormatTimestamp (DriveTestTreeModel::GetLocalTimestamp (run.timestamp)) + L" on " + Quote (drive->label) + L"?";
             }
         }
     }
