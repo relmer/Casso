@@ -70,6 +70,10 @@ Entries before versioning was introduced use dates only.
   disks are docked.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
+- Mount 5.25-inch 2IMG images (`.2mg` and `.2img`) in the Disk II drives.
+- Save every change to a `.nib` or `.app` image when it is saved more than
+  once.
+- Boot a 3.5-inch WOZ image opened from File Explorer.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
 - Print from BASIC and DOS with the parallel printer card in any slot, not just
@@ -102,6 +106,8 @@ Entries before versioning was introduced use dates only.
 - Fix a capture of a copy-protected disk, such as Lode Runner, that
   occasionally replaced a stretch of repeated data with zero bits and failed
   to boot.
+- Open, and copy files to, 3.5-inch WOZ images.
+- Don't change a 2IMG image that is marked as locked.
 - Fix a ProDOS 2.4.3 disk that failed to boot after a file on it was deleted.
 - List files that ProDOS deleted in the disk inspector's file map.
 

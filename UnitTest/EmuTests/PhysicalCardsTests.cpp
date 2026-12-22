@@ -3,11 +3,13 @@
 #include "FakeDiskFileIo.h"
 #include "PartitionCard.h"
 #include "Core/TextEncoding.h"
+#include "Devices/Disk/Containers/TwoImgContainer.h"
 #include "Devices/Disk/Inspector/Blocks/BlockImageFile.h"
 #include "Devices/Disk/MemoryBlockStore.h"
 #include "Devices/Disk/Partitions/CardVolumeEdit.h"
 #include "Devices/Disk/Partitions/PhysicalCardFileIo.h"
 #include "Devices/Disk/Partitions/PhysicalCards.h"
+#include "Machines/Apple2/Common/HfsWriter.h"
 #include "Seams/RawDevice/RawDeviceProtocol.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -259,6 +261,49 @@ public:
 
             AssertSucceeded (volume.Read (FilePath::Parse ("FILE"), readBack));
             Assert::IsTrue  (readBack.bytes == payload.bytes, L"the file is on the card");
+        }
+    }
+
+
+    //  A file over 32 MB is written by the block, so the locked flag is
+    //  checked there too.
+    TEST_METHOD (CardVolumeEdit_WritesA2ImgFileOver32MBUnlessItIsLocked)
+    {
+        static constexpr const char *  kPath   = "C:\\Disks\\big.2mg";
+        static constexpr uint32_t      kBlocks = 65600;
+
+        std::vector<Byte>  volume;
+        FakeDiskFileIo     io;
+        TwoImgHeader       header;
+
+
+
+        AssertSucceeded (HfsWriter::Format (volume, kBlocks, "Big"));
+
+        header.format     = TwoImgHeader::kFormatProDosOrder;
+        header.blockCount = kBlocks;
+        TwoImgContainer::Build (header, volume, io.files[kPath]);
+        io.stamps[kPath] = FileStamp { io.files[kPath].size(), 100 };
+
+        for (bool isLocked : { true, false })
+        {
+            CardVolumeEdit  edit;
+            BlockBuffer     edited;
+            std::string     refusal;
+            HRESULT         hr      = S_OK;
+
+
+
+            AssertSucceeded (TwoImgContainer::SetLocked (io.files[kPath], isLocked));
+
+            Assert::IsTrue  (edit.TryOpen (io, kPath));
+            AssertSucceeded (edit.GetVolume().Write (FilePath::Parse ("FILE"), PartitionCard::MakePayload (3000, 0x5A), edited));
+
+            hr = edit.Commit (edited, refusal);
+
+            Assert::AreEqual (isLocked ? HRESULT_FROM_WIN32 (ERROR_WRITE_PROTECT) : S_OK, hr);
+            Assert::AreEqual (isLocked, refusal.find ("write-protected by the flag in its 2IMG header") != std::string::npos);
+            Assert::AreEqual (isLocked, std::equal (volume.begin(), volume.end(), io.files[kPath].begin() + TwoImgContainer::kHeaderSize));
         }
     }
 
