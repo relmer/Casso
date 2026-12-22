@@ -257,6 +257,11 @@ public:
     // track maps to, or -1 for none.
     int              PrepareQuarterTrackWrite (int quarterTrack, size_t blankBitCount);
 
+    // Erases the stretch a write at a quarter track trims from the data
+    // centered two quarter tracks to either side: `share` of a turn from
+    // `start`, both parts of a turn. Called as the write ends.
+    void             TrimNeighborBands        (int quarterTrack, double start, double share);
+
     // Flux slots. A slot is a flux track when the image's FLUX map refers to
     // it; its bit buffer then stays empty and every bit-level accessor sees
     // no data, so only code that asks for the flux reads it.

@@ -430,6 +430,78 @@ public:
     }
 
 
+    //  The reads of a track of `count` bytes with no zero bits between them,
+    //  the second begun s_kSelfSyncCycles after the marker passed, as a read
+    //  that waited on the track's marker is: a turn of 32 cycles a byte.
+    static CassoLinkCapture::Position  MakeTimedTrack (size_t count)
+    {
+        static constexpr size_t  kMarkerAt     = 100;
+        static constexpr size_t  kMarkerBytes  = 3;
+        static constexpr size_t  kDelayBytes   = 802;      // s_kSelfSyncCycles at 32 cycles a byte
+        static constexpr size_t  kReadBytes    = 14000;
+        static constexpr size_t  kThirdAt      = 3000;
+        static constexpr Byte    kValues[]     = { 0x96, 0x97, 0x9A, 0x9B, 0x9D, 0x9E, 0x9F, 0xA6, 0xA7, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF, 0xB2, 0xB3 };
+
+        CassoLinkCapture::Position  position;
+        std::vector<Byte>           track;
+        uint32_t                    seed     = 12345;
+        size_t                      starts[] = { 0, kMarkerAt + kMarkerBytes + kDelayBytes, kThirdAt };
+
+
+
+        for (size_t each = 0; each < count; each++)
+        {
+            track.push_back (kValues[(seed = seed * 1664525u + 1013904223u) >> 28]);
+        }
+
+        track[kMarkerAt]     = 0xD5;
+        track[kMarkerAt + 1] = 0xAA;
+        track[kMarkerAt + 2] = 0xB5;
+
+        for (size_t start : starts)
+        {
+            std::vector<Byte>  read;
+
+            for (size_t each = 0; each < kReadBytes; each++)
+            {
+                read.push_back (track[(start + each) % count]);
+            }
+
+            position.reads.push_back (read);
+        }
+
+        position.position   = 0;
+        position.delays     = { 0, 1, 0 };
+        position.syncFrom   = 0;
+        position.syncMarker = { 0xD5, 0xAA, 0xB5 };
+
+        return position;
+    }
+
+
+    //  The capture's revolution is the timing of a track read at a 300 rpm
+    //  drive's turn. A timing 8% longer, more than a drive's speed is off
+    //  by, isn't used: the stream's length is wrong, not the drive.
+    TEST_METHOD (ARevolution_FarFromADrivesTurn_IsNotTheDrivesTiming)
+    {
+        static constexpr size_t  kTurnBytes = 6375;     // 204,000 cycles
+        static constexpr size_t  kLongBytes = 6875;     // 220,000 cycles
+
+        CassoLinkCapture::Result  usual;
+        CassoLinkCapture::Result  longer;
+
+
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeTimedTrack (kTurnBytes) }, 0, "2026-12-21T00:00:00Z", 1, usual));
+        AssertSucceeded (CassoLinkCapture::BuildWoz ({ MakeTimedTrack (kLongBytes) }, 0, "2026-12-21T00:00:00Z", 1, longer));
+
+        Logger::WriteMessage (std::format ("revolution {:.0f} and {:.0f} cycles\n", usual.revolutionCycles, longer.revolutionCycles).c_str());
+
+        Assert::IsTrue (usual.revolutionCycles > 0.0,   L"A turn of a drive's length is the revolution");
+        Assert::IsTrue (longer.revolutionCycles == 0.0, L"A turn 8% longer isn't");
+    }
+
+
     //  The emulated drive's track at a quarter-track position, a bit to a byte.
     static std::vector<uint8_t>  ReadDriveBits (ProgramRig & rig, int quarter)
     {
