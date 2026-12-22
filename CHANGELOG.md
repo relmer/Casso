@@ -50,6 +50,10 @@ Entries before versioning was introduced use dates only.
   and stop a SmartPort write when the program runs out of bytes.
 - Accept SmartPort INIT and CONTROL calls to unit 0, the card, in Casso's
   hard disk firmware.
+- Print from BASIC and DOS with the parallel printer card in any slot, not just
+  slot 1.
+- Warn when the parallel printer card is in a //e's slot 3, where the 80-column
+  firmware hides the card's ROM.
 
 #### Casso Explorer
 
