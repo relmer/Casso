@@ -47,7 +47,8 @@ bool AddressDecoder::FindPart (const TrackAnalysis & track, int commonVolume, in
     offset = ((nibble % size) - field.bodyNibble % size + size) % size;
     part   = offset / kPartNibbles;
 
-    if (field.role != FieldRole::Address || part >= kPartCount)
+    //  An RW18 address field has one nibble for each part and no volume.
+    if (field.role != FieldRole::Address || field.kind == DiskFieldKind::Rw18 || part >= kPartCount)
     {
         return false;
     }

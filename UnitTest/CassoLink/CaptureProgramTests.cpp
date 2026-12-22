@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "../EhmTestHelper.h"
+#include "../EmuTests/Rw18TestEncoder.h"
 
 #include "CassoLink/CassoLinkCodec.h"
 #include "CassoLink/CassoLinkHost.h"
@@ -2784,6 +2785,140 @@ public:
 
 
         BuildWithBadReads ({ 0, 1 }, result, woz);
+
+        Assert::AreEqual ((size_t) 1, result.unstable.size(), L"The track is unstable");
+    }
+
+
+    //  An RW18 track's revolution, one nibble per byte.
+    static std::vector<Byte>  MakeRw18Revolution (const Rw18TrackPlan & plan)
+    {
+        InspectorTrackBuilder  builder;
+
+
+
+        Rw18TestEncoder::AppendTrack (builder, plan);
+
+        return builder.GetNibbles();
+    }
+
+
+    //  The RW18 sectors counted in a track with a fault in one sector.
+    static int  CountFaultedRw18Sectors (Rw18Fault fault)
+    {
+        static constexpr int  kFaultSector = 2;
+
+        Rw18TrackPlan  plan;
+
+
+
+        plan.fault       = fault;
+        plan.faultSector = kFaultSector;
+
+        return CassoLinkCapture::CountRw18Sectors (MakeRw18Revolution (plan));
+    }
+
+
+    //  The WOZ of an RW18 track 0 whose reads after the first are of other
+    //  tracks, so no two reads align and the stream is the first read's.
+    static void  BuildRw18WithBadReads (const Rw18TrackPlan & plan, CassoLinkCapture::Result & outResult)
+    {
+        static constexpr size_t  kTenths = 22;
+
+        std::vector<CassoLinkCapture::Position>  positions { MakeReadsOf (0, { MakeRw18Revolution (plan) }, kTenths) };
+        int                                      other     = 17;
+
+
+
+        for (size_t read = 1; read < positions[0].reads.size(); read++)
+        {
+            positions[0].reads[read] = MakeStandardPosition (other++, kTenths).reads[read];
+        }
+
+        AssertSucceeded (CassoLinkCapture::BuildWoz (positions, 0, "2026-12-21T00:00:00Z", 1, outResult));
+    }
+
+
+    TEST_METHOD (AGoodRw18Revolution_HasEverySectorCounted)
+    {
+        Assert::AreEqual (Rw18TestEncoder::kSectors, CassoLinkCapture::CountRw18Sectors (MakeRw18Revolution (Rw18TrackPlan())));
+    }
+
+
+    //  The revolution starts inside the first sector's data field, so the
+    //  field crosses the revolution's end.
+    TEST_METHOD (AnRw18DataFieldAcrossTheRevolutionsEnd_IsCounted)
+    {
+        static constexpr int  kInsideDataField = 500;
+
+        Rw18TrackPlan  plan;
+
+
+
+        plan.rotateBy = kInsideDataField;
+
+        Assert::AreEqual (Rw18TestEncoder::kSectors, CassoLinkCapture::CountRw18Sectors (MakeRw18Revolution (plan)));
+    }
+
+
+    TEST_METHOD (AnRw18SectorThatDoesNotDecode_IsNotCounted)
+    {
+        Assert::AreEqual (Rw18TestEncoder::kSectors - 1, CountFaultedRw18Sectors (Rw18Fault::BadDataNibble),   L"A bad data nibble");
+        Assert::AreEqual (Rw18TestEncoder::kSectors - 1, CountFaultedRw18Sectors (Rw18Fault::MissingSector),   L"A missing sector");
+        Assert::AreEqual (Rw18TestEncoder::kSectors - 1, CountFaultedRw18Sectors (Rw18Fault::BadAddressCheck), L"A bad address check value");
+    }
+
+
+    TEST_METHOD (ARepeatedRw18Sector_IsCountedOnce)
+    {
+        Assert::AreEqual (Rw18TestEncoder::kSectors, CountFaultedRw18Sectors (Rw18Fault::RepeatedSector));
+    }
+
+
+    TEST_METHOD (AnRw18SectorWithAnotherTracksNumber_IsCounted)
+    {
+        Assert::AreEqual (Rw18TestEncoder::kSectors, CountFaultedRw18Sectors (Rw18Fault::WrongTrackNumber));
+    }
+
+
+    TEST_METHOD (AStandardRevolution_HasNoRw18Sectors)
+    {
+        InspectorTrackBuilder  builder;
+
+
+
+        builder.AppendStandardTrack (DiskFieldKind::Sixteen, Rw18TestEncoder::kVolume, 0, InspectorTrackBuilder::FillPattern);
+
+        Assert::AreEqual (0, CassoLinkCapture::CountRw18Sectors (builder.GetNibbles()));
+    }
+
+
+    //  The checksums of an RW18 track's sectors vouch for its stream when its
+    //  reads don't align, as a standard track's do.
+    TEST_METHOD (AnRw18TrackWithEverySectorGood_IsNotUnstable)
+    {
+        CassoLinkCapture::Result  result;
+
+
+
+        BuildRw18WithBadReads (Rw18TrackPlan(), result);
+
+        Assert::AreEqual ((size_t) 1, result.streams.size(), L"The track has a stream");
+        Assert::IsTrue   (result.unstable.empty(), L"And isn't unstable");
+    }
+
+
+    //  The same reads with one data nibble of the RW18 track bad.
+    TEST_METHOD (AnRw18TrackWithABadSector_IsUnstable)
+    {
+        CassoLinkCapture::Result  result;
+        Rw18TrackPlan             plan;
+
+
+
+        plan.fault = Rw18Fault::BadDataNibble;
+
+        BuildRw18WithBadReads (plan, result);
 
         Assert::AreEqual ((size_t) 1, result.unstable.size(), L"The track is unstable");
     }
