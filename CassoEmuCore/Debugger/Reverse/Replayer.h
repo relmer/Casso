@@ -5,6 +5,7 @@
 #include "Core/StateWriter.h"
 
 class EmuCpu;
+class IDisk2EventSink;
 class IReverseStopTest;
 class KeyframeStore;
 class MachineHost;
@@ -168,4 +169,6 @@ private:
     size_t                         m_restoreCount  = 0;                // keyframes loaded, likewise
     bool                           m_isReplaying   = false;
     bool                           m_isOverMounted = false;
+
+    std::map<int, IDisk2EventSink *>  m_diskSinks;   // the debugger's disk listeners during a replay, by bay
 };

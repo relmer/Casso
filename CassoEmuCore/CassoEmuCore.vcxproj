@@ -452,6 +452,8 @@
     <ClCompile Include="Debugger\DebugProgramFiles.cpp" />
     <ClCompile Include="Debugger\DebugStopMonitor.cpp" />
     <ClCompile Include="Debugger\DiskBreakpointMonitor.cpp" />
+    <ClCompile Include="Debugger\DiskCardContext.cpp" />
+    <ClCompile Include="Debugger\DiskCardMonitor.cpp" />
     <ClCompile Include="Debugger\DiskFieldTracker.cpp" />
     <ClCompile Include="Debugger\DiskLogicalMap.cpp" />
     <ClCompile Include="Debugger\DiskCallVector.cpp" />
@@ -2452,6 +2454,8 @@
     <ClInclude Include="Debugger\DebugProgramFiles.h" />
     <ClInclude Include="Debugger\DebugStopMonitor.h" />
     <ClInclude Include="Debugger\DiskBreakpointMonitor.h" />
+    <ClInclude Include="Debugger\DiskCardContext.h" />
+    <ClInclude Include="Debugger\DiskCardMonitor.h" />
     <ClInclude Include="Debugger\DiskFieldTracker.h" />
     <ClInclude Include="Debugger\DiskLogicalMap.h" />
     <ClInclude Include="Debugger\DiskCallVector.h" />

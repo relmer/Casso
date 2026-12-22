@@ -76,10 +76,11 @@ public:
     void                ClearTrace             () override       { m_trace.Clear(); }
     TapeDeck          * GetTapeDeck            () override;
 
-    void                       SetDiskEventSink      (IDisk2EventSink * sink) override;
-    bool                       TryGetDiskState       (DebugDiskState & state) const override;
-    const Disk2NibbleRecord  * GetDiskRecord         () const override;
-    bool                       PeekDiskNibbles       (int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const override;
+    std::vector<int>           GetDiskBays           () const override;
+    void                       SetDiskEventSink      (int bay, IDisk2EventSink * sink) override;
+    bool                       TryGetDiskState       (int bay, DebugDiskState & state) const override;
+    const Disk2NibbleRecord  * GetDiskRecord         (int bay) const override;
+    bool                       PeekDiskNibbles       (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const override;
     Word                       GetInstructionAddress () const override;
     uint64_t                   GetBusCycle           () const override;
     size_t                     GetTraceSize          () const override { return m_trace.GetSize(); }

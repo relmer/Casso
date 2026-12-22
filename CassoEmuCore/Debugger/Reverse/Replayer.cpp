@@ -139,8 +139,7 @@ HRESULT Replayer::RunTo (
     HRESULT             hr         = S_OK;
     DebugHook         * hook       = m_machine.GetRunner().GetDebugHook();
     IWatchSink        * watchSink  = m_machine.GetMemoryBus().GetWatchSink();
-    Disk2Controller   * controller = m_machine.GetRefs().diskController;
-    IDisk2EventSink   * diskSink   = (controller != nullptr) ? controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints) : nullptr;
+    Disk2Controller   * controller = nullptr;
     EmuCpu            * cpu        = m_machine.GetCpu();
     uint64_t            position   = 0;
     uint64_t            cycle      = 0;
@@ -166,9 +165,11 @@ HRESULT Replayer::RunTo (
 
     // The same for the disk: the debugger's disk breakpoints would count
     // what the replay reads.
-    if (controller != nullptr)
+    for (int bay : m_machine.GetStorage().GetDiskBays())
     {
-        controller->SetEventSink (ObserverSlot::Breakpoints, (stopTest != nullptr) ? stopTest->GetDiskSink() : nullptr);
+        controller       = m_machine.GetStorage().FindDiskController (bay);
+        m_diskSinks[bay] = controller->GetSignals().GetEventSink (ObserverSlot::Breakpoints);
+        controller->SetEventSink (ObserverSlot::Breakpoints, (stopTest != nullptr) ? stopTest->GetDiskSink (bay) : nullptr);
     }
 
     m_machine.GetRunner().SetDebugHook (nullptr);
@@ -232,10 +233,12 @@ Error:
     m_machine.GetRunner().SetDebugHook (hook);
     m_machine.GetMemoryBus().SetWatchSink (watchSink);
 
-    if (controller != nullptr)
+    for (const auto & [bay, sink] : m_diskSinks)
     {
-        controller->SetEventSink (ObserverSlot::Breakpoints, diskSink);
+        m_machine.GetStorage().FindDiskController (bay)->SetEventSink (ObserverSlot::Breakpoints, sink);
     }
+
+    m_diskSinks.clear();
 
     return hr;
 }

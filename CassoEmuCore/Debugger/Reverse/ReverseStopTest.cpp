@@ -32,16 +32,16 @@ ReverseStopTest::ReverseStopTest (DebugSession & session) :
 //
 //  ReverseStopTest::GetDiskSink
 //
-//  The stop test's own listener, while a disk breakpoint other than a call
+//  The stop test's listener for the card in a bay, while a disk breakpoint other than a call
 //  is enabled.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-IDisk2EventSink * ReverseStopTest::GetDiskSink()
+IDisk2EventSink * ReverseStopTest::GetDiskSink (int bay)
 {
     m_disk.Refresh();
 
-    return m_disk.IsArmed() ? &m_disk : nullptr;
+    return m_disk.IsArmed() ? m_disk.GetSink (bay) : nullptr;
 }
 
 
@@ -282,7 +282,7 @@ void ReverseStopTest::ResolveRoutines()
     static constexpr int   kDefaultSlot = 6;
     IDebugTarget         & target       = m_session.GetTarget();
     DebugDiskState         state;
-    int                    slot         = target.TryGetDiskState (state) ? state.slot : kDefaultSlot;
+    int                    slot         = target.TryGetDiskState (IDebugTarget::kMainDiskBay, state) ? state.slot : kDefaultSlot;
 
 
 

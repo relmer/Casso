@@ -55,8 +55,8 @@ struct StretchSummary
 //  raised a stop for the next boundary, and the pending stop is cleared.
 //  GetWatchSink is where the bus reports watched accesses during the
 //  replay, in place of the debugger's own sink, or null for none, and
-//  GetDiskSink the Disk II controller's events, in place of the debugger's
-//  disk breakpoint listener. None of them may log, count a hit or stop
+//  GetDiskSink the events of the Disk II card in a bay, in place of the
+//  debugger's disk breakpoint listener. None of them may log, count a hit or stop
 //  anything itself; the reverse command selects the hit to land on.
 //
 //  CanStopIn is called before a stretch is replayed: false when nothing in
@@ -73,6 +73,6 @@ public:
     virtual bool               ShouldStopBefore (MachineHost & machine, Word pc) = 0;
     virtual bool               TakePendingStop  ()                               = 0;
     virtual IWatchSink       * GetWatchSink     ()                               { return nullptr; }
-    virtual IDisk2EventSink  * GetDiskSink      ()                               { return nullptr; }
+    virtual IDisk2EventSink  * GetDiskSink      (int bay)                        { (void) bay; return nullptr; }
     virtual bool               CanStopIn        (const StretchSummary & summary) { (void) summary; return true; }
 };

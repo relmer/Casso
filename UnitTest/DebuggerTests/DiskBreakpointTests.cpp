@@ -30,6 +30,8 @@ namespace DebuggerTests
     static constexpr Word      kRomChecksum  = 0xC6CB;    // its read of the data checksum nibble
     static constexpr uint64_t  kBudget       = 3'000'000;
     static constexpr Word      kWriterStart  = 0x0300;
+    static constexpr Word      kSecondEntry  = 0xC500;    // the boot ROM of a second card, in slot 5
+    static constexpr int       kSecondSlot   = 5;
 
 
 
@@ -60,6 +62,34 @@ namespace DebuggerTests
             rig->session.SetBudget (kBudget);
             return rig;
         }
+
+        //  Disk II cards in slots 5 and 6, with a disk in drive 1 of slot 5
+        //  alone, started at slot 5's boot ROM.
+        static std::unique_ptr<Rig> MakeTwoCardRig (bool isMounted = true)
+        {
+            std::vector<Byte>  blank (NibbleFormat::kImageByteSize, 0);
+            auto               rig   = std::make_unique<Rig> ("Apple2e", TestMachine::Slots::DiskOnly, [] (MachineConfig & config, MachineBuildServices &)
+            {
+                SlotConfig  second = config.slots.front();
+
+                second.slot = kSecondSlot;
+                config.slots.push_back (second);
+            });
+
+
+
+            rig->machine.GetDiskStore().SetFlushSink ([] (const std::string &, const std::vector<Byte> &) { return S_OK; });
+
+            if (isMounted)
+            {
+                Assert::AreEqual (S_OK, rig->machine.GetDiskStore().MountFromBytes (kSecondSlot, 0, "second.dsk", DiskFormat::Dsk, blank));
+            }
+
+            rig->machine.GetCpu()->SetPC (kSecondEntry);
+            rig->session.SetBudget (kBudget);
+            return rig;
+        }
+
 
         static const StopEvent & Go (Rig & rig)
         {
@@ -323,6 +353,57 @@ namespace DebuggerTests
             Assert::IsTrue   (Go (*unprotected).reason == StopReason::Budget, L"nothing blocked on a disk that isn't protected");
             Assert::IsTrue   (Go (*writeMode).reason == StopReason::Disk, L"write mode");
             Assert::IsTrue   (writeMode->LastStop().disk->event == DiskEvent::WriteMode);
+        }
+
+
+        //  An entry with no drive is for every card, and its report has the
+        //  card's slot and state.
+        TEST_METHOD (ASecondCardsReadStops)
+        {
+            auto       rig = MakeTwoCardRig();
+            StopEvent  stop;
+
+
+
+            rig->RunOk ("BPDISK READ 0 0");
+            stop = Go (*rig);
+
+            Assert::IsTrue   (stop.reason == StopReason::Disk, L"a disk stop");
+            Assert::IsTrue   (stop.disk.has_value() && stop.disk->field.has_value());
+            Assert::AreEqual (kSecondSlot, stop.disk->slot);
+            Assert::IsTrue   (stop.disk->isSecondCard);
+            Assert::AreEqual (0, stop.disk->drive);
+            Assert::IsTrue   (stop.disk->isMotorOn, L"the second card's motor");
+            Assert::AreEqual (std::string ("second.dsk"), stop.disk->imageName);
+            Assert::AreEqual (1u, Entry (*rig).hits);
+        }
+
+
+        //  D1 and D2 are the main card's drives.
+        TEST_METHOD (ADriveFilterIsForTheMainCard)
+        {
+            auto  second = MakeTwoCardRig();
+
+
+
+            second->RunOk ("BPDISK D1 READ 0 0");
+
+            Assert::IsTrue   (Go (*second).reason == StopReason::Budget, L"slot 5 reads its drive 1");
+            Assert::AreEqual (0u, Entry (*second).hits);
+        }
+
+
+        //  A condition tested against a second card's event has that card's
+        //  values: slot 6's motor is off.
+        TEST_METHOD (ASecondCardsConditionHasItsValues)
+        {
+            auto  rig = MakeTwoCardRig();
+
+
+
+            rig->RunOk ("BPDISK READ 0 0 IF DISK.MOTOR == 1 && DISK.INSERTED == 1");
+
+            Assert::IsTrue (Go (*rig).reason == StopReason::Disk);
         }
 
 

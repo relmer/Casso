@@ -48,10 +48,12 @@ public:
 
     struct DiskRig
     {
-        Rig                rig        { "Apple2e", TestMachine::Slots::DiskOnly };
+        Rig                rig;
         ReverseController  controller { rig.machine };
         ReverseStopTest    stopTest   { rig.session };
         std::vector<Live>  live;
+
+        explicit DiskRig (const TestMachine::Customize & customize = nullptr) : rig ("Apple2e", TestMachine::Slots::DiskOnly, customize) {}
 
         Disk2Controller & Controller()
         {
@@ -64,7 +66,7 @@ public:
 
 
 
-            DiskValueSymbols::TryResolve (name, rig.target, value);
+            DiskValueSymbols::TryResolve (name, rig.target, IDebugTarget::kMainDiskBay, value);
             return value;
         }
 
@@ -101,7 +103,11 @@ public:
 
             rig.machine.GetRunner().SetDebugHook (nullptr);
             rig.machine.GetMemoryBus().SetWatchSink (stopTest.GetWatchSink());
-            Controller().SetEventSink (ObserverSlot::Breakpoints, stopTest.GetDiskSink());
+
+            for (int bay : rig.target.GetDiskBays())
+            {
+                rig.target.SetDiskEventSink (bay, stopTest.GetDiskSink (bay));
+            }
 
             while (rig.machine.GetCpu()->GetPC() != end && live.size() < maxSteps)
             {
@@ -181,6 +187,39 @@ public:
         Assert::IsTrue   (result.outcome != ReverseOutcome::Moved, L"no hit before the first");
         Assert::AreEqual (0u, disk.GetHitCount(), L"reverse continue counted nothing");
         Assert::IsTrue   (disk.rig.sink.stops.empty());
+    }
+
+    //  The boot ROM of a second card, in slot 5, reads its disk: a reverse
+    //  continue lands on the hits a forward run has.
+    TEST_METHOD (ReverseContinueLandsOnASecondCardsHits)
+    {
+        static constexpr int   kSecondSlot  = 5;
+        static constexpr Word  kSecondEntry = 0xC500;
+        DiskRig                disk ([] (MachineConfig & config, MachineBuildServices &)
+        {
+            SlotConfig  second = config.slots.front();
+
+            second.slot = kSecondSlot;
+            config.slots.push_back (second);
+        });
+        std::vector<Byte>      blank (NibbleFormat::kImageByteSize, 0);
+        std::vector<Live>      hits;
+        ReverseResult          result;
+
+
+
+        AssertSucceeded (disk.rig.machine.GetDiskStore().MountFromBytes (kSecondSlot, 0, "second.dsk", DiskFormat::Dsk, blank), L"MountFromBytes");
+        disk.Prepare ({ "BPDISK MOTOR ON", "BPDISK READ 0 0" }, kSecondEntry);
+        disk.Record (std::nullopt, kBootSteps);
+        hits = disk.GetHits();
+
+        Assert::IsTrue (hits.size() >= 2, std::format (L"{} hits", hits.size()).c_str());
+
+        for (size_t at = hits.size(); at > 0; at--)
+        {
+            AssertSucceeded (disk.controller.GetSeeker().ReverseContinue (disk.stopTest, result), L"ReverseContinue");
+            Assert::AreEqual<uint64_t> (hits[at - 1].position, result.position, std::format (L"hit {}", at - 1).c_str());
+        }
     }
 
     //  A step back and a seek count nothing either; running forward from

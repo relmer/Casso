@@ -1226,7 +1226,7 @@ bool BreakpointTable::TryMatchEntry (
         return SUCCEEDED (hr) && value != 0;
 
     case BreakpointKind::Disk:
-        return entry.IsDiskCall() && routine == pc && DiskCallVector::IsRequestMatch (*entry.disk, context) &&
+        return entry.IsDiskCall() && routine == pc && DiskCallVector::IsRequestMatch (*entry.disk, m_mainDiskSlot, context) &&
                ConditionContext::IsMet (entry.condition, context, std::nullopt, std::nullopt, conditionValue, conditionError);
 
     default:

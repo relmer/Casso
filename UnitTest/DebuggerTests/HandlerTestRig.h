@@ -127,8 +127,8 @@ public:
     DebugSession               session;
     Handlers                   handlers;
 
-    explicit MachineHandlerRig (const std::string & id = "Apple2e", TestMachine::Slots slots = TestMachine::Slots::Empty) :
-        machine (id, slots),
+    explicit MachineHandlerRig (const std::string & id = "Apple2e", TestMachine::Slots slots = TestMachine::Slots::Empty, const TestMachine::Customize & customize = nullptr) :
+        machine (id, slots, customize),
         target  (machine),
         driver  (machine, target.GetRunHook()),
         session (target, sink, RunState::Paused)

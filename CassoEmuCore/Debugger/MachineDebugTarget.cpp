@@ -870,13 +870,28 @@ TapeDeck * MachineDebugTarget::GetTapeDeck()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineDebugTarget::GetDiskBays
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::vector<int> MachineDebugTarget::GetDiskBays() const
+{
+    return m_host.GetStorage().GetDiskBays();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineDebugTarget::SetDiskEventSink
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineDebugTarget::SetDiskEventSink (IDisk2EventSink * sink)
+void MachineDebugTarget::SetDiskEventSink (int bay, IDisk2EventSink * sink)
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 
@@ -896,9 +911,9 @@ void MachineDebugTarget::SetDiskEventSink (IDisk2EventSink * sink)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::TryGetDiskState (DebugDiskState & state) const
+bool MachineDebugTarget::TryGetDiskState (int bay, DebugDiskState & state) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
     DiskImage        * disk       = nullptr;
 
 
@@ -937,9 +952,9 @@ bool MachineDebugTarget::TryGetDiskState (DebugDiskState & state) const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord() const
+const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord (int bay) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 
@@ -956,9 +971,9 @@ const Disk2NibbleRecord * MachineDebugTarget::GetDiskRecord() const
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-bool MachineDebugTarget::PeekDiskNibbles (int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const
+bool MachineDebugTarget::PeekDiskNibbles (int bay, int drive, int count, std::vector<Byte> & nibbles, bool & isRandom) const
 {
-    Disk2Controller  * controller = m_host.GetRefs().diskController;
+    Disk2Controller  * controller = m_host.GetStorage().FindDiskController (bay);
 
 
 

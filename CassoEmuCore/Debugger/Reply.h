@@ -950,6 +950,7 @@ struct DiskReport
     int                             breakpointId         = 0;
     DiskEvent                       event                = DiskEvent::SectorRead;
     int                             slot                 = 0;
+    bool                            isSecondCard         = false;   // a Disk II card other than the main one
     int                             drive                = 0;
     int                             quarterTrack         = 0;
     int                             previousQuarterTrack = 0;

@@ -698,7 +698,9 @@ field, a head move, a write, a DOS 3.3 sector, a ProDOS block, a call to RWTS
 or to ProDOS's disk driver, the motor, a drive select, and a disk going in or
 out. It is a Casso command, `/bpdisk` in Monitor mode, `bpdisk` in GSSquared
 mode and `!bpdisk` in WinDbg mode. `D1` or `D2` before the event limits it to
-one drive; numbers are hex, and `*` matches any.
+one drive; numbers are hex, and `*` matches any. On a machine with two Disk II
+cards, a breakpoint without a drive is for both, and `D1` and `D2` are the main
+card's drives.
 
 | Example | Stops |
 |---|---|
@@ -754,7 +756,8 @@ copy-protected disk can make differ. `DISK.ATRACK`, `DISK.ASECTOR` and
 `DISK.AVOLUME` are older names for the address field's values. They come from the
 controller, never through the bus, so reading them changes nothing, and they
 take precedence over a program symbol of the same name. On a machine with no
-Disk II they are unknown.
+Disk II they are unknown. They are the main card's, except in the `IF` of a
+disk breakpoint, where they are the values of the card with the event.
 
 ```text
 BPDISK MOTOR ON IF DISK.QTRACK == 0

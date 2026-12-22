@@ -115,6 +115,11 @@ public:
     bool  TrySetCondition  (int id, const Expression & condition);
     bool  TryMove          (int id, Word first);
     bool  TrySetResolved   (int id, std::optional<Word> routine);
+
+    //  The slot of the main Disk II card, whose drives the drive filter of an
+    //  RWTS or driver entry is for.
+    void  SetMainDiskSlot  (int slot) { m_mainDiskSlot = slot; }
+    int   GetMainDiskSlot  () const   { return m_mainDiskSlot; }
     bool  HasBrk           () const;
     bool  HasOpcode        (Byte opcode) const;
 
@@ -222,7 +227,8 @@ private:
     std::vector<std::string>  m_logs;
 
     void  NoteLog (const Breakpoint & entry, const IDebugExpressionContext & context);
-    std::vector<bool>         m_addressBits = std::vector<bool> (kAddressCount, false);
-    std::optional<int32_t>    m_lastConditionValue;
-    std::string               m_lastConditionError;
+    std::vector<bool>       m_addressBits        = std::vector<bool> (kAddressCount, false);
+    std::optional<int32_t>  m_lastConditionValue;
+    std::string             m_lastConditionError;
+    int                     m_mainDiskSlot       = 6;
 };

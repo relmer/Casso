@@ -637,12 +637,14 @@ void DebugStopMonitor::AttachDiskReport (StopEvent & event)
 void DebugStopMonitor::AttachDiskCallReport (StopEvent & event)
 {
     DebugDiskState  state;
+    DebugDiskState  other;
     DiskReport      report;
     Breakpoint      entry;
+    int             mainSlot  = m_breakpoints.GetMainDiskSlot();
     bool            isStopped = event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, entry);
     auto            found     = std::ranges::find_if (m_breakpoints.GetAll(), [&] (const Breakpoint & candidate)
     {
-        return candidate.enabled && candidate.IsDiskCall() && candidate.resolved == event.pc && DiskCallVector::IsRequestMatch (*candidate.disk, m_context);
+        return candidate.enabled && candidate.IsDiskCall() && candidate.resolved == event.pc && DiskCallVector::IsRequestMatch (*candidate.disk, mainSlot, m_context);
     });
 
 
@@ -653,12 +655,23 @@ void DebugStopMonitor::AttachDiskCallReport (StopEvent & event)
     }
 
     entry = entry.IsDiskCall() ? entry : *found;
-    m_target.TryGetDiskState (state);
-
     report.breakpointId = entry.id;
     report.event        = entry.disk->event;
     report.request      = DiskCallVector::ReadRequest (*entry.disk, m_context);
-    report.vector       = DiskCallVector::GetVectorAddress (*entry.disk, state.slot);
+    report.vector       = DiskCallVector::GetVectorAddress (*entry.disk, mainSlot);
+
+    //  The card whose slot the request is for, or the main card.
+    m_target.TryGetDiskState (IDebugTarget::kMainDiskBay, state);
+
+    for (int bay : m_target.GetDiskBays())
+    {
+        if (bay != IDebugTarget::kMainDiskBay && m_target.TryGetDiskState (bay, other) && other.slot == report.request->slot)
+        {
+            state               = other;
+            report.isSecondCard = true;
+        }
+    }
+
     report.slot         = state.slot;
     report.drive        = std::clamp (report.request->drive - 1, 0, 1);
     report.quarterTrack = state.quarterTrack[report.drive];
