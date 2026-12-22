@@ -98,6 +98,10 @@ Entries before versioning was introduced use dates only.
 - Let auto-hidden drives slide away while the pointer is on the status bar.
 - Show the cassette recorder in the drive dock on flat themes when hard
   disks are docked.
+- Include the cassette tape settings on the Storage tab when the machine has no
+  Disk II.
+- Hide the cassette tape settings on the //c and //c Plus, which have no
+  cassette port.
 - Match Apple's timing for the //c disk port after its motor is turned off,
   and stop a SmartPort write when the program runs out of bytes.
 - Erase the written stretch from the data a half track to either side of a
