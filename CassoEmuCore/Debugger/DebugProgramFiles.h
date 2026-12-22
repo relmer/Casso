@@ -117,6 +117,7 @@ public:
 
     //  SRC and its forms, with the PC the source line is looked up at.
     void                  ExecuteSource     (const DebugCommand & command, Word pc, Reply & reply);
+    void                  ListSource        (const std::string & file, uint32_t line, Reply & reply) const;
 
     void                              NoteSymbolLoad     (SymbolTableId table, const std::wstring & path, int offset);
     void                              ForgetSymbolLoads  (SymbolTableId table);

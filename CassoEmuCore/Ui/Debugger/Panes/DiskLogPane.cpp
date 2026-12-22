@@ -891,3 +891,71 @@ std::wstring DiskLogPane::GetHexDump (const std::vector<Byte> & bytes)
 
     return dump;
 }
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  GetFilterKey
+//
+//  The severity and the event come from the type alone. The place comes from
+//  the type and the field GetPlace formats.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<uint64_t> DiskLogPane::GetFilterKey (const Row & row, size_t column) const
+{
+    constexpr int       kTypeShift = 32;
+    const Disk2Event  & event      = row.event;
+    uint64_t            type       = (uint64_t) event.type << kTypeShift;
+    int                 track      = 0;
+    int                 sector     = 0;
+    int                 volume     = 0;
+
+
+
+    switch (event.type)
+    {
+        case Disk2EventType::HeadStep:
+            track = event.payload.step.newQt;
+            break;
+
+        case Disk2EventType::HeadBump:
+        case Disk2EventType::ReadStall:
+            track = event.payload.bump.atQt;
+            break;
+
+        case Disk2EventType::AddrMark:
+        case Disk2EventType::AddrChecksumError:
+        case Disk2EventType::DataCutOff:
+            track  = event.payload.addrMark.track;
+            sector = event.payload.addrMark.sector;
+            volume = event.payload.addrMark.volume;
+            break;
+
+        case Disk2EventType::DataRead:
+        case Disk2EventType::DataWrite:
+        case Disk2EventType::DataChecksumError:
+        case Disk2EventType::DataNoAddress:
+            track  = event.payload.dataMark.track;
+            sector = event.payload.dataMark.sector;
+            volume = event.payload.dataMark.volume;
+            break;
+
+        default:
+            break;
+    }
+
+    switch (column)
+    {
+        case kSeverity:
+        case kEvent:    return type;
+        case kDrive:    return (uint8_t) event.drive;
+        case kTrack:    return type | (uint32_t) track;
+        case kSector:   return type | (uint32_t) sector;
+        case kVolume:   return type | (uint32_t) volume;
+        default:        return std::nullopt;
+    }
+}

@@ -833,7 +833,8 @@ at the first hit.
 An expression has `+ - * / %`, `& | ^ ~`, the shifts `<< >>`, `! && ||`, the
 comparisons `== != < > <= >=`, and parentheses. Numbers are hex; `0n10` is decimal. A condition
 typed in a dialog reads numbers as the console's mode does. A register is
-`A`, `X`, `Y`, `P`, `S` or `PC`, and a symbol is its address; `*addr` is the
+`A`, `X`, `Y`, `P`, `S` or `PC`, in either case, whether or not a symbol or a C
+variable has the same name; a symbol is its address; `*addr` is the
 byte at an address, and `<` and `>` before a value are its low and high byte.
 After a value, `.b` is the byte at that address and `.w` the word there, as in
 a watch, so `count.b == 5` compares the byte at `count`. A watch also takes
@@ -846,7 +847,7 @@ BP COUT IF *FB == 0
 ```
 
 While a C program's debug info is loaded, a condition that has a C variable
-in it is a C expression, with C's numbers and operators: see
+in it, other than a register letter alone, is a C expression, with C's numbers and operators: see
 [C conditions](#c-conditions).
 
 ### Breakpoint name
@@ -1178,7 +1179,7 @@ builds the Monitor, Applesoft, DOS 3.3 and ProDOS tables in, adding the
 SYM LOAD "game.dbg"       load into the User table
 SYMUSER2 LOAD "lib.sym",4000   load another table, with a hex offset
 SYM COUT                  look a name up in every enabled table
-SYM FDED                  look an address up
+SYM FDED                  look an address up; with a $, never a symbol
 SYM                       count the symbols in each table
 ```
 
@@ -2245,10 +2246,18 @@ set. It can't check scope: a local is in scope only where the breakpoint
 stops, so the dialog accepts a local's name. With no C debug info loaded, a C
 name is an unknown symbol, which is an error in the dialog.
 
+In a condition, `a`, `x`, `y`, `p`, `s` and `pc` alone are the registers, even
+when the program has a variable of that name, so `IF x == 5` tests the X
+register. For the variable, write what only C reads: `p->x`, `a[2]`, or a cast,
+as in `IF (int) x == 5`.
+
 A C condition is evaluated against the innermost frame at each hit. A false one
-neither stops the machine nor counts a hit. One that can't be evaluated, such
-as a variable out of scope, stops the program with the reason, so the stop line
-ends with `IF <condition> can't be evaluated: <reason>`.
+neither stops the machine nor counts a hit. Nor does one with a variable that
+isn't in scope there, and the console has one message for the breakpoint:
+`Breakpoint #3 didn't stop: IF count > 5 can't be evaluated: 'count' isn't in scope here.`
+One that can't be evaluated for another reason, such as a division by zero,
+stops the program, and the stop line ends with
+`IF <condition> can't be evaluated: <reason>`.
 
 ### Stepping and the call stack in C
 
@@ -2663,8 +2672,13 @@ The debugger reads each line in one of five modes.
   `T`, `D`, `U`, `SYM` and so on. Values may be expressions and symbols. A
   bare number is hex; `$` or `#` also marks hex, as in AppleWin, so does
   `0x`, and `0n` marks decimal, as in `0n192`. A word is a loaded symbol first, as in
-  AppleWin, then a register, then a hex number, so with Applesoft's symbols
-  loaded `FADD` is the routine and `$FADD` the number. `@A`, `@X`, `@Y`, `@P`,
+  AppleWin, then a register, then a hex number. `FADD`, `FAC` and `ACC` are
+  ROM symbols and hex numbers too: while their tables are on, `FADD` is the
+  routine at $E7BE, `FAC` is $9D and `ACC` is $45, and `$FADD`, `$FAC` and
+  `$ACC` are the numbers. The same rule applies wherever the debugger takes an
+  expression: a command, a condition, a watch, the address boxes of the Memory
+  and Heat map panes, **Go to**, and a step filter. In a condition a register
+  letter is always the register. `@A`, `@X`, `@Y`, `@P`,
   `@S` and `@PC` are always the register. A word resolves the same way in
   Casso and GSSquared modes.
 - **Monitor** uses the Apple II Monitor's syntax: `300.30F`, `300: A9 41`,
@@ -2736,7 +2750,7 @@ Each command has the effect of the AppleWin command beside it.
 | `t`, `p`, `gu` | step into, over, out | `T`, `P`, `RTS` |
 | `g [addr]`, `pa addr`, `ta addr` | resume, or run to an address | `G` |
 | `bp addr`, ``bp `file:line` `` | execution breakpoint | `BP` |
-| `ba r1\|w1\|e1 addr` | stop on a read, a write, or execution of one byte; a larger size covers more | `BPMR`, `BPMW`, `BP` |
+| `ba r1\|w1\|e1 addr` | stop on a read or a write (`r`), a write (`w`), or execution (`e`) of one byte; a larger size covers more | `BPM`, `BPMW`, `BP` |
 | `bl`, `bc n\|*`, `bd n\|*`, `be n\|*` | list, clear, disable, enable | `BPL`, `BPC`, `BPD`, `BPE` |
 | `db`, `dw`, `dd`, `da` `addr [l n]` | bytes, words, double words, a string to a zero | `D` |
 | `eb addr b ...`, `ew addr w ...`, `ea addr "text"` | deposit | `MEB`, `MEW` |
@@ -2745,16 +2759,18 @@ Each command has the effect of the AppleWin command beside it.
 | `u [addr]`, `x pattern`, `k` | disassemble, find symbols (`*` and `?` match), call stack | `U`, `SYM`, `CALLS` |
 | `? expr`, `.formats value` | evaluate | `CALC` |
 | `l+s`, `l-s`, `lsa` | step by source line on, off; the line at PC | `SRC` |
+| `lsa file:line` | the source around a line, with `>` at the line | none |
 
 - A bare number is hex; `0x300` and `$300` are the same, and `0n10` is
-  decimal. A loaded symbol comes before a number, and `@a`, `@x`, `@y`, `@sp`,
+  decimal. A loaded symbol comes before a number, so `FAC` is the symbol and
+  `0xFAC` or `$FAC` the number; `a` is $0A, not the register. `@a`, `@x`, `@y`, `@sp`,
   `@pc` and `@fl` are the registers. A length is `l` and a count in the
   command's units.
 - The prompt is `0:000>`. A stop prints AppleWin's stop line, then `r`'s.
 - Threads, modules, exceptions, the kernel, dump files, types and scripting
   (`~`, `lm`, `sxe`, `!pte`, `.dump`, `dt`, `.foreach` and the like) reply
-  `Error: no meaning on this machine` with the family. `wt`, `s -a`, `s -b`
-  and `lsa file:line` are not available yet.
+  `Error: no meaning on this machine` with the family. `wt`, `s -a` and
+  `s -b` are not available yet.
 
 ### Output format
 

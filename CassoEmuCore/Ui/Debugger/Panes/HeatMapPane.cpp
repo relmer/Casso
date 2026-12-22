@@ -1408,8 +1408,8 @@ void HeatMapPane::SetBarEntries (bool isCumulative)
 //
 //  HeatMapPane::SubmitTextBox
 //
-//  A hex address is shown at once; anything else goes to the CPU thread,
-//  which evaluates it as the Memory pane's box does.
+//  The map moves at once to an address with a $ or a digit first; any other
+//  text goes to the CPU thread, which evaluates it as the Memory pane's box does.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1425,7 +1425,7 @@ bool HeatMapPane::SubmitTextBox (DxuiTextInput * box)
         return false;
     }
 
-    if (text != L"A" && text != L"a" && TextDialog::TryParseHexWord (text, address))
+    if (TextDialog::TryParseHexOnly (text, address))
     {
         ShowAddress (address);
         m_addressEntry->SetTooltips (s_kAddressTip, s_kAddressTip);

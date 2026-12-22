@@ -4,6 +4,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/DebugCommand.h"
 #include "Debugger/DebugProgramFiles.h"
+#include "Debugger/Handlers/BreakpointHandlers.h"
 #include "Debugger/IDebugTarget.h"
 #include "Debugger/Reply.h"
 
@@ -601,6 +602,12 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
 
 
 
+    if (command.verb == DebugVerb::ShowSource && command.count != 0)
+    {
+        ListSource (command.text, command.count, reply);
+        return;
+    }
+
     if (command.verb == DebugVerb::ShowSource && command.text == "CLEAR")
     {
         name = TextEncoding::WideToNarrow (std::filesystem::path (m_debugFilePath).filename().wstring());
@@ -650,6 +657,72 @@ void DebugProgramFiles::ExecuteSource (const DebugCommand & command, Word pc, Re
                              : (m_stepBySource && HasDebugFile()) ? "Source mode. The debug file has no source lines, so steps go by instruction."
                              : m_stepBySource                     ? "Source mode. Until a debug file is loaded, steps go by instruction."
                              :                                      "Disassembly mode.");
+    reply.data = message;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebugProgramFiles::ListSource
+//
+//  The lines around one line of a source file, with > at that line.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugProgramFiles::ListSource (const std::string & file, uint32_t line, Reply & reply) const
+{
+    static constexpr int  kLinesEachSide = 5;
+    MessageData           message;
+    std::optional<int>    fileId;
+    std::optional<int>    lineCount;
+    std::string           text;
+    int                   first          = 0;
+    int                   last           = 0;
+    size_t                width          = 0;
+
+
+
+    if (!HasDebugFile())
+    {
+        reply.SetError (CommandStatus::Error, "no debug file", "There is no debug file to find a source line in. Load one with !sym load.");
+        return;
+    }
+
+    fileId = BreakpointHandlers::FindSourceFile (m_debugFile.files, file);
+
+    if (!fileId.has_value())
+    {
+        reply.SetError (CommandStatus::Error, "no such file", BreakpointHandlers::GetUnknownSourceFileError (file, m_debugFilePath));
+        return;
+    }
+
+    lineCount = TryGetSourceLineCount (*fileId);
+
+    if (!lineCount.has_value())
+    {
+        reply.SetError (CommandStatus::Error, "no source text", std::format ("The text of {} couldn't be read.", file));
+        return;
+    }
+
+    if (line > (uint32_t) *lineCount)
+    {
+        reply.SetError (CommandStatus::Error, "invalid line", BreakpointHandlers::GetInvalidLineError (line, file));
+        return;
+    }
+
+    first = std::max (1, (int) line - kLinesEachSide);
+    last  = std::min (*lineCount, (int) line + kLinesEachSide);
+    width = std::to_string (last).size();
+
+    for (int each = first; each <= last; each++)
+    {
+        (void) TryGetSourceText (*fileId, each, text);
+        message.lines.push_back (std::format ("{}{:>{}}: {}", each == (int) line ? '>' : ' ', each, width, text));
+    }
+
     reply.data = message;
 }
 

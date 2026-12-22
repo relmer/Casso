@@ -682,15 +682,32 @@ bool DebugExpressionEvaluator::TryParseNumber (
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugExpressionEvaluator::IsRegisterLetter
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebugExpressionEvaluator::IsRegisterLetter (const std::string & name)
+{
+    static constexpr const char  * kRegisters[] = { "A", "X", "Y", "P", "S", "PC" };
+
+
+
+    return std::ranges::any_of (kRegisters, [&name] (const char * each) { return _stricmp (each, name.c_str()) == 0; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugExpressionEvaluator::IsRegisterName
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool DebugExpressionEvaluator::IsRegisterName (const std::string & upperName)
 {
-    return upperName == "A" || upperName == "X" || upperName == "Y" ||
-           upperName == "P" || upperName == "S" || upperName == "PC" ||
-           IsSoftRegisterName (upperName);
+    return IsRegisterLetter (upperName) || IsSoftRegisterName (upperName);
 }
 
 

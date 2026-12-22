@@ -324,13 +324,13 @@ bool BreakpointDefinitionCheck::SnapshotContext::TryPeek (Word address, Byte & v
 //
 //  BreakpointDefinitionCheck::SnapshotContext::IsCExpression
 //
-//  A name in the text is a C variable of the loaded program, local or global.
+//  As DebugSession::IsCExpression, from the snapshot's C debug info.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool BreakpointDefinitionCheck::SnapshotContext::IsCExpression (const std::string & text) const
 {
-    return m_snapshot.cInfo != nullptr && CExpressionParser::HasCVariable (*m_snapshot.cInfo, text);
+    return m_snapshot.cInfo != nullptr && CExpressionParser::IsCCondition (*m_snapshot.cInfo, text);
 }
 
 

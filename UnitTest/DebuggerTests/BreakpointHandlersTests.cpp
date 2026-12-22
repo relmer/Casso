@@ -66,6 +66,33 @@ namespace DebuggerTests
 
 
 
+        //  WinDbg's r access is a read or a write, and w is a write alone.
+        TEST_METHOD (WinDbg_BaR_StopsOnAReadAndOnAWrite)
+        {
+            for (BusAccess access : { BusAccess::Read, BusAccess::Write })
+            {
+                Rig  readOrWrite;
+                Rig  writeOnly;
+
+
+
+                (void) readOrWrite.session.ExecuteLine ("MODE WINDBG", CommandMode::AppleWin);
+                (void) writeOnly.session.ExecuteLine   ("MODE WINDBG", CommandMode::AppleWin);
+
+                (void) readOrWrite.RunOk ("ba r1 400");
+                (void) writeOnly.RunOk   ("ba w1 400");
+                Assert::IsTrue (readOrWrite.RunOk ("bl").text.at (0).find ("rw1") != std::string::npos);
+
+                readOrWrite.session.GetWatchpoints().OnWatchedAccess (0x0400, 0x12, access, std::nullopt);
+                writeOnly.session.GetWatchpoints().OnWatchedAccess   (0x0400, 0x12, access, std::nullopt);
+
+                Assert::IsTrue (readOrWrite.session.HasPendingStop());
+                Assert::IsTrue (writeOnly.session.HasPendingStop() == (access == BusAccess::Write));
+            }
+        }
+
+
+
         //  BPLOG sets a breakpoint's message, GO makes its hits run on, and
         //  CLEAR takes the message off and makes hits stop again.
         TEST_METHOD (BplogSetsAMessageAndWhetherAHitStops)

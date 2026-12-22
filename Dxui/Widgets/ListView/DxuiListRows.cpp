@@ -763,16 +763,17 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
 {
     DxuiListViewTypes::ScrollLayout  layout;
     int                              pass   = 0;
+    bool                             wasGdi = false;
 
 
 
-    //  The columns are measured in the text mode the rows draw in.
+    //  The columns and the wrapped rows are measured in the text mode the
+    //  rows draw in.
+    wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
+
     if (m_list.m_theme != nullptr && !m_list.m_columns.empty())
     {
-        bool  wasGdi = text.SetGdiClassicText (m_list.m_gdiTextMetrics);
-
         m_list.m_columnSizing.EnsureMeasured (text);
-        text.SetGdiClassicText (wasGdi);
     }
 
     layout = m_list.m_scrollbars.ComputeScrollLayout();
@@ -782,6 +783,8 @@ DxuiListViewTypes::ScrollLayout DxuiListRows::MeasureForPaint (IDxuiTextRenderer
         MeasureRowHeights (text, layout.viewportW);
         layout = m_list.m_scrollbars.ComputeScrollLayout();
     }
+
+    text.SetGdiClassicText (wasGdi);
 
     return layout;
 }

@@ -2,6 +2,7 @@
 
 #include "Debugger/CDebug/CExpressionParser.h"
 #include "Debugger/CDebug/CDebugInfo.h"
+#include "Debugger/DebugExpressionEvaluator.h"
 
 
 
@@ -115,21 +116,128 @@ bool CExpressionParser::HasCVariable (const CDebugInfo & info, const std::string
 
     for (size_t i = 0; i < parser.m_tokens.size(); i++)
     {
-        const Token  & token    = parser.m_tokens[i];
-        bool           isMember = i > 0 && (parser.m_tokens[i - 1].text == "." || parser.m_tokens[i - 1].text == "->");
-
-        if (token.kind != Token::Kind::Name || isMember)
-        {
-            continue;
-        }
-
-        if (token.file.empty() ? parser.IsVariableName (token.text) : info.FindGlobal (token.file, token.text) >= 0)
+        if (parser.IsVariableAt (i))
         {
             return true;
         }
     }
 
     return false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsCCondition
+//
+//  A register letter alone is the register, whatever variables the program
+//  has, so `x == 5` tests X. A cast, as in `(int) x == 5`, is only in C's
+//  grammar, so the letter in it is the variable.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsCCondition (const CDebugInfo & info, const std::string & text)
+{
+    CExpressionParser  parser      (text, &info);
+    Expression         classic;
+    std::string        error;
+    bool               hasVariable = false;
+    HRESULT            hr          = S_OK;
+
+
+
+    if (!parser.TryTokenize (error))
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < parser.m_tokens.size(); i++)
+    {
+        if (!parser.IsVariableAt (i))
+        {
+            continue;
+        }
+
+        if (!parser.IsRegisterAt (i))
+        {
+            return true;
+        }
+
+        hasVariable = true;
+    }
+
+    if (!hasVariable)
+    {
+        return false;
+    }
+
+    hr = DebugExpressionEvaluator::Parse (text, classic, error);
+    return FAILED (hr);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsVariableAt
+//
+//  Whether the token is a C variable of the program, not a member after `.`
+//  or `->`.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsVariableAt (size_t index) const
+{
+    const Token  & token    = m_tokens[index];
+    bool           isMember = index > 0 && (m_tokens[index - 1].text == "." || m_tokens[index - 1].text == "->");
+
+
+
+    if (token.kind != Token::Kind::Name || isMember)
+    {
+        return false;
+    }
+
+    return token.file.empty() ? IsVariableName (token.text) : m_info->FindGlobal (token.file, token.text) >= 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CExpressionParser::IsRegisterAt
+//
+//  Whether the token is A, X, Y, P, S or PC in either case, as the other
+//  expressions read it: alone, with a width such as `x.b`, or a flag such as
+//  `P.C`. A letter before `->`, `[` or any other member is a variable.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CExpressionParser::IsRegisterAt (size_t index) const
+{
+    static constexpr std::string_view  kFlags       = "CZIDBVN";
+    const Token                      & token        = m_tokens[index];
+    std::string                        next         = (index + 1 < m_tokens.size()) ? m_tokens[index + 1].text : std::string();
+    std::string                        member       = (index + 2 < m_tokens.size()) ? m_tokens[index + 2].text : std::string();
+    bool                               isWidth      = member == "b" || member == "w" || member == "B" || member == "W";
+    bool                               isFlag       = false;
+
+
+
+    if (!token.file.empty() || !DebugExpressionEvaluator::IsRegisterLetter (token.text) || next == "->" || next == "[")
+    {
+        return false;
+    }
+
+    isFlag = _stricmp (token.text.c_str(), "P") == 0 && member.size() == 1 && kFlags.contains ((char) toupper ((unsigned char) member[0]));
+    return next != "." || isWidth || isFlag;
 }
 
 

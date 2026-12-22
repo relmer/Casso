@@ -257,6 +257,128 @@ namespace EventLogPaneTests
             Assert::AreEqual ((size_t) 2, pane.GetView().size(), L"the event between cycles 150 and 250");
         }
 
+        //  Each value of a column over the event rows, made from the list's
+        //  cells.
+        template <typename T>
+        static std::vector<std::wstring>  CollectValues (const EventLogPane<T> & pane, size_t column)
+        {
+            std::set<std::wstring>           values;
+            std::vector<DxuiListView::Cell>  cells;
+
+
+
+            for (size_t i = 0; i < pane.GetRows().GetRows().size(); i++)
+            {
+                pane.MakeRowCells ((int) i, cells);
+
+                if (pane.GetRows().GetRows()[i].kind == DebugLogRowKind::Event && !cells[column].text.empty())
+                {
+                    values.insert (cells[column].text);
+                }
+            }
+
+            return { values.begin(), values.end() };
+        }
+
+        template <typename T>
+        static void  AssertFilterValues (const EventLogPane<T> & pane, const wchar_t * when)
+        {
+            const IEventLogFilter  & filter = pane;
+            DxuiListView           * list   = pane.GetList();
+
+
+
+            for (size_t column = 0; column < list->GetColumnCount(); column++)
+            {
+                if (filter.GetFilterKind (column) == IEventLogFilter::Kind::Values)
+                {
+                    Assert::IsTrue (filter.GetFilterValues (column) == CollectValues (pane, column), std::format (L"{}, column {}", when, column).c_str());
+                    Assert::IsTrue (filter.GetFilterValues (column) == CollectValues (pane, column), std::format (L"{}, column {} again", when, column).c_str());
+                }
+            }
+        }
+
+
+        //  The menu's values are those of the rows in the log, after rows are
+        //  added, put in front, cut from the end, dropped from the front and
+        //  replaced.
+        TEST_METHOD (TheFilterValuesFollowTheRows)
+        {
+            DxuiListView   list;
+            DiskLogPane    pane (&list, [] (const DebugLogRequest &) {});
+            DiskLogDelta   first;
+            DiskLogDelta   newer;
+            DiskLogDelta   older;
+            DiskLogDelta   cut;
+            DiskLogDelta   many;
+            DiskLogDelta   reset;
+
+
+
+            pane.Configure();
+
+            first.isReset  = true;
+            first.newer    = { MakeDiskRow (100, Disk2EventType::DataRead, 17, 5), MakeDiskRow (110, Disk2EventType::AddrMark, 17, 6) };
+            pane.Apply (first);
+            AssertFilterValues (pane, L"at first");
+
+            newer.newer    = { MakeDiskRow (120, Disk2EventType::DataChecksumError, 18, 7), MakeDiskRow (130, Disk2EventType::ReadStall) };
+            pane.Apply (newer);
+            AssertFilterValues (pane, L"after newer rows");
+
+            older.older    = { MakeDiskRow (50, Disk2EventType::DataWrite, 3, 9), MakeDiskRow (60, Disk2EventType::HeadStep, -1, -1, 8) };
+            pane.Apply (older);
+            AssertFilterValues (pane, L"after rows in front");
+
+            cut.cutFrom    = 120;
+            cut.newer      = { MakeDiskRow (121, Disk2EventType::WriteProtected) };
+            pane.Apply (cut);
+            AssertFilterValues (pane, L"after a cut");
+
+            for (size_t i = 0; i <= DiskLogPane::kMaxRows; i++)
+            {
+                many.newer.push_back (MakeDiskRow (1000 + i, Disk2EventType::MotorCommandOn));
+            }
+
+            pane.Apply (many);
+            Assert::AreEqual (DiskLogPane::kRetainedRows, pane.GetRows().GetRows().size(), L"the oldest rows are dropped");
+            Assert::IsTrue (static_cast<const IEventLogFilter &> (pane).GetFilterValues (DiskLogPane::kEvent) == std::vector<std::wstring> { L"Motor command on" });
+            Assert::IsTrue (static_cast<const IEventLogFilter &> (pane).GetFilterValues (DiskLogPane::kTrack).empty());
+
+            reset.isReset  = true;
+            reset.newer    = { MakeDiskRow (5, Disk2EventType::AddrMark, 1, 2) };
+            pane.Apply (reset);
+            AssertFilterValues (pane, L"after a reset");
+        }
+
+
+        TEST_METHOD (TheInputLogsFilterValuesFollowTheRows)
+        {
+            DxuiListView   list;
+            InputLogPane   pane (&list, [] (const DebugLogRequest &) {});
+            InputLogDelta  delta;
+            InputLogDelta  more;
+
+
+
+            pane.Configure();
+
+            delta.isReset = true;
+            delta.newer   = { MakeInputRow (10, InputEventType::KbdDataRead, 0xC000, 0xC1), MakeInputRow (20, InputEventType::HostPaddle, 0x0001, 0x41, true) };
+            pane.Apply   (delta);
+            pane.Refresh();
+            AssertFilterValues (pane, L"at first");
+
+            more.newer    = { MakeInputRow (30, InputEventType::KbdDataRead, 0xC000, 0xC2), MakeInputRow (40, InputEventType::PaddleRead, 0xC065, 0x80),
+                              MakeInputRow (50, InputEventType::KbdDataRead, 0xC000, 0xC1) };
+            pane.Apply   (more);
+            pane.Refresh();
+            AssertFilterValues (pane, L"after newer rows");
+
+            pane.SetPairJoystick (0, false);
+            AssertFilterValues (pane, L"after the axes are labeled as paddles");
+        }
+
         //  A column filter's rows stay right as rows arrive, as the machine
         //  moves behind live, and when the filter changes.
         TEST_METHOD (AColumnFilterFollowsNewRowsAndThePosition)

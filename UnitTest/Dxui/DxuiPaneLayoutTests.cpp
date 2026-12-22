@@ -596,9 +596,9 @@ namespace DxuiPaneLayoutTests
         }
 
 
-        //  A lone floating pane is written as it was before windows held
-        //  groups, and such a line reads as a window of its own.
-        TEST_METHOD (ALoneFloatingPaneKeepsTheOldText)
+        //  A lone floating pane has no window key in its line. A line with no
+        //  home after it, from an older build, is a window with that pane.
+        TEST_METHOD (ALoneFloatingPaneHasNoWindowKeyInItsText)
         {
             DxuiPaneLayout  layout = MakeSample();
             DxuiPaneLayout  read;
@@ -609,7 +609,7 @@ namespace DxuiPaneLayoutTests
             layout.Float (L"regs", L"mon1", RECT { 10, 20, 410, 320 });
             text = layout.ToText();
 
-            Assert::IsTrue (text.find (std::format (L"float \"regs\" \"mon1\" 10 20 410 320 \"{}\"\n", layout.GetFloating().front().homePane)) != std::wstring::npos,
+            Assert::IsTrue (text.find (std::format (L"float \"regs\" \"mon1\" 10 20 410 320 \"{}\" split ", layout.GetFloating().front().homePane)) != std::wstring::npos,
                             text.c_str());
 
             Assert::IsTrue   (DxuiPaneLayout::TryParse (L"dxui-layout 1\ntree (tabs 0 \"code\")\nfloat \"regs\" \"mon1\" 10 20 410 320 \"code\"\n", read));

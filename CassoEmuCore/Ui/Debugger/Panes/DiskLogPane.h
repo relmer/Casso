@@ -132,6 +132,7 @@ protected:
     void                   MakeCells      (const Row & row, Cells & out) const override;
     size_t                 GetLabelColumn () const override { return kEvent; }
     size_t                 GetTextColumn  () const override { return kDetail; }
+    std::optional<uint64_t>  GetFilterKey (const Row & row, size_t column) const override;
     std::wstring           GetMissingText () const override { return L"Not in the log: the PC and routine, the motor, the stepper phases, read or write mode, and the data latch."; }
 
 private:

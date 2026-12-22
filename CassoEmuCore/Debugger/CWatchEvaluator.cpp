@@ -5,6 +5,7 @@
 #include "Debugger/CDebug/CDebugInfo.h"
 #include "Debugger/CDebug/CExpressionEvaluator.h"
 #include "Debugger/CDebug/CExpressionParser.h"
+#include "Debugger/IDebugExpressionContext.h"
 
 
 
@@ -110,6 +111,8 @@ std::vector<CWatchRow> CWatchEvaluator::Evaluate (const std::string & text)
 //
 //  CWatchEvaluator::EvaluateNumber
 //
+//  Returns kNotInScope for a variable that isn't in scope.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT CWatchEvaluator::EvaluateNumber (const std::string & text, int64_t & number, std::string & error)
@@ -128,7 +131,7 @@ HRESULT CWatchEvaluator::EvaluateNumber (const std::string & text, int64_t & num
     CHR (hr);
 
     isEvaluated = evaluator.TryEvaluate (expression, value, error) && evaluator.TryGetNumber (value, number, error);
-    CBR (isEvaluated);
+    CBREx (isEvaluated, evaluator.IsOutOfScope() ? IDebugExpressionContext::kNotInScope : E_FAIL);
 
 Error:
     return hr;

@@ -54,7 +54,8 @@ bool SymbolHandlers::TryExecute (DebugSession & session, const DebugCommand & co
 //
 //  SymbolHandlers::Lookup
 //
-//  A hex address gives the name at it; anything else is a name to find.
+//  Finds a symbol's address, or the symbol at a hex address. A word
+//  that is both, such as FADD, is the symbol; $FADD is the address.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -76,14 +77,12 @@ void SymbolHandlers::Lookup (DebugSession & session, const DebugCommand & comman
         return;
     }
 
-    if (TryParseHex (text, symbol.address))
+    isFound = hasTable ? symbols.TryFindSymbolIn (table, text, symbol) : symbols.TryFindSymbol (text, symbol);
+
+    if (!isFound && TryParseHex (text, symbol.address))
     {
         isFound      = hasTable ? symbols.TryFindNameIn (table, symbol.address, symbol.name) : symbols.TryFindName (symbol.address, symbol.name, symbol.table);
         symbol.table = hasTable ? table : symbol.table;
-    }
-    else
-    {
-        isFound = hasTable ? symbols.TryFindSymbolIn (table, text, symbol) : symbols.TryFindSymbol (text, symbol);
     }
 
     if (!isFound)
