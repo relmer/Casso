@@ -22,7 +22,7 @@ All values are little-endian. A reader checks the header, the payload size and t
 
 ```text
 tag               4 bytes   'HIST'
-section version   2 bytes   1
+section version   2 bytes   2
 reserved          2 bytes   zero
 body size         8 bytes
 body hash         8 bytes   StateHash over the body
@@ -40,10 +40,13 @@ The body is not compressed: the keyframes in it are packed already (XPRESS, by `
 | Arena | `HARN` | Byte count, then the packed bytes and side bytes of every keyframe, end to end in segment order |
 | Journal | `HJRN` | Per segment: entry count, then every `InputRecord` field; the active path's are the journal's from its first index |
 | Media | `HMED` | Per bay with a medium: slot, drive and the medium's id, which the keyframes use for it |
+| Hard disks and 3.5-inch drives | `HIMG` | Per hard disk drive, in `MachineStorage`'s order: the version of its write log at the save, 0 when it has no image, and its version at each keyframe in segment order, 0 for a keyframe the image isn't in. Then, per 3.5-inch drive, the drive's number for its disk |
 | Branch disks | `HBDV` | After 041 (R-011): per segment, its `BranchDiskVersion` entries |
 | Resume | `HPOS` | The position and cycle the machine was at when saved; equal to the live end unless it was behind live |
 
 The disks themselves are the payload's, as every state file has them. Until Phase 7, history is not saved while the disk store retains a disk that left a bay, since its keyframes may refer to it: such a file is written with no section.
+
+The same applies to a hard disk or a 3.5-inch disk that was written, changed or ejected in the history, or a hard disk whose blocks a state load replaced: the payload has each disk's blocks as they are at the save, and a keyframe from before a write needs the earlier ones.
 
 ## Reading
 
@@ -56,6 +59,7 @@ The disks themselves are the payload's, as every state file has them. Until Phas
 | Arena larger than the current budget | The oldest groups are dropped, branches left behind first (FR-016), until it fits |
 | Saved with another keyframe interval | As a bad section |
 | The bays with media differ from `HMED`'s | As a bad section |
+| The hard disks or 3.5-inch drives, or which of them have disks, differ from `HIMG`'s | As a bad section |
 | All present and valid | Each bay's medium is given its saved id, and the id counter moves past it; the store is rebuilt with these segments; the machine state is the live end of the active branch, where a boundary keyframe is taken; the machine then seeks to `HPOS`, paused |
 
 **Rules**:

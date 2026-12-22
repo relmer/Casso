@@ -58,11 +58,14 @@ public:
     HRESULT  CaptureNow      (bool isNotifying = true);
     HRESULT  CaptureBoundary ();
 
+    //  Releases the disks that left their drives, and the hard disk writes,
+    //  that no keyframe left in history needs.
+    void     PruneRetainedMedia ();
+
 private:
-    void  NoteActivity       (bool isFirst);
-    void  NotifyKeyframe     (uint64_t position);
-    void  PruneRetainedMedia ();
-    void  FitDiskWrites      ();
+    void  NoteActivity   (bool isFirst);
+    void  NotifyKeyframe (uint64_t position);
+    void  FitDiskWrites  ();
 
     MachineHost                & m_machine;
     KeyframeStore              & m_keyframes;
@@ -75,6 +78,8 @@ private:
     IHistoryObserver           * m_observer          = nullptr;
     IWorkQueue                 * m_workQueueOverride = nullptr;
     std::function<void ()>       m_onCaptured;
+    std::vector<uint64_t>        m_ids;                              // every keyframe's id at the last prune, in ascending order
+    uint64_t                     m_prunedAt          = 0;            // the arena's drop revision then
 
     //  Each owner's keyframe listener, in the order they were set.
     std::vector<std::pair<const void *, KeyframeListener>>  m_keyframeListeners;

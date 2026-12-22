@@ -180,7 +180,13 @@ HRESULT KeyframeCapturer::CaptureNow (bool isNotifying)
 
     NoteActivity (isFirst);
 
-    PruneRetainedMedia();
+    m_machine.GetStorage().NoteKeyframe (m_keyframes.GetArena().GetInfo (m_keyframes.GetArena().GetCount() - 1).id);
+
+    if (isFirst || m_keyframes.GetArena().GetDropRevision() != m_prunedAt)
+    {
+        PruneRetainedMedia();
+    }
+
     FitDiskWrites();
 
     journal.DiscardBefore (m_keyframes.GetArena().GetInfo (0).journalIndex);
@@ -299,17 +305,27 @@ void KeyframeCapturer::NotifyKeyframe (uint64_t position)
 //
 //  The disk store frees the disks that left their bays before every
 //  keyframe stored, and the hard disks and 3.5-inch drives free the images
-//  that history no longer has.
+//  and writes that no keyframe is of, on the active path or a branch.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void KeyframeCapturer::PruneRetainedMedia()
 {
-    if (m_keyframes.GetArena().GetCount() > 0)
+    const KeyframeArena  & arena = m_keyframes.GetArena();
+
+
+
+    arena.CollectIds (m_ids);
+    std::sort (m_ids.begin(), m_ids.end());
+
+    m_prunedAt = arena.GetDropRevision();
+
+    if (arena.GetCount() > 0)
     {
-        m_machine.GetDiskStore().PruneRetainedMedia (m_keyframes.GetArena().GetInfo (0).position);
-        m_machine.GetStorage().PruneRetainedImages (m_keyframes.GetArena().GetInfo (0).position, m_machine.GetRunner().GetPosition());
+        m_machine.GetDiskStore().PruneRetainedMedia (arena.GetInfo (0).position);
     }
+
+    m_machine.GetStorage().PruneRetainedImages (m_ids);
 }
 
 

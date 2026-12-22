@@ -76,16 +76,29 @@ public:
 
     void     SetPositionSource (PositionSource source) { m_getPosition = std::move (source); }
 
-    //  When the machine goes live in the past, each drive releases the disks
-    //  on their files that history no longer has, and then a disk in memory
-    //  in the drive goes back to its file. When its file doesn't open, the
-    //  disk is in memory.
-    void     ReleaseReplacedFiles ()                                    { m_history.ReleaseFiles(); }
+    //  When the machine goes live in the past, each drive releases the files
+    //  of the disks in its history, and then a disk in memory in the drive
+    //  goes back to its file. When its file doesn't open, the disk is in
+    //  memory.
+    void     ReleaseReplacedFiles () { m_history.ReleaseFiles(); }
     HRESULT  ReturnToFile         (IDiskFileIo & fileIo);
-    void     PruneHistory         (uint64_t oldest, uint64_t newest)    { m_history.Prune (oldest, newest); }
-    void     ClearHistory         ()                                    { m_history.Clear(); }
-    size_t   GetHistoryBytes      () const                              { return m_history.GetBytes(); }
-    size_t   GetHistoryCount      () const                              { return m_history.GetCount(); }
+
+    //  NoteKeyframe is called after each keyframe is taken, with its
+    //  KeyframeInfo::id, and PruneHistory with the ids of every keyframe left
+    //  in history, in ascending order: a disk that left the drive is released
+    //  once it is in none of them.
+    void     NoteKeyframe         (uint64_t id);
+    void     PruneHistory         (std::span<const uint64_t> ids);
+    size_t   GetHistoryBytes      () const { return m_history.GetBytes(); }
+    size_t   GetHistoryCount      () const { return m_history.GetCount(); }
+
+    //  Whether a saved file can have this drive's history: no disk left it,
+    //  and the disk in it wasn't written. The drive's number for the disk,
+    //  put back after a state file is loaded, whose keyframes then have
+    //  `count` ids from `firstId` on.
+    bool      IsHistorySavable    () const { return m_history.GetCount() == 0 && !m_isWritten; }
+    uint64_t  GetMediaId          () const { return m_mediaId; }
+    HRESULT   RestoreHistory      (uint64_t mediaId, uint64_t firstId, size_t count);
 
     bool  HasDisk          () const { return m_disk != nullptr; }
     bool  IsWriteProtected () const { return m_disk != nullptr && m_disk->IsWriteProtected(); }
@@ -204,6 +217,6 @@ private:
     bool                                        m_isReplayCopy = false;    // the drive of a replay on a second machine
     uint64_t                                    m_mediaId      = kEmptyMediaId;
     uint64_t                                    m_nextMediaId  = kEmptyMediaId + 1;
-    uint64_t                                    m_insertedAt   = 0;
-    uint64_t                                    m_ejectedAt    = Sony35DiskHistory::kLatest;
+    std::vector<uint64_t>                       m_keyframes;               // the ids of the keyframes the disk in the drive is in, in ascending order
+    bool                                        m_isWritten    = false;    // the disk was written since the first of them
 };

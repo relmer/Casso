@@ -14,8 +14,13 @@
 //
 //  The writes made to a BlockDeviceMedia while history is on, so a keyframe
 //  is a version number rather than every written block. A version is a point
-//  in the media's writes: each write makes the next one. The log has the
-//  written blocks at its base version, and each write after that in order.
+//  in the media's writes: each write makes the next one.
+//
+//  The versions are in stretches. A stretch has each write after its base
+//  version in order, and begins either from a set of written blocks or from
+//  a version of an earlier stretch, where history forked. So the writes on
+//  both sides of a fork have different versions, and a keyframe of either
+//  resolves. Stretches begin in ascending version order.
 //
 //  A log is used on one thread: the one that runs the machine, for the log a
 //  media writes. A replay on a second machine has a copy of it, made on that
@@ -35,16 +40,30 @@ public:
     //  The written blocks at `version`. Fails with ERROR_INVALID_DATA,
     //  and `outWritten` isn't changed, when the log doesn't have the version.
     HRESULT   Resolve (uint64_t version, WrittenBlocks & outWritten) const;
+    bool      Has     (uint64_t version) const;
 
-    //  Drops the versions before `version`.
+    //  Drops the versions before `version` in its stretch, when no earlier
+    //  stretch leads to it.
     void      FoldTo  (uint64_t version);
+
+    //  Drops every version not needed for one of `versions`.
+    void      DropUnused (std::span<const uint64_t> versions);
 
     //  Drops everything: the log is `written` at `baseVersion`.
     void      Reset   (const WrittenBlocks & written, uint64_t baseVersion);
 
-    uint64_t  GetBaseVersion () const { return m_baseVersion; }
-    uint64_t  GetLastVersion () const { return m_entries.empty() ? m_baseVersion : m_entries.back().version; }
-    size_t    GetEntryCount  () const { return m_entries.size(); }
+    //  Begins a stretch at `baseVersion`, past every version in the log: from
+    //  the blocks at `forkVersion`, or from `written`.
+    void      Fork    (uint64_t forkVersion, uint64_t baseVersion);
+    void      Begin   (const WrittenBlocks & written, uint64_t baseVersion);
+
+    //  The base of the first stretch, and the last version of the last one.
+    uint64_t  GetBaseVersion () const;
+    uint64_t  GetLastVersion () const;
+    size_t    GetEntryCount  () const;
+
+    //  Whether every version has the same written blocks.
+    bool      IsUniform      () const;
 
     //  Changes with each change to the log. A copy has the same one until
     //  either changes.
@@ -58,10 +77,42 @@ private:
         Content   content;
     };
 
-    WrittenBlocks       m_base;
-    uint64_t            m_baseVersion = 0;
-    uint64_t            m_revision    = 0;
+    struct Stretch
+    {
+        uint64_t                 baseVersion = 0;
 
-    //  Ascending by version, each one past m_baseVersion.
-    std::deque<Entry>   m_entries;
+        //  The version the stretch begins from, or nullopt when it begins
+        //  from `base`.
+        std::optional<uint64_t>  forkVersion;
+        WrittenBlocks            base;
+
+        //  Ascending by version, each one past baseVersion.
+        std::deque<Entry>        entries;
+
+        uint64_t  GetLastVersion () const { return entries.empty() ? baseVersion : entries.back().version; }
+    };
+
+    //  What DropUnused found a stretch is needed for.
+    struct Use
+    {
+        uint64_t  lowest    = UINT64_MAX;
+        uint64_t  highest   = 0;
+        size_t    versions  = 0;
+        size_t    forks     = 0;
+    };
+
+    using Stretches = std::map<uint64_t, Stretch>;
+    using Uses      = std::map<uint64_t, Use>;
+
+    //  The stretch whose versions `version` is among, whether or not it has
+    //  that one; the end when the version is before the first.
+    Stretches::const_iterator  FindStretch (uint64_t version) const;
+    Stretches::iterator        FindStretch (uint64_t version);
+
+    void  FindUses   (std::span<const uint64_t> versions, Uses & outUses) const;
+    void  JoinForked (Uses & uses);
+
+    //  By the base version each stretch began at.
+    Stretches  m_stretches;
+    uint64_t   m_revision = 0;
 };

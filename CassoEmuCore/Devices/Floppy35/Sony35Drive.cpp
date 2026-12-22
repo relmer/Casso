@@ -112,10 +112,8 @@ HRESULT Sony35Drive::Insert (IDiskFileIo & fileIo, const std::string & path, con
         m_disk = std::move (blocks);
     }
 
-    m_sides      = m_disk->GetSides();
-    m_mediaId    = m_nextMediaId++;
-    m_insertedAt = GetHistoryPosition().value_or (0);
-    m_ejectedAt  = Sony35DiskHistory::kLatest;
+    m_sides   = m_disk->GetSides();
+    m_mediaId = m_nextMediaId++;
 
     m_tracks.clear();
     m_dirty.clear();
@@ -189,14 +187,15 @@ HRESULT Sony35Drive::Eject()
 
     if (isRetained)
     {
-        entry.mediaId    = m_mediaId;
-        entry.insertedAt = m_insertedAt;
-        entry.ejectedAt  = position.value_or (Sony35DiskHistory::kLatest);
+        entry.mediaId   = m_mediaId;
+        entry.keyframes = std::move (m_keyframes);
+        entry.isWritten = m_isWritten;
 
         m_history.Add (std::move (entry));
     }
 
     m_mediaId = kEmptyMediaId;
+    m_keyframes.clear();
 
     if (m_motorOn)
     {
@@ -260,18 +259,18 @@ HRESULT Sony35Drive::SeatDisk (uint64_t mediaId)
 
     if (HasDisk())
     {
-        outgoing.disk       = std::move (m_disk);
-        outgoing.mediaId    = m_mediaId;
-        outgoing.insertedAt = m_insertedAt;
-        outgoing.ejectedAt  = m_ejectedAt;
+        outgoing.disk      = std::move (m_disk);
+        outgoing.mediaId   = m_mediaId;
+        outgoing.keyframes = std::move (m_keyframes);
+        outgoing.isWritten = m_isWritten;
 
         m_history.Add (std::move (outgoing));
     }
 
-    m_mediaId    = mediaId;
-    m_disk       = std::move (seat.disk);
-    m_insertedAt = seat.insertedAt;
-    m_ejectedAt  = seat.ejectedAt;
+    m_mediaId   = mediaId;
+    m_disk      = std::move (seat.disk);
+    m_keyframes = std::move (seat.keyframes);
+    m_isWritten = seat.isWritten;
 
     if (isTaken)
     {
@@ -293,8 +292,6 @@ Error:
 //
 //  ReturnToFile
 //
-//  The disk is in the drive at the end of history from here on.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo)
@@ -303,12 +300,84 @@ HRESULT Sony35Drive::ReturnToFile (IDiskFileIo & fileIo)
 
 
 
-    m_ejectedAt = Sony35DiskHistory::kLatest;
-
     BAIL_OUT_IF (!HasDisk() || !m_disk->IsInMemory(), S_OK);
 
     hr = m_disk->ReturnToFile (fileIo);
     CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  NoteKeyframe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::NoteKeyframe (uint64_t id)
+{
+    if (!HasDisk())
+    {
+        return;
+    }
+
+    if (m_keyframes.empty())
+    {
+        m_isWritten = false;
+    }
+
+    m_keyframes.push_back (id);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  PruneHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35Drive::PruneHistory (std::span<const uint64_t> ids)
+{
+    m_history.Prune (ids);
+
+    Sony35DiskHistory::PruneKeyframes (m_keyframes, ids);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  RestoreHistory
+//
+//  A drive that had a disk has one, and one that was empty is empty.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35Drive::RestoreHistory (uint64_t mediaId, uint64_t firstId, size_t count)
+{
+    HRESULT  hr         = S_OK;
+    bool     isSameDisk = mediaId != kNoMediaId && HasDisk() == (mediaId != kEmptyMediaId);
+
+
+
+    CBREx (isSameDisk, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    m_mediaId     = mediaId;
+    m_nextMediaId = std::max (m_nextMediaId, mediaId + 1);
+    m_isWritten   = false;
+
+    m_keyframes.assign (HasDisk() ? count : 0, 0);
+    std::iota (m_keyframes.begin(), m_keyframes.end(), firstId);
 
 Error:
     return hr;
@@ -657,6 +726,7 @@ void Sony35Drive::WriteCell (Byte bit, uint64_t cellEndNs)
         bits[m_position] = bit;
         m_position       = (m_position + 1) % bits.size();
         m_dirty.insert (m_track * kSides + GetSide());
+        m_isWritten = true;
     }
 }
 

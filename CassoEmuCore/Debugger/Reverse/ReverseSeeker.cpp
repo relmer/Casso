@@ -453,6 +453,8 @@ HRESULT ReverseSeeker::OnMachineChanged()
 
         hr = m_keyframes.Fork (position, cpu->GetHistoryCycles(), m_machine.GetHostInput().GetJournal(), m_replayer.GetJournalCursor());
         CHR (hr);
+
+        m_machine.GetStorage().ForkImageHistory();
     }
     else if (position == 0)
     {
@@ -721,10 +723,10 @@ Error:
 //
 //  The machine is at the end of history: the journal is on again, the
 //  automatic disk flushes resume, the watch on input behind live comes off
-//  the devices, and the step table goes. A hard disk image or 3.5-inch disk
-//  that a change after this point replaced goes back to its file, since the change is no
-//  longer ahead of the machine, and an image from after this point is
-//  released. The live callback is called last.
+//  the devices, and the step table goes. An image from after this point is
+//  released, or is in memory when a branch has it. Then a hard disk image or
+//  3.5-inch disk that a change after this point replaced goes back to its
+//  file. The live callback is called last.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -736,8 +738,8 @@ void ReverseSeeker::BecomeLive()
     m_machine.GetDiskStore().SetReplaying (false);
     m_machine.GetOutputMute().SetMuted (false);
 
+    m_capturer.PruneRetainedMedia();
     m_machine.GetStorage().ReturnImagesToFiles();
-    m_machine.GetStorage().PruneRetainedImages (GetOldestPosition(), m_machine.GetRunner().GetPosition());
 
     m_machine.SetHeldInputWatch (nullptr);
 

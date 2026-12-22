@@ -173,8 +173,9 @@ KeyframeInfo & KeyframeArena::List (const KeyframeInfo & info)
 
 
 
-    entry      = Entry();
-    entry.info = info;
+    entry         = Entry();
+    entry.info    = info;
+    entry.info.id = m_nextId++;
     m_count++;
     m_unplaced++;
 
@@ -584,6 +585,7 @@ void KeyframeArena::Clear()
 
     m_extents.Clear();
     m_branches.clear();
+    m_dropRevision++;
 
     m_branchBytes        = 0;
     m_pathChangePosition = 0;
@@ -622,6 +624,34 @@ void KeyframeArena::Free()
     m_entries = std::vector<Entry>();
     m_arena.reset();
     m_arenaBytes = 0;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyframeArena::CollectIds
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void KeyframeArena::CollectIds (std::vector<uint64_t> & outIds) const
+{
+    outIds.clear();
+
+    for (size_t i = 0; i < m_count; i++)
+    {
+        outIds.push_back (GetEntry (i).info.id);
+    }
+
+    for (const Branch & branch : m_branches)
+    {
+        for (const Entry & entry : branch.entries)
+        {
+            outIds.push_back (entry.info.id);
+        }
+    }
 }
 
 
@@ -870,6 +900,8 @@ void KeyframeArena::PopOldest()
 
 void KeyframeArena::NotifyDrop (KeyframeDrop drop)
 {
+    m_dropRevision++;
+
     if (m_onDrop)
     {
         m_onDrop (drop);

@@ -101,6 +101,14 @@ public:
     const KeyframeInfo & GetInfo          (size_t index) const { return GetEntry (index).info; }
     KeyframeInfo       & GetNewestInfo    ()                   { return GetEntry (m_count - 1).info; }
 
+    //  The id of every keyframe, the active path's and then each branch's,
+    //  as Export orders them. The drop revision changes with each keyframe
+    //  dropped, and can change with none dropped. Imported keyframes have ids
+    //  from GetNextId on, in the order saved.
+    void                 CollectIds       (std::vector<uint64_t> & outIds) const;
+    uint64_t             GetNextId        () const { return m_nextId; }
+    uint64_t             GetDropRevision  () const { return m_dropRevision; }
+
     //  A placed keyframe's packed snapshot and side bytes.
     KeyframeCodec::Packed  GetPacked (size_t index) const;
     void                   GetSide   (size_t index, const Byte *& outData, size_t & outSize) const;
@@ -230,6 +238,9 @@ private:
     double              m_firstDiffs  = 0;      // that average once the first kFirstDiffs were placed
     bool                m_isFull      = false;  // the oldest were dropped for room since the arena last had room to spare
     DropCallback        m_onDrop;
+
+    uint64_t  m_nextId       = 1;
+    uint64_t  m_dropRevision = 0;
 
     std::vector<Branch>  m_branches;                     // the branches left behind, oldest first
     size_t               m_branchBytes        = 0;       // the stored bytes of their keyframes

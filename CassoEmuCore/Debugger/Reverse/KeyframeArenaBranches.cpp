@@ -280,6 +280,7 @@ bool KeyframeArena::TryTrimBranch()
     }
 
     branch->entries.erase (branch->entries.begin(), branch->entries.begin() + (ptrdiff_t) nextGroup);
+    m_dropRevision++;
 
     branch->entries.front().info.isBoundary   = true;
     branch->entries.front().info.hasGapBefore = true;
@@ -322,6 +323,7 @@ void KeyframeArena::DropBranch (size_t branchIndex)
     }
 
     m_branches.erase (m_branches.begin() + (ptrdiff_t) branchIndex);
+    m_dropRevision++;
 }
 
 
@@ -682,8 +684,9 @@ HRESULT KeyframeArena::Import (const SavedKeyframes & saved)
 
     for (i = 0; i < saved.segments[0].infos.size(); i++)
     {
-        entry.info   = saved.segments[0].infos[i];
-        entry.offset = saved.segments[0].offsets[i];
+        entry.info    = saved.segments[0].infos[i];
+        entry.info.id = m_nextId++;
+        entry.offset  = saved.segments[0].offsets[i];
 
         m_entries[i]   = entry;
         m_storedBytes += entry.info.storedBytes;
@@ -706,8 +709,9 @@ HRESULT KeyframeArena::Import (const SavedKeyframes & saved)
 
         for (i = 0; i < segment.infos.size(); i++)
         {
-            entry.info   = segment.infos[i];
-            entry.offset = segment.offsets[i];
+            entry.info    = segment.infos[i];
+            entry.info.id = m_nextId++;
+            entry.offset  = segment.offsets[i];
 
             branch.entries.push_back (entry);
             m_branchBytes += entry.info.storedBytes;

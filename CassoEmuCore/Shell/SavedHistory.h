@@ -74,7 +74,9 @@ struct SavedHistoryContents
 //                    fingerprint, HSET the keyframe settings, HSEG the
 //                    segments, HKEY their keyframes, HARN the keyframes'
 //                    stored bytes, HJRN their journal entries, HMED the
-//                    bays' media ids, HPOS the position to resume at
+//                    bays' media ids, HIMG the hard disks' and 3.5-inch
+//                    drives' part of the history, HPOS the position to
+//                    resume at
 //
 //  The active path is the first segment and the branches left behind
 //  follow, oldest first. A section that fails any check is reported as
@@ -86,7 +88,7 @@ class SavedHistory
 {
 public:
     static constexpr uint32_t  kTag        = IMachineState::MakeTag ('H', 'I', 'S', 'T');
-    static constexpr uint16_t  kVersion    = 1;
+    static constexpr uint16_t  kVersion    = 2;
     static constexpr size_t    kHeaderSize = 24;
 
     static HRESULT  Build (const SavedHistoryContents & contents, std::vector<Byte> & outSection);
@@ -101,6 +103,7 @@ private:
     static constexpr uint32_t  kArenaTag       = IMachineState::MakeTag ('H', 'A', 'R', 'N');
     static constexpr uint32_t  kJournalTag     = IMachineState::MakeTag ('H', 'J', 'R', 'N');
     static constexpr uint32_t  kMediaTag       = IMachineState::MakeTag ('H', 'M', 'E', 'D');
+    static constexpr uint32_t  kImagesTag      = IMachineState::MakeTag ('H', 'I', 'M', 'G');
     static constexpr uint32_t  kResumeTag      = IMachineState::MakeTag ('H', 'P', 'O', 'S');
 
     static HRESULT   WriteBody          (const SavedHistoryContents & contents, StateWriter & body);
@@ -109,6 +112,8 @@ private:
     static HRESULT   ReadKeyframes      (StateReader & reader, SavedKeyframes & ioKeyframes);
     static HRESULT   ReadJournal        (StateReader & reader, size_t size, SavedKeyframes & ioKeyframes);
     static HRESULT   ReadMedia          (StateReader & reader, std::vector<SavedBayMedium> & outMedia);
+    static HRESULT   WriteImages        (const SavedImageHistory & images, StateWriter & body);
+    static HRESULT   ReadImages         (StateReader & reader, size_t size, SavedImageHistory & outImages);
     static void      WriteInfo          (const KeyframeInfo & info, StateWriter & writer);
     static void      ReadInfo           (StateReader & reader, KeyframeInfo & outInfo);
     static void      WriteRecord        (const InputRecord & record, StateWriter & writer);

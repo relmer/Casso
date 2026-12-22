@@ -20,10 +20,11 @@
 
 HRESULT ReverseController::SaveHistory (SavedKeyframes & outSaved)
 {
-    HRESULT   hr       = S_OK;
-    EmuCpu  * cpu      = m_machine.GetCpu();
-    uint64_t  position = m_machine.GetRunner().GetPosition();
-    bool      isLive   = m_span.IsRecording() && m_span.IsLive();
+    HRESULT                hr       = S_OK;
+    EmuCpu               * cpu      = m_machine.GetCpu();
+    uint64_t               position = m_machine.GetRunner().GetPosition();
+    bool                   isLive   = m_span.IsRecording() && m_span.IsLive();
+    std::vector<uint64_t>  ids;
 
 
 
@@ -38,6 +39,9 @@ HRESULT ReverseController::SaveHistory (SavedKeyframes & outSaved)
 
     hr = m_keyframes.Export (m_machine.GetHostInput().GetJournal(), outSaved);
     CHR (hr);
+
+    m_keyframes.GetArena().CollectIds (ids);
+    m_machine.GetStorage().SaveImageHistory (ids, outSaved.images);
 
     outSaved.segments[0].info.liveEndPosition = position;
     outSaved.segments[0].info.liveEndCycle    = cpu->GetHistoryCycles();
@@ -60,6 +64,7 @@ Error:
 //  history cycle; its position is set to the live end's. The machine was
 //  loaded from a state file rather than run there, so a boundary keyframe
 //  is taken at the load, unless the newest saved keyframe is there already.
+//  The hard disks and 3.5-inch drives must have disks where they had then.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -77,6 +82,7 @@ HRESULT ReverseController::StartFromSaved (
     bool                      isSameSettings        = false;
     bool                      isAtLiveEnd           = false;
     bool                      isNewestHere          = false;
+    size_t                    count                 = 0;
 
 
 
@@ -100,6 +106,14 @@ HRESULT ReverseController::StartFromSaved (
     m_stepper.Reserve   (stepRoom);
 
     m_machine.GetRunner().SetPosition (saved.segments[0].info.liveEndPosition);
+
+    for (const SavedKeyframeSegment & segment : saved.segments)
+    {
+        count += segment.infos.size();
+    }
+
+    hr = m_machine.GetStorage().RestoreImageHistory (m_keyframes.GetArena().GetNextId(), count, saved.images);
+    CHR (hr);
 
     hr = m_keyframes.Import (saved, journal);
     CHR (hr);

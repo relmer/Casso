@@ -508,7 +508,7 @@ public:
         Assert::AreEqual (S_OK, media.WriteBlock (3, first));
         media.SaveState (before);
 
-        Assert::AreEqual (S_OK, media.Retain (100));
+        Assert::AreEqual (S_OK, media.Retain());
         Assert::AreNotEqual (S_OK, AttachPath (media, io, "h.po"),    L"the path is the retained image's");
         Assert::AreNotEqual (S_OK, AttachPath (media, io, "none.po"), L"no such file");
         Assert::AreEqual (S_OK, media.UndoRetain());

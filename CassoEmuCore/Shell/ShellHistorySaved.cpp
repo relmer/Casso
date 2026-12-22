@@ -49,6 +49,11 @@ HRESULT ShellHistory::BuildSavedHistory (
     //  history whose keyframes may have it in a bay.
     BAIL_OUT_IF (store.GetRetainedMediaCount() > 0, S_OK);
 
+    //  Nor is history in which a hard disk or a 3.5-inch disk was written or
+    //  changed: the state has each disk's blocks as they are now, and not as
+    //  they were before a write.
+    BAIL_OUT_IF (!m_machine.GetStorage().IsImageHistorySavable(), S_OK);
+
     contents.resumePosition = m_machine.GetRunner().GetPosition();
     contents.resumeCycle    = cpu->GetHistoryCycles();
 
@@ -272,7 +277,9 @@ Error:
 //  The loaded state's history cycles count from the power-on before its
 //  save, and may be fewer than the newest keyframe's, so they are raised to
 //  those before the load. A load that succeeds gets a StateLoad entry in
-//  the journal and a boundary keyframe of the loaded machine.
+//  the journal. Either way there is a boundary keyframe: after a load that
+//  fails, the machine was put back from a state, with its hard disks at new
+//  versions of their write logs.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -287,9 +294,10 @@ void ShellHistory::FinishStateLoad (bool isLoaded)
 
     cpu->AdvanceHistoryCycles (m_cyclesBeforeLoad);
 
-    BAIL_OUT_IF (!isLoaded, S_OK);
-
-    m_machine.GetHostInput().Record (InputKind::StateLoad, 0, 0, std::string_view());
+    if (isLoaded)
+    {
+        m_machine.GetHostInput().Record (InputKind::StateLoad, 0, 0, std::string_view());
+    }
 
     hr = m_reverseHost->GetController().GetSeeker().OnMachineChanged();
     CHR (hr);

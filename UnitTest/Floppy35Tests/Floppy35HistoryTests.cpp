@@ -261,6 +261,27 @@ namespace Floppy35HistoryTests
             AssertSucceeded (hr, L"OnMachineChanged");
         }
 
+        //  The one branch left behind is the active path after this.
+        void  SwitchToOtherBranch()
+        {
+            std::vector<KeyframeBranch>  branches;
+            ReverseResult                result;
+            HRESULT                      hr = S_OK;
+
+
+
+            controller->GetKeyframes().GetArena().GetBranches (branches);
+            Assert::AreEqual<size_t> (1, branches.size(), L"a branch left behind");
+
+            hr = controller->GetSeeker().SwitchBranch (branches[0].id, result);
+            AssertSucceeded (hr, L"SwitchBranch");
+            Assert::IsTrue  (result.outcome == ReverseOutcome::Moved);
+        }
+
+
+
+
+
         //  Runs, posts the command and runs on; then rewinds to before the
         //  command and replays to the end, twice. The machine at each end is
         //  the live run's. Returns the position before the command.
@@ -469,6 +490,49 @@ namespace Floppy35HistoryTests
         }
 
 
+        //  A SWITCH TO A BRANCH puts its disk in the drive, on its file, with
+        //  the writes made there.
+        TEST_METHOD (ASwitchPutsBackTheBranchsDisk)
+        {
+            Session   session;
+            uint64_t  before  = 0;
+
+
+
+            session.Run();
+            before = session.GetPosition();
+            session.machine->GetRunner().StepOne();
+
+            session.Post ({ IDM_FLOPPY35_INSERT, std::string ("5 0 ") + kNewPath });
+            session.Run();
+            WriteTrack (session.GetDrive(), kWriteMark);
+            session.machine->GetDiskStore().NotifyMediaChanged();
+            session.Run();
+
+            session.Seek (before);
+            session.GoLive();
+            session.Run();
+            Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
+
+            for (int pass = 0; pass < 2; pass++)
+            {
+                session.SwitchToOtherBranch();
+                Assert::AreEqual (std::string (kNewPath), session.GetDrive().GetImagePath());
+                Assert::AreEqual (kWriteMark, ReadMark (session.GetDrive()));
+                Assert::AreEqual (kWriteMark, session.io.files[kNewPath][0]);
+
+                session.SwitchToOtherBranch();
+                Assert::AreEqual (std::string (kOldPath), session.GetDrive().GetImagePath());
+                Assert::AreEqual (kOldMark, ReadMark (session.GetDrive()));
+            }
+
+            Assert::AreEqual (0, session.lost, L"each disk is on its file");
+        }
+
+
+
+
+
         //  A replay on a second machine loads a state from before the insert.
         TEST_METHOD (AReplayMachineLoadsAStateFromBeforeAnInsert)
         {
@@ -507,25 +571,26 @@ namespace Floppy35HistoryTests
         //  recording stops.
         TEST_METHOD (ADiskThatLeftIsReleasedWithItsHistory)
         {
-            Session   session;
-            uint64_t  eject   = 0;
+            Session                session;
+            std::vector<uint64_t>  ids;
 
 
 
             session.Run();
-            eject = session.GetPosition();
             session.Post ({ IDM_FLOPPY35_EJECT, "5 0" });
             session.Run();
             Assert::AreEqual<size_t> (1, session.GetDrive().GetHistoryCount());
             Assert::AreEqual (kDiskBytes, session.machine->GetStorage().GetImageHistoryBytes(), L"it counts toward the budget");
 
-            session.machine->GetStorage().PruneRetainedImages (eject, session.GetPosition());
+            session.controller->GetKeyframes().GetArena().CollectIds (ids);
+            session.machine->GetStorage().PruneRetainedImages (ids);
             Assert::AreEqual<size_t> (1, session.GetDrive().GetHistoryCount());
 
-            session.machine->GetStorage().PruneRetainedImages (eject + 1, session.GetPosition());
+            session.machine->GetStorage().PruneRetainedImages (std::span<const uint64_t> (&ids.back(), 1));
             Assert::AreEqual<size_t> (0, session.GetDrive().GetHistoryCount());
 
             session.Post ({ IDM_FLOPPY35_INSERT, std::string ("5 0 ") + kNewPath });
+            session.Run();
             session.Post ({ IDM_FLOPPY35_EJECT, "5 0" });
             Assert::AreEqual<size_t> (1, session.GetDrive().GetHistoryCount());
 

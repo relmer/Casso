@@ -68,30 +68,49 @@ public:
     //  With history on, the media an attach replaces moves to m_retained,
     //  with its blocks in memory and its path reserved, for a state from
     //  before the attach. Retain writes pending blocks and moves the media
-    //  there, which empties the drive, with `position` as the history
-    //  position the media left the drive at. The media is on its file
+    //  there, which empties the drive. The media is on its file
     //  until CommitRetain, called after the attach that replaces it, moves
     //  its blocks to memory; UndoRetain puts it back, file and written
     //  blocks included, after an attach that failed. SeatRetained swaps the retained media with
     //  path into the drive; ReleaseRetained releases all of them.
-    //  PruneRetained releases each one that was in the drive only outside
-    //  the history from `oldest` to `newest`: before the oldest keyframe, or
-    //  after a cut that dropped the history it was in.
     //
-    //  A keyframe of the media is a version in its write log.
-    //  PruneRetained is called right after each keyframe is taken, with
-    //  `newest` as the keyframe's position: the log has every write from the
-    //  first call on, and drops the versions before the oldest keyframe's.
+    //  A keyframe of the media is a version in its write log. NoteKeyframe is
+    //  called right after each keyframe is taken, with its KeyframeInfo::id:
+    //  the log has every write from the first call on. PruneRetained is
+    //  called with the ids of every keyframe left in history, on the active
+    //  path and the branches, in ascending order. It releases each retained
+    //  media that isn't in any of them, and drops the writes that no keyframe
+    //  needs.
     //  StopHistory, called when recording stops, empties every log, and no
-    //  write goes to one until the next PruneRetained.
-    HRESULT  Retain           (uint64_t position);
+    //  write goes to one until the next NoteKeyframe.
+    HRESULT  Retain           ();
     HRESULT  CommitRetain     ();
     HRESULT  UndoRetain       ();
     HRESULT  SeatRetained     (const std::string & path);
     void     ReleaseRetained  ();
-    void     PruneRetained    (uint64_t oldest, uint64_t newest);
+    void     NoteKeyframe     (uint64_t id);
+    void     PruneRetained    (std::span<const uint64_t> ids);
     void     StopHistory      ();
     size_t   GetRetainedCount () const { return m_retained.size(); }
+
+    //  History forked where the machine is: the writes from here on have
+    //  other versions than those of the branch left behind.
+    void     ForkHistory      ();
+
+    //  Retained media on its file moves to memory, and its path is free for
+    //  another drive. Called when the machine goes live before an attach
+    //  that a branch has.
+    void     ReleaseRetainedFiles ();
+
+    //  Whether a saved file can have this media's history: its log has no
+    //  write and one set of written blocks, and no media is retained.
+    bool     IsHistorySavable () const;
+
+    //  The version now, and that of each keyframe in `ids`, 0 for one not of
+    //  this media; and the same put back for the media a state file loaded,
+    //  whose keyframes then have ids from `firstId` on.
+    void     SaveHistory      (std::span<const uint64_t> ids, uint64_t & outVersion, std::vector<uint64_t> & outVersions) const;
+    HRESULT  RestoreHistory   (uint64_t firstId, uint64_t version, std::span<const uint64_t> versions);
 
     //  The bytes of the writes in the logs after their oldest version, of the
     //  media in the drive and the retained media: what dropping the oldest
@@ -100,8 +119,8 @@ public:
 
     //  Media that SeatRetained put in the drive from memory goes back to its
     //  file: the file is written to match the media, and writes go to the
-    //  file from then on. When the file doesn't open, the media
-    //  stays in memory.
+    //  file from then on. When the file doesn't open, or its path is
+    //  attached to another drive, the media stays in memory.
     HRESULT  ReturnToFile    (IDiskFileIo & fileIo);
     bool     IsInMemoryCopy  () const { return m_isInMemoryCopy; }
 
@@ -187,7 +206,7 @@ private:
         std::weak_ptr<const BlockWriteLog>    copy;
         uint64_t                              version = 0;
 
-        //  Each keyframe's version, by position. Empty while history is off.
+        //  Each keyframe's version, by id. Empty while history is off.
         std::map<uint64_t, uint64_t>          keyframes;
     };
 
@@ -201,20 +220,27 @@ private:
     //  place of the blocks it lists. Never 0.
     HRESULT  GetIdentity (const IBlockSource::WrittenBlocks & written, uint64_t & outIdentity) const;
 
-    static uint64_t      MakeFirstVersion ();
-    static WriteHistory  MakeHistory      ();
+    static std::atomic<uint64_t> &  GetVersionRanges ();
+    static uint64_t                 MakeFirstVersion ();
+    static WriteHistory             MakeHistory      ();
 
     //  A copy of the log for a replay on a second machine: the last one made,
     //  when the log hasn't changed since.
     static std::shared_ptr<const BlockWriteLog>  CopyLog (WriteHistory & history);
 
     static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
-    static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
-    static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);
+    static void          PruneHistory     (WriteHistory & history, std::span<const uint64_t> ids);
 
-    //  The write log of the media with `path`, in the drive or retained. Null
-    //  when no media has the path.
-    const BlockWriteLog *  FindLog (const std::string & path) const;
+    //  The write log of the media with `path` that has `version`, and that
+    //  media's index in m_retained, or m_retained's size for the drive's.
+    //  Null when no media has both: two can have one path, on two branches.
+    const BlockWriteLog *  FindLog (const std::string & path, uint64_t version, size_t & outRetained) const;
+
+    //  Swaps the retained media at `index` into the drive.
+    void  SeatRetainedAt (size_t index);
+
+    //  The path of a copy in memory is free for an attach to this drive.
+    void  ReleaseRetainedPath (const std::string & key);
 
     //  The file the media is on is `file` from now on, written to match the
     //  media.
@@ -247,10 +273,12 @@ private:
     mutable uint64_t                  m_identity       = 0;
     mutable uint64_t                  m_identityAt     = UINT64_MAX;
 
-    //  The retiredAt of media that is in the drive at the end of history.
-    static constexpr uint64_t         kLatest          = UINT64_MAX;
+    //  The low bits of a version that count writes; those above are a range
+    //  one stretch of a log has.
+    static constexpr int              kWriteBits       = 40;
 
-    //  The media that attaches replaced, moved here by Retain.
+    //  The media that attaches replaced, moved here by Retain. The path key
+    //  is empty when the path isn't reserved.
     struct RetainedMedia
     {
         std::unique_ptr<IBlockSource>  source;
@@ -261,8 +289,6 @@ private:
         std::vector<std::string>       formerPaths;
         bool                           isInMemory = false;
         IBlockSource::WrittenBlocks    written;                 // until CommitRetain, for UndoRetain
-        uint64_t                       attachedAt = 0;
-        uint64_t                       retiredAt  = kLatest;
         WriteHistory                   history;
     };
 
@@ -274,9 +300,6 @@ private:
     //  The media in the drive is a retained copy in memory, not its file.
     bool                              m_isInMemoryCopy = false;
 
-    //  The history positions the media in the drive entered and left it at.
-    uint64_t                          m_attachedAt     = 0;
-    uint64_t                          m_retiredAt      = kLatest;
 
     WriteHistory                      m_history;
     bool                              m_isWholeInKeyframes = false;

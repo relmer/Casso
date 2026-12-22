@@ -18,8 +18,8 @@ using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 //
 //  A hard disk's keyframes: a version of its write log, loaded in any order,
 //  over an image file in memory and over a replay copy. A test's keyframe is
-//  taken as KeyframeCapturer takes one, a sharing save and then a prune at
-//  its position.
+//  taken as KeyframeCapturer takes one: a sharing save, a note of its id,
+//  and then a prune to the ids from the oldest left on.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -97,13 +97,29 @@ public:
     }
 
 
-    static std::vector<Byte> TakeKeyframe (BlockDeviceMedia & media, uint64_t position, uint64_t oldest = 0)
+    //  History has the keyframes from `oldest` to `newest`.
+    static void Prune (BlockDeviceMedia & media, uint64_t oldest, uint64_t newest)
+    {
+        std::vector<uint64_t>  ids (newest - oldest + 1, 0);
+
+
+
+        std::iota (ids.begin(), ids.end(), oldest);
+        media.PruneRetained (ids);
+    }
+
+
+
+
+
+    static std::vector<Byte> TakeKeyframe (BlockDeviceMedia & media, uint64_t id, uint64_t oldest = 1)
     {
         std::vector<Byte>  bytes = Save (media);
 
 
 
-        media.PruneRetained (oldest, position);
+        media.NoteKeyframe (id);
+        Prune (media, oldest, id);
 
         return bytes;
     }
@@ -294,7 +310,7 @@ public:
 
         Assert::AreEqual<size_t> (3, media.GetWriteLog()->GetEntryCount());
 
-        media.PruneRetained (2, 3);
+        Prune (media, 2, 3);
 
         Assert::AreEqual<size_t> (1, media.GetWriteLog()->GetEntryCount());
 
@@ -351,9 +367,10 @@ public:
     }
 
 
-    //  A STATE FILE'S LOAD BEGINS THE LOG AGAIN. The state loads as it was
-    //  saved, and a keyframe from before the load fails to load.
-    TEST_METHOD (WholeState_LoadBeginsTheLogAgain)
+    //  A STATE FILE'S LOAD IS ADDED TO THE LOG. The state loads as it was
+    //  saved, and a keyframe from before the load, and one from after it,
+    //  each load their blocks.
+    TEST_METHOD (WholeState_LoadIsAddedToTheLog)
     {
         FakeDiskFileIo     io;
         BlockDeviceMedia   media;
@@ -374,13 +391,37 @@ public:
         Assert::AreEqual (S_OK, Load (media, whole));
         Assert::AreEqual (0x11, Read (media, 3));
         Assert::IsTrue   (SaveWhole (media) == whole);
-        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, keyframe));
-        Assert::AreEqual (0x11, Read (media, 3));
 
         after = TakeKeyframe (media, 2);
         Write (media, 3, 0x33);
+
+        Assert::AreEqual (S_OK, Load (media, keyframe));
+        Assert::AreEqual (0, Read (media, 3));
         Assert::AreEqual (S_OK, Load (media, after));
         Assert::AreEqual (0x11, Read (media, 3));
+    }
+
+
+
+
+
+    //  WITH HISTORY OFF, A STATE FILE'S LOAD BEGINS THE LOG AGAIN, and a
+    //  keyframe from before fails to load.
+    TEST_METHOD (WholeState_LoadWithHistoryOffBeginsTheLogAgain)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        std::vector<Byte>  keyframe;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        keyframe = Save (media);
+
+        Assert::AreEqual (S_OK, Load (media, SaveWhole (media)));
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, keyframe));
     }
 
 
@@ -452,10 +493,10 @@ public:
         Write (media, 4, 0x44);
         Assert::AreEqual (3 * kBlock, media.GetHistoryBytes());
 
-        media.PruneRetained (2, 2);
+        Prune (media, 2, 2);
         Assert::AreEqual (1 * kBlock, media.GetHistoryBytes(), L"the oldest keyframe is gone");
 
-        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, media.Retain());
         Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
         Assert::AreEqual (S_OK, media.CommitRetain());
         TakeKeyframe (media, 3, 2);
@@ -500,7 +541,7 @@ public:
         Assert::IsTrue (Save (replay) == second, L"the copy's save matches the keyframe");
 
         Write (replay, 9, 0x99);
-        replay.PruneRetained (2, 2);
+        Prune (replay, 2, 2);
         replay.StopHistory();
 
         Assert::AreEqual (last, media.GetWriteLog()->GetLastVersion());
@@ -592,7 +633,7 @@ public:
         Write (media, 3, 0x22);
         TakeKeyframe (media, 2);
 
-        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, media.Retain());
         Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
         Assert::AreEqual (S_OK, media.CommitRetain());
 
@@ -661,7 +702,7 @@ public:
         oldImage = TakeKeyframe (media, 2);
         Write (media, 3, 0x22);
 
-        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, media.Retain());
         Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
         Assert::AreEqual (S_OK, media.CommitRetain());
 
@@ -703,7 +744,7 @@ public:
         Write (media, 3, 0x11);
         TakeKeyframe (media, 2);
 
-        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, media.Retain());
         Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
         Assert::AreEqual (S_OK, media.CommitRetain());
         Write (media, 5, 0x55);
@@ -733,7 +774,7 @@ public:
         before = TakeKeyframe (media, 1);
         Write (media, 3, 0x11);
 
-        Assert::AreEqual    (S_OK, media.Retain (2));
+        Assert::AreEqual    (S_OK, media.Retain());
         Assert::AreNotEqual (S_OK, Attach (media, io, "none.po"));
         Assert::AreEqual    (S_OK, media.UndoRetain());
 

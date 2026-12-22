@@ -15,38 +15,37 @@
 //
 //  The disks that left a Sony35Drive while history is on, for a state from
 //  before: an ejected disk, or the one a state load replaced. Each has the
-//  drive's number for it and the history positions it entered and left the
-//  drive at.
+//  drive's number for it and the ids of the keyframes it is in, in ascending
+//  order.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 class Sony35DiskHistory
 {
 public:
-    //  The ejectedAt of a disk that is in the drive at the end of
-    //  history.
-    static constexpr uint64_t  kLatest = UINT64_MAX;
 
     struct Entry
     {
         std::unique_ptr<ISony35Disk>  disk;
-        uint64_t                      mediaId    = 0;
-        uint64_t                      insertedAt = 0;
-        uint64_t                      ejectedAt  = kLatest;
+        uint64_t                      mediaId   = 0;
+        std::vector<uint64_t>         keyframes;
+        bool                          isWritten = false;    // since the first of them
     };
 
     void  Add     (Entry && entry);
     bool  Has     (uint64_t mediaId) const;
     bool  TryTake (uint64_t mediaId, Entry & outEntry);
-    void  Clear   () { m_entries.clear(); }
 
-    //  Releases each disk that was in the drive only outside the history from
-    //  `oldest` to `newest`.
-    void  Prune   (uint64_t oldest, uint64_t newest);
+    //  Releases each disk that is in none of the keyframes with `ids`, which
+    //  are in ascending order.
+    void  Prune   (std::span<const uint64_t> ids);
 
-    //  Releases the disks that are on their files. A state load puts one here
-    //  when the machine is before its insert, and once the machine is live
-    //  there, the insert is not in history.
+    //  Drops the ids not in `ids`.
+    static void  PruneKeyframes (std::vector<uint64_t> & keyframes, std::span<const uint64_t> ids);
+
+    //  Moves the disks that are on their files to memory, which releases the
+    //  files. A state load puts one here when the machine is before its
+    //  insert, and once the machine is live there, a branch has the insert.
     void  ReleaseFiles ();
 
     size_t  GetCount () const { return m_entries.size(); }
@@ -59,5 +58,7 @@ public:
     static HRESULT  MakeDisk (const ReplayBlockMedia & copy, std::unique_ptr<ISony35Disk> & outDisk);
 
 private:
+    static HRESULT  MoveToMemory (std::unique_ptr<ISony35Disk> & disk);
+
     std::vector<Entry>  m_entries;
 };

@@ -2,6 +2,7 @@
 
 #include "Shell/MachineStorage.h"
 #include "Core/MachineConfig.h"
+#include "Debugger/Reverse/KeyframeTypes.h"
 #include "Devices/BlockDevice/AppleScsiCard.h"
 #include "Devices/BlockDevice/BlockDeviceCatalog.h"
 #include "Devices/BlockDevice/BlockDeviceMedia.h"
@@ -483,7 +484,7 @@ HRESULT MachineStorage::AttachHardDisk (int slot, int drive, const std::string &
 
     if (isRetained)
     {
-        hr = media->Retain (m_diskStore.GetPosition());
+        hr = media->Retain();
         CHR (hr);
     }
 
@@ -740,6 +741,8 @@ void MachineStorage::ReturnImagesToFiles()
 
 
 
+    VisitHardDisks ([] (BlockDeviceMedia & media) { media.ReleaseRetainedFiles(); });
+
     for (AppleScsiCard * card : m_parts.refs.scsiCards)
     {
         for (int id = 0; id < AppleScsiCard::kTargets; id++)
@@ -882,15 +885,138 @@ Error:
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MachineStorage::NoteKeyframe
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::NoteKeyframe (uint64_t id)
+{
+    VisitHardDisks  ([id] (BlockDeviceMedia & media) { media.NoteKeyframe (id); });
+    VisitFloppies35 ([id] (Sony35Drive & drive)      { drive.NoteKeyframe (id); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MachineStorage::PruneRetainedImages
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineStorage::PruneRetainedImages (uint64_t oldest, uint64_t newest)
+void MachineStorage::PruneRetainedImages (std::span<const uint64_t> ids)
 {
-    VisitHardDisks ([oldest, newest] (BlockDeviceMedia & media) { media.PruneRetained (oldest, newest); });
+    VisitHardDisks  ([ids] (BlockDeviceMedia & media) { media.PruneRetained (ids); });
+    VisitFloppies35 ([ids] (Sony35Drive & drive)      { drive.PruneHistory  (ids); });
+}
 
-    VisitFloppies35 ([oldest, newest] (Sony35Drive & drive) { drive.PruneHistory (oldest, newest); });
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::ForkImageHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::ForkImageHistory()
+{
+    VisitHardDisks ([] (BlockDeviceMedia & media) { media.ForkHistory(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::IsImageHistorySavable
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineStorage::IsImageHistorySavable()
+{
+    bool  isSavable = true;
+
+
+
+    VisitHardDisks  ([&isSavable] (BlockDeviceMedia & media) { isSavable = isSavable && media.IsHistorySavable(); });
+    VisitFloppies35 ([&isSavable] (Sony35Drive & drive)      { isSavable = isSavable && drive.IsHistorySavable(); });
+
+    return isSavable;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::SaveImageHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineStorage::SaveImageHistory (std::span<const uint64_t> ids, SavedImageHistory & outImages)
+{
+    outImages = {};
+
+    VisitHardDisks ([ids, &outImages] (BlockDeviceMedia & media)
+    {
+        SavedImageHistory::HardDisk  & saved = outImages.hardDisks.emplace_back();
+
+
+
+        media.SaveHistory (ids, saved.version, saved.keyframeVersions);
+    });
+
+    VisitFloppies35 ([&outImages] (Sony35Drive & drive) { outImages.floppy35Ids.push_back (drive.GetMediaId()); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineStorage::RestoreImageHistory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT MachineStorage::RestoreImageHistory (uint64_t firstId, size_t count, const SavedImageHistory & images)
+{
+    HRESULT                          hr        = S_OK;
+    bool                             hasDrives = false;
+    bool                             hasCount  = false;
+    std::vector<BlockDeviceMedia *>  hardDisks;
+    std::vector<Sony35Drive *>       floppies;
+
+
+
+    VisitHardDisks  ([&hardDisks] (BlockDeviceMedia & media) { hardDisks.push_back (&media); });
+    VisitFloppies35 ([&floppies] (Sony35Drive & drive)       { floppies.push_back  (&drive); });
+
+    hasDrives = hardDisks.size() == images.hardDisks.size() && floppies.size() == images.floppy35Ids.size();
+    CBREx (hasDrives, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    for (size_t i = 0; i < hardDisks.size(); i++)
+    {
+        hasCount = images.hardDisks[i].keyframeVersions.size() == count;
+        CBREx (hasCount, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        hr = hardDisks[i]->RestoreHistory (firstId, images.hardDisks[i].version, images.hardDisks[i].keyframeVersions);
+        CHR (hr);
+    }
+
+    for (size_t i = 0; i < floppies.size(); i++)
+    {
+        hr = floppies[i]->RestoreHistory (images.floppy35Ids[i], firstId, count);
+        CHR (hr);
+    }
+
+Error:
+    return hr;
 }
 
 
@@ -908,11 +1034,10 @@ void MachineStorage::PruneRetainedImages (uint64_t oldest, uint64_t newest)
 
 void MachineStorage::StopImageHistory()
 {
-    VisitHardDisks ([] (BlockDeviceMedia & media) { media.StopHistory(); });
+    VisitHardDisks  ([] (BlockDeviceMedia & media) { media.StopHistory(); });
+    VisitFloppies35 ([] (Sony35Drive & drive)      { drive.PruneHistory ({}); });
 
     ReturnFloppies35ToFiles();
-
-    VisitFloppies35 ([] (Sony35Drive & drive) { drive.ClearHistory(); });
 }
 
 

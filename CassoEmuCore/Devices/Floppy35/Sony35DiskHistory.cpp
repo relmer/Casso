@@ -72,9 +72,29 @@ bool Sony35DiskHistory::TryTake (uint64_t mediaId, Entry & outEntry)
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void Sony35DiskHistory::Prune (uint64_t oldest, uint64_t newest)
+void Sony35DiskHistory::Prune (std::span<const uint64_t> ids)
 {
-    std::erase_if (m_entries, [oldest, newest] (const Entry & entry) { return entry.ejectedAt < oldest || entry.insertedAt > newest; });
+    for (Entry & entry : m_entries)
+    {
+        PruneKeyframes (entry.keyframes, ids);
+    }
+
+    std::erase_if (m_entries, [] (const Entry & entry) { return entry.keyframes.empty(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::PruneKeyframes
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Sony35DiskHistory::PruneKeyframes (std::vector<uint64_t> & keyframes, std::span<const uint64_t> ids)
+{
+    std::erase_if (keyframes, [ids] (uint64_t id) { return !std::binary_search (ids.begin(), ids.end(), id); });
 }
 
 
@@ -85,20 +105,53 @@ void Sony35DiskHistory::Prune (uint64_t oldest, uint64_t newest)
 //
 //  Sony35DiskHistory::ReleaseFiles
 //
+//  A disk that can't be copied to memory is released with its file.
+//
 ////////////////////////////////////////////////////////////////////////////////
 
 void Sony35DiskHistory::ReleaseFiles()
 {
-    std::erase_if (m_entries, [] (const Entry & entry)
+    std::erase_if (m_entries, [] (Entry & entry)
     {
-        HRESULT  hr = entry.disk->IsInMemory() ? S_OK : entry.disk->Detach();
+        HRESULT  hr = entry.disk->IsInMemory() ? S_OK : MoveToMemory (entry.disk);
 
 
 
-        IGNORE_RETURN_VALUE (hr, S_OK);
-
-        return !entry.disk->IsInMemory();
+        return FAILED (hr);
     });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Sony35DiskHistory::MoveToMemory
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT Sony35DiskHistory::MoveToMemory (std::unique_ptr<ISony35Disk> & disk)
+{
+    HRESULT                       hr = S_OK;
+    ReplayBlockMedia              copy;
+    std::unique_ptr<ISony35Disk>  inMemory;
+
+
+
+    hr = disk->CopyForReplay (copy);
+    CHR (hr);
+
+    hr = MakeDisk (copy, inMemory);
+    CHR (hr);
+
+    hr = disk->Detach();
+    CHR (hr);
+
+    disk = std::move (inMemory);
+
+Error:
+    return hr;
 }
 
 

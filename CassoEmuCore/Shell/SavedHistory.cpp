@@ -146,6 +146,9 @@ HRESULT SavedHistory::WriteBody (
     hr = body.EndSection();
     CHRA (hr);
 
+    hr = WriteImages (keyframes.images, body);
+    CHR (hr);
+
     body.BeginSection (kResumeTag, kSectionVersion);
     body.WriteUInt64  (contents.resumePosition);
     body.WriteUInt64  (contents.resumeCycle);
@@ -279,6 +282,9 @@ HRESULT SavedHistory::ReadBody (
     CHR (hr);
 
     hr = ReadMedia (reader, outContents.media);
+    CHR (hr);
+
+    hr = ReadImages (reader, size, keyframes.images);
     CHR (hr);
 
     hr = reader.BeginSection (kResumeTag, kSectionVersion, version);
@@ -508,6 +514,121 @@ HRESULT SavedHistory::ReadMedia (
         reader.ReadUInt64 (medium.mediaId);
 
         outMedia.push_back (medium);
+    }
+
+    hr = reader.EndSection();
+    CHR (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::WriteImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::WriteImages (
+    const SavedImageHistory  & images,
+    StateWriter              & body)
+{
+    HRESULT  hr = S_OK;
+
+
+
+    body.BeginSection (kImagesTag, kSectionVersion);
+    body.WriteUInt32  (static_cast<uint32_t> (images.hardDisks.size()));
+
+    for (const SavedImageHistory::HardDisk & disk : images.hardDisks)
+    {
+        body.WriteUInt64 (disk.version);
+        body.WriteUInt32 (static_cast<uint32_t> (disk.keyframeVersions.size()));
+
+        for (uint64_t version : disk.keyframeVersions)
+        {
+            body.WriteUInt64 (version);
+        }
+    }
+
+    body.WriteUInt32 (static_cast<uint32_t> (images.floppy35Ids.size()));
+
+    for (uint64_t id : images.floppy35Ids)
+    {
+        body.WriteUInt64 (id);
+    }
+
+    hr = body.EndSection();
+    CHRA (hr);
+
+Error:
+    return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SavedHistory::ReadImages
+//
+////////////////////////////////////////////////////////////////////////////////
+
+HRESULT SavedHistory::ReadImages (
+    StateReader        & reader,
+    size_t               size,
+    SavedImageHistory  & outImages)
+{
+    HRESULT   hr      = S_OK;
+    uint16_t  version = 0;
+    uint32_t  count   = 0;
+    uint32_t  drives  = 0;
+    bool      fits    = false;
+
+
+
+    hr = reader.BeginSection (kImagesTag, kSectionVersion, version);
+    CHR (hr);
+
+    reader.ReadUInt32 (drives);
+    fits = drives <= size / sizeof (uint64_t);
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outImages.hardDisks.resize (drives);
+
+    for (SavedImageHistory::HardDisk & disk : outImages.hardDisks)
+    {
+        reader.ReadUInt64 (disk.version);
+        reader.ReadUInt32 (count);
+
+        hr = reader.GetResult();
+        CHR (hr);
+
+        fits = count <= size / sizeof (uint64_t);
+        CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+        disk.keyframeVersions.resize (count);
+
+        for (uint64_t & each : disk.keyframeVersions)
+        {
+            reader.ReadUInt64 (each);
+        }
+    }
+
+    reader.ReadUInt32 (drives);
+    fits = drives <= size / sizeof (uint64_t);
+    CBREx (fits, HRESULT_FROM_WIN32 (ERROR_INVALID_DATA));
+
+    outImages.floppy35Ids.resize (drives);
+
+    for (uint64_t & id : outImages.floppy35Ids)
+    {
+        reader.ReadUInt64 (id);
     }
 
     hr = reader.EndSection();

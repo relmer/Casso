@@ -14,6 +14,7 @@ class IDiskFileIo;
 class MountDiagnosis;
 struct MachineConfig;
 struct MachineParts;
+struct SavedImageHistory;
 class Sony35Drive;
 struct TrackCopy;
 
@@ -103,10 +104,26 @@ public:
 
     void     SetFloppy35LostListener   (std::function<void (const std::string & path)> listener) { m_floppy35LostListener = std::move (listener); }
 
+    //  Called after each keyframe is taken, with its KeyframeInfo::id.
+    void     NoteKeyframe              (uint64_t id);
+
     //  Releases each hard disk image an image change replaced, and each
-    //  3.5-inch disk that left its drive, that history from `oldest` to
-    //  `newest` no longer has.
-    void     PruneRetainedImages       (uint64_t oldest, uint64_t newest);
+    //  3.5-inch disk that left its drive, that is in no keyframe with an id
+    //  in `ids`: those of every keyframe left in history, in ascending order.
+    void     PruneRetainedImages       (std::span<const uint64_t> ids);
+
+    //  History forked where the machine is, and a branch has the hard disks'
+    //  writes after here.
+    void     ForkImageHistory          ();
+
+    //  Whether a state file can have the history of the hard disks and
+    //  3.5-inch drives, and that history for one, with `ids` in the order the
+    //  file has the keyframes; and the same put back for the disks a state
+    //  file loaded, whose `count` keyframes have ids from `firstId` on. Fails with
+    //  ERROR_INVALID_DATA when the drives or the disks in them aren't those.
+    bool     IsImageHistorySavable     ();
+    void     SaveImageHistory          (std::span<const uint64_t> ids, SavedImageHistory & outImages);
+    HRESULT  RestoreImageHistory       (uint64_t firstId, size_t count, const SavedImageHistory & images);
 
     //  Empties each hard disk's write log and releases each 3.5-inch disk
     //  that left its drive, when recording stops.

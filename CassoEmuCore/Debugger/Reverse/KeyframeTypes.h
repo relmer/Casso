@@ -75,6 +75,7 @@ struct StretchActivity
 
 struct KeyframeInfo
 {
+    uint64_t         id           = 0;      // unlike any other keyframe's of its store; not in a saved file
     uint64_t         position     = 0;      // instructions retired when it was taken
     uint64_t         cycle        = 0;      // CPU cycle count when it was taken
     size_t           journalIndex = 0;      // input journal end index when it was taken
@@ -191,6 +192,34 @@ struct SavedKeyframeSegment
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  SavedImageHistory
+//
+//  What a saved history's keyframes refer to outside them, for the machine's
+//  hard disks and its 3.5-inch drives, each in MachineStorage's order. A hard
+//  disk has the version of its write log now and at each keyframe, in the
+//  order of the segments, 0 for a keyframe it isn't in. A 3.5-inch drive has
+//  its number for its disk.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+struct SavedImageHistory
+{
+    struct HardDisk
+    {
+        uint64_t               version = 0;
+        std::vector<uint64_t>  keyframeVersions;
+    };
+
+    std::vector<HardDisk>  hardDisks;
+    std::vector<uint64_t>  floppy35Ids;
+};
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  SavedKeyframes
 //
 //  A whole history laid out for a file: the settings it was taken with, the
@@ -204,5 +233,6 @@ struct SavedKeyframes
     KeyframeSettings                   settings;
     std::vector<SavedKeyframeSegment>  segments;
     std::vector<Byte>                  arena;
+    SavedImageHistory                  images;
     uint32_t                           nextBranchId = 1;
 };
