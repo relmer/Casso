@@ -509,4 +509,66 @@ public:
         Assert::IsTrue (DeskDrivePlan::IsOnDesk (P::Desk, 7));
         Assert::IsFalse (DeskDrivePlan::IsOnDesk (P::Auto, 3));
     }
+
+
+    //  A machine with Disk II cards in slots 5 and 6 has four drives, with
+    //  the slot in each one's label. Only the main card's are the Disk II pair.
+    TEST_METHOD (TwoDiskIiCards_FourLabeledDrives)
+    {
+        MachineConfig           config;
+        SlotConfig              card;
+        std::vector<DeskDrive>  drives;
+
+
+
+        card.device = kpszDiskIiDevice;
+        card.slot   = 5;
+        config.slots.push_back (card);
+        card.slot   = 6;
+        config.slots.push_back (card);
+
+        drives = DeskDrivePlan::Collect (config, 2, false);
+
+        Assert::AreEqual ((size_t) 4, drives.size());
+
+        for (size_t i = 0; i < drives.size(); i++)
+        {
+            Assert::IsTrue   (drives[i].model == M::DiskII);
+            Assert::AreEqual ((i < 2) ? 6 : 5, drives[i].slot);
+            Assert::AreEqual ((i < 2) ? 6 : 5, drives[i].labelSlot);
+            Assert::AreEqual ((int) (i % 2), drives[i].drive);
+            Assert::AreEqual (i < 2, DeskDrivePlan::IsMainDiskII (drives[i]));
+        }
+    }
+
+
+    TEST_METHOD (OneDiskIiCardInSlot5_IsTheMainPairWithoutASlotLabel)
+    {
+        MachineConfig           config;
+        SlotConfig              card;
+        std::vector<DeskDrive>  drives;
+
+
+
+        card.device = kpszDiskIiDevice;
+        card.slot   = 5;
+        config.slots.push_back (card);
+
+        drives = DeskDrivePlan::Collect (config, 2, false);
+
+        Assert::AreEqual ((size_t) 2, drives.size());
+        Assert::AreEqual (0, drives[0].labelSlot);
+        Assert::IsTrue   (DeskDrivePlan::IsMainDiskII (drives[0]));
+    }
+
+
+    //  Two cards with one drive each are not the pair under the monitor.
+    TEST_METHOD (ADriveOnEachCard_IsNotTheDiskIiPair)
+    {
+        auto  plan = DeskDrivePlan::Place ({ { M::DiskII, 6, 0, false, false, 6 }, { M::DiskII, 5, 0, false, false, 5 } }, P::Auto, P::Auto, kMonitorII);
+
+
+
+        Assert::IsFalse (DeskDrivePlan::HasDiskIiPairUnderMonitor (plan));
+    }
 };

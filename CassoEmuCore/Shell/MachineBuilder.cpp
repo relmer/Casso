@@ -445,7 +445,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
     // Slot devices and slot ROMs. The last machine's Disk II ROMs go with its
     // devices.
-    m_host.SetDisk2Roms ({}, {}, nullptr);
+    m_host.ClearDisk2Roms();
 
     for (const auto & slot : config.slots)
     {
@@ -585,7 +585,7 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
                 m_host.GetMemoryBus().AddDevice (device.get());
             }
 
-            if (slot.device == kpszDiskIiDevice && slot.slot == config.GetDiskIiSlot())
+            if (slot.device == kpszDiskIiDevice)
             {
                 WireDisk2Roms (*static_cast<RomDevice *> (device.get()), slot);
             }
@@ -722,9 +722,9 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
     }
 
     // Cache Disk2Controller pointer for the status-bar drive activity
-    // indicator and the disk store: slot 6's, else the first one found. A
-    // second card in slot 5 is built ahead of slot 6, so the first one found
-    // is not always slot 6's.
+    // indicator and the disk store's bay 6: slot 6's, else the first one
+    // found. A second card in slot 5 is built ahead of slot 6, so the first
+    // one found is not always slot 6's.
     m_host.GetRefs().diskController = nullptr;
     for (auto & dev : m_host.GetOwnedDevices())
     {
@@ -824,6 +824,8 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
             m_host.GetRefs().diskController->SetAudioSink ((*m_services.diskAudioSources)[0].get());
         }
 
+        WireSecondDiskAudio();
+
         StorageCardWiring (*this, m_host, m_services).WireDeviceAudio();
     }
 
@@ -847,6 +849,67 @@ HRESULT MachineBuilder::CreateMemoryDevices (const MachineConfig & config)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::WireSecondDiskAudio
+//
+//  A source for each Disk II card after the main one, for both of its drives.
+//  They follow the main card's drive sources in the list, in the order of
+//  MachineRefs::diskControllers. With a source each, one card's motor
+//  stopping doesn't silence the other's.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineBuilder::WireSecondDiskAudio()
+{
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
+    {
+        std::unique_ptr<Disk2AudioSource>  source;
+
+
+
+        if (controller == m_host.GetRefs().diskController)
+        {
+            continue;
+        }
+
+        source = std::make_unique<Disk2AudioSource>();
+        source->SetPan (DriveAudioMixer::kSpeakerCenter, DriveAudioMixer::kSpeakerCenter);
+        m_services.driveAudioMixer->RegisterSource (source.get());
+
+        if (m_services.driveMotorVolume != nullptr)
+        {
+            source->SetVolumes (*m_services.driveMotorVolume, *m_services.driveHeadVolume, *m_services.driveDoorVolume);
+        }
+
+        controller->SetAudioSink (source.get());
+        m_services.diskAudioSources->push_back (std::move (source));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineBuilder::IsOtherDiskMotorOn
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MachineBuilder::IsOtherDiskMotorOn (const Disk2Controller * controller) const
+{
+    const std::vector<Disk2Controller *> & all = m_host.GetRefs().diskControllers;
+
+
+
+    return std::any_of (all.begin(), all.end(), [controller] (const Disk2Controller * other) { return other != controller && other->IsMotorOn(); });
 }
 
 
@@ -1322,13 +1385,14 @@ void MachineBuilder::WireBankedRom()
         //  13-sector disk swaps in over it.
         if (!m_host.GetConfig().builtInDisk2Rom13Path.empty())
         {
-            std::vector<Byte>  rom16 = m_host.GetApple2cRomBank()->GetMainBankPage (0xC600);
+            constexpr int      kDiskSlot = 6;
+            std::vector<Byte>  rom16     = m_host.GetApple2cRomBank()->GetMainBankPage (0xC600);
             std::vector<Byte>  rom13;
-            HRESULT            hr13  = ReadRomFileBytes (m_host.GetConfig().builtInDisk2Rom13Path, rom13);
+            HRESULT            hr13      = ReadRomFileBytes (m_host.GetConfig().builtInDisk2Rom13Path, rom13);
 
             if (SUCCEEDED (hr13) && rom13.size() == rom16.size())
             {
-                m_host.SetDisk2Roms (std::move (rom16), std::move (rom13), nullptr);
+                m_host.AddDisk2Roms (kDiskSlot, std::move (rom16), std::move (rom13), nullptr);
             }
         }
     }
@@ -1816,17 +1880,24 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         m_host.SetAccelerator (std::make_unique<Apple2cPlusAccelerator> (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed));
     }
 
-    if (m_host.GetRefs().diskController != nullptr)
+    for (Disk2Controller * controller : m_host.GetRefs().diskControllers)
     {
-        m_host.GetRefs().diskController->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
+        controller->SetCpuCycleSource (m_host.GetCpu()->GetBusCyclePtr(), m_host.GetConfig().clockSpeed);
 
         // Motor-idle auto-flush: when the drive spins down (operation done),
         // persist dirty images so writes survive a crash / kill before the
         // next eject or exit. The callback fires on the CPU thread inside
         // Tick, which owns the disk writes, so it races nothing; FlushAll
         // skips clean images and the flush-error reporter surfaces failures.
-        m_host.GetRefs().diskController->SetMotorOffFlushCallback ([this] ()
+        // A second card's motor may be running with a sector half written, so
+        // the flush is done when the last motor stops.
+        controller->SetMotorOffFlushCallback ([this, controller] ()
         {
+            if (IsOtherDiskMotorOn (controller))
+            {
+                return;
+            }
+
             m_host.GetDiskStore().GetFlusher().FlushAll();
 
             // The disk has just stopped, so this is the quietest moment there
@@ -1848,9 +1919,12 @@ HRESULT MachineBuilder::CreateCpu (const MachineConfig & config)
         //  is what has to carry the guarantee on its own.
         if (!m_services.IsImageWatchDisabled())
         {
-            m_host.GetRefs().diskController->SetIdleCallback ([this] ()
+            controller->SetIdleCallback ([this, controller] ()
             {
-                m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+                if (!IsOtherDiskMotorOn (controller))
+                {
+                    m_host.GetDiskStore().GetChangeMonitor().ApplyPendingReload();
+                }
             });
         }
 
@@ -2367,5 +2441,5 @@ void MachineBuilder::WireDisk2Roms (RomDevice & device, const SlotConfig & slot)
         sibling.clear();
     }
 
-    m_host.SetDisk2Roms (is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
+    m_host.AddDisk2Roms (slot.slot, is13 ? sibling : current, is13 ? current : sibling, m_host.GetMmu() == nullptr ? &device : nullptr);
 }

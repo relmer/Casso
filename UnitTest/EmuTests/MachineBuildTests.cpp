@@ -1,5 +1,6 @@
 #include "Pch.h"
 
+#include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Audio/DriveAudioMixer.h"
 #include "Core/MachineConfig.h"
 #include "Core/TextEncoding.h"
@@ -14,6 +15,8 @@
 #include "Machines/Apple2/Common/MockingboardCard.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/MachineDefinitions.h"
+#include "Shell/CpuManager.h"
+#include "Shell/ShellInspectorHost.h"
 
 #include "TestMachine.h"
 
@@ -460,5 +463,54 @@ public:
                 Assert::IsFalse  (machine.GetInterruptController().IsAnyAsserted(), where.c_str());
             }
         }
+    }
+
+
+    //  With Disk II cards in slots 5 and 6, the second card has a sound source
+    //  after the main card's two, and the inspector lists its drives as 2 and 3.
+    TEST_METHOD (TwoDiskIiCards_HaveSoundsAndInspectorDrives)
+    {
+        DriveAudioMixer                                 mixer;
+        std::vector<std::unique_ptr<Disk2AudioSource>>  sources;
+        CpuManager                                      cpuManager;
+        TestMachine                                     machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly, [&] (MachineConfig & config, MachineBuildServices & services)
+        {
+            SlotConfig  second;
+
+            second.slot   = 5;
+            second.device = kpszDiskIiDevice;
+            config.slots.push_back (second);
+
+            services.driveAudioMixer  = &mixer;
+            services.diskAudioSources = &sources;
+        });
+        ShellInspectorHost                              host (cpuManager, machine);
+
+
+
+        Assert::AreEqual ((size_t) 2, machine.GetRefs().diskControllers.size());
+        Assert::AreEqual ((size_t) 3, sources.size());
+
+        Assert::AreEqual (4, host.GetDriveCount());
+        Assert::AreEqual (6, host.GetBaySlot (1));
+        Assert::AreEqual (5, host.GetBaySlot (2));
+        Assert::AreEqual (0, host.GetBaySlot (4));
+        Assert::AreEqual (3, host.GetDriveIndex (5, 1));
+        Assert::AreEqual (-1, host.GetDriveIndex (4, 0));
+        Assert::AreEqual (std::wstring (L"slot 6 drive 2"), host.GetDriveName (1));
+        Assert::AreEqual (std::wstring (L"slot 5 drive 1"), host.GetDriveName (2));
+    }
+
+
+    TEST_METHOD (OneDiskIiCard_TheInspectorListsTwoDrives)
+    {
+        CpuManager          cpuManager;
+        TestMachine         machine ("Apple2eEnhanced", TestMachine::Slots::DiskOnly);
+        ShellInspectorHost  host    (cpuManager, machine);
+
+
+
+        Assert::AreEqual (2, host.GetDriveCount());
+        Assert::AreEqual (std::wstring (L"drive 2"), host.GetDriveName (1));
     }
 };

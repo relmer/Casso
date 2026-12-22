@@ -536,6 +536,7 @@ private:
     void     RebuildGlassUvs      (const CrtUvRect & displayUv, int displayW, int displayH);
     void     RebuildLampVerts     ();
     void     BuildDerivedGeometry ();
+    void     BuildExtraParts      (size_t kind);
     void     BuildGlassSheen      (const CurvedDisplaySurface & surface, float tiltRad);
     HRESULT  DrawDrives           (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
     HRESULT  DrawRecorder         (const DeskSceneComposition & comp, const D3D11_VIEWPORT & viewport);
@@ -733,6 +734,7 @@ private:
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraShadowVerts;
     std::array<std::array<std::vector<Dxui3DRenderer::Vertex>, 2>, kModelKinds>  m_extraLampVerts;   // [model][lit]
     std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDiskVerts;   // a disk in the slot
+    std::array<std::vector<Dxui3DRenderer::Vertex>, kModelKinds>                 m_extraDoorVerts;   // a Disk II's door, closed
 
     bool                                  m_powerLampOn     = false;
     bool                                  m_driveActive[2]  = {};
@@ -782,6 +784,7 @@ private:
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraOpaqueMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraShadowMesh;
     std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDiskMesh;
+    std::array<Dxui3DRenderer::StaticMesh, kModelKinds>                 m_extraDoorMesh;
     std::array<std::array<Dxui3DRenderer::StaticMesh, 2>, kModelKinds>  m_extraLampMesh;
     std::array<Dxui3DRenderer::StaticMesh, kMaxDeskExtras>              m_extraLabelMesh;
 

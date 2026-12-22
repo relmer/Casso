@@ -28,7 +28,7 @@ class WasapiAudio;
 //
 //  DiskManager
 //
-//  Owner of the slot-6 Disk II glue: scans the shell's owned-device
+//  Owner of the Disk II glue: scans the shell's owned-device
 //  list for the active controller, mounts/ejects through the
 //  DiskImageStore (which auto-flushes dirty images on Eject /
 //  SwitchMachine / PowerCycle / Shutdown), persists the per-machine
@@ -67,7 +67,8 @@ public:
     Disk2Controller *   FindSlot6Controller    ();
     bool                HasSlot6Controller     () { return FindSlot6Controller() != nullptr; }
 
-    //  The one floppy mount, for either medium. A 5.25-inch drive is slot 6's.
+    //  The one floppy mount, for either medium. A 5.25-inch drive is in slot 6,
+    //  or in a second Disk II card's slot.
     HRESULT  MountFloppy            (FloppyMedium medium, int slot, int drive, const std::string & path);
 
     //  Called after any attempted mount, whatever started it: the command
@@ -105,7 +106,7 @@ public:
     //  check made before every write is what has to carry the guarantee.
     void     InstallSharedImageSupport (bool watchDisabled);
 
-    void     EjectDiskInSlot6       (int drive);
+    void     EjectDisk              (int slot, int drive);
 
     //  The one reaction to a disk changing in a bay, whoever caused it: a user
     //  mount or eject, a pick-up of an external change, a file that vanished.
@@ -121,7 +122,7 @@ public:
     //  three cases.
     void     OnBayChange            (int slot, int drive, BayChange change);
 
-    void     RemountSlot6Disks      ();
+    void     RemountDisks           ();
     void     MountCommandLineDisks  (const std::string & disk1Path,
                                      const std::string & disk2Path);
 
@@ -129,6 +130,10 @@ public:
     // command queue so the actual mount/eject runs on the CPU thread.
     HRESULT  Mount (int slot, int drive, const std::wstring & path);
     void     Eject (int slot, int drive);
+
+    // A drive on a card other than the main Disk II.
+    void     MountCardFloppy (int slot, int drive, const std::wstring & path);
+    void     EjectCardFloppy (int slot, int drive);
 
     void     UpdateDriveWidgets ();
 
@@ -144,14 +149,15 @@ public:
     // mounted image: the user's per-drive preference plus the backing
     // file's read-only / no-write-permission status (probed from the
     // host filesystem). The image's own embedded flag is left untouched.
-    void     ApplyExternalWriteProtect (int drive, DiskImage * image, const std::string & path);
+    // The preference is for the main card's drives.
+    void     ApplyExternalWriteProtect (int slot, int drive, DiskImage * image, const std::string & path);
 
     // Write-protects the mounted image (the WOZ flag, or the read-only
     // attribute for formats with no flag), or write-enables it by clearing
     // whichever of the two are set. Ends by re-probing the file and
     // re-applying the external state, so every indicator reflects reality
     // whether the change stuck or failed.
-    HRESULT  ToggleImageWriteProtect (int drive);
+    HRESULT  ToggleImageWriteProtect (int slot, int drive);
 
     //  Called on the CPU thread with the notice text once a write-protect
     //  change has been carried out in full. DiskManager owns no UI, so the
@@ -174,6 +180,16 @@ public:
                                        bool              & outNoPermission);
 
 private:
+    //  Swaps the disks in a second Disk II card's drives for the ones the
+    //  machine had last.
+    void                MountSecondCardDisks ();
+
+    //  The sound source for a drive: the drive's for the main card, and the
+    //  card's for a second one. Null without audio.
+    Disk2AudioSource *  FindDriveAudio       (int slot, int drive);
+
+    bool                TryFindMounted       (const std::string & path, int slot, int drive, int & outSlot, int & outDrive) const;
+
     class MachineHost                               & m_machine;
     DiskImageStore                                  & m_diskStore;
     std::vector<std::unique_ptr<Disk2AudioSource>>  & m_diskAudioSources;

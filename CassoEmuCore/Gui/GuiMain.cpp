@@ -260,12 +260,12 @@ static HRESULT RunStartupForm (
 
     BAIL_OUT_IF (!inoutDisk1Path.empty(), S_OK);
 
-    hrSaved = DiskSettings::ReadSavedDiskPath (store, fs_io, 0, machineName, savedDisk);
+    hrSaved = DiskSettings::ReadSavedDiskPath (store, fs_io, 6, 0, machineName, savedDisk);
     IGNORE_RETURN_VALUE (hrSaved, S_OK);
 
     if (!savedDisk.empty() && !fs::exists (fs::path (savedDisk)))
     {
-        hrSaved = DiskSettings::WriteSavedDiskPath (store, fs_io, 0, machineName, wstring());
+        hrSaved = DiskSettings::WriteSavedDiskPath (store, fs_io, 6, 0, machineName, wstring());
         IGNORE_RETURN_VALUE (hrSaved, S_OK);
         savedDisk.clear();
     }

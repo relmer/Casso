@@ -1146,11 +1146,7 @@ int ShellDeskScene::DeskSceneDriveCount() const
 
     for (const DeskDrivePlacement & placed : m_drivePlan)
     {
-        bool  isDiskII = placed.drive.model == DeskDriveModel::DiskII || placed.drive.model == DeskDriveModel::Disk2c;
-
-
-
-        if (isDiskII && placed.spot == DeskDriveSpot::DriveBar)
+        if (DeskDrivePlan::IsMainDiskII (placed.drive) && placed.spot == DeskDriveSpot::DriveBar)
         {
             onBar = true;
         }
@@ -3682,6 +3678,7 @@ void ShellDeskScene::PlanDrives()
             case DeskDriveModel::UniDisk35:    meshId = IDR_MODEL_UNIDISK35_MESH;    break;
             case DeskDriveModel::Apple35Drive:
             case DeskDriveModel::Apple35Plus:  meshId = IDR_MODEL_APPLE35_MESH;      break;
+            case DeskDriveModel::DiskII:       meshId = DeskDrivePlan::IsMainDiskII (placed.drive) ? 0 : IDR_MODEL_DISKII_MESH; break;
             default:                           break;
         }
 
@@ -3935,16 +3932,32 @@ bool ShellDeskScene::IsHardDisk (const DeskDrive & drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  ShellDeskScene::IsSecondDiskII
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool ShellDeskScene::IsSecondDiskII (const DeskDrive & drive)
+{
+    return DeskDrivePlan::IsDiskII (drive.model) && !DeskDrivePlan::IsMainDiskII (drive);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  ShellDeskScene::TakesImage
 //
-//  A 3.5-inch drive, which mounts the image, or a hard disk, which attaches
-//  it after a confirmed restart.
+//  A 3.5-inch drive or a second card's Disk II, which mounts the image, or a
+//  hard disk, which attaches it after a confirmed restart. The main Disk II's
+//  drives have their widgets' clicks and drop targets instead.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 bool ShellDeskScene::TakesImage (const DeskDrive & drive)
 {
-    return IsFloppy35 (drive) || IsHardDisk (drive);
+    return IsFloppy35 (drive) || IsHardDisk (drive) || IsSecondDiskII (drive);
 }
 
 
@@ -3988,11 +4001,12 @@ static XebecS1410 * FindSiderDrive (const MachineRefs & refs, const DeskDrive & 
 
 bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_t windowCycles) const
 {
-    const MachineRefs  & refs  = m_shell.m_machine.GetRefs();
-    bool                 busy  = false;
-    uint64_t             last  = 0;
-    Sony35Drive        * sony  = nullptr;
-    XebecS1410         * sider = nullptr;
+    const MachineRefs  & refs   = m_shell.m_machine.GetRefs();
+    bool                 busy   = false;
+    uint64_t             last   = 0;
+    Sony35Drive        * sony   = nullptr;
+    XebecS1410         * sider  = nullptr;
+    Disk2Controller    * diskIi = nullptr;
 
 
 
@@ -4026,6 +4040,11 @@ bool ShellDeskScene::IsDriveBusy (const DeskDrive & drive, uint64_t now, uint64_
         case DeskDriveModel::Apple35Plus:
             sony = m_shell.m_machine.FindFloppy35 (drive.slot, drive.drive);
             busy = sony != nullptr && sony->IsMotorOn();
+            break;
+
+        case DeskDriveModel::DiskII:
+            diskIi = m_shell.m_machine.FindDiskController (drive.slot);
+            busy   = diskIi != nullptr && diskIi->IsMotorOn() && diskIi->GetActiveDrive() == drive.drive;
             break;
 
         default:
@@ -4121,6 +4140,10 @@ std::string ShellDeskScene::GetDriveImagePath (const DeskDrive & drive) const
 
             break;
 
+        case DeskDriveModel::DiskII:
+            path = m_shell.m_machine.GetDiskStore().GetSourcePath (drive.slot, drive.drive);
+            break;
+
         default:
             break;
     }
@@ -4148,7 +4171,8 @@ std::wstring ShellDeskScene::GetDriveTitle (const DeskDrive & drive) const
 
     switch (drive.model)
     {
-        case DeskDriveModel::DiskII:        title = std::format (L"Disk ][, drive {}", drive.drive + 1);  break;
+        case DeskDriveModel::DiskII:        title = (drive.labelSlot != 0) ? std::format (L"Disk ][, slot {} drive {}", drive.labelSlot, drive.drive + 1)
+                                                                           : std::format (L"Disk ][, drive {}", drive.drive + 1); break;
         case DeskDriveModel::Disk2c:        title = drive.onPort ? std::format (L"Disk IIc, slot 6 drive {}", drive.drive + 1) : std::format (L"//c drive {}", drive.drive + 1); break;
         case DeskDriveModel::UniDisk35:     title = L"UniDisk 3.5";                                       break;
         case DeskDriveModel::Apple35Drive:  title = L"Apple 3.5 Drive";                                   break;
@@ -4179,7 +4203,7 @@ DeskDrive ShellDeskScene::GetDiskIiDrive (int drive) const
 
     for (const DeskDrive & planned : m_plannedDrives)
     {
-        if (planned.slot == 6 && planned.drive == drive)
+        if (DeskDrivePlan::IsMainDiskII (planned) && planned.drive == drive)
         {
             out = planned;
         }
@@ -4306,6 +4330,7 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
     bool                 protect   = false;
     Sony35Drive        * sony      = nullptr;
     XebecS1410         * sider     = nullptr;
+    const DiskImage    * diskIi    = nullptr;
 
 
 
@@ -4339,6 +4364,11 @@ bool ShellDeskScene::IsDriveWriteProtected (const DeskDrive & drive) const
             protect = sony != nullptr && sony->HasDisk() && sony->IsWriteProtected();
             break;
 
+        case DeskDriveModel::DiskII:
+            diskIi  = m_shell.m_machine.GetDiskStore().GetImage (drive.slot, drive.drive);
+            protect = diskIi != nullptr && diskIi->GetWriteProtectInfo().Any();
+            break;
+
         default:
             break;
     }
@@ -4364,9 +4394,7 @@ bool ShellDeskScene::AreDiskIiStacked() const
 
     for (const DeskDrivePlacement & placement : m_drivePlan)
     {
-        bool  isDiskIi = placement.drive.model == DeskDriveModel::DiskII || placement.drive.model == DeskDriveModel::Disk2c;
-
-        stacked = stacked || (isDiskIi && (placement.spot == DeskDriveSpot::LeftStack || placement.spot == DeskDriveSpot::RightStack));
+        stacked = stacked || (DeskDrivePlan::IsMainDiskII (placement.drive) && (placement.spot == DeskDriveSpot::LeftStack || placement.spot == DeskDriveSpot::RightStack));
     }
 
     return stacked;
@@ -4458,9 +4486,11 @@ void ShellDeskScene::InsertInExtraDrive (int index, const std::wstring & path)
     {
         m_shell.ChangeHardDiskImage (m_deskScene.GetExtraDrive (index), path);
     }
-    else if (IsFloppy35 (m_deskScene.GetExtraDrive (index)))
+    else if (TakesImage (m_deskScene.GetExtraDrive (index)))
     {
-        hr = m_shell.m_disks->Mount (m_deskScene.GetExtraDrive (index).slot, m_deskScene.GetExtraDrive (index).drive, path);
+        const DeskDrive  & drive = m_deskScene.GetExtraDrive (index);
+
+        hr = m_shell.m_disks->MountInDeskDrive (drive, path);
         CHR (hr);
     }
 

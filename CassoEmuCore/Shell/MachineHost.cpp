@@ -424,9 +424,9 @@ Byte MachineHost::StepOne()
 
     m_cpu->AddCycles (cycles);
 
-    if (m_refs.diskController != nullptr)
+    for (Disk2Controller * controller : m_refs.diskControllers)
     {
-        m_refs.diskController->Tick (cycles);
+        controller->Tick (cycles);
     }
 
     for (MockingboardCard * mockingboard : m_refs.mockingboards)
@@ -1150,9 +1150,8 @@ void MachineHost::SoftReset()
 
 void MachineHost::PowerCycle()
 {
-    constexpr int  kDiskSlot = 6;
-    HRESULT        hrFlush   = S_OK;
-    int            drive     = 0;
+    HRESULT  hrFlush = S_OK;
+    int      drive   = 0;
 
 
 
@@ -1181,9 +1180,12 @@ void MachineHost::PowerCycle()
     // The Disk II controller's power cycle selects its empty disks, so the
     // drives are pointed back at the store's mounts. Without this, a disk
     // mounted from memory, which has no file to remount, is disconnected.
-    for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+    for (int slot = 0; slot < DiskBayTable::kSlotCount; slot++)
     {
-        ConnectDiskToController (kDiskSlot, drive);
+        for (drive = 0; drive < DiskBayTable::kDriveCount; drive++)
+        {
+            ConnectDiskToController (slot, drive);
+        }
     }
 
     if (m_mmu != nullptr)
@@ -1313,9 +1315,9 @@ void MachineHost::ApplyPowerOnOverrides()
 
 void MachineHost::AttachObservers (const MachineObservers & observers)
 {
-    if (m_refs.diskController != nullptr)
+    for (Disk2Controller * controller : m_refs.diskControllers)
     {
-        m_refs.diskController->SetEventSink (observers.disk);
+        controller->SetEventSink (observers.disk);
     }
 
     if (m_refs.keyboard != nullptr)
@@ -1355,18 +1357,17 @@ void MachineHost::AttachObservers (const MachineObservers & observers)
 //  MachineHost::ConnectDiskToController
 //
 //  Points the controller's drive at the store's image for that bay. A null
-//  image, on an eject, selects the controller's empty disk. The store has
-//  the drives in bay 6, whichever slot the card is in.
+//  image, on an eject, selects the controller's empty disk.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
 void MachineHost::ConnectDiskToController (int slot, int drive)
 {
-    Disk2Controller  *  controller = m_refs.diskController;
+    Disk2Controller  *  controller = FindDiskController (slot);
 
 
 
-    if (slot != 6 || controller == nullptr)
+    if (controller == nullptr)
     {
         return;
     }
@@ -1375,7 +1376,7 @@ void MachineHost::ConnectDiskToController (int slot, int drive)
 
     if (drive == 0)
     {
-        MatchDisk2Rom();
+        MatchDisk2Rom (slot);
     }
 }
 
@@ -1385,16 +1386,76 @@ void MachineHost::ConnectDiskToController (int slot, int drive)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  MachineHost::SetDisk2Roms
+//  MachineHost::FindDiskController
+//
+//  The main card is slot 6's, or the first one on a machine with none in
+//  slot 6, and its drives are bay 6 of the store. A second card's drives are
+//  the bay of its slot, which is never 6.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
+Disk2Controller * MachineHost::FindDiskController (int slot) const
 {
-    m_disk2Rom16     = std::move (rom16);
-    m_disk2Rom13     = std::move (rom13);
-    m_disk2RomDevice = device;
-    m_isDisk2Rom13   = false;
+    constexpr int      kMainBay = 6;
+    Disk2Controller  * found    = nullptr;
+
+
+
+    if (slot == kMainBay)
+    {
+        return m_refs.diskController;
+    }
+
+    for (Disk2Controller * controller : m_refs.diskControllers)
+    {
+        if (controller != m_refs.diskController && controller->GetSlot() == slot)
+        {
+            found = controller;
+        }
+    }
+
+    return found;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::AddDisk2Roms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::AddDisk2Roms (int cardSlot, std::vector<Byte> rom16, std::vector<Byte> rom13, RomDevice * device)
+{
+    constexpr int  kMainBay = 6;
+    Disk2Roms      roms;
+
+
+
+    roms.slot     = (m_config->slots.empty() || cardSlot == m_config->GetDiskIiSlot()) ? kMainBay : cardSlot;
+    roms.cardSlot = cardSlot;
+    roms.rom16    = std::move (rom16);
+    roms.rom13    = std::move (rom13);
+    roms.device   = device;
+
+    m_disk2Roms.push_back (std::move (roms));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MachineHost::ClearDisk2Roms
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MachineHost::ClearDisk2Roms()
+{
+    m_disk2Roms.clear();
 }
 
 
@@ -1412,32 +1473,35 @@ void MachineHost::SetDisk2Roms (std::vector<Byte> rom16, std::vector<Byte> rom13
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void MachineHost::MatchDisk2Rom()
+void MachineHost::MatchDisk2Rom (int slot)
 {
-    DiskImage  *  image  = m_diskStore->GetImage (6, 0);
+    DiskImage  *  image  = m_diskStore->GetImage (slot, 0);
     bool          want13 = image != nullptr && ThirteenSectorCodec::IsThirteenSectorBoot (*image);
 
 
 
-    if (m_disk2Rom16.empty() || m_disk2Rom13.size() != m_disk2Rom16.size() || want13 == m_isDisk2Rom13)
+    for (Disk2Roms & roms : m_disk2Roms)
     {
-        return;
-    }
+        if (roms.slot != slot || roms.rom16.empty() || roms.rom13.size() != roms.rom16.size() || want13 == roms.is13)
+        {
+            continue;
+        }
 
-    if (m_disk2RomDevice != nullptr)
-    {
-        m_disk2RomDevice->Patch (want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_apple2cRomBank != nullptr)
-    {
-        m_apple2cRomBank->PatchMainBankPage (0xC600, want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
-    else if (m_mmu != nullptr)
-    {
-        m_mmu->PatchSlotRom (m_config->GetDiskIiSlot(), want13 ? m_disk2Rom13 : m_disk2Rom16);
-    }
+        if (roms.device != nullptr)
+        {
+            roms.device->Patch (want13 ? roms.rom13 : roms.rom16);
+        }
+        else if (m_apple2cRomBank != nullptr)
+        {
+            m_apple2cRomBank->PatchMainBankPage (0xC600, want13 ? roms.rom13 : roms.rom16);
+        }
+        else if (m_mmu != nullptr)
+        {
+            m_mmu->PatchSlotRom (roms.cardSlot, want13 ? roms.rom13 : roms.rom16);
+        }
 
-    m_isDisk2Rom13 = want13;
+        roms.is13 = want13;
+    }
 }
 
 

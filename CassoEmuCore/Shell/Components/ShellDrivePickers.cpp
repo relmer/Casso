@@ -104,7 +104,7 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
 
     hooks.onOpened = [this] (const DriveAddress & address)
     {
-        if (!address.isRecorder && address.slot == DriveDropRule::kDiskIiSlot)
+        if (!address.isRecorder && !address.isCardDrive && address.slot == DriveDropRule::kDiskIiSlot)
         {
             m_shell.m_disks->OpenDoorForPicker (address.drive);
         }
@@ -112,7 +112,7 @@ DrivePickers::Hooks ShellDrivePickers::MakeHooks()
 
     hooks.onClosed = [this] (const DriveAddress & address, bool isInserted)
     {
-        if (!address.isRecorder && address.slot == DriveDropRule::kDiskIiSlot)
+        if (!address.isRecorder && !address.isCardDrive && address.slot == DriveDropRule::kDiskIiSlot)
         {
             m_shell.m_disks->RestoreDoorAfterPicker (address.drive, isInserted);
         }
@@ -231,7 +231,7 @@ bool ShellDrivePickers::Insert (const PickerDrive & drive, const std::wstring & 
 
 void ShellDrivePickers::OpenForDiskII (int drive)
 {
-    DeskDrive  deskDrive;
+    DeskDrive  deskDrive = m_shell.m_scene->GetDiskIiDrive (drive);
 
 
 
@@ -481,8 +481,9 @@ void ShellDrivePickers::OpenForDeskDrive (const DeskDrive & drive)
 
 
 
-    picked.address = DriveAddress { drive.slot, drive.drive, false };
-    picked.label   = DriveLabel::GetTitle (drive, true);
+    picked.address             = DriveAddress { drive.slot, drive.drive, false };
+    picked.address.isCardDrive = drive.slot == DriveDropRule::kDiskIiSlot && !DeskDrivePlan::IsMainDiskII (drive);
+    picked.label               = DriveLabel::GetTitle (drive, true);
 
     if (!DriveDropRule::TryGetReceivingDrive (drive.model, m_shell.GetHardDiskBlocks (drive.slot, drive.drive), picked.receiving))
     {

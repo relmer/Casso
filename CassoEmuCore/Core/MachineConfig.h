@@ -464,8 +464,8 @@ struct MachineConfig
     }
 
 
-    // How many drive units are attached to the machine's Disk ][ card, and 0
-    // when no enabled slot holds one.
+    // How many drive units are attached to the machine's main Disk ][ card
+    // (GetDiskIiSlot), and 0 when no enabled slot has one.
     //
     // A card that declares NO ports has not been DESCRIBED yet -- it is not a
     // card with nothing plugged in -- so it reports the two connectors the
@@ -478,7 +478,7 @@ struct MachineConfig
 
         for (const SlotConfig & entry : slots)
         {
-            if (!entry.enabled || entry.device != kpszDiskIiDevice)
+            if (!entry.enabled || entry.device != kpszDiskIiDevice || entry.slot != GetDiskIiSlot())
             {
                 continue;
             }
@@ -547,7 +547,8 @@ struct MachineConfig
     }
 
 
-    // Attach or detach the drive on the Disk ][ card's `portIndex` connector.
+    // Attach or detach the drive on the main Disk ][ card's `portIndex`
+    // connector.
     // Returns false when the machine has no enabled Disk ][ card, or when it
     // has no such connector.
     //
@@ -560,7 +561,7 @@ struct MachineConfig
     {
         for (SlotConfig & entry : slots)
         {
-            if (!entry.enabled || entry.device != kpszDiskIiDevice)
+            if (!entry.enabled || entry.device != kpszDiskIiDevice || entry.slot != GetDiskIiSlot())
             {
                 continue;
             }
