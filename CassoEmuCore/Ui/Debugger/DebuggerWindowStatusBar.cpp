@@ -644,7 +644,9 @@ void DebuggerWindow::ShowActionReply (const DebuggerViewSnapshot & snapshot)
 //  DebuggerWindow::ShowPaneReply
 //
 //  In an infobar that times out, over the pane; in a message box with no
-//  pane, or when the pane isn't on screen. The box waits for the next frame,
+//  pane, when the pane isn't on screen, or when it floats: the infobar is
+//  the main window's, and would be drawn there and not over a floating
+//  pane's window. The box waits for the next frame,
 //  so it doesn't open in the middle of applying a snapshot. The infobar's
 //  icon and the box's icon mark an error, so "Error:" is left out of the text.
 //
@@ -659,7 +661,7 @@ void DebuggerWindow::ShowPaneReply (const std::wstring & paneName, const std::ve
 
 
 
-    if (content == nullptr || !content->IsVisible())
+    if (content == nullptr || !content->IsVisible() || m_dockSite->GetPaneLayout().IsFloating (paneName))
     {
         for (const std::wstring & part : parts)
         {
