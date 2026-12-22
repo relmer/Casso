@@ -407,6 +407,15 @@ struct ProfileRoutineEntry
     uint64_t     total   = 0;
     uint64_t     calls   = 0;
 
+    //  The routine's place among another profile's routines, which its color
+    //  comes from, when the timeline is drawn from that profile and the
+    //  lists from this one.
+    std::optional<size_t>  colorIndex;
+
+    //  The index the routine's color is chosen by: colorIndex, or its place
+    //  in its profile's routines.
+    size_t  GetColorIndex (size_t index) const { return colorIndex.value_or (index); }
+
     //  The symbol's line from SymbolDescriptions, empty for none.
     std::string  description;
 

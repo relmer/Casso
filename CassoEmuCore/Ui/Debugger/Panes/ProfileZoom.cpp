@@ -20,6 +20,54 @@ void ProfileZoom::Reset()
     m_at     = 0;
     m_expected.reset();
     m_requested.clear();
+    m_live.reset();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::AddRequested
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileZoom::AddRequested (const Range & range)
+{
+    if (m_requested.size() >= kMaxRequested)
+    {
+        m_requested.erase (m_requested.begin());
+    }
+
+    m_requested.push_back (range);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::RouteLive
+//
+////////////////////////////////////////////////////////////////////////////////
+
+ProfileZoom::Target ProfileZoom::RouteLive (bool isOn, uint64_t instructions, uint64_t cycles)
+{
+    LiveTotals  totals = { isOn, instructions, cycles };
+
+
+
+    if (m_live.has_value() && *m_live == totals)
+    {
+        return Target::None;
+    }
+
+    Reset();
+    m_live = totals;
+
+    return Target::Whole;
 }
 
 
@@ -38,7 +86,7 @@ void ProfileZoom::SetRequest (const Request & request)
 
     if (std::find (m_requested.begin(), m_requested.end(), request.range) == m_requested.end())
     {
-        m_requested.push_back (request.range);
+        AddRequested (request.range);
     }
 }
 
@@ -151,12 +199,13 @@ ProfileZoom::Target ProfileZoom::Route (const std::optional<CycleRange> & histor
     }
 
     m_seenBuild = build;
+    m_live.reset();
     range       = Range { (int64_t) historyRange->first, (int64_t) historyRange->second };
 
     if (std::find (m_requested.begin(), m_requested.end(), range) == m_requested.end())
     {
         Reset();
-        m_requested.push_back (range);
+        AddRequested (range);
         return Target::Whole;
     }
 
@@ -166,6 +215,38 @@ ProfileZoom::Target ProfileZoom::Route (const std::optional<CycleRange> & histor
     }
 
     return GetTarget (*m_expected);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ProfileZoom::MatchColors
+//
+//  A selection's profile lists its routines hottest first within the
+//  selection, which is not the timeline's order. Each routine gets the color
+//  index of the same routine in the timeline's profile, so a swatch or a
+//  flame graph bar has the color of that routine's bars in the timeline. A
+//  routine the timeline's profile doesn't have is given the color of the
+//  routines the timeline draws together.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void ProfileZoom::MatchColors (std::optional<ProfileData> & lists, const std::vector<ProfileRoutineEntry> & timeline)
+{
+    if (!lists.has_value())
+    {
+        return;
+    }
+
+    for (ProfileRoutineEntry & routine : lists->routines)
+    {
+        auto  same = std::find_if (timeline.begin(), timeline.end(), [&routine] (const ProfileRoutineEntry & other) { return other.address == routine.address && other.kind == routine.kind; });
+
+        routine.colorIndex = (same != timeline.end()) ? (size_t) (same - timeline.begin()) : SIZE_MAX;
+    }
 }
 
 
