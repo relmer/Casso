@@ -166,4 +166,5 @@ private:
     std::vector<std::string>                  m_groupNames;   // each heading's group, as the rows were last set
     int                                       m_sort          = -1;
     bool                                      m_isReverse     = false;
+    bool                                      m_hasBanks      = false;
 };

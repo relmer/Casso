@@ -3,6 +3,7 @@
 #include "Core/IntRange.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/EffectiveAddress.h"
 #include "Debugger/SymbolDescriptions.h"
@@ -65,11 +66,13 @@ Word DataDirectiveHandlers::Disassemble (DebugSession & session, Word first, std
 
 
 
+    disassembler.SetMachine (target.GetDisassemblyMachine (true, session.GetSeparator()));
+
     while ((int) data.lines.size() < count && (!last.has_value() || address <= *last) && address <= 0xFFFF)
     {
         DisassemblyLine  line;
         DataBlockEntry   block;
-        Byte             bytes[Disassembler::kMaxInstructionBytes] = {};
+        Byte             bytes[Disassembler::kInlineCallBytes] = {};
 
 
 

@@ -12,6 +12,7 @@ class Disk2NibbleRecord;
 class IDisk2EventSink;
 class DebugHook;
 class IDiagnosticsProvider;
+class IDisassemblyMachine;
 class IHeatAccessFinder;
 class IHeatRebuilder;
 class IHistoryObserver;
@@ -344,4 +345,10 @@ public:
     // The address the Mockingboard's page starts at; false where the machine
     // has none, which is the default.
     virtual bool  TryGetMockingboardBase (Word &) const { return false; }
+
+    // The machine's part of a disassembly of live memory: inline calls, and at a
+    // stop, the resolved extended access of the instruction at the PC. Null on
+    // a machine with neither, which is the default. The resolved address is
+    // written with separator, ':' or '/'.
+    virtual const IDisassemblyMachine  * GetDisassemblyMachine (bool isAtStop, char separator) const { (void) isAtStop; (void) separator; return nullptr; }
 };

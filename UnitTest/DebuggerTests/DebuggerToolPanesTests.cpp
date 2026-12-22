@@ -419,6 +419,67 @@ namespace DebuggerToolPanesTests
         }
 
 
+        TEST_METHOD (BankColumnsShowOnlyOnAMachineWithBanks)
+        {
+            static constexpr size_t  kSymbolsBank   = 2;
+            static constexpr size_t  kBookmarksBank = 3;
+            CassoTheme               theme          = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost        host;
+            ToolWindow               window         (theme, host);
+            auto                     appleII        = std::make_shared<DebuggerViewSnapshot>();
+            auto                     apple3         = std::make_shared<DebuggerViewSnapshot>();
+            BookmarksPane          * bookmarks      = nullptr;
+            SymbolsPane            * symbols        = nullptr;
+
+
+
+            apple3->hasBanks = true;
+
+            window.OnCreate();
+
+            bookmarks = dynamic_cast<BookmarksPane *> (window.FindPaneForTest (DebuggerLayout::kBookmarks));
+            symbols   = dynamic_cast<SymbolsPane *>   (window.FindPaneForTest (DebuggerLayout::kSymbols));
+            Assert::IsNotNull (bookmarks);
+            Assert::IsNotNull (symbols);
+
+            window.TakeSnapshot (appleII);
+            bookmarks->Apply (*appleII);
+            symbols->Apply   (*appleII);
+            Assert::IsFalse (bookmarks->GetList()->IsColumnVisible (kBookmarksBank), L"an Apple II's bookmarks look as before");
+            Assert::IsFalse (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+
+            window.TakeSnapshot (apple3);
+            bookmarks->Apply (*apple3);
+            symbols->Apply   (*apple3);
+            Assert::IsTrue  (bookmarks->GetList()->IsColumnVisible (kBookmarksBank));
+            Assert::IsTrue  (symbols->GetList()->IsColumnVisible   (kSymbolsBank));
+        }
+
+
+        TEST_METHOD (BankCellsListEachSpace)
+        {
+            DebuggerViewSnapshot::WatchLine               bookmark;
+            DebuggerViewSnapshot::SymbolsState            state;
+            SymbolsPane::Row                              symbol;
+            std::vector<std::vector<DxuiListView::Cell>>  cells;
+
+
+
+            bookmark.address = 0x3000;
+            bookmark.space   = DebugAddress::MakeBank (2, 0x3000);
+            cells            = BookmarksPane::GetCells ({ bookmark }, nullptr);
+            Assert::AreEqual (std::wstring (L"BANK2"), cells[0][3].text);
+
+            cells = DataBlocksPane::GetCells ({ { "TABLE", 0x0800, 0x080F, DataBlockKind::Words } });
+            Assert::IsTrue   (cells[0][3].text.empty(), L"outside the switched region");
+
+            symbol.name    = "ENTRY";
+            symbol.address = 0x4000;
+            cells          = SymbolsPane::GetCells (state, { symbol }, {});
+            Assert::AreEqual (std::wstring (L"All banks"), cells[0][2].text, L"no bank in the switched region");
+        }
+
+
         TEST_METHOD (DataRangesLeaveOutAHiddenKind)
         {
             CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();

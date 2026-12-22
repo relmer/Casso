@@ -3,6 +3,7 @@
 #include "Debugger/CFrameUnwinder.h"
 #include "Debugger/CSoftStackRows.h"
 #include "Debugger/DataBlockTable.h"
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugFile.h"
 #include "Debugger/DebugMemoryImage.h"
 #include "Debugger/DisassemblyLineList.h"
@@ -124,13 +125,15 @@ struct DebuggerViewSnapshot
     };
 
     //  One memory window's bytes from `first`, a region for each; an I/O byte
-    //  is empty, since reading one would change the machine.
+    //  is empty, since reading one would change the machine. The space is
+    //  the window's memory space word, empty for the CPU's current view.
     struct MemoryWindow
     {
         int                               id    = 0;
         Word                              first = 0;
         std::vector<std::optional<Byte>>  bytes;
         std::vector<MemoryRegion>         regions;
+        std::string                       space;
     };
 
     struct StackLine
@@ -172,6 +175,9 @@ struct DebuggerViewSnapshot
 
         //  A C watch's value, then its members, elements, or target.
         std::vector<CWatchRow>  cRows;
+
+        //  The Apple /// space the address is in.
+        DebugAddress            space;
     };
 
     //  One thing the instruction at the PC, or the one just executed, reads or
@@ -332,6 +338,9 @@ struct DebuggerViewSnapshot
     //  model's directory name, which labels the parts of its system ROM.
     std::array<std::string, 8>          slotCards;
     std::string                         machineId;
+
+    //  Whether the machine has banks, which shows the Bank columns.
+    bool                                hasBanks = false;
 
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was

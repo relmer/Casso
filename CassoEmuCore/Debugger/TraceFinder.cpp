@@ -23,7 +23,8 @@ void TraceFinder::Start (DebugSession & session, const TraceFindRequest & reques
 
 
 
-    text.SetQuery (request.query);
+    text.SetMachine (target.GetDisassemblyMachine (false, session.GetSeparator()));
+    text.SetQuery   (request.query);
 
     m_state           = TraceFindState();
     m_state.id        = request.id;

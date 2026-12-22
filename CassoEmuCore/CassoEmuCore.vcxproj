@@ -245,6 +245,7 @@
     <ClCompile Include="Debugger\IDiagnosticsProvider.cpp" />
     <ClCompile Include="Debugger\CpuManagerRunDriver.cpp" />
     <ClCompile Include="Debugger\DebuggerController.cpp" />
+    <ClCompile Include="Ui\Debugger\BankColumnText.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointColumns.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointDefinitionCheck.cpp" />
     <ClCompile Include="Ui\Debugger\DebugViewBuilder.cpp" />
@@ -491,6 +492,7 @@
     <ClCompile Include="Debugger\IoEventLog.cpp" />
     <ClCompile Include="Debugger\Reverse\InputJournal.cpp" />
     <ClCompile Include="Debugger\TraceController.cpp" />
+    <ClCompile Include="Debugger\TraceDisassemblyMachine.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
     <ClCompile Include="Debugger\TraceRecordContext.cpp" />
@@ -2253,6 +2255,7 @@
     <ClInclude Include="Debugger\DiagnosticsSnapshot.h" />
     <ClInclude Include="Debugger\CpuManagerRunDriver.h" />
     <ClInclude Include="Debugger\DebuggerController.h" />
+    <ClInclude Include="Ui\Debugger\BankColumnText.h" />
     <ClInclude Include="Ui\Debugger\BreakpointColumns.h" />
     <ClInclude Include="Ui\Debugger\BreakpointDefinitionCheck.h" />
     <ClInclude Include="Ui\Debugger\DebugViewBuilder.h" />
@@ -2509,6 +2512,7 @@
     <ClInclude Include="Debugger\Reverse\InputJournal.h" />
     <ClInclude Include="Debugger\Reverse\IReverseStopTest.h" />
     <ClInclude Include="Debugger\TraceController.h" />
+    <ClInclude Include="Debugger\TraceDisassemblyMachine.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
     <ClInclude Include="Debugger\TraceRecordContext.h" />

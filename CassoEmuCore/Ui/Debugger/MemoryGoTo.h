@@ -25,6 +25,10 @@ public:
     static bool  TryResolveGoTo          (const std::string & text, const IDebugExpressionContext & context, const GoToPeek & peek, Word & address, std::string & error);
     static bool  TryResolveMemoryAddress (DebugSession & session, const std::string & text, Word & address, std::string & error);
 
+    //  The same after an optional memory space, such as BANK2:3000; the space
+    //  is empty for the current view.
+    static bool  TryResolveSpaceAddress  (DebugSession & session, const std::string & text, std::string & space, Word & address, std::string & error);
+
 private:
     struct GoToOperand
     {
@@ -37,5 +41,7 @@ private:
     static GoToOperand  SplitGoToOperand   (const std::string & text);
     static size_t       FindClosingParen   (const std::string & text);
     static bool         IsWrittenAbsolute  (const std::string & core);
+    static bool         TryTakeSpace       (DebugSession & session, std::string & text, std::string & space, std::string & error);
+    static bool         IsInSpace          (DebugSession & session, const std::string & space, Word address, std::string & error);
     static bool         TryReadGoToPointer (const GoToOperand & operand, Word value, Word index, bool isZeroPage, const GoToPeek & peek, Word & address, std::string & error);
 };

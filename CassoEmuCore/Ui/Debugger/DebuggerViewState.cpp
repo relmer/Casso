@@ -234,6 +234,7 @@ DebuggerViewSnapshot DebuggerViewState::BuildCaptured (DebugSession & session, b
 
     snapshot.instructionSet   = session.GetTarget().GetInstructionSet();
     snapshot.instructionTable = session.GetTarget().GetInstructionTable();
+    snapshot.hasBanks         = HasBanks (session);
 
     snapshot.searchHits    = session.GetSearchResults();
     snapshot.searchSerial  = session.GetSearchSerial();
@@ -335,7 +336,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
                            :                               std::string ("--");
 
         snapshot.watches.push_back ({ entry.id, entry.address, value, entry.enabled, entry.basicName, entry.expression,
-                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows });
+                                      entry.isValueEditable, entry.error, entry.isRegister, entry.cRows, entry.space });
     }
 
     for (const WatchEntry & entry : pointers.entries)
@@ -360,6 +361,7 @@ void DebuggerViewState::BuildWatches (DebugSession & session, DebuggerViewSnapsh
     for (const WatchEntry & entry : bookmarks.entries)
     {
         snapshot.bookmarks.push_back ({ entry.id, entry.address, std::string(), entry.enabled });
+        snapshot.bookmarks.back().space = entry.space;
     }
 }
 
@@ -513,6 +515,30 @@ void DebuggerViewState::BuildLive (DebugSession & session, DebuggerViewSnapshot 
 {
     m_panels.BuildPanels   (session, snapshot);
     m_heatMap.BuildHeatMap (session, snapshot, isPaused);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DebuggerViewState::HasBanks
+//
+//  Whether the machine lists a bank among its memory spaces: the Apple ///
+//  does, and the //e's AUX and the Language Card's spaces are not banks.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool DebuggerViewState::HasBanks (DebugSession & session)
+{
+    std::vector<DebugMemorySpace>  spaces;
+
+
+
+    session.GetTarget().GetMemorySpaces (spaces);
+
+    return std::ranges::any_of (spaces, [] (const DebugMemorySpace & space) { return space.word.starts_with (DebugAddress::kBankWord); });
 }
 
 

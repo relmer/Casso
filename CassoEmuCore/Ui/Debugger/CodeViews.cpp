@@ -5,6 +5,7 @@
 #include "Ui/Debugger/DebuggerCommandLines.h"
 #include "Ui/Debugger/InstructionLookup.h"
 
+#include "Debugger/DebugAddress.h"
 #include "Debugger/DebugSession.h"
 #include "Debugger/Handlers/DataDirectiveHandlers.h"
 #include "Disassembler.h"
@@ -698,9 +699,10 @@ void CodeViews::RefreshLineList (DebugSession & session, bool isPaused, const Ca
     }
 
     mix (std::hash<std::bitset<DebugMemoryImage::kBytes>> {} (image->fetched));
-    inputs.starts = GetKnownStarts (calls, pc, *image);
-    inputs.labels = GetCodeLabels (session);
-    inputs.pc     = pc;
+    inputs.starts  = GetKnownStarts (calls, pc, *image);
+    inputs.labels  = GetCodeLabels (session);
+    inputs.pc      = pc;
+    inputs.machine = session.GetTarget().GetDisassemblyMachine (false, session.GetSeparator());
 
     //  An address a view was sent to starts a line, so it has its row even
     //  inside an instruction decoded from the bytes before it.

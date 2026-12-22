@@ -161,6 +161,7 @@ private:
     static void  AddSessionStops  (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  AddSoftRegisters (DebugSession & session, DebuggerViewSnapshot & snapshot);
     static void  BuildSymbolBytes (DebugSession & session, DebuggerViewSnapshot & snapshot);
+    static bool  HasBanks         (DebugSession & session);
 
     CodeViews             m_codeViews;
     MemoryWindowViews     m_memoryWindows;

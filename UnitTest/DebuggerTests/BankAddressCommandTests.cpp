@@ -4,6 +4,7 @@
 #include "Debugger/Handlers/MemoryHandlers.h"
 #include "Debugger/Handlers/MonitorHandlers.h"
 #include "HandlerTestRig.h"
+#include "TestHelpers.h"
 #include "Core/TextEncoding.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
@@ -136,6 +137,48 @@ namespace DebuggerTests
             Assert::IsTrue   (rig.target.spaceSelections.back().empty(), L"and the current view after");
         }
 
+
+        TEST_METHOD (Monitor_ListsTheResolvedAccessWithASlash)
+        {
+            TestCpu                      cpu;
+            HandlerRig<MonitorHandlers>  rig;
+            Reply                        reply;
+
+
+
+            cpu.InitForTest();
+            rig.target.instructionSet = cpu.GetInstructionSet();
+
+            reply = rig.session.ExecuteLine ("300L", CommandMode::Monitor);
+            Assert::AreEqual ((int) CommandStatus::Ok, (int) reply.status);
+            Assert::IsFalse  (rig.target.disassemblySeparators.empty(), L"GetDisassemblyMachine was not called");
+            Assert::AreEqual (DebugAddress::kSlash, rig.target.disassemblySeparators.back());
+        }
+
+
+        TEST_METHOD (Separator_IsTheModes)
+        {
+            static constexpr std::pair<const char *, char>  kModes[] =
+            {
+                { "MODE CASSO",     DebugAddress::kColon },
+                { "MODE WINDBG",    DebugAddress::kColon },
+                { "MODE MONITOR",   DebugAddress::kSlash },
+                { "MODE GSSQUARED", DebugAddress::kSlash },
+            };
+
+
+
+            for (const auto & [line, separator] : kModes)
+            {
+                BreakRig      rig;
+                std::wstring  where = TextEncoding::NarrowToWide (line);
+
+
+
+                rig.RunOk (line);
+                Assert::AreEqual (separator, rig.session.GetSeparator(), where.c_str());
+            }
+        }
 
         TEST_METHOD (SavedScript_KeepsTheBank)
         {

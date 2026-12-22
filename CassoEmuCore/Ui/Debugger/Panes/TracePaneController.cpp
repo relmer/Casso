@@ -257,6 +257,7 @@ void TracePaneController::Apply (const DebuggerViewSnapshot & snapshot)
         m_model->SetStopIcon    (m_look.GetBreakpointIcon (true));
     }
 
+    m_model->SetHasBanks (snapshot.hasBanks);
     m_model->Apply      (snapshot.trace);
 
     //  The PC's row has the dot of an enabled breakpoint at the PC, however
