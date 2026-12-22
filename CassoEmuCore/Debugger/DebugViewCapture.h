@@ -37,6 +37,9 @@ struct DebugViewCapture
     std::vector<SoftSwitch>                          softSwitches;
     DebugMemoryImage                                 memory;
 
+    //  What each page's first address resolved to.
+    std::array<DebugAddress, DebugMemoryImage::kPages>  pageSpaces;
+
     std::optional<DebugDiskState>  diskState;     // absent with no Disk II controller
 
     bool                      isTraceOn      = false;

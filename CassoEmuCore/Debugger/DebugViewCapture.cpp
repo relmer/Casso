@@ -46,6 +46,11 @@ void DebugViewCapture::Take (
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);
 
+    for (size_t page = 0; page < DebugMemoryImage::kPages; page++)
+    {
+        out.pageSpaces[page] = target.ResolveCurrentView ((Word) (page * DebugMemoryImage::kPageBytes));
+    }
+
     out.isTraceOn  = target.IsTraceOn();
     out.traceSize  = target.GetTraceSize();
     out.traceFirst = (std::min) (traceFirst, out.traceSize);

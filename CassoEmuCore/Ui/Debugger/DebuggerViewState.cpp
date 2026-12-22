@@ -802,7 +802,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         return;
     }
 
-    if (!atPc.empty())
+    if (!atPc.empty() && session.GetFiles().IsInDebugFileBank (snapshot.pc))
     {
         state.fileId     = atPc.front().file;
         state.line       = atPc.front().line;
@@ -879,7 +879,7 @@ void DebuggerViewState::BuildSource (DebugSession & session, DebuggerViewSnapsho
         {
             const std::vector<SourcePosition> & at = table.GetPositionsAt (row.address);
 
-            if (!at.empty())
+            if (!at.empty() && session.GetFiles().IsInDebugFileBank (row.address))
             {
                 row.sourceFileId = at.front().file;
                 row.sourceLine   = at.front().line;

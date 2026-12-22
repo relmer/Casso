@@ -39,6 +39,7 @@ public:
     bool                TryPatch          (Word, Byte) override { return false; }
     void                TakeMemoryImage   (DebugMemoryImage & image) const override { image = m_capture->memory; }
     MemoryRegion        GetRegion         (Word address) const override;
+    DebugAddress        ResolveCurrentView (Word address) const override;
     Byte                ReadIo            (Word) override { return 0; }
     void                WriteIo           (Word, Byte) override {}
     void                GetSoftSwitches   (std::vector<SoftSwitch> & switches) const override { switches = m_capture->softSwitches; }

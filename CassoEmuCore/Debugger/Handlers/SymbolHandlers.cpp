@@ -567,7 +567,7 @@ void SymbolHandlers::LoadDebugFile (DebugSession & session, SymbolTableId table,
     session.GetFiles().SetDebugFileTable (table);
     session.GetFiles().SetDebugFileBank  (bank);
 
-    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error);
+    hr = session.GetSymbols().LoadFrom (table, content, offset, loaded, error, bank);
 
     if (FAILED (hr))
     {

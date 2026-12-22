@@ -55,6 +55,7 @@ DebugSession::DebugSession (IDebugTarget & target, IDebugNotificationSink & sink
     m_parts->diskMonitor.SetNotice           ([this] (const std::string & line) { m_sink.OnDiskNotice (line); });
     m_parts->watchpoints.SetVectorWriteSink  ([this] { ResolveDiskCalls(); });
     m_parts->callRecords.SetSoftStackLocator ([this] { return m_parts->files.GetSoftStackAddress(); });
+    m_parts->symbols.SetViewResolver         ([this] (Word address) { return m_target.ResolveCurrentView (address); });
     RefreshHookFilter();
     LoadRomSymbols();
 }
@@ -1568,6 +1569,11 @@ void DebugSession::FillRunRequest (
     request.budget     = command.budget.has_value() ? command.budget : m_budget;
     request.lineTable  = isStep ? m_parts->files.GetSteppingLineTable() : nullptr;
     request.stepFilter = (isStep && !m_parts->stepFilter.IsEmpty()) ? &m_parts->stepFilter : nullptr;
+
+    if (request.lineTable != nullptr && !m_parts->files.GetDebugFileBank().IsCurrentView())
+    {
+        request.isInLineBank = [this] (Word pc) { return m_parts->files.IsInDebugFileBank (pc); };
+    }
 
     m_runNotice.clear();
 

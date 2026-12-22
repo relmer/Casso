@@ -798,7 +798,7 @@ void DebugProgramFiles::TakeView (DebugSessionView & out) const
     if (out.files == nullptr || out.filesRevision != m_filesRevision)
     {
         out.files         = std::make_shared<const DebugSessionFiles> (DebugSessionFiles { m_debugFile, m_debugFilePath, m_debugFileKey,
-                                                                                           m_debugFileTable, m_lineTable, m_debugFileData, m_sourceTexts });
+                                                                                           m_debugFileTable, m_debugFileBank, m_lineTable, m_debugFileData, m_sourceTexts });
         out.filesRevision = m_filesRevision;
     }
 }
@@ -827,6 +827,7 @@ void DebugProgramFiles::InstallView (const DebugSessionView & view)
         m_debugFilePath  = view.files->path;
         m_debugFileKey   = view.files->key;
         m_debugFileTable = view.files->table;
+        m_debugFileBank  = view.files->bank;
         m_lineTable      = view.files->lineTable;
         m_debugFileData  = view.files->data;
         m_sourceTexts    = view.files->sourceTexts;

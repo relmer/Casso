@@ -111,6 +111,28 @@ MemoryRegion CapturedDebugTarget::GetRegion (Word address) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CapturedDebugTarget::ResolveCurrentView
+//
+//  The space the address's page was in when the capture was taken.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebugAddress CapturedDebugTarget::ResolveCurrentView (Word address) const
+{
+    const DebugAddress  & first  = m_capture->pageSpaces[address / DebugMemoryImage::kPageBytes];
+    Word                  offset = (Word) (address % DebugMemoryImage::kPageBytes);
+
+
+
+    return first.IsCurrentView() ? DebugAddress (address) : DebugAddress::MakeInSpace (first, (Word) (first.GetAddress() + offset));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  CapturedDebugTarget::TryGetLastBranch
 //
 ////////////////////////////////////////////////////////////////////////////////

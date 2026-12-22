@@ -641,7 +641,7 @@ std::optional<std::pair<int, int>> RunStopHook::GetStepLine (Word pc) const
 //
 //  The position at an address that a source step compares: the innermost for
 //  a step into or out, the outermost for a step over. Null where no line
-//  produced the address.
+//  produced the address, and where the line table's bank isn't mapped.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -665,7 +665,7 @@ const SourcePosition * RunStopHook::GetStepPosition (const RunRequest & request,
 
     positions = &request.lineTable->GetPositionsAt (pc);
 
-    if (positions->empty())
+    if (positions->empty() || (request.isInLineBank && !request.isInLineBank (pc)))
     {
         return nullptr;
     }
