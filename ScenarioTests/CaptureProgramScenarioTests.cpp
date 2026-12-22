@@ -769,9 +769,11 @@ public:
 
     //  Two arcs at one position and two a half track above, written over the
     //  link in one pass: each is on the emulated disk at its position, as far
-    //  around the turn from the first as the pass has it, and the turn
-    //  between a position's arcs is what it was before. The arm is where the
-    //  program has it after, so the next track written is at its position.
+    //  around the turn from the first as the pass has it. The turn between the
+    //  lower position's arcs is what it was before, except beside an arc of
+    //  the upper one. That stretch is blank, because a write erases the edge
+    //  of the data a half track away. The arm is where the program has it
+    //  after, so the next track written is at its position.
     TEST_METHOD (ArcsAHalfTrackApart_AreWrittenInOnePass_OverTheLink)
     {
         static constexpr size_t  kArcBytes  = 800;
@@ -795,6 +797,7 @@ public:
         std::vector<ptrdiff_t>             found;
         size_t                             turn    = 0;
         size_t                             written = 0;
+        size_t                             uncut   = 0;
         uint32_t                           seed    = 7;
 
 
@@ -863,22 +866,30 @@ public:
         }
 
         //  The lower position is written only at its arcs, and the sync bytes
-        //  around each.
+        //  around each. Beside an upper arc and its sync bytes, its cells are
+        //  erased.
         for (size_t cell = 0; cell < turn; cell++)
         {
-            bool  inArc = false;
+            bool  inArc     = false;
+            bool  isBeside  = false;
+            bool  isTrimmed = false;
 
             for (size_t i = 0; i < pass.arcs.size(); i++)
             {
-                size_t  past = (cell + turn + kMargin - (size_t) found[i] % turn) % turn;
+                size_t  past     = (cell + turn + kMargin - (size_t) found[i] % turn) % turn;
+                bool    isInSpan = past < pass.arcs[i].cells + 2 * kMargin;
 
-                inArc = inArc || (pass.arcs[i].position == kLow && past < pass.arcs[i].cells + 2 * kMargin);
+                inArc     = inArc     || (pass.arcs[i].position == kLow  && isInSpan);
+                isBeside  = isBeside  || (pass.arcs[i].position == kHigh && isInSpan && after[0][cell] == 0);
+                isTrimmed = isTrimmed || (pass.arcs[i].position == kHigh && past >= kMargin && past < pass.arcs[i].cells + kMargin);
             }
 
-            written += (!inArc && after[0][cell] != before[0][cell]) ? 1 : 0;
+            written += (!inArc && !isBeside && after[0][cell] != before[0][cell]) ? 1 : 0;
+            uncut   += (isTrimmed && after[0][cell] != 0) ? 1 : 0;
         }
 
         Assert::AreEqual ((size_t) 0, written, L"Cells written at the lower position outside its arcs");
+        Assert::AreEqual ((size_t) 0, uncut,   L"Cells not erased at the lower position beside an upper arc");
 
         //  The next track is written at its position.
         plan.arcs[0].stream.ToBits (bits);

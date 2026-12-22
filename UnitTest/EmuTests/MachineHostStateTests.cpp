@@ -15,7 +15,9 @@
 #include "Machines/Apple2/Common/Disk2AudioSource.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
 #include "Machines/Apple2/Common/NibbleFormat.h"
+#include "Core/StateHash.h"
 #include "Core/TextEncoding.h"
+#include "Shell/MachineRomIdentity.h"
 
 using namespace Microsoft::VisualStudio::CppUnitTestFramework;
 
@@ -487,6 +489,72 @@ public:
         Assert::IsTrue (patched, L"the slot 6 ROM must take a patch");
 
         Assert::AreNotEqual<uint64_t> (second, machine.GetRomIdentity(), L"and so does a patched slot ROM");
+    }
+
+
+    //  A slot page as MachineBuilder installs firmware in it.
+    static std::vector<Byte> MakeFirmwarePage (const std::vector<Byte> & firmware)
+    {
+        constexpr size_t   kPageSize = 0x100;
+        constexpr Byte     kFill     = 0xFF;
+        std::vector<Byte>  page      = firmware;
+
+
+
+        page.resize (kPageSize, kFill);
+
+        return page;
+    }
+
+
+    //  A state saved before an update to Casso's firmware for a card loads
+    //  after it: two revisions with one ID have the same identity. A page
+    //  that is neither, as after a debugger patch, has another.
+    TEST_METHOD (ARevisionOfCassosFirmware_HasTheSameRomIdentity)
+    {
+        constexpr uint32_t                         kId      = 0x12345678;
+        std::vector<Byte>                          oldPage  = MakeFirmwarePage ({ 0x4C, 0x0D, 0xC1 });
+        std::vector<Byte>                          newPage  = MakeFirmwarePage ({ 0x18, 0x90, 0x0A, 0x60 });
+        std::vector<MachineRomIdentity::Firmware>  oldBuild = { { kId, { 0x4C, 0x0D, 0xC1 } } };
+        std::vector<MachineRomIdentity::Firmware>  newBuild = { { kId, { 0x18, 0x90, 0x0A, 0x60 } } };
+        uint64_t                                   before   = 0;
+        uint64_t                                   after    = 0;
+
+
+
+        before = MachineRomIdentity::HashImage (StateHash::kSeed, oldPage.data(), oldPage.size(), oldBuild);
+        after  = MachineRomIdentity::HashImage (StateHash::kSeed, newPage.data(), newPage.size(), newBuild);
+        Assert::AreEqual<uint64_t> (before, after, L"the page before the update and after it");
+
+        newPage.back() = 0;
+        after          = MachineRomIdentity::HashImage (StateHash::kSeed, newPage.data(), newPage.size(), newBuild);
+        Assert::AreNotEqual<uint64_t> (before, after, L"a patched page");
+    }
+
+
+    //  A machine's page for each card is found in the list, by its ID and not
+    //  its bytes, and no two IDs are the same.
+    TEST_METHOD (EachOfCassosFirmwares_IsHashedAsItsId)
+    {
+        std::vector<MachineRomIdentity::Firmware>  firmwares = MachineRomIdentity::GetFirmwares();
+        std::set<uint64_t>                         hashes;
+
+
+
+        Assert::IsFalse (firmwares.empty());
+
+        for (const MachineRomIdentity::Firmware & firmware : firmwares)
+        {
+            std::vector<Byte>  page = MakeFirmwarePage (firmware.bytes);
+            uint64_t           hash = MachineRomIdentity::HashImage (StateHash::kSeed, page.data(), page.size(), firmwares);
+
+
+
+            Assert::AreEqual<uint64_t> (StateHash::Hash (reinterpret_cast<const Byte *> (&firmware.id), sizeof (firmware.id)), hash);
+            hashes.insert (hash);
+        }
+
+        Assert::AreEqual (firmwares.size(), hashes.size(), L"each has a separate ID");
     }
 
 
