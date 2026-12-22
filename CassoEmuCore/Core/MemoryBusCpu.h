@@ -82,6 +82,10 @@ public:
     static constexpr size_t    kStateRamSize = 0xC000;
 
 private:
+    //  The accesses while an access sink is set.
+    Byte          ReadReported  (Word address);
+    void          WriteReported (Word address, Byte value);
+
     MemoryBus   & m_memoryBus;
     RamPages      m_pages;                  // marks memory[]'s written pages; see RamPages
     IWatchSink  * m_accessSink = nullptr;

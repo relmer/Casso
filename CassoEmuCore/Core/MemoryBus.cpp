@@ -119,52 +119,59 @@ Byte MemoryBus::ReadByte (Word address)
     // registered I/O device owns. This is the hottest read in the emulator,
     // so the mapped case stays one branch deep.
     //
-    // The device dispatch is written out here rather than calling
-    // ReadFromDevice, which holds the same code for ReadWatchedPage. Every ROM
-    // fetch comes this way, and the call cost about 5% of emulation speed in
-    // Release x64 (50M //e cycles: 288 ms with the call, 275 ms inline, 271 ms
-    // before the watch mask existed).
-    Byte *          page   = m_readPage[address >> 8];
-    MemoryDevice *  device = nullptr;
-    Byte            value  = 0;
+    // The rest is in one of two functions, by the one test a machine with
+    // nothing watched and no I/O listener makes. Both are tail calls, so the
+    // mapped case has no stack frame.
+    Byte * page = m_readPage[address >> 8];
 
 
 
     if (page != nullptr)
     {
-        value = page[address & 0xFF];
+        return page[address & 0xFF];
     }
-    else if (m_pathWatched[address >> 8])
+
+    return m_isReporting ? ReadReported (address) : ReadUnreported (address);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadUnreported
+//
+//  A read of an address with no mapped page, while nothing is watched and no
+//  I/O listener is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MemoryBus::ReadUnreported (Word address)
+{
+    MemoryDevice *  device = nullptr;
+    Byte            value  = 0;
+
+
+
+    m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
+
+    if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
     {
-        value = ReadWatchedPage (address);
+        m_floatingBusValue = value;
+        return value;
     }
-    else
+
+    device = FindDevice (address);
+
+    if (device != nullptr)
     {
-        m_ioAccesses += (address >> 8) == s_kIoPage ? 1 : 0;
-
-        if (m_ioObserver != nullptr && (address >> 8) == s_kIoPage && m_ioObserver->OnIoAccess (address, false, 0, value))
-        {
-            m_floatingBusValue = value;
-        }
-        else
-        {
-            device = FindDevice (address);
-
-            if (device != nullptr)
-            {
-                value              = device->Read (address);
-                m_floatingBusValue = value;
-
-                if (IsIoReported (address, false))
-                {
-                    ReportIoAccess (address, value, false);
-                }
-            }
-            else if (address >= 0xC000 && address <= 0xCFFF)
-            {
-                value = ReadFloatingBus();
-            }
-        }
+        value              = device->Read (address);
+        m_floatingBusValue = value;
+    }
+    else if (address >= kIoFirst && address <= kIoLast)
+    {
+        value = ReadFloatingBus();
     }
 
     return value;
@@ -178,11 +185,13 @@ Byte MemoryBus::ReadByte (Word address)
 //
 //  ReadFromDevice
 //
-//  The device-dispatch half of ReadByte, for an address with no mapped page.
+//  A read of an address with no mapped page, with the report to the I/O
+//  listeners. Forced inline: with history on, every access a device decodes
+//  comes this way.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-Byte MemoryBus::ReadFromDevice (Word address)
+__forceinline Byte MemoryBus::ReadFromDevice (Word address)
 {
     MemoryDevice *  device = nullptr;
     Byte            value  = 0;
@@ -217,6 +226,24 @@ Byte MemoryBus::ReadFromDevice (Word address)
     }
 
     return value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ReadReported
+//
+//  A read of an address with no published page, while a page is watched or
+//  an I/O listener is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) Byte MemoryBus::ReadReported (Word address)
+{
+    return m_pathWatched[address >> 8] ? ReadWatchedPage (address) : ReadFromDevice (address);
 }
 
 
@@ -321,10 +348,6 @@ Byte MemoryBus::ReadWatchedPage (Word address)
 
 void MemoryBus::WriteByte (Word address, Byte value)
 {
-    MemoryDevice * device = nullptr;
-
-
-
     // Fast path: page table lookup for $0000-$BFFF
     if (address < 0xC000)
     {
@@ -365,31 +388,108 @@ void MemoryBus::WriteByte (Word address, Byte value)
 
     m_ioAccesses += (address >= s_kIoStart && address < s_kIoEnd) ? 1 : 0;
 
-    if (m_pathWatched[address >> 8])
+    if (m_isReporting)
     {
-        WriteWatchedPage (address, value);
-        return;
+        WriteReported (address, value);
     }
-
-    if (IsIoObserved (address, value))
+    else
     {
-        m_floatingBusValue = value;
-        return;
+        WriteUnreported (address, value);
     }
+}
 
-    device = FindDevice (address);
 
-    if (device != nullptr)
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteUnreported
+//
+//  A write to an address with no mapped page, while nothing is watched and no
+//  I/O listener is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void MemoryBus::WriteUnreported (Word address, Byte value)
+{
+    MemoryDevice * device = nullptr;
+
+
+
+    if (!IsIoObserved (address, value))
     {
-        device->Write (address, value);
+        device = FindDevice (address);
 
-        if (IsIoReported (address, true))
+        if (device != nullptr)
         {
-            ReportIoAccess (address, value, true);
+            device->Write (address, value);
         }
     }
 
     m_floatingBusValue = value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteToDevice
+//
+//  A write to an address with no mapped page, with the report to the I/O
+//  listeners.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__forceinline void MemoryBus::WriteToDevice (Word address, Byte value)
+{
+    MemoryDevice * device = nullptr;
+
+
+
+    if (!IsIoObserved (address, value))
+    {
+        device = FindDevice (address);
+
+        if (device != nullptr)
+        {
+            device->Write (address, value);
+
+            if (IsIoReported (address, true))
+            {
+                ReportIoAccess (address, value, true);
+            }
+        }
+    }
+
+    m_floatingBusValue = value;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  WriteReported
+//
+//  A write to an address with no published page, while a page is watched or
+//  an I/O listener is set.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+__declspec (noinline) void MemoryBus::WriteReported (Word address, Byte value)
+{
+    if (m_pathWatched[address >> 8])
+    {
+        WriteWatchedPage (address, value);
+    }
+    else
+    {
+        WriteToDevice (address, value);
+    }
 }
 
 
@@ -480,7 +580,6 @@ void MemoryBus::StoreToPage (Byte * page, Word address, Byte value)
 void MemoryBus::WriteWatchedPage (Word address, Byte value)
 {
     Byte *               page     = m_shadowWritePage[address >> 8];
-    MemoryDevice *       device   = nullptr;
     std::optional<Byte>  previous;
 
 
@@ -490,25 +589,9 @@ void MemoryBus::WriteWatchedPage (Word address, Byte value)
         previous = page[address & 0xFF];
         StoreToPage (page, address, value);
     }
-    else if (IsIoObserved (address, value))
-    {
-        m_floatingBusValue = value;
-    }
     else
     {
-        device = FindDevice (address);
-
-        if (device != nullptr)
-        {
-            device->Write (address, value);
-
-            if (IsIoReported (address, true))
-            {
-                ReportIoAccess (address, value, true);
-            }
-        }
-
-        m_floatingBusValue = value;
+        WriteToDevice (address, value);
     }
 
     ReportAccess (address, value, BusAccess::Write, previous);
@@ -598,6 +681,8 @@ void MemoryBus::SetIoAccessSink (ObserverSlot slot, IIoAccessSink * sink, const 
         m_ioWanted.reads  |= each.reads;
         m_ioWanted.writes |= each.writes;
     }
+
+    UpdateReporting();
 }
 
 
@@ -1077,9 +1162,12 @@ void MemoryBus::PublishPage (int pageIndex)
 
 
 
+    m_watchedPageCount      += (watched ? 1 : 0) - (m_pathWatched[pageIndex] ? 1 : 0);
     m_pathWatched[pageIndex] = watched;
     m_readPage[pageIndex]    = watched ? nullptr : m_shadowReadPage[pageIndex];
     m_writePage[pageIndex]   = watched ? nullptr : m_shadowWritePage[pageIndex];
+
+    UpdateReporting();
 }
 
 
@@ -1088,13 +1176,15 @@ void MemoryBus::PublishPage (int pageIndex)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
-//  GetWatchedPageCount
+//  UpdateReporting
+//
+//  Called wherever the watched pages or the I/O listeners change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-int MemoryBus::GetWatchedPageCount() const
+void MemoryBus::UpdateReporting()
 {
-    return (int) std::count (std::begin (m_pathWatched), std::end (m_pathWatched), true);
+    m_isReporting = m_watchedPageCount > 0 || m_ioSinks.IsAny();
 }
 
 

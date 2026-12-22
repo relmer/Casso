@@ -209,7 +209,7 @@ public:
     // device at $C000-$CFFF decodes at an address its filter includes,
     // after the device acts on it.
     void  SetIoAccessSink     (ObserverSlot slot, IIoAccessSink * sink, const IoAccessFilter & filter);
-    int   GetWatchedPageCount () const;
+    int   GetWatchedPageCount () const { return m_watchedPageCount; }
 
     // The access heat map: while on, every page takes the watched path, so the
     // CPU reaches the bus, and can report, for every read; off publishes the
@@ -259,12 +259,18 @@ public:
 private:
     MemoryDevice * FindDevice (Word address) const;
 
+    Byte ReadUnreported   (Word address);
+    Byte ReadReported     (Word address);
     Byte ReadFromDevice   (Word address);
     Byte ReadWatchedPage  (Word address);
+    void WriteUnreported  (Word address, Byte value);
+    void WriteReported    (Word address, Byte value);
+    void WriteToDevice    (Word address, Byte value);
     void WriteWatchedPage (Word address, Byte value);
     void StoreToPage      (Byte * page, Word address, Byte value);
     bool IsIoObserved     (Word address, Byte value);
     void PublishPage      (int pageIndex);
+    void UpdateReporting  ();
     void ReportAccess     (Word address, Byte value, BusAccess access, std::optional<Byte> previous);
     void ReportIoAccess   (Word address, Byte value, bool isWrite);
 
@@ -336,6 +342,11 @@ private:
     IWatchSink *            m_traceSink              = nullptr;
     bool                    m_allPagesWatched        = false;
     bool                    m_traceAllPages          = false;
+    int                     m_watchedPageCount       = 0;     // the true entries of m_pathWatched
+
+    // Whether any page is watched or any I/O listener is set: the one test an
+    // access with no published page makes for both.
+    bool                    m_isReporting            = false;
 
     // The I/O listeners, their filters by slot, and the filters' union, which
     // the access paths test. The filters by slot are on the heap: a kilobyte
