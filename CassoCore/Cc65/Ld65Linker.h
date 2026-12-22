@@ -47,6 +47,7 @@ private:
     void  CheckAddressSizes   ();
     void  ReportDuplicates    ();
     void  ReportUnresolved    ();
+    void  CheckExportValues   (Ld65Evaluator & evaluator);
     bool  HasOutput           () const;
     void  WriteTexts          (Ld65Evaluator & evaluator, Ld65LinkOutput & output);
     bool  IsOnlyTooLarge      ();

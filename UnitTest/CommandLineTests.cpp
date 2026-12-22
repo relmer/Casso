@@ -364,7 +364,7 @@ namespace CommandLineTests
         {
             std::string  page = CommandLineHelp::BuildGeneralHelp ("banner\n", '-');
 
-            for (const char * mode : { "as65", "merlin", "run", "disk", "debug" })
+            for (const char * mode : { "as65", "merlin", "ca65", "ld65", "cl65", "run", "disk", "debug" })
             {
                 Assert::IsTrue (page.find (std::string ("CassoCli ") + mode) != std::string::npos,
                                 Widen (std::string ("mode missing from the general page: ") + mode).c_str());
@@ -372,6 +372,9 @@ namespace CommandLineTests
 
             Assert::IsTrue (page.find ("as65 --help")   != std::string::npos, L"route to the assembler's page");
             Assert::IsTrue (page.find ("merlin --help") != std::string::npos, L"route to Merlin's page");
+            Assert::IsTrue (page.find ("ca65 --help")   != std::string::npos, L"route to ca65's page");
+            Assert::IsTrue (page.find ("ld65 --help")   != std::string::npos, L"route to ld65's page");
+            Assert::IsTrue (page.find ("cl65 --help")   != std::string::npos, L"route to cl65's page");
             Assert::IsTrue (page.find ("run --help")    != std::string::npos, L"route to the run page");
             Assert::IsTrue (page.find ("disk --help")   != std::string::npos, L"route to the disk page");
             Assert::IsTrue (page.find ("debug --help")  != std::string::npos, L"route to the debug page");
@@ -813,7 +816,7 @@ namespace CommandLineTests
         {
             const char    kBanner[]   = "CassoCli - 6502 Assembler and Emulator  v0.0.0\n"
                                         "Copyright (c) 2025-2026 by Robert Elmer\n";
-            const size_t  kScreenful  = 34;
+            const size_t  kScreenful  = 37;
             const char    kPrefixes[] = { '-', '/' };
 
             for (char prefix : kPrefixes)

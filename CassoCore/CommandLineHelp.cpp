@@ -137,7 +137,7 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
 
     if (mode == CommandLineOptions::Subcommand::Run)
     {
-        line = "  CassoCli run <binary | source> [options]   Load or assemble, then execute";
+        line = "  CassoCli run <binary | source> [options]      Load or assemble, then execute";
     }
     else if (mode == CommandLineOptions::Subcommand::Disk)
     {
@@ -157,19 +157,19 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
     }
     else if (mode == CommandLineOptions::Subcommand::Merlin)
     {
-        line = "  CassoCli merlin <source> [options]         Assemble Merlin source";
+        line = "  CassoCli merlin <source> [options]            Assemble Merlin source";
     }
     else if (mode == CommandLineOptions::Subcommand::Ca65)
     {
-        line = "  CassoCli ca65 <source> [options]           Assemble ca65 source";
+        line = "  CassoCli ca65 <source> [options]              Assemble ca65 source to an object file";
     }
     else if (mode == CommandLineOptions::Subcommand::Ld65)
     {
-        line = "  CassoCli ld65 <files> [options]            Link cc65 object files and libraries";
+        line = "  CassoCli ld65 <files> [options]               Link cc65 object files and libraries";
     }
     else if (mode == CommandLineOptions::Subcommand::Cl65)
     {
-        line = "  CassoCli cl65 <files> [options]            Assemble ca65 source and link it";
+        line = "  CassoCli cl65 <files> [options]               Assemble ca65 source and link it";
     }
     else
     {
@@ -177,7 +177,7 @@ std::string CommandLineHelp::GetUsageLine (CommandLineOptions::Subcommand mode)
         //  that it has to be. A bare source file was the invocation once,
         //  which is what made the dialect the tool's guess rather than the
         //  caller's statement.
-        line = "  CassoCli as65 <source> [options]           Assemble AS65 source";
+        line = "  CassoCli as65 <source> [options]              Assemble AS65 source";
     }
 
     return line;
@@ -276,6 +276,9 @@ std::string CommandLineHelp::BuildGeneralHelp (const std::string & banner, char 
     {
         { "as65 "   + lp + "help", "AS65 options, output formats and listings" },
         { "merlin " + lp + "help", "Merlin options, and where the supported subset ends" },
+        { "ca65 "   + lp + "help", "ca65 options and listings" },
+        { "ld65 "   + lp + "help", "ld65 options, libraries and linker configurations" },
+        { "cl65 "   + lp + "help", "cl65 options, and the default target" },
         { "run "    + lp + "help", "Run options: load address, entry point, limits" },
         { "disk "   + lp + "help", "Disk commands, their options, and a worked example" },
         { "debug "  + lp + "help", "Debug options: the machine, its disks, the script, the budget" },

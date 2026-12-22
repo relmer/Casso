@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-21
 
-**Status**: Draft
+**Status**: Implemented except T049 and T050, which wait for the `disasm` command
 
 **Input**: User description: "Expand the ca65 branch to add ld65 support, so `ca65` works the way people expect. Object files in cc65's format, cc65 libraries, a `cl65` one-step build, and cc65 tools only. Build on 035-debugger."
 

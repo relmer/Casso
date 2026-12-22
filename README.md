@@ -47,6 +47,8 @@ for either reads as noise on the other. Here it is in three of the built-in them
 `CassoCli` accelerates the retro development loop, with no need for third-party tools:
 
 - **Assembler** — from-scratch, AS65-compatible, and assembles Merlin and ca65
+- **Linker** — links cc65 object files and libraries, or builds from ca65 source
+  in one step
 - **Disk management** — create, initialize, catalog, read and write files,
   logical or physical sectors, and ProDOS blocks, across `.woz`, `.dsk`, `.do`,
   `.po`, `.nib` and `.nb2`
@@ -802,8 +804,10 @@ Pro 2.23 distribution disk. A dialect is a directive table and a line model behi
 one profile seam, sharing the two-pass engine, expression evaluator and opcode
 tables.
 
-**ca65** source assembles too, from one file with its includes, to the same bytes
-that `ca65` and `ld65` write. There is no linker yet.
+**ca65** source assembles to object files in cc65's format, and `CassoCli ld65`
+links them with cc65 libraries and linker configurations. `CassoCli cl65` does
+both in one step. The commands and options match cc65's, and the two sets of
+tools can be mixed in one build. C source needs the compiler in cc65.
 
 Beyond assembling, a `run` subcommand loads and executes a binary or source, and a
 `disk` subcommand closes the build loop: `create`, `init`, `list`, `get`, `put`,
@@ -946,8 +950,13 @@ CassoCli as65 input.a65c -x -ooutput.bin
 # Merlin source
 CassoCli merlin SOURCE.S
 
-# ca65 source
-CassoCli ca65 prog.s
+# ca65 source, to a program in one step
+CassoCli cl65 prog.s -o prog.bin
+
+# ca65 source, to object files and then a program
+CassoCli ca65 main.s
+CassoCli ca65 print.s
+CassoCli ld65 main.o print.o -C apple2-asm.cfg -o prog.bin
 
 # Assemble and run in one step
 CassoCli run input.a65 --as65
@@ -970,7 +979,7 @@ Casso.sln
 ├── CassoEmuCore/  Static library — Apple II devices, video modes, audio generator + drive-audio mixer
 ├── Dxui/          Static library — reusable Direct2D/DirectWrite UI framework (host window, panels, layouts, widgets, menu bar, popup host, dialogs)
 ├── Casso/         Win32 application — Apple II platform emulator (D3D11, WASAPI, Disk II audio)
-├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) with `run` and `disk` subcommands
+├── CassoCli/      Console application — assembler CLI (`as65`, `merlin`, `ca65`) and linker (`ld65`, `cl65`) with `run` and `disk` subcommands
 ├── UnitTest/      Test DLL — Microsoft Native CppUnitTest (6600+ tests)
 └── ScenarioTests/ Test DLL — system tests needing the DOS 3.3 System Master and a booted guest (`RunTests.ps1 -Scenario`)
 ```
@@ -1002,6 +1011,10 @@ Casso also builds on several third-party components and assets:
 - **[stb_vorbis](https://github.com/nothings/stb)**: Sean Barrett's public-domain Ogg Vorbis decoder ([nothings.org/stb_vorbis](http://nothings.org/stb_vorbis/)), used to decode the Disk II and printer audio samples.
 - **ImageWriter II printer sounds**: recorded from a real ImageWriter II by [Scott Lawrence](https://github.com/BleuLlama/ImageWriterIISimulator), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Disk II mechanical sounds**: recordings from the [OpenEmulator](https://github.com/openemulator/libemulation) project.
+
+Casso's ca65 assembler and linker follow the file formats of another project:
+
+- **[cc65](https://github.com/cc65/cc65)**: the reference for the object file, library, linker configuration and debug file formats, and for the options of `ca65`, `ld65` and `cl65`. It is available under the zlib license. Casso does not include cc65's code, configurations or libraries.
 
 Casso's design also owes a debt to other emulators:
 

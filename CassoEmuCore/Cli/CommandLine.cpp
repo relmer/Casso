@@ -629,12 +629,18 @@ void CommandLine::PrintCa65Page (char prefix)
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  For more details, see docs\\Assembler.md and the ca65 documentation.");
 
+    PrintSectionHeading ("Object files");
+    PrintUsageLine ("  The output is an object file in cc65's format. Link it with CassoCli ld65, or use CassoCli cl65 to assemble and link in one step.");
+
     PrintSectionHeading ("ca65 options");
     PrintDialectFlags (DialectId::Ca65, prefix);
     PrintUsageBlock   (DialectHelp::ComposeCa65LongOptionLines (prefix));
 
-    PrintSectionHeading ("Object files");
-    PrintUsageLine ("  The output is an object file in cc65's format, as ca65 writes it. Link it with CassoCli ld65, or use CassoCli cl65 to assemble and link in one step. See docs\\Assembler.md.");
+    PrintSectionHeading ("Search folders");
+    PrintUsageLine ("  An included file is searched for beside the source, then in the folders of the options above, then in these environment variables:");
+    CliOutput::PrintLine (s_pUsageStream);
+    PrintUsageLine ("    CA65_INC   The folder of included files");
+    PrintUsageLine ("    CC65_HOME  The folder of a cc65 installation, with its asminc folder");
 
     PrintExitCodes (CommandLineParser::BuildAssembleExitCodes (GetInstalledGigabytes(), false));
 }
@@ -911,8 +917,8 @@ void CommandLine::PrintRunPage (char prefix)
     PrintPageBanner (CommandLineOptions::Subcommand::Run);
     CliOutput::PrintLine (s_pUsageStream);
     PrintUsageLine ("  <binary>   An assembled image to load and execute.");
-    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute. Specify the assembler,");
-    PrintUsageLine (std::format ("             {}, {} or {}.",
+    PrintUsageLine ("  <source>   An assembly source file to assemble and then execute.");
+    PrintUsageLine (std::format ("             Specify the assembler: {}, {} or {}.",
                                  CommandLineParser::FormatLongOption ("--as65", prefix),
                                  CommandLineParser::FormatLongOption ("--merlin", prefix),
                                  CommandLineParser::FormatLongOption ("--ca65", prefix)));

@@ -99,11 +99,11 @@
 
 ## Phase 10: Polish
 
-- [ ] T051 Redesign the general help page for the three cc65 commands and write the `ld65` and `cl65` pages in `CassoEmuCore/Cli/CommandLine.cpp`; show the text to the owner
-- [ ] T052 Update `docs/Assembler.md`, `README.md` and `CHANGELOG.md`; credit cc65 as the reference for the formats
-- [ ] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
-- [ ] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build; time the `libsrc` link and compare it with the real linker's
-- [ ] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
+- [x] T051 Redesign the general help page for the three cc65 commands and write the `ld65` and `cl65` pages in `CassoEmuCore/Cli/CommandLine.cpp`; show the text to the owner
+- [x] T052 Update `docs/Assembler.md`, `README.md` and `CHANGELOG.md`; credit cc65 as the reference for the formats
+- [x] T053 Add object, library and configuration cases to the hostile-input script and fix what they find (FR-024)
+- [x] T054 Run the full comparison: `RunCc65Oracles.ps1` over the fixtures, cc65's `test/asm` and `libsrc`; the AS65 and Merlin corpora; the full unit test suite; `CheckStyle.ps1 -Mode Tree`; a code analysis build; time the `libsrc` link and compare it with the real linker's
+- [x] T055 Update `specs/023-ca65-dialect` status notes where this feature replaces its behavior, and set this spec's status
 - [x] T056 Read a file that a macro includes before the rest of the macro body, as ca65 does (`test/asm/listing/070-include-macro.s`), in `CassoCore/Ca65Files.cpp`
 - [x] T057 Close the debug table differences in research R-016, or record why each one stays
 - [x] T058 Report an error when directives give one symbol different address sizes, and match ca65's size after `.export name: abs` then `.export name`, in `CassoCore/Ca65Directives.cpp`

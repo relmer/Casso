@@ -67,6 +67,38 @@ namespace Ld65OutputTests
 
 
 
+        //  ld65 has this error too. Nothing in the program uses the exports, so
+        //  a link that writes only the program succeeds.
+        TEST_METHOD (UnusedExportsThatDependOnEachOtherAreAnErrorInAMap)
+        {
+            static constexpr const char  * kOne = " .import two\n .export one = two + 1\n nop\n";
+            static constexpr const char  * kTwo = " .import one\n .export two = one + 1\n";
+
+
+
+            for (bool hasTexts : { false, true })
+            {
+                Ld65LinkInput   input  = { .hasMapFile = hasTexts, .hasLabelFile = hasTexts };
+                Ld65LinkOutput  output;
+                Ld65Report      report;
+
+                for (const char * source : { kOne, kTwo })
+                {
+                    Cc65Object   object;
+                    std::string  problem;
+
+                    Assert::IsTrue (Cc65ObjectReader::TryRead (Assemble (source, "game.s"), object, problem), Widen (problem).c_str());
+
+                    input.AddObject (std::move (object));
+                }
+
+                Assert::AreEqual (!hasTexts, TryLink (input, output, report), Widen (report.GetText()).c_str());
+                Assert::AreEqual (hasTexts, report.GetText().find ("depends on itself") != std::string::npos, Widen (report.GetText()).c_str());
+            }
+        }
+
+
+
         TEST_METHOD (AVerboseMapHasUnusedSymbolsAndEmptySegments)
         {
             std::string  text = Link ({ .hasMapFile = true, .isVerboseMap = true }).map;

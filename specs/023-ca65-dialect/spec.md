@@ -4,7 +4,12 @@
 
 **Created**: 2026-08-15
 
-**Status**: Implemented
+**Status**: Implemented. `064-cc65-linker` replaces part of it: `ca65` writes an
+object file in cc65's format instead of a finished program, `--start-addr`,
+`--dos-bin`, `--flat` and the disk options are on `ld65` and `cl65`, every
+segment and import is supported, and `run --ca65` links as `cl65` does. The
+requirements below about one absolute image and the subset without a linker are
+the design of the first version.
 
 **Input**: User description: "Accept ca65 source, the modern Apple II and 6502 cross-development standard, as a dialect profile on top of the dialect mechanism built for Merlin." (Split out of `019-assembler-dialects`; seeded by GitHub issue #92.)
 

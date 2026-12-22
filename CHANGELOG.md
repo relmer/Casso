@@ -24,8 +24,12 @@ Entries before versioning was introduced use dates only.
 
 #### CassoCli
 
-- Add `CassoCli ca65` and `run --ca65`, which assemble a ca65 source file
-  without a linker. The options match ca65's. See
+- Add `CassoCli ca65`, which assembles ca65 source to a cc65 object file.
+- Add `CassoCli ld65`, which links cc65 object files and libraries. It can also
+  write a map, a label file, and a debug file.
+- Add `CassoCli cl65`, which assembles and links ca65 source in one step.
+- Add `run --ca65`, which builds and runs ca65 source.
+- Match cc65's options in the three commands. See
   [docs/Assembler.md](docs/Assembler.md#ca65).
 - Accept `EOM` as the end of a Merlin macro.
 - Find included files beside the source under `run`.

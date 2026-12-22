@@ -1,5 +1,9 @@
 # Contract: `CassoCli ca65`
 
+> `064-cc65-linker` replaces the output of this command with an object file, and
+> moves `--start-addr`, `--dos-bin`, `--flat` and the disk options to `ld65` and
+> `cl65`. See `docs/Assembler.md` for the current options.
+
 ```text
 CassoCli ca65 <source> [flags]
 CassoCli run --ca65 <source>

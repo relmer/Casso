@@ -127,6 +127,11 @@ bool Ld65Linker::TryLink (Ld65LinkOutput & output)
         output.startAddress = m_config.startAddress;
     }
 
+    if (!m_report.HasErrors() && !output.hasUndefinedSymbols && (m_input.hasMapFile || m_input.hasLabelFile))
+    {
+        CheckExportValues (evaluator);
+    }
+
     if (!m_report.HasErrors())
     {
         WriteTexts (evaluator, output);
@@ -334,6 +339,42 @@ void Ld65Linker::ReportUnresolved()
     for (const auto & [name, places] : unresolved)
     {
         m_report.AddError (std::format ("The symbol \"{}\" is not defined", name), places);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  Ld65Linker::CheckExportValues
+//
+//  A map and a label file list exports that no output file uses, so an export
+//  without a value is found here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void Ld65Linker::CheckExportValues (Ld65Evaluator & evaluator)
+{
+    for (const Ld65Symbol & symbol : m_program.symbols.GetSymbols())
+    {
+        if (!symbol.IsDefined())
+        {
+            continue;
+        }
+
+        const Ld65Definition & definition = symbol.definitions.front();
+
+        if (definition.expr != Cc65ExprNode::kNone)
+        {
+            evaluator.Evaluate (definition.module, definition.expr);
+
+            if (!evaluator.GetProblem().empty())
+            {
+                m_report.AddError (evaluator.GetProblem(), { "In " + m_program.DescribePlace (definition.module, definition.lines) });
+            }
+        }
     }
 }
 
