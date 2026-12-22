@@ -74,13 +74,20 @@ the checker for what Casso writes.
 
 ## R-007 Built-in configurations
 
-- **Decision**: cc65's `apple2*.cfg`, `apple2enh*.cfg` and `none.cfg`,
-  vendored under `External/cc65-cfg/` with cc65's license and a
-  `README.casso.md`, and embedded as resources. `-t` selects the target's
-  default file. `-C <title>` finds the same files after the search folders.
-- **Rationale**: The owner's choice. It needs the constitution amendment in
-  the plan.
-- **Alternatives considered**: New files for Casso; no built-in files.
+- **Decision**: Configurations written for Casso, with the titles of cc65's
+  (`none.cfg`, `apple2.cfg`, `apple2-asm.cfg`, `apple2-system.cfg`,
+  `apple2-hgr.cfg`, `apple2-overlay.cfg` and the `apple2enh` ones), embedded
+  as resources. `-t` selects the target's default file. `-C <title>` finds
+  them after the search folders. Each is written from the layout: memory
+  areas, segment placement, symbols and features. A comparison test links
+  the same objects with Casso's file and with cc65's file through the real
+  `ld65` and requires equal bytes, for a set of objects that fills every
+  segment.
+- **Rationale**: The owner's choice. Nothing from cc65 ships, so the
+  constitution needs no change.
+- **Alternatives considered**: Shipping cc65's files under the zlib license,
+  which needs a constitution amendment; no built-in files, which makes
+  single-file builds depend on a cc65 installation.
 
 ## R-008 Search paths
 

@@ -18,8 +18,8 @@ segments and finishes the expressions. The one-step paths (`cl65`,
 
 **Language/Version**: C++ (stdcpplatest, MSVC v145+)
 
-**Primary Dependencies**: Windows SDK and the C++ STL. cc65's Apple II linker
-configuration files ship as data (see Constitution Check).
+**Primary Dependencies**: Windows SDK and the C++ STL. Nothing from cc65
+ships.
 
 **Storage**: Files. Objects (`.o`), libraries (`.lib`), configurations
 (`.cfg`), programs, map, label and debug files.
@@ -52,13 +52,9 @@ reader, a configuration parser, a linker, and three output writers.
 - **V. Simplicity**: the link library is separate from the assembler. PASS.
 - **VI. Thin Executable, Testable Core**: parsing is in `CassoCore`, the
   modes are in `CassoEmuCore/Cli`, and no logic is added to `CassoCli.exe`. PASS.
-- **Dependencies: NEEDS AN AMENDMENT.** The owner chose to ship cc65's Apple II
-  `.cfg` files. The allowlist requires an entry for anything distributed with
-  a release, vendored under `External/` with a license file and a
-  `README.casso.md`. It also lists MIT, BSD, Apache and public domain, and
-  cc65 is zlib, which is permissive and not on that list. The amendment adds
-  zlib to the accepted licenses and a row for the cc65 configuration files.
-  The owner approves the amendment text. Until then the files are not added.
+- **Dependencies**: none added. The built-in linker configurations are
+  written for Casso. cc65's files are test references on the development
+  machine and are not committed. PASS.
 
 ## Project Structure
 
@@ -95,7 +91,7 @@ CassoCore/
 ├── CommandLineParserCa65.cpp  existing; object output and option fixes
 ├── CommandLineParserLd65.cpp  new
 └── CommandLineParserCl65.cpp  new
-External/cc65-cfg/             cc65's Apple II .cfg files, LICENSE, README.casso.md
+CassoCore/Cc65/Configs/        Casso's built-in .cfg files, embedded as resources
 CassoEmuCore/Cli/
 ├── Ca65Mode.*                 writes the object
 ├── Ld65Mode.*                 new
@@ -139,6 +135,4 @@ One commit for each phase, pushed.
 
 ## Complexity Tracking
 
-| Violation | Why Needed | Why Not the Simpler Alternative |
-|-----------|------------|-------------------------------------|
-| Shipping third-party data files (cc65 `.cfg`) | Segment placement must match cc65's exactly, and the owner chose cc65's files | New files with the same layout are more work and can drift from cc65's |
+No violations.

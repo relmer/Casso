@@ -43,9 +43,10 @@ part of GitHub issue #112. Merlin's relocating linker stays in #112.
   Real `cl65` defaults to `c64`. `ld65` needs `-t` or `-C`, as the real linker
   does. **(owner)**
 - Q: Where do the built-in Apple II linker configurations come from? A: They
-  are cc65's `.cfg` files for `apple2` and `apple2enh`, included as they are
-  with cc65's zlib license notice and a credit in the docs. This is an
-  exception for these data files. No cc65 code is copied. **(owner)**
+  are written for Casso, with the layout of cc65's files and the same file
+  titles. cc65's files are not shipped. The owner first chose to ship them,
+  then chose this after reading the license and constitution cost.
+  **(owner)**
 - Q: How are a cc65 installation's include files and libraries found? A: By
   cc65's environment variables (`CC65_HOME`, `CA65_INC`, `LD65_LIB`,
   `LD65_CFG`, `LD65_OBJ`), after the folders from `-I` and `-L`. Casso does
@@ -255,11 +256,15 @@ with Casso's tools, and compare with the original bytes.
   real `ca65`, and modules from cc65 library files.
 - **FR-010**: It MUST read cc65 linker configuration files: `MEMORY`,
   `SEGMENTS`, `FILES`, `FORMATS`, `FEATURES` and `SYMBOLS`.
-- **FR-011**: It MUST have cc65's configurations for `apple2` and `apple2enh`
-  built in, found by `-t` and by file title with `-C`. `-t none` has cc65's
-  `none` layout. Other targets are errors.
-- **FR-011a**: The cc65 license notice MUST ship with the built-in
-  configurations, and the docs MUST credit cc65.
+- **FR-011**: It MUST have built-in configurations for `none`, `apple2` and
+  `apple2enh`, written for Casso, with the layouts and the file titles of
+  cc65's (`apple2.cfg`, `apple2-asm.cfg`, `apple2-system.cfg`,
+  `apple2-hgr.cfg`, `apple2-overlay.cfg` and the `apple2enh` ones). They are
+  found by `-t` and by file title with `-C`. Other targets are errors.
+- **FR-011a**: For the same objects, a link with a built-in configuration
+  MUST give the bytes that the real `ld65` gives with cc65's file of the same
+  title. A file of that title in the search folders is used before the
+  built-in one.
 - **FR-012**: For the same inputs, the output bytes MUST match the real
   `ld65`.
 - **FR-013**: It MUST have ld65's options: `-o`, `-C`/`--config`,
@@ -354,9 +359,10 @@ with Casso's tools, and compare with the original bytes.
 
 - The real cc65 tools on the development machine are the reference. Where the
   documentation and the tools disagree, the tools are right.
-- Casso does not ship cc65 libraries. The built-in target configurations are
-  cc65's Apple II `.cfg` files, with the zlib license notice. cc65's code is
-  read for the formats and not copied.
+- Casso does not ship cc65 libraries, include files or configuration files.
+  The built-in target configurations are written for Casso and must place
+  segments where cc65's do. cc65's code is read for the formats and not
+  copied.
 - The object and library format versions are those of the cc65 release on the
   development machine. Other versions get a clear error.
 - The C compiler, `ar65`, `od65`, `sim65`, o65 output (issue #58), the 65816
