@@ -470,6 +470,135 @@ public:
     }
 
 
+    //  A REPLAY COPY LOADS A KEYFRAME THE RUNNING MACHINE HAS DROPPED since
+    //  the copy was made.
+    TEST_METHOD (ReplayCopy_LoadsAKeyframeDroppedSince)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        Write (media, 3, 0x11);
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x22);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        TakeKeyframe (media, 2, 2);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, first), L"the running machine's log is past it");
+        Assert::AreEqual (S_OK, Load (replay, first));
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  A REPLAY COPY HAS THE BLOCKS OF THE HISTORY IT WAS MADE FROM after the
+    //  running machine goes back and writes other blocks at the same versions.
+    TEST_METHOD (ReplayCopy_LoadsTheBlocksFromBeforeARewrite)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+        std::vector<Byte>  second;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x11);
+        second = TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        Assert::AreEqual (S_OK, Load (media, first));
+        Write (media, 3, 0x99);
+        Assert::IsTrue (TakeKeyframe (media, 2) == second, L"the same version, with other blocks");
+
+        Assert::AreEqual (S_OK, Load (replay, second));
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  A RETAINED IMAGE'S LOG is copied too.
+    TEST_METHOD (ReplayCopy_HasARetainedImagesDroppedKeyframe)
+    {
+        FakeDiskFileIo     io;
+        BlockDeviceMedia   media;
+        BlockDeviceMedia   replay;
+        ReplayBlockMedia   copy;
+        std::vector<Byte>  first;
+
+
+
+        AddFile (io, "old.po");
+        AddFile (io, "new.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "old.po"));
+
+        Write (media, 3, 0x11);
+        first = TakeKeyframe (media, 1);
+        Write (media, 3, 0x22);
+        TakeKeyframe (media, 2);
+
+        Assert::AreEqual (S_OK, media.Retain (3));
+        Assert::AreEqual (S_OK, Attach (media, io, "new.po"));
+        Assert::AreEqual (S_OK, media.CommitRetain());
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (copy));
+        Assert::AreEqual (S_OK, replay.MountReplayCopy (copy));
+
+        TakeKeyframe (media, 4, 2);
+
+        Assert::AreEqual (HRESULT_FROM_WIN32 (ERROR_INVALID_DATA), Load (media, first), L"the running machine's log is past it");
+        Assert::AreEqual (S_OK, Load (replay, first));
+        Assert::AreEqual (std::string ("old.po"), replay.GetPath());
+        Assert::AreEqual (0x11, Read (replay, 3));
+    }
+
+
+    //  TWO COPIES WITH NO WRITE BETWEEN THEM have the same log, so the second
+    //  machine isn't given its disks again. A write between them makes
+    //  another.
+    TEST_METHOD (ReplayCopy_HasTheSameLogUntilAWrite)
+    {
+        FakeDiskFileIo    io;
+        BlockDeviceMedia  media;
+        ReplayBlockMedia  first;
+        ReplayBlockMedia  second;
+        ReplayBlockMedia  third;
+
+
+
+        AddFile (io, "a.po");
+        Assert::AreEqual (S_OK, Attach (media, io, "a.po"));
+
+        Write (media, 3, 0x11);
+        TakeKeyframe (media, 1);
+
+        Assert::AreEqual (S_OK, media.CopyForReplay (first));
+        Assert::AreEqual (S_OK, media.CopyForReplay (second));
+
+        Write (media, 3, 0x22);
+        Assert::AreEqual (S_OK, media.CopyForReplay (third));
+
+        Assert::IsTrue (first.log != nullptr);
+        Assert::IsTrue (first.log == second.log);
+        Assert::IsTrue (first.log != third.log);
+    }
+
+
     //  EACH IMAGE HAS ITS LOG AFTER A CHANGE: keyframes from both sides of it
     //  load, back and forward, on the media and on a replay copy.
     TEST_METHOD (Retained_KeyframesOfBothImagesLoad)

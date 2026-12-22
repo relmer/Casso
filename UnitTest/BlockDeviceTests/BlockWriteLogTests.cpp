@@ -156,6 +156,81 @@ public:
     }
 
 
+    //  A COPY RESOLVES ITS VERSIONS AFTER A FOLD of the log it was made from.
+    TEST_METHOD (Copy_HasTheVersionsAFoldDrops)
+    {
+        BlockWriteLog  log;
+
+
+
+        Fill (log);
+
+        BlockWriteLog  copy = log;
+
+        log.FoldTo (kBase + 3);
+
+        Assert::AreEqual (kBase, copy.GetBaseVersion());
+        Assert::AreEqual (-1,   GetFill (copy, kBase,     1));
+        Assert::AreEqual (0x11, GetFill (copy, kBase + 1, 1));
+        Assert::AreEqual (0x22, GetFill (copy, kBase + 2, 2));
+        Assert::AreEqual (0x33, GetFill (copy, kBase + 3, 1));
+    }
+
+
+    //  A COPY HAS THE BLOCKS AS THEY WERE after other writes replace the later
+    //  versions of the log it was made from.
+    TEST_METHOD (Copy_HasTheBlocksFromBeforeARewrite)
+    {
+        BlockWriteLog  log;
+
+
+
+        Fill (log);
+
+        BlockWriteLog  copy = log;
+
+        log.Append (kBase + 1, 1, MakeContent (0x77));
+        log.Append (kBase + 2, 2, MakeContent (0x88));
+
+        Assert::AreEqual (0x77, GetFill (log,  kBase + 1, 1));
+        Assert::AreEqual (0x11, GetFill (copy, kBase + 1, 1));
+        Assert::AreEqual (0x22, GetFill (copy, kBase + 2, 2));
+        Assert::AreEqual (0x33, GetFill (copy, kBase + 3, 1));
+    }
+
+
+    //  THE REVISION CHANGES WITH THE LOG, and a copy has the revision it was
+    //  made at. A repeated write and a fold that drops nothing change nothing.
+    TEST_METHOD (Revision_ChangesWithTheLog)
+    {
+        BlockWriteLog  log;
+        uint64_t       filled = 0;
+
+
+
+        Fill (log);
+        filled = log.GetRevision();
+
+        BlockWriteLog  copy = log;
+
+        log.Append (kBase + 1, 1, MakeContent (0x11));
+        log.FoldTo (kBase);
+        Assert::AreEqual (filled, log.GetRevision());
+
+        log.FoldTo (kBase + 1);
+        Assert::AreNotEqual (filled, log.GetRevision());
+        Assert::AreEqual    (filled, copy.GetRevision());
+
+        filled = log.GetRevision();
+        log.Append (kBase + 4, 1, MakeContent (0x44));
+        Assert::AreNotEqual (filled, log.GetRevision());
+
+        filled = log.GetRevision();
+        log.Reset ({}, kBase);
+        Assert::AreNotEqual (filled, log.GetRevision());
+    }
+
+
     //  AFTER A RESET, THE LOG HAS ONLY THE BLOCKS PASSED, at the version
     //  passed.
     TEST_METHOD (Reset_BeginsAgain)

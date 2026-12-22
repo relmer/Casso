@@ -20,8 +20,9 @@ class BlockWriteLog;
 //  has the blocks written since then. A 3.5-inch WOZ image's content is the
 //  image's file; its state has every track. An empty drive has no content.
 //  `retained` has the hard disk images that image changes replaced, for a
-//  state from before a change. `log` is the first machine's write log for the
-//  image, which a keyframe's version is read from; null for a WOZ image.
+//  state from before a change. `log` is a copy of the first machine's write log
+//  for the image, which a keyframe's version is read from. The first machine's
+//  later writes don't change it. Null for a WOZ image.
 //
 ////////////////////////////////////////////////////////////////////////////////
 

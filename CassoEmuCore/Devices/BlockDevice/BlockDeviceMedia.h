@@ -171,9 +171,11 @@ private:
     {
         std::shared_ptr<const BlockWriteLog>  log;
 
-        //  The same log. Null on a replay copy, whose log is the first
-        //  machine's.
+        //  The same log. Null on a replay copy, whose log doesn't change.
         std::shared_ptr<BlockWriteLog>        writer;
+
+        //  The last copy made of the log, for as long as a replay uses it.
+        std::weak_ptr<const BlockWriteLog>    copy;
         uint64_t                              version = 0;
 
         //  Each keyframe's version, by position. Empty while history is off.
@@ -192,6 +194,11 @@ private:
 
     static uint64_t      MakeFirstVersion ();
     static WriteHistory  MakeHistory      ();
+
+    //  A copy of the log for a replay on a second machine: the last one made,
+    //  when the log hasn't changed since.
+    static std::shared_ptr<const BlockWriteLog>  CopyLog (WriteHistory & history);
+
     static void          RestartHistory   (WriteHistory & history, const IBlockSource::WrittenBlocks & written);
     static void          NoteKeyframe     (WriteHistory & history, const IBlockSource::WrittenBlocks & written, uint64_t position);
     static void          PruneHistory     (WriteHistory & history, uint64_t oldest, uint64_t newest);

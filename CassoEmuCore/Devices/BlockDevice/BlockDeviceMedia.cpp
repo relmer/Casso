@@ -724,10 +724,38 @@ BlockDeviceMedia::WriteHistory BlockDeviceMedia::MakeHistory()
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  CopyLog
+//
+//  With no write between two replays, both have one copy, so the second
+//  machine's disks aren't mounted again.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const BlockWriteLog> BlockDeviceMedia::CopyLog (WriteHistory & history)
+{
+    std::shared_ptr<const BlockWriteLog>  copy = history.copy.lock();
+
+
+
+    if (history.log != nullptr && (copy == nullptr || copy->GetRevision() != history.log->GetRevision()))
+    {
+        copy         = std::make_shared<const BlockWriteLog> (*history.log);
+        history.copy = copy;
+    }
+
+    return copy;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  RestartHistory
 //
-//  The log is `written`, at a version no keyframe has. Nothing changes on a
-//  replay copy, whose log is the first machine's.
+//  The log is `written`, at a version no keyframe has. A replay copy's log
+//  doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1495,8 +1523,9 @@ Error:
 //
 //  BlockDeviceMedia::CopyForReplay
 //
-//  The blocks as they were when the media was attached. An empty drive's
-//  copy has no content.
+//  The blocks as they were when the media was attached, and the write log as
+//  it is now, since the replay runs on another thread while this machine
+//  writes, drops and cuts history. An empty drive's copy has no content.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -1516,7 +1545,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
     outCopy.path        = m_path;
     outCopy.formerPaths = m_formerPaths;
     outCopy.protect     = m_protect;
-    outCopy.log         = m_history.log;
+    outCopy.log         = CopyLog (m_history);
 
     for (RetainedMedia & kept : m_retained)
     {
@@ -1530,7 +1559,7 @@ HRESULT BlockDeviceMedia::CopyForReplay (ReplayBlockMedia & outCopy)
         copy.path        = kept.path;
         copy.formerPaths = kept.formerPaths;
         copy.protect     = kept.protect;
-        copy.log         = kept.history.log;
+        copy.log         = CopyLog (kept.history);
 
         outCopy.retained.push_back (std::move (copy));
     }
@@ -1549,8 +1578,8 @@ Error:
 //
 //  After a copy with no content, the drive is empty. The copy's retained
 //  images are retained here, in memory, for a state from before a change.
-//  Each one's write log is the first machine's, which a load reads and a
-//  write doesn't change.
+//  Each one's write log is a copy of the first machine's, which a load reads
+//  and a write doesn't change.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
