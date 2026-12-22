@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Core/MemoryDevice.h"
 #include "Core/MemoryBus.h"
@@ -50,7 +51,7 @@ constexpr Word kLcFlagsPowerOn = static_cast<Word> (kLcFlagBank2 | kLcFlagWriteR
 
 
 
-class LanguageCard : public MemoryDevice, public IMachineState
+class LanguageCard : public MemoryDevice, public IDiagnosticsProvider, public IMachineState
 {
 public:
     LanguageCard (MemoryBus & bus);
@@ -116,6 +117,11 @@ public:
     static constexpr uint16_t  kStateVersion = 1;
 
     static unique_ptr<MemoryDevice> Create (const DeviceConfig & config, MemoryBus & bus);
+
+    //  IDiagnosticsProvider: the $D000 bank, and whether reads and writes go to RAM.
+    std::string  GetDiagnosticsId    () const override { return "language-card"; }
+    std::string  GetDiagnosticsTitle () const override { return "Language Card"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
     void    ApplySwitch    (Byte switchAddr, bool isWrite);

@@ -221,7 +221,13 @@ namespace ColorLegendTests
                 }
             }
 
-            Assert::AreEqual ((size_t) ColorLegend::Pane::Count, seen.size(), L"every pane has a key");
+            for (int pane = 0; pane < (int) ColorLegend::Pane::Count; pane++)
+            {
+                bool  hasNote = ColorLegend::GetPaneNote ((ColorLegend::Pane) pane) != nullptr;
+                bool  hasKey  = std::ranges::find (seen, (ColorLegend::Pane) pane) != seen.end();
+
+                Assert::IsTrue (hasNote || hasKey, L"every pane has a key or a note");
+            }
         }
 
 

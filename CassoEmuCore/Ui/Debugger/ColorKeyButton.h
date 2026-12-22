@@ -29,7 +29,8 @@ public:
     //  As wide as the compact strip is tall, so the button is square.
     static constexpr int  kWidthDip = DxuiToolbar::kCompactBandDp;
 
-    static constexpr const wchar_t * kpszName = L"Colors";
+    static constexpr const wchar_t * kpszName     = L"Colors";
+    static constexpr const wchar_t * kpszNoteName = L"About this pane";
 
     ColorKeyButton (std::wstring pane, ColorLegend::Pane legend);
 
@@ -62,7 +63,7 @@ public:
     void                Paint             (IDxuiPainter & painter, IDxuiTextRenderer & text, const IDxuiTheme & theme) override;
     bool                OnKey             (const DxuiKeyEvent & ev) override;
     void                OnFocusChanged    (bool focused) override;
-    std::wstring        GetAccessibleName () const override { return kpszName; }
+    std::wstring        GetAccessibleName () const override { return ColorLegend::GetPaneNote (m_legend) != nullptr ? kpszNoteName : kpszName; }
     DxuiAccessibleRole  GetAccessibleRole () const override { return DxuiAccessibleRole::Button; }
 
 private:

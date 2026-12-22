@@ -43,6 +43,7 @@ ShellDebugView::ShellDebugView (
                   [this] (std::shared_ptr<const DebuggerViewSnapshot> snapshot)
                   {
                       m_mailbox.PublishSnapshot (std::move (snapshot));
+                      m_context.WakeUiThread();
                   })
 {
 }

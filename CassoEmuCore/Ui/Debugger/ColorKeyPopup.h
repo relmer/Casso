@@ -76,6 +76,7 @@ public:
 private:
     HRESULT  Raise              (HWND owner, const RECT & screen);
     SIZE     MeasureDip         (UINT dpi) const;
+    SIZE     MeasureNoteDip     () const;
     void     Render             (IDxuiPainter & painter, IDxuiTextRenderer & text) const;
     float    GetSwatchColumnDip () const;
     void     PaintRamp          (IDxuiPainter & painter, const Row & row, float left, float top, float width, float height) const;
@@ -84,6 +85,7 @@ private:
     DxuiPopupHost      * m_popup      = nullptr;
     RECT                 m_anchor     = {};
     std::vector<Row>     m_rows;
+    std::wstring         m_note;
     ColorLegend::Pane    m_pane       = ColorLegend::Pane::Disassembly;
     DxuiDpiScaler        m_scaler;
     uint32_t             m_background = 0;

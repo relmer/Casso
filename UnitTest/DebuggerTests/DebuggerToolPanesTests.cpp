@@ -130,6 +130,7 @@ namespace DebuggerToolPanesTests
         using DebuggerWindow::GetTextZoom;
         using DebuggerWindow::FindPaneForTest;
         using DebuggerWindow::GetPaneContentForTest;
+        using DebuggerWindow::GetDockSite;
 
         //  The name typed in a text dialog, Add symbol's among them.
         std::optional<std::wstring> RunTextDialog (const std::wstring &, const std::wstring &, const std::wstring &, TextDialog::CheckFn check) override
@@ -629,6 +630,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
             window.ShowPane (DebuggerLayout::kProfiler);
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 
@@ -740,6 +742,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
             window.ShowPane (DebuggerLayout::kProfiler);
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 
@@ -845,6 +848,7 @@ namespace DebuggerToolPanesTests
             scaler.SetDpi (96);
             window.OnCreate();
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            (void) window.GetDockSite()->EditPaneLayout().DockBack (DebuggerLayout::kProfiler);
             window.ShowPane (DebuggerLayout::kProfiler);
             window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
 

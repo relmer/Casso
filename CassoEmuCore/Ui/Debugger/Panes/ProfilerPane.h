@@ -56,6 +56,12 @@ public:
     explicit ProfilerPane (const DebuggerPaneParts & parts);
     ~ProfilerPane() override;
 
+    //  The bar's view and Show drop-downs, by their command ids; and where
+    //  the timeline is drawn.
+    static constexpr int  kViewCommand   = 4;
+    static constexpr int  kPeriodCommand = 5;
+    RECT                  GetTimelineRect () const;
+
     ProfileRows::View  GetView () const { return m_view; }
     bool               IsOn    () const { return m_isOn; }
     void               SetView (ProfileRows::View view);

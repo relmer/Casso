@@ -5,11 +5,17 @@
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Devices/Acia6551.h"
 #include "Machines/Apple2/Apple2e/Apple2eMmu.h"
+#include "Machines/Apple2/Common/AppleGamePort.h"
 #include "Machines/Apple2/Common/AppleKeyboard.h"
+#include "Machines/Apple2/Common/AppleMouse.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Machines/Apple2/Common/AppleSpeaker.h"
 #include "Machines/Apple2/Common/Disk2Controller.h"
+#include "Machines/Apple2/Common/LanguageCard.h"
 #include "Machines/Apple2/Common/MockingboardCard.h"
+#include "Machines/Apple2/Common/NoSlotClock.h"
 #include "Machines/Apple2/Common/PrinterCard.h"
+#include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Machines/Apple2/Common/SuperSerialCard.h"
 #include "Machines/Apple2/Common/UthernetCard.h"
 #include "Machines/Apple3/Apple3System.h"
@@ -35,7 +41,9 @@ MachineClockPanel::MachineClockPanel (
     m_parts      (parts),
     m_config     (config),
     m_connectors (connectors),
-    m_tape       (tape)
+    m_tape       (tape),
+    m_hardDisks  (parts.refs, StorageDiagnostics::Kind::HardDisks),
+    m_floppies35 (parts.refs, StorageDiagnostics::Kind::Floppies35)
 {
 }
 
@@ -48,7 +56,9 @@ MachineClockPanel::MachineClockPanel (
 //  MachineClockPanel::GetProviders
 //
 //  A 6551 that is a port by itself, as each of the //c's is, has a panel; a
-//  card's is in the card's panel.
+//  card's is in the card's panel. The language card has a panel where no
+//  MMU panel covers it, on the ][ and ][+, and the Joyport while it is
+//  attached.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -60,9 +70,17 @@ std::vector<const IDiagnosticsProvider *> MachineClockPanel::GetProviders() cons
     const IDiagnosticsProvider               * devices[] =
     {
         isApple3 ? nullptr : refs.keyboard,
+        refs.gamePort,
+        m_parts.mouse.get(),
+        (m_parts.joyport != nullptr && m_parts.joyport->IsAttached()) ? m_parts.joyport.get() : nullptr,
         refs.softSwitches,
         m_parts.mmu.get(),
+        (m_parts.mmu == nullptr) ? refs.languageCard : nullptr,
+        refs.noSlotClock,
+        isApple3 ? nullptr : refs.speaker,
         isApple3 ? nullptr : refs.diskController,
+        m_hardDisks.HasDevices()  ? &m_hardDisks  : nullptr,
+        m_floppies35.HasDevices() ? &m_floppies35 : nullptr,
         refs.mockingboard,
         refs.superSerialCard,
         refs.uthernet,

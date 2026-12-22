@@ -77,4 +77,8 @@ public:
     virtual bool            TryGetFindStatus  (std::wstring & outStatus) const { (void) outStatus; return false; }
     virtual void            SetFindStatusSink (std::function<void (const std::wstring &)> sink) { (void) sink; }
     virtual bool            TryCancelFind     () { return false; }
+
+    //  The find box opened or took the keys: a target whose text is slow to
+    //  make starts making it.
+    virtual void            PrepareFind       () { }
 };

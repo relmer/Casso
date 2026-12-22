@@ -688,6 +688,51 @@ namespace DebuggerReviewPolishTests
             ev.positionDip = POINT { 1990, 10 };
             Assert::IsFalse (line.OnMouse (ev), L"a press past the pairs is not the line's");
         }
+
+
+
+        //  A pair turned off is drawn grayed, and a click on it picks nothing.
+        TEST_METHOD (APairTurnedOffIsGrayAndPicksNothing)
+        {
+            KeyHintLine               line;
+            MockDxuiPainter           painter;
+            MockDxuiTextRenderer      text;
+            MockDxuiTheme             theme;
+            DxuiDpiScaler             scaler;
+            std::vector<int>          picked;
+            const RecordedTextCall  * trace  = nullptr;
+            DxuiMouseEvent            ev;
+
+
+
+            scaler.SetDpi (96);
+            line.SetPairs  (TracePane::GetKeyPairs());
+            line.SetOnPick ([&picked] (int id) { picked.push_back (id); });
+
+            Assert::IsTrue  (line.SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, false));
+            Assert::IsFalse (line.SetPairEnabled ((int) TracePane::KeyAction::ToggleTrace, false), L"no change the second time");
+            Assert::IsFalse (line.IsPairEnabled  ((int) TracePane::KeyAction::ToggleTrace));
+
+            line.Layout (RECT { 0, 0, 2000, 20 }, scaler);
+            line.Paint  (painter, text, theme);
+
+            for (const RecordedTextCall & call : text.Calls())
+            {
+                if (call.text == L"trace on/off") { trace = &call; }
+            }
+
+            Assert::IsNotNull (trace);
+            Assert::AreEqual  (theme.ForegroundDisabled(), trace->argb);
+
+            ev.button      = DxuiMouseButton::Left;
+            ev.positionDip = POINT { (LONG) trace->x + 2, 10 };
+            ev.kind        = DxuiMouseEventKind::Down;
+            (void) line.OnMouse (ev);
+            ev.kind        = DxuiMouseEventKind::Up;
+            (void) line.OnMouse (ev);
+
+            Assert::IsTrue (picked.empty());
+        }
     };
 
 

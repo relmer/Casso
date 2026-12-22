@@ -96,7 +96,8 @@ namespace DebuggerLayoutTests
                 Assert::IsTrue (layout.IsDocked (pane), pane);
             }
 
-            Assert::AreEqual ((size_t) 4, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (2)).size(), L"the other memory windows and the heat ranges");
+            Assert::AreEqual ((size_t) 3, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (2)).size(), L"the other memory windows");
+            Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kHeatMap, DebuggerLayout::kHeatRanges), L"the heat ranges are a tab of the heat map");
             Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kConsole, DebuggerLayout::kTrace), L"the trace is a tab of the console");
         }
 

@@ -277,6 +277,8 @@ struct DebuggerViewSnapshot
         uint64_t                  first = 0;
         std::vector<TraceRecord>  entries;
         std::vector<TraceRecord>  next;
+        std::optional<uint64_t>   markStart;    // the HISTORY MARK cycles
+        std::optional<uint64_t>   markEnd;
     };
 
     Word                         pc     = 0;
@@ -306,6 +308,7 @@ struct DebuggerViewSnapshot
     //  Why the machine last stopped, and at which breakpoint, if one.
     StopReason                   stopReason    = StopReason::Pause;
     std::optional<int>           stopBreakpoint;
+    std::wstring                 stopText;     // the reason, for the status bar; empty after a step
 
     //  DebugSession::GetRunNotice at the stop, for the status bar.
     std::string                  runNotice;

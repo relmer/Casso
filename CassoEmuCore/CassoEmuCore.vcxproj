@@ -345,6 +345,7 @@
     <ClCompile Include="Ui\Debugger\InstructionEffect.cpp" />
     <ClCompile Include="Ui\Debugger\InstructionTouches.cpp" />
     <ClCompile Include="Ui\Debugger\BranchArrow.cpp" />
+    <ClCompile Include="Ui\Debugger\BranchArrowPicture.cpp" />
     <ClCompile Include="Ui\Debugger\CommandCompletion.cpp" />
     <ClCompile Include="Ui\Debugger\ByteDialog.cpp" />
     <ClCompile Include="Ui\Debugger\FieldDialogPanel.cpp" />
@@ -353,6 +354,7 @@
     <ClCompile Include="Ui\Debugger\UndoText.cpp" />
     <ClCompile Include="Ui\Debugger\TextDialog.cpp" />
     <ClCompile Include="Ui\Debugger\MemoryFileDialog.cpp" />
+    <ClCompile Include="Ui\Debugger\TraceSaveDialog.cpp" />
     <ClCompile Include="Ui\Debugger\SourceSyntax.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleHistory.cpp" />
     <ClCompile Include="Ui\Debugger\ConsoleLinks.cpp" />
@@ -428,6 +430,10 @@
     <ClCompile Include="Ui\Debugger\Panes\CInfoVisibility.cpp" />
     <ClCompile Include="Ui\Debugger\CVariableTips.cpp" />
     <ClCompile Include="Ui\Debugger\Cc65NoticeInfobar.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughs.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWindowWalkthroughs.cpp" />
+    <ClCompile Include="Ui\Debugger\WalkthroughOptionsPage.cpp" />
+    <ClCompile Include="Ui\Debugger\DebuggerWalkthroughTopics.cpp" />
     <ClCompile Include="Ui\Debugger\DebuggerWindowNotice.cpp" />
     <ClCompile Include="Debugger\CWatchContext.cpp" />
     <ClCompile Include="Debugger\CWatchEvaluator.cpp" />
@@ -487,6 +493,7 @@
     <ClCompile Include="Debugger\TraceController.cpp" />
     <ClCompile Include="Debugger\TraceFindProgress.cpp" />
     <ClCompile Include="Debugger\TraceFinder.cpp" />
+    <ClCompile Include="Debugger\TraceRecordContext.cpp" />
     <ClCompile Include="Debugger\TraceRowText.cpp" />
     <ClCompile Include="Debugger\TraceLookahead.cpp" />
     <ClCompile Include="Debugger\Reverse\HistoryTimeline.cpp" />
@@ -1915,6 +1922,7 @@
     <ClCompile Include="Shell\MachineBuilder.cpp" />
     <ClCompile Include="Shell\MachineHost.cpp" />
     <ClCompile Include="Shell\MachineClockPanel.cpp" />
+    <ClCompile Include="Shell\StorageDiagnostics.cpp" />
     <ClCompile Include="Shell\MachineHostInput.cpp" />
     <ClCompile Include="Shell\MachineObserverWiring.cpp" />
     <ClCompile Include="Shell\MachineOutputMute.cpp" />
@@ -2306,6 +2314,7 @@
     <ClInclude Include="Ui\Debugger\InstructionEffect.h" />
     <ClInclude Include="Ui\Debugger\InstructionTouches.h" />
     <ClInclude Include="Ui\Debugger\BranchArrow.h" />
+    <ClInclude Include="Ui\Debugger\BranchArrowPicture.h" />
     <ClInclude Include="Ui\Debugger\CodeMargins.h" />
     <ClInclude Include="Ui\Debugger\CommandCompletion.h" />
     <ClInclude Include="Ui\Debugger\ByteDialog.h" />
@@ -2315,6 +2324,7 @@
     <ClInclude Include="Ui\Debugger\UndoText.h" />
     <ClInclude Include="Ui\Debugger\TextDialog.h" />
     <ClInclude Include="Ui\Debugger\MemoryFileDialog.h" />
+    <ClInclude Include="Ui\Debugger\TraceSaveDialog.h" />
     <ClInclude Include="Ui\Debugger\SourceSyntax.h" />
     <ClInclude Include="Ui\Debugger\ConsoleHistory.h" />
     <ClInclude Include="Ui\Debugger\ConsoleLinks.h" />
@@ -2433,6 +2443,10 @@
     <ClInclude Include="Ui\Debugger\CVariableTips.h" />
     <ClInclude Include="Ui\Debugger\Cc65NoticeInfobar.h" />
     <ClInclude Include="Ui\Debugger\ICc65NoticePrefs.h" />
+    <ClInclude Include="Ui\Debugger\DebuggerWalkthroughs.h" />
+    <ClInclude Include="Ui\Debugger\DebuggerWalkthroughTopics.h" />
+    <ClInclude Include="Ui\Debugger\IDebuggerWalkthroughPrefs.h" />
+    <ClInclude Include="Ui\Debugger\WalkthroughOptionsPage.h" />
     <ClInclude Include="Debugger\CallRegisters.h" />
     <ClInclude Include="Debugger\CWatchContext.h" />
     <ClInclude Include="Debugger\CWatchEvaluator.h" />
@@ -2497,6 +2511,7 @@
     <ClInclude Include="Debugger\TraceController.h" />
     <ClInclude Include="Debugger\TraceFindProgress.h" />
     <ClInclude Include="Debugger\TraceFinder.h" />
+    <ClInclude Include="Debugger\TraceRecordContext.h" />
     <ClInclude Include="Debugger\TraceRowText.h" />
     <ClInclude Include="Debugger\TraceLookahead.h" />
     <ClInclude Include="Debugger\Reverse\HistoryTimeline.h" />
@@ -3759,6 +3774,7 @@
     <ClInclude Include="Shell\MachineBuilder.h" />
     <ClInclude Include="Shell\MachineHost.h" />
     <ClInclude Include="Shell\MachineClockPanel.h" />
+    <ClInclude Include="Shell\StorageDiagnostics.h" />
     <ClInclude Include="Shell\MachineHostInput.h" />
     <ClInclude Include="Shell\MachineObserverWiring.h" />
     <ClInclude Include="Shell\MachineOutputMute.h" />

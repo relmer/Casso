@@ -444,7 +444,7 @@ void DxuiPopupMenu::ShowCore (
 
 
 
-    if (m_parent == nullptr && m_reopenGuard && IsReopenSuppressed (anchor))
+    if (m_parent == nullptr && m_reopenGuard && !m_isDisplayOnly && IsReopenSuppressed (anchor))
     {
         return;
     }
@@ -472,17 +472,12 @@ void DxuiPopupMenu::ShowCore (
     PlaceIconRow (OpensUpward (originX, originY, m_layout.GetContentHeightPx(), anchoring));
     DropHiddenRows();
 
-    //  A face pinned for popups is the one the rows are drawn in, so they are
-    //  measured in the popup's renderer rather than the owner's.
     if (m_popupHost != nullptr && m_activePopup == nullptr && m_popupHost->IsPopupTypographyPinned())
     {
         m_activePopup = m_popupHost->AcquirePopup();
     }
 
-    if (m_activePopup != nullptr && m_popupHost != nullptr && m_popupHost->IsPopupTypographyPinned())
-    {
-        m_text = &m_activePopup->GetTextRenderer();
-    }
+    UsePinnedText();
 
     width        = (std::max) (m_layout.MeasureWidthPx (*m_text), m_minWidthPx);
 
@@ -597,10 +592,10 @@ void DxuiPopupMenu::AcquirePopup (const RECT & anchor, Anchoring anchoring)
     params.ownerHwnd        = owner;
     params.anchorRectScreen = { topLeft.x, topLeft.y, botRight.x, botRight.y };
     params.flipIfOffscreen  = true;
-    params.dismiss          = DxuiPopupDismiss::OnClickOutside;
-    params.input            = DxuiPopupInput::Interactive;
+    params.dismiss          = m_isDisplayOnly ? DxuiPopupDismiss::Manual    : DxuiPopupDismiss::OnClickOutside;
+    params.input            = m_isDisplayOnly ? DxuiPopupInput::PassThrough : DxuiPopupInput::Interactive;
     params.shadow           = true;
-    params.grabsCapture     = m_grabsCapture;
+    params.grabsCapture     = m_grabsCapture && !m_isDisplayOnly;
     params.sizeDip.cx       = MulDiv (width,  DxuiDpiScaler::kBaseDpi, (int) dpi);
     params.sizeDip.cy       = MulDiv (height, DxuiDpiScaler::kBaseDpi, (int) dpi);
     params.backgroundArgb   = bgArgb;
@@ -734,9 +729,10 @@ void DxuiPopupMenu::Hide()
 
     if (wasVisible)
     {
-        m_closedAtMs = m_clock();
-        m_lastAnchor = m_anchor;
-        m_hasClosed  = true;
+        m_isDisplayOnly = false;
+        m_closedAtMs    = m_clock();
+        m_lastAnchor    = m_anchor;
+        m_hasClosed     = true;
 
         if (m_onClosed)
         {
@@ -1316,7 +1312,11 @@ void DxuiPopupMenu::RefitToTypography()
 
     m_faceGeneration = DxuiTextRenderer::GetTypographyGeneration();
 
+    UsePinnedText();
+
     width = (std::max) (m_layout.MeasureWidthPx (*m_text), m_minWidthPx);
+
+    FindCutRows (*m_text);
 
     m_boundsDip.right = m_boundsDip.left + width;
 
@@ -1341,6 +1341,31 @@ void DxuiPopupMenu::RefitToTypography()
 
 Error:
     return;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiPopupMenu::UsePinnedText
+//
+//  A face pinned for popups is the one the rows are drawn in, so they are
+//  measured in the popup's renderer rather than the owner's. A menu opened
+//  before the pin, such as a submenu open when a theme preview begins, is
+//  measured in the popup's renderer from then on. Otherwise the owner's
+//  renderer, which follows the previewed theme, would size rows that are
+//  drawn in the pinned face.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiPopupMenu::UsePinnedText()
+{
+    if (m_activePopup != nullptr && m_popupHost != nullptr && m_popupHost->IsPopupTypographyPinned())
+    {
+        m_text = &m_activePopup->GetTextRenderer();
+    }
 }
 
 
@@ -1554,12 +1579,13 @@ void DxuiPopupMenu::OpenChild (int index, bool highlightFirst)
     m_child->m_parent       = this;
     m_child->m_theme        = m_theme;
     m_child->m_popupHost    = m_popupHost;
-    m_child->m_grabsCapture = m_grabsCapture;
-    m_child->m_showCues     = m_showCues;
-    m_child->m_colorsSet    = m_colorsSet;
-    m_child->m_colors       = m_colors;
-    m_child->m_clock        = m_clock;
-    m_child->m_scaler = m_scaler;
+    m_child->m_grabsCapture  = m_grabsCapture;
+    m_child->m_isDisplayOnly = m_isDisplayOnly;
+    m_child->m_showCues      = m_showCues;
+    m_child->m_colorsSet     = m_colorsSet;
+    m_child->m_colors        = m_colors;
+    m_child->m_clock         = m_clock;
+    m_child->m_scaler        = m_scaler;
 
     if (m_activePopup != nullptr && m_popupHost != nullptr)
     {

@@ -112,6 +112,10 @@ public:
     virtual void     GoToDebugMemory          (int window, const std::string & text)           = 0;
     virtual void     SelectDebugCode          (int view, Word address)                         = 0;
 
+    //  A code view's find requested every line's text, which the next build
+    //  of a paused machine's views makes.
+    virtual void     RequestDebugFindText     ()                                                { }
+
     //  Scrolls a code view by instructions: down when positive.
     virtual void     ScrollDebugCode          (int lines, int view)                             = 0;
 

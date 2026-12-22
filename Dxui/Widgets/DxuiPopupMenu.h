@@ -223,6 +223,13 @@ public:
     //  so the strip still sees the pointer and can swap titles on hover.
     void  SetGrabsCapture (bool grabs)          { m_grabsCapture = grabs; }
 
+    //  The next show is for display only, as in a walkthrough's
+    //  demonstration: the pointer passes through the menu to the window
+    //  under it, and only Hide closes it. A submenu it opens is the same.
+    //  The setting ends when the menu closes.
+    void  SetDisplayOnly  (bool isDisplayOnly)  { m_isDisplayOnly = isDisplayOnly; }
+    bool  IsDisplayOnly   () const              { return m_isDisplayOnly; }
+
     //  Rows half a dip shorter, as a command bar's drop-down is beside a
     //  context menu.
     void  SetCompactRows  (bool compact)        { m_compactRows = compact; RefreshMetrics(); }
@@ -462,6 +469,7 @@ private:
     void             AcquirePopup         (const RECT & anchor, Anchoring anchoring);
     void             SetHover             (int index);
     void             RefitToTypography    ();
+    void             UsePinnedText        ();
     void             ArmChild             (int index);
     void             DisarmChild          ();
     void             OpenChild            (int index, bool highlightFirst);
@@ -518,6 +526,7 @@ private:
     DxuiHwndSource     * m_popupHost        = nullptr;
     DxuiPopupHost      * m_activePopup      = nullptr;
     bool                 m_grabsCapture     = true;
+    bool                 m_isDisplayOnly    = false;
     bool                 m_compactRows      = false;
     bool                 m_acrylic          = false;   // shown with a blurred backdrop under a translucent card
     int                  m_cardPadPx        = 0;

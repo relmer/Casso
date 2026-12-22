@@ -51,6 +51,10 @@ public:
     std::optional<Merged>               GetMergedAt    (const HeatMapBands::Place & place) const;
     std::vector<RECT>                   GetMergedRects (const Merged & merged) const;
 
+    //  The smallest cell tall enough for an instruction's two lines, the zoom
+    //  from which an instruction is drawn as one cell across its bytes.
+    int                                 GetMergeCellPx () const;
+
 private:
     bool  IsMergeZoom    () const;
     int   GetMergeLength (const HeatMapBands::Place & place, Word address) const;

@@ -451,7 +451,8 @@ void HeatMapPainter::PaintRegions (IDxuiTextRenderer & text) const
 //  room above the cells, over a patch of the page that breaks the line
 //  there. A section of main RAM, which has no range color, is in the muted
 //  text color. A whole range of a set is labeled by its title and span, as
-//  "Zero page  $0000-$00FF".
+//  "Zero page  $0000-$00FF". A section's soft switches follow its label in
+//  parentheses where the edge has room for them.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -494,8 +495,17 @@ void HeatMapPainter::PaintSections (IDxuiTextRenderer & text, const IDxuiTheme &
         float                     labelW    = (float) label.size() * fontPx * HeatMapCellText::kAdvancePerEm + pad * 2.0f;
         float                     labelX    = left + radius + pad;
         std::vector<DxuiPointF>   points    = { { left, edge }, { right, edge }, { right, bottom }, { left, bottom } };
+        std::wstring              switches  = band.isTitled ? std::wstring() : MemoryRegionKeys::GetSwitches (key, band.first, m_cells.GetSlotCards(), m_cells.GetMachineId());
+        std::wstring              withThem  = label + L" (" + switches + L")";
+        float                     withThemW = (float) withThem.size() * fontPx * HeatMapCellText::kAdvancePerEm + pad * 2.0f;
 
 
+
+        if (!switches.empty() && labelX + withThemW <= right - radius)
+        {
+            label  = withThem;
+            labelW = withThemW;
+        }
 
         if (!band.isSection || bottom < (float) m_grid.GetMapRect().top || edge - labelH > (float) m_grid.GetMapRect().bottom)
         {

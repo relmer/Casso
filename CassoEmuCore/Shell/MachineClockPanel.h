@@ -3,6 +3,7 @@
 #include "Pch.h"
 
 #include "Debugger/IDiagnosticsProvider.h"
+#include "Shell/StorageDiagnostics.h"
 #include "Ui/UiCommandTypes.h"
 
 class MachineConnectors;
@@ -43,7 +44,7 @@ public:
     std::vector<const IDiagnosticsProvider *>  GetProviders() const;
 
     std::string  GetDiagnosticsId    () const override { return "clock"; }
-    std::string  GetDiagnosticsTitle () const override { return "Clock"; }
+    std::string  GetDiagnosticsTitle () const override { return "CPU timing"; }
     void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 private:
@@ -52,4 +53,6 @@ private:
     const MachineConnectors  & m_connectors;
     const MachineTape        & m_tape;
     SpeedMode                  m_speedMode = SpeedMode::Authentic;
+    StorageDiagnostics         m_hardDisks;
+    StorageDiagnostics         m_floppies35;
 };

@@ -207,7 +207,7 @@ void DebuggerWindow::UpdateStatusBar()
         return;
     }
 
-    m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string()));
+    m_statusBar->SetText  (kStatusReplay,  DebuggerStatusText::GetReplayText (progress, (m_latest.Get() != nullptr) ? m_latest.Get()->runNotice : std::string(), (m_latest.Get() != nullptr && m_latest.Get()->isPaused) ? m_latest.Get()->stopText : std::wstring()));
     m_statusBar->SetText  (kStatusCursor,  DebuggerStatusText::GetCursorText (GetSourceCursor()));
     m_statusBar->SetText  (kStatusBeam,    DebuggerStatusText::GetBeamText (beam, isPaused));
     m_statusBar->SetText  (kStatusHistory, DebuggerStatusText::GetHistoryText (status));
@@ -482,6 +482,13 @@ bool DebuggerWindow::RouteStatusBarMouse (const DxuiMouseEvent & ev)
     if (!DxuiDockSite::Contains (m_statusBar->GetBounds(), point))
     {
         return false;
+    }
+
+    if (ev.kind == DxuiMouseEventKind::Move)
+    {
+        //  A frame advances the tip's delay; nothing else here redraws.
+        UpdateTooltip (point);
+        Invalidate();
     }
 
     m_statusBar->OnMouse (ev);

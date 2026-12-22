@@ -13,7 +13,7 @@ do is documented here, with links there for the syntax.
 
 1. [Ways in](#ways-in): [opening the window](#opening-the-window),
    [attaching](#attaching), [batch mode](#batch-mode)
-2. [The window](#the-window): [menus](#menus),
+2. [The window](#the-window): [menus](#menus), [walkthroughs](#walkthroughs),
    [the command bar](#the-command-bar), [the console](#the-console),
    [the status bar](#the-status-bar), [panes and docking](#panes-and-docking),
    [registers and stack](#registers-and-stack)
@@ -252,9 +252,35 @@ rows.
   into, Step back over, Step back out, Reverse continue and Go live; Step by
   source line, Trace and Step filters....
 - **Tools**: Keyboard scheme, Theme and Options....
+- **Help**: Walkthroughs.
 
 What the colors mean is behind each pane's info button; see
-[color keys](#color-keys). The debugger has no Help menu.
+[color keys](#color-keys).
+
+### Walkthroughs
+
+The first time the machine is paused with the debugger open, a welcome card
+offers a tour of the window. **Take the tour** steps through each part of the
+window with a card beside it, and a pane behind another tab comes to the front
+for its card. A card about a menu opens the menu, and its submenu where the
+card is about one, and the profiler's card opens the profiler and closes it
+again after. The heat map's cards open the range set list, and a byte's tip
+and menu. **No thanks** closes the card and turns off the walkthroughs that
+open by themselves. **Show later** closes it until you open the debugger again
+and the machine is paused. **Don't show again** closes it for good.
+
+A short walkthrough opens the first time you go back in time, load a debug file
+with source, open the heat map, a log or a device panel, the BASIC program, or
+the profiler. A debug file with C debug info opens debugging C, and any other
+opens debugging assembly. Clicking in one of those panes that is already open
+counts too, but only while the machine is paused. The tour of
+the window includes the cards of going back in time, the heat map, and the logs
+and device panels, so those walkthroughs don't open after it. Debugging
+assembly, C, and BASIC, and the profiler, are tours of their panes. **Help >
+Walkthroughs** opens any walkthrough at any time, pausing the machine first if
+it's running. **Intro to the debugger** there is the tour of the window. **Tools > Options... >
+General** turns off the walkthroughs that open by themselves, and **Reset
+walkthroughs** lets each open again.
 
 ### The command bar
 
@@ -1469,7 +1495,11 @@ on a Memory pane's menu over a byte in zero page, run `ZP`.
 ### The heat map
 
 The heat map is a tab beside **Memory 1** in the default layout, and **View >
-Heat map** (Ctrl+Alt+H) brings it forward. It displays the whole 64 KB address
+Heat map** (Ctrl+Alt+H) brings it forward. Each memory region, such as zero
+page, the text and hi-res pages, the I/O, each slot's ROM, and the ROM, is
+outlined and labeled. Where the outline's top edge has room, the label lists
+the soft switches that select the region, as `Hi-res page 1 (HIRES, PAGE2,
+80STORE)`. It displays the whole 64 KB address
 space as a grid, one cell an address, filling the pane: each row has a power of
 two of addresses from 1 to 1,024, so every row starts at a round address and
 its label down the left (such as $0400) is the first address in it. The row
@@ -1481,8 +1511,9 @@ one-pixel cell, and in rows of 1,024, and narrower in a pane too narrow for
 even one cell at the zoom's width), and always the zoom's height. A row never
 runs past the pane, so the map never scrolls across: a larger zoom puts fewer
 addresses in a row and more rows down the map. Each address is drawn in the
-color of what touched it: code (the bytes of every instruction run) in the
-disassembly's instruction color, reads in green and writes in red. An address
+color of what touched it most: code (the bytes of every instruction run) from
+yellow through orange to red, reads from blue to pale cyan, and writes from
+purple to pink, further along each scale the more often it happened. An address
 nothing touched is a dark gray (a light gray on a light theme), and every cell
 is set apart from its neighbors by a one-pixel gap of the page. **All**, **Code**, **Data** and **Changed**
 above the map choose what it displays: everything, with code ahead of data
@@ -1784,9 +1815,12 @@ the keyframes where any of them changed, it packs to about 64 bytes each.
 ### Device panels
 
 The **View > Device panels** submenu lists the machine's devices: the Disk II
-controller, the //e MMU and its memory map, the video switches, the keyboard,
-the Mockingboard, the printer card, the Super Serial Card, the //c's two serial
-ports, the Uthernet II, the cassette deck and the clock. Each opens as a pane
+controller, the hard disk cards, the 3.5-inch drives, the //e MMU and its
+memory map, the language card on a ][ or ][+, the video switches, the
+keyboard, the game port on a ][ or ][+, the mouse, the Sirius Joyport while
+attached, the No-Slot Clock, the speaker, the Mockingboard, the printer card,
+the Super Serial Card, the //c's two serial ports, the Uthernet II, the
+cassette deck, and the CPU timing. Each opens as a pane
 with its registers and state, and the disk head position, the memory map, or
 level meters where the device has them. `PANEL LIST`, `PANEL name` (or
 `PANEL OPEN name` or `PANEL name OPEN`) and `PANEL CLOSE name` (or
@@ -2433,6 +2467,67 @@ HISTORY SAVE run.txt LAST
 Each entry is identified by its cycle count, which no later instruction
 changes.
 
+`HISTORY SAVE` can choose its entries by an event or a count instead of a
+cycle span. The same caps apply: at most 5,000,000 instructions.
+
+```text
+HISTORY SAVE run.txt HITS      between the last two hits of the breakpoint that stopped
+HISTORY SAVE run.txt HITS 3    between the last two hits of breakpoint 3
+HISTORY SAVE run.txt FRAMES 2  the newest 2 video frames
+HISTORY SAVE run.txt COUNT 500 the newest 500 instructions
+HISTORY SAVE run.txt MARKS     from the start mark to the end mark
+```
+
+`HITS` takes an address breakpoint. A hit is an entry at one of its
+addresses. When the machine is stopped at the breakpoint, that stop is the
+newest hit, so the save runs from the hit before it up to the stop. Otherwise
+it runs from the second newest hit up to, but not including, the newest.
+A breakpoint with fewer than two hits fails with "too few hits". `FRAMES` and
+`COUNT` take a number above 0, and a trace shorter than the number is saved
+whole.
+
+`HISTORY MARK START [cycle]` and `HISTORY MARK END [cycle]` set the marks
+`MARKS` spans, at a cycle in decimal or with none at the newest entry.
+`HISTORY MARK CLEAR` clears both. The end mark must be after the start mark.
+`MARKS` with one mark set saves from the start mark to the newest entry, or
+from the oldest entry to the end mark, and fails with "no marks" when neither
+is set. As with a cycle span, the entry at the end mark is not saved.
+
+`CYCLES OFF` omits the cycle column, and `CYCLES FROM0` makes the first line
+saved cycle 0, so two runs' saves can be compared with a text diff.
+Either goes after the file name and the span:
+
+```text
+HISTORY SAVE run.txt COUNT 5000 CYCLES FROM0
+HISTORY SAVE run.txt LAST CYCLES OFF
+```
+
+`COLLAPSE` writes a loop once: when a run of up to 64 instructions repeats
+straight after itself, the run is written once, followed by a line such as
+`; the 3 instructions above ran 120 more times`.
+
+`IF condition` saves only the instructions for which the condition is true,
+evaluated as a breakpoint's condition is, against the registers before the
+instruction ran. Memory is not available there, since the trace stores only
+each instruction's last data access, so a condition that reads memory is
+never true. `IF` comes last, after every other option:
+
+```text
+HISTORY SAVE run.txt LAST COLLAPSE
+HISTORY SAVE run.txt COUNT 5000 IF X == 0
+```
+
+While the machine is paused, File > "Save trace..." and the Trace pane's `S`
+open a dialog with the same choices: the file, which entries to save, the
+cycle column, collapsing loops, and a filter. The file starts as a new name
+with the date and time, in the folder of the last trace saved or in
+Documents; Browse picks another. The entries of the last run or step are
+chosen at first. Before replacing a file that exists, OK prompts first. It then runs the
+matching `HISTORY SAVE` in the console. A filter that can't be read is
+reported when its box loses focus. On a row of the Trace pane, "Trace start
+here" and "Trace end here" set the marks `MARKS` saves between, and the
+marked rows are tinted and labeled Start and End.
+
 `HISTORY FIND [BACK] [CASE] [FROM cycle] [MAX n] [LIMIT seconds] text`
 searches all of history for text in the trace pane's visible columns, as the
 pane's find does, ignoring case unless `CASE` is given. It searches from the
@@ -2757,8 +2852,8 @@ and addresses) mean what the text is and are not listed.
   muted color; and the boxes around the Language Card's banks and aux RAM.
 - **Memory map**: main RAM, aux RAM, each Language Card bank, ROM, slot ROM and
   I/O, each in a color of the theme's, with a key below the map.
-- **Heat map**: code in the disassembly's instruction color, an operand byte
-  dimmer, reads in green and writes in red; with Blend on, magenta for
+- **Heat map**: code from yellow to red, an operand byte dimmer, reads from
+  blue to pale cyan and writes from purple to pink; with Blend on, magenta for
   self-modifying code; a cell tinted toward the symbol color for an address
   with a symbol; outlines in the PC's yellow for the PC, cyan for the stack
   pointer, the breakpoint red for a breakpoint, green for a read data

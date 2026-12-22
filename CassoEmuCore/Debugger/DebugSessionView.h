@@ -115,6 +115,12 @@ struct DebugSessionView
     CallRecord                                callRecord;
     std::optional<float>                      callRebuild;
     uint64_t                                  cycleMarker     = 0;
+    StopReason                                lastStopReason  = StopReason::Pause;
+    std::optional<int>                        lastStopBreakpoint;
+    std::string                               lastStopText;     // AppleWinFormatter::FormatStop's first line
+    std::string                               runNotice;
+    std::optional<uint64_t>                   traceMarkStart;
+    std::optional<uint64_t>                   traceMarkEnd;
     std::vector<Word>                         searchResults;
     std::vector<MemoryRegion>                 searchRegions;
     uint64_t                                  searchSerial    = 0;

@@ -634,11 +634,13 @@ namespace SoftRegistersPaneTests
 
         TEST_METHOD (TheViewDefaultsToBothAndTheSavedChoiceIsUsed)
         {
-            CassoTheme     theme;
-            PaneHost       host;
-            PaneHost       saved;
-            PaneWindow     window (theme, host);
-            PaneWindow     second (theme, saved);
+            CassoTheme                     theme;
+            PaneHost                       host;
+            PaneHost                       saved;
+            std::unique_ptr<PaneWindow>    windowOwner = std::make_unique<PaneWindow> (theme, host);    // heap: two windows overflow the frame (C6262)
+            std::unique_ptr<PaneWindow>    secondOwner = std::make_unique<PaneWindow> (theme, saved);   // heap: two windows overflow the frame (C6262)
+            PaneWindow                   & window      = *windowOwner;
+            PaneWindow                   & second      = *secondOwner;
 
 
 

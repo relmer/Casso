@@ -28,6 +28,49 @@ void KeyHintLine::SetPairs (std::vector<Pair> pairs)
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  KeyHintLine::SetPairEnabled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool KeyHintLine::SetPairEnabled (int id, bool isEnabled)
+{
+    bool  isChanged = false;
+
+
+
+    for (Pair & pair : m_pairs)
+    {
+        if (pair.id == id && pair.isEnabled != isEnabled)
+        {
+            pair.isEnabled = isEnabled;
+            isChanged      = true;
+        }
+    }
+
+    return isChanged;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  KeyHintLine::IsPairEnabled
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool KeyHintLine::IsPairEnabled (int id) const
+{
+    return std::ranges::any_of (m_pairs, [id] (const Pair & pair) { return pair.id == id && pair.isEnabled; });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  KeyHintLine::JoinPairs
 //
 ////////////////////////////////////////////////////////////////////////////////
@@ -123,14 +166,14 @@ void KeyHintLine::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
 
         m_pairRects[i] = RECT { (LONG) std::floor (start) - pad, bounds.top, (LONG) std::ceil (start + keyWidth + keyGap + textWidth) + pad, bounds.bottom };
 
-        if ((int) i == m_pressed || ((int) i == m_hover && m_pressed < 0))
+        if (m_pairs[i].isEnabled && ((int) i == m_pressed || ((int) i == m_hover && m_pressed < 0)))
         {
             painter.FillRoundedRect ((float) m_pairRects[i].left, (float) m_pairRects[i].top, (float) (m_pairRects[i].right - m_pairRects[i].left),
                                      (float) (m_pairRects[i].bottom - m_pairRects[i].top), (float) pad,
                                      ((int) i == m_pressed) ? theme.ButtonPressed() : theme.ButtonHover());
         }
 
-        hr = text.DrawString (m_pairs[i].key.c_str(), x, top, (std::max) (0.0f, right - x), height, keyArgb, sizePx, font.face,
+        hr = text.DrawString (m_pairs[i].key.c_str(), x, top, (std::max) (0.0f, right - x), height, m_pairs[i].isEnabled ? keyArgb : theme.ForegroundDisabled(), sizePx, font.face,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -141,7 +184,7 @@ void KeyHintLine::Paint (IDxuiPainter & painter, IDxuiTextRenderer & text, const
             break;
         }
 
-        hr = text.DrawString (m_pairs[i].description.c_str(), x, top, (std::max) (0.0f, right - x), height, argb, sizePx, font.face,
+        hr = text.DrawString (m_pairs[i].description.c_str(), x, top, (std::max) (0.0f, right - x), height, m_pairs[i].isEnabled ? argb : theme.ForegroundDisabled(), sizePx, font.face,
                               DxuiTextHAlign::Left, DxuiTextVAlign::Center, DxuiFontWeight::Normal, false);
         IGNORE_RETURN_VALUE (hr, S_OK);
 
@@ -195,7 +238,8 @@ int KeyHintLine::GetPairAt (POINT pt) const
 
 bool KeyHintLine::OnMouse (const DxuiMouseEvent & ev)
 {
-    int   at      = GetPairAt (ev.positionDip);
+    int   found   = GetPairAt (ev.positionDip);
+    int   at      = (found >= 0 && m_pairs[(size_t) found].isEnabled) ? found : -1;
     int   pressed = m_pressed;
     bool  handled = false;
 

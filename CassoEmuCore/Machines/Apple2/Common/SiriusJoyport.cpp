@@ -6,6 +6,7 @@
 #include "Debugger/Reverse/HeldInputWatch.h"
 #include "Debugger/Reverse/InputJournal.h"
 #include "Machines/Apple2/Common/AppleSoftSwitchBank.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -621,4 +622,44 @@ HRESULT SiriusJoyport::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  SiriusJoyport::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void SiriusJoyport::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    static constexpr const char  * kSwitchNames[] = { "Up", "Down", "Left", "Right", "Fire" };
+    DiagnosticsGroup               group { "Joyport", {} };
+    std::string                    pressed;
+
+
+
+    group.rows.push_back (MakeTextRow ("Jack",      std::format ("{}", IsAnnunciatorOn (kAnnunciatorJack) ? 2 : 1)));
+    group.rows.push_back (MakeTextRow ("Direction", IsAnnunciatorOn (kAnnunciatorDirection) ? "Up and down" : "Left and right"));
+    group.rows.push_back (MakeFlagRow ("Paddles",   m_arePaddlesConnected.load (std::memory_order_acquire)));
+
+    for (size_t jack = 0; jack < m_jacks.size(); jack++)
+    {
+        pressed.clear();
+
+        for (size_t i = 0; i < std::size (kSwitchNames); i++)
+        {
+            if (GetJackSwitches (jack).test (i))
+            {
+                pressed += pressed.empty() ? std::string (kSwitchNames[i]) : std::format (", {}", kSwitchNames[i]);
+            }
+        }
+
+        group.rows.push_back (MakeTextRow (std::format ("Jack {} pressed", jack + 1), pressed.empty() ? std::string ("None") : pressed));
+    }
+
+    snapshot.groups.push_back (std::move (group));
 }

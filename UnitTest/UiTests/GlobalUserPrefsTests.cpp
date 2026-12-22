@@ -552,6 +552,32 @@ public:
     }
 
 
+    TEST_METHOD (WalkthroughPrefs_DefaultToAutomaticAndNoneSeenAndRoundTrip)
+    {
+        InMemoryFileSystem  fs;
+        GlobalUserPrefs     saved;
+        GlobalUserPrefs     loaded;
+        HRESULT             hr;
+
+        Assert::IsTrue (saved.debugger.autoWalkthroughs);
+        Assert::IsTrue (saved.debugger.walkthroughsSeen.empty());
+
+        saved.debugger.autoWalkthroughs = false;
+        saved.debugger.walkthroughsSeen = { "general", "heatMap" };
+
+        hr = saved.Save (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        hr = loaded.Load (L"C:\\Casso", fs);
+        AssertSucceeded (hr);
+
+        Assert::IsFalse  (loaded.debugger.autoWalkthroughs);
+        Assert::AreEqual ((size_t) 2, loaded.debugger.walkthroughsSeen.size());
+        Assert::AreEqual (string ("general"), loaded.debugger.walkthroughsSeen.at (0));
+        Assert::AreEqual (string ("heatMap"), loaded.debugger.walkthroughsSeen.at (1));
+    }
+
+
     TEST_METHOD (SoftRegisterView_DefaultsToNoneSavedAndRoundTrips)
     {
         InMemoryFileSystem  fs;

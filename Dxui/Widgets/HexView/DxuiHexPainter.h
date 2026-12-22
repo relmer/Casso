@@ -35,6 +35,7 @@ public:
     void  QueueStyledText (int firstCell, int cellX, const RECT & rect, std::wstring_view chars, uint32_t argb, bool isBold);
     void  DrawRuns        (IDxuiTextRenderer & text, int firstCell, uint64_t row, const DxuiFontHandle & font);
     void  EnsureCellSize  (IDxuiTextRenderer & text, const IDxuiTheme & theme);
+    void  DrawOutlines    (IDxuiTextRenderer & text, LONG top, LONG bottom);
 
     //  One cell run of the fixed-width face, and the fill behind it.
     static void  DrawCell        (IDxuiTextRenderer & text, const RECT & rect, const wchar_t * chars, uint32_t argb, const DxuiFontHandle & font, DxuiFontWeight weight = DxuiFontWeight::Normal);
@@ -51,7 +52,9 @@ public:
     static void   FillCell     (IDxuiTextRenderer & text, const RECT & rect, uint32_t argb);
     void          FillStyled   (const RECT & rect, const DxuiHexViewTypes::ByteStyle & style);
     void          QueueFill    (const RECT & rect, uint32_t argb);
-    bool          QueueOutline (const RECT & rect, uint8_t mark);
+    bool          QueueOutline (const RECT & rect, uint8_t mark, uint64_t offset, int step, int index);
+    bool          IsOutlinedAt (uint64_t offset) const;
+    void          QueueEdge    (const RECT & rect, uint32_t argb);
     void          DrawQueued   (IDxuiTextRenderer & text, const DxuiFontHandle & font);
     bool          IsKeysColumn (DxuiHexViewTypes::Column column) const;
     bool          GetByteStyle (const IDxuiTheme & theme, uint64_t offset, uint8_t mark, bool isSelected, DxuiHexViewTypes::Column column, DxuiHexViewTypes::ByteStyle & outStyle) const;
@@ -105,4 +108,5 @@ private:
 
     std::vector<std::pair<RECT, uint32_t>>  m_rowFills;
     std::vector<QueuedText>                 m_rowTexts;
+    std::vector<std::pair<RECT, uint32_t>>  m_outlines;      // every row's box edges, drawn last
 };

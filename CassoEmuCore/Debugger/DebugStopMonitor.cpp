@@ -530,9 +530,10 @@ void DebugStopMonitor::AttachHit (StopEvent & event)
     }
     else if (event.reason == StopReason::Breakpoint)
     {
-        event.breakpointId = m_lastBreakpointId;
+        //  A reverse run's landing has its breakpoint already.
+        event.breakpointId = event.breakpointId.has_value() ? event.breakpointId : m_lastBreakpointId;
 
-        if (m_lastBreakpointId.has_value() && m_breakpoints.TryFind (*m_lastBreakpointId, breakpoint))
+        if (event.breakpointId.has_value() && m_breakpoints.TryFind (*event.breakpointId, breakpoint))
         {
             event.reason = (breakpoint.kind == BreakpointKind::Brk)    ? StopReason::Brk
                          : (breakpoint.kind == BreakpointKind::Opcode) ? StopReason::InvalidOpcode

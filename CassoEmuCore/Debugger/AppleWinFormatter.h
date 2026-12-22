@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Debugger/DebugAddress.h"
+#include "Debugger/DebugCommand.h"
 #include "Debugger/Reply.h"
 
 
@@ -32,8 +33,9 @@ public:
     // for any other region.
     static std::string  GetBankPrefix   (MemoryRegion region, char separator);
 
-    // One HISTORY line, as the trace pane and HISTORY SAVE show it too.
-    static std::string  FormatTraceLine  (const TraceRecord & record);
+    // One HISTORY line, as the trace pane and HISTORY SAVE format it. The
+    // cycle column is the cycle count, absent, or the count less firstCycle.
+    static std::string  FormatTraceLine  (const TraceRecord & record, TraceCycleColumn column = TraceCycleColumn::Absolute, uint64_t firstCycle = 0);
 
     // An entry's opcode bytes, as many as its instruction has ("8D 00 04").
     static std::string  FormatTraceBytes (const TraceRecord & record);

@@ -610,6 +610,11 @@ void FindWidgetSet::Open (const std::wstring & pane)
 
     widget.isOpen = true;
 
+    if (view != nullptr)
+    {
+        view->PrepareFind();
+    }
+
     m_window.BringPaneForward (pane);
 
     if (frame != nullptr)
@@ -879,19 +884,7 @@ void FindWidgetSet::Find (bool forward, const std::wstring & pane)
 
     view = m_window.GetFindView (m_activePane);
     view->SetFindColors (GetMatchArgb (m_look.GetPcMarkerArgb()), m_look.GetPcMarkerArgb());
-
-    //  A search that goes on after SelectMatch returns sends its text here.
-    view->SetFindStatusSink ([this, pane = m_activePane] (const std::wstring & text)
-    {
-        auto  found = m_widgets.find (pane);
-
-        if (found != m_widgets.end() && found->second.status != nullptr)
-        {
-            found->second.statusText = text;
-            found->second.status->SetText (text);
-            m_paneLayout.Repaint();
-        }
-    });
+    SetStatusSink (*view);
 
     result               = view->SelectMatch (needle, m_active->matchCase, m_active->wholeWord, m_active->isRegex, forward, index, count);
     m_active->statusText = GetStatusText (result, index, count);
@@ -969,12 +962,43 @@ void FindWidgetSet::SearchAsTyped()
     }
     else
     {
+        SetStatusSink (*view);
+
         result               = view->SelectMatchInView (needle, m_active->matchCase, m_active->wholeWord, m_active->isRegex, index, count);
         m_active->statusText = GetStatusText (result, index, count);
+
+        (void) view->TryGetFindStatus (m_active->statusText);
     }
 
     m_active->status->SetText (m_active->statusText);
     m_paneLayout.Repaint();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  FindWidgetSet::SetStatusSink
+//
+//  A search that goes on after SelectMatch returns sends its text here.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void FindWidgetSet::SetStatusSink (IDxuiFindTarget & view)
+{
+    view.SetFindStatusSink ([this, pane = m_activePane] (const std::wstring & text)
+    {
+        auto  found = m_widgets.find (pane);
+
+        if (found != m_widgets.end() && found->second.status != nullptr)
+        {
+            found->second.statusText = text;
+            found->second.status->SetText (text);
+            m_paneLayout.Repaint();
+        }
+    });
 }
 
 
@@ -1111,6 +1135,11 @@ bool FindWidgetSet::RouteKey (const DxuiKeyEvent & ev, bool & handled)
     if (!widget->isOpen)
     {
         return false;
+    }
+
+    if (m_window.GetFindView (owner) != nullptr)
+    {
+        m_window.GetFindView (owner)->PrepareFind();
     }
 
     if (isDown && ev.vk == VK_ESCAPE)

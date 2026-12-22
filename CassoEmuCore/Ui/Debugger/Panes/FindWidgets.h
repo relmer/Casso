@@ -226,6 +226,7 @@ private:
     void         PlaceOne                (const std::wstring & pane, FindWidget & widget);
     void         RecordHistory           ();
     void         SearchAsTyped           ();
+    void         SetStatusSink           (IDxuiFindTarget & view);
     void         RefindAfterOptionChange ();
     bool         TryCancelSearch         ();
 

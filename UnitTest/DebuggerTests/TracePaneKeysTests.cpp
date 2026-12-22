@@ -91,6 +91,32 @@ namespace DebuggerTests
         using DebuggerWindow::FocusControl;
         using DebuggerWindow::TakeSnapshot;
 
+        //  The choices as the dialog opens with them, without the dialog: the
+        //  path from Browse when isBrowsed, none when isCanceled.
+        std::optional<TraceSaveDialog::Fields>  RunTraceSaveDialog (const TraceSaveDialog::Fields & initial, const TraceSaveDialog::Marks &, TraceSaveDialog::BrowseFn browse) override
+        {
+            TraceSaveDialog::Fields      fields = initial;
+            std::optional<std::wstring>  picked;
+
+
+
+            saveDialogs++;
+            initialPath = initial.path;
+
+            if (isBrowsed && browse)
+            {
+                picked      = browse (initial.path);
+                fields.path = picked.value_or (fields.path);
+            }
+
+            return isCanceled ? std::nullopt : std::optional<TraceSaveDialog::Fields> (fields);
+        }
+
+        int           saveDialogs = 0;
+        bool          isBrowsed   = false;
+        bool          isCanceled  = false;
+        std::wstring  initialPath;
+
         bool  Press (WPARAM vk)
         {
             DxuiKeyEvent  ev = { DxuiKeyEventKind::Down, vk, false, false, false, false };
@@ -229,6 +255,7 @@ namespace DebuggerTests
 
             Open (window, trace);
             host.dialogs.path = L"C:\\out\\trace.txt";
+            window.isBrowsed  = true;
 
             Assert::IsTrue (window.Press (VK_SPACE));
             Assert::IsTrue (window.Press ('O'));
@@ -243,8 +270,10 @@ namespace DebuggerTests
             Assert::AreEqual (std::string ("RTS"),                                host.lines[2]);
             Assert::AreEqual (std::string ("G"),                                  host.lines[3]);
             Assert::AreEqual (std::string ("HISTORY OFF"),                        host.lines[4]);
-            Assert::AreEqual (std::string ("HISTORY SAVE \"C:\\out\\trace.txt\""), host.lines[5]);
-            Assert::AreEqual (1, host.dialogs.saves);
+            Assert::AreEqual (std::string ("HISTORY SAVE \"C:\\out\\trace.txt\" LAST"), host.lines[5], L"stopped: since the last stop");
+            Assert::AreEqual (1, host.dialogs.saves, L"Browse opens the picker");
+            Assert::AreEqual (1, window.saveDialogs);
+            Assert::IsTrue   (window.initialPath.ends_with (L".txt"), L"a file name to start with");
         }
 
 
@@ -259,11 +288,11 @@ namespace DebuggerTests
 
 
             Open (window, trace);
-            host.dialogs.picks = false;
+            window.isCanceled = true;
 
             window.Press ('S');
 
-            Assert::AreEqual (1, host.dialogs.saves);
+            Assert::AreEqual (0, host.dialogs.saves, L"no picker without Browse");
             Assert::IsTrue   (host.lines.empty());
         }
 
@@ -327,6 +356,92 @@ namespace DebuggerTests
         //  The row about to run, the PC's, has the PC's marker and row color,
         //  as the disassembly's does; every other row has a clear image of the
         //  marker's size in its place.
+        TEST_METHOD (TheBreakpointsDotMarksThePcAtABreakpoint)
+        {
+            auto                               dot    = std::make_shared<DxuiIconImage>();
+            auto                               marker = std::make_shared<DxuiIconImage>();
+            DxuiListView                       list;
+            TracePane                          pane   (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<DxuiListView::Cell>    cells;
+
+
+
+            marker->width  = 12;
+            marker->height = 10;
+            marker->bgraPremul.assign (120, 0xFFFFFFFF);
+            dot->width     = 8;
+            dot->height    = 8;
+            dot->bgraPremul.assign (64, 0xFFFF0000);
+
+            pane.Configure();
+            pane.SetPcStyle (marker, 0);
+            pane.SetStopIcon (dot);
+
+            trace.total = 2;
+            trace.entries.resize (2);
+            trace.entries[0].isAvailable = true;
+            trace.entries[1].isAvailable = true;
+            trace.next.resize (1);
+            pane.Apply (trace);
+            pane.SetAtBreakpoint (true);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsNotNull (cells[0].icon.get());
+            Assert::AreEqual (12, cells[0].icon->width, L"the marker's size, so the cycles line up");
+            Assert::AreEqual (10, cells[0].icon->height);
+            Assert::AreEqual (0xFFFF0000u, cells[0].icon->bgraPremul[5 * 12 + 6]);
+
+            pane.ProvideRow (1, cells);
+            Assert::AreEqual (0u, cells[0].icon->bgraPremul[5 * 12 + 6], L"the history rows have no dot");
+
+            pane.SetAtBreakpoint (false);
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue (cells[0].icon == marker, L"the PC's marker when nothing stopped at a breakpoint");
+        }
+
+
+
+        TEST_METHOD (TheMarksRowsReadStartAndEnd)
+        {
+            constexpr uint32_t                 kMarkRow  = 0xFF203050;
+            constexpr uint32_t                 kMarkWord = 0xFF3080F0;
+            DxuiListView                       list;
+            TracePane                          pane     (&list, [] (std::optional<uint64_t>) {});
+            DebuggerViewSnapshot::TraceState   trace;
+            std::vector<DxuiListView::Cell>    cells;
+
+
+
+            pane.Configure();
+            pane.SetMarkRowArgb (kMarkRow, kMarkWord);
+
+            trace.total = 3;
+            trace.entries.resize (3);
+            trace.entries[0].cycles = 100;
+            trace.entries[1].cycles = 105;
+            trace.entries[2].cycles = 110;
+            trace.markStart         = 100;
+            trace.markEnd           = 110;
+            pane.Apply (trace);
+
+            pane.ProvideRow (0, cells);
+            Assert::IsTrue   (cells[0].text.starts_with (L"Start "), cells[0].text.c_str());
+            Assert::AreEqual (kMarkRow, cells[4].background);
+            Assert::IsNull   (cells[0].icon.get(), L"the word in place of the marker");
+            Assert::AreEqual ((size_t) 1, cells[0].colorRanges.size());
+            Assert::AreEqual (kMarkWord, std::get<2> (cells[0].colorRanges[0]));
+
+            pane.ProvideRow (1, cells);
+            Assert::IsFalse  (cells[0].text.starts_with (L"Start "));
+            Assert::AreNotEqual (kMarkRow, cells[4].background);
+
+            pane.ProvideRow (2, cells);
+            Assert::IsTrue   (cells[0].text.starts_with (L"End   "), L"padded to line up with Start");
+        }
+
+
+
         TEST_METHOD (ThePcsRowHasThePcsMarkerAndColor)
         {
             constexpr uint32_t                     kPcRow = 0xFF403810;

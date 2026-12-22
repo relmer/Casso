@@ -473,6 +473,7 @@ void DxuiMenuBar::Open (int menuIndex, bool keyboardActivated)
 
         m_dropdown.Hide();
         m_dropdown.SetRevealSuppressed (wasOpen);
+        m_dropdown.SetDisplayOnly      (m_isNextDisplayOnly);
 
         if (s_open != nullptr && s_open != this)
         {
@@ -486,6 +487,28 @@ void DxuiMenuBar::Open (int menuIndex, bool keyboardActivated)
 
         ShowOpenMenu();
     }
+
+    m_isNextDisplayOnly = false;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::OpenForDisplay
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::OpenForDisplay (int menuIndex)
+{
+    Close();
+
+    m_isNextDisplayOnly = true;
+    Open (menuIndex, false);
+
+    m_dropdown.SetDisplayOnly (m_dropdown.IsVisible());
 }
 
 
@@ -573,6 +596,11 @@ void DxuiMenuBar::CloseOpenOutside (HWND hwnd, POINT pointPx)
 
 
     if (bar == nullptr || bar->m_popupHost == nullptr || hwnd == nullptr || bar->m_popupHost->GetHwnd() != hwnd)
+    {
+        return;
+    }
+
+    if (bar->m_dropdown.IsDisplayOnly())
     {
         return;
     }
@@ -1460,6 +1488,64 @@ RECT DxuiMenuBar::GetDropdownRect() const
     }
 
     return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::GetSubmenuRect
+//
+//  The open menu's open cascade; empty when no cascade is open.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT DxuiMenuBar::GetSubmenuRect() const
+{
+    RECT  rect = {};
+
+
+
+    if (m_isOpen && m_dropdown.IsVisible() && m_dropdown.HasOpenChild())
+    {
+        rect = m_dropdown.GetChild()->GetRect();
+    }
+
+    return rect;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DxuiMenuBar::OpenSubmenu
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DxuiMenuBar::OpenSubmenu (const std::wstring & label)
+{
+    const std::vector<DxuiPopupMenuItem> &  rows = m_dropdown.GetRows();
+
+
+
+    if (!m_isOpen || !m_dropdown.IsVisible())
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < rows.size(); i++)
+    {
+        if (rows[i].kind == DxuiPopupMenuItem::Kind::Submenu && rows[i].command != nullptr && rows[i].command->label == label)
+        {
+            m_dropdown.SetHighlight ((int) i);
+            m_dropdown.OnKey (VK_RIGHT);
+            return;
+        }
+    }
 }
 
 

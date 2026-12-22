@@ -531,6 +531,11 @@ void DisassemblyGroup::Apply()
         {
             ApplyView (view);
         }
+
+        if (m_views[(size_t) view] != nullptr)
+        {
+            m_views[(size_t) view]->ApplyFind();
+        }
     }
 }
 
@@ -1292,9 +1297,11 @@ void DisassemblyGroup::SelectAsked (
             m_sources.ShowLine (lines[i].sourceFileId, lines[i].sourceLine);
             m_paneTabs.ActivatePaneTab (DebuggerLayout::GetCodePaneId (view));
 
-            //  A find's match is selected with the focus left in the find box,
-            //  so typing goes on there.
-            if (m_findSelect[(size_t) view] != asked)
+            //  The focus stays in the view's find box while a match is
+            //  selected. A snapshot for an earlier match can arrive after any
+            //  number of later keystrokes.
+            if (m_paneFocus.GetFocusPane() != DebuggerLayout::GetCodePaneId (view) ||
+                dynamic_cast<DxuiTextInput *> (m_paneFocus.GetFocusedControl()) == nullptr)
             {
                 m_paneFocus.FocusControl (GetCodeList (view));
             }

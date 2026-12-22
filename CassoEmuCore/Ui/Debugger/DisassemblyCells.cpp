@@ -548,6 +548,16 @@ bool DisassemblyCells::TryGetBranchArrow (const DxuiListView & list, const std::
         }
     }
 
+    //  The same for a source inside a line: the arrow starts at the line it
+    //  lies in, and is drawn though no line starts at the PC.
+    for (size_t i = 0; current < 0 && i + 1 < lines.size(); i++)
+    {
+        if (lines[i].address < ends.from && lines[i + 1].address > ends.from)
+        {
+            current = DisassemblyOptions::GetFrontRowOfLine (rows, (int) i);
+        }
+    }
+
     if (current < 0 && !GetOutsideRow (list, lines, ends.from, current))
     {
         return false;
@@ -666,6 +676,21 @@ void DisassemblyCells::SeparateArrows (BranchArrow::Input & stepped, BranchArrow
     {
         pc.stubPx += kArrowLaneDip * scale;
     }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyCells::GetNotTakenArgb
+//
+////////////////////////////////////////////////////////////////////////////////
+
+uint32_t DisassemblyCells::GetNotTakenArgb (const IDxuiTheme & theme)
+{
+    return DxuiColor::Mix (theme.Background(), theme.Foreground() | 0xFF000000u, kNotTakenMix);
 }
 
 

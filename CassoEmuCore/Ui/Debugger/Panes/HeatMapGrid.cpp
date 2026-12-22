@@ -309,65 +309,193 @@ long HeatMapGrid::GetColumnAt (const HeatMapBands::Placed & placed, long x) cons
 //  HeatMapGrid::PlaceMap
 //
 //  The addresses a row holds at the zoom in force, the row's width, and the
-//  map's area: right of the row labels and below the bar, as wide as the
-//  room and as tall as the rows or the room, less a scrollbar down the right
+//  map's area, as FitRow finds them, as tall as the rows or the room.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void HeatMapGrid::PlaceMap()
+{
+    long    pitch = GetPitch();
+    RowFit  fit;
+
+
+
+    SyncBands();
+
+    fit       = FitRow (pitch);
+    m_columns = fit.columns;
+
+    m_bands.Arrange (m_columns, pitch, m_scaler.ToPx (kHeaderDip), m_scaler.ToPx (kSectionHeaderDip), m_scaler.ToPx (kSectionAfterDip), m_labelLinePx);
+
+    m_hasVertBar = fit.hasVert;
+    m_rowPx      = fit.width;
+    m_areaBottom = fit.top + fit.height;
+    m_map        = { fit.left, fit.top, fit.left + fit.width, fit.top + std::min (fit.height, m_bands.GetContentHeight()) };
+
+    m_controls.PlaceZoomWidget (*this);
+    ClampScroll();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapGrid::FitRow
+//
+//  The map's area and a row's addresses at a pitch: right of the row labels
+//  and below the bar, as wide as the room, less a scrollbar down the right
 //  when the rows overflow. A row is stretched or narrowed to the room's
 //  width, so the map never scrolls across. Taking the scrollbar's room can
 //  change the row, so the fit is found again until it settles.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-void HeatMapGrid::PlaceMap()
+HeatMapGrid::RowFit HeatMapGrid::FitRow (long pitch) const
 {
-    constexpr int  kPasses           = 2;
-    constexpr int  kSectionAfterDip  = 10;     // the room after a section's rows
-    constexpr int  kSectionHeaderDip = 16;     // a section's header
-    long           pitch             = GetPitch();
-    long           bar               = m_scaler.ToPx (kScrollbarDip);
-    long           left              = m_boundsDip.left + m_gutterPx;
-    long           top               = m_boundsDip.top  + m_scaler.ToPx (kBarDip);
-    long           right             = std::max (left, m_boundsDip.right  - m_scaler.ToPx (kInsetDip));
-    long           bottom            = std::max (top,  m_boundsDip.bottom - m_scaler.ToPx (kInsetDip));
-    long           width             = 0;
-    long           height            = std::max (0L, bottom - top);
-    bool           hasVert           = false;
-    bool           needVert          = false;
+    constexpr int  kPasses  = 2;
+    long           bar      = m_scaler.ToPx (kScrollbarDip);
+    long           right    = 0;
+    long           bottom   = 0;
+    bool           needVert = false;
+    RowFit         fit;
 
 
 
-    SyncBands();
+    fit.left   = m_boundsDip.left + m_gutterPx;
+    fit.top    = m_boundsDip.top  + m_scaler.ToPx (kBarDip);
+    right      = std::max (fit.left, m_boundsDip.right  - m_scaler.ToPx (kInsetDip));
+    bottom     = std::max (fit.top,  m_boundsDip.bottom - m_scaler.ToPx (kInsetDip));
+    fit.height = std::max (0L, bottom - fit.top);
 
     //  Sections' boxes are kSectionPadDip out from the cells on each side.
     if (m_bands.IsSplit())
     {
-        left  += m_scaler.ToPx (kSectionPadDip);
-        right  = std::max (left, right - m_scaler.ToPx (kSectionPadDip));
+        fit.left += m_scaler.ToPx (kSectionPadDip);
+        right     = std::max (fit.left, right - m_scaler.ToPx (kSectionPadDip));
     }
 
     for (int pass = 0; pass <= kPasses; pass++)
     {
-        width     = std::max (0L, right - left - (hasVert ? bar + (m_bands.IsSplit() ? m_scaler.ToPx (kSectionPadDip) : 0L) : 0L));
-        m_columns = HeatMapSections::GetColumnsFor (width, pitch);
+        fit.width    = std::max (0L, right - fit.left - (fit.hasVert ? bar + (m_bands.IsSplit() ? m_scaler.ToPx (kSectionPadDip) : 0L) : 0L));
+        fit.columns  = HeatMapSections::GetColumnsFor (fit.width, pitch);
+        fit.contentH = m_bands.Measure (fit.columns, pitch, m_scaler.ToPx (kHeaderDip), m_scaler.ToPx (kSectionHeaderDip), m_scaler.ToPx (kSectionAfterDip), m_labelLinePx, fit.placed);
 
-        m_bands.Arrange (m_columns, pitch, m_scaler.ToPx (kHeaderDip), m_scaler.ToPx (kSectionHeaderDip), m_scaler.ToPx (kSectionAfterDip), m_labelLinePx);
+        needVert = fit.contentH > fit.height;
 
-        needVert = m_bands.GetContentHeight() > height;
-
-        if (needVert == hasVert)
+        if (needVert == fit.hasVert)
         {
             break;
         }
 
-        hasVert = needVert;
+        fit.hasVert = needVert;
     }
 
-    m_hasVertBar = hasVert;
-    m_rowPx      = width;
-    m_areaBottom = top + height;
-    m_map        = { left, top, left + width, top + std::min (height, m_bands.GetContentHeight()) };
+    return fit;
+}
 
-    m_controls.PlaceZoomWidget (*this);
-    ClampScroll();
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapGrid::GetCellWidthAt
+//
+//  The widest cell in the range or section that contains the address, at a
+//  zoom, in the pane the map is laid out in now.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+long HeatMapGrid::GetCellWidthAt (int cellPx, Word address) const
+{
+    RowFit                              fit     = FitRow (std::clamp (cellPx, 1, kMaxCellPx) + HeatMapSections::kStreetPx);
+    std::optional<HeatMapBands::Place>  place   = m_bands.GetPlaceOf (address);
+    long                                columns = std::max (1L, (long) fit.columns);
+
+
+
+    if (place.has_value() && place->band < fit.placed.size())
+    {
+        columns = std::max (1L, (long) fit.placed[place->band].columns);
+    }
+
+    return std::max (1L, (fit.width + columns - 1) / columns - HeatMapSections::kStreetPx);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapGrid::GetSectionRectInView
+//
+//  The outline HeatMapPainter::PaintSections draws, kSectionPadDip out from
+//  the cells, from the top of the section's header. One in view only in part
+//  is cut to the map's area.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+RECT HeatMapGrid::GetSectionRectInView() const
+{
+    long  inside  = m_scaler.ToPx (kSectionPadDip);
+    RECT  partial = {};
+
+
+
+    for (size_t i = 0; i < m_bands.GetAll().size() && i < m_bands.GetPlaced().size(); i++)
+    {
+        const HeatMapBands::Placed  & placed = m_bands.GetPlaced()[i];
+        long                          rowsAt = m_map.top + placed.rowsTop - m_scrollTop;
+        RECT                          rect   = { m_map.left - HeatMapSections::kStreetPx - inside,
+                                                 m_map.top  + placed.headerTop - m_scrollTop,
+                                                 m_map.left + m_rowPx + inside,
+                                                 rowsAt + std::max (placed.rows * GetPitch(), m_labelLinePx) + inside };
+
+
+
+        if (!m_bands.GetAll()[i].isSection || rect.bottom <= m_map.top || rect.top >= m_map.bottom)
+        {
+            continue;
+        }
+
+        if (rect.top >= m_map.top && rect.bottom <= m_map.bottom)
+        {
+            return rect;
+        }
+
+        if (IsRectEmpty (&partial))
+        {
+            IntersectRect (&partial, &rect, &m_map);
+        }
+    }
+
+    return partial;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  HeatMapGrid::GetCellsInViewAt
+//
+//  The cells a view of the map's area contains at a zoom: its rows times
+//  the addresses in each.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+long HeatMapGrid::GetCellsInViewAt (int cellPx) const
+{
+    long    pitch = std::clamp (cellPx, 1, kMaxCellPx) + HeatMapSections::kStreetPx;
+    RowFit  fit   = FitRow (pitch);
+
+
+
+    return (long) fit.columns * std::max (1L, fit.height / pitch);
 }
 
 
@@ -453,8 +581,7 @@ void HeatMapGrid::ApplyCellPx (int cellPx, POINT point)
 
 void HeatMapGrid::ZoomAt (POINT point, float notches)
 {
-    constexpr float  kZoomPerNotch = 1.5f;
-    int              cell          = 0;
+    int  cell = 0;
 
 
 

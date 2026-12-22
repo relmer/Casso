@@ -76,14 +76,17 @@ public:
     std::vector<IDxuiControl *>  GetControls       () const override;
     std::vector<IDxuiControl *>  GetOverlays       () const override { return { m_editor }; }
     IDxuiControl               * GetMainControl    () const override { return m_grid; }
-    void                         Apply             (const DebuggerViewSnapshot & snapshot) override;
-    void                         SetTextZoom       (float zoom) override;
-    bool                         Tick              (int64_t nowMs) override;
-    void                         PlaceBar          () override;
-    bool                         RouteBarMouse     (const DxuiMouseEvent & ev) override;
-    bool                         RouteContentMouse (const DxuiMouseEvent & ev) override;
-    bool                         RouteEditMouse    (const DxuiMouseEvent & ev) override;
-    bool                         RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
+
+    //  The info button's note on what the imaginary registers are.
+    std::optional<PaneColorKeySpec>  GetColorKey       () const override { return PaneColorKeySpec { m_slot.get(), ColorLegend::Pane::SoftRegisters, nullptr }; }
+    void                             Apply             (const DebuggerViewSnapshot & snapshot) override;
+    void                             SetTextZoom       (float zoom) override;
+    bool                             Tick              (int64_t nowMs) override;
+    void                             PlaceBar          () override;
+    bool                             RouteBarMouse     (const DxuiMouseEvent & ev) override;
+    bool                             RouteContentMouse (const DxuiMouseEvent & ev) override;
+    bool                             RouteEditMouse    (const DxuiMouseEvent & ev) override;
+    bool                             RouteEditKey      (const DxuiKeyEvent & ev, IDxuiControl * focused) override;
 
 private:
     static constexpr int  kRcEditChars      = 2;

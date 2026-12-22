@@ -107,6 +107,7 @@ namespace DebuggerCodeMenuTests
         using DebuggerWindow::GetCodeEdits;
         using DebuggerWindow::GetPanePartsForTest;
         using DebuggerWindow::GetCodeGroup;
+        using DebuggerWindow::GetFindWidgets;
         using DebuggerWindow::OnMouse;
 
         std::optional<std::wstring> RunTextDialog (const std::wstring &, const std::wstring &, const std::wstring & placeholder, TextDialog::CheckFn check) override
@@ -646,6 +647,43 @@ namespace DebuggerCodeMenuTests
             window.TakeSnapshot (again);
             window.ApplyCodeSnapshot (again, 0);
             Assert::AreEqual (0, window.GetCodeList (0)->GetSelectedRow(), L"a new request selects its row");
+        }
+
+
+        //  Typing "20af" requests the same match more than once, and the
+        //  snapshot for each selects its row. The focus stays in the find box
+        //  through all of them.
+        TEST_METHOD (FocusStaysInTheFindBoxThroughRepeatedMatches)
+        {
+            CassoTheme         theme    = CassoTheme::MakeSkeuomorphic();
+            QuietDebuggerHost  host;
+            MenuWindow         window   (theme, host);
+            DxuiDpiScaler      scaler;
+            auto               first    = MakeSnapshot();
+            auto               second   = MakeSnapshot();
+
+
+
+            scaler.SetDpi (96);
+            window.OnCreate();
+            window.Layout (RECT { 0, 0, 1400, 900 }, scaler);
+            window.GetFindWidgets().Open (DebuggerLayout::GetCodePaneId (0));
+
+            window.GetCodeGroup().SetFindSelect (0, 0x0302);
+            window.GetCodeGroup().SetFindSelect (0, 0x0302);
+
+            first->codeSelect[0]        = 0x0302;
+            first->codeSelectSerial[0]  = 1;
+            window.TakeSnapshot (first);
+            window.ApplyCodeSnapshot (first, 0);
+
+            second->codeSelect[0]       = 0x0302;
+            second->codeSelectSerial[0] = 2;
+            window.TakeSnapshot (second);
+            window.ApplyCodeSnapshot (second, 0);
+
+            Assert::AreEqual (1, window.GetCodeList (0)->GetSelectedRow(), L"the match's row is selected");
+            Assert::IsFalse  (window.GetCodeList (0)->IsListFocused(), L"the focus is in the find box");
         }
 
 

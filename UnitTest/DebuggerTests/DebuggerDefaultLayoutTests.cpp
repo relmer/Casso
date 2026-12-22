@@ -97,8 +97,9 @@ namespace DebuggerDefaultLayoutTests
 
 
             Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (1)).size(), L"Memory 1 alone");
-            Assert::AreEqual ((size_t) 1, layout.GetGroup (DebuggerLayout::kHeatMap).size(),             L"the heat map alone");
-            Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::GetMemoryPaneId (2), DebuggerLayout::kHeatRanges), L"the heat ranges with the other memory windows");
+            Assert::AreEqual ((size_t) 3, layout.GetGroup (DebuggerLayout::GetMemoryPaneId (2)).size(), L"Memory 2 to 4 together");
+            Assert::IsTrue   (IsInGroup (layout, DebuggerLayout::kHeatMap, DebuggerLayout::kHeatRanges), L"the heat map's ranges behind the heat map (FR-264)");
+            Assert::IsFalse  (layout.IsFloating (DebuggerLayout::kHeatRanges), L"docked");
         }
 
 

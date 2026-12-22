@@ -92,6 +92,10 @@ public:
 
     ScsiHardDisk  & GetTarget   (int id);
 
+    //  The targets on the bus, in the order they were added.
+    size_t                GetTargetCount () const             { return m_targets.size(); }
+    const ScsiHardDisk  & GetTargetAt    (size_t index) const { return *m_targets[index]; }
+
     //  True while any target ran a command in the last `windowCycles`.
     bool            IsBusy      (uint64_t now, uint64_t windowCycles) const;
 

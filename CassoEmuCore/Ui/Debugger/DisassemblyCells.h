@@ -33,6 +33,7 @@ public:
     static constexpr size_t  kOperandColumn     = 6;
     static constexpr size_t  kColumnCount       = 7;
     static constexpr float   kDimMix            = 0.85f;
+    static constexpr float   kNotTakenMix       = 0.4f;
     static constexpr float   kArrowSplitDip     = 3.0f;
     static constexpr float   kArrowLaneDip      = 6.0f;
 
@@ -143,6 +144,10 @@ public:
 
     //  The arrow in takenArgb, or in notTakenArgb for a branch that the
     //  current flags do not take.
+    //  The color of a branch that won't be taken: an opaque gray, so a row
+    //  highlight under the arrow doesn't lighten it.
+    static uint32_t  GetNotTakenArgb (const IDxuiTheme & theme);
+
     //  Dotted for the branch that led to the PC: round dots as wide as the
     //  line, centered two widths apart, so a dot's width lies between each
     //  two. Solid for the PC's own. The head is solid either way.

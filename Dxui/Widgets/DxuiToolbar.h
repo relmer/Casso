@@ -553,8 +553,14 @@ public:
     void  SetDropDownItems (int commandId, std::vector<DxuiPopupMenuItem> items);
 
     //  A drop-down entry's list opened from the keyboard, as Alt+Down opens a
-    //  combo box's.
-    void  OpenDropDownList (int commandId) { OpenDropDown (commandId); }
+    //  combo box's; or for display only, as a walkthrough's demonstration
+    //  opens it (DxuiPopupMenu::SetDisplayOnly).
+    void  OpenDropDownList (int commandId, bool isDisplayOnly = false);
+
+    //  The open drop-down's list, in the host's client pixels, empty while
+    //  none is open; and the list closed, as a press outside it closes it.
+    RECT  GetDropDownRect   () const { return m_dropdown.IsVisible() ? m_dropdown.GetRect() : RECT {}; }
+    void  CloseDropDownList ()       { m_dropdown.Hide(); }
 
     //  Changes an entry's label priority; returns whether it changed, in
     //  which case the caller lays the strip out again.

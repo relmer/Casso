@@ -76,7 +76,6 @@ public:
     static bool  IsStepHeld (bool isStepping, uint64_t elapsedMs) { return isStepping && elapsedMs < kStepHoldMs; }
 
     static constexpr uint64_t  kStepHoldMs     = 500;
-    static constexpr uint64_t  kFindTextIdleMs = CodeViews::kFindTextIdleMs;
 
     //  The parts of the view: the disassembly views, the memory windows, the
     //  device panels, the heat map, and the commands the window runs.

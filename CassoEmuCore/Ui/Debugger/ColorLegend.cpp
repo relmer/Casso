@@ -180,10 +180,48 @@ const wchar_t * ColorLegend::GetPaneTitle (Pane pane)
     case Pane::DiskHead:    return L"Disk head";
     case Pane::Breakpoints: return L"Breakpoints";
     case Pane::StatusBar:   return L"Status bar";
+    case Pane::SoftStack:   return L"Soft stack";
+    case Pane::SoftRegisters: return L"Imaginary registers";
     case Pane::Count:       break;
     }
 
     return L"";
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  ColorLegend::GetPaneNote
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const wchar_t * ColorLegend::GetPaneNote (Pane pane)
+{
+    const wchar_t  * note = nullptr;
+
+
+
+    switch (pane)
+    {
+    case Pane::SoftStack:
+        note = L"llvm-mos puts a function's locals on the soft stack only when the function can be reentered, such as a recursive "
+               L"function. Other functions' locals have fixed addresses, so they have no frame here.";
+        break;
+
+    case Pane::SoftRegisters:
+        note = L"llvm-mos treats bytes in zero page as extra registers, because the 6502 has only A, X, and Y. RC0 to RC31 are "
+               L"single bytes, and RS0 to RS15 each pair two of them for a 16-bit pointer. Functions pass arguments and return "
+               L"values in them, and RS0 is the soft stack pointer.";
+        break;
+
+    default:
+        break;
+    }
+
+    return note;
 }
 
 

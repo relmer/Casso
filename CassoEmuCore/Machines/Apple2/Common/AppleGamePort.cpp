@@ -9,6 +9,7 @@
 #include "Machines/Apple2/Common/CassettePort.h"
 #include "Machines/Apple2/Common/SiriusJoyport.h"
 #include "Devices/IInputEventSink.h"
+#include "Debugger/DiagnosticsSnapshot.h"
 
 
 
@@ -851,4 +852,35 @@ HRESULT AppleGamePort::LoadState (StateReader & reader)
 
 Error:
     return hr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  AppleGamePort::GetDiagnostics
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void AppleGamePort::GetDiagnostics (DiagnosticsSnapshot & snapshot) const
+{
+    DiagnosticsGroup  paddles { "Paddles", {} };
+    DiagnosticsGroup  buttons { "Buttons", {} };
+
+
+
+    for (int axis = 0; axis < s_knPaddleAxisCount; axis++)
+    {
+        paddles.rows.push_back (MakeTextRow (std::format ("Paddle {}", axis), std::format ("{}", GetPaddle (axis))));
+    }
+
+    for (int button = 0; button < s_knButtonCount; button++)
+    {
+        buttons.rows.push_back (MakeFlagRow (std::format ("Button {}", button), IsButtonPressed (button)));
+    }
+
+    snapshot.groups.push_back (std::move (paddles));
+    snapshot.groups.push_back (std::move (buttons));
 }

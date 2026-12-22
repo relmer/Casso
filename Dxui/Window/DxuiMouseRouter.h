@@ -71,6 +71,10 @@ public:
     //  while the left button is down, since a drag goes on outside.
     void  SendMouseLeave();
 
+    //  The controls under the pointer sent the pointer away, as when it
+    //  leaves the window, so a hover behind something drawn over them ends.
+    void  ClearPointerPath()  { UpdatePointerPath (POINT { kNowherePx, kNowherePx }, true); }
+
     //  The front-most visible text box under a point among the controls under
     //  `node`, or null.
     static DxuiTextInput *  FindTextBoxAt (const IDxuiControl & node, POINT clientPx);

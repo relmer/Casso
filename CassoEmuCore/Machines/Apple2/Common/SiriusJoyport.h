@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Pch.h"
+#include "Debugger/IDiagnosticsProvider.h"
 #include "Core/IMachineState.h"
 #include "Controllers/ControllerTypes.h"
 #include "Debugger/Reverse/InputJournal.h"
@@ -34,7 +35,7 @@ class HeldInputWatch;
 //
 ////////////////////////////////////////////////////////////////////////////////
 
-class SiriusJoyport : public IMachineState
+class SiriusJoyport : public IDiagnosticsProvider, public IMachineState
 {
 public:
     static constexpr uint64_t  kReleaseCycles = 500'000;
@@ -86,6 +87,11 @@ public:
 
     static constexpr uint32_t  kStateTag     = IMachineState::MakeTag ('J', 'O', 'Y', 'P');
     static constexpr uint16_t  kStateVersion = 2;
+
+    //  IDiagnosticsProvider: the annunciators' jack and direction, and the switches pressed on each jack.
+    std::string  GetDiagnosticsId    () const override { return "joyport"; }
+    std::string  GetDiagnosticsTitle () const override { return "Sirius Joyport"; }
+    void         GetDiagnostics      (DiagnosticsSnapshot & snapshot) const override;
 
 protected:
     static constexpr uint16_t  kAttachedVersion = 2;    // first state version holding the host settings
