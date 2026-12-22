@@ -156,6 +156,7 @@ Entries before versioning was introduced use dates only.
 - Fix the rename box's caret, which disappeared after an arrow key and only
   blinked while the mouse moved.
 - Place the caret before the extension when renaming starts.
+- Fix missing text in the preview of a CP/M source file that contains tabs.
 
 ## [1.34.2] - 2026-12-18
 

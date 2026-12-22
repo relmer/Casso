@@ -411,6 +411,20 @@ public:
     }
 
 
+    TEST_METHOD (CpmText_ExpandsTabsToStopsOfEight)
+    {
+        PreviewContent  preview;
+
+
+
+        AssertSucceeded (RenderCpm ("BIOS.ASM", "START:\tLXI\tSP,1\r\n\tRET\r\n", preview));
+
+        Assert::AreEqual ((size_t) 2, preview.lines.size());
+        Assert::AreEqual (std::wstring (L"START:  LXI     SP,1"), preview.lines[0]);
+        Assert::AreEqual (std::wstring (L"        RET"),          preview.lines[1]);
+    }
+
+
     TEST_METHOD (TextRows_OfSourceHaveTheirSpans)
     {
         PreviewContent                  preview;
