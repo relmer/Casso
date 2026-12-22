@@ -584,8 +584,10 @@ HRESULT ReverseStepper::FindStepOverTarget (
     uint64_t  & outTarget,
     bool      & outIsGap)
 {
-    constexpr int  kReturnDepth = 2;
+    constexpr int  kRtsRise     = 2;
+    constexpr int  kRtiRise     = 3;
     HRESULT        hr           = S_OK;
+    int            rise         = 0;
     uint64_t       oldest       = GetOldestPosition();
     uint64_t       q            = 0;
     bool           isReturn     = false;
@@ -604,7 +606,11 @@ HRESULT ReverseStepper::FindStepOverTarget (
 
     BAIL_OUT_IF (m_isCut, S_OK);
 
-    isReturn = !isInGap && spNow - static_cast<int> (m_stackPointers.back()) >= kReturnDepth;
+    //  An RTS raises the stack pointer by two and an RTI by three. A
+    //  larger rise is a TXS that reset the stack, which is one instruction
+    //  to step back over and no return to search for the call of.
+    rise     = spNow - static_cast<int> (m_stackPointers.back());
+    isReturn = !isInGap && (rise == kRtsRise || rise == kRtiRise);
 
     if (!isReturn)
     {

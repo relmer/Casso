@@ -115,6 +115,51 @@ public:
     }
 
 
+    //  A TXS that resets the stack raises the stack pointer as a return
+    //  does, by more than a return can. Step back over lands on the TXS.
+    TEST_METHOD (StepBackOverAStackResetLandsOnTheTxs)
+    {
+        //  At the loop's JMP: PHA x4, LDX #$FF, TXS, JMP $0806.
+        static constexpr Byte  kPatch[]  = { 0x48, 0x48, 0x48, 0x48, 0xA2, 0xFF, 0x9A, 0x4C, 0x06, 0x08 };
+        static constexpr Word  kTxs      = ReverseSessionRig::kReturnSite + 6;
+        static constexpr Word  kAfterTxs = ReverseSessionRig::kReturnSite + 7;
+        TestMachine            machine    ("Apple2e");
+        ReverseController      controller (machine);
+        std::vector<Step>      steps;
+        ReverseResult          result;
+        HRESULT                hr         = S_OK;
+        size_t                 after      = 0;
+
+
+
+        ReverseSessionRig::Prepare (machine);
+
+        for (size_t i = 0; i < sizeof (kPatch); i++)
+        {
+            machine.GetMemoryBus().WriteByte (static_cast<Word> (ReverseSessionRig::kReturnSite + i), kPatch[i]);
+        }
+
+        hr = controller.Start (ReverseSessionRig::MakeSettings (1));
+        AssertSucceeded (hr, L"Start");
+
+        machine.GetRefs().iieSoftSwitches->SetPaddle (0, 0);
+        machine.GetRunner().RunCycles (s_kCommandWarmupCycles);
+
+        StepLive (machine, 400, steps);
+
+        after = FindLast (steps, kAfterTxs, steps.size());
+
+        hr = controller.GetSeeker().SeekToPosition (steps[after].position, result);
+        AssertSucceeded (hr, L"SeekToPosition after the TXS");
+
+        hr = controller.GetStepper().StepBackOver (result);
+        AssertSucceeded (hr, L"StepBackOver");
+
+        Assert::AreEqual<uint64_t> (steps[after - 1].position, result.position, L"one instruction back");
+        Assert::AreEqual<Word>     (kTxs, machine.GetCpu()->GetPC());
+    }
+
+
     TEST_METHOD (StepBackOutLandsOnTheJsrThatEnteredTheRoutine)
     {
         TestMachine        machine    ("Apple2e");
