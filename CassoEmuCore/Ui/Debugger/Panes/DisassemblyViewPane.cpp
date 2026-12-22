@@ -2,6 +2,7 @@
 
 #include "Ui/Debugger/Panes/DisassemblyViewPane.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
+#include "Ui/Debugger/BankList.h"
 #include "Ui/Debugger/BreakpointActions.h"
 #include "Ui/Debugger/RunActions.h"
 #include "Ui/Debugger/ColorLegend.h"
@@ -30,6 +31,7 @@
 DisassemblyViewPane::DisassemblyViewPane (const DebuggerPaneParts & parts, DisassemblyGroup & group, int view, MemoryWindowGroup & memory) :
     m_windowHost    (parts.windowHost),
     m_paneWindow    (parts.window),
+    m_paneLayout    (parts.layout),
     m_paneBars      (parts.bars),
     m_paneRouting   (parts.routing),
     m_paneNavigator (parts.navigator),
@@ -172,7 +174,8 @@ IDxuiFindTarget * DisassemblyViewPane::GetFindView() const
 //  DisassemblyViewPane::GetFindLines
 //
 //  The paused machine's lines for the whole address space; none while it
-//  runs, when the find searches the rows on screen.
+//  runs, when the find searches the rows on screen. A view in a memory
+//  space searches that space's lines.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -182,7 +185,12 @@ std::shared_ptr<const std::vector<DebuggerViewSnapshot::CodeLine>> DisassemblyVi
 
 
 
-    return (snapshot != nullptr && snapshot->isPaused) ? snapshot->codeFind : nullptr;
+    if (snapshot == nullptr || !snapshot->isPaused)
+    {
+        return nullptr;
+    }
+
+    return snapshot->codeSpace[(size_t) m_view].empty() ? snapshot->codeFind : snapshot->codeSpaceFind[(size_t) m_view];
 }
 
 
@@ -296,18 +304,15 @@ void DisassemblyViewPane::SelectFound (Word address)
 
 void DisassemblyViewPane::Configure()
 {
-    DxuiToolbar                      * bar     = m_bar.GetBar();
-    std::vector<DxuiToolbar::Entry>    entries = m_group.BuildBarEntries();
+    DxuiToolbar  * bar = m_bar.GetBar();
 
 
-
-    entries.push_back (m_paneBars.GetFindEntry (GetId()));
 
     bar->SetTextRenderer  (m_paneWindow.GetTextRenderer());
     bar->SetPopupHost     (m_paneWindow.GetPopupHost());
     bar->SetCompact       (true);
     bar->SetPaneTextInset (true);
-    bar->SetEntries       (std::move (entries));
+    SetBarEntries();
     bar->SetVisible       (false);
 
     //  A code row selected selects its line in the source pane (FR-054).
@@ -318,6 +323,80 @@ void DisassemblyViewPane::Configure()
     m_list->SetActivateOnDoubleClick (true);
     m_list->SetTextSelection         (true);
     m_list->SetOwnerWindow           (m_paneRouting.GetOwnerHwnd());
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyViewPane::SetBarEntries
+//
+//  The bank list first, on a machine with banks, then the viewing options
+//  and Find.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyViewPane::SetBarEntries()
+{
+    std::vector<DxuiToolbar::Entry>  entries = m_group.BuildBarEntries();
+    std::shared_ptr<DxuiCommand>     command = std::make_shared<DxuiCommand>();
+    DxuiToolbar::Entry               bank;
+
+
+
+    if (!m_bankWords.empty())
+    {
+        command->id              = kBankEntry;
+        command->label           = L"Bank";
+        command->tip             = L"Disassemble the memory mapped now, or one bank by itself";
+        command->labelText       = [this] { return BankList::GetLabel (m_group.GetSpace (m_view)); };
+        command->widestLabelText = [] { return BankList::GetLabel (std::string()); };
+
+        bank.command = command;
+        bank.kind    = DxuiToolbar::Kind::DropDown;
+        bank.group   = 1;
+        entries.insert (entries.begin(), std::move (bank));
+    }
+
+    entries.push_back (m_paneBars.GetFindEntry (GetId()));
+    m_bar.GetBar()->SetEntries (std::move (entries));
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  DisassemblyViewPane::ApplyBanks
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DisassemblyViewPane::ApplyBanks (const DebuggerViewSnapshot & snapshot)
+{
+    std::vector<std::string>  words    = snapshot.hasBanks ? BankList::GetWords (snapshot.spaces) : std::vector<std::string>();
+    bool                      isShown  = !m_bankWords.empty();
+
+
+
+    if (words == m_bankWords)
+    {
+        return;
+    }
+
+    m_bankWords = words;
+
+    if (isShown != !words.empty())
+    {
+        SetBarEntries();
+        m_paneLayout.RelayoutDock();
+    }
+
+    m_bar.GetBar()->SetDropDownItems (kBankEntry, BankList::BuildItems (snapshot.spaces,
+                                                                        [this] { return m_group.GetSpace (m_view); },
+                                                                        [this] (const std::string & word) { m_group.SetSpace (m_view, word); }));
 }
 
 
@@ -578,7 +657,8 @@ bool DisassemblyViewPane::RouteBarMouse (const DxuiMouseEvent & ev)
 //  memory (FR-084: the instruction's operand, resolved through its
 //  addressing mode, or the line's address, one row for each memory pane
 //  open), then the line's edits. A source or label row's menu is the menu of
-//  the instruction below it.
+//  the instruction below it. A line in a bank that isn't mapped has nothing
+//  that sets the PC or stops at it by its address alone.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -603,13 +683,16 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
 
     const DebuggerViewSnapshot::CodeLine  & line       = m_group.GetCodeLines (m_view)[(size_t) index];
     Word                                    at         = line.address;
-    auto                                    breakpoint = std::ranges::find_if (snapshot->breakpoints, [at] (const DebuggerViewSnapshot::BreakpointLine & each) { return each.address == at; });
+    auto                                    breakpoint = std::ranges::find_if (snapshot->breakpoints, [at, &line] (const DebuggerViewSnapshot::BreakpointLine & each) { return each.address == at && each.info.space.IsInScope (line.space); });
 
 
 
-    items.push_back ({ L"Run to cursor", [this, at] { m_paneCommands.RunAction (RunActions::GetRunToCursor (at)); } });
+    if (line.isMapped)
+    {
+        items.push_back ({ L"Run to cursor", [this, at] { m_paneCommands.RunAction (RunActions::GetRunToCursor (at)); } });
+    }
 
-    if (snapshot->isPaused && DisassemblyOptions::CanTakeBreakpoint (line))
+    if (snapshot->isPaused && line.isMapped && DisassemblyOptions::CanTakeBreakpoint (line))
     {
         items.push_back ({ L"Set next statement", [this, at] { m_group.GetGutter().SetNextStatement (at); } });
     }
@@ -622,12 +705,12 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
         PaneMenu::AddBreakpointRows (items, line.isEnabled, nullptr,
                                      (breakpoint == snapshot->breakpoints.end()) ? std::function<void (bool)>()
                                          : [this, id = breakpoint->id] (bool enable) { m_paneCommands.RunAction (BreakpointActions::GetEnableBreakpoint (id, enable, m_latest.GetMode())); },
-                                     [this, at] { m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*m_latest.Get(), at, m_latest.GetMode())); });
+                                     [this, line] { m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*m_latest.Get(), line, m_latest.GetMode())); });
     }
     else if (DisassemblyOptions::CanTakeBreakpoint (line))
     {
         PaneMenu::AddBreakpointRows (items, std::nullopt,
-                                     [this, at] { m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*m_latest.Get(), at, m_latest.GetMode())); },
+                                     [this, line] { m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*m_latest.Get(), line, m_latest.GetMode())); },
                                      nullptr, nullptr);
     }
 
@@ -640,7 +723,7 @@ bool DisassemblyViewPane::AddMenuItems (DxuiListView * list, int row, PaneMenuIt
     }
     else
     {
-        m_memory.AddShowInItems (std::format (L"${:04X}", at), std::format ("{:04X}", at), items);
+        m_memory.AddShowInItems (std::format (L"${:04X}", at), BankList::GetAddressText (line.commandSpace, at), items);
     }
 
     items.push_back (PaneMenu::MakeSeparator());

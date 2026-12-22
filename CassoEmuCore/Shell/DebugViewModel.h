@@ -38,6 +38,7 @@ public:
     void  ScrollCode          (int lines, int view);
     void  HoldCode            (bool isHeld, int view);
     void  SelectCode          (int view, Word address);
+    void  SetCodeSpace        (int view, const std::string & space, Word address, bool isTop);
     void  SetMemoryWindow     (int id, std::optional<Word> address);
     void  SetTraceView        (std::optional<uint64_t> first);
     void  SetTraceShown       (bool shown);

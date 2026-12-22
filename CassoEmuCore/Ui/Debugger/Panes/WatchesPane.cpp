@@ -1,6 +1,7 @@
 #include "Pch.h"
 
 #include "Ui/Debugger/Panes/WatchesPane.h"
+#include "Ui/Debugger/BankColumnText.h"
 #include "Ui/Debugger/Panes/MemoryWindows.h"
 #include "Ui/Debugger/WatchEdits.h"
 #include "Ui/Debugger/WatchActions.h"
@@ -196,6 +197,10 @@ void WatchesPane::Configure()
     if (m_kind != Kind::Watches)
     {
         columns.erase (columns.begin());
+    }
+    else
+    {
+        columns.push_back ({ { L"Bank", 0, false, DxuiTextHAlign::Left, false }, false, false });
     }
 
     m_grid->SetGridColumns (std::move (columns));
@@ -405,6 +410,11 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
         return;
     }
 
+    if (m_list->IsColumnVisible (kBankColumn) != snapshot.hasBanks)
+    {
+        m_list->SetColumnVisible (kBankColumn, snapshot.hasBanks);
+    }
+
     m_rows.clear();
     m_cRows.clear();
     m_cKeys.clear();
@@ -416,6 +426,7 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
                                   : !watch.expression.empty() ? DxuiListView::Cell { TextEncoding::NarrowToWide (watch.expression) }
                                   :                             DxuiListView::Cell { std::format (L"${:04X}", watch.address) };
         DxuiListView::Cell  value = { TextEncoding::NarrowToWide (watch.value) };
+        DxuiListView::Cell  bank;
 
         //  A C value that expands has its expander before its name.
         if (!watch.cRows.empty())
@@ -470,13 +481,16 @@ void WatchesPane::ApplyRows (const DebuggerViewSnapshot & snapshot)
 
         //  The expression edits as its address or BASIC name; a BASIC watch's
         //  value is the program's to change.
-        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)) },
+        bank.text = watch.basicName.empty() ? TextEncoding::NarrowToWide (BankColumnText::Format (watch.space, watch.address, watch.address)) : std::wstring();
+        bank.dim  = !watch.enabled;
+
+        rows.push_back ({ { id, name, value, MakeTypeCell (GetWatchType (watch)), bank },
                           { std::wstring(),
                             !watch.basicName.empty()  ? TextEncoding::NarrowToWide (watch.basicName)
                             : !watch.expression.empty() ? TextEncoding::NarrowToWide (watch.expression)
                             :                             std::format (L"{:04X}", watch.address),
                             TextEncoding::NarrowToWide (watch.value) },
-                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true } });
+                          false, { true, false, !watch.basicName.empty() || !watch.isValueEditable || (!watch.error.empty() && watch.cRows.empty()), true, true } });
         m_rows.push_back ({ RowKind::Manual, watch.id });
 
         if (!watch.cRows.empty())

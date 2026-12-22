@@ -24,20 +24,14 @@ std::optional<DebuggerAction> DebuggerKeyActions::GetForKey (
 {
     using Action = DebuggerKeySchemes::Action;
 
-    std::optional<DebuggerAction>  taken;
-    std::optional<Word>            selected;
-    std::optional<Word>            current;
+    std::optional<DebuggerAction>            taken;
+    const DebuggerViewSnapshot::CodeLine   * selected = nullptr;
 
 
 
     if (snapshot != nullptr && selectedRow >= 0 && selectedRow < (int) snapshot->code.size())
     {
-        selected = snapshot->code[(size_t) selectedRow].address;
-    }
-
-    if (snapshot != nullptr)
-    {
-        current = selected.has_value() ? selected : std::optional<Word> (snapshot->pc);
+        selected = &snapshot->code[(size_t) selectedRow];
     }
 
     switch (action)
@@ -54,17 +48,21 @@ std::optional<DebuggerAction> DebuggerKeyActions::GetForKey (
     case Action::ReverseRun:   taken = RunActions::GetReverse (DebugVerb::ReverseGo,    mode); break;
 
     case Action::RunToCursor:
-        if (selected.has_value())
+        if (selected != nullptr && selected->isMapped)
         {
-            taken = RunActions::GetRunToCursor (*selected);
+            taken = RunActions::GetRunToCursor (selected->address);
         }
 
         break;
 
     case Action::ToggleBreakpoint:
-        if (snapshot != nullptr && current.has_value())
+        if (selected != nullptr)
         {
-            taken = BreakpointActions::GetToggleBreakpoint (*snapshot, *current, mode);
+            taken = BreakpointActions::GetToggleBreakpoint (*snapshot, *selected, mode);
+        }
+        else if (snapshot != nullptr)
+        {
+            taken = BreakpointActions::GetToggleBreakpoint (*snapshot, snapshot->pc, mode);
         }
 
         break;

@@ -9,6 +9,7 @@
 #include "Debugger/DisassemblyLineList.h"
 #include "Debugger/DiagnosticsSnapshot.h"
 #include "Debugger/HeatMapOptions.h"
+#include "Debugger/IDebugTarget.h"
 #include "Debugger/Reply.h"
 #include "Debugger/Reverse/HistoryStatus.h"
 #include "Debugger/TraceFinder.h"
@@ -97,6 +98,16 @@ struct DebuggerViewSnapshot
 
         //  Why the line is data rather than an instruction, where it is.
         DataOrigin   dataOrigin    = DataOrigin::None;
+
+        //  The memory the line's bytes are in, and whether the CPU accesses
+        //  that memory at the line's address now. A line that isn't mapped
+        //  is in a view of another bank.
+        DebugAddress  space;
+        bool          isMapped      = true;
+
+        //  The space word a command on the line is given, in a view of a
+        //  memory space; empty in the current view.
+        std::string   commandSpace;
     };
 
     struct RegisterRow
@@ -134,6 +145,10 @@ struct DebuggerViewSnapshot
         std::vector<std::optional<Byte>>  bytes;
         std::vector<MemoryRegion>         regions;
         std::string                       space;
+
+        //  What the window's find searches in a memory space; null in the
+        //  current view.
+        std::shared_ptr<const DebugMemoryImage>  image;
     };
 
     struct StackLine
@@ -342,6 +357,10 @@ struct DebuggerViewSnapshot
     //  Whether the machine has banks, which shows the Bank columns.
     bool                                hasBanks = false;
 
+    //  The machine's memory spaces, for the bank lists; empty on a machine
+    //  without banks.
+    std::vector<DebugMemorySpace>       spaces;
+
     //  The CPU's instruction set, which the code pane assembles an edited
     //  instruction with, and the copy that owns it when the snapshot was
     //  built from a capture.
@@ -370,6 +389,11 @@ struct DebuggerViewSnapshot
     std::array<std::vector<CodeLine>, 4>  codeViews;
     std::array<bool, 4>                   codeOpen      = {};
     int                                   followView    = 0;
+
+    //  The memory space word of each view, empty for the current view, and
+    //  the lines a find searches in a view of a fixed space.
+    std::array<std::string, 4>                                       codeSpace;
+    std::array<std::shared_ptr<const std::vector<CodeLine>>, 4>      codeSpaceFind;
 
     //  The instruction to select in each view, set by the heat map's
     //  last-writer and last-reader menu rows, and a count that rises with

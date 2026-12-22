@@ -427,6 +427,10 @@ bool DebuggerWindow::IsCodeList (const DxuiListView * list) const
 
 void DebuggerWindow::ApplyColumnWidths()
 {
+    std::vector<int>  saved;
+
+
+
     m_columnWidthsDpi = m_scaler.GetDpi();
 
     for (DxuiListView * list : GetLists())
@@ -443,14 +447,22 @@ void DebuggerWindow::ApplyColumnWidths()
         //  that DPI.
         list->Layout (list->GetBounds(), m_scaler);
 
-        for (size_t c = 0; c < widths->second.size() && c < list->GetColumnCount(); c++)
+        saved = widths->second;
+
+        //  Widths saved before the disassembly had a Bank column.
+        if (IsCodeList (list) && saved.size() == DisassemblyCells::kColumnCount - 1)
+        {
+            saved.insert (saved.begin() + DisassemblyCells::kBankColumn, 0);
+        }
+
+        for (size_t c = 0; c < saved.size() && c < list->GetColumnCount(); c++)
         {
             bool  isFitted = c == DisassemblyCells::kLabelColumn || c == DisassemblyCells::kGutterColumn || c == DisassemblyCells::kHeatColumn ||
-                             c == DisassemblyCells::kOperandColumn;
+                             c == DisassemblyCells::kOperandColumn || c == DisassemblyCells::kBankColumn;
 
-            if (widths->second[c] > 0 && !(isFitted && IsCodeList (list)))
+            if (saved[c] > 0 && !(isFitted && IsCodeList (list)))
             {
-                list->SetColumnOverrideWidthPx (c, m_scaler.ToPx (widths->second[c]));
+                list->SetColumnOverrideWidthPx (c, m_scaler.ToPx (saved[c]));
             }
         }
     }

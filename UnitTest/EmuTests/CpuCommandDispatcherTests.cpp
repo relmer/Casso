@@ -766,6 +766,11 @@ private:
             calls.push_back (std::format ("SelectDebugCode {} {:04X}", view, address));
         }
 
+        void     SetDebugCodeSpace (int view, const std::string & space, Word address, bool isTop) override
+        {
+            calls.push_back (std::format ("SetDebugCodeSpace {} {} {:04X} {}", view, space, address, isTop));
+        }
+
         void     GoToDebugMemory (int window, const std::string & text) override
         {
             calls.push_back (std::format ("GoToDebugMemory {} {}", window, text));

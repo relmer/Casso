@@ -177,6 +177,21 @@ std::string MemoryWindowViews::GetMemoryWindowSpace (int id) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryWindowViews::HasSpace
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool MemoryWindowViews::HasSpace() const
+{
+    return std::ranges::any_of (m_spaces, [] (const std::string & space) { return !space.empty(); });
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryWindowViews::ReadMemoryWindow
 //
 //  The rows D would show, read without running D, so the user's bare D still
@@ -208,6 +223,7 @@ DebuggerViewSnapshot::MemoryWindow MemoryWindowViews::ReadMemoryWindow (
     if (isSelected)
     {
         (void) session.GetTarget().TrySelectMemorySpace (std::string());
+        window.image = MakeSpaceImage (session, space);
     }
 
     window.id    = id;
@@ -221,6 +237,47 @@ DebuggerViewSnapshot::MemoryWindow MemoryWindowViews::ReadMemoryWindow (
     }
 
     return window;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  MemoryWindowViews::MakeSpaceImage
+//
+//  The 64K mapped now with the space's bytes in its ranges, for the window's
+//  find.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+std::shared_ptr<const DebugMemoryImage> MemoryWindowViews::MakeSpaceImage (DebugSession & session, const std::string & space)
+{
+    auto                          image  = std::make_shared<DebugMemoryImage>();
+    std::vector<DebugSpaceImage>  spaces;
+
+
+
+    session.GetTarget().TakeMemoryImage (*image);
+    session.GetTarget().TakeSpaceImages (spaces);
+
+    for (const DebugSpaceImage & each : spaces)
+    {
+        if (each.space.word != space)
+        {
+            continue;
+        }
+
+        std::ranges::copy (each.bytes, image->bytes.begin() + each.space.first);
+
+        for (uint32_t at = each.space.first; at <= each.space.last; at++)
+        {
+            image->readable.set (at);
+        }
+    }
+
+    return image;
 }
 
 

@@ -42,6 +42,40 @@ DebuggerAction BreakpointActions::GetToggleBreakpoint (const DebuggerViewSnapsho
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  BreakpointActions::GetToggleBreakpoint
+//
+//  A line of a memory space's view sets a breakpoint in that space, and a
+//  line of the current view sets one for every bank. A breakpoint in another
+//  bank at the same address isn't on the line, so it is not cleared.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+DebuggerAction BreakpointActions::GetToggleBreakpoint (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::CodeLine & line, CommandMode mode)
+{
+    DebuggerAction  action;
+
+
+
+    for (const DebuggerViewSnapshot::BreakpointLine & bp : snapshot.breakpoints)
+    {
+        if (DebuggerCommandLines::IsCodeBreakpointAt (bp, line.address) && bp.info.space.IsInScope (line.space))
+        {
+            return GetClearBreakpoint (bp.id, mode);
+        }
+    }
+
+    action               = DebuggerActions::Make (DebugVerb::SetBreakpoint, std::format ("BP {:04X}", line.address), mode);
+    action.command.a1    = line.address;
+    action.command.hasA1 = true;
+    return DebuggerActions::InSpace (action, line.commandSpace, mode);
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  BreakpointActions::GetEnableBreakpoint
 //
 //  Each goes by id, which the command carries as its count.

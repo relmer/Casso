@@ -114,6 +114,11 @@ public:
     //  the CPU thread and arrives with a later snapshot.
     virtual void  RequestDebuggerFindText ()                                     { }
 
+    //  Moves a code view into a memory space by its word, as BANK2, or back
+    //  to the current view for an empty one, with the address on the view's
+    //  middle line, or on its top line with isTop set.
+    virtual void  SetDebuggerCodeSpace    (const std::string & space, Word address, bool isTop, int view) { (void) space; (void) address; (void) isTop; (void) view; }
+
     //  Scrolls the code pane by instructions, through the whole address space.
     virtual void  ScrollDebuggerCode      (int lines, int view) = 0;
 

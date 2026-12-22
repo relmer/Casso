@@ -50,6 +50,14 @@ struct DebugMemorySpace
     Word         last  = 0;
 };
 
+//  A copy of one of those ranges: its bytes, and the region they are in.
+struct DebugSpaceImage
+{
+    DebugMemorySpace   space;
+    MemoryRegion       region = MemoryRegion::MainRam;
+    std::vector<Byte>  bytes;
+};
+
 struct VideoPosition
 {
     uint32_t  scanline    = 0;
@@ -161,6 +169,9 @@ public:
                                     : TryPeek   ((Word) address, image.bytes[address]);
         }
     }
+
+    //  Every range GetMemorySpaces lists, copied. The default list is empty.
+    virtual void                TakeSpaceImages   (std::vector<DebugSpaceImage> & images) const { images.clear(); }
 
     //  A memory window's edit: RAM as a write, ROM into the image the CPU
     //  reads from, I/O refused.

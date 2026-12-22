@@ -318,6 +318,7 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
     DebugCommand                    command;
     std::string                     error;
     Reply                           reply;
+    std::optional<Word>             changed;
 
 
 
@@ -335,17 +336,27 @@ Reply DebuggerViewCommands::ExecuteActionCommand (DebugSession & session, const 
         return reply;
     }
 
-    for (size_t i = 0; i < action.required.size(); i++)
+    //  The required bytes are read where the command writes.
+    (void) session.GetTarget().TrySelectMemorySpace (command.space);
+
+    for (size_t i = 0; i < action.required.size() && !changed.has_value(); i++)
     {
         Word  address = (Word) (command.a1 + i);
         Byte  value   = 0;
 
         if (session.GetTarget().TryPeek (address, value) && value != action.required[i])
         {
-            reply.command = command.sourceName;
-            reply.SetError (CommandStatus::Error, "memory changed", std::format ("${:04X} has changed since the edit, so nothing was written.", address));
-            return reply;
+            changed = address;
         }
+    }
+
+    (void) session.GetTarget().TrySelectMemorySpace (std::string());
+
+    if (changed.has_value())
+    {
+        reply.command = command.sourceName;
+        reply.SetError (CommandStatus::Error, "memory changed", std::format ("${:04X} has changed since the edit, so nothing was written.", *changed));
+        return reply;
     }
 
     session.SetScriptLineRunner ([this, &session] (const std::string & scriptLine, CommandMode scriptMode)

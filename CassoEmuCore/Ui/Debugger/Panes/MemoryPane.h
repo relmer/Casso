@@ -148,7 +148,12 @@ public:
     bool  CanRedo      () const { return m_view->GetSourceEdit().IsEditable() && m_model.CanRedo(); }
     void  ClearHistory () { m_model.ClearHistory(); }
 
-    std::string  GetHistoryText () const                       { return m_model.GetHistoryText(); }
+    //  The memory space the window's bytes are in, by its word, empty for the
+    //  current view.
+    const std::string &  GetSpace () const { return m_space; }
+
+    //  Saved for the current view alone, which a saved window opens in.
+    std::string  GetHistoryText () const                       { return m_space.empty() ? m_model.GetHistoryText() : std::string(); }
     void         SetHistoryText (const std::string & text)     { m_model.SetHistoryText (text); }
 
     //  Compare with...: the differing bytes marked, the other range's values
@@ -197,6 +202,7 @@ private:
     bool  UndoOrRedo  (bool redo);
 
     int                    m_id          = 0;
+    std::string            m_space;
     DxuiHexView          * m_view        = nullptr;
     MemoryEditModel        m_model;
     MoveFn                 m_move;

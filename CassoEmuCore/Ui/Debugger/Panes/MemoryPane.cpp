@@ -27,12 +27,12 @@ MemoryPane::MemoryPane (int id, DxuiHexView * view, MoveFn move, ActionFn run, R
     m_move (std::move (move)),
     m_note (std::move (note))
 {
-    m_model.SetOnPatch ([run = std::move (run)] (Word address, std::span<const Byte> bytes, std::span<const Byte> required)
+    m_model.SetOnPatch ([this, run = std::move (run)] (Word address, std::span<const Byte> bytes, std::span<const Byte> required)
     {
         std::vector<Byte>  values (bytes.begin(), bytes.end());
         std::vector<Byte>  before (required.begin(), required.end());
 
-        run ([address, values, before] (CommandMode mode) { return MemoryActions::GetPatch (address, values, mode, before); });
+        run ([address, values, before, space = m_space] (CommandMode mode) { return DebuggerActions::InSpace (MemoryActions::GetPatch (address, values, mode, before), space, mode); });
     });
     m_view->SetSource (&m_model);
 }
@@ -264,6 +264,13 @@ void MemoryPane::SetTextColors (const DebuggerTextColors::Set & colors)
 
 void MemoryPane::Apply (const DebuggerViewSnapshot::MemoryWindow & window)
 {
+    if (window.space != m_space)
+    {
+        m_space = window.space;
+        m_model.Clear();
+        ClearFindHighlights();
+    }
+
     m_model.SetContents (window.first, window.bytes, window.regions);
     m_readFirst = window.first;
 

@@ -17,6 +17,7 @@
 class PaneMenuRows
 {
 public:
-    //  Add bookmark for an address, or Remove bookmark when it has one.
-    static void  AddBookmark (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items);
+    //  Add bookmark for an address, or Remove bookmark when it has one. In a
+    //  memory space, by its word, the bookmark is in that space.
+    static void  AddBookmark (const LatestSnapshot & latest, IPaneCommands & commands, Word address, PaneMenuItems & items, const std::string & space = {});
 };

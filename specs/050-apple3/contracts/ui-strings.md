@@ -59,6 +59,14 @@ Sentence case throughout. **Status** is `proposed` until approved.
 | Breakpoint list | All banks | approved 2026-11-18 |
 | Memory map legend | System bank, Bank %1, ROM, I/O, Write-protected | approved 2026-11-18 |
 | Memory window bar | Current view, System bank, Bank %1 | approved 2026-11-18 |
+| Memory window bar | ROM (entry in the bank list) | awaiting approval |
+| Memory window bar tip | Show the memory mapped now, or one bank by itself | awaiting approval |
+| Memory window tab | Memory %1: %2, as "Memory 1: Bank 2" (%2 is the bank list's entry) | awaiting approval |
+| Disassembly bar | Current view, System bank, Bank %1, ROM | awaiting approval |
+| Disassembly bar tip | Disassemble the memory mapped now, or one bank by itself | awaiting approval |
+| Bank list (name for screen readers) | Bank | awaiting approval |
+| Disassembly Go to box hint | A hex address, PC, a symbol or BANK2:3000 | awaiting approval |
+| Disassembly Go to box error | Type a hex address such as 0300 or BANK2:3000, PC, or a symbol's name. | awaiting approval |
 | Serial log port | Built-in | approved 2026-11-18 |
 | Memory panel row | Apple II emulation | approved 2026-11-18 |
 | Memory panel mapping rows in Apple II emulation | main RAM, I/O, slot ROM, ROM | awaiting approval |

@@ -159,6 +159,7 @@ public:
     void    SetDebugEventLog     (DebugLogKind kind, const DebugLogRequest & request) override { m_eventLogs.ApplyRequest (kind, request); }
     void    GoToDebugMemory      (int window, const std::string & text) override;
     void    SelectDebugCode      (int view, Word address) override                   { m_viewModel.SelectCode (view, address); }
+    void    SetDebugCodeSpace    (int view, const std::string & space, Word address, bool isTop) override { m_viewModel.SetCodeSpace (view, space, address, isTop); }
     void    RequestDebugFindText () override                                         { m_viewModel.GetState().GetCodeViews().RequestFindText(); m_viewModel.MarkDirty(); }
     void    ScrollDebugCode      (int lines, int view) override                      { m_viewModel.ScrollCode (lines, view); }
     void    HoldDebugCode        (bool isHeld, int view) override                    { m_viewModel.HoldCode (isHeld, view); }
@@ -211,6 +212,7 @@ public:
     void                SelectDebuggerCode          (int view, Word address) override;
     void                RequestDebuggerFindText     () override;
     void                ScrollDebuggerCode          (int lines, int view) override;
+    void                SetDebuggerCodeSpace        (const std::string & space, Word address, bool isTop, int view) override;
     void                HoldDebuggerCode            (int view, bool isHeld) override;
     void                OnDebuggerWindowClosed      () override;
     void                DetachDebugger              () override;

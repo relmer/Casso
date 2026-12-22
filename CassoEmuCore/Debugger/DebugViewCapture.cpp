@@ -45,10 +45,18 @@ void DebugViewCapture::Take (
     out.softSwitches.clear();
     target.GetSoftSwitches (out.softSwitches);
     target.TakeMemoryImage (out.memory);
+    target.TakeSpaceImages (out.spaces);
 
-    for (size_t page = 0; page < DebugMemoryImage::kPages; page++)
+    out.currentView.clear();
+
+    if (!out.spaces.empty())
     {
-        out.pageSpaces[page] = target.ResolveCurrentView ((Word) (page * DebugMemoryImage::kPageBytes));
+        out.currentView.reserve (DebugMemoryImage::kBytes / kViewBlockBytes);
+
+        for (size_t address = 0; address < DebugMemoryImage::kBytes; address += kViewBlockBytes)
+        {
+            out.currentView.push_back (target.ResolveCurrentView ((Word) address));
+        }
     }
 
     out.isTraceOn  = target.IsTraceOn();

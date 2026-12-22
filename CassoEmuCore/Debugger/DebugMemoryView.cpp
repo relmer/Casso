@@ -570,6 +570,55 @@ void DebugMemoryView::GetSpaces (std::vector<DebugMemorySpace> & spaces) const
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  DebugMemoryView::CopySpaces
+//
+//  The spaces are selected on a copy of the view, so the caller's selection
+//  doesn't change. A page's bytes are contiguous in every space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void DebugMemoryView::CopySpaces (std::vector<DebugSpaceImage> & images) const
+{
+    DebugMemoryView                view   = *this;
+    std::vector<DebugMemorySpace>  spaces;
+
+
+
+    GetSpaces (spaces);
+    images.clear();
+    images.reserve (spaces.size());
+
+    for (DebugMemorySpace & space : spaces)
+    {
+        DebugSpaceImage  image;
+        size_t           count = (size_t) space.last - space.first + 1;
+
+
+
+        if (!view.TrySelectSpace (space.word) || !view.IsInSpace (space.first))
+        {
+            continue;
+        }
+
+        image.region = view.m_spaceRegion;
+        image.bytes.resize (count);
+
+        for (size_t at = 0; at < count && view.IsInSpace ((Word) (space.first + at)); at += DebugMemoryImage::kPageBytes)
+        {
+            std::copy_n (view.GetSpaceByte ((Word) (space.first + at)), DebugMemoryImage::kPageBytes, image.bytes.begin() + at);
+        }
+
+        image.space = std::move (space);
+        images.push_back (std::move (image));
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  DebugMemoryView::TrySelectSpace
 //
 //  An empty word returns to the current view. A word GetSpaces doesn't list

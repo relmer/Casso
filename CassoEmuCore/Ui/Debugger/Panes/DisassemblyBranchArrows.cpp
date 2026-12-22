@@ -117,6 +117,12 @@ bool DisassemblyBranchArrows::GetOneBranchArrow (int view, BranchArrow::Input & 
         return false;
     }
 
+    //  The PC isn't in a view of a bank that isn't mapped.
+    if (std::ranges::none_of (m_group.GetCodeLines (view), [] (const DebuggerViewSnapshot::CodeLine & line) { return line.isMapped; }))
+    {
+        return false;
+    }
+
     if (isBranchedFrom)
     {
         if (snapshot == nullptr || !snapshot->branchedFrom.has_value())

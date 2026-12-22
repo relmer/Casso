@@ -89,7 +89,7 @@ bool DisassemblyGutter::Click (const DxuiMouseEvent & ev)
 
         if (line >= 0)
         {
-            m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*snapshot, m_views.GetCodeLines (view)[(size_t) line].address, m_latest.GetMode()));
+            m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*snapshot, m_views.GetCodeLines (view)[(size_t) line], m_latest.GetMode()));
             return true;
         }
 
@@ -197,9 +197,9 @@ bool DisassemblyGutter::Drop (const DxuiMouseEvent & ev)
 
     if (row == from)
     {
-        m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*snapshot, m_views.GetCodeLines (view)[(size_t) line].address, m_latest.GetMode()));
+        m_paneCommands.RunAction (BreakpointActions::GetToggleBreakpoint (*snapshot, m_views.GetCodeLines (view)[(size_t) line], m_latest.GetMode()));
     }
-    else if (DisassemblyOptions::CanTakeBreakpoint (m_views.GetCodeLines (view)[(size_t) line]))
+    else if (DisassemblyOptions::CanTakeBreakpoint (m_views.GetCodeLines (view)[(size_t) line]) && m_views.GetCodeLines (view)[(size_t) line].isMapped)
     {
         SetNextStatement (m_views.GetCodeLines (view)[(size_t) line].address);
     }

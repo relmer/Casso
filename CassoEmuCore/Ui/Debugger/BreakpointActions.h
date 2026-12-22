@@ -1,8 +1,7 @@
 #pragma once
 
 #include "Ui/Debugger/DebuggerActions.h"
-
-struct DebuggerViewSnapshot;
+#include "Ui/Debugger/DebuggerViewSnapshot.h"
 
 
 
@@ -25,6 +24,9 @@ public:
     //  there by its id, so a click never clears a different breakpoint that
     //  happens to cover the same address.
     static DebuggerAction  GetToggleBreakpoint (const DebuggerViewSnapshot & snapshot, Word address, CommandMode mode);
+
+    //  The same at a line of a code view, in the memory the line is in.
+    static DebuggerAction  GetToggleBreakpoint (const DebuggerViewSnapshot & snapshot, const DebuggerViewSnapshot::CodeLine & line, CommandMode mode);
     static DebuggerAction  GetEnableBreakpoint (int id, bool enable, CommandMode mode);
     static DebuggerAction  GetClearBreakpoint  (int id, CommandMode mode);
     static DebuggerAction  GetBreakpointStep   (BreakpointStep step);

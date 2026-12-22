@@ -59,6 +59,29 @@ void MemoryEditModel::SetContents (Word first, std::vector<std::optional<Byte>> 
 
 ////////////////////////////////////////////////////////////////////////////////
 //
+//  MemoryEditModel::Clear
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void MemoryEditModel::Clear()
+{
+    m_bytes.clear();
+    m_regions.clear();
+    m_keptBytes.clear();
+    m_keptRegions.clear();
+    m_changes.Clear();
+    m_unconfirmed.reset();
+
+    ClearComparison();
+    ClearHistory();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
 //  MemoryEditModel::TryGetKnown
 //
 //  The current read first, since an edit shows there at once; then whatever

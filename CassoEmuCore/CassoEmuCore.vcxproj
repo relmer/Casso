@@ -246,6 +246,7 @@
     <ClCompile Include="Debugger\CpuManagerRunDriver.cpp" />
     <ClCompile Include="Debugger\DebuggerController.cpp" />
     <ClCompile Include="Ui\Debugger\BankColumnText.cpp" />
+    <ClCompile Include="Ui\Debugger\BankList.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointColumns.cpp" />
     <ClCompile Include="Ui\Debugger\BreakpointDefinitionCheck.cpp" />
     <ClCompile Include="Ui\Debugger\DebugViewBuilder.cpp" />
@@ -2256,6 +2257,7 @@
     <ClInclude Include="Debugger\CpuManagerRunDriver.h" />
     <ClInclude Include="Debugger\DebuggerController.h" />
     <ClInclude Include="Ui\Debugger\BankColumnText.h" />
+    <ClInclude Include="Ui\Debugger\BankList.h" />
     <ClInclude Include="Ui\Debugger\BreakpointColumns.h" />
     <ClInclude Include="Ui\Debugger\BreakpointDefinitionCheck.h" />
     <ClInclude Include="Ui\Debugger\DebugViewBuilder.h" />

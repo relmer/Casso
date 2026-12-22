@@ -2093,6 +2093,7 @@ bool DebugSession::IsMemoryVerb (DebugVerb verb)
     case DebugVerb::DumpMemory:
     case DebugVerb::EnterBytes:
     case DebugVerb::EnterWords:
+    case DebugVerb::PatchBytes:
     case DebugVerb::MoveMemory:
     case DebugVerb::CompareMemory:
     case DebugVerb::FillMemory:

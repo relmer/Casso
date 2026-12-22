@@ -41,6 +41,7 @@ void CapturedDebugTarget::SetCapture (std::shared_ptr<const DebugViewCapture> ca
     if (capture != nullptr)
     {
         m_capture = std::move (capture);
+        m_space.clear();
     }
 }
 
@@ -59,9 +60,16 @@ void CapturedDebugTarget::SetCapture (std::shared_ptr<const DebugViewCapture> ca
 
 bool CapturedDebugTarget::TryPeek (Word address, Byte & value) const
 {
-    bool  isReadable = m_capture->memory.readable[address] && GetRegion (address) != MemoryRegion::Io;
+    const DebugSpaceImage  * image      = m_space.empty() ? nullptr : FindSpace (m_space, address);
+    bool                     isReadable = m_capture->memory.readable[address] && GetRegion (address) != MemoryRegion::Io;
 
 
+
+    if (image != nullptr)
+    {
+        value = image->bytes[(size_t) address - image->space.first];
+        return true;
+    }
 
     value = isReadable ? m_capture->memory.bytes[address] : (Byte) 0;
     return isReadable;
@@ -102,7 +110,135 @@ bool CapturedDebugTarget::TryPeekIo (Word address, Byte & value) const
 
 MemoryRegion CapturedDebugTarget::GetRegion (Word address) const
 {
-    return m_capture->memory.regions[address / DebugMemoryImage::kPageBytes];
+    const DebugSpaceImage  * image = m_space.empty() ? nullptr : FindSpace (m_space, address);
+
+
+
+    return (image != nullptr) ? image->region : m_capture->memory.regions[address / DebugMemoryImage::kPageBytes];
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::FindSpace
+//
+//  The copied range of a space that covers an address, or null for none.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+const DebugSpaceImage * CapturedDebugTarget::FindSpace (const std::string & word, Word address) const
+{
+    auto  found = std::ranges::find_if (m_capture->spaces, [&word, address] (const DebugSpaceImage & each)
+    {
+        return each.space.word == word && address >= each.space.first && address <= each.space.last;
+    });
+
+
+
+    return (found != m_capture->spaces.end()) ? &*found : nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::GetMemorySpaces
+//
+////////////////////////////////////////////////////////////////////////////////
+
+void CapturedDebugTarget::GetMemorySpaces (std::vector<DebugMemorySpace> & spaces) const
+{
+    spaces.clear();
+
+    for (const DebugSpaceImage & image : m_capture->spaces)
+    {
+        spaces.push_back (image.space);
+    }
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::TrySelectMemorySpace
+//
+//  A word the capture doesn't list selects the current view and returns
+//  false, as on the machine.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CapturedDebugTarget::TrySelectMemorySpace (const std::string & word)
+{
+    bool  isListed = std::ranges::any_of (m_capture->spaces, [&word] (const DebugSpaceImage & each) { return each.space.word == word; });
+
+
+
+    m_space = isListed ? word : std::string();
+    return isListed || word.empty();
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::TryPeek
+//
+//  An address in a given space.
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CapturedDebugTarget::TryPeek (const DebugAddress & address, Byte & value) const
+{
+    const DebugSpaceImage  * image = nullptr;
+
+
+
+    if (address.IsCurrentView())
+    {
+        return TryPeek (address.GetAddress(), value);
+    }
+
+    image = FindSpace (address.GetWord(), address.GetAddress());
+    value = (image != nullptr) ? image->bytes[(size_t) address.GetAddress() - image->space.first] : (Byte) 0;
+
+    return image != nullptr;
+}
+
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//
+//  CapturedDebugTarget::TryGetRegion
+//
+////////////////////////////////////////////////////////////////////////////////
+
+bool CapturedDebugTarget::TryGetRegion (const DebugAddress & address, MemoryRegion & region) const
+{
+    const DebugSpaceImage  * image = nullptr;
+
+
+
+    if (address.IsCurrentView())
+    {
+        region = GetRegion (address.GetAddress());
+        return true;
+    }
+
+    image  = FindSpace (address.GetWord(), address.GetAddress());
+    region = (image != nullptr) ? image->region : MemoryRegion::MainRam;
+
+    return image != nullptr;
 }
 
 
@@ -113,18 +249,23 @@ MemoryRegion CapturedDebugTarget::GetRegion (Word address) const
 //
 //  CapturedDebugTarget::ResolveCurrentView
 //
-//  The space the address's page was in when the capture was taken.
-//
 ////////////////////////////////////////////////////////////////////////////////
 
 DebugAddress CapturedDebugTarget::ResolveCurrentView (Word address) const
 {
-    const DebugAddress  & first  = m_capture->pageSpaces[address / DebugMemoryImage::kPageBytes];
-    Word                  offset = (Word) (address % DebugMemoryImage::kPageBytes);
+    size_t        block  = address / DebugViewCapture::kViewBlockBytes;
+    Word          offset = (Word) (address % DebugViewCapture::kViewBlockBytes);
+    DebugAddress  first;
 
 
 
-    return first.IsCurrentView() ? DebugAddress (address) : DebugAddress::MakeInSpace (first, (Word) (first.GetAddress() + offset));
+    if (block >= m_capture->currentView.size())
+    {
+        return DebugAddress (address);
+    }
+
+    first = m_capture->currentView[block];
+    return DebugAddress::MakeInSpace (first, (Word) (first.GetAddress() + offset));
 }
 
 

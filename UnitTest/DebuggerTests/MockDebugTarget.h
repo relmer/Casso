@@ -138,6 +138,18 @@ public:
 
     void GetMemorySpaces (std::vector<DebugMemorySpace> & out) const override { out = spaces; }
 
+    //  A machine with banks has a copy of each space, which a capture reads
+    //  to find out whether to store what each address is mapped to.
+    void TakeSpaceImages (std::vector<DebugSpaceImage> & images) const override
+    {
+        images.clear();
+
+        if (mappedBank.has_value())
+        {
+            images.emplace_back();
+        }
+    }
+
     DebugAddress ResolveCurrentView (Word address) const override
     {
         bool  isBanked = mappedBank.has_value() && DebugAddress (address).IsInBankedRegion();
