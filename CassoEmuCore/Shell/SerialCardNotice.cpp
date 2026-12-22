@@ -16,7 +16,7 @@
 //  empty socket. A file that is present but did not load (unreadable, or the
 //  wrong size) reads as invalid. An attachment problem is reported only when
 //  the firmware is in order, since the infobar has room for one report. With
-//  several cards, the first one in slot order that has a problem is reported.
+//  several cards, the first one listed that has a problem is reported.
 //
 ////////////////////////////////////////////////////////////////////////////////
 
